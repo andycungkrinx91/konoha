@@ -226,7 +226,8 @@ const CANONICAL_KONOHA_SUBAGENTS = new Set([
   'tokubetsu-jonin',
   'tokubetsu_jonin',
   'akatsuki',
-  'yamanaka'
+  'yamanaka',
+  'advisor'
 ]);
 
 function isCanonicalKonohaSubagentName(rawName: unknown): boolean {

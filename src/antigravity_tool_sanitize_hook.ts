@@ -87,8 +87,8 @@ async function main(): Promise<void> {
       return;
     }
 
-    if (name === 'define_subagent') {
-      const requestedAgentName = rawArgs.Name || rawArgs.name || rawArgs.TypeName || rawArgs.typeName;
+    if (name === 'define_subagent' || name === 'DefineSubagent') {
+      const requestedAgentName = rawArgs.Name || rawArgs.name || rawArgs.TypeName || rawArgs.typeName || rawArgs.agent;
       if (isCanonicalKonohaSubagentName(requestedAgentName)) {
         respond({ decision: 'allow' });
         return;

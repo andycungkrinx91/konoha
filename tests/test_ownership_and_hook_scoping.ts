@@ -214,6 +214,84 @@ function runTests() {
     const invokeSubagentOut = JSON.parse(invokeSubagentRes.stdout.trim());
     assert.strictEqual(invokeSubagentOut.decision, 'allow', 'invoke_subagent must be allowed inside Antigravity');
 
+    for (const allowedDefineCall of [
+      { toolCall: { name: 'define_subagent', args: { Name: 'advisor', Description: 'Goal advisor', SystemPrompt: 'Read-only supervisor' } }, transcriptPath: stickyTranscript },
+      { toolCall: { name: 'DefineSubagent', args: { Name: '@advisor', Description: 'Goal advisor', SystemPrompt: 'Read-only supervisor' } }, transcriptPath: stickyTranscript }
+    ]) {
+      const defineAdvisorRes = spawnSync(process.execPath, [sanitizeHookPath], {
+        input: JSON.stringify(allowedDefineCall),
+        encoding: 'utf8',
+        env: cleanHookEnv
+      });
+      assert.strictEqual(defineAdvisorRes.status, 0);
+      const defineAdvisorOut = JSON.parse(defineAdvisorRes.stdout.trim());
+      assert.strictEqual(defineAdvisorOut.decision, 'allow', `canonical @advisor define_subagent must be allowed (${allowedDefineCall.toolCall.name})`);
+    }
+
+    for (const deniedDefineCall of [
+      { toolCall: { name: 'define_subagent', args: { Name: 'custom-helper', Description: 'Ad-hoc bot' } }, transcriptPath: stickyTranscript },
+      { toolCall: { name: 'DefineSubagent', args: { name: 'arbitrary-bot' } }, transcriptPath: stickyTranscript }
+    ]) {
+      const defineDeniedRes = spawnSync(process.execPath, [sanitizeHookPath], {
+        input: JSON.stringify(deniedDefineCall),
+        encoding: 'utf8',
+        env: cleanHookEnv
+      });
+      assert.strictEqual(defineDeniedRes.status, 0);
+      const defineDeniedOut = JSON.parse(defineDeniedRes.stdout.trim());
+      assert.strictEqual(defineDeniedOut.decision, 'deny', `non-Konoha define_subagent must stay denied (${deniedDefineCall.toolCall.name})`);
+    }
+
+    const { deploySessionAgents } = require('../dist/src/antigravity_subagent_hook');
+    const subagentHookPath = path.resolve(__dirname, '../dist/src/antigravity_subagent_hook.js');
+    const isolatedHookEnv = { ...cleanHookEnv, HOME: tmpBase, USERPROFILE: tmpBase };
+    const skipBrainBase = path.join(tmpBase, 'session_skip_non_first');
+    const skipTranscript = path.join(skipBrainBase, '.system_generated', 'logs', 'transcript.jsonl');
+    fs.mkdirSync(path.dirname(skipTranscript), { recursive: true });
+    fs.writeFileSync(skipTranscript, '');
+    const hookSkipRes = spawnSync(process.execPath, [subagentHookPath], {
+      input: JSON.stringify({ conversationId: 'conv-skip', invocationNum: 2, transcriptPath: skipTranscript }),
+      encoding: 'utf8',
+      env: isolatedHookEnv
+    });
+    assert.strictEqual(hookSkipRes.status, 0, `subagent hook invocationNum=2 failed: ${hookSkipRes.stderr}`);
+    assert.strictEqual(hookSkipRes.stdout.trim(), '{}', 'subagent hook must emit {} JSON on skipped invocation');
+    assert.strictEqual(
+      fs.existsSync(path.join(skipBrainBase, '.agents', 'agents')),
+      false,
+      'subagent hook must not deploy agent cache on invocationNum > 1'
+    );
+
+    const deployBrainBase = path.join(tmpBase, 'session_deploy_first');
+    const deployTranscriptPath = path.join(deployBrainBase, '.system_generated', 'logs', 'transcript.jsonl');
+    fs.mkdirSync(path.dirname(deployTranscriptPath), { recursive: true });
+    fs.writeFileSync(deployTranscriptPath, '');
+    const hookFirstRes = spawnSync(process.execPath, [subagentHookPath], {
+      input: JSON.stringify({ conversationId: 'conv-first', invocationNum: 1, transcriptPath: deployTranscriptPath }),
+      encoding: 'utf8',
+      env: isolatedHookEnv
+    });
+    assert.strictEqual(hookFirstRes.status, 0, `subagent hook invocationNum=1 failed: ${hookFirstRes.stderr}`);
+    assert.strictEqual(
+      fs.existsSync(path.join(deployBrainBase, '.agents', 'agents', 'advisor', 'agent.json')),
+      true,
+      'subagent hook invocationNum=1 must still pre-deploy advisor/agent.json'
+    );
+
+    const sessionBrainDir = path.join(tmpBase, 'session_brain_advisor');
+    deploySessionAgents([{ name: 'sannin', description: 'Router' }], sessionBrainDir);
+    const sessionAgentsBase = path.join(sessionBrainDir, '.agents', 'agents');
+    const sessionAdvisorJsonPath = path.join(sessionAgentsBase, 'advisor', 'agent.json');
+    assert.strictEqual(fs.existsSync(sessionAdvisorJsonPath), true, 'deploySessionAgents must pre-deploy advisor/agent.json even when agents list omits advisor');
+    const sessionAdvisorJson = JSON.parse(fs.readFileSync(sessionAdvisorJsonPath, 'utf8'));
+    assert.strictEqual(sessionAdvisorJson.config.customAgent.enable_subagent_tools, false, 'Session advisor must not enable subagent spawning');
+    const advisorTools = sessionAdvisorJson.config.customAgent.toolNames;
+    assert.ok(Array.isArray(advisorTools) && advisorTools.includes('call_mcp_tool'), 'Session advisor must retain MCP tool grant');
+    for (const writeTool of ['write_to_file', 'replace_file_content', 'multi_replace_file_content', 'run_command']) {
+      assert.strictEqual(advisorTools.includes(writeTool), false, `Session advisor must stay read-only (no ${writeTool})`);
+    }
+    assert.strictEqual(cleanStaleSessionAgents(sessionAgentsBase).includes('advisor'), false, 'cleanStaleSessionAgents must not flag advisor as non-roster');
+
     const agentContract = require('../dist/src/agent_contract');
     for (const text of [
       agentContract.buildAgentContract({ client: 'antigravity' }),

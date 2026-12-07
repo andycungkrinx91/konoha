@@ -1,13 +1,13 @@
 /**
- * src/queue/inbox.ts — thin re-export delegating to `@konoha/domain`.
+ * src/queue/inbox.ts — thin re-export delegating to `@konoha/domain/queue/inbox`.
  */
 
-import type * as DomainApi from '@konoha/domain';
+import type * as InboxApi from '@konoha/domain/queue/inbox';
 import { loadWorkspacePackage } from '../workspace_pkg';
 
-export type { EnqueuePromptInput, PromptQueueRecord } from '@konoha/domain';
+export type { EnqueuePromptInput, PromptQueueRecord } from '@konoha/domain/queue/inbox';
 
-const domain = loadWorkspacePackage<typeof DomainApi>('@konoha/domain', 'domain');
+const inboxMod = loadWorkspacePackage<typeof InboxApi>('@konoha/domain/queue/inbox', 'domain');
 
 export const {
   getInboxDir,
@@ -19,4 +19,4 @@ export const {
   completePrompt,
   listPrompts,
   getPromptById
-} = domain.queueInbox;
+} = inboxMod;

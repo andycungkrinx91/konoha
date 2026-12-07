@@ -155,4 +155,44 @@ Reference instructions for project ops deployment.
     const claudeMigrations = first.filter((s) => s.includes('shared-local-dup') && s.includes('.claude'));
     assert.strictEqual(claudeMigrations.length, 0, `Expected duplicate .claude copy skipped, got ${JSON.stringify(first)}`);
   });
+
+  test('6. Skips migrate.js on cold-process unchanged workspace and detects subsequent edit and deletion', () => {
+    const { spawnSync } = require('node:child_process');
+    const sspPath = path.join(__dirname, '..', 'dist', 'src', 'mcp', 'skills_search_project.js');
+
+    // Cold process run against unchanged workspace must skip migrate.js completely
+    const coldProbe = spawnSync(process.execPath, ['-e', `
+      const ssp = require(${JSON.stringify(sspPath)});
+      const res = ssp.autoMigrateProjectSkills(${JSON.stringify(tmpProjectDir)});
+      const loadedMigrate = Object.keys(require.cache).some((k) => /[\\\\/]migrate\\.js$/.test(k));
+      console.log(JSON.stringify({ res, loadedMigrate }));
+    `], { env: process.env, encoding: 'utf8' });
+    assert.strictEqual(coldProbe.status, 0, `Cold probe failed: ${coldProbe.stderr}`);
+    const coldJson = JSON.parse(coldProbe.stdout.trim());
+    assert.deepStrictEqual(coldJson.res, []);
+    assert.strictEqual(coldJson.loadedMigrate, false, 'Unchanged workspace cold run must not load migrate.js');
+
+    // Editing SKILL.md and deleting one project skill in a new cold process must sync & prune cleanly
+    const opsMd = path.join(tmpProjectDir, '.agents', 'skills', 'test-project-ops', 'SKILL.md');
+    fs.writeFileSync(opsMd, fs.readFileSync(opsMd, 'utf8') + '\n## Updated Section\nFresh edited line.\n', 'utf8');
+    fs.rmSync(path.join(tmpProjectDir, '.agents', 'skills', 'shared-local-dup'), { recursive: true, force: true });
+    fs.rmSync(path.join(tmpProjectDir, '.claude', 'skills', 'shared-local-dup'), { recursive: true, force: true });
+
+    const dirtyProbe = spawnSync(process.execPath, ['-e', `
+      const ssp = require(${JSON.stringify(sspPath)});
+      const db = require(${JSON.stringify(path.join(__dirname, '..', 'dist', 'src', 'db.js'))});
+      const res = ssp.autoMigrateProjectSkills(${JSON.stringify(tmpProjectDir)});
+      const conn = db.acquirePooledConnection(null, false);
+      const opsRow = conn.prepare("SELECT content FROM skills WHERE name = 'test-project-ops'").get();
+      const dupRow = conn.prepare("SELECT name FROM skills WHERE skill_name = 'shared-local-dup'").get();
+      conn.close();
+      db.closePooledConnections();
+      console.log(JSON.stringify({ res, hasUpdated: Boolean(opsRow && opsRow.content.includes('Fresh edited line.')), dupRemoved: !dupRow }));
+    `], { env: process.env, encoding: 'utf8' });
+    assert.strictEqual(dirtyProbe.status, 0, `Dirty probe failed: ${dirtyProbe.stderr}`);
+    const dirtyJson = JSON.parse(dirtyProbe.stdout.trim());
+    assert.ok(dirtyJson.res.some((s) => s.startsWith('test-project-ops (')));
+    assert.strictEqual(dirtyJson.hasUpdated, true, 'Edited project SKILL.md must sync to DB');
+    assert.strictEqual(dirtyJson.dupRemoved, true, 'Deleted project skill must be pruned from DB');
+  });
 });

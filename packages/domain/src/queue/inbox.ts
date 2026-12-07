@@ -9,9 +9,10 @@ import fs = require('fs');
 import path = require('path');
 import os = require('os');
 import type { SqliteDatabase as Database } from '@konoha/kernel';
-import { loadKernel } from '../workspace_bridge.js';
+import { loadKernelDb, loadKernelSwallow } from '../workspace_bridge.js';
 
-const dbModule = loadKernel().dbFacade;
+const dbModule = loadKernelDb();
+const swallow = loadKernelSwallow();
 
 export interface EnqueuePromptInput {
   prompt: string;
@@ -56,7 +57,7 @@ function closeInboxConnection(): void {
   try {
     if ((_conn as { open?: boolean }).open !== false) _conn.close();
   } catch (closeErr) {
-    loadKernel().swallow(closeErr, 'inbox#closeInboxConnection');
+    loadKernelSwallow()(closeErr, 'inbox#closeInboxConnection');
   }
   _conn = null;
   _connPath = null;
@@ -66,9 +67,9 @@ function _db(): Database {
   const isOpen = Boolean(_conn && (_conn as { open?: boolean }).open !== false);
   if (isOpen && _conn && _connPath === dbModule.DB_PATH) return _conn;
   if (_conn) closeInboxConnection();
-  _conn = dbModule.getConnection();
+  _conn = dbModule.getConnection(null, false);
   _connPath = dbModule.DB_PATH;
-  dbModule.setupSchema(_conn);
+  dbModule.ensureSchema(_conn);
   return _conn;
 }
 
@@ -150,7 +151,7 @@ function enqueuePrompt({
     fs.writeFileSync(sessionMirrorPath, payload, 'utf8');
     fs.writeFileSync(path.join(inboxDir, 'latest.json'), payload, 'utf8');
   } catch (mirrorErr) {
-    loadKernel().swallow(mirrorErr, 'inbox#writeMirror');
+    swallow(mirrorErr, 'inbox#writeMirror');
   }
 
   return {
@@ -169,6 +170,10 @@ function enqueuePrompt({
  * Get next pending prompt from queue.
  */
 function getNextPendingPrompt(session_id: string | null = null): PromptQueueRecord | null {
+  const activeDbPath = dbModule.DB_PATH;
+  if (!_conn && activeDbPath && activeDbPath !== ':memory:' && !fs.existsSync(activeDbPath)) {
+    return null;
+  }
   const conn = _db();
   if (session_id) {
     return (conn.prepare(`
@@ -289,12 +294,12 @@ function completePrompt(
             fs.unlinkSync(inboxFile);
           }
         } catch (fileErr) {
-          loadKernel().swallow(fileErr, 'inbox#unlinkMirror');
+          swallow(fileErr, 'inbox#unlinkMirror');
         }
       }
     }
   } catch (dbErr) {
-    loadKernel().swallow(dbErr, 'inbox#completePromptCleanup');
+    swallow(dbErr, 'inbox#completePromptCleanup');
   }
 }
 

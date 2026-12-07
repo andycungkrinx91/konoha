@@ -74,12 +74,17 @@ export function loadWorkspacePackage<T>(packageName: string, workspaceDirName: s
       const segments = workspaceDirName.includes('/') || workspaceDirName.includes('\\')
         ? workspaceDirName.split(/[/\\]+/).filter(Boolean)
         : ['packages', workspaceDirName];
-      const candidates = [
-        ...(rootDir ? [path.resolve(rootDir, ...segments, 'dist', 'index.js')] : []),
-        path.resolve(__dirname, ...segments, 'dist', 'index.js'),
-        path.resolve(__dirname, '..', ...segments, 'dist', 'index.js'),
-        path.resolve(__dirname, '..', '..', ...segments, 'dist', 'index.js')
+      const subpath = packageName.startsWith('@konoha/') ? packageName.split('/').slice(2) : [];
+      const relParts = subpath.length > 0 ? ['dist', ...subpath] : ['dist', 'index.js'];
+      const rawCandidates = [
+        ...(rootDir ? [path.resolve(rootDir, ...segments, ...relParts)] : []),
+        path.resolve(__dirname, ...segments, ...relParts),
+        path.resolve(__dirname, '..', ...segments, ...relParts),
+        path.resolve(__dirname, '..', '..', ...segments, ...relParts)
       ];
+      const candidates = rawCandidates.flatMap((c) => (
+        subpath.length > 0 && !c.endsWith('.js') ? [`${c}.js`, c] : [c]
+      ));
       const distEntry = candidates.find((p) => fs.existsSync(p)) || candidates[0];
       return require(distEntry) as T;
     }

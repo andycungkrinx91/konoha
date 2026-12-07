@@ -139,6 +139,22 @@ test('returns the brain dir for valid .system_generated/logs/<file> path', () =>
 });
 
 // ────────────────────────────────────────────────────────────────────
+section('isCanonicalKonohaSubagentName');
+// ────────────────────────────────────────────────────────────────────
+
+test('accepts all canonical ninjas and resident @advisor supervisor', () => {
+  for (const name of ['sannin', 'kage', 'jonin', 'anbu', 'chunin', 'genin', 'tokubetsu-jonin', 'tokubetsu_jonin', 'akatsuki', 'yamanaka', 'advisor', '@advisor', ' Advisor ']) {
+    assert.strictEqual(hookBase.isCanonicalKonohaSubagentName(name), true, `expected canonical allow for ${name}`);
+  }
+});
+
+test('rejects unknown or non-Konoha subagent names', () => {
+  for (const bad of ['unknown-role', 'custom-helper', '', null, undefined]) {
+    assert.strictEqual(hookBase.isCanonicalKonohaSubagentName(bad), false, `expected reject for ${String(bad)}`);
+  }
+});
+
+// ────────────────────────────────────────────────────────────────────
 section('readStdinJson / respond (smoke)');
 // ────────────────────────────────────────────────────────────────────
 

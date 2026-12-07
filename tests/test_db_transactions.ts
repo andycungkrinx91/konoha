@@ -107,7 +107,56 @@ try {
     assert.strictEqual(pmRes.invariants_cleared, true);
   }
 
+  // Test 4: Pooled SQLite connection reuse, inode swap invalidation, leaked tx discard, and :memory: exclusion
+  {
+    const { dbFacade } = require('@konoha/kernel');
+    const poolDbPath = path.join(tmpDir, 'test_pool.db');
+    const p1 = dbFacade.acquirePooledConnection(poolDbPath, false);
+    p1.exec('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);');
+    p1.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('a', '1')").run();
+    assert.strictEqual(p1.open, true);
+    p1.close();
+    assert.strictEqual(p1.open, false, 'closed pooled lease must report open=false');
+
+    const p2 = dbFacade.acquirePooledConnection(poolDbPath, false);
+    assert.strictEqual(p2.prepare("SELECT v FROM kv WHERE k = 'a'").get().v, '1');
+    p2.close();
+
+    // Tainted transaction leak must discard the underlying pooled handle cleanly
+    const tainted = dbFacade.acquirePooledConnection(poolDbPath, false);
+    tainted.exec('BEGIN IMMEDIATE');
+    tainted.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('b', 'uncommitted')").run();
+    tainted.close();
+    const afterTaint = dbFacade.acquirePooledConnection(poolDbPath, false);
+    assert.strictEqual(afterTaint.inTransaction, false, 'new lease after leaked tx must not stay inside transaction');
+    assert.strictEqual(afterTaint.prepare("SELECT v FROM kv WHERE k = 'b'").get(), undefined);
+    afterTaint.close();
+
+    // File replacement (new dev:ino) must invalidate cached handle cleanly
+    dbFacade.closePooledConnections(poolDbPath);
+    const replacementDb = new Database(poolDbPath + '.new');
+    replacementDb.exec('CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT); INSERT INTO kv VALUES (\'a\', \'2\');');
+    replacementDb.close();
+    const first = dbFacade.acquirePooledConnection(poolDbPath, false);
+    first.close();
+    fs.renameSync(poolDbPath + '.new', poolDbPath);
+    const afterSwap = dbFacade.acquirePooledConnection(poolDbPath, false);
+    assert.strictEqual(afterSwap.prepare("SELECT v FROM kv WHERE k = 'a'").get().v, '2');
+    afterSwap.close();
+
+    // :memory: must remain isolated (never pooled across calls)
+    const m1 = dbFacade.acquirePooledConnection(':memory:', false);
+    m1.exec('CREATE TABLE t (x INTEGER)');
+    m1.close();
+    const m2 = dbFacade.acquirePooledConnection(':memory:', false);
+    assert.throws(() => m2.prepare('SELECT * FROM t').all(), /no such table/);
+    m2.close();
+
+    dbFacade.closePooledConnections(poolDbPath);
+  }
+
   console.log('test_db_transactions: PASS');
 } finally {
+  try { require('@konoha/kernel').dbFacade.closePooledConnections(); } catch (_) {}
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }

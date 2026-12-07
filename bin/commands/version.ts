@@ -11,8 +11,6 @@ const os = require("os");
 
 const { PROJECT_ROOT, SKILLS_DB_DIR } = require("../lib/paths");
 const { C, log, header } = require("../lib/format");
-const { fileExists, startSpinner } = require("../lib/prompt");
-const { getLatestVersion, semverCompare } = require("./upgrade");
 
 
 function cmdVersionHelp() {
@@ -37,7 +35,7 @@ function resolveInstalledVersion() {
     path.join(__dirname, '..', '..', 'package.json')
   ];
   for (const p of candidatePkgPaths) {
-    if (!fileExists(p)) continue;
+    if (!fs.existsSync(p)) continue;
     try {
       const v = JSON.parse(fs.readFileSync(p, 'utf8')).version;
       if (v) return v;
@@ -56,9 +54,17 @@ async function cmdVersion(args: string[] = []): Promise<void> {
   header('✨ Konoha Version');
   log(`  ${C.bold}Current Version:${C.reset}  ${C.green}${currentVersion}${C.reset}\n`);
 
+  const skipRemoteCheck = Array.isArray(args) && args.includes('--no-check');
+  if (skipRemoteCheck) {
+    return;
+  }
+
+  const { startSpinner } = require("../lib/prompt");
+  const { getLatestVersion, semverCompare } = require("./upgrade");
+  const bypassCache = Array.isArray(args) && args.includes('--refresh');
   const spinner = startSpinner('Checking for latest release from npm registry...');
   try {
-    const latestVersion = await getLatestVersion({ bypassCache: true });
+    const latestVersion = await getLatestVersion({ bypassCache });
     const cleanLatest = latestVersion.replace(/^v/, '');
     const cleanCurrent = currentVersion.replace(/^v/, '');
     const cmp = semverCompare(cleanLatest, cleanCurrent);

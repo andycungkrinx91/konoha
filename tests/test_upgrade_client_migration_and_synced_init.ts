@@ -254,6 +254,29 @@ function testInitYesFromSyncedKonohaRuntimeWithoutRepo(): void {
     const seedRes = runWithIsolatedHome(homeDir, ROOT, ['-e', syncScript]);
     assert.strictEqual(seedRes.status, 0, `seed synced ~/.konoha failed:\n${seedRes.stderr}\n${seedRes.stdout}`);
 
+    // Re-running installCliRuntime on an unchanged mirror must skip redundant file writes (copyIfDifferent).
+    const mirroredTemplatePath = path.join(konohaDir, 'dist', 'templates', 'skills', 'genin-skill', 'SKILL.md');
+    const oldTime = new Date(Date.now() - 120000);
+    fs.utimesSync(mirroredTemplatePath, oldTime, oldTime);
+    const prevMtimeMs = fs.statSync(mirroredTemplatePath).mtimeMs;
+    const secondSyncScript = `
+      const { installCliRuntime } = require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'cli.js'))});
+      installCliRuntime({ sourceRoot: ${JSON.stringify(ROOT)}, throwOnError: true });
+    `;
+    const secondSyncRes = runWithIsolatedHome(homeDir, ROOT, ['-e', secondSyncScript]);
+    assert.strictEqual(secondSyncRes.status, 0, `repeat installCliRuntime failed:\n${secondSyncRes.stderr}`);
+    const afterMtimeMs = fs.statSync(mirroredTemplatePath).mtimeMs;
+    assert.strictEqual(afterMtimeMs, prevMtimeMs, 'Repeated installCliRuntime must skip overwriting unchanged mirrored files');
+
+    // Modify the mirrored copy and verify installCliRuntime restores it when content differs.
+    fs.appendFileSync(mirroredTemplatePath, '\n<!-- stale drift -->\n', 'utf8');
+    const repairSyncRes = runWithIsolatedHome(homeDir, ROOT, ['-e', secondSyncScript]);
+    assert.strictEqual(repairSyncRes.status, 0, `repair installCliRuntime failed:\n${repairSyncRes.stderr}`);
+    assert.ok(
+      !fs.readFileSync(mirroredTemplatePath, 'utf8').includes('<!-- stale drift -->'),
+      'installCliRuntime must overwrite mirrored files whose content drifted'
+    );
+
     // Remove source marker and src/ mirror so the spawned synced CLI must rely purely on ~/.konoha/dist/templates
     rmSyncWithRetry(path.join(konohaDir, '.package_root'), { recursive: false, force: true });
     assert.strictEqual(fs.existsSync(path.join(konohaDir, 'src')), false, '~/.konoha/src must stay absent');
@@ -386,8 +409,8 @@ function testUpgradeBootsRuntimeMcpServerAndFailsClosed(): void {
             probeRuntimeMcpBoot: () => ({ ok: false, error: "Cannot find module '@konoha/motion'" })
           }
         });
-        // Real fail-closed proof: drop a compiled workspace package the server requires.
-        rm(path.join(runtimeDir, 'packages', 'motion', 'dist', 'index.js'), { force: true });
+        // Real fail-closed proof: drop a compiled workspace package the server requires on boot.
+        rm(path.join(runtimeDir, 'packages', 'kernel', 'dist', 'index.js'), { force: true });
         const broken = probeRuntimeMcpBoot(runtimeDir);
         const brokenReason = runtimeMcpBootFailure(runtimeDir);
         // Real fail-closed proof: remove the server entrypoint itself.
@@ -404,7 +427,7 @@ function testUpgradeBootsRuntimeMcpServerAndFailsClosed(): void {
     // (CI run 47594467664, shard 9/10).
     const seedNodeModules = path.join(homeDir, 'seed-node_modules');
     fs.mkdirSync(path.join(seedNodeModules, '@konoha'), { recursive: true });
-    fs.symlinkSync(path.join(ROOT, 'packages', 'motion'), path.join(seedNodeModules, '@konoha', 'motion'), 'junction');
+    fs.symlinkSync(path.join(ROOT, 'packages', 'kernel'), path.join(seedNodeModules, '@konoha', 'kernel'), 'junction');
 
     const res = runWithIsolatedHome(homeDir, ROOT, ['-e', probe], {
       NODE_PATH: seedNodeModules,
@@ -425,8 +448,8 @@ function testUpgradeBootsRuntimeMcpServerAndFailsClosed(): void {
     assert.strictEqual(out.healthy.ok, true, `intact runtime must boot: ${JSON.stringify(out.healthy)}`);
     assert.ok((out.healthy.toolCount || 0) >= 58, `tools/list must return the full tool table, got ${out.healthy.toolCount}`);
 
-    assert.strictEqual(out.broken.ok, false, 'a runtime missing packages/motion must fail the boot probe');
-    assert.match(String(out.broken.error), /Cannot find module '@konoha\/motion'/);
+    assert.strictEqual(out.broken.ok, false, 'a runtime missing packages/kernel must fail the boot probe');
+    assert.match(String(out.broken.error), /Cannot find module '@konoha\/kernel'/);
     assert.match(String(out.brokenReason), /^Runtime MCP server failed to boot: .*Cannot find module/);
 
     assert.strictEqual(out.noEntry.ok, false, 'a runtime without file_tools_mcp.js must fail the boot probe');

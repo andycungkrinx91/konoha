@@ -39,7 +39,7 @@ const _ensuredSchemaInodes = new Map<string, string>();
 const REQUIRED_FAST_SCHEMA_TABLES = [
   'skills', 'skills_fts', 'persona_memories', 'persona_memories_fts',
   'memory_audit_events', 'memory_relations',
-  'projects', 'active_sessions', 'tool_calls', 'agents',
+  'projects', 'active_sessions', 'tool_calls', 'agents', 'prompt_queue',
   'provider_usage',
   'bridges', 'sdlc_tasks', 'sdlc_contracts', 'code_edges', 'assets', 'generation_jobs'
 ];

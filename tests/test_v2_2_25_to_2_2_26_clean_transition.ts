@@ -69,12 +69,14 @@ try {
     const ds = require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'commands', 'doctor_services.js'))});
     console.log(JSON.stringify({
       shouldTransition: uv.shouldRunLegacyUpgradeTransition('status', false),
+      shouldSkipUpgrade: uv.shouldRunLegacyUpgradeTransition('upgrade', false),
       hookStatusBefore: ds.inspectPromptHooksStatus()
     }));
   `);
   assert.equal(checkRes.status, 0, `check failed:\n${checkRes.stderr}\n${checkRes.stdout}`);
   const before = JSON.parse(checkRes.stdout.trim());
   assert.equal(before.shouldTransition, true, 'legacy flat layout alongside dist/bin/cli.js must still trigger transition');
+  assert.equal(before.shouldSkipUpgrade, false, 'upgrade command must skip pre-command transition so recovery can run');
   assert.equal(before.hookStatusBefore.promptOk, false, 'legacy root prompt/subagent hook paths must not pass doctor check');
   assert.equal(before.hookStatusBefore.sanitizeOk, false, 'legacy root sanitize hook path must not pass doctor check');
 

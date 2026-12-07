@@ -271,7 +271,7 @@ function testTrustedKonohaTaskReadPath() {
   }
   assert.strictEqual(isTrustedKonohaTaskReadPath('/etc/passwd'), false);
 
-  for (const name of ['sannin', 'kage', 'jonin', 'anbu', 'chunin', 'tokubetsu_jonin', 'genin', 'akatsuki', 'yamanaka']) {
+  for (const name of ['sannin', 'kage', 'jonin', 'anbu', 'chunin', 'tokubetsu_jonin', 'genin', 'akatsuki', 'yamanaka', 'advisor']) {
     assert.strictEqual(isCanonicalKonohaSubagentName(name), true);
   }
   console.log('✓ Test 5 (Trusted Konoha Task File Read walkthrough_todos.json & Traversal Rejection): PASSED');

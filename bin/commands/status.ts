@@ -45,16 +45,12 @@ const {
 } = require('../lib/format');
 
 const { fileExists } = require('../lib/prompt');
-const { detectSkillsDirs } = require('../lib/runtime');
 
-const agentManager = require('../../src/agent_manager');
-const cursorManager = require('../../src/cursor_manager');
-const mcpClientsManager = require('../../src/mcp_clients_manager');
-const opencodeManager = require('../../src/opencode_manager');
-const codexManager = require('../../src/codex_manager');
-const piManager = require('../../src/pi_manager');
-const ompManager = require('../../src/omp_manager');
-const antigravityManager = require('../../src/antigravity_manager');
+let cachedRuntime: { detectSkillsDirs: () => Array<{ path: string; count: number }> } | null = null;
+function getDetectSkillsDirs(): Array<{ path: string; count: number }> {
+  if (!cachedRuntime) cachedRuntime = require('../lib/runtime');
+  return cachedRuntime!.detectSkillsDirs();
+}
 
 function cmdStatusHelp() {
   log(`
@@ -147,25 +143,50 @@ interface AgentRow {
   title?: string;
 }
 
-function printClientOverview(statuses: Record<string, ClientStatus>): void {
-  const { agyStatus, cursorStatus, claudeStatus, cmdStatus, openCodeStatus, codexStatus } = statuses;
+interface ClientOverviewBundle {
+  agyStatus: ClientStatus;
+  cursorStatus: ClientStatus;
+  cursorInstalled: boolean;
+  claudeStatus: ClientStatus;
+  cmdStatus: ClientStatus;
+  openCodeStatus: ClientStatus;
+  codexStatus: ClientStatus;
+  piStatus: ClientStatus;
+  ompStatus: ClientStatus;
+}
+
+function printClientOverview(statuses: ClientOverviewBundle): void {
+  const {
+    agyStatus,
+    cursorStatus,
+    cursorInstalled,
+    claudeStatus,
+    cmdStatus,
+    openCodeStatus,
+    codexStatus,
+    piStatus,
+    ompStatus
+  } = statuses;
   sectionTitle('MCP Integrations:', RASENGAN_THEME);
   log(`  ${C.bold}${applyGradient('1. 🔌 MCP Clients Configuration', RASENGAN_THEME)}${C.reset}`);
   log(`  Auto-setup bridges Konoha directly into IDE and CLI configuration files.\n`);
 
   printClientStatusRow('Antigravity IDE / CLI', '~/.gemini/config/mcp_config.json', agyStatus.mcpSkillsDb, agyStatus.mcpConfigExists);
-  printClientStatusRow('Cursor IDE / CLI', '~/.cursor/mcp.json', cursorStatus.mcpKonoha, cursorStatus.mcpGlobal, cursorManager.isCursorInstalled());
+  printClientStatusRow('Cursor IDE / CLI', '~/.cursor/mcp.json', cursorStatus.mcpKonoha, cursorStatus.mcpGlobal, cursorInstalled);
   printClientStatusRow('Claude Code CLI', '~/.claude.json', claudeStatus.mcpKonoha, claudeStatus.globalConfig, claudeStatus.installed);
   printClientStatusRow('OpenCode IDE', '~/.config/opencode/opencode.json', openCodeStatus.mcpKonoha, openCodeStatus.configExists, openCodeStatus.installed);
   printClientStatusRow('Command Code CLI', '~/.commandcode/mcp.json', cmdStatus.mcpKonoha, cmdStatus.globalConfig, cmdStatus.installed);
   printClientStatusRow('Codex IDE / CLI', '~/.codex/config.toml', codexStatus.mcpKonoha, codexStatus.configExists, codexStatus.installed);
-  const piStatus = piManager.getPiStatus() as Record<string, unknown>;
   printClientStatusRow('Pi (pi.dev)', '~/.pi/agent/mcp.json', piStatus.mcpKonoha && piStatus.adapterInstalled && piStatus.rtkRuleDeployed, piStatus.adapterInstalled, piStatus.installed);
-  const ompStatus = ompManager.getOmpStatus();
   printClientStatusRow('OMP Agent', '~/.omp/agent/mcp.json', ompStatus.mcpKonoha, ompStatus.configExists, ompStatus.installed);
 }
 
-function printIdeDetailsSection(agyStatus: ClientStatus, cursorStatus: ClientStatus, claudeStatus: ClientStatus): void {
+function printIdeDetailsSection(
+  agyStatus: ClientStatus,
+  cursorStatus: ClientStatus,
+  claudeStatus: ClientStatus,
+  cursorInstalled: boolean
+): void {
   sectionTitle('Antigravity IDE/CLI Integrations:', NINJA_THEME);
   drawIntegrationRow('~/.gemini/config/mcp_config.json', agyStatus.mcpSkillsDb, agyStatus.mcpConfigExists ? 'konoha + aislop' : 'not configured', NINJA_THEME);
   const schemasCount = Number(agyStatus.schemasCount) || 0;
@@ -173,7 +194,7 @@ function printIdeDetailsSection(agyStatus: ClientStatus, cursorStatus: ClientSta
   drawIntegrationRow('Sanitize Hook config', agyStatus.hasHooks, agyStatus.hasHooks ? 'sanitize hooks active' : 'hooks missing', NINJA_THEME);
   drawIntegrationRow('RTK (Token Killer)', agyStatus.rtkInstalled, agyStatus.rtkInstalled ? 'rtk binary available — rules deployed to antigravity-cli/ide' : 'RTK not installed', NINJA_THEME);
 
-  if (cursorManager.isCursorInstalled()) {
+  if (cursorInstalled) {
     sectionTitle('Cursor IDE/CLI Integrations:', NINJA_THEME);
     drawIntegrationRow('~/.cursor/mcp.json', cursorStatus.mcpSkillsDb, cursorStatus.mcpGlobal ? 'konoha + aislop' : 'not configured', NINJA_THEME);
     const cursorSkills = Number(cursorStatus.skillsGlobal) || 0;
@@ -195,39 +216,35 @@ function printIdeDetailsSection(agyStatus: ClientStatus, cursorStatus: ClientSta
   }
 }
 
-function printRemainingClientsSection() {
-  const openCodeDetails = opencodeManager.getOpenCodeStatus();
-  if (openCodeDetails.installed) {
+function printRemainingClientsSection(statuses: Pick<ClientOverviewBundle, 'openCodeStatus' | 'cmdStatus' | 'codexStatus' | 'piStatus' | 'ompStatus'>) {
+  const { openCodeStatus, cmdStatus, codexStatus, piStatus, ompStatus } = statuses;
+  if (openCodeStatus.installed) {
     sectionTitle('OpenCode Integrations:', NINJA_THEME);
-    drawIntegrationRow(openCodeDetails.configPath || '~/.config/opencode/opencode.json', openCodeDetails.mcpKonoha, 'konoha + aislop', NINJA_THEME);
-    drawIntegrationRow('RTK (Token Killer)', openCodeDetails.rtkRuleDeployed, openCodeDetails.rtkRuleDeployed ? 'rtk rule deployed to ~/.config/opencode/rules/' : 'rtk rule not deployed', NINJA_THEME);
+    drawIntegrationRow(openCodeStatus.configPath || '~/.config/opencode/opencode.json', openCodeStatus.mcpKonoha, 'konoha + aislop', NINJA_THEME);
+    drawIntegrationRow('RTK (Token Killer)', openCodeStatus.rtkRuleDeployed, openCodeStatus.rtkRuleDeployed ? 'rtk rule deployed to ~/.config/opencode/rules/' : 'rtk rule not deployed', NINJA_THEME);
   }
 
-  const cmdCodeStatus = mcpClientsManager.getCommandCodeStatus();
-  if (cmdCodeStatus.installed) {
+  if (cmdStatus.installed) {
     sectionTitle('Command Code Integrations:', NINJA_THEME);
-    drawIntegrationRow('~/.commandcode/mcp.json', cmdCodeStatus.mcpKonoha, 'konoha + aislop', NINJA_THEME);
-    drawIntegrationRow('RTK (Token Killer)', cmdCodeStatus.rtkRuleDeployed, cmdCodeStatus.rtkRuleDeployed ? 'rtk rule deployed to ~/.commandcode/rules/' : 'rtk rule not deployed', NINJA_THEME);
+    drawIntegrationRow('~/.commandcode/mcp.json', cmdStatus.mcpKonoha, 'konoha + aislop', NINJA_THEME);
+    drawIntegrationRow('RTK (Token Killer)', cmdStatus.rtkRuleDeployed, cmdStatus.rtkRuleDeployed ? 'rtk rule deployed to ~/.commandcode/rules/' : 'rtk rule not deployed', NINJA_THEME);
   }
 
-  const codexDetails = codexManager.getCodexStatus();
-  if (codexDetails.installed) {
+  if (codexStatus.installed) {
     sectionTitle('Codex Integrations:', NINJA_THEME);
-    drawIntegrationRow(codexDetails.configPath || '~/.codex/config.toml', codexDetails.mcpKonoha, 'konoha + aislop', NINJA_THEME);
-    drawIntegrationRow('RTK (Token Killer)', codexDetails.rtkRuleDeployed, codexDetails.rtkRuleDeployed ? 'rtk rule deployed to ~/.codex/rules/' : 'rtk rule not deployed', NINJA_THEME);
+    drawIntegrationRow(codexStatus.configPath || '~/.codex/config.toml', codexStatus.mcpKonoha, 'konoha + aislop', NINJA_THEME);
+    drawIntegrationRow('RTK (Token Killer)', codexStatus.rtkRuleDeployed, codexStatus.rtkRuleDeployed ? 'rtk rule deployed to ~/.codex/rules/' : 'rtk rule not deployed', NINJA_THEME);
   }
 
-  const piDetails = piManager.getPiStatus();
-  if (piDetails.installed) {
+  if (piStatus.installed) {
     sectionTitle('Pi (pi.dev) Integrations:', NINJA_THEME);
-    drawIntegrationRow(piDetails.configPath || '~/.pi/agent/mcp.json', piDetails.mcpKonoha, 'konoha + aislop', NINJA_THEME);
+    drawIntegrationRow(piStatus.configPath || '~/.pi/agent/mcp.json', piStatus.mcpKonoha, 'konoha + aislop', NINJA_THEME);
   }
 
-  const ompDetails = ompManager.getOmpStatus();
-  if (ompDetails.installed) {
+  if (ompStatus.installed) {
     sectionTitle('OMP Integrations:', NINJA_THEME);
-    drawIntegrationRow(ompDetails.configPath || '~/.omp/agent/mcp.json', ompDetails.mcpKonoha, 'konoha + aislop', NINJA_THEME);
-    drawIntegrationRow('Konoha Contract', ompDetails.contractDeployed, ompDetails.contractDeployed ? 'contract deployed to ~/.omp/agent/AGENTS.md' : 'contract not deployed', NINJA_THEME);
+    drawIntegrationRow(ompStatus.configPath || '~/.omp/agent/mcp.json', ompStatus.mcpKonoha, 'konoha + aislop', NINJA_THEME);
+    drawIntegrationRow('Konoha Contract', ompStatus.contractDeployed, ompStatus.contractDeployed ? 'contract deployed to ~/.omp/agent/AGENTS.md' : 'contract not deployed', NINJA_THEME);
   }
 
   if (fileExists(GEMINI_MD_PATH)) {
@@ -241,7 +258,7 @@ function printRemainingClientsSection() {
 
 function printSubagentsTable() {
   sectionTitle('Subagents (Naruto Ninja Ranks):', NINJA_THEME);
-  const agents = agentManager.loadAgents(false, true);
+  const agents = require('../../src/agent_manager').loadAgents(false, true);
   const iconMap: Record<string, string> = { 'genin': '🍃', 'chunin': '📜', 'jonin': '🛡️', 'anbu': '👥', 'tokubetsu-jonin': '🎯', 'kage': '🌀', 'sannin': '✧', 'akatsuki': '☁', 'yamanaka': '❖' };
   const subHeaders = ['Rank / Name', 'Skills Configuration'];
   const subAligns = ['left', 'left'];
@@ -301,7 +318,7 @@ function printDatabaseStats() {
 
 function printSkillsDirectories() {
   sectionTitle('Skills Directories:', LEAF_THEME);
-  const skillsDirs = detectSkillsDirs();
+  const skillsDirs = getDetectSkillsDirs();
   if (skillsDirs.length > 0) {
     const dirRows = skillsDirs.map((s: { path: string; count: number }) => [s.path.replace(HOME, '~'), `${s.count} skills`]);
     const dirHeaders = ['Path', 'Count'];
@@ -376,16 +393,43 @@ async function cmdStatus(args: string[] = []): Promise<void> {
   const nodeInfo = `${nodeVersion} (${process.execPath})`;
   printEnvFilesSection(nodeInfo);
 
+  const antigravityManager = require('../../src/antigravity_manager');
+  const cursorManager = require('../../src/cursor_manager');
+  const mcpClientsManager = require('../../src/mcp_clients_manager');
+  const opencodeManager = require('../../src/opencode_manager');
+  const codexManager = require('../../src/codex_manager');
+  const piManager = require('../../src/pi_manager');
+  const ompManager = require('../../src/omp_manager');
+
   const agyStatus = antigravityManager.getAntigravityStatus();
   const cursorStatus = cursorManager.getCursorStatus();
+  const cursorInstalled = Boolean(cursorManager.isCursorInstalled());
   const claudeStatus = mcpClientsManager.getClaudeCodeStatus();
   const cmdStatusCode = mcpClientsManager.getCommandCodeStatus();
   const openCodeStatus = opencodeManager.getOpenCodeStatus();
   const codexStatus = codexManager.getCodexStatus();
+  const piStatus = piManager.getPiStatus() as ClientStatus;
+  const ompStatus = ompManager.getOmpStatus() as ClientStatus;
 
-  printClientOverview({ agyStatus, cursorStatus, claudeStatus, cmdStatus: cmdStatusCode, openCodeStatus, codexStatus });
-  printIdeDetailsSection(agyStatus, cursorStatus, claudeStatus);
-  printRemainingClientsSection();
+  printClientOverview({
+    agyStatus,
+    cursorStatus,
+    cursorInstalled,
+    claudeStatus,
+    cmdStatus: cmdStatusCode,
+    openCodeStatus,
+    codexStatus,
+    piStatus,
+    ompStatus
+  });
+  printIdeDetailsSection(agyStatus, cursorStatus, claudeStatus, cursorInstalled);
+  printRemainingClientsSection({
+    openCodeStatus,
+    cmdStatus: cmdStatusCode,
+    codexStatus,
+    piStatus,
+    ompStatus
+  });
   printSubagentsTable();
   printDatabaseStats();
   printActiveWorkflowTasksSection();

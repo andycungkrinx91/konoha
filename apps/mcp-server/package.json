@@ -11,6 +11,14 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./file_tools_mcp": {
+      "types": "./dist/file_tools_mcp.d.ts",
+      "default": "./dist/file_tools_mcp.js"
+    },
+    "./file_tools_launcher": {
+      "types": "./dist/file_tools_launcher.d.ts",
+      "default": "./dist/file_tools_launcher.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

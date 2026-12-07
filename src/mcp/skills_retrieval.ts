@@ -3,7 +3,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import db = require('../db');
-import migrate = require('../migrate');
+import type MigrateHelpersApi = require('@konoha/domain/migrate_helpers');
+import { loadWorkspacePackage } from '../workspace_pkg';
+const { shieldPromptInjection } = loadWorkspacePackage<typeof MigrateHelpersApi>('@konoha/domain/migrate_helpers', 'domain');
 import {
   MAX_CONTENT_SIZE,
   MAX_MULTI_SKILL_TOTAL_BYTES,
@@ -125,7 +127,7 @@ export function truncateSkillContent(
   tokenBudget: number,
   requestedSection: string | null
 ): { finalContent: string; truncated: boolean; remainingSections: string[]; hash: string } {
-  const shielded = migrate.shieldPromptInjection(content);
+  const shielded = shieldPromptInjection(content);
   let finalContent = shielded;
   let truncated = false;
   let remainingSections: string[] = [];
@@ -314,7 +316,7 @@ export function getSkill(
   getServedSkillsSet(trackingKey).add(normName);
 
   let conn: Database | null = null;
-  try { conn = db.getDb(); } catch (_) { conn = null; }
+  try { conn = db.acquirePooledConnection(); } catch (_) { conn = null; }
   try {
     const row = resolveSkillRow(conn, normName);
     if (!row || !isSkillRowVisible(row)) {
@@ -477,7 +479,7 @@ function _computeMultiSkillBudgets(skillNames: string[], totalBudgetBytes = MAX_
 }
 
 function _buildDeduplicatedSkillItem(normName: string, loaded: LoadedSkillEntry, rawContent: string): LoadedSkillEntry {
-  const shielded = migrate.shieldPromptInjection(rawContent || '');
+  const shielded = shieldPromptInjection(rawContent || '');
   const rawSections = shielded.split(/\n(?=#{1,3}\s)/).filter(Boolean);
   const sectionTitles = rawSections.map(extractSectionTitle).filter(Boolean).slice(0, 8);
   const badgeText = `[Active in current session: '${normName}' rules are already bound and enforced. Call get_skill("${normName}", { section: "${sectionTitles[0] || 'Overview'}" }) if a specific section is needed.]`;
@@ -536,7 +538,7 @@ export function useSkills(
   const allWarnings: string[] = [];
   let totalRawBaselineBytes = 0;
   let conn: Database | null = null;
-  try { conn = db.getDb(); } catch (err) { allWarnings.push(`Database connection failed: ${(err as Error).message}. Falling back to mirror skills.`); }
+  try { conn = db.acquirePooledConnection(); } catch (err) { allWarnings.push(`Database connection failed: ${(err as Error).message}. Falling back to mirror skills.`); }
 
   try {
     for (let idx = 0; idx < skillNames.length; idx++) {
@@ -563,7 +565,7 @@ export function useSkills(
       let hash: string;
 
       if (skillNames.length > 1 && !forceFull && !requestedSection) {
-        const shielded = migrate.shieldPromptInjection(loaded.content);
+        const shielded = shieldPromptInjection(loaded.content);
         const digest = compileSkillDigest(shielded, normName, perSkillBudgets[idx]);
         finalContent = digest.text;
         truncated = digest.truncated;
@@ -623,7 +625,7 @@ function _extractHeadingsAndSummary(lines: string[]): { headings: string[]; summ
 
 export function optimizeReport(keyword: string | null = null, agentName: string | null = null): string {
   process.stderr.write(`[mcp konoha] tool_call: optimize_report(keyword='${keyword}')\n`);
-  const conn = db.getDb();
+  const conn = db.acquirePooledConnection();
   try {
     const rows = (keyword ? querySkillsByKeyword(conn, keyword, 10) : conn.prepare(`
       SELECT name, skill_name, type, tags,
@@ -638,7 +640,7 @@ export function optimizeReport(keyword: string | null = null, agentName: string 
     const reports: Record<string, unknown>[] = [];
 
     for (const row of visibleRows) {
-      const content = migrate.shieldPromptInjection(row.content || '');
+      const content = shieldPromptInjection(row.content || '');
       const lines = content.split(/\r?\n/);
       const { headings, summary } = _extractHeadingsAndSummary(lines);
       const byteSize = Buffer.byteLength(content, 'utf8');

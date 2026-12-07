@@ -10,6 +10,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { resolveKernelRepoRoot, resolvePackageRoot } from './host_module_loader.js';
 
+/** Tools that execute asynchronously via the LangGraph workflow scheduler. */
+export const WORKFLOW_GRAPH_TOOLS: readonly string[] = Object.freeze(['sannin']);
+
 let cachedToolNames: string[] | null = null;
 
 function manifestCandidatesForRoot(root: string): string[] {

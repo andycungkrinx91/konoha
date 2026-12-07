@@ -40,12 +40,21 @@ function _requireModule<T>(candidates: readonly string[]): T {
   throw new Error(`Module unreachable (tried ${candidates.join(', ')})`);
 }
 
-const {
-  buildSubagentContract,
-  buildManagedContract,
-  buildLightweightContract
-} = _requireModule<AgentContractModule>(['../src/agent_contract']);
-const { isReadOnlyAgent } = (require('@konoha/domain') as { agentFileSafety: AgentFileSafetyModule }).agentFileSafety;
+let cachedAgentContract: AgentContractModule | null = null;
+function getAgentContract(): AgentContractModule {
+  if (!cachedAgentContract) {
+    cachedAgentContract = _requireModule<AgentContractModule>(['../src/agent_contract']);
+  }
+  return cachedAgentContract;
+}
+
+let cachedAgentFileSafety: AgentFileSafetyModule | null = null;
+function getAgentFileSafety(): AgentFileSafetyModule {
+  if (!cachedAgentFileSafety) {
+    cachedAgentFileSafety = (require('@konoha/domain') as { agentFileSafety: AgentFileSafetyModule }).agentFileSafety;
+  }
+  return cachedAgentFileSafety;
+}
 
 export const CURSOR_FALLBACK_MODEL = 'inherit';
 
@@ -64,7 +73,7 @@ export function resolveCursorModel(agent: CursorAgentSpec = {}): string {
 }
 
 export function generateCursorSubagent(agent: CursorAgentSpec): string {
-  const readonly = isReadOnlyAgent(agent);
+  const readonly = getAgentFileSafety().isReadOnlyAgent(agent);
   const description = `${agent.description} Use proactively when tasks match: ${agent.delegationKeywords || agent.purpose || agent.name}.`;
 
   let instructions = agent.instructions || '';
@@ -83,7 +92,7 @@ export function generateCursorSubagent(agent: CursorAgentSpec): string {
     }
   }
 
-  instructions = `${instructions}\n\n${buildSubagentContract('cursor')}`;
+  instructions = `${instructions}\n\n${getAgentContract().buildSubagentContract('cursor')}`;
   const body = adaptInstructionsForCursor(instructions);
   const codeSearchLine = buildCodeSearchPolicyCompact();
   const fileToolsLine = buildFileToolsPolicyCompact();
@@ -106,6 +115,7 @@ export function generateCursorSubagent(agent: CursorAgentSpec): string {
 }
 
 export function generateCursorRule(agents: CursorAgentSpec[] | null | undefined, ruleContent: string | null = null): string {
+  const { buildManagedContract, buildLightweightContract } = getAgentContract();
   if (ruleContent) {
     const managed = buildManagedContract(ruleContent, buildLightweightContract({ client: 'cursor' }));
     return `---\ndescription: Konoha rules\nalwaysApply: true\n---\n\n` + managed;

@@ -55,7 +55,9 @@ function assertClientPathMigration(result: { errors: string[] }): void {
 function resolvePathKonoha(isWin = process.platform === 'win32') {
   const name = isWin ? 'konoha.cmd' : 'konoha';
   const dirs = String(process.env.PATH || '').split(path.delimiter).filter(Boolean);
-  for (const dir of dirs) {
+  for (const rawDir of dirs) {
+    const dir = rawDir.trim().replace(/^"(.*)"$/, '$1');
+    if (!dir) continue;
     const candidate = path.join(dir, name);
     if (fileExists(candidate)) return candidate;
   }
@@ -545,7 +547,7 @@ function resolveTransitionSourceRoot(): string | null {
   return null;
 }
 
-const SKIP_TRANSITION_COMMANDS = new Set(['help', '--help', '-h', 'uninstall', 'clean', 'init', 'reinstall']);
+const SKIP_TRANSITION_COMMANDS = new Set(['help', '--help', '-h', 'uninstall', 'clean', 'init', 'reinstall', 'upgrade']);
 
 function shouldRunLegacyUpgradeTransition(command?: string, wantsHelp = false): boolean {
   if (wantsHelp || (command && SKIP_TRANSITION_COMMANDS.has(command))) return false;

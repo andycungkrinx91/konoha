@@ -46,6 +46,36 @@ try {
   assert.ok(parsedAfterRemove.mcpServers.other_custom_server, 'other custom servers must be preserved');
   console.log('  ✓ antigravity_manager removeAntigravityConfig verified.');
 
+  // Verify ensureAntigravitySetup prunes legacy servers from both primary and secondary Antigravity MCP configs
+  const ideDir = path.join(tempHome, '.gemini', 'antigravity-ide');
+  const ideMcpFile = path.join(ideDir, 'mcp_config.json');
+  fs.mkdirSync(ideDir, { recursive: true });
+  for (const cfgTarget of [mcpConfigFile, ideMcpFile]) {
+    fs.writeFileSync(cfgTarget, JSON.stringify({
+      mcpServers: {
+        'skills-db': { command: 'node', args: ['old1.js'] },
+        'konoha-files': { command: 'node', args: ['old2.js'] },
+        semble: { command: 'uvx', args: ['semble'] },
+        user_custom: { command: 'custom' }
+      }
+    }, null, 2));
+  }
+  const setupRes = agManager.ensureAntigravitySetup({
+    silent: true,
+    home: tempHome,
+    konohaHome: path.join(tempHome, '.konoha')
+  });
+  assert.strictEqual(setupRes.ok, true, 'ensureAntigravitySetup must succeed');
+  for (const cfgTarget of [mcpConfigFile, ideMcpFile]) {
+    const afterSetup = JSON.parse(fs.readFileSync(cfgTarget, 'utf8'));
+    for (const legacyName of ['skills-db', 'konoha-files', 'semble']) {
+      assert.strictEqual(afterSetup.mcpServers[legacyName], undefined, `${legacyName} must be pruned from ${cfgTarget}`);
+    }
+    assert.ok(afterSetup.mcpServers.konoha, `konoha must be configured in ${cfgTarget}`);
+    assert.ok(afterSetup.mcpServers.user_custom, `user_custom must be preserved in ${cfgTarget}`);
+  }
+  console.log('  ✓ antigravity_manager ensureAntigravitySetup legacy MCP pruning verified.');
+
   // Test mcp_clients_manager removeCommandCodeConfig
   const mcpClients = require('../dist/src/mcp_clients_manager');
   assert.strictEqual(typeof mcpClients.removeCommandCodeConfig, 'function', 'removeCommandCodeConfig should be exported');

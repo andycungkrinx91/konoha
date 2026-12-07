@@ -319,6 +319,70 @@ class KonohaProgressBar {
   }
 }
 
+const RETRYABLE_WIN_FS_CODES = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY']);
+const WIN_RETRY_SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
+
+export interface WinFsRetryOptions {
+  maxRetries?: number;
+  retryDelayMs?: number;
+  platform?: NodeJS.Platform;
+  sleepFn?: (ms: number) => void;
+  fsOps?: {
+    copyFileSync?: typeof fs.copyFileSync;
+    writeFileSync?: typeof fs.writeFileSync;
+    unlinkSync?: typeof fs.unlinkSync;
+    rmSync?: typeof fs.rmSync;
+    rmdirSync?: typeof fs.rmdirSync;
+    chmodSync?: typeof fs.chmodSync;
+    mkdirSync?: typeof fs.mkdirSync;
+  };
+}
+
+function _sleepWinFsMs(ms: number): void {
+  const dur = Math.max(1, Math.round(ms));
+  Atomics.wait(WIN_RETRY_SLEEP_BUF, 0, 0, dur);
+}
+
+function _errCode(err: unknown): string {
+  if (!err || typeof err !== 'object' || !('code' in err)) return '';
+  const code = (err as { code?: unknown }).code;
+  return typeof code === 'string' ? code : '';
+}
+
+function _isWinLockRetryable(err: unknown, platform: NodeJS.Platform): boolean {
+  return platform === 'win32' && RETRYABLE_WIN_FS_CODES.has(_errCode(err));
+}
+
+function _clearReadonlyWin(targetPath: string, chmodFn: typeof fs.chmodSync, platform: NodeJS.Platform): void {
+  if (platform !== 'win32') return;
+  try {
+    const st = fs.lstatSync(targetPath, { throwIfNoEntry: false });
+    if (!st) return;
+    if (st.isSymbolicLink()) return;
+    chmodFn(targetPath, st.isDirectory() ? 0o777 : 0o666);
+  } catch (_) { /* ignore missing or permission-locked attr */ }
+}
+
+function _runWithWinFsRetry(op: () => void, options: WinFsRetryOptions = {}, onRetryableErr?: (err: unknown) => void): void {
+  const platform = options.platform || process.platform;
+  const maxRetries = typeof options.maxRetries === 'number' && options.maxRetries >= 0 ? options.maxRetries : 5;
+  const retryDelayMs = typeof options.retryDelayMs === 'number' && options.retryDelayMs >= 0 ? options.retryDelayMs : 50;
+  const sleepFn = options.sleepFn || _sleepWinFsMs;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    try {
+      op();
+      return;
+    } catch (err) {
+      if (!_isWinLockRetryable(err, platform) || attempt >= maxRetries) {
+        throw err;
+      }
+      if (onRetryableErr) onRetryableErr(err);
+      sleepFn(retryDelayMs * (attempt + 1));
+    }
+  }
+}
+
 function fileExists(p: string): boolean {
   try { fs.accessSync(p); return true; } catch { return false; }
 }
@@ -327,26 +391,54 @@ function ensureDir(dir: string): void {
   fs.mkdirSync(dir, { recursive: true });
 }
 
-function copyFile(src: string, dest: string): void {
+function copyFile(src: string, dest: string, options: WinFsRetryOptions = {}): void {
   try {
     if (path.resolve(src) === path.resolve(dest)) return;
   } catch (_) { /* intentional fallback */ }
-  try {
-    fs.copyFileSync(src, dest);
-  } catch (err) {
-    const code = (err as { code?: string } | null)?.code;
-    if (process.platform === 'win32' && (code === 'EBUSY' || code === 'EPERM')) {
-      fs.chmodSync(dest, 0o666);
-      fs.unlinkSync(dest);
-      fs.copyFileSync(src, dest);
-    } else {
-      throw err;
+  const platform = options.platform || process.platform;
+  const copyFn = options.fsOps?.copyFileSync || fs.copyFileSync;
+  const chmodFn = options.fsOps?.chmodSync || fs.chmodSync;
+  const unlinkFn = options.fsOps?.unlinkSync || fs.unlinkSync;
+  const mkdirFn = options.fsOps?.mkdirSync || fs.mkdirSync;
+  mkdirFn(path.dirname(dest), { recursive: true });
+
+  _runWithWinFsRetry(
+    () => copyFn(src, dest),
+    options,
+    (err) => {
+      const code = _errCode(err);
+      _clearReadonlyWin(dest, chmodFn, platform);
+      if (code === 'EBUSY' || code === 'EPERM') {
+        try { unlinkFn(dest); } catch (_) { /* ignore if nonexistent or locked until next attempt */ }
+      }
     }
-  }
+  );
+}
+
+function writeFileWithRetry(targetPath: string, content: string | Buffer, writeOpts?: import('node:fs').WriteFileOptions, retryOpts: WinFsRetryOptions = {}): void {
+  const platform = retryOpts.platform || process.platform;
+  const writeFn = retryOpts.fsOps?.writeFileSync || fs.writeFileSync;
+  const chmodFn = retryOpts.fsOps?.chmodSync || fs.chmodSync;
+  _runWithWinFsRetry(
+    () => (writeOpts !== undefined ? writeFn(targetPath, content, writeOpts) : writeFn(targetPath, content)),
+    retryOpts,
+    () => { _clearReadonlyWin(targetPath, chmodFn, platform); }
+  );
+}
+
+function rmSyncWithRetry(targetPath: string, rmOpts: { recursive?: boolean; force?: boolean } = {}, retryOpts: WinFsRetryOptions = {}): void {
+  const platform = retryOpts.platform || process.platform;
+  const rmFn = retryOpts.fsOps?.rmSync || fs.rmSync;
+  const chmodFn = retryOpts.fsOps?.chmodSync || fs.chmodSync;
+  _runWithWinFsRetry(
+    () => rmFn(targetPath, { recursive: Boolean(rmOpts.recursive), force: rmOpts.force !== false }),
+    retryOpts,
+    () => { _clearReadonlyWin(targetPath, chmodFn, platform); }
+  );
 }
 
 function checkPython() {
   return platform.detectPython();
 }
 
-export { askQuestion, closeReadline, isCancel, confirmPrompt, startSpinner, SPINNER_FRAMES, SPINNER_INTERVAL_MS, KonohaProgressBar, fileExists, ensureDir, copyFile, checkPython };
+export { askQuestion, closeReadline, isCancel, confirmPrompt, startSpinner, SPINNER_FRAMES, SPINNER_INTERVAL_MS, KonohaProgressBar, fileExists, ensureDir, copyFile, writeFileWithRetry, rmSyncWithRetry, checkPython };

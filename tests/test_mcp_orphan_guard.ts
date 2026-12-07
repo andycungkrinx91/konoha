@@ -230,6 +230,55 @@ process.exit(0);
         g.stop();
       }
     }
+
+    // T6: pidAlive handles live PID, invalid PID, EPERM (alive), and ESRCH (dead).
+    {
+      ok('T6a: pidAlive returns true for current process', guard.pidAlive(process.pid) === true);
+      ok('T6b: pidAlive returns false for non-positive PID', guard.pidAlive(0) === false && guard.pidAlive(-1) === false);
+      const origKill = process.kill;
+      try {
+        process.kill = ((_pid, sig) => {
+          if (sig === 0) {
+            throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+          }
+          return true;
+        });
+        ok('T6c: pidAlive treats EPERM from process.kill(pid, 0) as alive', guard.pidAlive(424242) === true);
+
+        process.kill = ((_pid, sig) => {
+          if (sig === 0) {
+            throw Object.assign(new Error('no such process'), { code: 'ESRCH' });
+          }
+          return true;
+        });
+        ok('T6d: pidAlive treats ESRCH from process.kill(pid, 0) as dead', guard.pidAlive(424242) === false);
+      } finally {
+        process.kill = origKill;
+      }
+    }
+
+    // T7: win32 stdio guard detects parent death via pidAliveFn without PPID change.
+    {
+      let aliveFlag = true;
+      let winExitReason = null;
+      const g = guard.startStdioOrphanGuard({
+        platform: 'win32',
+        initialPpid: 999999,
+        pidAliveFn: () => aliveFlag,
+        pollMs: 50,
+        idleMs: 10000,
+        onExit: (reason) => { winExitReason = reason; }
+      });
+      try {
+        await new Promise((r) => setTimeout(r, 130));
+        ok('T7a: win32 stdio guard stays alive while parent PID is alive', winExitReason === null, winExitReason);
+        aliveFlag = false;
+        const fired = await waitFor(() => winExitReason !== null, 2000);
+        ok('T7b: win32 stdio guard exits when parent PID dies', fired && String(winExitReason).includes('win32'), winExitReason);
+      } finally {
+        g.stop();
+      }
+    }
   } finally {
     fs.rmSync(tmp2, { recursive: true, force: true });
   }

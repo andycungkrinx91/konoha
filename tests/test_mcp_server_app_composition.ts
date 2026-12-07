@@ -236,12 +236,48 @@ async function main() {
 
   assertCompositionExportsAndIdentity();
   assertHostLoaderAndVscodeHook();
+  const hostLoaderRuntime = require(path.join(MCP_APP_DIST, 'host_loader.js')) as typeof import('../apps/mcp-server/src/host_loader.ts');
+  const optionalHostHookBase = hostLoaderRuntime.loadOptionalHostSrcModule<{ isCanonicalKonohaSubagentName?: unknown }>('hook-base', ROOT);
+  assert.strictEqual(typeof optionalHostHookBase?.isCanonicalKonohaSubagentName, 'function', 'loadOptionalHostSrcModule must load present host src modules');
   assertZeroIntraPackageCycles();
 
   const shimToolsCount = await exerciseStdioEntrypoint(path.join(ROOT, 'dist', 'src', 'file_tools_mcp.js'), rootVersion);
   const pkgToolsCount = await exerciseStdioEntrypoint(path.join(MCP_APP_DIST, 'index.js'), rootVersion);
   assert.strictEqual(pkgToolsCount, shimToolsCount);
   console.log(`  ok   stdio JSON-RPC execution verified via src/file_tools_mcp.js and @konoha/mcp-server (${pkgToolsCount} tools)`);
+
+  // Fast boot invariant: initialize + tools/list + file_info must not eagerly load @konoha/domain barrel or workflow graph dispatch.
+  const isoHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-phase6a-boot-'));
+  try {
+    const bootProbe = spawnSync(process.execPath, ['-e', `
+      (async () => {
+        const mcp = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'file_tools_mcp.js'))});
+        const session = mcp.createMcpSession({ syncGlobals: false });
+        await session.handleRequest({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', clientInfo: { name: 'codex' } } });
+        await session.handleRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
+        const keys = Object.keys(require.cache);
+        console.log(JSON.stringify({
+          loadedMcpBarrel: keys.some((k) => /[\\\\/]apps[\\\\/]mcp-server[\\\\/]dist[\\\\/]index\\.js$/.test(k)),
+          loadedServerJs: keys.some((k) => /[\\\\/]apps[\\\\/]mcp-server[\\\\/]dist[\\\\/]server\\.js$/.test(k)),
+          loadedDomainBarrel: keys.some((k) => /[\\\\/]packages[\\\\/]domain[\\\\/]dist[\\\\/]index\\.js$/.test(k)),
+          loadedWorkflowDispatch: keys.some((k) => /[\\\\/]workflow_graph_dispatch\\.js$/.test(k))
+        }));
+      })();
+    `], {
+      cwd: ROOT,
+      env: { ...process.env, HOME: isoHome, USERPROFILE: isoHome, KONOHA_HOME: path.join(isoHome, '.konoha'), KONOHA_DB_PATH: path.join(isoHome, '.konoha', 'konoha.db') },
+      encoding: 'utf8'
+    });
+    assert.strictEqual(bootProbe.status, 0, `boot probe failed: ${bootProbe.stderr}`);
+    const bootStats = JSON.parse(bootProbe.stdout.trim());
+    assert.strictEqual(bootStats.loadedMcpBarrel, false, 'MCP shim must load subpath directly instead of @konoha/mcp-server barrel');
+    assert.strictEqual(bootStats.loadedServerJs, false, 'MCP boot/init/tools_list must not load server.js');
+    assert.strictEqual(bootStats.loadedDomainBarrel, false, 'MCP boot/init/tools_list must not load @konoha/domain barrel');
+    assert.strictEqual(bootStats.loadedWorkflowDispatch, false, 'MCP boot/init/tools_list must not load workflow_graph_dispatch');
+    console.log('  ok   MCP boot/init/tools_list defers barrels, server.js, and workflow_graph_dispatch');
+  } finally {
+    fs.rmSync(isoHome, { recursive: true, force: true });
+  }
 
   console.log('\nAll test_mcp_server_app_composition checks passed!');
 }

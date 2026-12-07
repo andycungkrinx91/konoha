@@ -255,7 +255,7 @@ function getClientContract(client = 'generic', options: BuildContractOptions = {
   let conn: { prepare: (sql: string) => { all: () => Record<string, unknown>[] }; close: () => void } | null = null;
   try {
     const { dbFacade: db } = loadKernel();
-    conn = db.getConnection();
+    conn = db.acquirePooledConnection(null, false);
     agentsList = conn
       .prepare('SELECT name, title, purpose, skills, delegate_when, constraints_text FROM agents')
       .all()

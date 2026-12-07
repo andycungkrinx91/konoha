@@ -42,7 +42,7 @@ export {
   configAccessModule as configAccess
 };
 
-export { getCanonicalMcpToolNames, resolveMcpToolNameBySuffix } from './mcp_tool_names.js';
+export { getCanonicalMcpToolNames, resolveMcpToolNameBySuffix, WORKFLOW_GRAPH_TOOLS } from './mcp_tool_names.js';
 
 export {
   CircuitState,
@@ -287,6 +287,9 @@ export interface KernelRebuildFtsResult {
 export interface KernelDbFacade {
   DB_PATH: string;
   getConnection(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
+  acquirePooledConnection(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
+  closePooledConnections(dbPath?: string | null): void;
+  setPoolIdleMs(ms: number): void;
   getDb(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
   openRawConnection(dbPath: string, options?: KernelOpenRawConnectionOptions): SqliteDatabase;
   hasFts5Support(conn: Partial<dbSchemaModule.DbSchemaConnection> | null | undefined): boolean;

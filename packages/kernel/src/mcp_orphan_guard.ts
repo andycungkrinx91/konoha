@@ -11,6 +11,9 @@ export interface StdioGuardOptions {
   pollMs?: number;
   idleMs?: number;
   onExit?: (reason: string) => void;
+  platform?: NodeJS.Platform;
+  initialPpid?: number;
+  pidAliveFn?: (pid: number) => boolean;
 }
 
 export interface DaemonGuardOptions {
@@ -31,8 +34,8 @@ export function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException | null)?.code === 'EPERM';
   }
 }
 
@@ -72,7 +75,9 @@ export function startStdioOrphanGuard(options: StdioGuardOptions = {}): { noteAc
   const idleMs = options.idleMs || envInt('KONOHA_MCP_STDIO_IDLE_MS')
     || (Number(getConfigValue('mcp_stdio_idle_timeout_ms', 14400000)) || 14400000);
   const onExit = options.onExit || defaultOnExit;
-  const initialPpid = process.ppid;
+  const platform = options.platform || process.platform;
+  const initialPpid = typeof options.initialPpid === 'number' ? options.initialPpid : process.ppid;
+  const checkPidAlive = options.pidAliveFn || pidAlive;
   let lastActivity = Date.now();
   let stopped = false;
 
@@ -83,12 +88,16 @@ export function startStdioOrphanGuard(options: StdioGuardOptions = {}): { noteAc
 
   const timer = setInterval(() => {
     if (stopped) return;
-    // Detect parent exit on init reparenting (PPID 1) or subreaper adoption on POSIX.
+    // Detect parent exit on init reparenting (PPID 1), POSIX subreaper adoption,
+    // or Windows where PPID remains unchanged after the parent exits.
+    const parentDeadWin = platform === 'win32' && initialPpid > 1 && !checkPidAlive(initialPpid);
     const reparented = process.ppid === 1
-      || (process.platform !== 'win32' && initialPpid > 1 && process.ppid !== initialPpid);
-    if (reparented) {
+      || (platform !== 'win32' && initialPpid > 1 && process.ppid !== initialPpid);
+    if (parentDeadWin || reparented) {
       stop();
-      onExit(`parent process is gone (ppid ${initialPpid} -> ${process.ppid})`);
+      onExit(parentDeadWin
+        ? `parent process ${initialPpid} exited on win32`
+        : `parent process is gone (ppid ${initialPpid} -> ${process.ppid})`);
       return;
     }
     if (Date.now() - lastActivity > idleMs) {

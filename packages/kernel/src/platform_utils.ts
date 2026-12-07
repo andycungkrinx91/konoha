@@ -274,18 +274,29 @@ function getUvCommand(): string {
   return 'uv';
 }
 
+const commandAvailabilityCache = new Map<string, boolean>();
+
 function isCommandAvailable(cmd: string): boolean {
+  const cacheKey = `${process.env.PATH || ''}::${cmd}`;
+  const cached = commandAvailabilityCache.get(cacheKey);
+  if (cached !== undefined) return cached;
   const probe = IS_WIN ? 'where.exe' : 'which';
+  let available = false;
   try {
     const run = spawnSync(probe, [cmd], {
       encoding: 'utf-8',
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe']
     });
-    return run.status === 0 && Boolean((run.stdout || '').trim());
+    available = run.status === 0 && Boolean((run.stdout || '').trim());
   } catch {
-    return false;
+    available = false;
   }
+  if (commandAvailabilityCache.size > 256) {
+    commandAvailabilityCache.clear();
+  }
+  commandAvailabilityCache.set(cacheKey, available);
+  return available;
 }
 
 let _lastPreEnsurePath: string | null = null;

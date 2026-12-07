@@ -1,13 +1,16 @@
 /**
- * src/code_intel/tools.ts — thin re-export delegating to `@konoha/domain`.
+ * src/code_intel/tools.ts — thin re-export delegating to `@konoha/domain/code_intel/tools`.
  */
 
-import type * as DomainApi from '@konoha/domain';
+import type * as CodeIntelToolsApi from '@konoha/domain/code_intel/tools';
 import { loadWorkspacePackage } from '../workspace_pkg';
 
-export type { CodeIntelToolArgs } from '@konoha/domain';
+export type { CodeIntelToolArgs } from '@konoha/domain/code_intel/tools';
 
-const domain = loadWorkspacePackage<typeof DomainApi>('@konoha/domain', 'domain');
+const codeIntelTools = loadWorkspacePackage<typeof CodeIntelToolsApi>(
+  '@konoha/domain/code_intel/tools',
+  'domain'
+);
 
 export const {
   code_index,
@@ -24,4 +27,4 @@ export const {
   code_related_async,
   code_status,
   code_remove
-} = domain.codeIntelTools;
+} = codeIntelTools;

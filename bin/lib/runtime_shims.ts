@@ -6,11 +6,13 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { swallow } = require('@konoha/kernel');
+const { writeFileWithRetry, rmSyncWithRetry } = require('./prompt') as typeof import('./prompt.js');
 
 export interface ShimContext {
   mode?: number;
   isWin?: boolean;
   sourceCli?: string;
+  retryOpts?: import('./prompt.js').WinFsRetryOptions;
 }
 
 export interface ShimReport {
@@ -86,15 +88,19 @@ function _chmodExecutableIfPosix(shimPath: string, isWin?: boolean): void {
 
 /** Create or refresh one shim file when missing, dangling, or out of date. */
 export function updateExistingShim(shimPath: string, content: string, ctx: ShimContext, report: ShimReport): void {
-  const { mode, isWin, sourceCli } = ctx;
-  let st: { isSymbolicLink: () => boolean } | null = null;
+  const { mode, isWin, sourceCli, retryOpts } = ctx;
+  const fsRetry: import('./prompt.js').WinFsRetryOptions = {
+    platform: isWin ? 'win32' : process.platform,
+    ...retryOpts
+  };
+  let st: { isSymbolicLink: () => boolean; isFile?: () => boolean } | null = null;
   try {
     st = fs.lstatSync(shimPath);
   } catch (err) {
     swallow(err, 'runtime_shims#lstat');
   }
   if (!st) {
-    fs.writeFileSync(shimPath, content, { mode: mode || 0o666 });
+    writeFileWithRetry(shimPath, content, { mode: mode || 0o666 }, fsRetry);
     _chmodExecutableIfPosix(shimPath, isWin);
     report.created.push(shimPath);
     return;
@@ -112,13 +118,13 @@ export function updateExistingShim(shimPath: string, content: string, ctx: ShimC
       report.ok.push(shimPath);
       return;
     }
-    fs.unlinkSync(shimPath);
-  } else if (fs.readFileSync(shimPath, 'utf8') === content) {
+    rmSyncWithRetry(shimPath, { force: true }, fsRetry);
+  } else if ((!st.isFile || st.isFile()) && fs.readFileSync(shimPath, 'utf8') === content) {
     report.ok.push(shimPath);
     return;
   }
 
-  fs.writeFileSync(shimPath, content);
+  writeFileWithRetry(shimPath, content, undefined, fsRetry);
   _chmodExecutableIfPosix(shimPath, isWin);
   report.updated.push(shimPath);
 }

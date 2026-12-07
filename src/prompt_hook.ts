@@ -1,6 +1,8 @@
 'use strict';
 
 import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import * as readline from 'readline';
 import { readStdinJson, isConfirmedSelf, isKonohaInvocationPrompt, isKonohaSessionActive } from './hook-base';
 
@@ -61,6 +63,24 @@ const SELF_NUDGE = {
   ]
 };
 
+function _peekPendingInboxMessage(): string | null {
+  try {
+    const konohaDir = process.env.KONOHA_HOME
+      ? path.resolve(process.env.KONOHA_HOME)
+      : path.join(os.homedir(), '.konoha');
+    const candidateDb = process.env.KONOHA_DB_PATH || path.join(konohaDir, 'konoha.db');
+    if (candidateDb !== ':memory:' && !fs.existsSync(candidateDb)) return null;
+
+    const inbox = require('./queue/inbox') as InboxMod;
+    const pending = inbox.getNextPendingPrompt();
+    if (!pending) return null;
+    return `[INBOUND PROMPT QUEUE] Task #${pending.id} waiting from ${pending.source}: "${pending.prompt}". Execute via Konoha subagents.`;
+  } catch (_) {
+    /* intentional fallback: queue failure must never crash prompt hook */
+    return null;
+  }
+}
+
 async function main(): Promise<void> {
   try {
     const context = await readStdinJson();
@@ -72,31 +92,17 @@ async function main(): Promise<void> {
     if (!transcriptPath) process.exit(0);
 
     const { lastInput, isNewInput } = await getLastUserInput(transcriptPath);
-
     const isScopedKonoha = isKonohaInvocationPrompt(lastInput) || isKonohaSessionActive(context);
-    if (!isScopedKonoha) {
+    if (!isScopedKonoha || !isNewInput || !isConfirmedSelf(transcriptPath)) {
       process.exit(0);
     }
 
-    // Inbox notification peeks SQLite only — never claims, never writes prompt.md.
-    let pendingInboxMsg: string | null = null;
-    try {
-      const inbox = require('./queue/inbox') as InboxMod;
-      const pending = inbox.getNextPendingPrompt();
-      if (pending) {
-        pendingInboxMsg = `[INBOUND PROMPT QUEUE] Task #${pending.id} waiting from ${pending.source}: "${pending.prompt}". Execute via Konoha subagents.`;
-      }
-    } catch (_) {
-      /* intentional fallback: queue failure must never crash prompt hook */
+    const nudge = JSON.parse(JSON.stringify(SELF_NUDGE)) as { injectSteps: Array<{ ephemeralMessage: string }> };
+    const pendingInboxMsg = _peekPendingInboxMessage();
+    if (pendingInboxMsg) {
+      nudge.injectSteps.push({ ephemeralMessage: pendingInboxMsg });
     }
-
-    if (isNewInput && isConfirmedSelf(transcriptPath)) {
-      const nudge = JSON.parse(JSON.stringify(SELF_NUDGE)) as { injectSteps: Array<{ ephemeralMessage: string }> };
-      if (pendingInboxMsg) {
-        nudge.injectSteps.push({ ephemeralMessage: pendingInboxMsg });
-      }
-      console.log(JSON.stringify(nudge));
-    }
+    console.log(JSON.stringify(nudge));
   } catch {
     process.exit(0);
   }

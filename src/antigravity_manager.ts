@@ -532,6 +532,10 @@ function _writeTargetAntigravityMcp(mcpConfigPath: string, isPrimary: boolean, s
       if (!config.mcpServers) config.mcpServers = {};
     } catch { return; }
   }
+  // Purge retired Konoha MCP server entries after backup so legacy mirrors cannot resurrect stale tools.
+  for (const legacyServer of ['skills-db', 'konoha-files', 'semble']) {
+    delete config.mcpServers[legacyServer];
+  }
   Object.assign(config.mcpServers, servers);
   fs.writeFileSync(mcpConfigPath, JSON.stringify(config, null, 2) + '\n');
   try {

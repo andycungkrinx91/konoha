@@ -20,7 +20,9 @@ import {
   isSkillRowVisible,
   denyIfUnauthorized
 } from './skills_common';
-import migrate = require('../migrate');
+import type MigrateHelpersApi = require('@konoha/domain/migrate_helpers');
+import { loadWorkspacePackage } from '../workspace_pkg';
+const { shieldPromptInjection } = loadWorkspacePackage<typeof MigrateHelpersApi>('@konoha/domain/migrate_helpers', 'domain');
 import type KernelApi = require('@konoha/kernel');
 type Database = KernelApi.SqliteDatabase;
 
@@ -200,7 +202,7 @@ function _buildFindSkillResults(visibleRows: SkillRow[], trackingKey: string): R
       });
       continue;
     }
-    const shielded = migrate.shieldPromptInjection(row.content || '');
+    const shielded = shieldPromptInjection(row.content || '');
     const isAlreadyServed = servedSet.has(row.name);
     servedSet.add(row.name);
 
@@ -259,7 +261,7 @@ export function findSkill(
   }
 
   let conn: Database | null = null;
-  try { conn = db.getDb(); } catch (_) { conn = null; }
+  try { conn = db.acquirePooledConnection(); } catch (_) { conn = null; }
   try {
     const rows = _fetchCandidateSkillRows(conn, normKeyword, limit);
     _sortSkillRows(rows, normKeyword);
@@ -301,7 +303,7 @@ export function listSkills(agentName: string | null = null, fields: string[] | n
     : ['name', 'type', 'size'];
 
   let conn: Database | null = null;
-  try { conn = db.getDb(); } catch (_) { conn = null; }
+  try { conn = db.acquirePooledConnection(); } catch (_) { conn = null; }
   try {
     let rows: SkillRow[] = [];
     if (conn) {
@@ -375,7 +377,7 @@ export function getAgentSkills(agentName: string | null | undefined): unknown[] 
   if (!agentName) return null;
   let conn: Database | null = null;
   try {
-    conn = db.getDb();
+    conn = db.acquirePooledConnection();
     const row = conn.prepare('SELECT skills FROM agents WHERE name = ?').get(agentName);
     if (row && typeof row.skills === 'string' && row.skills) {
       try { return JSON.parse(row.skills) as unknown[]; } catch (_) { /* ignore */ }

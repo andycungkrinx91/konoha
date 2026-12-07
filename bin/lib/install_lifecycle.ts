@@ -276,4 +276,55 @@ async function runFullInstallationLifecycle(options: InstallLifecycleOptions = {
   };
 }
 
-export { getKonohaRoot, executePreInstallBackup, runTransactionalDatabaseMigration, runEmbedAndMigrationStage, runUiBuildStage, runFullInstallationLifecycle };
+function parseSafeDaemonPid(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const pid = Number(trimmed);
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid || pid === process.ppid) return null;
+  return pid;
+}
+
+function killPidSafe(pid: number): void {
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid || pid === process.ppid) return;
+  const { execSync } = require('child_process') as typeof import('child_process');
+  try {
+    if (process.platform === 'win32') execSync(`taskkill /F /T /PID ${pid}`, { stdio: 'ignore', windowsHide: true });
+    else process.kill(pid, 'SIGTERM');
+  } catch { /* process already exited */ }
+}
+
+function terminateDaemonPidFile(pidPath: string, pidName: string): string | null {
+  if (!fs.existsSync(pidPath)) return null;
+  try {
+    const pid = parseSafeDaemonPid(fs.readFileSync(pidPath, 'utf8'));
+    if (pid === null) return null;
+    killPidSafe(pid);
+    try { fs.rmSync(pidPath, { force: true, maxRetries: 3 }); } catch { /* advisory */ }
+    return `${pidName}:${pid}`;
+  } catch {
+    return null;
+  }
+}
+
+async function stopActiveKonohaDaemons(options: { konohaRoot?: string; uiPort?: number; allowInSandbox?: boolean } = {}): Promise<{ stopped: string[] }> {
+  const stopped: string[] = [];
+  if (process.env.KONOHA_TEST_SANDBOX === '1' && !options.allowInSandbox) return { stopped };
+  const konohaRoot = options.konohaRoot || getKonohaRoot();
+  if (!fs.existsSync(konohaRoot)) return { stopped };
+
+  const pidNames = new Set<string>(['ui.pid', 'bridge.pid']);
+  if (typeof options.uiPort === 'number') pidNames.add(`ui-${options.uiPort}.pid`);
+  try {
+    for (const entry of fs.readdirSync(konohaRoot)) {
+      if (/^ui-\d+\.pid$/.test(entry)) pidNames.add(entry);
+    }
+  } catch { /* non-fatal */ }
+
+  for (const pidName of pidNames) {
+    const entry = terminateDaemonPidFile(path.join(konohaRoot, pidName), pidName);
+    if (entry) stopped.push(entry);
+  }
+  return { stopped };
+}
+
+export { getKonohaRoot, executePreInstallBackup, runTransactionalDatabaseMigration, runEmbedAndMigrationStage, runUiBuildStage, runFullInstallationLifecycle, stopActiveKonohaDaemons };

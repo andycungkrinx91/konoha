@@ -22,11 +22,10 @@ import {
   resolveSessionIdForClientEnv,
   runtimeState,
   resolveMcpToolNameBySuffix,
-  swallow
+  swallow,
+  WORKFLOW_GRAPH_TOOLS
 } from '@konoha/kernel';
-import { personaMemory } from '@konoha/domain';
-import { bridge as adaptersBridge } from '@konoha/adapters';
-import { createBridgeDaemonManager, type DaemonHandles } from './file_tools_mcp_bridges.js';
+import type { DaemonHandles } from './file_tools_mcp_bridges.js';
 import {
   loadOptionalHostBinLib,
   requireHostSrcModule,
@@ -89,10 +88,16 @@ interface ToolDispatchHost {
 }
 
 const { createRequestScheduler } = requireHostSrcModule<RequestSchedulerHost>('mcp/request_scheduler');
-const { WORKFLOW_GRAPH_TOOLS } = requireHostSrcModule<{ WORKFLOW_GRAPH_TOOLS: readonly string[] }>('mcp/workflow_graph_dispatch');
-const { getBaselineBytesForTool } = requireHostSrcModule<{
-  getBaselineBytesForTool: (tool: string, args: Record<string, unknown>) => number;
-}>('file_tools_savings_baseline');
+
+let cachedGetBaselineBytesForTool: ((tool: string, args: Record<string, unknown>) => number) | null = null;
+function getBaselineBytes(tool: string, args: Record<string, unknown>): number {
+  if (!cachedGetBaselineBytesForTool) {
+    cachedGetBaselineBytesForTool = requireHostSrcModule<{
+      getBaselineBytesForTool: (tool: string, args: Record<string, unknown>) => number;
+    }>('file_tools_savings_baseline').getBaselineBytesForTool;
+  }
+  return cachedGetBaselineBytesForTool(tool, args);
+}
 
 try {
   applyConfigEnv();
@@ -260,7 +265,7 @@ function touchActiveSessionHeartbeat(client: string, connState?: McpConnectionSt
   try {
     const sessionId = resolveEffectiveSessionId(client, connState);
     if (!sessionId) return;
-    const conn = dbFacade.getConnection();
+    const conn = dbFacade.acquirePooledConnection(null, false);
     try {
       conn.prepare("UPDATE active_sessions SET last_active_at = datetime('now') WHERE session_id = ?").run(sessionId);
     } finally {
@@ -281,7 +286,7 @@ function logToolCallSavings(
   try {
     if (liveActivityState.isSelfLoggingTool(toolName)) return;
     const queryStr = JSON.stringify(args || {}).slice(0, 500);
-    const baselineBytes = getBaselineBytesForTool(toolName, args || {});
+    const baselineBytes = getBaselineBytes(toolName, args || {});
     const client = explicitClient || runtimeState.getMcpContext()?.client || _detectCliFallbackClient() || 'unattributed';
     const resolvedAgent = agent || resolveCallAgent(toolName, args || {});
     getSavingsLogger().log(toolName, queryStr, returnedBytes, { client, agent: resolvedAgent }, baselineBytes);
@@ -332,14 +337,15 @@ function recordActiveSession(client: string, root: string | null, connState: Mcp
     }
 
     const effectiveRoot = root || process.cwd();
-    const pHash = personaMemory.computeProjectHash(effectiveRoot);
+    const personaMemoryProjects = require('@konoha/domain/persona_memory_projects') as typeof import('@konoha/domain/persona_memory_projects');
+    const pHash = personaMemoryProjects.computeProjectHash(effectiveRoot);
     try {
-      personaMemory.saveOrUpdateProject(effectiveRoot);
+      personaMemoryProjects.saveOrUpdateProject(effectiveRoot);
     } catch (projErr) {
       swallow(projErr, 'file_tools_mcp:save_or_update_project');
     }
 
-    const conn = dbFacade.getConnection();
+    const conn = dbFacade.acquirePooledConnection(null, false);
     try {
       conn.prepare(`
         INSERT INTO active_sessions (client, workspace_root, session_id, project_hash, last_active_at)
@@ -533,10 +539,10 @@ function _toolErrorFlag(text: string): boolean {
 }
 
 async function _dispatchToolText(toolName: string, args: Record<string, unknown>): Promise<{ text: string; isError?: boolean }> {
-  const dispatcher = requireHostSrcModule<ToolDispatchHost>('mcp/tool_dispatch');
-  if (!dispatcher.WORKFLOW_GRAPH_TOOLS.includes(toolName)) {
+  if (!WORKFLOW_GRAPH_TOOLS.includes(toolName)) {
     return await router.dispatchToolAsync(toolName, args);
   }
+  const dispatcher = requireHostSrcModule<ToolDispatchHost>('mcp/tool_dispatch');
   const prepared = router.prepareToolCall(toolName, args);
   if (prepared.error) return { text: JSON.stringify({ error: prepared.error }), isError: true };
   const text = await dispatcher.executeTool(toolName, prepared.args);
@@ -564,14 +570,20 @@ function selectAdvertisedTools(allTools: unknown[]): unknown[] {
   });
 }
 
-const bridgeDaemon = createBridgeDaemonManager({
-  serverName: SERVER_NAME,
-  dbPath: DB_PATH,
-  bridgePort,
-  gatewayPort
-});
+function stopGatewayIfNeeded(handles: DaemonHandles): void {
+  if (process.env.KONOHA_DAEMON !== 'true' && !handles.pollInterval && !handles.watcher) return;
+  try {
+    const { bridge: adaptersBridge } = require('@konoha/adapters') as typeof import('@konoha/adapters');
+    adaptersBridge.gateway.stopGateway().catch((err: unknown) => {
+      swallow(err, 'file_tools_mcp:stop_gateway');
+    });
+  } catch (err) {
+    swallow(err, 'file_tools_mcp:stop_gateway_require');
+  }
+}
 
 function setupStdioMcpListener(handles: DaemonHandles): void {
+  dbFacade.setPoolIdleMs(5000);
   const stdioSession = createMcpSession({ syncGlobals: true });
   const rl = readline.createInterface({
     input: process.stdin,
@@ -583,38 +595,40 @@ function setupStdioMcpListener(handles: DaemonHandles): void {
     serializedTools: [...WORKFLOW_GRAPH_TOOLS],
     handleRequest: stdioSession.handleRequest,
     writeLine: (obj: unknown) => process.stdout.write(`${JSON.stringify(obj)}\n`),
-    onIdleClose: () => process.exit(0)
+    onIdleClose: () => {
+      dbFacade.closePooledConnections();
+      process.exit(0);
+    }
   });
 
-  const clearOwnLiveHeartbeats = (): void => {
+  const cleanupRuntimeResources = (): void => {
     try {
       liveActivityState.clearLiveAgentPid(process.pid);
     } catch (err) {
       swallow(err, 'file_tools_mcp:clear_live_pid');
     }
+    try {
+      dbFacade.closePooledConnections();
+    } catch (err) {
+      swallow(err, 'file_tools_mcp:close_pooled_connections');
+    }
   };
 
-  process.once('exit', clearOwnLiveHeartbeats);
+  process.once('exit', cleanupRuntimeResources);
   for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     const onSignal = (): void => {
-      clearOwnLiveHeartbeats();
+      cleanupRuntimeResources();
       process.kill(process.pid, sig);
     };
     process.once(sig, onSignal);
   }
 
   rl.on('close', () => {
-    clearOwnLiveHeartbeats();
+    cleanupRuntimeResources();
     orphanGuard.stop();
     if (handles.pollInterval) clearInterval(handles.pollInterval);
     if (handles.watcher) handles.watcher.close();
-    try {
-      adaptersBridge.gateway.stopGateway().catch((err: unknown) => {
-        swallow(err, 'file_tools_mcp:stop_gateway');
-      });
-    } catch (err) {
-      swallow(err, 'file_tools_mcp:stop_gateway_require');
-    }
+    stopGatewayIfNeeded(handles);
     scheduler.markClosing();
   });
 
@@ -627,6 +641,13 @@ function setupStdioMcpListener(handles: DaemonHandles): void {
 function main(): void {
   let handles: DaemonHandles = { pollInterval: null, watcher: null };
   if (process.env.KONOHA_DAEMON === 'true') {
+    const { createBridgeDaemonManager } = require('./file_tools_mcp_bridges.js') as typeof import('./file_tools_mcp_bridges.js');
+    const bridgeDaemon = createBridgeDaemonManager({
+      serverName: SERVER_NAME,
+      dbPath: DB_PATH,
+      bridgePort,
+      gatewayPort
+    });
     handles = bridgeDaemon.startDaemonBackgroundServices();
     mcpOrphanGuard.startDaemonOrphanGuard();
   } else {

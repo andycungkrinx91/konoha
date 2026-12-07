@@ -13,7 +13,7 @@ import tokenUsage = require('@konoha/primitives');
 import kernel = require('@konoha/kernel');
 type Database = kernel.SqliteDatabase;
 
-const { getDb, DB_PATH } = dbModule;
+const { acquirePooledConnection, DB_PATH } = dbModule;
 
 const DEFAULT_BASELINE = 550000; // ~140k tokens — matches server.js fallback
 
@@ -195,7 +195,7 @@ function log(
     || 'unattributed';
   const usage = optObj ? (optObj.usage ?? null) : null;
   const agent = kernel.resolveAttributedAgent(optObj ? optObj.agent : null, tool, query);
-  const conn = getDb();
+  const conn = acquirePooledConnection(null, false);
   try {
     const retBytes = typeof returnedBytes === 'number' && Number.isFinite(returnedBytes) ? returnedBytes : 0;
     const baseline = _calculateBaseline(conn, tool, query, retBytes, _baselineBytes);
@@ -241,7 +241,7 @@ function pruneToolCalls(
   dbPath: string | null = null
 ): { deleted: number; retentionDays: number; error?: string } {
   const days = Math.max(Number(retentionDays) || 90, 1);
-  const conn = getDb(dbPath || DB_PATH);
+  const conn = acquirePooledConnection(dbPath || DB_PATH, false);
   try {
     const res = conn.prepare(`
       DELETE FROM tool_calls
