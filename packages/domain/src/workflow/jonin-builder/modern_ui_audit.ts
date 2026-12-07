@@ -6,6 +6,18 @@ import {
   type ProjectUiAuditOptions,
   type UiSurfaceKind
 } from './ui_surface.js';
+import {
+  buildUiRejectionDetails,
+  computeInlineUiContentHash,
+  computeProjectUiContentHash,
+  getCachedModernAudit,
+  getCachedProjectAudit,
+  hashUiFileContent,
+  setCachedModernAudit,
+  setCachedProjectAudit,
+  type CollectedUiFile,
+  type UiGateFailureDetail
+} from './ui_audit_cache.js';
 
 /**
  * Modern UI/UX audit gate helpers for Jonin Live Browser Monitor.
@@ -29,6 +41,9 @@ export interface ModernUiAuditResult {
     bottom_dock_menu: boolean;
   };
   issues: string[];
+  rejections?: UiGateFailureDetail[];
+  content_hash?: string;
+  cache_hit?: boolean;
 }
 
 export interface ProjectUiAuditResult {
@@ -49,6 +64,9 @@ export interface ProjectUiAuditResult {
   has_theme_toggle: boolean;
   has_bottom_dock: boolean;
   issues: string[];
+  rejections?: UiGateFailureDetail[];
+  content_hash?: string;
+  cache_hit?: boolean;
 }
 
 const PLACEHOLDER_IMAGE_RE =
@@ -400,16 +418,14 @@ function hasFrostedBottomDock(combined: string): { ok: boolean; reason?: string 
   return { ok: true };
 }
 
-/**
- * Collects authored UI source/stylesheets inside a project directory for audit verification.
- */
-export function collectProjectUiSource(
+function collectProjectUiFiles(
   projectDir: string,
   candidateFiles: readonly string[] = []
-): { combined: string; filesScanned: string[] } {
+): { combined: string; filesScanned: string[]; files: CollectedUiFile[] } {
   const seen = new Set<string>();
   const chunks: string[] = [];
   const filesScanned: string[] = [];
+  const files: CollectedUiFile[] = [];
   const absRoot = path.resolve(projectDir);
 
   const ingestFile = (absPath: string): void => {
@@ -420,8 +436,11 @@ export function collectProjectUiSource(
       if (!st.isFile() || st.size > 512 * 1024) return;
       const ext = path.extname(absPath).toLowerCase();
       if (!UI_SCAN_EXTS.has(ext)) return;
-      chunks.push(fs.readFileSync(absPath, 'utf8'));
-      filesScanned.push(path.relative(absRoot, absPath).replace(/\\/g, '/') || path.basename(absPath));
+      const content = fs.readFileSync(absPath, 'utf8');
+      const relPath = path.relative(absRoot, absPath).replace(/\\/g, '/') || path.basename(absPath);
+      chunks.push(content);
+      filesScanned.push(relPath);
+      files.push({ relPath, content, sha256: hashUiFileContent(content) });
     } catch { /* unreadable file skipped */ }
   };
 
@@ -447,7 +466,18 @@ export function collectProjectUiSource(
     }
   }
 
-  return { combined: chunks.join('\n'), filesScanned };
+  return { combined: chunks.join('\n'), filesScanned, files };
+}
+
+/**
+ * Collects authored UI source/stylesheets inside a project directory for audit verification.
+ */
+export function collectProjectUiSource(
+  projectDir: string,
+  candidateFiles: readonly string[] = []
+): { combined: string; filesScanned: string[] } {
+  const { combined, filesScanned } = collectProjectUiFiles(projectDir, candidateFiles);
+  return { combined, filesScanned };
 }
 
 /**
@@ -460,12 +490,15 @@ export function auditProjectUiDirectory(
   candidateFiles: readonly string[] = [],
   options: ProjectUiAuditOptions = {}
 ): ProjectUiAuditResult {
-  const { combined, filesScanned } = collectProjectUiSource(projectDir, candidateFiles);
+  const { combined, filesScanned, files } = collectProjectUiFiles(projectDir, candidateFiles);
   const detected = options.surface
     ? { surface: options.surface, source: 'explicit', optOut: false }
     : detectProjectUiSurface(projectDir, combined, filesScanned);
   const surface = detected.surface;
   const optOut = options.optOut === true || detected.optOut;
+  const contentHash = computeProjectUiContentHash(files, { surface, surfaceSource: detected.source, optOut });
+  const cached = getCachedProjectAudit<ProjectUiAuditResult>(contentHash);
+  if (cached) return cached;
   const blockingGates = new Set(optOut ? [] : SURFACE_BLOCKING_GATES[surface]);
 
   const grad = inspectFourGradientTokens(combined);
@@ -517,7 +550,15 @@ export function auditProjectUiDirectory(
     else advisories.push(`${f.message}${optOut ? ' [waived: UI gate opt-out]' : ` [advisory: not required on the ${surface} surface]`}`);
   }
 
-  return {
+  const rejections = issues.length > 0
+    ? buildUiRejectionDetails(
+        files,
+        { grad, glassOk, opaqueCard, carousel, oversizedNav, themeToggle, bottomDock, hasPlaceholder },
+        blockingGates
+      )
+    : [];
+
+  return setCachedProjectAudit<ProjectUiAuditResult>(contentHash, {
     passed: issues.length === 0,
     surface,
     surface_source: detected.source,
@@ -532,8 +573,10 @@ export function auditProjectUiDirectory(
     oversized_nav_detected: oversizedNav,
     has_theme_toggle: themeToggle.ok,
     has_bottom_dock: bottomDock.ok,
-    issues
-  };
+    issues,
+    rejections,
+    content_hash: contentHash
+  });
 }
 
 /**
@@ -541,7 +584,12 @@ export function auditProjectUiDirectory(
  * to reject generic stock scaffolds (e.g. picsum.photos + flat unstyled shells).
  */
 export function auditModernFrontendUi(html = '', sourceCode = ''): ModernUiAuditResult {
-  const combined = `${String(html || '')}\n${String(sourceCode || '')}`;
+  const rawHtml = String(html || '');
+  const rawSource = String(sourceCode || '');
+  const contentHash = computeInlineUiContentHash(rawHtml, rawSource);
+  const cached = getCachedModernAudit<ModernUiAuditResult>(contentHash);
+  if (cached) return cached;
+  const combined = `${rawHtml}\n${rawSource}`;
   const hasPlaceholderImages = PLACEHOLDER_IMAGE_RE.test(combined);
   const gradInfo = inspectFourGradientTokens(combined);
   const hasFourGradient = gradInfo.passed;
@@ -619,11 +667,19 @@ export function auditModernFrontendUi(html = '', sourceCode = ''): ModernUiAudit
     );
   }
   const passedCount = Object.values(checks).filter(Boolean).length;
-  return {
+  const rejections = issues.length > 0
+    ? buildUiRejectionDetails(
+        [{ relPath: 'rendered.html', content: combined, sha256: contentHash }],
+        { grad: gradInfo, glassOk: hasGlass, opaqueCard, carousel: carouselCheck, oversizedNav, themeToggle: themeCheck, bottomDock: dockCheck, hasPlaceholder: hasPlaceholderImages, hasMotionOrScroll }
+      )
+    : [];
+  return setCachedModernAudit<ModernUiAuditResult>(contentHash, {
     passed: issues.length === 0,
     score: `${passedCount}/${Object.keys(checks).length}`,
     placeholder_images_detected: hasPlaceholderImages,
     checks,
-    issues
-  };
+    issues,
+    rejections,
+    content_hash: contentHash
+  });
 }

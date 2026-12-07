@@ -25,6 +25,10 @@ import { buildGapQueries, identifyGaps } from './chunin_research_gaps';
 import type { KnowledgeGap } from './chunin_research_gaps';
 import { renderResearchReport } from './chunin_research_report';
 import type { ResearchReport } from './chunin_research_report';
+import type KernelApi = require('@konoha/kernel');
+type Database = KernelApi.SqliteDatabase;
+
+const DEFAULT_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export interface SearchResult {
   url?: string;
@@ -74,6 +78,14 @@ export interface DeepResearchOptions {
   includeReport?: boolean;
   /** Cap the number of cited findings in that report. */
   maxClaims?: number;
+  /** Optional SQLite connection for cache-first local lookup/writeback. */
+  conn?: Database | null;
+  /** Enable cache-first local lookup (defaults true when `conn` is supplied). */
+  cacheFirst?: boolean;
+  /** Recency bound in ms before a cached topic entry is treated as expired. */
+  cacheMaxAgeMs?: number;
+  /** Clock override for deterministic recency/expiry testing. */
+  now?: number | string | Date;
 }
 
 export interface DeepResearchResult {
@@ -87,6 +99,10 @@ export interface DeepResearchResult {
   queries: string[];
   /** Search calls that threw, with the message verbatim. */
   errors: ResearchError[];
+  /** True when the run served fresh entries from local chunin_knowledge with 0 searches. */
+  cache_hit?: boolean;
+  /** Age in ms of the newest cached entry served on a cache hit. */
+  cache_age_ms?: number;
   /** Present when `includeReport` is true. */
   report?: ResearchReport;
 }
@@ -165,10 +181,78 @@ export async function runDeepResearchLoop({
   depth = 2,
   maxResults = 5,
   includeReport = false,
-  maxClaims
+  maxClaims,
+  conn = null,
+  cacheFirst,
+  cacheMaxAgeMs = DEFAULT_CACHE_MAX_AGE_MS,
+  now
 }: DeepResearchOptions): Promise<DeepResearchResult> {
   const clampedBreadth = clamp(breadth, 3, 5);
   const clampedDepth = clamp(depth, 2, 3);
+  const topicText = String(topic == null ? '' : topic).trim();
+  const useCache = typeof cacheFirst === 'boolean' ? cacheFirst : Boolean(conn);
+  const knowledgeMod = useCache
+    ? (require('./chunin_knowledge') as typeof import('./chunin_knowledge'))
+    : null;
+
+  if (useCache && knowledgeMod && topicText && cacheMaxAgeMs > 0) {
+    try {
+      const cachedRows = await knowledgeMod.retrieveCachedTopic({
+        topic: topicText,
+        topK: Math.max(1, Math.min(Number(maxResults) || 5, 25)),
+        conn,
+        maxAgeMs: cacheMaxAgeMs,
+        now
+      });
+      if (cachedRows.length > 0) {
+        const learnings: Learning[] = [];
+        const visitedSet = new Set<string>();
+        const visitedUrls: string[] = [];
+        const nowMs = typeof now === 'number' ? now : (now ? Date.parse(String(now)) : Date.now());
+        let newestAgeMs = Number.POSITIVE_INFINITY;
+        for (const row of cachedRows) {
+          const url = canonicalizeUrl(row.canonical_url) || null;
+          if (url && !visitedSet.has(url)) {
+            visitedSet.add(url);
+            visitedUrls.push(url);
+          }
+          learnings.push({
+            learning_text: row.learning_text,
+            canonical_url: url,
+            source_title: row.source_title || '',
+            citation_id: row.citation_id || ''
+          });
+          const stamp = Date.parse(row.last_verified_at || row.created_at || '');
+          if (Number.isFinite(stamp) && Number.isFinite(nowMs)) {
+            newestAgeMs = Math.min(newestAgeMs, Math.max(0, nowMs - stamp));
+          }
+        }
+        const cachedResult: DeepResearchResult = {
+          learnings,
+          followUpQuestions: [],
+          visitedUrls,
+          levels: 0,
+          gaps: [],
+          queries: [],
+          errors: [],
+          cache_hit: true,
+          cache_age_ms: Number.isFinite(newestAgeMs) ? newestAgeMs : 0
+        };
+        if (includeReport) {
+          cachedResult.report = renderResearchReport({
+            topic,
+            learnings,
+            gaps: [],
+            levels: 1,
+            queries: [],
+            maxClaims
+          });
+        }
+        return cachedResult;
+      }
+    } catch { /* fall through to live search when cache table is absent */ }
+  }
+
   const state: ResearchState = {
     learnings: [],
     followUpQuestions: [],
@@ -178,7 +262,7 @@ export async function runDeepResearchLoop({
   const openQuestions: string[] = [];
   const errors: ResearchError[] = [];
   const queries: string[] = [];
-  let currentQueries = [String(topic == null ? '' : topic).trim()].filter(Boolean);
+  let currentQueries = [topicText].filter(Boolean);
   let currentBreadth = clampedBreadth;
   let levels = 0;
   let gaps: KnowledgeGap[] = [];
@@ -196,6 +280,22 @@ export async function runDeepResearchLoop({
     currentQueries = buildGapQueries(gaps, currentBreadth);
   }
 
+  if (useCache && knowledgeMod && topicText && state.learnings.length > 0) {
+    try {
+      await knowledgeMod.storeLearnings({
+        topic: topicText,
+        learnings: state.learnings.map((l) => ({
+          learning_text: l.learning_text,
+          canonical_url: l.canonical_url || '',
+          source_title: l.source_title,
+          citation_id: l.citation_id,
+          confidence_tier: l.canonical_url ? 'corroborated' : 'unverified'
+        })),
+        conn
+      });
+    } catch { /* best-effort writeback when schema is absent */ }
+  }
+
   const result: DeepResearchResult = {
     learnings: state.learnings,
     followUpQuestions: state.followUpQuestions,
@@ -203,7 +303,8 @@ export async function runDeepResearchLoop({
     levels,
     gaps,
     queries,
-    errors
+    errors,
+    ...(useCache ? { cache_hit: false } : {})
   };
 
   if (includeReport) {

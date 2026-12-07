@@ -231,7 +231,7 @@ function _delegationGuard(state: AnyRec, status: AnyRec, taskDir: string): AnyRe
 async function _applySlopGate(projectPath: string, status: AnyRec): Promise<boolean> {
   let aislopTestBypass = false;
   try {
-    const gateRes = await runAislopGate(projectPath, status, { async: true });
+    const gateRes = await runAislopGate(projectPath, status, { async: true, gateStage: 'final' });
     if (gateRes && gateRes.enforced === false && gateRes.ok === true) {
       aislopTestBypass = true;
     }

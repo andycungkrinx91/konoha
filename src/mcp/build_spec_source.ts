@@ -157,7 +157,7 @@ function inspectSourceContent(fpath: string, filename: string, size: number): So
     meta.sha256 = crypto.createHash('sha256').update(rawContent).digest('hex');
     if (size <= 50000) {
       const content = rawContent.toString('utf8');
-      meta.content_excerpt = content.substring(0, 120);
+      meta.content_excerpt = content.substring(0, 80);
       meta.framework_hints = buildSpecCommon.frameworkSourceSignals(filename, content);
       meta.has_exports_or_imports = /\b(import|export)\b/.test(content);
       meta.signals = {
@@ -414,7 +414,6 @@ function buildFromSource(
     directives,
     image_to_code_required: detectedImages.length > 0,
     required_skills: agentSkills,
-    skill_load_sequence: agentSkills,
     delegate_constraints: directives,
     absolute_image_paths: detectedImages.map((m) => path.resolve(path.join(resolvedSourceDir, m.filename || ''))),
     forbid_build_from_text: detectedImages.length > 0,

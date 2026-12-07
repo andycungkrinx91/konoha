@@ -209,7 +209,6 @@ function buildFromText(
     },
     directives,
     required_skills: agentSkills,
-    skill_load_sequence: agentSkills,
     delegate_constraints: directives,
     taste_dials: validatedDials,
     scaffold_command: frameworkSpec.scaffold_command || '',

@@ -67,12 +67,13 @@ function isSpawnableAdvisor(agentName: unknown): boolean {
 // for (PROMPT_CEILING_BYTES in memory_subagent_runner.js), so the task text is
 // bounded here instead of being allowed to grow the directive without limit.
 const SPAWN_TASK_EXCERPT_BYTES = 1200;
+const CLI_FALLBACK_EXCERPT_BYTES = 240;
 
-function truncateSpawnTask(raw: string): string {
+function truncateSpawnTask(raw: string, maxBytes = SPAWN_TASK_EXCERPT_BYTES): string {
   const buf = Buffer.from(raw, 'utf8');
-  if (buf.length <= SPAWN_TASK_EXCERPT_BYTES) return raw;
-  const cut = buf.subarray(0, SPAWN_TASK_EXCERPT_BYTES).toString('utf8').replace(/�$/, '');
-  return `${cut}\n[task truncated at ${SPAWN_TASK_EXCERPT_BYTES} bytes; the full task is in the delegation envelope]`;
+  if (buf.length <= maxBytes) return raw;
+  const cut = buf.subarray(0, maxBytes).toString('utf8').replace(/\uFFFD$/, '');
+  return `${cut}\n[task truncated at ${maxBytes} bytes; the full task is in the delegation envelope]`;
 }
 
 /**
@@ -223,9 +224,9 @@ function _shellQuotePosix(value: string | null | undefined): string {
  * to the child (the text is already inside POSIX single quotes), so they are
  * dropped rather than escaped — markdown offers no escape inside a code span.
  */
-function _cliTaskExcerpt(prompt: string | null | undefined): string {
+function _cliTaskExcerpt(prompt: string | null | undefined, maxBytes = SPAWN_TASK_EXCERPT_BYTES): string {
   const raw = typeof prompt === 'string' && prompt.trim() ? prompt.trim() : '(no task text supplied by the dispatcher)';
-  return _shellQuotePosix(truncateSpawnTask(raw).replace(/`/g, ''));
+  return _shellQuotePosix(truncateSpawnTask(raw, maxBytes).replace(/`/g, ''));
 }
 
 // Agent tokens must survive to the deployed profile name verbatim. The previous
@@ -282,7 +283,8 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
   // (the case this fallback exists for) would loop forever. `--task` is required
   // by the parser, and the raw text is POSIX-quoted instead of reusing the
   // JSON-encoded taskArg, whose `$` and backticks a shell would expand.
-  const cliBase = `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${targetAgent}${clientFlag} --task ${_cliTaskExcerpt(prompt)} --execute${resolvedWt ? ` --cwd ${_shellQuotePosix(resolvedWt)}` : ''}`;
+  const cliExcerptBytes = desc && desc.generic ? SPAWN_TASK_EXCERPT_BYTES : CLI_FALLBACK_EXCERPT_BYTES;
+  const cliBase = `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${targetAgent}${clientFlag} --task ${_cliTaskExcerpt(prompt, cliExcerptBytes)} --execute${resolvedWt ? ` --cwd ${_shellQuotePosix(resolvedWt)}` : ''}`;
 
   // Red skills are @akatsuki-only: a spawn for any other agent never carries them.
   const skillAuthz = require('@konoha/domain');
@@ -305,6 +307,12 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
   }
 
   if (desc && desc.supported && desc.tool && typeof desc.args === 'function') {
+    if (desc.generic) {
+      return [
+        '## Spawn (mandatory)',
+        `Spawn \`${targetAgent}\` via CLI fallback: \`${cliBase}\`. Report via \`konoha.report_from_agent\`.`
+      ].join('\n');
+    }
     const callStr = desc.args({ client, agent: targetAgent, skills: skillsForTarget, projectPath, prompt, taskArg, taskDir, worktreePath: resolvedWt });
     return [
       '## Spawn (mandatory)',

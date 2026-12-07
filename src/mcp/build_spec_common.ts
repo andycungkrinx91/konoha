@@ -347,7 +347,7 @@ function generateRandomGradientPalette(seed = 'konoha'): {
   };
   const cssTokensBlock = [
     `:root, [data-theme="light"] { --grad-1: ${colors[0]}; --grad-2: ${colors[1]}; --grad-3: ${colors[2]}; --grad-4: ${colors[3]}; --grad-ambient: ${cssGradient}; --grad-mesh: ${cssMeshGradient}; --surface-glass: rgba(255, 255, 255, 0.72); --border-hairline: rgba(12, 10, 10, 0.14); --ink: #0c0a0a; --header-scrolled-bg: rgba(244, 239, 236, 0.92); --header-scrolled-fg: #0c0a0a; }`,
-    `[data-theme="dark"] { --grad-1: ${colors[0]}; --grad-2: ${colors[1]}; --grad-3: ${colors[2]}; --grad-4: ${colors[3]}; --grad-ambient: ${cssGradient}; --grad-mesh: ${cssMeshGradient}; --surface-glass: rgba(12, 10, 10, 0.68); --border-hairline: rgba(255, 255, 255, 0.16); --ink: #f4efec; --header-scrolled-bg: rgba(12, 10, 10, 0.92); --header-scrolled-fg: #f4efec; }`
+    `[data-theme="dark"] { --surface-glass: rgba(12, 10, 10, 0.68); --border-hairline: rgba(255, 255, 255, 0.16); --ink: #f4efec; --header-scrolled-bg: rgba(12, 10, 10, 0.92); --header-scrolled-fg: #f4efec; }`
   ].join('\n');
   return {
     colors,

@@ -25,6 +25,11 @@ export {
   type ProjectUiAuditResult
 } from './modern_ui_audit.js';
 import { auditModernFrontendUi, collectProjectUiSource } from './modern_ui_audit.js';
+import {
+  computeRenderedHtmlCacheKey,
+  getCachedRenderedHtml,
+  setCachedRenderedHtml
+} from './ui_audit_cache.js';
 export {
   buildDevSpawnSpec,
   detectDevServerUrlFromOutput,
@@ -255,6 +260,28 @@ export function inspectRenderedHtml(
   const raw = String(html || '');
   const projectSource = options.projectDir ? collectProjectUiSource(options.projectDir).combined : '';
   const combinedSource = [options.sourceCode || '', projectSource].filter(Boolean).join('\n');
+  const activeViewports = Array.isArray(viewports) && viewports.length > 0 ? viewports : DEFAULT_VIEWPORTS;
+  const renderedCacheKey = computeRenderedHtmlCacheKey(
+    raw,
+    combinedSource,
+    JSON.stringify(activeViewports),
+    Boolean(options.requireMotionAnd3d),
+    Boolean(options.requireModernUi)
+  );
+  const cachedInspection = getCachedRenderedHtml<Record<string, unknown>>(renderedCacheKey);
+  if (cachedInspection) return cachedInspection as ReturnType<typeof _buildRenderedInspection>;
+  return setCachedRenderedHtml(
+    renderedCacheKey,
+    _buildRenderedInspection(raw, combinedSource, activeViewports, options) as Record<string, unknown>
+  ) as ReturnType<typeof _buildRenderedInspection>;
+}
+
+function _buildRenderedInspection(
+  raw: string,
+  combinedSource: string,
+  activeViewports: ViewportSpec[],
+  options: InspectHtmlOptions
+) {
   const hasMetaGenerator =
     /<meta\s+[^>]*name=["']generator["'][^>]*content=["']Build by konoha["'][^>]*>/i.test(raw) ||
     /<meta\s+[^>]*content=["']Build by konoha["'][^>]*name=["']generator["'][^>]*>/i.test(raw);
@@ -269,9 +296,7 @@ export function inspectRenderedHtml(
   const motion3d = inspectMotionAnd3dCapabilities(raw, combinedSource);
   const modernUi = auditModernFrontendUi(raw, combinedSource);
 
-  const viewportChecks = (
-    Array.isArray(viewports) && viewports.length > 0 ? viewports : DEFAULT_VIEWPORTS
-  ).map((vp) => ({
+  const viewportChecks = activeViewports.map((vp) => ({
     name: vp.name || `${vp.width}x${vp.height}`,
     width: vp.width,
     height: vp.height,
@@ -307,7 +332,8 @@ export function inspectRenderedHtml(
     motion_3d_audit: motion3d,
     modern_ui_audit: modernUi,
     viewports: viewportChecks,
-    issues
+    issues,
+    rejections: options.requireModernUi && !modernUi.passed ? (modernUi.rejections || []) : undefined
   };
 }
 

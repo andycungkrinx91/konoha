@@ -20,11 +20,16 @@ import {
   AislopScanResult,
   SlopFinding
 } from './anti_slop_types';
-import { executeAislopScan, executeAislopScanAsync, isBrokenModuleCacheError } from './aislop_scan_invoke';
+import {
+  executeAislopScan,
+  executeAislopScanAsync,
+  isBrokenModuleCacheError,
+  resolveChangedWithDirectImports
+} from './aislop_scan_invoke';
 import type { OptionalAislopConfig as AislopResolvedConfig } from '../aislop_config_optional';
 
 export type { AislopScanOptions, AislopScanResult, SlopFinding };
-export { executeAislopScan, executeAislopScanAsync, isBrokenModuleCacheError };
+export { executeAislopScan, executeAislopScanAsync, isBrokenModuleCacheError, resolveChangedWithDirectImports };
 export {
   AislopIndexResolveOptions,
   buildAislopEnv,
@@ -184,46 +189,80 @@ export interface AntiSlopAuditArgs {
   path?: string;
   files?: string[] | string;
   changed_files?: string[];
+  created_files?: string[];
+  createdFiles?: string[];
   task_dir?: string;
   taskDir?: string;
   task_id?: string;
   taskId?: string;
   id?: string;
   strict?: boolean;
+  gate_stage?: 'intermediate' | 'final';
+  gateStage?: 'intermediate' | 'final';
+  incremental?: boolean;
 }
 
-function resolveTargetFiles(args: AntiSlopAuditArgs, root: string): string[] {
-  if (Array.isArray(args.files) && args.files.length > 0) return args.files;
-  if (Array.isArray(args.changed_files) && args.changed_files.length > 0) return args.changed_files;
-  if (typeof args.files === 'string' && args.files.trim()) {
-    return args.files.split(',').map((f) => f.trim()).filter(Boolean);
+function _resolveAuditGateStage(args: AntiSlopAuditArgs): 'intermediate' | 'final' | undefined {
+  const stage = args.gate_stage || args.gateStage;
+  if (stage === 'final') return 'final';
+  if (stage === 'intermediate' || args.incremental === true) return 'intermediate';
+  return undefined;
+}
+
+function resolveTargetFiles(args: AntiSlopAuditArgs, root: string, gateStage?: 'intermediate' | 'final'): string[] {
+  if (gateStage === 'final') {
+    return collectCandidateFiles(root, 5000);
   }
-  const td = args.task_dir || args.taskDir;
-  if (td) {
-    const fromStatus = _getChangedFilesFromTaskDir(td);
-    if (fromStatus.length > 0) return fromStatus;
+  const seeds: string[] = [];
+  if (Array.isArray(args.files) && args.files.length > 0) seeds.push(...args.files);
+  else if (typeof args.files === 'string' && args.files.trim()) {
+    seeds.push(...args.files.split(',').map((f) => f.trim()).filter(Boolean));
+  }
+  if (Array.isArray(args.changed_files) && args.changed_files.length > 0) seeds.push(...args.changed_files);
+  if (Array.isArray(args.created_files) && args.created_files.length > 0) seeds.push(...args.created_files);
+  if (Array.isArray(args.createdFiles) && args.createdFiles.length > 0) seeds.push(...args.createdFiles);
+  if (seeds.length === 0) {
+    const td = args.task_dir || args.taskDir;
+    if (td) {
+      const fromStatus = _getChangedFilesFromTaskDir(td);
+      if (fromStatus.length > 0) seeds.push(...fromStatus);
+    }
+  }
+  if (seeds.length > 0) {
+    return gateStage === 'intermediate' ? resolveChangedWithDirectImports(root, seeds) : seeds;
   }
   return collectCandidateFiles(root, 50);
 }
 
-function _prepareAudit(args: AntiSlopAuditArgs): { root: string; resolvedFiles: string[] } {
+function _prepareAudit(args: AntiSlopAuditArgs): {
+  root: string;
+  resolvedFiles: string[];
+  gateStage?: 'intermediate' | 'final';
+  scanOptions: AislopScanOptions;
+} {
   process.stderr.write(`[mcp konoha] tool_call: anti_slop(args=${JSON.stringify(args)})\n`);
   const root = args.project_path || args.path || getWorkspaceRoot() || process.cwd();
-  const resolvedFiles = resolveTargetFiles(args, root)
+  const gateStage = _resolveAuditGateStage(args);
+  const resolvedFiles = resolveTargetFiles(args, root, gateStage)
     .map((f) => (path.isAbsolute(f) ? f : path.resolve(root, f)))
     .filter((f) => fs.existsSync(f) && fs.statSync(f).isFile());
-  return { root, resolvedFiles };
+  const scanOptions: AislopScanOptions = gateStage === 'final'
+    ? { gateStage: 'final', changes: false }
+    : (gateStage === 'intermediate'
+        ? { targetFiles: resolvedFiles, gateStage: 'intermediate', changes: false }
+        : { targetFiles: resolvedFiles });
+  return { root, resolvedFiles, gateStage, scanOptions };
 }
 
 export function runAntiSlopAudit(args: AntiSlopAuditArgs = {}, agentName: string | null = null): string {
-  const { root, resolvedFiles } = _prepareAudit(args);
-  return _finishAudit(args, agentName, root, resolvedFiles, runAislopScanEngine(root, resolvedFiles));
+  const { root, resolvedFiles, gateStage, scanOptions } = _prepareAudit(args);
+  return _finishAudit(args, agentName, root, resolvedFiles, executeAislopScan(root, scanOptions), gateStage);
 }
 
 /** Async twin: keeps the MCP event loop free while the scanner subprocess runs. */
 export async function runAntiSlopAuditAsync(args: AntiSlopAuditArgs = {}, agentName: string | null = null): Promise<string> {
-  const { root, resolvedFiles } = _prepareAudit(args);
-  return _finishAudit(args, agentName, root, resolvedFiles, await executeAislopScanAsync(root, { targetFiles: resolvedFiles }));
+  const { root, resolvedFiles, gateStage, scanOptions } = _prepareAudit(args);
+  return _finishAudit(args, agentName, root, resolvedFiles, await executeAislopScanAsync(root, scanOptions), gateStage);
 }
 
 function _finishAudit(
@@ -231,7 +270,8 @@ function _finishAudit(
   agentName: string | null,
   root: string,
   resolvedFiles: string[],
-  engineResult: AislopScanResult
+  engineResult: AislopScanResult,
+  gateStage?: 'intermediate' | 'final'
 ): string {
   const semanticFindings: SlopFinding[] = [];
   for (const rf of resolvedFiles) {
@@ -278,6 +318,8 @@ function _finishAudit(
     score: finalScore,
     findings: allFindings,
     files_scanned: relativeFilesScanned,
+    scan_mode: engineResult.scan_mode || (gateStage === 'final' ? 'full' : 'incremental'),
+    ...(gateStage ? { gate_stage: gateStage } : {}),
     summary: isClean
       ? 'Zero AI Slop verified across all changes (Score: 100/100, 0 findings).'
       : `AI Slop detected: ${totalFindings} findings (Score: ${finalScore}/100). Remediation required.`

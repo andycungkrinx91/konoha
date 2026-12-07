@@ -80,6 +80,7 @@ const { getSliceExecutor, getSubagentSpawner } = require('../slice_executor_regi
 const { canonicalClientKey, validateSpawnCapability, spawnSubagent, HARNESS_BINARIES } = require('../../subagent_spawner');
 const { serializeSpawnContext } = require('../../subagent_spawner_harness');
 const { syncTodoAndWalkthrough } = require('../../todo_walkthrough_sync');
+const { buildCompactChildBranchResult, buildCompactChildReplies } = require('./execute_reply_helpers');
 const worktree = require('../../worktree_isolation');
 
 function recordCompletedDispatch(status: ExecuteStatus, dispatchId: string | null | undefined): void {
@@ -232,19 +233,16 @@ async function _executeTaskBranchConcurrently(
         const validation = Array.isArray(spawnRes.validation) && spawnRes.validation.length > 0
           ? spawnRes.validation
           : [`child_spawn_verified:${targetAgent}:${autoSpawn.client} (exit 0)`];
-        branchResult = {
-          ...spawnRes,
-          task_id: task.id,
-          agent: spawnRes.agent || targetAgent,
-          client: spawnRes.client || autoSpawn.client,
-          summary: verifiedSummary,
-          status: 'completed',
-          spawn_state: 'completed',
-          child_execution_verified: true,
-          pending_advisor_steers: combinedSteers.length > 0 ? combinedSteers : undefined,
-          steering_directive: steeringDirective,
-          validation
-        };
+        branchResult = buildCompactChildBranchResult({
+          spawnRes,
+          taskId: task.id,
+          targetAgent,
+          client: autoSpawn.client,
+          verifiedSummary,
+          validation,
+          combinedSteers,
+          steeringDirective
+        });
       } else {
         deferredSpawnFailure = spawnRes && typeof spawnRes === 'object' ? spawnRes : { ok: false, error: `Child spawn failed for @${targetAgent}.` };
       }
@@ -603,7 +601,6 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
 
   let executionError = null;
 
-  let todoSync = null;
   let execSupervision: Record<string, unknown> | null = null;
   let executedTasks: ExecuteTask[] = [];
   try {
@@ -631,7 +628,7 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
       }
     }
 
-    todoSync = syncTodoAndWalkthrough(status, { client: state.client || status.client || '', taskDir });
+    syncTodoAndWalkthrough(status, { client: state.client || status.client || '', taskDir });
     if (taskDir) {
       fs.mkdirSync(taskDir, { recursive: true });
       saveWorkflowStatus(taskDir, status);
@@ -652,13 +649,15 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
     ? spawnDirectiveLine
     : (pendingSteers.length > 0 ? formatSteerInjectionBlock(pendingSteers) : undefined);
   const advisorInterrupted = Boolean(execSupervision?.interrupted || executedTasks.some((t) => Boolean(t.advisor_interrupted)));
+  const childReplies = buildCompactChildReplies(executedTasks);
+  const primaryReply = childReplies[0] || null;
+  const resolvedTaskId = (typeof status.task_id === 'string' && status.task_id) || (primaryReply ? primaryReply.task_id : null);
   const outputPayload = {
     status,
     phase: status.phase || (executionError ? 'error' : 'execute'),
-    report: status.report || state.report || '',
-    todos: todoSync ? todoSync.todos : undefined,
-    walkthrough_steps: todoSync ? todoSync.walkthrough_steps : undefined,
-    client_todo_directive: todoSync ? todoSync.client_todo_directive : undefined,
+    task_id: resolvedTaskId,
+    record_id: primaryReply ? primaryReply.record_id : null,
+    child_replies: childReplies.length > 0 ? childReplies : undefined,
     advisor_review: execSupervision || undefined,
     advisor_interrupted: advisorInterrupted,
     pending_advisor_steers: pendingSteers.length > 0 ? pendingSteers : undefined,
@@ -683,7 +682,8 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
     resumeNode: spawnPending ? 'node_execute' : undefined,
     source: {
       phase: outputPayload.phase,
-      report: outputPayload.report,
+      taskId: outputPayload.task_id,
+      recordId: outputPayload.record_id,
       taskCount: executedTasks.length,
       advisorInterrupted,
       circuitOpen,

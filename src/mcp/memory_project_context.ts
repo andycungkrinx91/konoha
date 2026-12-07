@@ -11,8 +11,11 @@ import sharedContext = require('./shared_context');
 import todoSync = require('./todo_walkthrough_sync');
 import store = require('./memory_project_store');
 import {
+  buildCompactReportReceipt,
   checkJoninDeliverables,
-  checkTokubetsuDeliverables
+  checkTokubetsuDeliverables,
+  persistReportToContractStore,
+  type DeliverableRejectionDetail
 } from './report_deliverable_gates';
 
 type AnyRec = Record<string, unknown>;
@@ -44,7 +47,7 @@ const personaMemory = require('@konoha/domain').personaMemory;
 const { getWorkspaceRoot } = require('@konoha/kernel');
 const { logToolCall } = require('./skills');
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus, VALIDATION_EVIDENCE_PATTERN } = workflowCommon;
-const { applyAgentReportToTodos, syncTodoAndWalkthrough, formatTodoSyncBlock } = todoSync;
+const { applyAgentReportToTodos, syncTodoAndWalkthrough } = todoSync;
 
 export interface ValidationAssessment {
   verified: boolean;
@@ -461,10 +464,12 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
 
   let reportSummary = opts.summary;
   let joninUiGate: AnyRec | undefined;
+  let gateRejections: DeliverableRejectionDetail[] | undefined;
   if (cleanAgent === 'tokubetsu-jonin') {
     const docRes = checkTokubetsuDeliverables(opts.filesCreated, opts.filesModified, reportSummary, finalStatus);
     finalStatus = docRes.finalStatus;
     reportSummary = docRes.summary;
+    gateRejections = docRes.rejections;
   } else if (cleanAgent === 'jonin') {
     const uiRes = checkJoninDeliverables(opts.filesCreated, opts.filesModified, pPath, reportSummary, finalStatus, {
       surface: opts.uiSurface,
@@ -473,6 +478,7 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
     finalStatus = uiRes.finalStatus;
     reportSummary = uiRes.summary;
     joninUiGate = uiRes.uiGate;
+    gateRejections = uiRes.rejections;
   }
 
   let safeTaskDir = '';
@@ -503,9 +509,12 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
   });
 
   const effTaskId = opts.taskId || (workflowStatus?.current_dispatch as AnyRec)?.task_id as string || (safeTaskDir ? path.basename(safeTaskDir) : null) || 'task_active';
-  const rejectedReason = joninUiGate && !joninUiGate.passed
-    ? (Array.isArray(joninUiGate.issues) ? (joninUiGate.issues as string[]).join('; ') : reportSummary)
-    : `Score exceeds 3.0% threshold: ${reportSummary}`;
+  const firstRejection = Array.isArray(gateRejections) && gateRejections.length > 0 ? gateRejections[0] : null;
+  const rejectedReason = firstRejection
+    ? `[${firstRejection.check} @ ${firstRejection.location}] ${firstRejection.expected} (pattern: ${firstRejection.pattern})`
+    : (joninUiGate && !joninUiGate.passed
+        ? (Array.isArray(joninUiGate.issues) ? String(joninUiGate.issues[0] || reportSummary) : reportSummary)
+        : `Score exceeds 3.0% threshold: ${reportSummary}`);
   const result: ReportResult = {
     status: 'recorded', agent: cleanAgent, task_status: finalStatus, summary: reportSummary, verified,
     files_created: opts.filesCreated || [], files_modified: opts.filesModified || [], learnings_saved_count: savedIds.length,
@@ -513,7 +522,7 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
     ui_gate: joninUiGate
   };
 
-  const finalizeCtx = { cleanAgent, effTaskId, pPath, opts: safeOpts, workflowStatus, reportSummary, verified, verificationReason, result, safeTaskDir, allLearnings };
+  const finalizeCtx = { cleanAgent, effTaskId, pPath, opts: safeOpts, workflowStatus, reportSummary, verified, verificationReason, result, safeTaskDir, allLearnings, gateRejections };
   const evalOutcome = _evaluateAndRecordEvidence(
     { cleanAgent, effTaskId, pPath, opts: safeOpts, workflowStatus, reportSummary, finalStatus, verified, verificationReason, result },
     useModelJudge
@@ -525,16 +534,16 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
 }
 
 function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
-  const { cleanAgent, effTaskId, pPath, opts, workflowStatus, reportSummary, verified, verificationReason, result, safeTaskDir, allLearnings } = ctx as {
+  const { cleanAgent, effTaskId, pPath, opts, workflowStatus, reportSummary, verified, verificationReason, result, safeTaskDir, allLearnings, gateRejections } = ctx as {
     cleanAgent: string; effTaskId: string; pPath: string; opts: ParsedReportOptions; workflowStatus: WorkflowStatus | null;
     reportSummary: string; verified: boolean; verificationReason: string; result: ReportResult;
-    safeTaskDir: string; allLearnings: string[];
+    safeTaskDir: string; allLearnings: string[]; gateRejections?: DeliverableRejectionDetail[];
   };
   const finalStatus = evalOutcome.finalStatus;
   const actClient = evalOutcome.actClient;
 
   const syncTarget = (workflowStatus || { prompt: reportSummary, client: actClient, assigned_agent: cleanAgent }) as SyncStatusBoundary;
-  const syncBundle = syncTodoAndWalkthrough(syncTarget, {
+  syncTodoAndWalkthrough(syncTarget, {
     client: actClient,
     taskDir: safeTaskDir,
     taskId: effTaskId
@@ -542,15 +551,27 @@ function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
   if (safeTaskDir && workflowStatus) {
     try { saveWorkflowStatus(safeTaskDir, workflowStatus); } catch (_) { /* best-effort save */ }
   }
-  result.todos = syncBundle.todos;
-  result.client_todo_directive = syncBundle.client_todo_directive;
-  result.todo_sync_block = formatTodoSyncBlock(syncBundle.client_todo_directive, syncBundle.todos);
 
-  if (!verified) {
-    result.verification_reason = verificationReason;
-    result.remediation = "Task recorded as UNVERIFIED. Re-run validation commands, then re-report with entries like 'npm run build exited 0'.";
-  } else if (finalStatus === 'rejected' && result.ui_gate) {
-    result.remediation = 'Task REJECTED by Jonin First-Pass UI Gate. Emit --grad-1..--grad-4 + --grad-mesh/--grad-ambient, full glassmorphism on ALL cards, 3+ item 3D interactive hero carousel, compact frosted nav, rendered Dark/Light toggle, and frosted Bottom Menu Dock, then re-verify.';
+  let receiptReason: string | null = (typeof result.reason === 'string' ? result.reason : null);
+  let receiptRemediation: string | null = null;
+  const firstRejection = Array.isArray(gateRejections) && gateRejections.length > 0 ? gateRejections[0] : null;
+  if (finalStatus === 'rejected') {
+    if (firstRejection) {
+      receiptReason = `[${firstRejection.check} @ ${firstRejection.location}] ${firstRejection.expected} (pattern: ${firstRejection.pattern})`;
+      receiptRemediation = `Fix ${firstRejection.check} at ${firstRejection.location}: ${firstRejection.expected}`;
+    } else {
+      receiptReason = receiptReason || reportSummary;
+      receiptRemediation = reportSummary;
+    }
+  } else if (!verified) {
+    receiptReason = verificationReason;
+    receiptRemediation = "Task recorded as UNVERIFIED. Re-run validation commands, then re-report with entries like 'npm run build exited 0'.";
+  } else if (result.advisor_interrupted) {
+    const firstViolation = Array.isArray(result.advisor_violations) && result.advisor_violations.length > 0
+      ? (result.advisor_violations[0] as AnyRec)
+      : null;
+    receiptReason = String(firstViolation?.detail || firstViolation?.type || result.advisor_directive || 'Advisor interrupted report');
+    receiptRemediation = String(result.advisor_directive || 'Address advisor violations and re-report with verified evidence.');
   }
 
   // Cross-agent context: publish this finding so sibling specialists dispatched
@@ -572,60 +593,58 @@ function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
     process.stderr.write(`[mcp report_from_agent] shared context skipped: ${(e as Error).message}\n`);
   }
 
+  let recordId: string | null = null;
   try {
     if (safeTaskDir) {
-      const contractStore = require('../workflow/kage-reviewer/sdlc_contract_store');
-      contractStore.writeContractJsonlRecord(safeTaskDir, {
-        record_type: 'report',
-        agent: cleanAgent,
-        task_id: effTaskId,
-        task_status: finalStatus,
-        summary: reportSummary,
+      const rootTaskId = String((workflowStatus as AnyRec)?.task_id || path.basename(safeTaskDir) || effTaskId);
+      const sessionId = String(opts.sessionId || (workflowStatus as SyncStatusBoundary | null)?.session_id || '');
+      recordId = persistReportToContractStore({
+        safeTaskDir,
+        cleanAgent,
+        effTaskId,
+        finalStatus,
+        reportSummary,
         validation: opts.validation || [],
-        files_modified: opts.filesModified || [],
-        files_created: opts.filesCreated || [],
-        verified
+        filesModified: opts.filesModified || [],
+        filesCreated: opts.filesCreated || [],
+        verified,
+        rootTaskId,
+        sessionId,
+        actClient
       });
-      const rootTaskId = (workflowStatus as AnyRec)?.task_id || (safeTaskDir ? path.basename(safeTaskDir) : effTaskId);
-      contractStore.recordContract({
-        task_id: rootTaskId,
-        record_type: 'report',
-        session_id: opts.sessionId || (workflowStatus as SyncStatusBoundary | null)?.session_id || '',
-        client: actClient,
-        payload: {
-          subtask_id: effTaskId,
-          agent: cleanAgent,
-          task_status: finalStatus,
-          summary: reportSummary,
-          validation: opts.validation || [],
-          files_modified: opts.filesModified || [],
-          verified
-        }
-      });
-      if (effTaskId && effTaskId !== rootTaskId) {
-        contractStore.recordContract({
-          task_id: effTaskId,
-          record_type: 'report',
-          session_id: opts.sessionId || (workflowStatus as SyncStatusBoundary | null)?.session_id || '',
-          client: actClient,
-          payload: {
-            root_task_id: rootTaskId,
-            agent: cleanAgent,
-            task_status: finalStatus,
-            summary: reportSummary,
-            validation: opts.validation || [],
-            files_modified: opts.filesModified || [],
-            verified
-          }
-        });
-      }
     }
   } catch (e) {
     process.stderr.write(`[mcp report_from_agent] contract record skipped: ${(e as Error).message}\n`);
   }
 
   _notifyKageReview(cleanAgent, finalStatus, verified, { summary: reportSummary, effTaskId, filesModified: opts.filesModified, actClient });
-  const res = JSON.stringify(result);
+  const advisorFields: AnyRec = {};
+  if (result.advisor_interrupted) {
+    advisorFields.advisor_status = result.advisor_status;
+    advisorFields.advisor_interrupted = true;
+    advisorFields.advisor_tokens_used = result.advisor_tokens_used;
+    advisorFields.advisor_directive = result.advisor_directive;
+    advisorFields.advisor_violations = result.advisor_violations;
+    advisorFields.advisor_steer_call = result.advisor_steer_call;
+    advisorFields.advisor_target_agent = result.advisor_target_agent;
+  }
+  if (typeof result.advisor_judge_tokens === 'number' && result.advisor_judge_tokens > 0) {
+    advisorFields.advisor_judge_tokens = result.advisor_judge_tokens;
+  }
+  const receipt = buildCompactReportReceipt({
+    status: result.status,
+    cleanAgent,
+    finalStatus,
+    verified,
+    reason: receiptReason,
+    remediation: receiptRemediation,
+    uiGate: result.ui_gate,
+    rejections: gateRejections,
+    recordId,
+    effTaskId,
+    advisorFields
+  });
+  const res = JSON.stringify(receipt);
   logToolCall('report_from_agent', `agent=${cleanAgent} status=${finalStatus}`, res, cleanAgent);
   return res;
 }

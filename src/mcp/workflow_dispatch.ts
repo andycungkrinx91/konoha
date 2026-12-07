@@ -102,6 +102,10 @@ function _aislopGateResult(
   status: WorkflowStatusLike | undefined,
   scanResult: AislopScanResult
 ): Record<string, unknown> {
+  const scopeMeta = {
+    ...(scanResult.gate_stage ? { gate_stage: scanResult.gate_stage } : {}),
+    ...(scanResult.scan_mode ? { scan_mode: scanResult.scan_mode } : {})
+  };
   if (!scanResult.ok) {
     _aislopBreaker.recordFailure();
     const failureGate: Record<string, unknown> = {
@@ -112,6 +116,7 @@ function _aislopGateResult(
       errors: scanResult.errors,
       warnings: scanResult.warnings,
       findings: scanResult.findings,
+      ...scopeMeta,
       reason: scanResult.error || 'Zero-AI-Slop gate failed: findings > 0 or score < 100'
     };
     if (status) status.aislop_gate = failureGate;
@@ -127,6 +132,7 @@ function _aislopGateResult(
     findings: [],
     errors: 0,
     warnings: 0,
+    ...scopeMeta,
     cached_at: Date.now()
   };
   if (status) status.aislop_gate = passGate;
@@ -143,21 +149,23 @@ function _aislopGateResult(
 export function runAislopGate(
   projectPath: string,
   status?: WorkflowStatusLike,
-  options: { async?: boolean } = {}
+  options: { async?: boolean; gateStage?: 'intermediate' | 'final' } = {}
 ): Record<string, unknown> | Promise<Record<string, unknown>> {
   const bypass = _aislopGateBypass(status);
   if (bypass) return options.async ? Promise.resolve(bypass) : bypass;
-  const changedFiles: string[] = (status && Array.isArray(status.changed_files)) ? status.changed_files : [];
+  const gateStage = options.gateStage;
+  const changedFiles: string[] = gateStage === 'final'
+    ? []
+    : ((status && Array.isArray(status.changed_files)) ? status.changed_files : []);
+  const scanOpts = gateStage === 'final'
+    ? { gateStage: 'final' as const, changes: false, timeoutMs: AISLOP_GATE_TIMEOUT_MS }
+    : (gateStage === 'intermediate'
+        ? { changedFiles, gateStage: 'intermediate' as const, timeoutMs: AISLOP_GATE_TIMEOUT_MS }
+        : { changedFiles, timeoutMs: AISLOP_GATE_TIMEOUT_MS });
   if (options.async) {
-    return executeAislopScanAsync(projectPath, {
-      changedFiles,
-      timeoutMs: AISLOP_GATE_TIMEOUT_MS
-    }).then((scanResult) => _aislopGateResult(status, scanResult));
+    return executeAislopScanAsync(projectPath, scanOpts).then((scanResult) => _aislopGateResult(status, scanResult));
   }
-  return _aislopGateResult(status, executeAislopScan(projectPath, {
-    changedFiles,
-    timeoutMs: AISLOP_GATE_TIMEOUT_MS
-  }));
+  return _aislopGateResult(status, executeAislopScan(projectPath, scanOpts));
 }
 
 export function workflowDispatch(
