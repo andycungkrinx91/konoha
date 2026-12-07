@@ -88,7 +88,7 @@ function check(name, cond, detail?) {
   const isoHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-hook-home-'));
   try {
     const transcript = makeTranscript(dir, ['/konoha check prompt hook speed']);
-    const env = { ...process.env, HOME: isoHome, USERPROFILE: isoHome, KONOHA_HOME: path.join(isoHome, '.konoha') };
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: isoHome, USERPROFILE: isoHome, KONOHA_HOME: path.join(isoHome, '.konoha') };
     delete env.KONOHA_DB_PATH;
     const stdout = execFileSync(process.execPath, [HOOK], {
       input: JSON.stringify({ transcriptPath: transcript }),
