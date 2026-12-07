@@ -150,10 +150,12 @@ export function checkTokubetsuDeliverables(
     const file = failedDoc.file_path || failedDoc.target;
     const pattern = firstFinding?.evidence || `score=${failedDoc.score}%`;
     const line = _findEvidenceLine(file, firstFinding?.evidence || '');
+    const hint = failedDoc.remediation_hints[0];
+    const thresholdNote = `Score ${failedDoc.score}% exceeds 3.0% threshold`;
     const rejection: DeliverableRejectionDetail = {
       check: firstFinding?.rule || 'doc_quality_gate',
       pattern,
-      expected: failedDoc.remediation_hints[0] || `AI detection score (${failedDoc.score}%) must be < 3.0%`,
+      expected: hint ? `${thresholdNote}: ${hint}` : `${thresholdNote} (must be < 3.0%)`,
       file,
       line,
       location: `${file}:${line}`
@@ -238,6 +240,7 @@ export function buildCompactReportReceipt(params: {
   remediation: string | null;
   uiGate: unknown;
   rejections?: DeliverableRejectionDetail[];
+  learningsSavedCount?: number;
   recordId: string | null;
   effTaskId: string;
   advisorFields?: Record<string, unknown>;
@@ -251,6 +254,7 @@ export function buildCompactReportReceipt(params: {
     reason: params.reason,
     remediation: params.remediation,
     ui_gate: ui ? { passed: Boolean(ui.passed), issues: Array.isArray(ui.issues) ? ui.issues : [] } : null,
+    learnings_saved_count: typeof params.learningsSavedCount === 'number' ? params.learningsSavedCount : 0,
     record_id: params.recordId,
     task_id: params.effTaskId
   };

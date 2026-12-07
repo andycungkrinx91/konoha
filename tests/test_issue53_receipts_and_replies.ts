@@ -70,6 +70,7 @@ async function runO1AndO2Checks(): Promise<void> {
     assert.strictEqual(receipt.reason, null);
     assert.strictEqual(receipt.remediation, null);
     assert.strictEqual(receipt.ui_gate, null);
+    assert.strictEqual(receipt.learnings_saved_count, 0, 'O1: compact receipt must preserve learnings_saved_count integer');
     assert.strictEqual(receipt.task_id, 'step_1');
     assert.ok(typeof receipt.record_id === 'string' && receipt.record_id.startsWith('ctr_'), 'O1: record_id must point to persisted contract record');
 
@@ -155,7 +156,21 @@ async function runO1AndO2Checks(): Promise<void> {
     assert.ok(Array.isArray(docGate.rejections) && docGate.rejections.length > 0, 'O2: Tokubetsu gate must attach rejections detail');
     const d0 = docGate.rejections[0];
     assert.ok(d0.check && d0.file && typeof d0.line === 'number' && d0.location.endsWith(`:${d0.line}`), 'O2: Tokubetsu detail must include file:line');
+    assert.ok(d0.expected.includes('exceeds 3.0%'), `O2: Tokubetsu rejection must retain score threshold reason, got ${d0.expected}`);
     assert.ok(docGate.summary.includes(d0.check) && docGate.summary.includes(d0.location), 'O2: Tokubetsu rejection summary must name check and file:line');
+    const docRejected = JSON.parse(reportFromAgent({
+      agent: 'tokubetsu-jonin',
+      summary: 'Drafted executive report.',
+      status: 'completed',
+      filesCreated: [sloppyDoc],
+      validation: ['npm test exited 0'],
+      taskDir,
+      taskId: 'step_doc',
+      projectPath: projDir,
+      client: 'omp'
+    }) as string);
+    assert.strictEqual(docRejected.task_status, 'rejected');
+    assert.ok(String(docRejected.reason).includes('exceeds 3.0%') && String(docRejected.reason).includes(d0.location), 'O1/O2: reportFromAgent doc rejection reason must keep both score threshold and file:line');
     console.log(`[O1/O2 PASS] Receipt reduced ${fullBytes}B -> ${receiptBytes}B; O2 file:line & remediation verified.`);
   } finally {
     tryRmSyncWithRetry(projDir, { label: 'o1o2-proj' });

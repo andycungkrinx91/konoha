@@ -640,6 +640,7 @@ function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
     remediation: receiptRemediation,
     uiGate: result.ui_gate,
     rejections: gateRejections,
+    learningsSavedCount: typeof result.learnings_saved_count === 'number' ? result.learnings_saved_count : 0,
     recordId,
     effTaskId,
     advisorFields
