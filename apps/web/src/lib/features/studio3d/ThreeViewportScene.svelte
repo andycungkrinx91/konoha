@@ -64,14 +64,26 @@
   const activePreset = $derived(resolveStudioPreset(lightingPreset));
 
   function disposeObjectTree(root: THREE.Object3D) {
+    const pbrSlots = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'bumpMap'] as const;
+    const disposedTextures = new Set<THREE.Texture>();
+    const disposeMat = (m: any) => {
+      if (!m) return;
+      if (m.userData?.__isAnimeToon) {
+        m.dispose();
+        return;
+      }
+      for (const slot of pbrSlots) {
+        const tex = m[slot];
+        if (tex && typeof tex.dispose === 'function' && !disposedTextures.has(tex)) {
+          disposedTextures.add(tex);
+          tex.dispose();
+        }
+      }
+      m.dispose();
+    };
     root.traverse((child: any) => {
       if (child.userData?.__animeOutline) return;
       if (child.geometry) child.geometry.dispose();
-      const disposeMat = (m: any) => {
-        if (!m) return;
-        if (m.map && !m.userData?.__isAnimeToon) m.map.dispose();
-        m.dispose();
-      };
       const orig = child.userData?.__origMaterial;
       const toon = child.userData?.__toonMaterial;
       if (toon) {

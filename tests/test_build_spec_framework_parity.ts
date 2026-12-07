@@ -177,6 +177,30 @@ function testDesktopNavSeededVarietyAndDeterminism(srcDir: string): void {
   assert.ok(sourcePatterns.size >= 3, `Expected >= 3 distinct desktop nav patterns across seeds in buildFromSource, got ${sourcePatterns.size}`);
 }
 
+function extractRenderedTemplatePortion(fw: string, code: string): string {
+  if (fw === 'nextjs') {
+    const start = code.indexOf('function renderNodeBody(');
+    assert.ok(start > 0, 'nextjs: missing renderNodeBody template function');
+    return code.slice(start);
+  }
+  if (fw === 'sveltekit') {
+    const scriptEnd = code.indexOf('</script>');
+    const styleStart = code.indexOf('<style>');
+    assert.ok(scriptEnd > 0 && styleStart > scriptEnd, 'sveltekit: missing template bounds');
+    return code.slice(scriptEnd + '</script>'.length, styleStart);
+  }
+  if (fw === 'nuxt') {
+    const tplStart = code.indexOf('<template>');
+    const tplEnd = code.indexOf('</template>');
+    assert.ok(tplStart > 0 && tplEnd > tplStart, 'nuxt: missing <template> bounds');
+    return code.slice(tplStart, tplEnd + '</template>'.length);
+  }
+  const tplStart = code.indexOf('template: `');
+  const stylesStart = code.indexOf('styles: [`');
+  assert.ok(tplStart > 0 && stylesStart > tplStart, 'angular: missing template literal bounds');
+  return code.slice(tplStart, stylesStart);
+}
+
 async function testGenerativeUiHero4SlidesAndParity(): Promise<void> {
   const payload = [
     JSON.stringify({ v: 1, type: 'meta', title: 'Four Slide Hero', seed: 'parity-kui', theme: 'dark' }),
@@ -195,26 +219,59 @@ async function testGenerativeUiHero4SlidesAndParity(): Promise<void> {
         ]
       }
     }),
-    JSON.stringify({ v: 1, id: 'card1', type: 'card', props: { title: 'Glass Card', icon: 'sparkle', href: '/cards' } }),
+    JSON.stringify({ v: 1, id: 'sec1', type: 'section', props: { title: 'Grid Section', layout: 'bento', columns: 3 } }),
+    JSON.stringify({ v: 1, id: 'card1', parent: 'sec1', type: 'card', props: { title: 'Glass Card', badge: 'Featured', icon: 'sparkle', href: '/cards' } }),
+    JSON.stringify({ v: 1, id: 'met1', parent: 'sec1', type: 'metric', props: { label: 'Latency', value: '4.2ms', delta: '-12%', trend: 'up', icon: 'chart-line-up' } }),
+    JSON.stringify({ v: 1, id: 'med1', parent: 'sec1', type: 'media', props: { src: '/assets/stage.webp', alt: 'Stage visual', aspect: '4/3' } }),
+    JSON.stringify({ v: 1, id: 'bdg1', parent: 'sec1', type: 'badge', props: { label: 'Verified', tone: 'success', icon: 'check-circle' } }),
+    JSON.stringify({ v: 1, id: 'cal1', type: 'callout', props: { title: 'Notice', body: 'Zero unvalidated HTML.', tone: 'warn', icon: 'warning' } }),
     JSON.stringify({ v: 1, id: 'btn1', type: 'button', props: { label: 'Sync', action: 'sync_cards', icon: 'lightning' } }),
-    JSON.stringify({ v: 1, id: 'lst1', type: 'list', props: { items: [{ title: 'Item A', detail: 'Active' }] } }),
+    JSON.stringify({ v: 1, id: 'lst1', type: 'list', props: { items: [{ title: 'Item A', detail: 'Active', icon: 'pulse', href: '/items/a' }] } }),
     JSON.stringify({ v: 1, id: 'tbl1', type: 'table', props: { columns: ['Target', 'Status'], rows: [['nextjs', 'ready']] } }),
     JSON.stringify({ v: 1, type: 'done' })
   ].join('\n');
 
   const consumed = await consumeGenerativeUiChunks([payload], { target: 'nextjs', seed: 'parity-kui' });
   assert.strictEqual(consumed.ok, true);
-  assert.strictEqual(consumed.nodes.length, 5);
+  assert.strictEqual(consumed.nodes.length, 10);
 
   const rendered = renderGenerativeUiForAllTargets(consumed.nodes, { seed: 'parity-kui', componentName: 'ParityDeck' });
   for (const fw of GENERATIVE_UI_TARGETS) {
     const out = rendered[fw];
+    const tpl = extractRenderedTemplatePortion(fw, out.code);
+
     assert.ok(out.code.includes('Slide Four'), `${fw}: 4th hero slide must render`);
     assert.ok(out.css.includes('transition: transform 280ms'), `${fw}: .kui-glass card transition missing`);
     assert.ok(out.css.includes('--header-scrolled-bg:') && out.css.includes('--header-scrolled-fg:'), `${fw}: scrolled header contrast tokens missing`);
     assert.ok(out.css.includes('.kui-hero-stage { width: 100%; border-radius: 0; border: 0;'), `${fw}: full-width frameless hero stage missing`);
     assert.ok(out.css.includes('touch-action: none') && out.css.includes('@media (min-width: 768px) { [data-bottom-dock] { display: none; } }'), `${fw}: touch-action or mobile-only bottom dock rule missing`);
     assert.ok(out.code.includes('sync_cards') && out.code.includes('Item A') && out.code.includes('<table'), `${fw}: list/table/action parity regressed`);
+
+    // B1: rendered template portion (stripped of embedded JSON) must render all schema props
+    assert.ok(out.usedIcons.includes('pulse'), `${fw}: usedIcons must include list item icon`);
+    if (fw === 'nextjs') {
+      assert.ok(tpl.includes('<ItemIcon size={18} weight="duotone" />'), 'nextjs: list-item icon missing in template');
+      assert.ok(tpl.includes('p.badge') && tpl.includes('className="kui-badge"'), 'nextjs: card badge markup missing in template');
+      assert.ok(out.code.includes('const KUI_CSS =') && tpl.includes('<style>{KUI_CSS}</style>'), 'nextjs: embedded KUI_CSS stylesheet missing');
+      assert.ok(out.code.includes('.kui-glass') && out.code.includes('--header-scrolled-bg:'), 'nextjs: full token stylesheet missing from code');
+    } else if (fw === 'sveltekit') {
+      assert.ok(tpl.includes('<svelte:component this={iconMap[listItem.icon]} size={18} />'), 'sveltekit: list-item icon missing in template');
+      assert.ok(tpl.includes('entry.props.badge') && tpl.includes('class="kui-badge"'), 'sveltekit: card badge markup missing in template');
+    } else if (fw === 'nuxt') {
+      assert.ok(tpl.includes('<component :is="iconMap[listItem.icon]" v-if="listItem.icon && iconMap[listItem.icon]" :size="18" />'), 'nuxt: list-item icon missing in template');
+      assert.ok(tpl.includes('.props.badge') && tpl.includes('class="kui-badge"'), 'nuxt: card badge markup missing in template');
+    } else {
+      assert.ok(tpl.includes('listItem.icon') && tpl.includes('iconClassMap[listItem.icon]'), 'angular: list-item icon missing in template');
+      assert.ok(tpl.includes("props['badge']") && tpl.includes('class="kui-badge"'), 'angular: card badge markup missing in template');
+    }
+
+    const toneMatches = tpl.match(/data-tone/g) || [];
+    assert.ok(toneMatches.length >= 2, `${fw}: data-tone must appear on both root and child wrappers`);
+    assert.ok(tpl.includes("'neutral'") && tpl.includes("'info'"), `${fw}: badge ('neutral') and callout ('info') data-tone defaults missing`);
+    assert.ok(tpl.includes('kui-delta') && tpl.includes('data-trend') && tpl.includes("'flat'"), `${fw}: metric kui-delta/data-trend missing`);
+    assert.ok(tpl.includes('data-layout') && tpl.includes("'bento'") && tpl.includes('data-columns') && tpl.includes('|| 3'), `${fw}: section data-layout/data-columns missing`);
+    assert.ok(tpl.includes('kui-media') && tpl.includes('data-aspect') && tpl.includes("'16/9'"), `${fw}: media kui-media/data-aspect missing`);
+    assert.ok(out.htmlPreview.includes('data-tone="success"') && out.htmlPreview.includes('data-tone="warn"') && out.htmlPreview.includes('data-aspect="4/3"'), `${fw}: htmlPreview parity check failed`);
   }
 }
 
