@@ -13,7 +13,8 @@ const { fileExists, confirmPrompt, KonohaProgressBar } = require("../lib/prompt"
 const { reconcileGlobalCommand, purgePackageCaches } = require("../lib/runtime");
 const { collectUpgradeChoices } = require("../lib/upgrade_prompts");
 const { cmdInit: defaultCmdInit } = require("./init");
-const { executePreInstallBackup, runTransactionalDatabaseMigration, stopActiveKonohaDaemons } = require("../lib/install_lifecycle");
+const { executePreInstallBackup, runTransactionalDatabaseMigration } = require("../lib/install_lifecycle");
+const { stopActiveKonohaDaemons } = require("../lib/runtime_lifecycle");
 const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync: defaultRunForcedRuntimeSync, assertForcedRuntimeSync: defaultAssertForcedRuntimeSync, syncMigratedClientPaths: defaultSyncMigratedClientPaths, assertClientPathMigration: defaultAssertClientPathMigration, expandGlobalPackageRoots, parseSemver, semverCompare, isAlreadyCurrentRegistryRelease } = require("../lib/upgrade_verify");
 import type { PostUpgradeDeps } from '../lib/upgrade_verify.js';
 import { messageOf } from '../lib/cli_types.js';

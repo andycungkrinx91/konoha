@@ -10,6 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const HOOK = path.join(__dirname, '..', 'dist', 'src', 'prompt_hook.js');
 
@@ -112,8 +113,8 @@ function check(name, cond, detail?) {
     check('getNextPendingPrompt returns null when konoha.db missing', cacheInfo.pending === null);
     check('queue/inbox loads subpath without full @konoha/domain barrel', cacheInfo.loadedDomainBarrel === false);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.rmSync(isoHome, { recursive: true, force: true });
+    rmSyncWithRetry(dir, { recursive: true, force: true });
+    rmSyncWithRetry(isoHome, { recursive: true, force: true });
   }
 }
 

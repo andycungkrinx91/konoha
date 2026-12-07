@@ -8,6 +8,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -216,9 +218,8 @@ function testUpgradeSkipsPrematureTransitionDuringInterruptedRecovery() {
     }));
 
     const stubBin = path.join(tmpHome, 'stub-bin');
-    fs.mkdirSync(stubBin, { recursive: true });
-    for (const cmd of ['npm', 'pnpm', 'yarn', 'npm.cmd', 'pnpm.cmd', 'yarn.cmd']) {
-      fs.writeFileSync(path.join(stubBin, cmd), process.platform === 'win32' ? '@echo off\r\nexit /b 1\r\n' : '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    for (const cmd of ['npm', 'pnpm', 'yarn']) {
+      writeFakeCli(stubBin, cmd, { exitCode: 1 });
     }
 
     const isolatedEnv = {
@@ -263,7 +264,7 @@ function testUpgradeSkipsPrematureTransitionDuringInterruptedRecovery() {
     assert.strictEqual(/Forced runtime sync failed|Global shim repair failed/.test(combined), false, 'konoha upgrade --yes must not crash in pre-command transition before cmdUpgrade');
     assert.match(combined, /Upgrade aborted: no package manager could install/, 'konoha upgrade --yes must reach cmdUpgrade package install handling');
   } finally {
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    rmSyncWithRetry(tmpHome, { recursive: true, force: true });
   }
 }
 

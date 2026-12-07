@@ -335,7 +335,7 @@ interface PooledEntry {
 }
 
 const MAX_POOLED_CONNECTIONS = 16;
-const DEFAULT_POOL_IDLE_MS = 250;
+const DEFAULT_POOL_IDLE_MS = (process.platform === 'win32' || process.env.KONOHA_TEST_SANDBOX === '1') ? 0 : 250;
 const _pooledConnections = new Map<string, PooledEntry>();
 let _poolIdleMs = DEFAULT_POOL_IDLE_MS;
 let _exitCleanupRegistered = false;
@@ -369,7 +369,11 @@ function _destroyPooledEntry(entry: PooledEntry): void {
 
 function _scheduleIdleClose(entry: PooledEntry): void {
   _clearEntryTimer(entry);
-  if (entry.activeLeases > 0 || _poolIdleMs <= 0) return;
+  if (entry.activeLeases > 0) return;
+  if (_poolIdleMs <= 0) {
+    _destroyPooledEntry(entry);
+    return;
+  }
   entry.idleTimer = setTimeout(() => {
     entry.idleTimer = null;
     if (entry.activeLeases <= 0) {
@@ -396,8 +400,8 @@ function closePooledConnections(dbPath: string | null = null): void {
 
 function setPoolIdleMs(ms: number): void {
   _poolIdleMs = Number.isFinite(ms) && ms >= 0 ? Math.round(ms) : DEFAULT_POOL_IDLE_MS;
-  for (const entry of _pooledConnections.values()) {
-    if (entry.activeLeases <= 0 && entry.idleTimer) {
+  for (const entry of Array.from(_pooledConnections.values())) {
+    if (entry.activeLeases <= 0 && (_poolIdleMs <= 0 || entry.idleTimer)) {
       _scheduleIdleClose(entry);
     }
   }

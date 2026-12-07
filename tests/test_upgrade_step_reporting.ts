@@ -379,7 +379,7 @@ async function testWindowsLockRetriesAcrossHelpers(): Promise<void> {
     assert.equal(fs.existsSync(path.join(destTree, 'keep', 'a.js')), true);
 
     // stopActiveKonohaDaemons never terminates self/parent PID or malformed PID files.
-    const { stopActiveKonohaDaemons } = require(path.join(REPO_ROOT, 'dist', 'bin', 'lib', 'install_lifecycle.js')) as {
+    const { stopActiveKonohaDaemons } = require(path.join(REPO_ROOT, 'dist', 'bin', 'lib', 'runtime_lifecycle.js')) as {
       stopActiveKonohaDaemons: (opts?: { konohaRoot?: string; allowInSandbox?: boolean }) => Promise<{ stopped: string[] }>;
     };
     const pidDir = path.join(workDir, 'pids');
