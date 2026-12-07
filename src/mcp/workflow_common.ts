@@ -5,7 +5,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
 import clientDetection = require('./client_detection');
-import { getConfigValue } from '@konoha/kernel';
+import { getConfigValue, swallow } from '@konoha/kernel';
 import {
   WORKFLOW_PHASES,
   HITL_GATES,
@@ -272,11 +272,25 @@ function _unlinkIfTransient(taskDir: string, file: string): void {
   try { fs.unlinkSync(path.join(taskDir, file)); } catch (_) { /* ignore */ }
 }
 
-export function cleanupTransientScratchFiles(taskDir: string | null = null): void {
-  if (!taskDir || !fs.existsSync(taskDir) || !fs.statSync(taskDir).isDirectory()) return;
-  try {
-    for (const file of fs.readdirSync(taskDir)) {
-      _unlinkIfTransient(taskDir, file);
+export function cleanupTransientScratchFiles(
+  taskDir: string | null = null,
+  status: object | null = null
+): void {
+  if (taskDir && fs.existsSync(taskDir) && fs.statSync(taskDir).isDirectory()) {
+    try {
+      for (const file of fs.readdirSync(taskDir)) {
+        _unlinkIfTransient(taskDir, file);
+      }
+    } catch (err) {
+      swallow(err, 'workflow_common.cleanupTransientScratchFiles');
     }
-  } catch (_) { /* ignore */ }
+  }
+  const effStatus = (status || (taskDir ? loadWorkflowStatus(taskDir) : null)) as Record<string, unknown> | null;
+  if (effStatus && typeof effStatus === 'object' && effStatus.worktree_isolations) {
+    try {
+      (require('./worktree_cleanup') as typeof import('./worktree_cleanup')).cleanupWorkflowWorktrees({ status: effStatus, taskDir });
+    } catch (err) {
+      swallow(err, 'workflow_common.cleanupWorkflowWorktrees');
+    }
+  }
 }

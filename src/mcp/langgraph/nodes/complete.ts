@@ -31,8 +31,8 @@ export async function completeNode(state: CompleteNodeState): Promise<Record<str
   const todoSync = todoSyncMod.syncTodoAndWalkthrough(status, { client: clientStr, taskDir });
   if (taskDir) {
     fs.mkdirSync(taskDir, { recursive: true });
+    workflowCommon.cleanupTransientScratchFiles(taskDir, status);
     workflowCommon.saveWorkflowStatus(taskDir, status);
-    workflowCommon.cleanupTransientScratchFiles(taskDir);
   }
 
   // Only mark the task completed when the work really ran. `planNode` treats a

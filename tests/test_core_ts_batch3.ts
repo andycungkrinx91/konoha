@@ -17,6 +17,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -138,12 +139,19 @@ function checkProviderUsageLogger() {
   });
   assert.strictEqual(ok.recorded, true);
 
-  const failClosed = logger.recordProviderUsage(
-    { source: 'gateway', usage: { prompt_tokens: 10, completion_tokens: 5 } },
-    path.join(ROOT, 'nonexistent_batch3_dir', 'bad', 'usage.db')
-  );
-  assert.strictEqual(failClosed.recorded, false);
-  assert.strictEqual(failClosed.reason, 'write_failed');
+  const tmpFail = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-batch3-fail-'));
+  try {
+    const blocker = path.join(tmpFail, 'file_blocker');
+    fs.writeFileSync(blocker, 'x', 'utf8');
+    const failClosed = logger.recordProviderUsage(
+      { source: 'gateway', usage: { prompt_tokens: 10, completion_tokens: 5 } },
+      path.join(blocker, 'bad', 'usage.db')
+    );
+    assert.strictEqual(failClosed.recorded, false);
+    assert.strictEqual(failClosed.reason, 'write_failed');
+  } finally {
+    rmSyncWithRetry(tmpFail, { recursive: true, force: true });
+  }
   console.log('  ok   provider_usage_logger');
 }
 
