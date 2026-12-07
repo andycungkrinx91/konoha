@@ -161,7 +161,22 @@ function _failScan(rule: string, message: string, resolvedCfg: AislopResolvedCon
   }, resolvedCfg);
 }
 
+function _buildParsedScanResult(parsed: { findings?: SlopFinding[]; diagnostics?: SlopFinding[]; score?: unknown }): AislopScanResult {
+  const findings = Array.isArray(parsed.findings)
+    ? parsed.findings
+    : (Array.isArray(parsed.diagnostics) ? parsed.diagnostics : []);
+  const score = typeof parsed.score === 'number' ? parsed.score : 100;
+  const errors = findings.filter((f) => f.severity === 'error' || f.level === 'error').length;
+  const warnings = findings.filter((f) => f.severity === 'warning' || f.level === 'warning').length;
+  const totalIssues = findings.length;
+  const pass = totalIssues === 0 && score === 100;
+  return { ok: pass, pass, available: true, score, findings, errors, warnings, total_issues: totalIssues, error: null };
+}
+
 function parseScannerJsonOutput(raw: unknown, defaultErrorMsg: string): AislopScanResult {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return _buildParsedScanResult(raw as { findings?: SlopFinding[]; diagnostics?: SlopFinding[]; score?: unknown });
+  }
   const rawStr = String(raw || '').trim();
   const jsonStart = rawStr.indexOf('{');
   const jsonEnd = rawStr.lastIndexOf('}');
@@ -175,15 +190,7 @@ function parseScannerJsonOutput(raw: unknown, defaultErrorMsg: string): AislopSc
   try {
     const jsonStr = rawStr.slice(jsonStart, jsonEnd + 1);
     const parsed = JSON.parse(jsonStr) as { findings?: SlopFinding[]; diagnostics?: SlopFinding[]; score?: unknown };
-    const findings = Array.isArray(parsed.findings)
-      ? parsed.findings
-      : (Array.isArray(parsed.diagnostics) ? parsed.diagnostics : []);
-    const score = typeof parsed.score === 'number' ? parsed.score : 100;
-    const errors = findings.filter((f) => f.severity === 'error' || f.level === 'error').length;
-    const warnings = findings.filter((f) => f.severity === 'warning' || f.level === 'warning').length;
-    const totalIssues = findings.length;
-    const pass = totalIssues === 0 && score === 100;
-    return { ok: pass, pass, available: true, score, findings, errors, warnings, total_issues: totalIssues, error: null };
+    return _buildParsedScanResult(parsed);
   } catch (e) {
     const msg = (e as Error).message;
     return {

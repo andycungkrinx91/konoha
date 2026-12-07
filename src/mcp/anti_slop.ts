@@ -200,6 +200,7 @@ export interface AntiSlopAuditArgs {
   gate_stage?: 'intermediate' | 'final';
   gateStage?: 'intermediate' | 'final';
   incremental?: boolean;
+  mockOutput?: unknown;
 }
 
 function _resolveAuditGateStage(args: AntiSlopAuditArgs): 'intermediate' | 'final' | undefined {
@@ -246,11 +247,14 @@ function _prepareAudit(args: AntiSlopAuditArgs): {
   const resolvedFiles = resolveTargetFiles(args, root, gateStage)
     .map((f) => (path.isAbsolute(f) ? f : path.resolve(root, f)))
     .filter((f) => fs.existsSync(f) && fs.statSync(f).isFile());
-  const scanOptions: AislopScanOptions = gateStage === 'final'
-    ? { gateStage: 'final', changes: false }
-    : (gateStage === 'intermediate'
-        ? { targetFiles: resolvedFiles, gateStage: 'intermediate', changes: false }
-        : { targetFiles: resolvedFiles });
+  const scanOptions: AislopScanOptions = {
+    ...(gateStage === 'final'
+      ? { gateStage: 'final' as const, changes: false }
+      : (gateStage === 'intermediate'
+          ? { targetFiles: resolvedFiles, gateStage: 'intermediate' as const, changes: false }
+          : { targetFiles: resolvedFiles })),
+    ...(args.mockOutput !== undefined ? { mockOutput: args.mockOutput } : {})
+  };
   return { root, resolvedFiles, gateStage, scanOptions };
 }
 

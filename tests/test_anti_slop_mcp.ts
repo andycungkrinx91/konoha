@@ -91,4 +91,21 @@ const selfAudit = JSON.parse(runAntiSlopAudit({
 assert.strictEqual(selfAudit.clean, true, `W2: test_anti_slop_mcp.ts must scan clean, got ${JSON.stringify(selfAudit.findings)}`);
 assert.strictEqual(selfAudit.ai_slop_findings, 0, 'W2: test_anti_slop_mcp.ts must yield 0 slop findings');
 
+// Ensure runAntiSlopAudit forwards mockOutput (never dropping it to shell out to a real scanner)
+const sentinelMockAudit = JSON.parse(runAntiSlopAudit({
+  project_path: path.resolve(__dirname, '..'),
+  changed_files: ['tests/test_anti_slop_mcp.ts'],
+  gate_stage: 'intermediate',
+  mockOutput: {
+    score: 42,
+    findings: [{ rule: 'mock-sentinel-rule', severity: 'error', message: 'sentinel mock finding' }]
+  }
+}));
+assert.strictEqual(sentinelMockAudit.clean, false, 'mockOutput findings must fail the audit');
+assert.strictEqual(sentinelMockAudit.ai_slop_findings, 1, 'mockOutput must propagate mocked finding count');
+assert.ok(
+  Array.isArray(sentinelMockAudit.findings) && sentinelMockAudit.findings.some((f) => f.rule === 'mock-sentinel-rule'),
+  `mockOutput must reach executeAislopScan without invoking real scanner, got ${JSON.stringify(sentinelMockAudit.findings)}`
+);
+
 console.log('test_anti_slop_mcp: PASS');
