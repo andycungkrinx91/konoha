@@ -430,7 +430,7 @@ export function ProjectsBento({ projects }: { projects: Project[] }) {
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CaretLeft, CaretRight, List, X } from '@phosphor-icons/react/dist/ssr';
+import { CaretLeft, CaretRight } from '@phosphor-icons/react/dist/ssr';
 
 export interface BannerSlide {
   id: string;
@@ -448,7 +448,6 @@ export function SignatureGlassNav({
 }) {
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
     const sync = () => {
@@ -456,16 +455,9 @@ export function SignatureGlassNav({
       setScrolled(window.scrollY > 18);
       setProgress(Math.min(1, Math.max(0, window.scrollY / maxY)));
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrawerOpen(false);
-    };
     sync();
     window.addEventListener('scroll', sync, { passive: true });
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('scroll', sync);
-      window.removeEventListener('keydown', onKey);
-    };
+    return () => window.removeEventListener('scroll', sync);
   }, []);
 
   return (
@@ -496,30 +488,7 @@ export function SignatureGlassNav({
             </Link>
           ))}
         </nav>
-        <button
-          type="button"
-          aria-expanded={drawerOpen}
-          aria-controls="next-mobile-drawer"
-          onClick={() => setDrawerOpen((v) => !v)}
-          className="md:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl glass-surface"
-        >
-          {drawerOpen ? <X className="h-5 w-5" /> : <List className="h-5 w-5" />}
-        </button>
       </div>
-      {drawerOpen && (
-        <nav id="next-mobile-drawer" aria-label="Mobile menu" className="ml-auto mt-2 max-w-xs rounded-2xl p-2.5 glass-surface md:hidden">
-          {links.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setDrawerOpen(false)}
-              className="flex min-h-[44px] items-center rounded-xl px-3 text-[15px] font-medium text-[var(--theme-text)]"
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-      )}
     </header>
   );
 }
@@ -609,35 +578,50 @@ export function InteractiveHeroBannerCarousel({
 }
 ```
 
-### Blueprint 6: Rendered Dark/Light Toggle & Frosted Bottom Menu Dock (Next.js 16.5 First-Pass Mandatory)
+### Blueprint 6: Rendered Light/Dark/System Toggle & Mobile-Only Frosted Bottom Dock (Next.js 16.5 First-Pass Mandatory)
 ```tsx
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
+type ThemeMode = 'light' | 'dark' | 'system';
+
+function applyThemeMode(mode: ThemeMode): void {
+  const resolved = mode === 'system'
+    ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : mode;
+  document.documentElement.setAttribute('data-theme', resolved);
+}
+
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<ThemeMode>('system');
   useEffect(() => {
-    const saved = localStorage.getItem('konoha-theme') === 'light' ? 'light' : 'dark';
+    const raw = localStorage.getItem('konoha-theme');
+    const saved: ThemeMode = raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'system';
     setTheme(saved);
-    document.documentElement.setAttribute('data-theme', saved);
+    applyThemeMode(saved);
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onSystemChange = () => { if (saved === 'system') applyThemeMode('system'); };
+    mq.addEventListener('change', onSystemChange);
+    return () => mq.removeEventListener('change', onSystemChange);
   }, []);
-  const toggleTheme = () => {
-    const next = theme === 'dark' ? 'light' : 'dark';
+  const cycleTheme = () => {
+    const order: ThemeMode[] = ['light', 'dark', 'system'];
+    const next = order[(order.indexOf(theme) + 1) % order.length];
     setTheme(next);
-    document.documentElement.setAttribute('data-theme', next);
     localStorage.setItem('konoha-theme', next);
+    applyThemeMode(next);
   };
   return (
-    <button type="button" data-theme-toggle aria-pressed={theme === 'light'} aria-label="Toggle dark or light theme" onClick={toggleTheme} className="glass-surface inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-medium">
-      {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+    <button type="button" data-theme-toggle aria-pressed={theme === 'light'} aria-label="Cycle light, dark, or system theme" onClick={cycleTheme} className="glass-surface inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-medium">
+      Theme: {theme}
     </button>
   );
 }
 
 export function BottomDockNav({ items }: { items: Array<{ href: string; label: string }> }) {
   return (
-    <nav data-bottom-dock aria-label="Bottom quick navigation" className="bottom-dock glass-surface flex items-center gap-2 rounded-full px-3 py-1.5">
+    <nav data-bottom-dock aria-label="Bottom quick navigation" className="bottom-dock glass-surface fixed inset-x-4 bottom-3 z-50 mx-auto flex max-w-md items-center justify-around gap-2 rounded-full px-3 py-1.5 md:hidden">
       {items.map((item) => (
         <Link key={item.href} href={item.href} className="inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-medium">
           {item.label}
@@ -647,8 +631,8 @@ export function BottomDockNav({ items }: { items: Array<{ href: string; label: s
   );
 }
 ```
-- **First-Pass Hard Gate**: Root CSS emits `--grad-1..--grad-4` + `--grad-mesh`/`--grad-ambient` (`[data-theme="dark"]` & `[data-theme="light"]`, supporting `light | dark | system`), `1300px` max-width `333x303` / `665x635` bento layout, every card using `.glass-card`/`.glass-surface`, `InteractiveHeroBannerCarousel` (`>= 3` items, `perspective: 1200px`), `app/template.tsx` (`1000ms`), custom `app/not-found.tsx` (`404`) & `error.tsx` (`5xx`), `<main className="pb-20">`, lazy `@react-three/fiber` `primary_glb_path` `.glb` + poster fallback, Phosphor icons only, and `Build by konoha` signature.
+- **First-Pass Hard Gate**: Root CSS emits `--grad-1..--grad-4` + `--grad-mesh`/`--grad-ambient` (explicit `[data-theme="dark"]` and `[data-theme="light"]` tokens, supporting `light | dark | system`; never wash out ambient gradients with `background-blend-mode: screen`), `1300px` max-width `333x303` / `665x635` bento layout, every card using `.glass-card`/`.glass-surface`, `InteractiveHeroBannerCarousel` (`>= 4` items, `perspective: 1200px`), `app/template.tsx` (`1000ms`), custom `app/not-found.tsx` (`404`) & `error.tsx` (`5xx`), `<html data-scroll-behavior="smooth">` when CSS enables smooth scroll, `<main className="pb-20">`, lazy `@react-three/fiber` `primary_glb_path` `.glb` + poster fallback using `THREE.Timer` + `shadows={{ type: THREE.PCFShadowMap }}` (never `THREE.Clock` or `PCFSoftShadowMap`), Phosphor icons only, and `Build by konoha` signature.
 
 ### Real-Time Verification & Vulnerability Gate (Next.js 16.5)
-- Author a standalone independent `package.json` (`next@^16.5.0`, `three@^0.187.0`, `motion@^15.0.1`, `gsap@^3.15.1`, `tailwindcss@^4.3.5`, `@phosphor-icons/react`), verify versions via `@chunin` first, preview with `konoha dev` or `rtk pnpm dev` across `375`, `768`, `1440`, and run `pnpm audit --audit-level=high`, `rtk npx aislop scan --changes`, and `pnpm run lint && pnpm run build` with `Build by konoha` preserved.
+- Author a standalone independent `package.json` (`next@^16.5.0`, `three@^0.187.0`, `motion@^15.0.1`, `gsap@^3.15.1`, `tailwindcss@^4.3.5`, `@phosphor-icons/react`), verify versions via `@chunin` first, preview with `konoha dev` or `rtk pnpm dev` across `375`, `768`, `1440`, and run `pnpm audit --audit-level=high`, `rtk npx aislop scan --changes`, and `pnpm run lint && pnpm run build` (`0` errors, `0` warnings) with `Build by konoha` preserved.
 

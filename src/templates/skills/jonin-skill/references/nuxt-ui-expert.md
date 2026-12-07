@@ -136,7 +136,6 @@ defineProps<{
 const route = useRoute();
 const scrolled = ref(false);
 const progress = ref(0);
-const drawerOpen = ref(false);
 
 function syncScroll(): void {
   const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
@@ -144,19 +143,13 @@ function syncScroll(): void {
   progress.value = Math.min(1, Math.max(0, window.scrollY / maxY));
 }
 
-function onKeydown(e: KeyboardEvent): void {
-  if (e.key === 'Escape' && drawerOpen.value) drawerOpen.value = false;
-}
-
 onMounted(() => {
   syncScroll();
   window.addEventListener('scroll', syncScroll, { passive: true });
-  window.addEventListener('keydown', onKeydown);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', syncScroll);
-  window.removeEventListener('keydown', onKeydown);
 });
 </script>
 
@@ -177,30 +170,7 @@ onBeforeUnmount(() => {
           {{ item.label }}
         </NuxtLink>
       </nav>
-
-      <button
-        type="button"
-        class="drawer-btn"
-        :aria-expanded="drawerOpen"
-        aria-controls="nuxt-mobile-drawer"
-        @click="drawerOpen = !drawerOpen"
-      >
-        {{ drawerOpen ? 'Close' : 'Menu' }}
-      </button>
     </div>
-
-    <nav v-if="drawerOpen" id="nuxt-mobile-drawer" aria-label="Mobile menu" class="glass-surface mobile-drawer" style="max-width: 20rem; margin: 0.5rem 0 0 auto; font-size: 0.9375rem;">
-      <NuxtLink
-        v-for="item in links"
-        :key="item.to"
-        :to="item.to"
-        class="drawer-item"
-        style="min-height: 44px; font-size: 0.9375rem;"
-        @click="drawerOpen = false"
-      >
-        {{ item.label }}
-      </NuxtLink>
-    </nav>
   </header>
 </template>
 ```
@@ -324,26 +294,40 @@ onBeforeUnmount(() => {
 </style>
 ```
 
-### Blueprint 4: Dark/Light Toggle & Frosted Bottom Dock (`app/components/ThemeAndDock.vue`)
+### Blueprint 4: Light/Dark/System Toggle & Mobile-Only Frosted Bottom Dock (`app/components/ThemeAndDock.vue`)
 ```vue
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 defineProps<{ items: Array<{ to: string; label: string }> }>();
-const theme = ref<'dark' | 'light'>('dark');
+type ThemeMode = 'light' | 'dark' | 'system';
+const theme = ref<ThemeMode>('system');
+function applyTheme(mode: ThemeMode): void {
+  const resolved = mode === 'system'
+    ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : mode;
+  document.documentElement.dataset.theme = resolved;
+}
+const onSystemChange = (): void => { if (theme.value === 'system') applyTheme('system'); };
 onMounted(() => {
-  const saved = localStorage.getItem('konoha-theme') === 'light' ? 'light' : 'dark';
+  const raw = localStorage.getItem('konoha-theme');
+  const saved: ThemeMode = raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'system';
   theme.value = saved;
-  document.documentElement.dataset.theme = saved;
+  applyTheme(saved);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', onSystemChange);
 });
-function toggleTheme(): void {
-  theme.value = theme.value === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = theme.value;
+onBeforeUnmount(() => {
+  window.matchMedia('(prefers-color-scheme: dark)').removeEventListener('change', onSystemChange);
+});
+function cycleTheme(): void {
+  const order: ThemeMode[] = ['light', 'dark', 'system'];
+  theme.value = order[(order.indexOf(theme.value) + 1) % order.length];
   localStorage.setItem('konoha-theme', theme.value);
+  applyTheme(theme.value);
 }
 </script>
 <template>
-  <button type="button" data-theme-toggle :aria-pressed="theme === 'light'" aria-label="Toggle dark or light theme" class="glass-surface theme-pill" @click="toggleTheme">
-    {{ theme === 'dark' ? 'Light mode' : 'Dark mode' }}
+  <button type="button" data-theme-toggle :aria-pressed="theme === 'light'" aria-label="Cycle light, dark, or system theme" class="glass-surface theme-pill" @click="cycleTheme">
+    Theme: {{ theme }}
   </button>
   <nav data-bottom-dock aria-label="Bottom quick navigation" class="bottom-dock glass-surface">
     <NuxtLink v-for="item in items" :key="item.to" :to="item.to" class="dock-link">{{ item.label }}</NuxtLink>
@@ -352,6 +336,7 @@ function toggleTheme(): void {
 <style scoped>
 .theme-pill { min-height: 44px; padding: 0 1rem; border-radius: 999px; font-size: 0.9375rem; color: var(--text-primary); cursor: pointer; }
 .bottom-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(0.75rem + env(safe-area-inset-bottom)); z-index: 910; display: flex; gap: 0.35rem; padding: 0.35rem 0.65rem; border-radius: 999px; backdrop-filter: blur(18px) saturate(180%); }
+@media (min-width: 768px) { .bottom-dock { display: none; } }
 .dock-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 0.85rem; font-size: 0.9375rem; color: var(--text-primary); text-decoration: none; border-radius: 999px; }
 </style>
 ```
@@ -364,12 +349,13 @@ export default defineNuxtConfig({
     pageTransition: { name: 'konoha-curtain', mode: 'out-in' },
     head: {
       meta: [{ name: 'generator', content: 'Build by konoha' }],
+      htmlAttrs: { 'data-scroll-behavior': 'smooth' },
       script: [{ innerHTML: "(() => { const s = localStorage.getItem('konoha-theme') || 'system'; const d = s === 'dark' || (s === 'system' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.theme = d ? 'dark' : 'light'; })()" }]
     }
   }
 });
 ```
 - **Transition Curve**: `.konoha-curtain-enter-active, .konoha-curtain-leave-active { transition: transform 1000ms cubic-bezier(.63, 0, .22, 1), opacity 600ms ease; }` with `@media (prefers-reduced-motion: reduce)` instant bypass.
-- **Docking Mobile Nav (`app/components/MobileBottomNav.vue`)**: Fixed bottom navigation bar for viewports `<= 960px`, animated Phosphor icons (`@phosphor-icons/vue`), `>= 44x44px` hit areas, safe-area inset + `pb-20` layout clearance.
+- **Docking Mobile Nav (`app/components/MobileBottomNav.vue`)**: Fixed bottom navigation bar for viewports `< 768px` (`@media (min-width: 768px) { display: none; }`), animated Phosphor icons (`@phosphor-icons/vue`), `>= 44x44px` hit areas, safe-area inset + `pb-20` layout clearance.
 - **Artistic `app/error.vue`**: Dynamic visual stage inspecting `props.error?.statusCode` (`404` editorial void sculpture vs `500` recovery telemetry) styled with `.glass-surface` and `var(--grad-*)`.
-- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Wrapped in `<ClientOnly>` + `IntersectionObserver` lazy load with static poster `<img>` fallback, scroll-driven transform uniforms, and `onBeforeUnmount()` GPU resource disposal. Fresh independent `package.json` pinning Nuxt `4.7.1`, `three@0.187.0`, `motion@15.0.1` / `motion-v`, never `lucide-vue-next`, footer `Build by konoha`.
+- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Wrapped in `<ClientOnly>` + `IntersectionObserver` lazy load with static poster `<img>` fallback, `THREE.Timer` + `THREE.PCFShadowMap` (never `THREE.Clock` or `PCFSoftShadowMap`), scroll-driven transform uniforms, and `onBeforeUnmount()` GPU resource disposal. Fresh independent `package.json` pinning Nuxt `4.7.1`, `three@0.187.0`, `motion@15.0.1` / `motion-v`, never `lucide-vue-next`, footer `Build by konoha`.

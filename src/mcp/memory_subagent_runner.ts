@@ -293,11 +293,11 @@ function _buildTasteSkillBlock(tasteDials: Record<string, number | undefined> | 
   const motDial = dials.motion_intensity !== undefined ? dials.motion_intensity : 7;
   const densDial = dials.visual_density !== undefined ? dials.visual_density : 6;
   return (
-    '### Taste-Skill Design Engine: Design Brief & Anti-Template Directives (First-Pass 6-Gate):\n' +
-    '- Anti-Template Gate: author 9-field design brief + konoha.build_from_text before layout/palette; responsive 375/768/1440; zero emojis.\n' +
+    '### Taste-Skill Design Engine: Design Brief & Anti-Template Directives (First-Pass 6-Gate + Runtime Hygiene):\n' +
+    '- Anti-Template Gate: author 9-field design brief + konoha.build_from_text before layout/palette; responsive 375/768/1440; zero emojis; Phosphor icons.\n' +
     `- Dials: DESIGN_VARIANCE=${varDial}/10 | MOTION_INTENSITY=${motDial}/10 | VISUAL_DENSITY=${densDial}/10\n` +
-    '- 4-gradient color system & full glassmorphism: 1) CSS `:root` emits `--grad-1..--grad-4` (4 colors) + `--grad-mesh`/`--grad-ambient`. 2) ALL cards (product/feature/bento/metric) use full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent rgba, 1px border, `inset 0 1px 0` glow; zero flat/opaque cards). 3) Hero `>=3` slide 3D carousel (`aria-roledescription="carousel"`, `perspective: 1200px`, arrows/dots/keys). 4) Compact frosted nav (`14px-16px`, `44px` target; ban full-screen `>=24px` overlays). 5) Rendered Dark/Light toggle (`data-theme-toggle`, `localStorage`, updates `[data-theme]` CSS vars). 6) Rendered frosted Bottom Menu Dock (`data-bottom-dock`, fixed bottom, `pb-20`/safe-area, `>=44px`).\n' +
-    '- Branding & QA: `<meta name="generator" content="Build by konoha">`, visible `Build by konoha` footer, pnpm, `rtk npx aislop scan --changes`.\n'
+    '- 4-gradient color system & full glassmorphism: 1) `:root` emits `--grad-1..--grad-4` (4 vivid colors) + `--grad-mesh`/`--grad-ambient` (never wash out gradients with `background-blend-mode: screen`). 2) ALL cards (product/feature/bento/metric) use full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent rgba, 1px border, `inset 0 1px 0` glow; zero flat/opaque cards). 3) Hero `>=4`-slide 3D carousel (`aria-roledescription="carousel"`, `perspective: 1200px`, arrows/dots/keys). 4) Compact frosted nav (`14px-16px`, `44px` target; ban hamburger drawers & `>=24px` overlays). 5) Rendered Light/Dark/System toggle (`data-theme-toggle`, `localStorage`, updates `[data-theme="dark"]`/`[data-theme="light"]` CSS vars). 6) Rendered mobile-only frosted Bottom Menu Dock (`data-bottom-dock`, `md:hidden`, fixed bottom, safe-area, `>=44px`).\n' +
+    '- Runtime Hygiene & QA: use `THREE.Timer` + `PCFShadowMap` (never `THREE.Clock`, `PCFSoftShadowMap`, or bare R3F `<Canvas shadows>`), add `<html data-scroll-behavior="smooth">` for smooth CSS scroll, `<meta name="generator" content="Build by konoha">`, visible `Build by konoha` footer, pnpm, `rtk npx aislop scan --changes`.\n'
   );
 }
 
@@ -653,7 +653,7 @@ export function _finalizeAgentRun(p: PreparedAgentRun, projectContextBlock: stri
   if (spawnError && spawnError.code === 'SKILL_AUTHORIZATION_DENIED') {
     return JSON.stringify({ status: 'blocked', phase: 'skill_authorization', agent: p.dbAgentName, ...spawnError });
   }
-  const preReportUiGate = p.dbAgentName === 'jonin' ? { hard_blocking: true, required_first_pass: ['css_grad_1_to_4_and_mesh', 'all_card_full_glassmorphism', 'hero_3plus_item_3d_carousel', 'compact_frosted_nav', 'dark_light_theme_toggle', 'frosted_bottom_menu_dock'] } : undefined;
+  const preReportUiGate = p.dbAgentName === 'jonin' ? { hard_blocking: true, required_first_pass: ['css_grad_1_to_4_and_mesh', 'all_card_full_glassmorphism', 'hero_3plus_item_3d_carousel', 'compact_frosted_nav', 'dark_light_theme_toggle', 'frosted_bottom_menu_dock', 'runtime_hygiene'] } : undefined;
   const res = JSON.stringify({
     status: spawnError ? 'unsupported_native_spawn' : 'ready', phase: 'execution', agent: p.dbAgentName, model: p.meta.assignedModel,
     mandatory_next_step: p.dbAgentName === 'kage' ? 'delivery' : 'kage_review', flow_hash: p.opts.flowHash || undefined,

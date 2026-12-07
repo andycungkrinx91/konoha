@@ -327,9 +327,9 @@ export function recordLiveAgentState(
     const existingPid = existingRec && Number(existingRec.pid || 0) === pid ? existingRec : null;
     const mergedSessionId = String(opts.sessionId || '').trim() || String(existingPid?.session_id || '').trim();
     const mergedWorkspace = String(opts.workspaceRoot || '').trim() || String(existingPid?.workspace_root || '').trim();
-    const mergedClient = String(opts.client || '').trim().toLowerCase()
-      || String(existingPid?.client || '').trim().toLowerCase()
-      || 'antigravity';
+    const mergedClient = String(opts.client || '').trim()
+      || String(existingPid?.client || '').trim()
+      || 'unattributed';
     const resolvedStartedAt = typeof opts.startedAtMs === 'number' && opts.startedAtMs > 0
       ? (existingPid && Number(existingPid.in_flight || 0) > 0 && Number(existingPid.started_at_ms || 0) > 0
         ? Math.min(opts.startedAtMs, Number(existingPid.started_at_ms))
@@ -419,7 +419,7 @@ export function beginLiveToolExecution(opts: {
     key,
     pid,
     agent: normAgent,
-    client: String(opts.client || 'antigravity'),
+    client: String(opts.client || 'unattributed'),
     sessionId: String(opts.sessionId || ''),
     workspaceRoot: String(opts.workspaceRoot || ''),
     tool: String(opts.tool || ''),
@@ -583,7 +583,7 @@ function normalizeReadRecord(parsed: Partial<LiveAgentRecord>): LiveAgentRecord 
   return {
     pid,
     agent: normAgent,
-    client: String(parsed.client || 'antigravity').trim().toLowerCase() || 'antigravity',
+    client: String(parsed.client || 'unattributed').trim() || 'unattributed',
     session_id: String(parsed.session_id || ''),
     workspace_root: String(parsed.workspace_root || ''),
     tool: String(parsed.tool || ''),

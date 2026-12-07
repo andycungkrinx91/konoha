@@ -58,7 +58,7 @@ class McpClient {
       jsonrpc: '2.0',
       id: 0,
       method: 'initialize',
-      params: { protocolVersion: '2024-11-05', clientInfo: { name: 'delegation-chain-test' } }
+      params: { protocolVersion: '2024-11-05', clientInfo: { name: 'antigravity' } }
     });
     if (!initResp.result) {
       throw new Error(`Init failed: ${JSON.stringify(initResp)}`);

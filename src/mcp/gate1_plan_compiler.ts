@@ -168,7 +168,7 @@ function _buildFrontendTasks(
     {
       id: 'task_3',
       agent: 'jonin',
-      task: `Build 4-gradient color system (4-stop harmonious gradient palette across ambient canvas, mesh, hero, and accent surfaces — no flat single-color or 2-stop stock shells), Full Glassmorphism surfaces (backdrop-filter: blur(18px) saturate(180%), translucent rgba tokens, 1px luminous hairline borders, specular inner-glow), Unique Navigation Menu, Interactive Hero Banner Carousel, Full Motion & Modern Scroll Interaction Effects (prefers-reduced-motion safe, zero CLS), WCAG AA contrast (>= 4.5:1), zero emojis, and Konoha branding footer/meta.`,
+      task: `Call konoha.build_from_text first; build 4-gradient color system (--grad-1..--grad-4, --grad-mesh, --grad-ambient across dark and light — never screen-washout on light), Full Glassmorphism across all & nested cards, Light/Dark/System theme toggle (data-theme-toggle, localStorage, zero-FOUC head script, --header-scrolled-bg/--header-scrolled-fg), compact frosted desktop nav + mobile-only frosted Bottom Menu Dock (data-bottom-dock, md:hidden, pb-20, >=44px — zero hamburger drawer), >=4-slide 3D Hero Carousel (aria-roledescription="carousel", perspective: 1200px), THREE.Timer + PCFShadowMap (ban THREE.Clock & PCFSoftShadowMap), <html data-scroll-behavior="smooth">, Phosphor icons only (never lucide-*), and report via konoha.report_from_agent listing UI files.`,
       status: 'pending',
       priority: 'high'
     },
@@ -307,15 +307,15 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
       `- **Scaffolding:** \`${scaffoldCmd}\``,
       `- **Routing:** ${fw.routing}`,
       `- **Required Scripts:** ${fw.required_scripts.map((s) => `\`${s}\``).join(', ')}`,
-      `- **Modern UI/UX & Motion Standard:** 4-gradient color system (4-stop / 4-color harmonious gradient palette for ambient canvas, mesh, hero, and accent surfaces — no flat single-color or 2-stop stock shells), Full Glassmorphism surfaces (\`backdrop-filter: blur(18px) saturate(180%)\`, translucent rgba surface tokens, 1px luminous hairline borders, subtle specular highlight/inner-glow, WCAG AA >= 4.5:1 contrast), Unique Navigation Menu, Interactive Hero Banner Carousel (prev/next, dots, keyboard/touch, pause on hover/focus), Full Motion & Modern Scroll Interaction Effects (scroll-reveal/stagger, scroll progress, sticky header response, subtle parallax depth — \`prefers-reduced-motion\` safe, zero CLS), zero emojis, and Konoha branding (\`Build by konoha\` footer + \`<meta name="generator" content="Build by konoha">\`).`,
+      `- **Modern UI/UX & Motion Standard:** Always call \`konoha.build_from_text\` (or \`build_from_source\`) first and \`konoha.report_from_agent\` listing all UI files. Enforce: 4-gradient color system (\`--grad-1..--grad-4\`, \`--grad-mesh\`, \`--grad-ambient\` across ambient canvas, mesh, hero, and accent surfaces — never flat shells or \`screen\` washout on light), Full Glassmorphism surfaces (\`backdrop-filter: blur(18px) saturate(180%)\`, translucent rgba tokens, 1px hairline borders, specular inner-glow, WCAG AA >= 4.5:1), Light/Dark/System theme toggle (\`data-theme-toggle\`, \`['light', 'dark', 'system']\`, \`localStorage\`, zero-FOUC \`<head>\` script, \`[data-theme="dark"]\`/\`[data-theme="light"]\`, \`--header-scrolled-bg\`/\`--header-scrolled-fg\`), compact frosted desktop nav (\`14px-16px\`, \`44px\`) PLUS mobile-only frosted Bottom Menu Dock (\`data-bottom-dock\`, \`md:hidden\`, \`pb-20\` safe-area, zero hamburger drawers), >=4-slide 3D Hero Carousel (\`aria-roledescription="carousel"\`, \`perspective: 1200px\`), \`THREE.Timer\` + \`PCFShadowMap\` (ban \`THREE.Clock\` & \`PCFSoftShadowMap\`), \`<html data-scroll-behavior="smooth">\` on smooth-scroll Next.js shells, Phosphor icons (never \`lucide-*\`), zero emojis, and \`Build by konoha\` footer + meta.`,
       `- **Live Preview:** Launch real-time builder with \`konoha dev\` (\`konoha run dev\` / \`pnpm dev\`) with automatic browser guards in headless/CI/Docker environments.`
     ].join('\n'));
 
     sections.push([
       `## Implementation Phases`,
-      `1. **Phase 1 — Architecture & Design System:** Author the Design Brief, scaffold the ${fw.display} app, configure semantic 4-gradient palette tokens (\`--grad-1..--grad-4\`, \`--grad-mesh\`), full glassmorphism tokens (translucent rgba, blur+saturate, 1px luminous hairline border, specular inner-glow), typography, WCAG AA color contrast (>= 4.5:1), and layout shell.`,
+      `1. **Phase 1 — Architecture & Design System:** Author the Design Brief, call \`konoha.build_from_text\`, scaffold the ${fw.display} app, configure semantic 4-gradient palette tokens (\`--grad-1..--grad-4\`, \`--grad-mesh\`, \`--grad-ambient\`), Light/Dark/System \`[data-theme]\` + scrolled header tokens + zero-FOUC \`<head>\` script, full glassmorphism tokens, typography, WCAG AA contrast (>= 4.5:1), and layout shell with \`<html data-scroll-behavior="smooth">\`.`,
       `2. **Phase 2 — Domain Data & Core Features:** Implement typed data modules and interactive user flows requested in the goal${requirements.length > 0 ? ' (catalog/data seeding, filtering, and payment/checkout flows as specified)' : ''}.`,
-      `3. **Phase 3 — Interactive UI, Motion & Scroll Choreography:** Build 4-gradient ambient/mesh/hero/accent layers, full glassmorphism cards and overlays, unique navigation, interactive hero banner carousel, scroll-triggered reveals/progress/parallax, and responsive 375/768/1440 layouts.`,
+      `3. **Phase 3 — Interactive UI, Navigation, Motion & 3D:** Build visible 4-gradient layers, full glassmorphism on all & nested cards, working \`data-theme-toggle\` (Light/Dark/System), compact frosted desktop nav + mobile-only \`data-bottom-dock\` (zero hamburger drawer), >=4-slide 3D hero carousel (\`aria-roledescription="carousel"\`, \`THREE.Timer\` + \`PCFShadowMap\`), scroll choreography, and responsive 375/768/1440 layouts.`,
       `4. **Phase 4 — Verification & Delivery Gate:** Run automated tests, Playwright browser checks, \`konoha dev --once\`, \`${fw.validation.join('`, `')}\`, \`aislop scan --changes\`, and Kage review.`
     ].join('\n'));
   } else {
@@ -343,7 +343,7 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
     sections.push([
       `## Target Deliverables`,
       `- Production-ready ${fw.display} application with \`package.json\` scripts (${fw.required_scripts.map((s) => `\`${s}\``).join(', ')}, \`pnpm test\`).`,
-      `- Typed domain data modules, responsive pages, 4-gradient ambient/mesh/hero/accent color system, full glassmorphism UI, unique navigation, interactive hero carousel, and scroll interaction effects.`,
+      `- Typed domain data modules, responsive pages, 4-gradient ambient/mesh/hero/accent color system, full glassmorphism UI, Dark/Light/System \`data-theme-toggle\`, compact desktop nav + mobile-only \`data-bottom-dock\`, >=4-slide 3D hero carousel, and zero-warning 3D/scroll runtime.`,
       `- Automated smoke/Playwright verification script wired into the project test runner.`
     ].join('\n'));
 

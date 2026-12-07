@@ -97,21 +97,6 @@ export function requireHostSrcModule<T>(relFromSrc: string, repoRoot?: string): 
   throw new Error(`Required MCP host module "${relFromSrc}" not found (searched: ${candidates.join(', ')})`);
 }
 
-/** Load an optional module hosted under src/ (returns null only when absent). */
-export function loadOptionalHostSrcModule<T>(relFromSrc: string, repoRoot?: string): T | null {
-  for (const candidate of buildSrcCandidates(relFromSrc, repoRoot)) {
-    let resolved: string;
-    try {
-      resolved = require.resolve(candidate);
-    } catch (err) {
-      if (isModuleNotFound(err)) continue;
-      throw err;
-    }
-    return require(resolved) as T;
-  }
-  return null;
-}
-
 /** Load an optional module from bin/lib/ across dev and compiled layouts. */
 export function loadOptionalHostBinLib<T>(moduleName: string, repoRoot?: string): T | null {
   const root = repoRoot ? path.resolve(repoRoot) : resolveMcpServerRepoRoot();

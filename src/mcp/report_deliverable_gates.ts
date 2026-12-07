@@ -51,6 +51,29 @@ function _findEvidenceLine(filePath: string, needle: string): number {
   }
 }
 
+export function inspectStandaloneFrontendUiGate(projectPath: string): JoninUiGateSummary | null {
+  try {
+    const pkgPath = require('node:path').join(projectPath, 'package.json');
+    if (!fs.existsSync(pkgPath)) return null;
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { name?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+    if (!pkg || pkg.name === 'konoha') return null;
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+    const isFrontendApp = ['next', 'nuxt', 'svelte', '@sveltejs/kit', '@angular/core'].some((d) => Boolean(deps[d]));
+    if (!isFrontendApp) return null;
+    const domain = require('@konoha/domain');
+    const monitor = domain.workflowJoninLiveBrowserMonitor as {
+      collectProjectUiSource?: (dir: string) => { filesScanned: string[] };
+      auditProjectUiDirectory?: (dir: string) => JoninUiGateSummary;
+    } | undefined;
+    if (!monitor?.collectProjectUiSource || !monitor?.auditProjectUiDirectory) return null;
+    const collected = monitor.collectProjectUiSource(projectPath);
+    if (!collected || collected.filesScanned.length === 0) return null;
+    return monitor.auditProjectUiDirectory(projectPath);
+  } catch {
+    return null;
+  }
+}
+
 export function checkJoninDeliverables(
   filesCreated: string[] | null,
   filesModified: string[] | null,

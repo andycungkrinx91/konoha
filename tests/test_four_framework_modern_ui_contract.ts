@@ -433,6 +433,17 @@ function verifyJoninSkillParity(): void {
       assert.ok(body.includes(marker), `${motionRel} missing motion/carousel contract marker: ${marker}`);
     }
   }
+  for (const fwExpert of [
+    'references/nextjs-ui-expert.md',
+    'references/svelte-ui-expert.md',
+    'references/nuxt-ui-expert.md',
+    'references/angular-ui-expert.md'
+  ]) {
+    const body = fs.readFileSync(path.join(skillDir, fwExpert), 'utf8');
+    assert.equal(/mobile-drawer|menu-trigger|drawerOpen/.test(body), false, `${fwExpert} must not retain deprecated hamburger drawer`);
+    assert.ok(body.includes("'system'") && body.includes('data-theme-toggle'), `${fwExpert} must support 3-mode light/dark/system toggle`);
+    assert.ok(body.includes('md:hidden') || body.includes('min-width: 768px'), `${fwExpert} must scope bottom dock to mobile`);
+  }
 }
 
 async function verifyPlaywrightUiContract(): Promise<void> {
@@ -538,6 +549,26 @@ async function verifyPlaywrightUiContract(): Promise<void> {
     assert.equal(reducedActive, true);
     assert.deepEqual(consoleErrors, [], `Unexpected console error(s): ${consoleErrors.join(' | ')}`);
     assert.deepEqual(pageErrors, [], `Unexpected pageerror(s): ${pageErrors.join(' | ')}`);
+
+    // Live Playwright monitor must also fail on blocked Three.js / Next.js deprecation console.warn messages
+    const { verifyInteractiveExperienceWithPlaywright } = require(
+      path.join(path.resolve(__dirname, '..'), 'dist', 'src', 'workflow', 'jonin-builder', 'live_browser_monitor.js')
+    );
+    const warnServer = http.createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end('<!doctype html><html><body><script>console.warn("THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.");console.warn("THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.");</script></body></html>');
+    });
+    await new Promise<void>((resolve) => warnServer.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const warnAddr = warnServer.address();
+      const warnPort = typeof warnAddr === 'object' && warnAddr ? warnAddr.port : 0;
+      const warnRes = await verifyInteractiveExperienceWithPlaywright(`http://127.0.0.1:${warnPort}/`, { headless: true });
+      assert.equal(warnRes.passed, false, 'Blocked console.warn deprecations must fail verifyInteractiveExperienceWithPlaywright');
+      assert.ok(Array.isArray(warnRes.console_warnings) && warnRes.console_warnings.length >= 2, 'Expected recorded deprecation console_warnings');
+      assert.ok(Array.isArray(warnRes.console_errors) && warnRes.console_errors.length >= 2, 'Expected blocked warnings promoted to console_errors');
+    } finally {
+      await new Promise<void>((resolve) => warnServer.close(() => resolve()));
+    }
     console.log('✓ Playwright verified Glassmorphism, Unique Nav, Scroll Interactions, Interactive Hero Banner Carousel, reduced-motion, and watermark');
   } finally {
     if (browser) {
@@ -621,7 +652,9 @@ function verifyModernUiAuditGate(): void {
   const tailwindModernHtml = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="generator" content="Build by konoha"/><style>:root{--grad-1:#f59e0b;--grad-2:#ec4899;--grad-3:#6366f1;--grad-4:#14b8a6;--grad-mesh:linear-gradient(135deg,#f59e0b,#ec4899,#6366f1,#14b8a6);--surf:rgba(255,255,255,0.72)}[data-theme="dark"]{--surf:rgba(18,15,16,0.68)}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body class="pb-20 bg-[linear-gradient(135deg,#f59e0b_0%,#ec4899_34%,#6366f1_68%,#14b8a6_100%)]"><div role="progressbar" data-scroll-progress="0"></div><nav aria-label="Primary" class="bg-white/70 backdrop-blur-xl backdrop-saturate-150 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] rounded-full"><a href="/">Home</a><button data-theme-toggle aria-label="Toggle theme" onclick="localStorage.setItem(\'k\',\'dark\');document.documentElement.dataset.theme=\'light\'">Theme</button></nav><section aria-roledescription="carousel" class="perspective-[1200px] transition-transform" data-reveal="up"><button role="tab">1</button><button role="tab">2</button><button role="tab">3</button><button aria-label="Next slide">Next</button><img src="/assets/brand-hero.webp"/></section><nav data-bottom-dock class="fixed bottom-3 bg-white/70 backdrop-blur-xl min-h-[44px]"><a href="#a">Home</a><a href="#b">Work</a></nav><footer>Build by konoha</footer></body></html>';
   const twAudit = auditModernFrontendUi(tailwindModernHtml);
   assert.equal(twAudit.passed, true, `Tailwind 4-gradient + full glass fixture must pass: ${twAudit.issues.join('; ')}`);
-  console.log('✓ Modern UI/UX audit gate enforces 4-gradient color + full glassmorphism and rejects flat/2-stop/partial scaffolds');
+  const clockWarnHtml = tailwindModernHtml.replace('</body>', '<script>new THREE.Clock();</script></body>');
+  assert.equal(auditModernFrontendUi(clockWarnHtml).checks.runtime_hygiene, false, 'THREE.Clock must fail runtime_hygiene in auditModernFrontendUi');
+  console.log('✓ Modern UI/UX audit gate enforces 4-gradient color + full glassmorphism + runtime hygiene');
 }
 
 async function run(): Promise<void> {

@@ -481,6 +481,97 @@ async function runTests(): Promise<void> {
     );
     console.log(`  ok   7. anti_slop does not starve the MCP event loop (reply order ${arrivalOrder.join(',')})`);
 
+    // Concurrent interleaved 8-harness attribution, unattributed fallback, and /activity normalization
+    const { createMcpSession } = require(path.join(ROOT, 'dist', 'src', 'file_tools_mcp.js'));
+    const { normalizeClientId } = require(path.join(ROOT, 'dist', 'src', 'web', 'controllers', 'activity_helpers.js'));
+    assert.strictEqual(normalizeClientId(''), 'unattributed');
+    assert.strictEqual(normalizeClientId('unknown'), 'unattributed');
+    assert.strictEqual(normalizeClientId('default'), 'unattributed');
+    assert.strictEqual(normalizeClientId(null), 'unattributed');
+    assert.strictEqual(normalizeClientId('custom-ide-mcp'), 'custom-ide-mcp');
+    assert.strictEqual(normalizeClientId('oh-my-pi'), 'omp');
+
+    process.env.ACTIVE_CLIENT = 'antigravity';
+    process.env.ANTIGRAVITY_CONVERSATION_ID = 'agy-leak-guard';
+    const harnessSpecs: Array<{ name: string | undefined; expected: string }> = [
+      { name: 'antigravity', expected: 'antigravity' },
+      { name: 'cursor', expected: 'cursor' },
+      { name: 'claude-code', expected: 'claudecode' },
+      { name: 'opencode', expected: 'opencode' },
+      { name: 'commandcode', expected: 'commandcode' },
+      { name: 'codex-mcp-client', expected: 'codex' },
+      { name: 'pi', expected: 'pi' },
+      { name: 'oh-my-pi', expected: 'omp' }
+    ];
+    const concurrentSessions: Array<{ expected: string; sess: ReturnType<typeof createMcpSession> }> = [];
+    for (let i = 0; i < harnessSpecs.length; i += 1) {
+      const spec = harnessSpecs[i];
+      const sess = createMcpSession({ syncGlobals: false });
+      await sess.handleRequest({
+        jsonrpc: '2.0',
+        id: 100 + i,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2024-11-05',
+          clientInfo: spec.name ? { name: spec.name } : {},
+          workspaceRoot: projDir
+        }
+      });
+      assert.strictEqual(sess.getConnectionState().activeClient, spec.expected);
+      concurrentSessions.push({ expected: spec.expected, sess });
+    }
+    for (const k of Object.keys(process.env)) {
+      if (/^(ACTIVE_CLIENT|KONOHA_CLIENT|ANTIGRAVITY_|AGY_|CLAUDE|CURSOR_|CODEX_|PI_|OMP_|OPENCODE_|COMMANDCODE_)/.test(k)) {
+        delete process.env[k];
+      }
+    }
+    const unattrSess = createMcpSession({ syncGlobals: false });
+    await unattrSess.handleRequest({
+      jsonrpc: '2.0',
+      id: 199,
+      method: 'initialize',
+      params: { protocolVersion: '2024-11-05', clientInfo: {}, workspaceRoot: projDir }
+    });
+    assert.strictEqual(unattrSess.getConnectionState().activeClient, 'unattributed');
+    concurrentSessions.push({ expected: 'unattributed', sess: unattrSess });
+
+    const sampleTarget = path.join(projDir, 'sample.txt');
+    const callResults = await Promise.all(
+      concurrentSessions.map((entry, idx) => entry.sess.handleRequest({
+        jsonrpc: '2.0',
+        id: 200 + idx,
+        method: 'tools/call',
+        params: { name: 'file_info', arguments: { path: sampleTarget } }
+      }))
+    );
+    for (const callRes of callResults) {
+      assert.ok(callRes && !callRes.error, `Concurrent file_info call failed: ${JSON.stringify(callRes)}`);
+    }
+
+    const dbConn8 = db.getConnection();
+    try {
+      const recentFileInfo = dbConn8.prepare(
+        "SELECT client FROM tool_calls WHERE tool = 'file_info' ORDER BY id DESC LIMIT 9"
+      ).all() as Array<{ client: string }>;
+      const seenClients = recentFileInfo.map((r) => r.client);
+      for (const expectedClient of ['antigravity', 'cursor', 'claudecode', 'opencode', 'commandcode', 'codex', 'pi', 'omp', 'unattributed']) {
+        assert.ok(seenClients.includes(expectedClient), `Missing concurrent file_info attribution for ${expectedClient}; saw=${seenClients.join(',')}`);
+      }
+      assert.strictEqual(
+        seenClients.filter((c) => c === 'antigravity').length,
+        1,
+        `Exactly 1 concurrent file_info row may attribute to antigravity; saw=${seenClients.join(',')}`
+      );
+      const sessRows = dbConn8.prepare('SELECT session_id, client FROM active_sessions').all() as Array<{ session_id: string; client: string }>;
+      assert.ok(sessRows.some((r) => r.client === 'codex' && r.session_id !== 'agy-leak-guard'), 'Codex session must not inherit ANTIGRAVITY_CONVERSATION_ID');
+      assert.ok(sessRows.some((r) => r.client === 'unattributed'), 'Empty clientInfo without env must persist unattributed session');
+    } finally {
+      dbConn8.close();
+    }
+    const snap8 = getLiveActivitySnapshot({ windowMinutes: 60, limit: 80 });
+    const recentCallClients = new Set((snap8.recent_calls || []).map((c: { client: string }) => c.client));
+    assert.ok(recentCallClients.has('unattributed') && recentCallClients.has('codex') && recentCallClients.has('opencode'), 'Snapshot must preserve per-client and unattributed calls');
+    console.log('  ok   8. Concurrent 8-harness attribution, session non-leakage, and unattributed fallback verified');
 
     console.log('\nAll 6-client spawn and /activity attribution regression checks passed.');
   } finally {

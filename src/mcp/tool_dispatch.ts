@@ -103,7 +103,8 @@ function _dispatchFileTool(toolName: string, args: AnyRec, agent?: string): stri
     const retBytes = Buffer.byteLength(text || '', 'utf8');
     const logger = require('../tools_savings_logger') as typeof import('../tools_savings_logger');
     const attributed = agent || _resolveCallAgent(toolName, args || {});
-    logger.log(toolName, JSON.stringify(args || {}).slice(0, 500), retBytes, { agent: attributed });
+    const callClient = runtimeState.getMcpContext?.()?.client || runtimeState.getActiveClient?.() || clientDetection.detectActiveClient() || 'unattributed';
+    logger.log(toolName, JSON.stringify(args || {}).slice(0, 500), retBytes, { agent: attributed, client: callClient });
   } catch (err) {
     require('@konoha/kernel').swallow(err, 'tool_dispatch:log_file_tool');
   }
@@ -591,9 +592,10 @@ async function executeTool(toolName: string, args: AnyRec = {}): Promise<string>
   }
   const boundedArgs: AnyRec = applyGeninCodeIndexBounds(toolName, args, agent) as AnyRec;
   const effectiveAgent = _resolveCallAgent(toolName, boundedArgs, agent);
-  const dispatchClient = (typeof runtimeState.getActiveClient === 'function' ? runtimeState.getActiveClient() : '')
+  const dispatchClient = (typeof runtimeState.getMcpContext === 'function' ? runtimeState.getMcpContext()?.client : '')
+    || (typeof runtimeState.getActiveClient === 'function' ? runtimeState.getActiveClient() : '')
     || clientDetection.detectActiveClient()
-    || 'antigravity';
+    || 'unattributed';
   const dispatchSessionId = (typeof runtimeState.getActiveSessionId === 'function' ? runtimeState.getActiveSessionId() : '') || '';
   const dispatchWorkspace = (typeof runtimeState.getWorkspaceRoot === 'function' ? runtimeState.getWorkspaceRoot() : '') || '';
   const liveToken = liveActivity.beginLiveToolExecution({

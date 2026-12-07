@@ -13,6 +13,7 @@ import {
   getCachedModernAudit,
   getCachedProjectAudit,
   hashUiFileContent,
+  inspectRuntimeHygiene,
   setCachedModernAudit,
   setCachedProjectAudit,
   type CollectedUiFile,
@@ -39,6 +40,7 @@ export interface ModernUiAuditResult {
     modern_navigation: boolean;
     theme_toggle: boolean;
     bottom_dock_menu: boolean;
+    runtime_hygiene: boolean;
   };
   issues: string[];
   rejections?: UiGateFailureDetail[];
@@ -93,6 +95,7 @@ const UI_SCAN_EXTS = new Set([
   '.svelte',
   '.vue',
   '.astro',
+  '.ts',
   '.tsx',
   '.jsx'
 ]);
@@ -435,7 +438,7 @@ function collectProjectUiFiles(
       const st = fs.statSync(absPath);
       if (!st.isFile() || st.size > 512 * 1024) return;
       const ext = path.extname(absPath).toLowerCase();
-      if (!UI_SCAN_EXTS.has(ext)) return;
+      if (!UI_SCAN_EXTS.has(ext) || /\.(d\.ts|test\.[^.]+|spec\.[^.]+)$/i.test(absPath)) return;
       const content = fs.readFileSync(absPath, 'utf8');
       const relPath = path.relative(absRoot, absPath).replace(/\\/g, '/') || path.basename(absPath);
       chunks.push(content);
@@ -509,6 +512,7 @@ export function auditProjectUiDirectory(
   const themeToggle = hasThemeToggle(combined);
   const bottomDock = hasFrostedBottomDock(combined);
   const hasPlaceholder = PLACEHOLDER_IMAGE_RE.test(combined);
+  const runtimeHygiene = inspectRuntimeHygiene(combined);
 
   const findings: Array<{ gate: string; message: string }> = [];
   if (!grad.hasAllFourVars) {
@@ -542,6 +546,9 @@ export function auditProjectUiDirectory(
   if (hasPlaceholder) {
     findings.push({ gate: 'placeholder', message: 'Detected generic placeholder image host (picsum.photos / placeholder) — use curated/local brand assets.' });
   }
+  if (!runtimeHygiene.ok && runtimeHygiene.issue) {
+    findings.push({ gate: 'runtime_hygiene', message: runtimeHygiene.issue.message });
+  }
 
   const issues: string[] = [];
   const advisories: string[] = [];
@@ -553,7 +560,7 @@ export function auditProjectUiDirectory(
   const rejections = issues.length > 0
     ? buildUiRejectionDetails(
         files,
-        { grad, glassOk, opaqueCard, carousel, oversizedNav, themeToggle, bottomDock, hasPlaceholder },
+        { grad, glassOk, opaqueCard, carousel, oversizedNav, themeToggle, bottomDock, hasPlaceholder, runtimeHygiene },
         blockingGates
       )
     : [];
@@ -608,6 +615,7 @@ export function auditModernFrontendUi(html = '', sourceCode = ''): ModernUiAudit
     !oversizedNav;
   const themeCheck = hasThemeToggle(combined);
   const dockCheck = hasFrostedBottomDock(combined);
+  const runtimeHygiene = inspectRuntimeHygiene(combined);
 
   const checks = {
     no_placeholder_images: !hasPlaceholderImages,
@@ -617,7 +625,8 @@ export function auditModernFrontendUi(html = '', sourceCode = ''): ModernUiAudit
     interactive_hero_carousel: hasCarousel,
     modern_navigation: hasNav,
     theme_toggle: themeCheck.ok,
-    bottom_dock_menu: dockCheck.ok
+    bottom_dock_menu: dockCheck.ok,
+    runtime_hygiene: runtimeHygiene.ok
   };
   const issues: string[] = [];
   if (hasPlaceholderImages) {
@@ -666,11 +675,14 @@ export function auditModernFrontendUi(html = '', sourceCode = ''): ModernUiAudit
       `Missing Frosted-Glass Bottom Menu Dock (${dockCheck.reason || 'fixed bottom frosted dock + safe-area + >=44px targets'}).`
     );
   }
+  if (!runtimeHygiene.ok && runtimeHygiene.issue) {
+    issues.push(runtimeHygiene.issue.message);
+  }
   const passedCount = Object.values(checks).filter(Boolean).length;
   const rejections = issues.length > 0
     ? buildUiRejectionDetails(
         [{ relPath: 'rendered.html', content: combined, sha256: contentHash }],
-        { grad: gradInfo, glassOk: hasGlass, opaqueCard, carousel: carouselCheck, oversizedNav, themeToggle: themeCheck, bottomDock: dockCheck, hasPlaceholder: hasPlaceholderImages, hasMotionOrScroll }
+        { grad: gradInfo, glassOk: hasGlass, opaqueCard, carousel: carouselCheck, oversizedNav, themeToggle: themeCheck, bottomDock: dockCheck, hasPlaceholder: hasPlaceholderImages, hasMotionOrScroll, runtimeHygiene }
       )
     : [];
   return setCachedModernAudit<ModernUiAuditResult>(contentHash, {

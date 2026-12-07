@@ -189,7 +189,7 @@ function parseTaskRow(row: AnyRec): AnyRec {
     title: derivedTitle,
     agent: primaryAgent,
     active_slice_agents: activeSliceAgents,
-    client: normalizeClientId(row?.client || evidenceObj?.client || 'antigravity'),
+    client: normalizeClientId(row?.client || evidenceObj?.client || 'unattributed'),
     tool: evidenceObj?.tool || evidenceObj?.last_tool || 'sannin',
     workflow: evidenceObj?.workflow || evidenceObj?.phase || evidenceObj?.stage || row?.review_mode || 'sdlc-langgraph',
     phase: evidenceObj?.phase || evidenceObj?.stage || row?.review_mode || row?.status || 'implementation',
@@ -282,7 +282,7 @@ function _activateTaskSliceNodes(
       sliceNode.task_title = task.title;
       sliceNode.phase = task.phase || 'implementation';
       sliceNode.workflow = task.workflow || task.phase || 'sdlc-langgraph';
-      sliceNode.client = task.client || 'antigravity';
+      sliceNode.client = task.client || 'unattributed';
       sliceNode.tool = task.tool || 'sannin';
       sliceNode.execution_status = execStatus;
       sliceNode.evidence = task.evidence_summary || 'Verified runtime telemetry';
@@ -314,7 +314,7 @@ function populateTasksAndTools(graph: GraphHelpers, rawData: ActivityRawData): {
       agentNode.task_title = t.title;
       agentNode.phase = t.phase || 'implementation';
       agentNode.workflow = t.workflow || t.phase || 'sdlc-langgraph';
-      agentNode.client = t.client || 'antigravity';
+      agentNode.client = t.client || 'unattributed';
       agentNode.tool = t.tool || 'sannin';
       agentNode.duration_ms = t.duration_ms || 0;
       agentNode.evidence = t.evidence_summary || 'Verified runtime telemetry';
@@ -336,7 +336,7 @@ function populateTasksAndTools(graph: GraphHelpers, rawData: ActivityRawData): {
     }
     return {
       id: t.id, task_id: t.id, title: t.title || `Task #${t.id}`, description: t.description || '',
-      agent: agentId, client: t.client || 'antigravity', tool: t.tool || 'sannin',
+      agent: agentId, client: t.client || 'unattributed', tool: t.tool || 'sannin',
       workflow: t.workflow || t.phase || 'sdlc-langgraph',
       status: t.status || 'queued', execution_status: t.execution_status || normalizeExecutionStatus(t.status),
       phase: t.phase || 'planning', duration_ms: t.duration_ms || 0,
@@ -366,7 +366,7 @@ function populateTasksAndTools(graph: GraphHelpers, rawData: ActivityRawData): {
   const formattedToolCalls = recentToolCalls.slice(0, 40).map((call) => {
     const toolName = String(call.tool || 'mcp_tool').trim();
     const agentId = normalizeAgentId(liveActivity.resolveAttributedAgent(call.agent, toolName, call.query));
-    const clientId = normalizeClientId(call.client || 'antigravity');
+    const clientId = normalizeClientId(call.client || 'unattributed');
     const callMs = parseTimestampMs(call.timestamp);
     const isInWindow = callMs >= activeCutoffMs;
     const isLive = callMs >= liveBurstCutoffMs;
@@ -470,7 +470,7 @@ function applyLiveRecordToGraph(
   rec: import('@konoha/kernel').LiveAgentRecord
 ): void {
   const agentId = normalizeAgentId(rec.agent);
-  const clientId = normalizeClientId(rec.client || 'antigravity');
+  const clientId = normalizeClientId(rec.client || 'unattributed');
   const liveIso = new Date(rec.updated_at_ms).toISOString();
   const edgeStatus = rec.state === 'executing' ? 'executing' : 'active';
 

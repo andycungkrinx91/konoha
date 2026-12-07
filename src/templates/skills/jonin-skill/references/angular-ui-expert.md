@@ -136,27 +136,7 @@ export interface NavEntry {
             </a>
           }
         </nav>
-
-        <button
-          type="button"
-          class="menu-trigger"
-          [attr.aria-expanded]="drawerOpen()"
-          aria-controls="ng-mobile-drawer"
-          (click)="drawerOpen.set(!drawerOpen())"
-        >
-          {{ drawerOpen() ? 'Close' : 'Menu' }}
-        </button>
       </div>
-
-      @if (drawerOpen()) {
-        <nav id="ng-mobile-drawer" aria-label="Mobile navigation" class="glass-surface mobile-drawer">
-          @for (item of links(); track item.route) {
-            <a [routerLink]="item.route" class="drawer-link" (click)="drawerOpen.set(false)">
-              {{ item.label }}
-            </a>
-          }
-        </nav>
-      }
     </header>
   `,
   styles: [`
@@ -171,14 +151,12 @@ export interface NavEntry {
     }
     .brand { color: var(--text-primary); font-weight: 700; text-decoration: none; }
     .desktop-links { display: none; gap: 0.5rem; align-items: center; }
-    .nav-pill, .drawer-link, .menu-trigger {
+    .nav-pill {
       min-width: 44px; min-height: 44px; display: inline-flex; align-items: center;
       padding: 0 0.9rem; font-size: 0.9375rem; border-radius: 12px; color: var(--text-primary); text-decoration: none;
     }
-    .mobile-drawer { margin: 0.5rem 0 0 auto; max-width: 20rem; padding: 0.65rem; display: flex; flex-direction: column; gap: 0.25rem; }
-    @media (min-width: 900px) {
+    @media (min-width: 768px) {
       .desktop-links { display: flex; }
-      .menu-trigger, .mobile-drawer { display: none; }
     }
   `]
 })
@@ -187,7 +165,6 @@ export class SignatureNavComponent {
   readonly links = input<NavEntry[]>([]);
   readonly scrolled = signal(false);
   readonly scrollProgress = signal(0);
-  readonly drawerOpen = signal(false);
   private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
@@ -198,15 +175,10 @@ export class SignatureNavComponent {
         this.scrolled.set(window.scrollY > 18);
         this.scrollProgress.set(Math.min(1, Math.max(0, window.scrollY / maxY)));
       };
-      const onKey = (ev: KeyboardEvent) => {
-        if (ev.key === 'Escape' && this.drawerOpen()) this.drawerOpen.set(false);
-      };
       update();
       window.addEventListener('scroll', update, { passive: true });
-      window.addEventListener('keydown', onKey);
       this.destroyRef.onDestroy(() => {
         window.removeEventListener('scroll', update);
-        window.removeEventListener('keydown', onKey);
       });
     });
   }
@@ -339,10 +311,12 @@ export class HeroBannerCarouselComponent {
 }
 ```
 
-### Blueprint 4: Dark/Light Toggle & Frosted Bottom Dock (`theme-and-dock.component.ts` — Angular 20+ Signals)
+### Blueprint 4: Light/Dark/System Toggle & Mobile-Only Frosted Bottom Dock (`theme-and-dock.component.ts` — Angular 20+ Signals)
 ```ts
-import { Component, OnInit, inject, input, signal, DOCUMENT } from '@angular/core';
+import { Component, DestroyRef, afterNextRender, inject, input, signal, DOCUMENT } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+
+type ThemeMode = 'light' | 'dark' | 'system';
 
 @Component({
   selector: 'app-theme-and-dock',
@@ -351,13 +325,14 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
   styles: [`
     .theme-pill { min-height: 44px; padding: 0 1rem; border-radius: 999px; font-size: 0.9375rem; color: var(--text-primary); cursor: pointer; }
     .bottom-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(0.75rem + env(safe-area-inset-bottom)); z-index: 910; display: flex; gap: 0.35rem; padding: 0.35rem 0.65rem; border-radius: 999px; backdrop-filter: blur(18px) saturate(180%); }
+    @media (min-width: 768px) { .bottom-dock { display: none; } }
     .dock-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 0.85rem; font-size: 0.9375rem; color: var(--text-primary); text-decoration: none; border-radius: 999px; }
     :host-context(.hero-carousel-stage) .slide-3d { transform: perspective(1200px) rotateY(0deg) translateZ(0); animation: ngSlide3d 520ms cubic-bezier(0.16, 1, 0.3, 1); }
     @keyframes ngSlide3d { from { opacity: 0.45; transform: perspective(1200px) rotateY(7deg) translateZ(-28px); } to { opacity: 1; transform: perspective(1200px) rotateY(0deg) translateZ(0); } }
   `],
   template: `
-    <button type="button" data-theme-toggle class="glass-surface theme-pill" [attr.aria-pressed]="theme() === 'light'" aria-label="Toggle dark or light theme" (click)="toggleTheme()">
-      {{ theme() === 'dark' ? 'Light mode' : 'Dark mode' }}
+    <button type="button" data-theme-toggle class="glass-surface theme-pill" [attr.aria-pressed]="theme() === 'light'" aria-label="Cycle light, dark, or system theme" (click)="cycleTheme()">
+      Theme: {{ theme() }}
     </button>
     <nav data-bottom-dock aria-label="Bottom quick navigation" class="bottom-dock glass-surface">
       @for (item of items(); track item.route) {
@@ -366,29 +341,45 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
     </nav>
   `
 })
-export class ThemeAndDockComponent implements OnInit {
+export class ThemeAndDockComponent {
   readonly items = input<Array<{ route: string; label: string }>>([]);
-  readonly theme = signal<'dark' | 'light'>('dark');
+  readonly theme = signal<ThemeMode>('system');
   private readonly doc = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
 
-  ngOnInit(): void {
-    const saved = localStorage.getItem('konoha-theme') === 'light' ? 'light' : 'dark';
-    this.theme.set(saved);
-    this.doc.documentElement.setAttribute('data-theme', saved);
+  constructor() {
+    afterNextRender(() => {
+      const raw = localStorage.getItem('konoha-theme');
+      const saved: ThemeMode = raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'system';
+      this.theme.set(saved);
+      this.applyTheme(saved);
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const onSys = () => { if (this.theme() === 'system') this.applyTheme('system'); };
+      mq.addEventListener('change', onSys);
+      this.destroyRef.onDestroy(() => mq.removeEventListener('change', onSys));
+    });
   }
 
-  toggleTheme(): void {
-    const next = this.theme() === 'dark' ? 'light' : 'dark';
+  private applyTheme(mode: ThemeMode): void {
+    const resolved = mode === 'system'
+      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : mode;
+    this.doc.documentElement.setAttribute('data-theme', resolved);
+  }
+
+  cycleTheme(): void {
+    const order: ThemeMode[] = ['light', 'dark', 'system'];
+    const next = order[(order.indexOf(this.theme()) + 1) % order.length];
     this.theme.set(next);
-    this.doc.documentElement.setAttribute('data-theme', next);
     localStorage.setItem('konoha-theme', next);
+    this.applyTheme(next);
   }
 }
 ```
 
 ### Blueprint 5: Angular Router View Transition (`1000ms`), Safe-Area (`pb-20`), Artistic Error & `.glb` Lazy Viewer
-- **Zero-FOUC `src/index.html` + Signal Theme Service**: Initialize `light` / `dark` / `system` from `localStorage` before Angular bootstraps (`<meta name="generator" content="Build by konoha">`), reactive `themeMode = signal<'light' | 'dark' | 'system'>('dark')`.
-- **Docking Bottom Navigation Menu (`mobile-dock.component.ts`)**: Fixed bottom SCSS dock (`@media (max-width: 900px)`) with animated `@phosphor-icons/web` icon scale on active `RouterLinkActive` + `>= 44x44px` touch targets and `padding-bottom: 5.5rem` clearance.
+- **Zero-FOUC `src/index.html` + Signal Theme Service**: Initialize `light` / `dark` / `system` from `localStorage` before Angular bootstraps (`<meta name="generator" content="Build by konoha">`, `<html data-scroll-behavior="smooth">` if smooth CSS scroll is enabled), reactive `themeMode = signal<'light' | 'dark' | 'system'>('system')`.
+- **Docking Bottom Navigation Menu (`mobile-dock.component.ts`)**: Fixed bottom SCSS dock (`@media (min-width: 768px) { display: none; }`) with animated `@phosphor-icons/web` icon scale on active `RouterLinkActive` + `>= 44x44px` touch targets and `padding-bottom: 5.5rem` clearance.
 - **Router Page-Transition Animation (`app.config.ts`)**: Configure `provideRouter(routes, withViewTransitions())` paired with CSS `::view-transition-new(root)` / `animate.enter` (`animation: curtain-reveal 1000ms cubic-bezier(.63, 0, .22, 1)`), bypassed under `prefers-reduced-motion`.
 - **Dynamic Artistic 4xx/5xx Error Routes**: Route wildcard `**` and `/error/:code` to `ArtisticErrorComponent`, branching dynamically by HTTP status (`404` vs `500`/5xx) with distinct editorial geometry + glass recovery cards.
-- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Lazy load `three@0.187.0` + `GLTFLoader` inside `afterNextRender()` + `NgZone.runOutsideAngular()` when an `IntersectionObserver` triggers, rendering a static poster `<img>` immediately before load and disposing geometries/materials/renderer in `DestroyRef.onDestroy()`. Fresh standalone `package.json` (`@angular/core@^22.3.2`, `motion@^15.0.1`, `gsap@^3.15.1`, never `lucide-angular`, visible `Build by konoha` in `<footer>`).
+- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Lazy load `three@0.187.0` + `GLTFLoader` inside `afterNextRender()` + `NgZone.runOutsideAngular()` when an `IntersectionObserver` triggers, using `THREE.Timer` + `THREE.PCFShadowMap` (never `THREE.Clock` or `PCFSoftShadowMap`), rendering a static poster `<img>` immediately before load and disposing geometries/materials/renderer in `DestroyRef.onDestroy()`. Fresh standalone `package.json` (`@angular/core@^22.3.2`, `motion@^15.0.1`, `gsap@^3.15.1`, never `lucide-angular`, visible `Build by konoha` in `<footer>`).

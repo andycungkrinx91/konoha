@@ -11,6 +11,7 @@ const { runAkatsukiFinalGate, _evaluateAkatsukiReview } = require('../../../work
 const { finalizeNodeResult } = require('../budget') as { finalizeNodeResult: typeof import('../budget').finalizeNodeResult };
 const { DEFAULT_LAB_NAME } = require('../../../workflow/akatsuki/lab') as typeof import('../../../workflow/akatsuki/lab');
 const { syncTodoAndWalkthrough } = require('../../todo_walkthrough_sync') as { syncTodoAndWalkthrough: typeof import('../../todo_walkthrough_sync').syncTodoAndWalkthrough };
+const { inspectStandaloneFrontendUiGate } = require('../../report_deliverable_gates') as typeof import('../../report_deliverable_gates');
 
 type AnyRec = Record<string, any>;
 
@@ -276,6 +277,9 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
   }
 
   const { akatsukiGate, akatsukiPassed } = _evaluateAkatsukiPreGate(state, status, projectPath, taskDir);
+  const uiAudit = projectPath ? inspectStandaloneFrontendUiGate(projectPath) : null;
+  const uiPassed = uiAudit ? Boolean(uiAudit.passed) : true;
+  if (uiAudit) status.ui_gate = uiAudit;
 
   const confidence = status.confidence !== undefined
     ? status.confidence
@@ -301,13 +305,15 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
     ...(activeSlice && activeSlice.agent ? { targetAgent: String(activeSlice.agent) } : {})
   });
 
-  if (confidence < 98 || !isSlopClean || !advisorReview.approved || !akatsukiPassed) {
+  if (confidence < 98 || !isSlopClean || !advisorReview.approved || !akatsukiPassed || !uiPassed) {
     status.phase = 'remediate';
     status.gateVerdict = 'remediate';
     if (!akatsukiPassed) {
       status.remediation_reason = akatsukiGate?.decision === 'skipped_violation'
         ? 'akatsuki_blue_mode_skipped'
         : 'akatsuki_blue_mode_failed';
+    } else if (!uiPassed) {
+      status.remediation_reason = 'jonin_ui_gate_failed';
     }
 
     const payload = _attachTodoSync(status, state, taskDir, {
@@ -315,13 +321,14 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
       phase: 'remediate',
       confidence,
       akatsukiPassed,
+      uiPassed,
       gateVerdict: 'remediate',
       delegationPending: false,
       hitlPending: false,
       hitlStage: null,
     });
     return finalizeNodeResult(state, payload, 'node_remediate', {
-      source: { verdict: 'remediate', confidence, slopFindings, akatsukiPassed },
+      source: { verdict: 'remediate', confidence, slopFindings, akatsukiPassed, uiPassed },
     });
   }
 

@@ -241,7 +241,7 @@ const UNIFIED_MODERN_UI_TOKENS = Object.freeze({
   nav_menu_policy: 'seeded >=3 compact desktop nav patterns (14px-16px, >=44px; no overlay >=24px); mobile-only bottom dock (md:hidden / display:none >=768px); ban hamburger/drawer',
   desktop_nav_patterns: DESKTOP_NAV_PATTERNS.map((p) => p.id),
   hero_layout_policy: 'full-width edge-to-edge w-full (no max-width/boxed/rounded card); frameless transparent 3D (no box/border/white/opaque panel)',
-  runtime_hygiene_policy: 'ban THREE.Clock (use THREE.Timer or RAF delta); touch-action: none on @use-gesture/drag targets; zero console/build warnings/errors',
+  runtime_hygiene_policy: 'ban THREE.Clock and PCFSoftShadowMap (use THREE.Timer or RAF delta + THREE.PCFShadowMap); set data-scroll-behavior="smooth" on Next.js <html>; touch-action: none on @use-gesture/drag targets; zero console/build warnings/errors',
   gradient_system: '4-stop harmonious gradient palette across ambient canvas, mesh, hero, and accent surfaces (no flat single-color or 2-stop stock shells)',
   scroll_reveal: 'IntersectionObserver + prefers-reduced-motion',
   carousel_role: 'aria-roledescription="carousel"',
@@ -402,7 +402,7 @@ function unifiedModernUiUxDirectives(
     : `Card Motion (${fw}): EVERY card (product, feature, bento, metric, content) animates on load, view, and hover with framework-native spring/transition physics (+ prefers-reduced-motion fallback).`;
   return [
     `Style Board (${fw}): load jonin-skill/reference-style-design (1300px, 160-200px pad-y, 3-col bento 333x303 / 665x635, 120/90/60px display, 16/26px body, #0c0a0a ink, #f4efec bone).`,
-    `4-Gradient Color System (${fw}): emit harmonious 4-stop / 4-color gradient tokens (--grad-1..--grad-4, --grad-ambient, --grad-mesh) in root CSS on first pass across ambient canvas, mesh, hero, and accent surfaces; no flat/2-stop stock shells.`,
+    `4-Gradient Color System (${fw}): emit harmonious 4-stop / 4-color gradient tokens (--grad-1..--grad-4, --grad-ambient, --grad-mesh) in root CSS on first pass across ambient canvas, mesh, hero, and accent surfaces (avoid background-blend-mode: screen washout on light backgrounds); no flat/2-stop stock shells.`,
     `Full Glassmorphism (${fw}): uniform glass on ALL cards (product, feature, bento, metric, content + nested/inner cards), nav, hero, dock with backdrop-filter: blur(18px) saturate(180%), translucent rgba surface tokens, consistent 1px luminous hairline borders, specular highlight / inner-glow (inset 0 1px 0), >=4.5:1 contrast; ban plain white/opaque cards, ad-hoc corner tints, picsum.photos.`,
     `Motion & Scroll (${fw}): 200/400/600/1000ms spring/expo-out, hover scale(1.07), sticky glass header, scroll progress, IntersectionObserver, touch-action: none on all @use-gesture/drag targets, prefers-reduced-motion.`,
     cardMotionDirective,
@@ -411,7 +411,7 @@ function unifiedModernUiUxDirectives(
     `Themes & Fonts (${fw}): Dark/Light toggle (data-theme-toggle) for light, dark, and system (localStorage 0-FOUC init) + 20+ font pool + scrolled sticky header token pair (--header-scrolled-bg/--header-scrolled-fg, >=4.5:1 text/links/buttons in light, dark, system; never inherit unchecked).`,
     `Transitions & Errors (${fw}): 1000ms cubic-bezier(.63,0,.22,1) route transitions + custom artistic 4xx/5xx error pages.`,
     `Admin Parity (${fw}): dashboards share uniform full glassmorphism surfaces (blur + saturate, rgba tokens, 1px borders, inner-glow), 4-color gradient, animated metrics, Phosphor icons (no lucide-*, zero UI emojis).`,
-    '3-Agent & Runtime Contract: @chunin checks npm/Playwright REA; @yamanaka ships 1 lazy scroll .glb + poster (primary_glb_path); ban THREE.Clock (use THREE.Timer or RAF delta); @jonin builds independent package.json (zero console errors, browser/build warnings, deprecations, CVEs; 100/100 aislop).'
+    '3-Agent & Runtime Contract: @chunin checks npm/Playwright REA; @yamanaka ships 1 lazy scroll .glb + poster (primary_glb_path); ban THREE.Clock and PCFSoftShadowMap (use THREE.Timer or RAF delta + THREE.PCFShadowMap; never bare R3F <Canvas shadows>); set data-scroll-behavior="smooth" on <html> if scroll-behavior: smooth is used; @jonin builds independent package.json (zero console errors, browser/build warnings, deprecations, CVEs; 100/100 aislop).'
   ];
 }
 

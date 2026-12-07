@@ -651,7 +651,10 @@ export function logToolCall(
     const baselineBytes = _calculateBaselineBytes(conn, toolName, queryStr, returnedBytes, baselineOverride);
     const bytesSaved = Math.max(baselineBytes - returnedBytes, 0);
     const tokensSaved = Math.floor(bytesSaved / 4);
-    const clientName = clientDetection.detectActiveClient();
+    const mcpCtxClient = typeof runtimeState.getMcpContext === 'function' ? runtimeState.getMcpContext()?.client : undefined;
+    const runtimeClient = typeof runtimeState.getActiveClient === 'function' ? runtimeState.getActiveClient() : undefined;
+    const explicitRuntime = runtimeClient && runtimeClient !== 'unattributed' && runtimeClient !== 'unknown' ? runtimeClient : '';
+    const clientName = mcpCtxClient || explicitRuntime || clientDetection.detectActiveClient() || 'unattributed';
     let safeQuery = String(queryStr || '');
     try {
       const { redactSecrets } = require('../bridge/utils') as BridgeUtilsMod;

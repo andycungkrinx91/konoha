@@ -120,7 +120,7 @@
               <tr class="border-b hover-bg-subtle" style="border-color: var(--color-border);">
                 <td class="py-2 px-3 font-mono font-bold" style="color: var(--color-text);">#{task.id}</td>
                 <td class="py-2 px-3 font-mono" style="color: var(--color-primary);">@{task.agent}</td>
-                <td class="py-2 px-3 font-mono">{task.client || 'antigravity'}</td>
+                <td class="py-2 px-3 font-mono">{task.client || 'unattributed'}</td>
                 <td class="py-2 px-3 font-mono">{task.tool || 'sannin'}</td>
                 <td class="py-2 px-3 font-mono">{task.workflow || task.phase || 'sdlc'}</td>
                 <td class="py-2 px-3">

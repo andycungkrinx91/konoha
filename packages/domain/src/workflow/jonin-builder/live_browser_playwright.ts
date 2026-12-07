@@ -317,14 +317,22 @@ export async function verifyInteractiveExperienceWithPlaywright(
     args: launchArgs
   });
   const consoleErrors: string[] = [];
+  const consoleWarnings: string[] = [];
   const pageErrors: string[] = [];
+  const BLOCKED_BROWSER_WARNING_RE = /(?:THREE\.Clock.*deprecated|PCFSoftShadowMap.*removed|missing-data-scroll-behavior|data-scroll-behavior="smooth"|Hydration failed|did not match)/i;
 
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     page.on('console', (msg: unknown) => {
       const m = msg as { type: () => string; text: () => string };
-      if (m.type() === 'error') consoleErrors.push(m.text());
+      const kind = m.type();
+      if (kind === 'error') consoleErrors.push(m.text());
+      else if (kind === 'warning') {
+        const text = m.text();
+        consoleWarnings.push(text);
+        if (BLOCKED_BROWSER_WARNING_RE.test(text)) consoleErrors.push(text);
+      }
     });
     page.on('pageerror', (err: unknown) => {
       pageErrors.push(err instanceof Error ? err.message : String(err));
@@ -410,6 +418,7 @@ export async function verifyInteractiveExperienceWithPlaywright(
     return {
       passed,
       console_errors: consoleErrors,
+      console_warnings: consoleWarnings,
       page_errors: pageErrors,
       canvas_3d: canvasMetrics,
       responsive_viewports: responsiveResults,

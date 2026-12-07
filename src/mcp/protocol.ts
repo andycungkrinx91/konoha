@@ -12,11 +12,14 @@ const {
   getWorkspaceRoot,
   setWorkspaceRoot,
   setActiveClient,
+  setActiveSessionId,
+  runWithMcpContext,
+  resolveClientIdentity,
+  resolveSessionIdForClientEnv,
   uriToPath,
   isIdeInstallationDir,
   HOME
 } = require('@konoha/kernel') as typeof import('@konoha/kernel');
-const { detectActiveClient } = require('./client_detection') as typeof import('./client_detection');
 const { autoMigrateProjectSkills } = require('./skills') as typeof import('./skills');
 interface ToolDispatchBoundary {
   executeTool(toolName: string, args: Record<string, unknown>): Promise<string>;
@@ -74,25 +77,22 @@ try {
 } catch (_) { /* ignore */ }
 
 const SUPPORTED_PROTOCOL_VERSIONS: string[] = MCP_MANIFEST.protocol_versions || ['2024-11-05'];
-let MCP_INITIALIZED = false;
 
+interface ProtocolConnectionState {
+  initialized: boolean;
+  activeClient: string | null;
+  sessionId: string | null;
+  workspaceRoot: string | null;
+}
+
+let _protocolSessionSeq = 0;
 
 function resolveClientFromInfo(clientInfo: AnyRec | undefined): string {
-  const clientName = (clientInfo?.name || '').toLowerCase();
-  if (clientName.includes('cursor')) return 'cursor';
-  if (clientName.includes('claude')) return 'claudecode';
-  if (clientName.includes('opencode')) return 'opencode';
-  if (clientName.includes('commandcode')) return 'commandcode';
-  if (clientName.includes('codex')) return 'codex';
-  // OMP before Pi: OMP reuses Pi's environment and a reported name can carry
-  // both tokens, so the more specific harness must win.
-  if (clientName.includes('omp')) return 'omp';
-  if (clientName.includes('pi')) return 'pi';
-  if (clientName.includes('antigravity-cli') || clientName.includes('agy')) return 'antigravity';
-  // `agy` is the CLI binary name, not a client identity: CLI and IDE are one
-  // harness, so both spellings resolve here and the database never sees two.
-  if (clientName.includes('antigravity') || clientName.includes('ide')) return 'antigravity';
-  return detectActiveClient();
+  return resolveClientIdentity({
+    clientInfo: clientInfo as { name?: unknown } | undefined,
+    env: process.env,
+    allowEnvFallback: true
+  });
 }
 
 function resolveWorkspaceFromParams(p: AnyRec): string | null {
@@ -111,21 +111,39 @@ function resolveWorkspaceFromParams(p: AnyRec): string | null {
   return null;
 }
 
-function _handleInitialize(p: AnyRec, rid: unknown): AnyRec {
+function _buildProtocolSessionId(client: string): string {
+  const fromEnv = resolveSessionIdForClientEnv(client, process.env);
+  if (fromEnv) return fromEnv;
+  _protocolSessionSeq += 1;
+  const slug = String(client || 'unattributed').toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+  return `sess_${slug}_${Date.now().toString(36)}_${process.pid}_${_protocolSessionSeq}`;
+}
+
+function _handleInitializeForState(state: ProtocolConnectionState, syncGlobals: boolean, p: AnyRec, rid: unknown): AnyRec {
   const requestedProtocol = p.protocolVersion || SUPPORTED_PROTOCOL_VERSIONS[0];
   if (!SUPPORTED_PROTOCOL_VERSIONS.includes(requestedProtocol)) {
     return { jsonrpc: '2.0', id: rid, error: { code: -32602, message: `Unsupported protocol version: ${requestedProtocol}` } };
   }
 
-  setActiveClient(resolveClientFromInfo(p.clientInfo));
+  const client = resolveClientFromInfo(p.clientInfo);
+  const sessId = _buildProtocolSessionId(client);
   const newWs = resolveWorkspaceFromParams(p);
-  if (newWs) setWorkspaceRoot(newWs);
+  state.activeClient = client;
+  state.sessionId = sessId;
+  if (newWs) state.workspaceRoot = newWs;
+  if (syncGlobals) {
+    setActiveClient(client);
+    setActiveSessionId(sessId);
+    if (newWs) setWorkspaceRoot(newWs);
+  }
 
-  const currentWs = getWorkspaceRoot() || process.cwd();
-  process.stderr.write(`[mcp konoha] Initialized with workspace root: ${currentWs}\n`);
-  try { autoMigrateProjectSkills(currentWs); } catch (_) { /* ignore */ }
+  const currentWs = state.workspaceRoot || getWorkspaceRoot() || process.cwd();
+  process.stderr.write(`[mcp konoha] Initialized with workspace root: ${currentWs} (client: ${client})\n`);
+  try {
+    runWithMcpContext({ client, sessionId: sessId, workspaceRoot: currentWs }, () => autoMigrateProjectSkills(currentWs));
+  } catch (_) { /* ignore */ }
 
-  MCP_INITIALIZED = true;
+  state.initialized = true;
   return {
     jsonrpc: '2.0',
     id: rid,
@@ -208,43 +226,74 @@ async function _handleToolsCall(p: AnyRec, rid: unknown): Promise<AnyRec> {
   };
 }
 
+function createProtocolSession(opts: { syncGlobals?: boolean } = {}) {
+  const syncGlobals = opts.syncGlobals === true;
+  const state: ProtocolConnectionState = {
+    initialized: false,
+    activeClient: null,
+    sessionId: null,
+    workspaceRoot: null
+  };
+
+  async function dispatchRequest(req: AnyRec): Promise<AnyRec | null> {
+    if (!req || typeof req !== 'object') {
+      return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } };
+    }
+    const { method, id: rid, params } = req;
+    if (rid === undefined && method !== 'initialize') {
+      return null;
+    }
+    if (['tools/list', 'tools/call'].includes(method) && !state.initialized) {
+      return { jsonrpc: '2.0', id: rid, error: { code: -32002, message: 'Server is not initialized' } };
+    }
+
+    if (method === 'initialize') {
+      return _handleInitializeForState(state, syncGlobals, params || {}, rid);
+    }
+
+    if (method === 'notifications/initialized') {
+      state.initialized = true;
+      return null;
+    }
+
+    if (method === 'tools/list') {
+      const tools = MCP_MANIFEST.tools || [];
+      return { jsonrpc: '2.0', id: rid, result: { tools } };
+    }
+
+    if (method === 'tools/call') {
+      const ctxClient = state.activeClient || resolveClientFromInfo(undefined);
+      const ctxSessId = state.sessionId || _buildProtocolSessionId(ctxClient);
+      const ctxWs = state.workspaceRoot ?? getWorkspaceRoot();
+      return await runWithMcpContext(
+        { client: ctxClient, sessionId: ctxSessId, workspaceRoot: ctxWs },
+        () => _handleToolsCall(params || {}, rid)
+      );
+    }
+
+    if (rid !== undefined) {
+      return { jsonrpc: '2.0', id: rid, error: { code: -32601, message: `Method not found: ${method}` } };
+    }
+    return null;
+  }
+
+  return {
+    handleRequest: dispatchRequest,
+    isInitialized: () => state.initialized,
+    setInitialized: (val: unknown) => { state.initialized = Boolean(val); },
+    getClient: () => state.activeClient,
+    getSessionId: () => state.sessionId
+  };
+}
+
+const _defaultProtocolSession = createProtocolSession({ syncGlobals: true });
+
 async function handleRequest(req: AnyRec): Promise<AnyRec | null> {
-  if (!req || typeof req !== 'object') {
-    return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } };
-  }
-  const { method, id: rid, params } = req;
-  if (rid === undefined && method !== 'initialize') {
-    return null;
-  }
-  if (['tools/list', 'tools/call'].includes(method) && !MCP_INITIALIZED) {
-    return { jsonrpc: '2.0', id: rid, error: { code: -32002, message: 'Server is not initialized' } };
-  }
-
-  if (method === 'initialize') {
-    return _handleInitialize(params || {}, rid);
-  }
-
-  if (method === 'notifications/initialized') {
-    MCP_INITIALIZED = true;
-    return null;
-  }
-
-  if (method === 'tools/list') {
-    const tools = MCP_MANIFEST.tools || [];
-    return { jsonrpc: '2.0', id: rid, result: { tools } };
-  }
-
-  if (method === 'tools/call') {
-    return await _handleToolsCall(params || {}, rid);
-  }
-
-  if (rid !== undefined) {
-    return { jsonrpc: '2.0', id: rid, error: { code: -32601, message: `Method not found: ${method}` } };
-  }
-  return null;
+  return _defaultProtocolSession.handleRequest(req);
 }
 
 async function main(): Promise<void> {
+  const session = createProtocolSession({ syncGlobals: true });
   const rl = readline.createInterface({
     input: process.stdin,
     terminal: false
@@ -253,7 +302,7 @@ async function main(): Promise<void> {
   const done = new Promise((resolve) => { resolveDone = resolve; });
   const scheduler = createRequestScheduler({
     serializedTools: WORKFLOW_GRAPH_TOOLS.slice(),
-    handleRequest,
+    handleRequest: session.handleRequest,
     writeLine: (obj: unknown) => console.log(JSON.stringify(obj)),
     onIdleClose: resolveDone
   });
@@ -268,8 +317,9 @@ module.exports = {
   SERVER_VERSION,
   MCP_MANIFEST,
   SUPPORTED_PROTOCOL_VERSIONS,
-  isInitialized: () => MCP_INITIALIZED,
-  setInitialized: (val: unknown) => { MCP_INITIALIZED = Boolean(val); },
+  isInitialized: _defaultProtocolSession.isInitialized,
+  setInitialized: _defaultProtocolSession.setInitialized,
+  createProtocolSession,
   handleRequest,
   resolveClientFromInfo,
   main

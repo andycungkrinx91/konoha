@@ -5,6 +5,8 @@
  * Extracted so the controller stays under the 700-line lint ceiling.
  */
 
+import { mapClientName } from '@konoha/kernel';
+
 function _loadAgents(): unknown {
   try {
     const { requireHostModule } = require('../../../host_bridges.js');
@@ -42,17 +44,10 @@ export function normalizeAgentId(raw: unknown): string {
 }
 
 export function normalizeClientId(raw: unknown): string {
-  const s = String(raw || '').trim().toLowerCase();
-  if (!s || s === 'unknown' || s === 'default') return 'antigravity';
-  if (s.includes('antigravity') || s.includes('gemini')) return 'antigravity';
-  if (s.includes('cursor')) return 'cursor';
-  if (s.includes('claude')) return 'claudecode';
-  if (s.includes('opencode')) return 'opencode';
-  if (s.includes('command')) return 'commandcode';
-  if (s.includes('codex')) return 'codex';
-  if (s === 'pi' || s.startsWith('pi-')) return 'pi';
-  if (s.includes('omp')) return 'omp';
-  return s;
+  const trimmed = String(raw || '').trim();
+  const s = trimmed.toLowerCase();
+  if (!s || s === 'unknown' || s === 'default' || s === 'unattributed') return 'unattributed';
+  return mapClientName(trimmed) || trimmed;
 }
 
 export function parseTimestampMs(ts: unknown): number {

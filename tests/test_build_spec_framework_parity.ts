@@ -218,6 +218,17 @@ async function testGenerativeUiHero4SlidesAndParity(): Promise<void> {
   }
 }
 
+function testRuntimeHygienePolicyAcrossFrameworks(srcDir: string): void {
+  const { buildFromText } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'build_spec'));
+  for (const fw of ['nextjs', 'nuxt', 'sveltekit', 'angular'] as const) {
+    const spec = JSON.parse(buildFromText(`hygiene-${fw}`, 'Creative showcase', fw));
+    const policy = String(spec.design_tokens?.runtime_hygiene_policy || '');
+    const dirs = (spec.directives || []).join('\n');
+    assert.ok(policy.includes('THREE.Clock') && policy.includes('PCFSoftShadowMap') && policy.includes('data-scroll-behavior="smooth"'), `${fw}: missing runtime_hygiene_policy details`);
+    assert.ok(dirs.includes('background-blend-mode') || dirs.includes('light, dark, and system'), `${fw}: directives must enforce theme & gradient fidelity`);
+  }
+}
+
 async function main(): Promise<void> {
   console.log('Running test_build_spec_framework_parity...');
   const prevRoot = runtimeState.getWorkspaceRoot();
@@ -232,6 +243,8 @@ async function main(): Promise<void> {
     console.log('  ok   seeded desktop nav choice is deterministic per seed and varies across seeds');
     await testGenerativeUiHero4SlidesAndParity();
     console.log('  ok   generative_ui renders 4-slide heroes and card motion with list/table/action parity');
+    testRuntimeHygienePolicyAcrossFrameworks(srcDir);
+    console.log('  ok   runtime_hygiene_policy enforces Three.js & scroll-behavior hygiene across all 4 frameworks');
     console.log('\nAll test_build_spec_framework_parity checks passed!');
   } finally {
     runtimeState.setWorkspaceRoot(prevRoot);

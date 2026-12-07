@@ -1,12 +1,18 @@
 'use strict';
 
 export {
+  runWithMcpContext,
+  getMcpContext,
   getWorkspaceRoot,
   setWorkspaceRoot,
   getActiveClient,
   setActiveClient,
   getActiveSessionId,
   setActiveSessionId,
+  mapClientName,
+  detectClientFromEnv,
+  resolveClientIdentity,
+  resolveSessionIdForClientEnv,
   konohaTmp,
   uriToPath,
   isIdeInstallationDir,

@@ -134,7 +134,6 @@ article,
 
   let scrolled = $state(false);
   let scrollProgress = $state(0);
-  let menuOpen = $state(false);
 
   function updateScrollState(): void {
     const doc = document.documentElement;
@@ -143,18 +142,12 @@ article,
     scrollProgress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
   }
 
-  function handleWindowKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && menuOpen) menuOpen = false;
-  }
-
   onMount(() => {
     updateScrollState();
     window.addEventListener('scroll', updateScrollState, { passive: true });
     return () => window.removeEventListener('scroll', updateScrollState);
   });
 </script>
-
-<svelte:window onkeydown={handleWindowKeydown} />
 
 <header class="nav-shell" class:is-scrolled={scrolled}>
   <div class="scroll-meter" style="transform: scaleX({scrollProgress});" aria-hidden="true"></div>
@@ -173,27 +166,7 @@ article,
         </a>
       {/each}
     </nav>
-
-    <button
-      type="button"
-      class="menu-trigger"
-      aria-expanded={menuOpen}
-      aria-controls="mobile-command-drawer"
-      onclick={() => { menuOpen = !menuOpen; }}
-    >
-      {menuOpen ? 'Close' : 'Menu'}
-    </button>
   </div>
-
-  {#if menuOpen}
-    <nav id="mobile-command-drawer" aria-label="Mobile menu" class="mobile-drawer">
-      {#each links as item (item.href)}
-        <a href={item.href} class="drawer-link" onclick={() => { menuOpen = false; }}>
-          {item.label}
-        </a>
-      {/each}
-    </nav>
-  {/if}
 </header>
 
 <style>
@@ -251,43 +224,8 @@ article,
     color: var(--text-primary);
     background: rgba(56, 189, 248, 0.16);
   }
-  .menu-trigger {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0 0.9rem;
-    font-size: 0.875rem;
-    border-radius: 12px;
-    border: 1px solid var(--border-hairline);
-    background: var(--bg-glass);
-    color: var(--text-primary);
-    cursor: pointer;
-  }
-  .mobile-drawer {
-    margin: 0.5rem 0 0 auto;
-    max-width: 20rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    padding: 0.65rem;
-    border-radius: 16px;
-    background: var(--bg-glass);
-    backdrop-filter: blur(18px) saturate(180%);
-    -webkit-backdrop-filter: blur(18px) saturate(180%);
-    border: 1px solid var(--border-hairline);
-    box-shadow: var(--glass-specular);
-  }
-  .drawer-link {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    padding: 0 0.85rem;
-    font-size: 0.9375rem;
-    color: var(--text-primary);
-    text-decoration: none;
-  }
-  @media (min-width: 900px) {
+  @media (min-width: 768px) {
     .desktop-links { display: flex; }
-    .menu-trigger, .mobile-drawer { display: none; }
   }
 </style>
 ```
@@ -432,30 +370,44 @@ article,
 </style>
 ```
 
-### Blueprint 4: Dark/Light Theme Toggle, Frosted Bottom Menu Dock & Route Transition (Svelte 5 First-Pass Mandatory)
+### Blueprint 4: Light/Dark/System Theme Toggle, Mobile-Only Frosted Bottom Dock & Route Transition (Svelte 5 First-Pass Mandatory)
 ```svelte
 <!-- src/lib/components/ThemeToggleAndDock.svelte -->
 <script lang="ts">
   import { onMount } from 'svelte';
   interface DockItem { href: string; label: string; }
+  type ThemeMode = 'light' | 'dark' | 'system';
   let { items = [] }: { items: DockItem[] } = $props();
-  let theme = $state<'dark' | 'light'>('dark');
+  let theme = $state<ThemeMode>('system');
+
+  function applyTheme(mode: ThemeMode): void {
+    const resolved = mode === 'system'
+      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : mode;
+    document.documentElement.dataset.theme = resolved;
+  }
 
   onMount(() => {
-    const saved = localStorage.getItem('konoha-theme') === 'light' ? 'light' : 'dark';
+    const raw = localStorage.getItem('konoha-theme');
+    const saved: ThemeMode = raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'system';
     theme = saved;
-    document.documentElement.dataset.theme = saved;
+    applyTheme(saved);
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onSys = () => { if (theme === 'system') applyTheme('system'); };
+    mq.addEventListener('change', onSys);
+    return () => mq.removeEventListener('change', onSys);
   });
 
-  function toggleTheme(): void {
-    theme = theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = theme;
+  function cycleTheme(): void {
+    const order: ThemeMode[] = ['light', 'dark', 'system'];
+    theme = order[(order.indexOf(theme) + 1) % order.length];
     localStorage.setItem('konoha-theme', theme);
+    applyTheme(theme);
   }
 </script>
 
-<button type="button" data-theme-toggle aria-pressed={theme === 'light'} aria-label="Toggle dark or light theme" class="theme-pill glass-panel" onclick={toggleTheme}>
-  {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+<button type="button" data-theme-toggle aria-pressed={theme === 'light'} aria-label="Cycle light, dark, or system theme" class="theme-pill glass-panel" onclick={cycleTheme}>
+  Theme: {theme}
 </button>
 
 <nav data-bottom-dock aria-label="Bottom quick navigation" class="bottom-dock glass-panel">
@@ -472,10 +424,11 @@ article,
     display: flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; border-radius: 999px;
     backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%);
   }
+  @media (min-width: 768px) { .bottom-dock { display: none; } }
   .bottom-dock a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 0.85rem; font-size: 0.9375rem; color: var(--text-primary); text-decoration: none; border-radius: 999px; }
 </style>
 ```
-- **Clearance & First-Pass Gate**: Give `<main>` `padding-bottom: 5.5rem;` (`pb-20`) so bottom dock never overlaps content. Zero-FOUC inline `<head>` script in `src/app.html` initializes `data-theme` before paint.
+- **Clearance & First-Pass Gate**: Give `<main>` `padding-bottom: 5.5rem;` (`pb-20`) so bottom dock never overlaps content. Zero-FOUC inline `<head>` script in `src/app.html` initializes `data-theme` (and `<html data-scroll-behavior="smooth">` when CSS sets smooth scroll) before paint.
 - **Route Change Transition (`src/routes/+layout.svelte`)**:
 ```svelte
 <script lang="ts">
@@ -494,5 +447,5 @@ article,
 </style>
 ```
 - **Dynamic Artistic Error (`src/routes/+error.svelte`)**: Read `$page.status`; render distinct 404 vs 5xx artistic SVG/gradient layout variants inside `.glass-panel` (never one static fallback).
-- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Dynamic import `@threlte/core` / `GLTFLoader` only when intersecting viewport (`IntersectionObserver`), showing an immediate high-res `<img src={posterUrl} alt="3D showcase poster" />` fallback and calling `geometry.dispose()`, `material.dispose()`, and `renderer.dispose()` cleanly in `$effect` teardown.
+- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Dynamic import `@threlte/core` / `GLTFLoader` only when intersecting viewport (`IntersectionObserver`), using `THREE.Timer` + `THREE.PCFShadowMap` (never `THREE.Clock` or `PCFSoftShadowMap`), showing an immediate high-res `<img src={posterUrl} alt="3D showcase poster" />` fallback and calling `geometry.dispose()`, `material.dispose()`, and `renderer.dispose()` cleanly in `$effect` teardown.
 - **Standalone Project Hygiene**: Fresh independent `package.json` (`svelte@^5.60.2`, `@sveltejs/kit@^3.5.0`, `three@^0.187.0`, `motion@^15.0.1`, `gsap@^3.15.1`, `@phosphor-icons/svelte`), `@chunin` latest version check prior to scaffold, zero Lucide imports, `Build by konoha` signature.

@@ -191,6 +191,54 @@ const PLACEHOLDER_HOST_RE = /(?:picsum\.photos|via\.placeholder\.com|placehold\.
 const OPAQUE_CARD_LOC_RE = /<(?:article\b[^>]*|(?:div|section|li|a|aside)\b[^>]*\bclass(?:Name)?=["'][^"']*\b(?:card|bento-card|bento-tile|product-card|feature-card|metric-card|content-card|glass-card)\b[^"']*["'][^>]*>)|\bbg-(?:white|black|zinc-\d+|slate-\d+|gray-\d+|neutral-\d+|stone-\d+)(?!\/)\b/i;
 const OVERSIZED_NAV_LOC_RE = /<(?:nav|div|aside|section)\b[^>]*(?:inset-0|mobile-?menu|nav-?overlay|menu-?overlay)|(?:text-(?:[2-9]xl|\[(?:2[4-9]|[3-9]\d|\d{3,})px\])|font-size\s*:\s*(?:2[4-9]|[3-9]\d|\d{3,})px)/i;
 
+export interface RuntimeHygieneIssue {
+  pattern: string;
+  message: string;
+  re: RegExp;
+}
+
+const DEPRECATED_THREE_CLOCK_RE = /\b(?:new\s+(?:THREE\.)?Clock\s*\(|THREE\.Clock\b)/;
+const REMOVED_SHADOW_MAP_RE = /\bPCFSoftShadowMap\b|<Canvas\b[^>]*\bshadows(?:\s*=\s*\{?\s*true\s*\}?)?(?=[\s>])/;
+const SMOOTH_HTML_CSS_RE = /(?:html|:root)[^{]*\{[^}]*scroll-behavior\s*:\s*smooth/i;
+
+export function inspectRuntimeHygiene(combined: string): { ok: boolean; issue?: RuntimeHygieneIssue } {
+  if (DEPRECATED_THREE_CLOCK_RE.test(combined)) {
+    return {
+      ok: false,
+      issue: {
+        pattern: 'THREE.Clock',
+        message: 'Deprecated THREE.Clock detected — use THREE.Timer or requestAnimationFrame delta timing.',
+        re: DEPRECATED_THREE_CLOCK_RE
+      }
+    };
+  }
+  if (REMOVED_SHADOW_MAP_RE.test(combined)) {
+    return {
+      ok: false,
+      issue: {
+        pattern: 'PCFSoftShadowMap',
+        message: 'Removed PCFSoftShadowMap / bare <Canvas shadows> detected — use THREE.PCFShadowMap.',
+        re: REMOVED_SHADOW_MAP_RE
+      }
+    };
+  }
+  if (
+    SMOOTH_HTML_CSS_RE.test(combined) &&
+    /<html\b/i.test(combined) &&
+    !/data-scroll-behavior\s*=\s*["']smooth["']/i.test(combined)
+  ) {
+    return {
+      ok: false,
+      issue: {
+        pattern: 'scroll-behavior: smooth',
+        message: 'CSS sets scroll-behavior: smooth on <html> without data-scroll-behavior="smooth" on the <html> element.',
+        re: SMOOTH_HTML_CSS_RE
+      }
+    };
+  }
+  return { ok: true };
+}
+
 export interface GateCheckContext {
   grad: {
     hasAllFourVars: boolean;
@@ -207,6 +255,7 @@ export interface GateCheckContext {
   bottomDock: { ok: boolean; reason?: string };
   hasPlaceholder: boolean;
   hasMotionOrScroll?: boolean;
+  runtimeHygiene?: { ok: boolean; issue?: RuntimeHygieneIssue };
 }
 
 export function buildUiRejectionDetails(
@@ -272,6 +321,12 @@ export function buildUiRejectionDetails(
   if (isBlocking('bottom_dock') && !ctx.bottomDock.ok) {
     const loc = findPreferredLocation(files, MARKUP_EXTS, /data-bottom-dock|\.bottom-dock/i);
     pushDetail('bottom_dock', ctx.bottomDock.reason || 'data-bottom-dock / .bottom-dock fixed bottom + backdrop-filter', 'Render a fixed frosted-glass bottom menu dock (position: fixed; bottom: ...; backdrop-filter: blur(...)) with >=2 links, safe-area clearance, and >=44px tap targets', loc);
+  }
+
+  if (isBlocking('runtime_hygiene') && ctx.runtimeHygiene && !ctx.runtimeHygiene.ok && ctx.runtimeHygiene.issue) {
+    const match = findMatchLocation(files, ctx.runtimeHygiene.issue.re);
+    const loc = match ? { file: match.file, line: match.line } : findPreferredLocation(files, MARKUP_EXTS);
+    pushDetail('runtime_hygiene', ctx.runtimeHygiene.issue.pattern, ctx.runtimeHygiene.issue.message, loc);
   }
 
   return details;

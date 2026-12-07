@@ -9,10 +9,10 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { resolveMcpServerRepoRoot } from './host_loader.js';
+import * as fileToolsMcp from './file_tools_mcp.js';
 
 const fileToolsLauncher = require('./file_tools_launcher.js') as typeof import('./file_tools_launcher.js');
 const fileToolsMcpBridges = require('./file_tools_mcp_bridges.js') as typeof import('./file_tools_mcp_bridges.js');
-const fileToolsMcp = require('./file_tools_mcp.js') as typeof import('./file_tools_mcp.js');
 const server = require('./server.js') as typeof import('./server.js');
 
 export {

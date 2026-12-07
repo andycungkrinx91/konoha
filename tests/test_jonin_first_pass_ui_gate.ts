@@ -268,7 +268,8 @@ async function runTests(): Promise<void> {
     // Subagent contract & CSS tokens emitted on first pass
     const joninRun = JSON.parse(server.runMcpAgent('jonin', { task: 'Build flagship landing page', project_path: tmpRoot }));
     assert.equal(joninRun.pre_report_ui_gate?.hard_blocking, true);
-    assert.equal(joninRun.pre_report_ui_gate?.required_first_pass?.length, 6);
+    assert.equal(joninRun.pre_report_ui_gate?.required_first_pass?.length, 7);
+    assert.ok(joninRun.pre_report_ui_gate?.required_first_pass?.includes('runtime_hygiene'));
     assert.ok(String(joninRun.instructions || '').includes('First-Pass 6-Gate'));
 
     for (const fw of FOUR_FRAMEWORK_LAYOUTS) {
@@ -489,6 +490,53 @@ async function runTests(): Promise<void> {
     assert.ok(moods.size >= 4, `24 seeds must span at least 4 mood families, got ${moods.size}`);
     console.log('  ok   artistic seeded palettes verified (24 seeds, unique, mood-varied, no indigo-violet default)');
     console.log('  ok   surface awareness, opt-out, and deterministic palette verified');
+
+    // Runtime hygiene gate: Three.js deprecations, PCFSoftShadowMap/bare shadows, and smooth-scroll attr
+    const { inspectStandaloneFrontendUiGate } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'report_deliverable_gates'));
+    const hygDir = path.join(tmpRoot, 'runtime-hygiene-check');
+    fs.mkdirSync(path.join(hygDir, 'app'), { recursive: true });
+    fs.writeFileSync(path.join(hygDir, 'package.json'), JSON.stringify({ name: 'demo-shop', dependencies: { next: '16.5.0', three: '0.187.0' } }));
+    const goodHygieneHtml = '<!doctype html><html data-theme="dark" data-scroll-behavior="smooth"><head><meta name="generator" content="Build by konoha"/></head><body><nav class="glass-nav"><a href="/">Home</a><button data-theme-toggle onclick="document.documentElement.dataset.theme=\'light\';localStorage.setItem(\'t\',\'light\')">Theme</button></nav><main><section aria-roledescription="carousel" class="hero-3d-stage glass-card"><button role="tab">1</button><button role="tab">2</button><button role="tab">3</button><button aria-label="Next">Next</button></section></main><nav data-bottom-dock class="bottom-dock glass-nav"><a href="#a">A</a><a href="#b">B</a></nav><footer>Build by konoha</footer></body></html>';
+    const goodHygieneCss = `${GOOD_CSS}\nhtml { scroll-behavior: smooth; }\n@media (min-width: 768px) { .bottom-dock { display: none; } }`;
+    fs.writeFileSync(path.join(hygDir, 'app', 'globals.css'), goodHygieneCss, 'utf8');
+    fs.writeFileSync(path.join(hygDir, 'app', 'page.html'), goodHygieneHtml, 'utf8');
+
+    // Case A: Deprecated THREE.Clock
+    fs.writeFileSync(path.join(hygDir, 'app', 'scene.ts'), 'import * as THREE from "three"; export const c = new THREE.Clock();', 'utf8');
+    const clockFail = auditProjectUiDirectory(hygDir, ['app/globals.css', 'app/page.html', 'app/scene.ts']);
+    assert.equal(clockFail.passed, false, 'THREE.Clock must fail runtime_hygiene');
+    assert.ok(clockFail.issues.some((i: string) => /THREE\.Clock/i.test(i)), `Expected THREE.Clock issue, got: ${clockFail.issues.join(' | ')}`);
+
+    // Case B: Removed PCFSoftShadowMap and bare R3F <Canvas shadows>
+    fs.writeFileSync(path.join(hygDir, 'app', 'scene.ts'), 'import * as THREE from "three"; export const t = new THREE.Timer(); export const m = THREE.PCFSoftShadowMap;', 'utf8');
+    const softShadowFail = auditProjectUiDirectory(hygDir, ['app/globals.css', 'app/page.html', 'app/scene.ts']);
+    assert.equal(softShadowFail.passed, false, 'PCFSoftShadowMap must fail runtime_hygiene');
+    assert.ok(softShadowFail.issues.some((i: string) => /PCFSoftShadowMap|PCFShadowMap/i.test(i)));
+
+    fs.writeFileSync(path.join(hygDir, 'app', 'scene.ts'), 'export function Scene() { return "<Canvas shadows camera={{}}></Canvas>"; }', 'utf8');
+    const bareShadowsFail = auditProjectUiDirectory(hygDir, ['app/globals.css', 'app/page.html', 'app/scene.ts']);
+    assert.equal(bareShadowsFail.passed, false, 'Bare <Canvas shadows> must fail runtime_hygiene');
+
+    // Case C: Smooth scroll without <html data-scroll-behavior="smooth">
+    fs.writeFileSync(path.join(hygDir, 'app', 'scene.ts'), 'import * as THREE from "three"; export const t = new THREE.Timer(); export const s = THREE.PCFShadowMap;', 'utf8');
+    fs.writeFileSync(path.join(hygDir, 'app', 'page.html'), goodHygieneHtml.replace(' data-scroll-behavior="smooth"', ''), 'utf8');
+    const scrollAttrFail = auditProjectUiDirectory(hygDir, ['app/globals.css', 'app/page.html', 'app/scene.ts']);
+    assert.equal(scrollAttrFail.passed, false, 'html { scroll-behavior: smooth } without data-scroll-behavior="smooth" must fail');
+    assert.ok(scrollAttrFail.issues.some((i: string) => /data-scroll-behavior="smooth"/i.test(i)));
+
+    // Compliant runtime passes audit & review gate
+    fs.writeFileSync(path.join(hygDir, 'app', 'page.html'), goodHygieneHtml, 'utf8');
+    const cleanHygiene = auditProjectUiDirectory(hygDir, ['app/globals.css', 'app/page.html', 'app/scene.ts']);
+    assert.equal(cleanHygiene.passed, true, `Clean runtime hygiene must pass: ${cleanHygiene.issues.join(' | ')}`);
+    const standalonePass = inspectStandaloneFrontendUiGate(hygDir);
+    assert.equal(standalonePass?.passed, true, `Standalone frontend gate must pass compliant Next app: ${JSON.stringify(standalonePass?.issues)}`);
+
+    // Review gate helper blocks incomplete Next.js storefront missing dark tokens, toggle, and dock
+    fs.writeFileSync(path.join(hygDir, 'app', 'globals.css'), ':root { color-scheme: light; --grad-1: #f6f1e8; } body { background-blend-mode: screen; } html { scroll-behavior: smooth; }', 'utf8');
+    fs.writeFileSync(path.join(hygDir, 'app', 'page.html'), '<html><body><nav>Shop</nav></body></html>', 'utf8');
+    const standaloneFail = inspectStandaloneFrontendUiGate(hygDir);
+    assert.equal(standaloneFail?.passed, false, 'Incomplete Next.js storefront must be blocked by inspectStandaloneFrontendUiGate');
+    console.log('  ok   runtime hygiene (THREE.Timer, PCFShadowMap, data-scroll-behavior="smooth") & standalone review gate verified');
 
     console.log('PASS test_jonin_first_pass_ui_gate');
   } finally {

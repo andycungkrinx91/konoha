@@ -132,7 +132,7 @@ Define semantic CSS variables for both `[data-theme="dark"]` (Ink `#0c0a0a` grou
 
 ## 8. 3D Model (.glb) Scroll-Driven Lazy Hydration, Frameless Stage & Zero Runtime Deprecations
 - Always source `primary_glb_path` from `@yamanaka` (verified watertight `.glb`, clean UV/normal maps, `<= 15MB`), rendered frameless and transparent inside full-width hero stages (no card box, border, opaque canvas background, or white panel; alpha transparent WebGLRenderer).
-- Ban deprecated `THREE.Clock` across all runtimes; use `THREE.Timer` or `requestAnimationFrame` delta timing so zero deprecation warnings fire, and enforce `touch-action: none` on drag/`@use-gesture` canvas targets.
+- Ban deprecated `THREE.Clock` and removed `THREE.PCFSoftShadowMap` across all runtimes (never use R3F `state.clock` or bare `<Canvas shadows>` on `three@0.187+`); use `THREE.Timer` or `requestAnimationFrame` delta timing + `THREE.PCFShadowMap`, set `<html data-scroll-behavior="smooth">` whenever CSS enables `scroll-behavior: smooth`, and enforce `touch-action: none` on drag/`@use-gesture` canvas targets.
 - Lazy-import `three` (`0.187.0`, plus `GLTFLoader` / `DRACOLoader`) with a frameless static high-resolution poster fallback (`loading="eager"`) when `prefers-reduced-motion` is `reduce` or WebGL is unavailable; dispose renderer/geometry/materials deterministically on unmount.
 
 ## 9. Cross-Framework Implementation Matrix (Next.js / Nuxt / SvelteKit / Angular)
@@ -142,7 +142,7 @@ Define semantic CSS variables for both `[data-theme="dark"]` (Ink `#0c0a0a` grou
 | 4xx / 5xx Custom Pages | `app/not-found.tsx`, `app/error.tsx`, `app/global-error.tsx` | Root `error.vue` (branch on `error.statusCode`) | `src/routes/+error.svelte` (`page.status`) | Dedicated `NotFoundComponent` (`404`) + `ServerErrorComponent` (`500`) |
 | Frosted Bottom Dock | Mobile-only (`md:hidden` / `display:none` `>=768px`) fixed frosted dock (`data-bottom-dock`, `44px+`, `pb-20`, zero hamburger/drawer) | Mobile-only `<BottomDockNav />` (`display:none` `>=768px`, zero hamburger) | Mobile-only `<BottomDockNav />` rune component | Mobile-only `BottomDockComponent` (`@media (min-width: 768px) { display: none; }`) |
 | Icon Library | `@phosphor-icons/react` | `@phosphor-icons/vue` (no `lucide-vue-next`) | `@phosphor-icons/svelte` (no `lucide-svelte`) | `@phosphor-icons/web` / SVG (no `lucide-angular`) |
-| Dark/Light Toggle | Rendered `data-theme-toggle` button updating `[data-theme]` + `localStorage` | Rendered `data-theme-toggle` + `useHead` inline script | `$state` rune `data-theme-toggle` + `app.html` script | Signal `data-theme-toggle` + `index.html` script |
+| Light/Dark/System Toggle | Rendered `data-theme-toggle` button cycling `light \| dark \| system` -> `[data-theme]` + `localStorage` | Rendered `data-theme-toggle` + `useHead` inline script | `$state` rune `data-theme-toggle` + `app.html` script | Signal `data-theme-toggle` + `index.html` script |
 
 ## 10. Surface Opt-Out (Landing Page, Application, Docs)
 
