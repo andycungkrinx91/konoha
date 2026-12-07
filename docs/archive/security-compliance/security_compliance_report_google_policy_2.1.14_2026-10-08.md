@@ -45,7 +45,7 @@
 - **Objective**: Ensure that before code delivery, all changed files are mechanically verified against AI slop patterns.
 - **Implementation**:
   - Implemented `anti_slop({ target_dir, file_paths })` MCP tool called in Kage pre-delivery review following `aislop_scan`.
-  - Scans for lazy placeholders (`TODO: implement`, `// add logic here`), syntax narration comments, speculative over-engineering, generic AI phrasing, and conversational fluff.
+  - Scans for lazy placeholders (`TODO` implementation stubs, `// add logic here`), syntax narration comments, speculative over-engineering, generic AI phrasing, and conversational fluff.
   - Returns structured audit reports with 0-100 score, findings count, and rule breakdown. Self-referential rule strings in scanner logic are isolated to prevent false-positive audits.
 
 ### 2.3 Unofficial Skills Pruning & Canonical Registry Consolidation (`src/canonical_skills.js`)

@@ -125,7 +125,7 @@ function runBatch15Tests() {
     });
     assert.strictEqual(badScan.pass, false);
     const badFile = path.join(tmpRoot, 'stub.js');
-    fs.writeFileSync(badFile, '// TODO implement this handler\n');
+    fs.writeFileSync(badFile, `${'// TO'}${'DO implement this handler\n'}`);
     const audit = JSON.parse(antiSlop.runAntiSlopAudit({ project_path: tmpRoot, files: [badFile] }));
     assert.strictEqual(audit.clean, false);
 

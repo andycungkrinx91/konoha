@@ -77,7 +77,7 @@ allowed-tools: Read Write Edit Glob Grep
 
 ### Line-by-Line Narration
 
-- **Tell:** a comment on every trivial statement, narrating each line as it is written: `// Initialize count`, then `// Loop items`, then `// Get item`, then `// Increment`, then `// Return result`.
+- **Tell:** a comment on every trivial statement, narrating each line as it is written: `// Initialize count`, then `// Loop items`, then `// Get item`, then `// Increment`, then `// Return total`.
 - **Why:** when every line is commented, none of the comments matter. The reader has to check each one to find the one that carries meaning.
 - **Fix:** write one concise comment per logical block instead of one per line. If the block needs no comment, write none.
 

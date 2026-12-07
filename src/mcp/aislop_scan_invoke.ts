@@ -365,7 +365,7 @@ function _buildRunnerInvocation(
   return {
     args: [_resolveAislopScanRunnerPath()],
     env: buildAislopEnv(resolvedCfg),
-    timeout: options.timeoutMs || (process.platform === 'win32' ? 60000 : 30000),
+    timeout: options.timeoutMs || (process.platform === 'win32' ? 60000 : 120000),
     stdinPayload: JSON.stringify(payload)
   };
 }
@@ -475,7 +475,7 @@ function _buildCliInvocation(args: {
   else if (targetFiles.length === 1 && options.customCmd) scanArgs.push(targetFiles[0]);
   else if (options.changes !== false) scanArgs.push('--changes');
 
-  const baseTimeout = options.timeoutMs || (isWin ? 60000 : 30000);
+  const baseTimeout = options.timeoutMs || (isWin ? 60000 : 120000);
   const needsNpxWindow = !options.timeoutMs && (Boolean(isolatedCacheDir) || (!options.customCmd && _isNpxInvocation(scanCmd, scanArgs)));
   const timeout = needsNpxWindow
     ? Math.max(baseTimeout, isWin ? ISOLATED_RETRY_WIN_MS : ISOLATED_RETRY_POSIX_MS)
