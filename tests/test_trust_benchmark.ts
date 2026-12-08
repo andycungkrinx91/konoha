@@ -11,6 +11,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const {
   ACTIVE_DELEGATES,
@@ -101,4 +102,472 @@ for (const delegate of ACTIVE_DELEGATES) {
   assert.ok(md.includes(`\`${delegate}\``), `docs/BENCHMARK.md must list delegate ${delegate}`);
 }
 console.log('  ✓ docs/BENCHMARK.md synchronized with trust-benchmark.json.');
-console.log('All tests in test_trust_benchmark.ts passed cleanly!');
+
+// SWE-bench Antigravity (`agy`) harness checks (bench_swebench*.ts)
+const sweBench = require('../scripts/bench_swebench.ts');
+const sweLib = require('../scripts/bench_swebench_lib.ts');
+const sweDocker = require('../scripts/bench_swebench_docker.ts');
+
+const syntheticAgyStream = [
+  JSON.stringify({
+    event: 'init',
+    conversation_id: 'conv_test_1',
+    init: { permission_mode: 'always-proceed', tools: ['call_mcp_tool', 'edit_file'] }
+  }),
+  JSON.stringify({
+    event: 'step_update',
+    step_update: {
+      step_index: 1,
+      state: 'DONE',
+      step_type: 'agent_response',
+      duration_seconds: 1.5,
+      usage: { input_tokens: 1000, output_tokens: 50, thinking_tokens: 10, cache_read_tokens: 200, total_tokens: 1050 }
+    }
+  }),
+  JSON.stringify({
+    event: 'step_update',
+    step_update: {
+      step_index: 2,
+      state: 'DONE',
+      step_type: 'tool',
+      tool_name: 'call_mcp_tool',
+      duration_seconds: 0.4,
+      tool_info: { parameters: { ServerName: 'konoha', ToolName: 'read_file_range' } }
+    }
+  }),
+  JSON.stringify({
+    event: 'step_update',
+    step_update: {
+      step_index: 3,
+      state: 'DONE',
+      step_type: 'agent_response',
+      duration_seconds: 1.2,
+      usage: { input_tokens: 500, output_tokens: 25, thinking_tokens: 5, cache_read_tokens: 800, total_tokens: 525 }
+    }
+  }),
+  JSON.stringify({
+    event: 'result',
+    result: {
+      conversation_id: 'conv_test_1',
+      status: 'SUCCESS',
+      response: 'Fixed issue.',
+      duration_seconds: 3.1,
+      num_turns: 1,
+      usage: { input_tokens: 1500, output_tokens: 75, thinking_tokens: 15, cache_read_tokens: 1000, total_tokens: 1575 }
+    }
+  })
+].join('\n');
+
+const agyParsed = sweLib.parseAgyStreamJson(syntheticAgyStream);
+assert.strictEqual(agyParsed.result_status, 'SUCCESS');
+assert.strictEqual(agyParsed.permission_mode, 'always-proceed');
+assert.strictEqual(agyParsed.turns.length, 2);
+assert.strictEqual(agyParsed.tool_calls.length, 1);
+assert.strictEqual(agyParsed.tool_calls[0].mcp_server, 'konoha');
+assert.strictEqual(agyParsed.tool_calls[0].mcp_tool, 'read_file_range');
+assert.strictEqual(
+  sweLib.usageEquals(agyParsed.usage, sweLib.sumTurnsUsage(agyParsed.turns)),
+  true,
+  'agy result usage must equal sum of agent_response step turns'
+);
+
+const syntheticDataset: Array<Record<string, unknown>> = [];
+for (const repo of ['sphinx-doc/sphinx', 'django/django']) {
+  for (let i = 25; i >= 1; i -= 1) {
+    const id = `${repo.replace('/', '__')}-${String(i).padStart(4, '0')}`;
+    syntheticDataset.push({
+      instance_id: id,
+      repo,
+      base_commit: 'abc123',
+      problem_statement: 'Fix bug',
+      patch: '',
+      test_patch: '',
+      version: '1.0',
+      image: `swebench/sweb.eval.x86_64.${id}:latest`,
+      eval_type: 'pass_and_fail',
+      log_parser: 'parse_log_pytest',
+      eval_script: 'pytest'
+    });
+  }
+}
+const subset = sweLib.selectDeterministicSubset(syntheticDataset);
+assert.strictEqual(subset.total_dataset_rows, 50);
+assert.strictEqual(subset.selected.length, 30);
+assert.strictEqual(subset.selected_by_repo['django/django'].length, 15);
+assert.strictEqual(subset.selected_by_repo['sphinx-doc/sphinx'].length, 15);
+assert.strictEqual(subset.selected_by_repo['django/django'][0], 'django__django-0001');
+assert.strictEqual(subset.selected_by_repo['sphinx-doc/sphinx'][14], 'sphinx-doc__sphinx-0015');
+
+const makeSyntheticArm = (arm: 'no_konoha' | 'with_konoha', resolved: boolean) => ({
+  arm,
+  instance_id: 'django__django-0001',
+  repo: 'django/django',
+  exit_code: 0,
+  attempts: 1,
+  status: 'SUCCESS',
+  telemetry_available: true,
+  duration_seconds: 2.5,
+  num_turns: 1,
+  step_count: agyParsed.turns.length,
+  turns: JSON.parse(JSON.stringify(agyParsed.turns)),
+  usage: { ...agyParsed.usage },
+  usage_matches_step_sum: true,
+  nominal_cost_usd: sweLib.computeNominalCostUsd(agyParsed.usage),
+  permission_mode: 'always-proceed',
+  init_tools_count: 2,
+  konoha_mcp_booted: arm === 'with_konoha',
+  konoha_db_bytes: arm === 'with_konoha' ? 4096 : 0,
+  tools_called: arm === 'with_konoha' ? ['call_mcp_tool:konoha/read_file_range'] : ['edit_file'],
+  konoha_tools_called: arm === 'with_konoha' ? ['read_file_range'] : [],
+  patch_non_empty: true,
+  patch_valid: true,
+  patch_bytes: 100,
+  patch_lines: 5,
+  error: null,
+  grade: {
+    status: resolved ? 'resolved' : 'unresolved',
+    resolved,
+    fail_to_pass_passed: resolved ? 1 : 0,
+    fail_to_pass_total: 1,
+    pass_to_pass_passed: 10,
+    pass_to_pass_total: 10,
+    reason: null
+  }
+});
+
+const syntheticArtifact = sweBench.buildArtifact({
+  cliVersion: '1.5.25',
+  gitHead: 'deadbeef',
+  dockerWorkers: 4,
+  selection: subset,
+  paired: [
+    {
+      instance_id: 'django__django-0001',
+      repo: 'django/django',
+      base_commit: 'abc123',
+      difficulty: '<15 min fix',
+      no_konoha: makeSyntheticArm('no_konoha', false),
+      with_konoha: makeSyntheticArm('with_konoha', true),
+      delta: { resolved_delta: 1, total_tokens_delta: 0, total_tokens_pct: 0, input_tokens_delta: 0, output_tokens_delta: 0, cost_usd_delta: 0 }
+    }
+  ]
+});
+sweBench.validateArtifact(syntheticArtifact);
+
+const badSweTotals = JSON.parse(JSON.stringify(syntheticArtifact));
+badSweTotals.instances[0].no_konoha.usage.total_tokens += 1;
+assert.throws(() => sweBench.validateArtifact(badSweTotals), /!= sum\(turns\)/);
+
+const badSweByteInf = JSON.parse(JSON.stringify(syntheticArtifact));
+badSweByteInf.byte_inference_used = true;
+assert.throws(() => sweBench.validateArtifact(badSweByteInf), /byte_inference_used/);
+
+const badSweHostLeak = JSON.parse(JSON.stringify(syntheticArtifact));
+badSweHostLeak.instances[0].with_konoha.error = '/home/alice/secret/path';
+assert.throws(() => sweBench.validateArtifact(badSweHostLeak), /leaked host/);
+
+const badSweSandboxMode = JSON.parse(JSON.stringify(syntheticArtifact));
+badSweSandboxMode.sandbox_mode = 'invalid_mode';
+assert.throws(() => sweBench.validateArtifact(badSweSandboxMode), /sandbox_mode/);
+
+const cleanupNoImg = sweDocker.selectSwebenchCleanupTargets(
+  ['sweb.eval.django__django-0001.run1', 'sweb.eval.django__django-0001.other', 'wacalls', 'portofolio-git-1'],
+  'run1',
+  ['swebench/sweb.eval.x86_64.django_1776_django-0001:latest', 'wacalls:latest', 'git-gmail:latest'],
+  false
+);
+assert.deepStrictEqual(cleanupNoImg.containers, ['sweb.eval.django__django-0001.run1']);
+assert.deepStrictEqual(cleanupNoImg.images, []);
+
+const cleanupWithImg = sweDocker.selectSwebenchCleanupTargets(
+  ['sweb.eval.django__django-0001.run1', 'wacalls'],
+  'run1',
+  ['swebench/sweb.eval.x86_64.django_1776_django-0001:latest', 'swebench/sweb.eval.x86_64.django_1776_django-0001:latest', 'wacalls:latest'],
+  true
+);
+assert.deepStrictEqual(cleanupWithImg.containers, ['sweb.eval.django__django-0001.run1']);
+assert.deepStrictEqual(cleanupWithImg.images, ['swebench/sweb.eval.x86_64.django_1776_django-0001:latest']);
+
+assert.strictEqual(sweDocker.DOCKER_EVAL_TIMEOUT_MS, 5_400_000, 'Docker eval timeout must allow 90 min for image pulls');
+const timeoutReason = sweDocker.formatMissingReportReason({ status: null, signal: 'SIGTERM', error: new Error('spawnSync python ETIMEDOUT') });
+assert.ok(timeoutReason.includes('SIGTERM') && timeoutReason.includes('ETIMEDOUT') && !timeoutReason.includes('eval exit 1'));
+assert.strictEqual(sweDocker.formatMissingReportReason({ status: 1, signal: null, error: null }), 'missing report.json (eval exit 1)');
+const parsedGrade = sweDocker.parseDockerReportEntry({
+  resolved: false,
+  patch_successfully_applied: false,
+  tests_status: { FAIL_TO_PASS: { success: [], failure: ['t1'] }, PASS_TO_PASS: { success: ['p1', 'p2'], failure: [] } }
+});
+assert.strictEqual(parsedGrade.status, 'unresolved');
+assert.strictEqual(parsedGrade.fail_to_pass_total, 1);
+assert.strictEqual(parsedGrade.pass_to_pass_passed, 2);
+assert.strictEqual(parsedGrade.reason, 'patch failed to apply');
+
+// Security: strict base env allowlist, pinned PATH, bwrap sandbox wrapper & zero hardcoded user paths
+const savedSecEnv = {
+  PATH: process.env.PATH,
+  SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK,
+  ANTIGRAVITY_CSRF_TOKEN: process.env.ANTIGRAVITY_CSRF_TOKEN,
+  OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+  AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY,
+  DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
+  XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR,
+  DISPLAY: process.env.DISPLAY,
+  WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY
+};
+process.env.PATH = `/tmp/untrusted-bin:${process.env.PATH || ''}`;
+process.env.SSH_AUTH_SOCK = '/tmp/fake-ssh.sock';
+process.env.ANTIGRAVITY_CSRF_TOKEN = 'fake-csrf-tok';
+process.env.OPENAI_API_KEY = 'sk-fake-openai';
+process.env.AWS_SECRET_ACCESS_KEY = 'aws-fake-secret';
+process.env.DBUS_SESSION_BUS_ADDRESS = 'unix:path=/run/user/1000/bus';
+process.env.XDG_RUNTIME_DIR = '/run/user/1000';
+process.env.DISPLAY = ':99';
+process.env.WAYLAND_DISPLAY = 'wayland-99';
+let cleanedEnv: Record<string, string> = {};
+try {
+  const isoHome = '/tmp/konoha-clean-env-home';
+  cleanedEnv = sweLib.buildCleanBaseEnv(isoHome);
+  assert.strictEqual(cleanedEnv.HOME, isoHome);
+  assert.strictEqual(cleanedEnv.PATH, sweLib.buildPinnedPath());
+  assert.strictEqual(cleanedEnv.PATH.includes('/usr/local/bin'), false, 'buildPinnedPath must exclude /usr/local/bin');
+  assert.strictEqual(cleanedEnv.PATH.includes('/tmp/untrusted-bin'), false, 'buildCleanBaseEnv must strip untrusted PATH entries');
+  for (const forbidden of [
+    'SSH_AUTH_SOCK', 'ANTIGRAVITY_CSRF_TOKEN', 'OPENAI_API_KEY', 'AWS_SECRET_ACCESS_KEY',
+    'DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'DISPLAY', 'WAYLAND_DISPLAY'
+  ]) {
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(cleanedEnv, forbidden), false, `buildCleanBaseEnv must exclude ${forbidden}`);
+  }
+} finally {
+  for (const [k, v] of Object.entries(savedSecEnv)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+}
+const extraBindDir = path.join(ROOT, 'docs');
+for (const nonLinux of ['darwin', 'win32'] as const) {
+  assert.throws(
+    () =>
+      sweDocker.buildBwrapAgyArgs({
+        platform: nonLinux,
+        homeDir: '/home/test-user',
+        uid: 1000,
+        agyBin: '/usr/bin/true',
+        proxyBusSocketPath: ROOT,
+        netProxySocketPath: ROOT,
+        isolatedHome: '/tmp/konoha-iso-home',
+        workDir: '/tmp/konoha-work',
+        agyArgs: []
+      }),
+    /requires Linux bwrap/
+  );
+}
+assert.throws(
+  () =>
+    sweDocker.buildBwrapAgyArgs({
+      platform: 'linux',
+      homeDir: '/home/test-user',
+      uid: 1000,
+      bwrapBin: '/usr/bin/bwrap',
+      agyBin: '/usr/bin/true',
+      proxyBusSocketPath: '/nonexistent/konoha-missing.bus',
+      netProxySocketPath: ROOT,
+      isolatedHome: '/tmp/konoha-iso-home',
+      workDir: '/tmp/konoha-work',
+      agyArgs: []
+    }),
+  /proxyBusSocketPath/
+);
+assert.throws(
+  () =>
+    sweDocker.buildBwrapAgyArgs({
+      platform: 'linux',
+      homeDir: '/home/test-user',
+      uid: 1000,
+      bwrapBin: '/usr/bin/bwrap',
+      agyBin: '/usr/bin/true',
+      proxyBusSocketPath: ROOT,
+      netProxySocketPath: '/nonexistent/konoha-missing-net.sock',
+      isolatedHome: '/tmp/konoha-iso-home',
+      workDir: '/tmp/konoha-work',
+      agyArgs: []
+    }),
+  /netProxySocketPath/
+);
+assert.throws(
+  () =>
+    sweDocker.buildBwrapAgyArgs({
+      platform: 'linux',
+      homeDir: '/home/test-user',
+      uid: 1000,
+      bwrapBin: '/usr/bin/bwrap',
+      agyBin: '/usr/bin/true',
+      proxyBusSocketPath: '/run/user/1000/bus',
+      netProxySocketPath: ROOT,
+      isolatedHome: '/tmp/konoha-iso-home',
+      workDir: '/tmp/konoha-work',
+      agyArgs: []
+    }),
+  /proxyBusSocketPath|host/
+);
+const bwrapProbe = sweDocker.buildBwrapAgyArgs({
+  platform: 'linux',
+  homeDir: '/var/lib/test-user',
+  uid: 1000,
+  bwrapBin: '/usr/bin/bwrap',
+  agyBin: '/var/lib/test-user/.local/bin/agy',
+  rtkBin: null,
+  nodeExecPath: '/var/lib/test-user/.nvm/node/bin/node',
+  extraRoBinds: [extraBindDir, '/nonexistent/konoha-missing-robind'],
+  proxyBusSocketPath: ROOT,
+  netProxySocketPath: ROOT,
+  isolatedHome: '/tmp/konoha-iso-home',
+  workDir: '/tmp/konoha-work',
+  agyArgs: ['-p', 'Reply OK']
+});
+assert.strictEqual(bwrapProbe.command, '/usr/bin/bwrap');
+const bwrapJoined = bwrapProbe.args.join(' ');
+for (const expectedFlag of [
+  '--unshare-pid', '--unshare-net', '--unshare-ipc',
+  '--ro-bind /usr /usr', '--tmpfs /usr/local', '--symlink usr/bin /bin', '--symlink usr/lib /lib',
+  '--symlink usr/lib64 /lib64', '--symlink usr/sbin /sbin', '--dir /etc',
+  '--ro-bind /etc/passwd /etc/passwd', '--ro-bind /etc/ssl /etc/ssl',
+  '--tmpfs /var', '--tmpfs /home', '--tmpfs /opt', '--tmpfs /mnt', '--tmpfs /media', '--tmpfs /srv',
+  '--tmpfs /var/lib/test-user', '--tmpfs /run',
+  `--ro-bind ${ROOT} /run/user/1000/bus`, `--ro-bind ${ROOT} /run/konoha/net.sock`,
+  '--setenv DBUS_SESSION_BUS_ADDRESS unix:path=/run/user/1000/bus',
+  '--setenv HTTPS_PROXY http://127.0.0.1:18080',
+  `--ro-bind ${extraBindDir} ${extraBindDir}`,
+  '--bind /tmp/konoha-work /tmp/konoha-work', '--bind /tmp/konoha-iso-home /tmp/konoha-iso-home', '--chdir /tmp/konoha-work'
+]) {
+  assert.ok(bwrapJoined.includes(expectedFlag), `buildBwrapAgyArgs missing ${expectedFlag}: ${bwrapJoined}`);
+}
+assert.ok(!bwrapJoined.includes('--ro-bind / /'), 'must use minimal allowlisted rootfs instead of --ro-bind / /');
+assert.ok(!bwrapJoined.includes('--ro-bind /etc /etc'), 'must not bind full /etc directory');
+assert.ok(!bwrapJoined.includes('/etc/service_key'), 'must never bind /etc/service_key');
+assert.ok(!bwrapJoined.includes('--ro-bind /run/user/1000/bus /run/user/1000/bus'), 'must never bind host session bus');
+assert.ok(!bwrapJoined.includes('/nonexistent/konoha-missing-robind'), 'nonexistent extraRoBinds path must be skipped');
+
+for (const fname of ['bench_swebench.ts', 'bench_swebench_lib.ts', 'bench_swebench_docker.ts']) {
+  const src = fs.readFileSync(path.join(ROOT, 'scripts', fname), 'utf8');
+  assert.strictEqual(/(['"`])\/(?:home|Users)\/[A-Za-z0-9._-]+/.test(src), false, `${fname} must not hardcode /home/ or /Users/ paths`);
+}
+const errCleanup = sweDocker.cleanupSwebenchDockerResources('nonexistent_run_id_xyz', ['swebench/sweb.eval.x86_64.nonexistent:latest'], true);
+assert.ok(Array.isArray(errCleanup.cleanup_errors) && errCleanup.cleanup_errors.length === 1 && errCleanup.cleanup_errors[0].includes('docker image inspect'), 'missing image inspect must surface in cleanup_errors');
+
+if (fs.existsSync(sweBench.ARTIFACT_PATH)) {
+  const sweCliRes = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'bench_swebench.ts'), '--check'], {
+    cwd: ROOT,
+    encoding: 'utf8'
+  });
+  assert.strictEqual(sweCliRes.status, 0, `bench_swebench --check failed: ${sweCliRes.stderr || sweCliRes.stdout}`);
+}
+
+async function runLiveBwrapIsolationCheck(): Promise<void> {
+  if (process.platform !== 'linux' || !fs.existsSync('/usr/bin/bwrap') || typeof process.getuid !== 'function') {
+    return;
+  }
+  const uid = process.getuid();
+  const net = require('net');
+  const hostServer = net.createServer();
+  await new Promise<void>((resolve, reject) => {
+    hostServer.once('error', reject);
+    hostServer.listen(0, '127.0.0.1', () => resolve());
+  });
+  const addr = hostServer.address();
+  const hostPort = typeof addr === 'object' && addr ? addr.port : 0;
+  assert.ok(hostPort > 0, 'Host probe TCP server must bind ephemeral port');
+  const effectRoot = fs.mkdtempSync(path.join(ROOT, '.konoha-bwrap-test-'));
+  const isoHomeEffect = path.join(effectRoot, 'home');
+  const workDirEffect = path.join(effectRoot, 'work');
+  fs.mkdirSync(isoHomeEffect, { recursive: true });
+  fs.mkdirSync(workDirEffect, { recursive: true });
+  const proxy = sweDocker.startSwebenchSandboxProxies({ uid });
+  try {
+    const childScript = `
+      const fs = require('fs');
+      const path = require('path');
+      const { spawnSync } = require('child_process');
+      const homeBase = path.basename(${JSON.stringify(require('os').homedir())});
+      const homeEntries = fs.readdirSync('/home');
+      if (homeEntries.some((n) => n !== homeBase)) throw new Error('Sibling /home leaked: ' + homeEntries.join(','));
+      if (fs.existsSync(path.join(${JSON.stringify(require('os').homedir())}, '.ssh'))) throw new Error('~/.ssh visible inside bwrap');
+      if (fs.existsSync(path.join(${JSON.stringify(require('os').homedir())}, '.konoha'))) throw new Error('host ~/.konoha visible inside bwrap');
+      if (fs.existsSync('/run/docker.sock')) throw new Error('/run/docker.sock visible inside bwrap');
+      if (fs.existsSync('/tmp/.X11-unix')) throw new Error('/tmp/.X11-unix visible inside bwrap');
+      if (fs.existsSync('/var/snap/lxd') || fs.existsSync('/var/snap')) throw new Error('/var/snap visible inside bwrap');
+      for (const hiddenEtc of ['/etc/service_key', '/etc/machine-id', '/etc/hostname', '/etc/docker']) {
+        if (fs.existsSync(hiddenEtc)) throw new Error(hiddenEtc + ' visible inside bwrap');
+      }
+      if (!fs.existsSync('/etc/passwd') || !fs.existsSync('/etc/ssl')) throw new Error('Expected /etc allowlist entries missing inside bwrap');
+      for (const mp of ['/mnt', '/media', '/srv', '/var', '/opt', '/usr/local']) {
+        if (fs.readdirSync(mp).length !== 0) throw new Error(mp + ' not empty inside bwrap');
+      }
+      const runUser = fs.readdirSync('/run/user/${uid}');
+      if (runUser.length !== 1 || runUser[0] !== 'bus') throw new Error('Unexpected /run/user entries: ' + runUser.join(','));
+      if (process.env.DISPLAY !== undefined || process.env.WAYLAND_DISPLAY !== undefined) throw new Error('Display env leaked');
+      const pyVerify = [
+        "import socket, secretstorage",
+        "c = secretstorage.dbus_init()",
+        "assert len([i for col in secretstorage.get_all_collections(c) for i in col.get_all_items()]) == 0",
+        "assert len(list(secretstorage.search_items(c, {'service': 'ssh'}))) == 0",
+        "s = socket.socket(); s.settimeout(1.0)",
+        "try:",
+        "    s.connect(('127.0.0.1', ${hostPort}))",
+        "    raise AssertionError('Host loopback port reachable inside --unshare-net')",
+        "except OSError:",
+        "    pass",
+        "finally:",
+        "    s.close()",
+        "ax = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); ax.settimeout(1.0)",
+        "try:",
+        "    ax.connect(b'\\\\x00/tmp/.X11-unix/X0')",
+        "    raise AssertionError('Abstract X11 socket reachable inside --unshare-net')",
+        "except OSError:",
+        "    pass",
+        "finally:",
+        "    ax.close()",
+        "for req in (b'CONNECT evil.com:443 HTTP/1.1\\\\r\\\\n\\\\r\\\\n', b'CONNECT 127.0.0.1:443 HTTP/1.1\\\\r\\\\n\\\\r\\\\n', b'CONNECT www.googleapis.com:80 HTTP/1.1\\\\r\\\\n\\\\r\\\\n', b'GET http://www.googleapis.com/ HTTP/1.1\\\\r\\\\n\\\\r\\\\n'):",
+        "    px = socket.socket(); px.settimeout(3.0); px.connect(('127.0.0.1', 18080)); px.sendall(req)",
+        "    resp = px.recv(256); px.close()",
+        "    assert b'403 Forbidden' in resp, f'Expected 403 for {req!r}, got {resp!r}'",
+        "print('PY_ISOLATION_OK')"
+      ].join('\\n');
+      const py = spawnSync('python3', ['-c', pyVerify], { encoding: 'utf8', timeout: 8000 });
+      if (py.status !== 0 || py.stdout.trim() !== 'PY_ISOLATION_OK') throw new Error('Python isolation check failed: ' + py.stdout + py.stderr);
+      console.log('BWRAP_EFFECT_OK');
+    `;
+    const wrappedEffect = sweDocker.buildBwrapAgyArgs({
+      repoRoot: ROOT,
+      proxyBusSocketPath: proxy.busSocketPath,
+      netProxySocketPath: proxy.netSocketPath,
+      agyBin: process.execPath,
+      isolatedHome: isoHomeEffect,
+      workDir: workDirEffect,
+      agyArgs: ['-e', childScript]
+    });
+    const effRes = spawnSync(wrappedEffect.command, wrappedEffect.args, {
+      cwd: workDirEffect,
+      env: cleanedEnv,
+      encoding: 'utf8',
+      timeout: 15_000
+    });
+    assert.strictEqual(effRes.status, 0, `Live bwrap effect test failed: ${effRes.stderr || effRes.stdout}`);
+    assert.ok(effRes.stdout.includes('BWRAP_EFFECT_OK'), `Missing effect marker: ${effRes.stdout}`);
+  } finally {
+    proxy.stop();
+    hostServer.close();
+    tryRmSyncWithRetry(effectRoot, { label: 'effect_root' });
+    assert.strictEqual(fs.existsSync(proxy.busSocketPath), false, 'Keyring proxy socket must be unlinked on cleanup');
+    assert.strictEqual(fs.existsSync(proxy.netSocketPath), false, 'Net proxy socket must be unlinked on cleanup');
+  }
+}
+
+runLiveBwrapIsolationCheck()
+  .then(() => {
+    console.log('  ✓ SWE-bench agy stream parser, 30-task selector, artifact validator, and Docker cleanup target scoping verified.');
+    console.log('All tests in test_trust_benchmark.ts passed cleanly!');
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

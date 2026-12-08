@@ -315,3 +315,47 @@ This section compares three operating modes using verified repository invariants
 2. **Steady-state dispatch parity:** Warm tool dispatch (`0.46 ms` vs `0.40 ms`) remains sub-millisecond, far below LLM inference latency.
 3. **Eliminating silent drift:** Compared with both raw harnesses and the legacy JS build, `v2.2.28` closes silent failure modes through enforced layer rules, forced clean-slate upgrades, zero deprecated aliases, native OOXML writers, self-contained `dist/` bundles, and deterministic HITL approval gates.
 
+---
+
+## 8. Paired 30-Task SWE-bench Verified Mini Benchmark (Antigravity CLI)
+
+This benchmark (`swebench_30_low_v1`) pairs baseline (`no_konoha`) against Konoha (`with_konoha`) across 30 deterministic tasks (`60` runs) built by joining `MariusHobbhahn/swe-bench-verified-mini` with `SWE-bench/SWE-bench_Verified` and taking the first 15 `instance_id` entries per repository in ascending order (`15` `django/django`, `15` `sphinx-doc/sphinx`). Each `agy` process (`agy` `1.5.25`, `gemini-4-hydrogen-low`, `--dangerously-skip-permissions`, `allowNonWorkspaceAccess: false`) ran host-side inside isolated per-run `HOME` and git-worktree workspace directories, followed by Docker grading via `swebench.harness.run_evaluation` (`4` workers), keeping `token_source` strictly `provider_reported` (`byte_inference_used: false`). Full per-instance telemetry lives in `docs/benchmarks/swebench-verified-30-low.json` (`git_head: 81f3263b`), driven by `scripts/bench_swebench.ts`, `scripts/bench_swebench_lib.ts`, and `scripts/bench_swebench_docker.ts`.
+
+### 8.1 Overall Paired Summary (`no_konoha` vs `with_konoha`)
+
+| Metric | `no_konoha` | `with_konoha` | Paired Delta |
+|---|---:|---:|---:|
+| **Resolve rate** | `26/30` (`86.67%`) | `26/30` (`86.67%`) | `0` |
+| **Valid non-empty patches** | `30/30` | `30/30` | `0` |
+| **Wall-clock time** | `2,206.89s` (`73.56s` avg) | `2,109.51s` (`70.32s` avg) | `-97.38s` (`-4.41%`) |
+| **Turns / Steps / Tool calls** | `30` / `475` / `515` | `30` / `500` / `587` | `0` / `+25` / `+72` |
+| **Konoha MCP usage** | `0` calls (`0/30` booted) | `209` calls (`30/30` booted) | `+209` calls |
+| **Uncached input** | `1,540,717` | `1,594,121` | `+53,404` |
+| **Output (thinking)** | `143,999` (`77,293`) | `157,798` (`76,453`) | `+13,799` (`-840`) |
+| **Cache read** | `6,148,959` | `7,145,197` | `+996,238` |
+| **Total (`input + output`)** | `1,684,716` | `1,751,919` | `+67,203` (`+3.99%`) |
+| **Nominal cost (USD)** | `$3.852239` | `$4.110557` | `+$0.258318` |
+
+Both arms solved 25 identical tasks and missed three shared Sphinx issues (`sphinx-doc__sphinx-11510`, `sphinx-doc__sphinx-7590`, `sphinx-doc__sphinx-7748`). Konoha uniquely passed `django__django-11885`, whereas baseline uniquely passed `django__django-11790`.
+
+### 8.2 Repository Breakdown
+
+| Repository (`15` tasks each) | `no_konoha` Resolved | `with_konoha` Resolved | `no_konoha` Total | `with_konoha` Total | Delta |
+|---|---:|---:|---:|---:|---:|
+| `django/django` | `14/15` | `14/15` | `762,051` | `865,744` | `+103,693` (`+13.61%`) |
+| `sphinx-doc/sphinx` | `12/15` | `12/15` | `922,665` | `886,175` | `-36,490` (`-3.95%`) |
+
+On `django__django-11885`, Konoha expended `120,095` tokens across `188.06s` to land a passing fix, while baseline stopped at `58,905` (`71.74s`) with an unresolved patch—explaining `+61,190` of the overall difference. On Sphinx, Konoha saved `36,490` tokens (`-3.95%`) and finished faster (`1,046.49s` vs `1,097.11s`) at identical `12/15` accuracy.
+
+### 8.3 Key Trade-Offs and Limitations
+
+1. **Lazy schema lookup:** Because Antigravity CLI fetches tool JSON definitions lazily instead of injecting the full catalog upfront, it eliminates the `+9,797` tok/turn OpenCode penalty (Section 6B), finishing `4.41%` faster overall and trimming Sphinx spend by `3.95%`.
+2. **Modest net token rise:** Total provider-billed `input + output` climbed `+3.99%` (`+67,203`), driven primarily by the unique `django__django-11885` solve alongside lazy schema-inspection reads and MCP dispatch steps.
+3. **Bounded sample size:** Findings cover `N = 30` paired tasks (`1` run/arm) on `gemini-4-hydrogen-low` across two Python codebases (`django/django`, `sphinx-doc/sphinx`).
+4. **Host-side execution boundary and sandbox trade-off (`swebench_30_low_v1`):** The recorded `60`-run baseline (`docs/benchmarks/swebench-verified-30-low.json`, `"sandbox_mode": "host_isolated"`) ran Docker only for post-run grading (`swebench.harness.run_evaluation`), while each `agy` process executed host-side under isolated per-run `HOME`/`XDG_*`/`KONOHA_HOME` and worktree directories (`allowNonWorkspaceAccess: false`, `--dangerously-skip-permissions`). Subsequent runs use fail-closed `bwrap` confinement (`buildBwrapAgyArgs` in `scripts/bench_swebench_docker.ts`, wired into `scripts/bench_swebench_lib.ts`) with `--unshare-net`, `--unshare-ipc`, `--unshare-pid`, and a minimal OS rootfs masking `/var`, `/home`, `/opt`, and `/usr/local` behind `tmpfs`; this setup routes Antigravity API traffic solely through the host-allowlisted `CONNECT` proxy (`scripts/swebench_net_proxy.py`) and exposes only the single `{'service': 'gemini', 'username': 'antigravity'}` keyring item via `scripts/swebench_keyring_proxy.py` and `scripts/swebench_dbus_session.conf`—leaving that single inference credential readable inside the sandbox while blocking other host keyring items, X11, LXD, host loopback, and arbitrary external egress.
+
+```bash
+node scripts/bench_swebench.ts --run --max-workers 4
+node scripts/bench_swebench.ts --check
+```
+
