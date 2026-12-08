@@ -10,14 +10,14 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
    - Compose hero stages, sections, and routes dynamically from the 9-field design brief (`build_from_text` / `build_from_source`).
    - Author native Svelte `<style>` blocks backed by semantic CSS custom properties in `src/app.css` (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--text-primary`, `--text-muted`, `--border-hairline`, `--accent-primary`) with WCAG AA (`>= 4.5:1`) contrast. Skip Tailwind on greenfield scaffolded apps per `src/mcp/build_spec_common.ts`.
 2. **4-Gradient Color System, Uniform Glassmorphism & Scrolled-Header Contrast**:
-   - Apply seeded 4-stop / 4-color gradient (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces plus explicit `--header-scrolled-bg` / `--header-scrolled-fg` scrolled sticky header contrast (`>= 4.5:1` across `light`, `dark`, `system`).
+   - Apply seeded non-purple 4-stop / 4-color gradient (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`; strictly ban purple/violet/indigo/fuchsia colors) across ambient canvas, mesh, hero, and accent surfaces plus explicit `--header-scrolled-bg` / `--header-scrolled-fg` scrolled sticky header contrast (`>= 4.5:1` across `light`, `dark`, `system`).
    - Enforce **uniform frosted glass** (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` hairline border, specular `inset 0 1px 0` glow) across ALL cards (`product`, `feature`, `bento`, `metric`, `content` **and nested/inner cards**), nav, and dock; ban plain white/opaque cards and ad-hoc corner tints.
-3. **Full Card Motion, Drag Touch Safety & Runtime Hygiene**:
-   - Every card animates natively via `svelte/motion` (`Spring`, `Tween`), `svelte/transition` / `svelte/animate` flip, and `'motion'` (`animate`, `inView`, `scroll`, `stagger` — see `jonin-skill/motion-svelte`), with `touch-action: none` on `@use-gesture`/drag targets, sticky scrolled header contrast, staggered `IntersectionObserver` reveals, `@media (prefers-reduced-motion: reduce)`, **ban on `THREE.Clock`** (`THREE.Timer` or RAF delta), and zero console/browser/build warnings.
+3. **Full Framer Motion / Svelte Motion Choreography, Drag Touch Safety & Runtime Hygiene**:
+   - Every hero stage, section, and card MUST animate via full Motion physics (`svelte/motion` `Spring`/`Tween` + `svelte/animate` `flip` + `'motion'` `animate`, `inView`, `scroll`, `stagger`, `spring` — see `jonin-skill/motion-svelte` — never CSS effects alone), with `touch-action: none` on `@use-gesture`/drag targets, sticky scrolled header contrast, `@media (prefers-reduced-motion: reduce)`, **ban on `THREE.Clock`** (`THREE.Timer` or RAF delta), and zero console/browser/build warnings.
 4. **Seeded Desktop Nav + Mobile-Only Bottom Dock (Zero Hamburger)**:
    - Follow seeded `desktop_nav_pattern` (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, `editorial-popover-bar` — `14px-16px` / `0.9375rem`, `>= 44x44px`, `Escape`/Tab, zero duplicate nav DOM). On mobile (`< 768px`), render ONLY mobile-only `data-bottom-dock` (`@media (min-width: 768px) { display: none; }` so never visible on desktop); strictly ban hamburger toggles, mobile drawers, slide-out menus, and oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0`).
-5. **Full-Width Interactive Hero Banner Carousel & Frameless 3D**:
-   - Hero banner must be full-width edge-to-edge (`width: 100%`, no `max-width`/boxed/rounded wrapper); hero 3D model renders frameless and transparent proportional to slides (no box, border, opaque bg, or white panel). Enforce `>= 4` slides, `aria-roledescription="carousel"`, prev/next, dots, `ArrowLeft`/`ArrowRight`, swipe, hover/focus pause, reduced-motion safe.
+5. **Full-Width Photographic Hero Banner Carousel & Frameless 3D**:
+   - Hero banner must be full-width edge-to-edge (`width: 100%`, `min-height: 78dvh`, no `max-width`/boxed/rounded card wrapper) and render a full-bleed photographic `<img>` banner (`object-cover`; strictly ban boxed SVG placeholder cards); hero 3D model renders frameless and transparent proportional to slides (no box, border, opaque bg, or white panel). Enforce `>= 4` slides, `aria-roledescription="carousel"`, prev/next, dots, `ArrowLeft`/`ArrowRight`, swipe, hover/focus pause, reduced-motion safe.
 6. **Konoha Signature, Real-Time Dev & Zero-Slop Gate**:
    - Include `<meta name="generator" content="Build by konoha">` in `<svelte:head>` / `app.html` and render visible `Build by konoha` in `<footer>`.
    - Use `@phosphor-icons/web` or hand-exported inline SVGs (never `lucide-svelte`, zero UI emojis).
@@ -42,8 +42,8 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
   --accent-primary: #38bdf8;
   /* Random 4-color gradient palette generated fresh per build */
   --grad-1: #f59e0b;
-  --grad-2: #ec4899;
-  --grad-3: #6366f1;
+  --grad-2: #f43f5e;
+  --grad-3: #0ea5e9;
   --grad-4: #14b8a6;
   --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
   --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
@@ -235,12 +235,16 @@ article,
 ```svelte
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { Spring } from 'svelte/motion';
+  import { animate, inView, stagger, spring } from 'motion';
 
   export interface BannerSlide {
     id: string;
     eyebrow: string;
     headline: string;
     summary: string;
+    image: string;
+    imageAlt: string;
   }
 
   let { slides = [] as BannerSlide[], intervalMs = 3400 } = $props<{
@@ -251,7 +255,10 @@ article,
   let activeIndex = $state(0);
   let paused = $state(false);
   let touchStartX = $state<number | null>(null);
+  let stageEl: HTMLElement | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
+  let stopView: (() => void) | null = null;
+  const tilt = new Spring({ x: 0, y: 0 }, { stiffness: 0.16, damping: 0.78 });
 
   const activeSlide = $derived(slides[activeIndex] || null);
 
@@ -274,28 +281,43 @@ article,
     }
   }
 
-  function startAutoplay(): void {
-    if (typeof window === 'undefined' || slides.length <= 1) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (timer) clearInterval(timer);
+  onMount(() => {
+    if (typeof window === 'undefined') return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (stageEl && !reduced) {
+      stopView = inView(stageEl, () => {
+        const items = stageEl?.querySelectorAll<HTMLElement>('[data-hero-stagger]');
+        if (items && items.length > 0) {
+          animate(items, { opacity: [0, 1], transform: ['translateY(22px)', 'translateY(0px)'] }, { type: spring, stiffness: 260, damping: 24, delay: stagger(0.08) });
+        }
+      });
+    }
+    if (slides.length <= 1 || reduced) return;
     timer = setInterval(() => {
       if (!paused) step(1);
     }, intervalMs);
-  }
+  });
 
-  onMount(() => { startAutoplay(); });
-  onDestroy(() => { if (timer) clearInterval(timer); });
+  onDestroy(() => {
+    if (timer) clearInterval(timer);
+    if (stopView) stopView();
+  });
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
-  class="glass-panel hero-carousel-stage"
+  bind:this={stageEl}
+  class="hero-carousel-stage"
   aria-roledescription="carousel"
   aria-label="Featured showcase highlights"
   tabindex="0"
   onkeydown={handleKeydown}
+  onpointermove={(e) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    tilt.target = { x: ((e.clientY - r.top) / r.height - 0.5) * -4, y: ((e.clientX - r.left) / r.width - 0.5) * 4 };
+  }}
+  onpointerleave={() => { tilt.target = { x: 0, y: 0 }; paused = false; }}
   onmouseenter={() => { paused = true; }}
-  onmouseleave={() => { paused = false; }}
   onfocusin={() => { paused = true; }}
   onfocusout={() => { paused = false; }}
   ontouchstart={(e) => { touchStartX = e.touches[0]?.clientX ?? null; }}
@@ -308,10 +330,11 @@ article,
 >
   {#if activeSlide}
     {#key activeSlide.id}
-      <div class="slide-body slide-3d" aria-live="polite">
-        <span class="eyebrow">{activeSlide.eyebrow}</span>
-        <h1>{activeSlide.headline}</h1>
-        <p>{activeSlide.summary}</p>
+      <img class="hero-banner-img" src={activeSlide.image} alt={activeSlide.imageAlt || activeSlide.headline} />
+      <div class="slide-body slide-3d" style="transform: perspective(1200px) rotateX({tilt.current.x}deg) rotateY({tilt.current.y}deg);" aria-live="polite">
+        <span data-hero-stagger class="eyebrow">{activeSlide.eyebrow}</span>
+        <h1 data-hero-stagger>{activeSlide.headline}</h1>
+        <p data-hero-stagger>{activeSlide.summary}</p>
       </div>
     {/key}
   {/if}
@@ -338,9 +361,9 @@ article,
 </section>
 
 <style>
-  .hero-carousel-stage { padding: clamp(1.5rem, 4vw, 3rem); display: grid; gap: 1.5rem; perspective: 1200px; transform-style: preserve-3d; }
-  .slide-3d { transform: perspective(1200px) rotateY(0deg) translateZ(0); animation: svelteSlide3d 520ms var(--ease-expo); }
-  @keyframes svelteSlide3d { from { opacity: 0.45; transform: perspective(1200px) rotateY(7deg) translateZ(-28px); } to { opacity: 1; transform: perspective(1200px) rotateY(0deg) translateZ(0); } }
+  .hero-carousel-stage { position: relative; width: 100%; min-height: 78dvh; overflow: hidden; display: grid; align-content: end; gap: 1.5rem; padding: clamp(2rem, 5vw, 4rem); perspective: 1200px; transform-style: preserve-3d; }
+  .hero-banner-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+  .slide-body, .controls { position: relative; z-index: 1; }
   .eyebrow { color: var(--accent-primary); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
   h1 { color: var(--text-primary); font-size: clamp(2rem, 5vw, 3.5rem); margin: 0.35rem 0; line-height: 1.08; }
   p { color: var(--text-muted); max-width: 58ch; margin: 0; }

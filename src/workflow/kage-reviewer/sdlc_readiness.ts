@@ -15,7 +15,9 @@ export const {
   checkReadiness,
   detectReviewIndependence,
   evaluateAntiSlopDeliveryGate,
+  evaluateSurgicalBugFixGuard,
   generateSlopFixTask,
+  hasExplicitRefactorIntent,
   isKonohaRepository,
   resolveProjectAcceptanceCriteria
 } = domain.workflowKageSdlcReadiness;

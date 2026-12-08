@@ -177,10 +177,10 @@ export function buildDefaultAislopConfigYaml(): string {
     '  architecture: false',
     '  security: true',
     'quality:',
-    '  maxFunctionLoc: 150',
-    '  maxFileLoc: 700',
+    '  maxFunctionLoc: 80',
+    '  maxFileLoc: 450',
     '  maxNesting: 3',
-    '  maxParams: 5',
+    '  maxParams: 4',
     '  knip: auto',
     'lint:',
     '  typecheck: false',
@@ -270,10 +270,10 @@ export function normalizeAislopConfigObject(rawInput: unknown, extraExcludes: st
       security: _bool(rawEngines.security, true)
     },
     quality: {
-      maxFunctionLoc: _num(rawQuality.maxFunctionLoc, 150),
-      maxFileLoc: _num(rawQuality.maxFileLoc, 700),
+      maxFunctionLoc: _num(rawQuality.maxFunctionLoc, 80),
+      maxFileLoc: _num(rawQuality.maxFileLoc, 450),
       maxNesting: _num(rawQuality.maxNesting, 3),
-      maxParams: _num(rawQuality.maxParams, 5),
+      maxParams: _num(rawQuality.maxParams, 4),
       knip
     },
     lint: {
@@ -414,9 +414,62 @@ function _buildCandidateList(options: { client?: string | null; home?: string | 
   return candidates;
 }
 
+function _mergeProjectOverlay(base: ResolvedAislopConfig, projectPath: string): ResolvedAislopConfig {
+  const projConfigPath = path.join(projectPath, '.aislop', 'config.yml');
+  const projIgnorePath = path.join(projectPath, '.aislopignore');
+  const hasProjCfg = fileExists(projConfigPath);
+  const projIgnorePatterns = readIgnorePatternsFile(projIgnorePath);
+  if (!hasProjCfg && projIgnorePatterns.length === 0) return base;
+
+  let projParsed: YamlObject = {};
+  if (hasProjCfg) {
+    try {
+      const obj = parseYaml(fs.readFileSync(projConfigPath, 'utf8'));
+      if (obj && typeof obj === 'object' && !Array.isArray(obj)) projParsed = obj as YamlObject;
+    } catch {
+      return base;
+    }
+  }
+  const projNorm = normalizeAislopConfigObject(projParsed, projIgnorePatterns);
+  const rawProj = _asRecord(projParsed);
+  const mergedConfig: AislopNormalizedConfig = {
+    ...base.config,
+    ...(hasProjCfg ? {
+      engines: rawProj.engines ? { ...base.config.engines, ..._normalizeBoolMap(rawProj.engines, base.config.engines) } : base.config.engines,
+      quality: rawProj.quality ? { ...base.config.quality, ..._asRecord(rawProj.quality) } : base.config.quality,
+      lint: rawProj.lint ? { ...base.config.lint, ..._asRecord(rawProj.lint) } : base.config.lint,
+      security: rawProj.security ? { ...base.config.security, ..._asRecord(rawProj.security) } : base.config.security,
+      ci: rawProj.ci ? { ...base.config.ci, ...projNorm.ci } : base.config.ci,
+      rules: rawProj.rules ? { ...base.config.rules, ...projNorm.rules } : base.config.rules,
+      overrides: Array.isArray(rawProj.overrides) ? projNorm.overrides : base.config.overrides,
+      include: Array.isArray(rawProj.include) ? projNorm.include : base.config.include
+    } : {}),
+    imports: { provided: [...new Set([...base.config.imports.provided, ...(hasProjCfg ? projNorm.imports.provided : [])])] },
+    exclude: [...new Set([...base.config.exclude, ...(hasProjCfg ? projNorm.exclude : projIgnorePatterns)])]
+  };
+  const disabledRules = Object.entries(mergedConfig.rules).filter(([, sev]) => sev === 'off').map(([id]) => id);
+  return {
+    ...base,
+    configPath: hasProjCfg ? path.resolve(projConfigPath) : base.configPath,
+    ignorePath: fileExists(projIgnorePath) ? path.resolve(projIgnorePath) : base.ignorePath,
+    ignorePatterns: [...new Set([...base.ignorePatterns, ...projIgnorePatterns])],
+    disabledRules: [...new Set([...base.disabledRules, ...disabledRules])],
+    config: mergedConfig
+  };
+}
+
+function _normalizeBoolMap(input: unknown, fallback: Record<string, boolean>): Record<string, boolean> {
+  const rec = _asRecord(input);
+  const out: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(fallback)) out[k] = _bool(rec[k], v);
+  return out;
+}
+
 export function resolveClientAislopConfig(
-  options: { client?: string | null; home?: string | null; konohaHome?: string | null; configPath?: string | null; ignorePath?: string | null } = {}
+  options: { client?: string | null; home?: string | null; konohaHome?: string | null; configPath?: string | null; ignorePath?: string | null; projectPath?: string | null } = {}
 ): ResolvedAislopConfig {
+  const applyProject = (resolved: ResolvedAislopConfig): ResolvedAislopConfig =>
+    !options.configPath && options.projectPath ? _mergeProjectOverlay(resolved, options.projectPath) : resolved;
   const candidates = _buildCandidateList(options);
   for (const cand of candidates) {
     if (!fileExists(cand.configPath)) continue;
@@ -433,7 +486,7 @@ export function resolveClientAislopConfig(
       .filter(([, sev]) => sev === 'off')
       .map(([ruleId]) => ruleId);
 
-    return {
+    return applyProject({
       client: cand.client,
       source: cand.source,
       configDir: path.dirname(cand.configPath),
@@ -442,12 +495,12 @@ export function resolveClientAislopConfig(
       ignorePatterns,
       disabledRules,
       config
-    };
+    });
   }
 
   const fallback = getClientAislopPaths(options.client || 'konoha', options);
   const config = normalizeAislopConfigObject({}, DEFAULT_GLOBAL_AISLOP_IGNORE_PATTERNS);
-  return {
+  return applyProject({
     client: fallback.client,
     source: 'default',
     configDir: fallback.dir,
@@ -456,5 +509,5 @@ export function resolveClientAislopConfig(
     ignorePatterns: [...DEFAULT_GLOBAL_AISLOP_IGNORE_PATTERNS],
     disabledRules: [],
     config
-  };
+  });
 }

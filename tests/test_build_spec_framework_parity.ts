@@ -52,11 +52,11 @@ const FRAMEWORK_EXPECTATIONS: readonly FrameworkExpectation[] = [
   },
   {
     id: 'nuxt',
-    cardMotionTokens: ['Vue <Transition>', 'motion-v', '@vueuse/motion', 'CSS spring']
+    cardMotionTokens: ['motion-v', 'motion', 'AnimatePresence', 'useSpring', 'useScroll', 'spring']
   },
   {
     id: 'angular',
-    cardMotionTokens: ['@angular/animations', 'signal-driven CSS', 'animate.enter', 'motion spring']
+    cardMotionTokens: ['motion', 'animate', 'spring', 'stagger', 'inView', 'animate.enter']
   }
 ];
 

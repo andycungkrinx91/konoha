@@ -2,7 +2,32 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import * as childProcess from 'child_process';
 import { dbFacade, type SqliteDatabase as Database } from '@konoha/kernel';
+
+const EXPLICIT_REFACTOR_INTENT_RE =
+  /\b(?:refactor(?:ing)?|re-?architect|rewrite|redesign|consolidat(?:e|ing)|deprecat(?:e|ed|ing)|remove\s+(?:the\s+|old\s+|legacy\s+|unused\s+|dead\s+)?(?:module|file|feature|endpoint|command|legacy|code)|delete\s+(?:the\s+|old\s+|legacy\s+)?(?:file|module|code)|drop\s+(?:legacy|support|old)|clean\s*up\s+(?:legacy|dead\s+code)|simplify\s+(?:the\s+)?(?:architecture|implementation|module)|replace\s+(?:the\s+)?(?:entire|whole|legacy)|migrate\s+(?:away\s+from|off|to))\b/i;
+
+export interface SurgicalBugFixGuardInput {
+  editDiscipline?: string | null;
+  projectPath?: string | null;
+  filesModified?: string[] | null;
+  explicitRefactorRequested?: boolean | null;
+}
+
+export interface SurgicalBugFixGuardViolation {
+  file: string;
+  deletedLines: number;
+  originalLines: number;
+  ratio: number;
+}
+
+export interface SurgicalBugFixGuardResult {
+  ok: boolean;
+  reason: string | null;
+  skipped: boolean;
+  offenders: SurgicalBugFixGuardViolation[];
+}
 
 export interface TaskInputObject {
   task?: string;
@@ -234,6 +259,75 @@ function detectReviewIndependence(
   };
 }
 
+function hasExplicitRefactorIntent(prompt?: string | null): boolean {
+  if (!prompt || typeof prompt !== 'string') return false;
+  return EXPLICIT_REFACTOR_INTENT_RE.test(prompt);
+}
+
+function _countTrackedFileLines(raw: string): number {
+  if (!raw) return 0;
+  const trimmedTail = raw.endsWith('\n') ? raw.slice(0, -1) : raw;
+  return trimmedTail ? trimmedTail.split(/\r?\n/).length : 0;
+}
+
+function evaluateSurgicalBugFixGuard(input: SurgicalBugFixGuardInput = {}): SurgicalBugFixGuardResult {
+  const skipResult = (): SurgicalBugFixGuardResult => ({ ok: true, reason: null, skipped: true, offenders: [] });
+  if (String(input.editDiscipline || '').toLowerCase().trim() !== 'surgical') return skipResult();
+  if (input.explicitRefactorRequested === true) return skipResult();
+  if (!input.projectPath || typeof input.projectPath !== 'string' || !fs.existsSync(input.projectPath)) return skipResult();
+  if (!Array.isArray(input.filesModified) || input.filesModified.length === 0) return skipResult();
+
+  const repoCheck = childProcess.spawnSync('git', ['-C', input.projectPath, 'rev-parse', '--is-inside-work-tree'], {
+    encoding: 'utf8',
+    windowsHide: true
+  });
+  if (repoCheck.status !== 0 || String(repoCheck.stdout || '').trim() !== 'true') return skipResult();
+
+  const offenders: SurgicalBugFixGuardViolation[] = [];
+  for (const rawFile of input.filesModified) {
+    if (!rawFile || typeof rawFile !== 'string') continue;
+    const rel = (path.isAbsolute(rawFile) ? path.relative(input.projectPath, rawFile) : rawFile)
+      .replace(/\\/g, '/')
+      .replace(/^\.\//, '');
+    if (!rel || rel === '.' || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+
+    const showRes = childProcess.spawnSync('git', ['-C', input.projectPath, 'show', `HEAD:${rel}`], {
+      encoding: 'utf8',
+      windowsHide: true,
+      maxBuffer: 8 * 1024 * 1024
+    });
+    if (showRes.status !== 0) continue;
+    const originalLines = _countTrackedFileLines(String(showRes.stdout || ''));
+    if (originalLines <= 0) continue;
+
+    const diffRes = childProcess.spawnSync('git', ['-C', input.projectPath, 'diff', '--numstat', 'HEAD', '--', rel], {
+      encoding: 'utf8',
+      windowsHide: true,
+      maxBuffer: 2 * 1024 * 1024
+    });
+    if (diffRes.status !== 0 || !diffRes.stdout) continue;
+    const firstLine = String(diffRes.stdout).trim().split(/\r?\n/)[0] || '';
+    const deletedLines = Number(firstLine.split('\t')[1]);
+    if (!Number.isFinite(deletedLines) || deletedLines < 25) continue;
+
+    const ratio = deletedLines / originalLines;
+    if (ratio >= 0.45) {
+      offenders.push({ file: rel, deletedLines, originalLines, ratio });
+    }
+  }
+
+  if (offenders.length === 0) return { ok: true, reason: null, skipped: false, offenders: [] };
+  const details = offenders
+    .map((o) => `${o.file} (${o.deletedLines}/${o.originalLines} lines, ${Math.round(o.ratio * 100)}%)`)
+    .join(', ');
+  return {
+    ok: false,
+    skipped: false,
+    offenders,
+    reason: `Surgical bug-fix guard failed: excessive deletion churn in ${details} (>=45% and >=25 lines deleted without explicit refactor request). Keep bug fixes minimal and surgical.`
+  };
+}
+
 function evaluateAntiSlopDeliveryGate(reviewArtifact: Record<string, unknown> | null | undefined): AntiSlopGateResult {
   if (!reviewArtifact || typeof reviewArtifact !== 'object') {
     return {
@@ -248,7 +342,14 @@ function evaluateAntiSlopDeliveryGate(reviewArtifact: Record<string, unknown> | 
   const findingsCount = typeof reviewArtifact.ai_slop_findings === 'number'
     ? reviewArtifact.ai_slop_findings
     : rawFindings.length;
-  const pass = clean && findingsCount === 0;
+  const hasScannedAt = typeof reviewArtifact.scanned_at === 'string' && reviewArtifact.scanned_at.trim().length > 0;
+  const hasScope = typeof reviewArtifact.scope === 'string' && reviewArtifact.scope.trim().length > 0;
+  const hasFilesCount = (typeof reviewArtifact.files_scanned === 'number'
+    && Number.isFinite(reviewArtifact.files_scanned)
+    && reviewArtifact.files_scanned > 0)
+    || (Array.isArray(reviewArtifact.files_scanned) && reviewArtifact.files_scanned.length > 0);
+  const hasScanEvidence = hasScannedAt && (hasScope || hasFilesCount);
+  const pass = clean && findingsCount === 0 && hasScanEvidence;
 
   const findings: SlopFinding[] = rawFindings.map((f, idx) => {
     if (typeof f === 'string') {
@@ -261,7 +362,14 @@ function evaluateAntiSlopDeliveryGate(reviewArtifact: Record<string, unknown> | 
     };
   });
 
-  return { pass, findings, scanned_at: new Date().toISOString() };
+  if (clean && findingsCount === 0 && !hasScanEvidence) {
+    findings.push({
+      rule: 'R-SLOP-SCAN',
+      description: 'Anti-slop pass requires scanned_at timestamp plus scope or files_scanned > 0 scan evidence'
+    });
+  }
+
+  return { pass, findings, scanned_at: hasScannedAt ? String(reviewArtifact.scanned_at) : new Date().toISOString() };
 }
 
 function generateSlopFixTask(deliveryGateReport: { findings?: SlopFinding[] } | null | undefined): string {
@@ -282,6 +390,8 @@ export {
   isKonohaRepository,
   resolveProjectAcceptanceCriteria,
   detectReviewIndependence,
+  hasExplicitRefactorIntent,
+  evaluateSurgicalBugFixGuard,
   evaluateAntiSlopDeliveryGate,
   generateSlopFixTask
 };

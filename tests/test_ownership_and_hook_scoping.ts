@@ -205,6 +205,15 @@ function runTests() {
     const stickyBlockedOut = JSON.parse(stickyBlockedToolRes.stdout.trim());
     assert.strictEqual(stickyBlockedOut.decision, 'deny', 'Sticky Turn 2+ /konoha session must still enforce Konoha MCP tools');
 
+    const compoundBypassRes = spawnSync(process.execPath, [sanitizeHookPath], {
+      input: JSON.stringify({ toolCall: { name: 'run_command', args: { CommandLine: 'echo ok && rtk -q cat .env' } }, transcriptPath: stickyTranscript }),
+      encoding: 'utf8',
+      env: cleanHookEnv
+    });
+    assert.strictEqual(compoundBypassRes.status, 0);
+    const compoundBypassOut = JSON.parse(compoundBypassRes.stdout.trim());
+    assert.strictEqual(compoundBypassOut.decision, 'deny', 'M1: chained rtk -q cat command must be denied');
+
     const invokeSubagentRes = spawnSync(process.execPath, [sanitizeHookPath], {
       input: JSON.stringify({ tool_name: 'invoke_subagent', tool_input: { agent: 'anbu' } }),
       encoding: 'utf8',
@@ -305,6 +314,10 @@ function runTests() {
     assert.ok(claudeBlockerCode.includes('isKonohaManaged'), 'Claude bash guard hook must check isKonohaManaged');
     const piBlockerCode = buildPiBlockerExtensionSource();
     assert.ok(piBlockerCode.includes('isKonohaManagedSession'), 'Pi blocker extension must check isKonohaManagedSession');
+    assert.ok(
+      piBlockerCode.includes('before_agent_start') && piBlockerCode.includes('KONOHA_ACTIVATION_RE'),
+      'M2: Pi blocker must activate on /konoha prompt even when env vars are unset'
+    );
 
     console.log('PASS: test_ownership_and_hook_scoping.js');
   } finally {

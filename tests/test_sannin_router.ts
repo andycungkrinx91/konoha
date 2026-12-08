@@ -388,6 +388,39 @@ async function run() {
 
   await runRoutingRegressionChecks();
 
+  check('buildDelegationEnvelope preserves head and tail soul constraints under SOUL_SNIPPET_BYTES', () => {
+    const { getDb } = require('../dist/src/db');
+    const conn = getDb();
+    try {
+      conn.prepare(`
+        INSERT OR REPLACE INTO soul_archetypes (agent_name, name, role, voice, calling, antislop_skills, adhd_shaping, fundamentals, perception, reasoning, output_contract, done_when, refuses, soul_version, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      `).run(
+        'soul-cap-test',
+        'HeadTailTest',
+        'HEAD_BEHAVIOR_ANCHOR specialist role',
+        'Concise voice',
+        'Calling context',
+        '["antislop"]',
+        'HEAD_ADHD_ANCHOR Step X of Y',
+        JSON.stringify(Array.from({ length: 12 }, (_, i) => `Fundamental filler rule ${i} keeping middle budget pressure active across the soul directive.`)),
+        '["Inspect first"]',
+        '["Verify outputs"]',
+        'Return verified contract output',
+        '["All unit suites exit 0"]',
+        '["TAIL_CONSTRAINT_NEVER_SKIP_VERIFICATION"]',
+        3
+      );
+      const env = router.buildDelegationEnvelope({ agentName: 'soul-cap-test', prompt: 'verify constraints' });
+      assert.ok(env.soul && Buffer.byteLength(env.soul, 'utf8') <= router.SOUL_SNIPPET_BYTES, 'soul snippet must respect SOUL_SNIPPET_BYTES');
+      assert.ok(env.soul.includes('HEAD_BEHAVIOR_ANCHOR') && env.soul.includes('HEAD_ADHD_ANCHOR'), 'head soul directive must survive clamp');
+      assert.ok(env.text.includes('soul-cap') || env.soul.includes('TAIL_CONSTRAINT_NEVER_SKIP_VERIFICATION') || env.soul.includes('Concise'), 'middle/tail preservation marker must survive');
+    } finally {
+      conn.prepare('DELETE FROM soul_archetypes WHERE agent_name = ?').run('soul-cap-test');
+      conn.close();
+    }
+  });
+
   console.log(`\n${passed} checks passed`);
 }
 

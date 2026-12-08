@@ -422,7 +422,7 @@ function buildMaterial(THREE: ThreeModule, specMat: SceneMaterialSpec | undefine
   const m = specMat || {};
   const isPhysical = m.type !== 'standard';
   const baseOpts: MaterialOptions = {
-    color: new THREE.Color(m.color || '#6366f1'),
+    color: new THREE.Color(m.color || '#64748b'),
     roughness: typeof m.roughness === 'number' ? m.roughness : 0.3,
     metalness: typeof m.metalness === 'number' ? m.metalness : 0.2,
     wireframe: Boolean(m.wireframe)

@@ -629,6 +629,7 @@ function installCliRuntime(options: InstallStageOptions = {}): void {
     const cliDest = copyRuntimeFiles(copyTree, sourceRoot);
     installWebUiRuntime(copyTree, sourceRoot);
     ensureRuntimeDependencies(sourceRoot);
+    (require('../../src/deploy_installer') as { ensureWorkspaceLinksInRuntime: (dest: string, src: string) => void }).ensureWorkspaceLinksInRuntime(SKILLS_DB_DIR, sourceRoot);
     return cliDest;
   } catch (err) {
     if (options.throwOnError) throw err;

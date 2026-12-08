@@ -23,8 +23,8 @@ interface CursorMcpServerEntry {
   auto_approve?: boolean;
 }
 
-const HOME = os.homedir();
-const KONOHA_DIR = path.join(HOME, '.konoha');
+const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
+const KONOHA_DIR = process.env.KONOHA_HOME ? path.resolve(process.env.KONOHA_HOME) : path.join(HOME, '.konoha');
 const RUNTIME_DIST_SRC = path.join(KONOHA_DIR, 'dist', 'src');
 const CURSOR_DIR = path.join(HOME, '.cursor');
 const CURSOR_MCP = path.join(CURSOR_DIR, 'mcp.json');

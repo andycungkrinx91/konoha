@@ -294,12 +294,16 @@ function _buildTasteSkillBlock(tasteDials: Record<string, number | undefined> | 
   const densDial = dials.visual_density !== undefined ? dials.visual_density : 6;
   return (
     '### Taste-Skill Design Engine: Design Brief & Anti-Template Directives (First-Pass 6-Gate + Runtime Hygiene):\n' +
-    '- Anti-Template Gate: author 9-field design brief + konoha.build_from_text before layout/palette; responsive 375/768/1440; zero emojis; Phosphor icons.\n' +
+    '- Anti-Template Gate: 9-field design brief + konoha.build_from_text first; 375/768/1440; zero emojis; Phosphor icons.\n' +
     `- Dials: DESIGN_VARIANCE=${varDial}/10 | MOTION_INTENSITY=${motDial}/10 | VISUAL_DENSITY=${densDial}/10\n` +
-    '- 4-gradient color system & full glassmorphism: 1) `:root` emits `--grad-1..--grad-4` (4 vivid colors) + `--grad-mesh`/`--grad-ambient` (never wash out gradients with `background-blend-mode: screen`). 2) ALL cards (product/feature/bento/metric) use full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent rgba, 1px border, `inset 0 1px 0` glow; zero flat/opaque cards). 3) Hero `>=4`-slide 3D carousel (`aria-roledescription="carousel"`, `perspective: 1200px`, arrows/dots/keys). 4) Compact frosted nav (`14px-16px`, `44px` target; ban hamburger drawers & `>=24px` overlays). 5) Rendered Light/Dark/System toggle (`data-theme-toggle`, `localStorage`, updates `[data-theme="dark"]`/`[data-theme="light"]` CSS vars). 6) Rendered mobile-only frosted Bottom Menu Dock (`data-bottom-dock`, `md:hidden`, fixed bottom, safe-area, `>=44px`).\n' +
-    '- Runtime Hygiene & QA: use `THREE.Timer` + `PCFShadowMap` (never `THREE.Clock`, `PCFSoftShadowMap`, or bare R3F `<Canvas shadows>`), add `<html data-scroll-behavior="smooth">` for smooth CSS scroll, `<meta name="generator" content="Build by konoha">`, visible `Build by konoha` footer, pnpm, `rtk npx aislop scan --changes`.\n'
+    '- 4-gradient color system & full glassmorphism: 1) `:root` `--grad-1..--grad-4` (non-purple; ban purple/violet/indigo/fuchsia) + `--grad-mesh`/`--grad-ambient` (no screen washout). 2) ALL cards full glass (`blur(18px) saturate(180%)`, rgba, 1px border, `inset 0 1px 0`). 3) Full Framer Motion (`motion/react`, `motion-v`, `svelte/motion`, `motion` springs+stagger+scroll; no CSS-only effects). 4) Full-width `<img>` hero (`w-full`, >=4 slides `aria-roledescription="carousel"`, `perspective: 1200px`; no SVG box). 5) Compact frosted nav + mobile-only `data-bottom-dock` (`md:hidden`, zero drawer). 6) `data-theme-toggle` + scrolled tokens.\n' +
+    '- Hygiene: `THREE.Timer` + `PCFShadowMap` (no `THREE.Clock`), `<html data-scroll-behavior="smooth">`, `Build by konoha` meta+footer, pnpm, `rtk npx aislop scan --changes`.\n'
   );
 }
+
+const COMPACT_DOC_CORE = '[doc-design-core] document/spreadsheet/presentation/diagram_create, animation_export, FTS5 skills, T01-T20 light mode, AI <3.0%, CV>=0.85.\n';
+const _compactTasteCore = (full: string): string =>
+  `[taste-core] ${(full.match(/- Dials:[^\n]+/)?.[0] || 'DESIGN_VARIANCE=8/10 | MOTION_INTENSITY=7/10 | VISUAL_DENSITY=6/10').replace(/^- Dials:\s*/, '')}; non-purple --grad-1..4; full glass; Framer Motion; full-width <img> carousel (>=4 slides); THREE.Timer+PCFShadowMap; aislop 0.\n`;
 
 function _buildTokubetsuDocBlock(): string {
   return (
@@ -406,30 +410,39 @@ function _assembleSystemPrompt(data: {
     isChildWorker, client: effectiveClient, agent: dbAgentName, skills: skillsList,
     projectPath: resolvedProjPath, prompt: data.rawTask || instructions, piSubagentSupported
   });
-  const buildBody = ({ personaChars, taste, doc, compactContext = false }: { personaChars: number; taste: boolean; doc: boolean; compactContext?: boolean }): string => {
-    let body = `${prefix}${instructionsPrefix}${(personaChars > 0 ? truncateAtBoundary(personaInstructions, personaChars) : '') || '(see TASK INSTRUCTIONS)'}\n${constraintsBlock}`;
-    if (projectContextBlock) body += `${compactContext ? truncateAtBoundary(projectContextBlock, 150) : projectContextBlock}\n`;
-    if (soulBehaviorBlock) body += `${soulBehaviorBlock}\n`;
-    if (taste && tasteSkillBlock) body += `${tasteSkillBlock}\n`;
-    if (doc && docDesignBlock) body += `${docDesignBlock}\n`;
-    body += `${mcpBlock}\n`;
-    if (spawnDirective) body += `${spawnDirective}\n`;
-    return body;
-  };
-  // Keep disciplines and minimum skill preview; trim persona prose first because soul carries voice.
+  const compactTasteBlock = tasteSkillBlock ? _compactTasteCore(tasteSkillBlock) : '';
+  type SlotMode = 'full' | 'compact' | 'omit';
+  const renderSlot = (full: string, compact: string, mode: SlotMode, omitMarker: string): string =>
+    !full ? '' : `${mode === 'full' ? full : (mode === 'compact' ? compact : omitMarker)}\n`;
+  const buildBody = (pChars: number, tMode: SlotMode, dMode: SlotMode, compactCtx = false): string => [
+    `${prefix}${instructionsPrefix}${(pChars > 0 ? truncateAtBoundary(personaInstructions, pChars) : '') || '(see TASK INSTRUCTIONS)'}\n${constraintsBlock}`,
+    tMode === 'omit' ? renderSlot(tasteSkillBlock, compactTasteBlock, 'omit', 'Invariant: [taste-block omitted: budget]') : '',
+    dMode === 'omit' ? renderSlot(docDesignBlock, COMPACT_DOC_CORE, 'omit', 'Invariant: [doc-design-block omitted: budget]') : '',
+    projectContextBlock ? `${compactCtx ? truncateAtBoundary(projectContextBlock, 150) : projectContextBlock}\n` : '',
+    soulBehaviorBlock ? `${soulBehaviorBlock}\n` : '',
+    tMode !== 'omit' ? renderSlot(tasteSkillBlock, compactTasteBlock, tMode, 'Invariant: [taste-block omitted: budget]') : '',
+    dMode !== 'omit' ? renderSlot(docDesignBlock, COMPACT_DOC_CORE, dMode, 'Invariant: [doc-design-block omitted: budget]') : '',
+    `${mcpBlock}\n`,
+    spawnDirective ? `${spawnDirective}\n` : ''
+  ].join('');
+  // Keep disciplines & skill preview; downgrade directives full -> compact core -> explicit omit marker (never silent drop).
   const requiredSkillReserve = Math.min(Buffer.byteLength(skillsSection, 'utf8'), MIN_SKILL_PREVIEW_BYTES);
   const tailReserve = Buffer.byteLength(DIFF_FOOTER, 'utf8') + 2 + requiredSkillReserve;
   const reserve = Buffer.byteLength(buildDisciplineContract(), 'utf8') + tailReserve;
   const minReserve = Math.min(Buffer.byteLength(buildDisciplineContract({ includeAdhd: false, includeAntislop: true }), 'utf8'), 420) + tailReserve;
+  const jTaste: SlotMode = dbAgentName === 'jonin' ? 'full' : 'compact';
+  const compactFallback = buildBody(0, 'compact', 'compact', true);
   const candidates = [
-    { personaChars: personaCap, taste: true, doc: true }, { personaChars: Math.min(personaCap, 600), taste: true, doc: true },
-    { personaChars: Math.min(personaCap, 600), taste: true, doc: false }, { personaChars: Math.min(personaCap, 400), taste: true, doc: false },
-    { personaChars: Math.min(personaCap, 200), taste: true, doc: false }, { personaChars: 0, taste: true, doc: false },
-    { personaChars: 0, taste: dbAgentName === 'jonin', doc: false, compactContext: true }
-  ].map(buildBody);
+    buildBody(personaCap, 'full', 'full'), buildBody(Math.min(personaCap, 600), 'full', 'full'),
+    buildBody(Math.min(personaCap, 600), 'full', 'compact'), buildBody(Math.min(personaCap, 400), jTaste, 'compact'),
+    buildBody(Math.min(personaCap, 200), jTaste, 'compact'), buildBody(0, jTaste, 'compact'),
+    buildBody(0, jTaste, 'compact', true)
+  ];
   let prompt = candidates.find((c) => ceilingBytes - Buffer.byteLength(c, 'utf8') >= reserve)
     || candidates.find((c) => ceilingBytes - Buffer.byteLength(c, 'utf8') >= minReserve)
-    || buildBody({ personaChars: 0, taste: false, doc: false, compactContext: true });
+    || (dbAgentName === 'jonin' && ceilingBytes - Buffer.byteLength(compactFallback, 'utf8') >= minReserve
+      ? compactFallback
+      : buildBody(0, 'omit', 'omit', true));
 
   const disciplineBlock = resolveDisciplineBlock(ceilingBytes - Buffer.byteLength(prompt, 'utf8') - Buffer.byteLength(DIFF_FOOTER, 'utf8') - requiredSkillReserve - 1);
   if (disciplineBlock) prompt += `${disciplineBlock}\n`;
@@ -653,7 +666,7 @@ export function _finalizeAgentRun(p: PreparedAgentRun, projectContextBlock: stri
   if (spawnError && spawnError.code === 'SKILL_AUTHORIZATION_DENIED') {
     return JSON.stringify({ status: 'blocked', phase: 'skill_authorization', agent: p.dbAgentName, ...spawnError });
   }
-  const preReportUiGate = p.dbAgentName === 'jonin' ? { hard_blocking: true, required_first_pass: ['css_grad_1_to_4_and_mesh', 'all_card_full_glassmorphism', 'hero_3plus_item_3d_carousel', 'compact_frosted_nav', 'dark_light_theme_toggle', 'frosted_bottom_menu_dock', 'runtime_hygiene'] } : undefined;
+  const preReportUiGate = p.dbAgentName === 'jonin' ? { hard_blocking: true, required_first_pass: ['css_grad_1_to_4_and_mesh', 'zero_purple_palette', 'all_card_full_glassmorphism', 'full_framer_motion_choreography', 'hero_3plus_item_3d_carousel', 'full_width_hero_banner_image', 'compact_frosted_nav', 'dark_light_theme_toggle', 'frosted_bottom_menu_dock', 'runtime_hygiene'] } : undefined;
   const res = JSON.stringify({
     status: spawnError ? 'unsupported_native_spawn' : 'ready', phase: 'execution', agent: p.dbAgentName, model: p.meta.assignedModel,
     mandatory_next_step: p.dbAgentName === 'kage' ? 'delivery' : 'kage_review', flow_hash: p.opts.flowHash || undefined,

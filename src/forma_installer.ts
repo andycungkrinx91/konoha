@@ -33,7 +33,9 @@ export function getFormaToolsPrefix(customPrefix?: string): string {
   if (customPrefix) return path.resolve(customPrefix);
   const envPrefix = (process.env.KONOHA_FORMA_TOOLS_DIR || '').trim();
   if (envPrefix) return path.resolve(envPrefix);
-  return path.join(os.homedir(), '.konoha', 'tools', 'forma');
+  const home = process.env.HOME || process.env.USERPROFILE || os.homedir();
+  const konohaHome = process.env.KONOHA_HOME ? path.resolve(process.env.KONOHA_HOME) : path.join(home, '.konoha');
+  return path.join(konohaHome, 'tools', 'forma');
 }
 
 function getManagedBinCandidates(prefixDir: string): string[] {

@@ -21,10 +21,22 @@ import {
 type GuardrailsMod = typeof import('@konoha/primitives');
 
 let checkCommandGuardrails: GuardrailsMod['checkCommandGuardrails'] | null = null;
-try {
-  checkCommandGuardrails = (require('@konoha/primitives') as GuardrailsMod).checkCommandGuardrails;
-} catch (_) {
-  // guardrails.js not deployed yet — fallback below still enforces MCP read-bypass rule.
+for (const modId of [
+  '@konoha/primitives',
+  require('node:path').resolve(__dirname, '..', '..', 'packages', 'primitives', 'dist', 'index.js')
+]) {
+  try {
+    const loaded = require(modId) as Partial<GuardrailsMod>;
+    if (typeof loaded?.checkCommandGuardrails === 'function') {
+      checkCommandGuardrails = loaded.checkCommandGuardrails;
+      break;
+    }
+  } catch (err) {
+    const modErr = err as { code?: string; message?: string } | null;
+    if (modErr?.code !== 'MODULE_NOT_FOUND' && modErr?.code !== 'ERR_MODULE_NOT_FOUND') {
+      process.stderr.write(`[konoha-hook] Failed to load ${modId}: ${modErr?.message || String(err)}\n`);
+    }
+  }
 }
 
 function extractToolCall(payload: Record<string, unknown> | null): { name: string; args: Record<string, unknown> } | null {
@@ -39,6 +51,30 @@ function extractToolCall(payload: Record<string, unknown> | null): { name: strin
   return { name: rawName, args };
 }
 
+const FORBIDDEN_SHELL_CMDS = ['cat', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'find', 'fd', 'ag', 'ack', 'less', 'more', 'bat', 'wc', 'zcat'];
+const RTK_VALUE_FLAGS = new Set(['-f', '--file', '-o', '--output', '-c', '--config']);
+
+function _extractSegmentCommand(segment: string): string {
+  const tokens = segment.trim().split(/\s+/).filter(Boolean);
+  while (tokens.length > 0) {
+    const head = tokens[0];
+    if (head === 'sudo' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(head)) {
+      tokens.shift();
+      continue;
+    }
+    if (head === 'rtk' || head.endsWith('/rtk') || head.endsWith('\\rtk')) {
+      tokens.shift();
+      while (tokens.length > 0 && tokens[0].startsWith('-')) {
+        const flag = tokens.shift()!;
+        if (RTK_VALUE_FLAGS.has(flag) && tokens.length > 0) tokens.shift();
+      }
+      continue;
+    }
+    break;
+  }
+  return tokens.length ? tokens[0].replace(/^.*[/\\]/, '') : '';
+}
+
 function _checkRunCommandViolation(rawArgs: Record<string, unknown>): { category: string; reason: string } | null {
   const cmdLine = rawArgs.CommandLine || rawArgs.command || rawArgs.commandLine || '';
   const cmdStr = typeof cmdLine === 'string' ? cmdLine.trim() : '';
@@ -46,17 +82,14 @@ function _checkRunCommandViolation(rawArgs: Record<string, unknown>): { category
   if (checkCommandGuardrails) {
     return checkCommandGuardrails(cmdStr);
   }
-  const tokens = cmdStr.split(/\s+/).filter(Boolean);
-  while (tokens.length > 0 && (tokens[0] === 'sudo' || tokens[0] === 'rtk' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0]))) {
-    tokens.shift();
-  }
-  const firstWord = tokens.length ? tokens[0].replace(/^.*\//, '') : '';
-  const FORBIDDEN_SHELL_CMDS = ['cat', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'find', 'fd', 'ag', 'ack', 'less', 'more', 'bat', 'wc', 'zcat'];
-  if (FORBIDDEN_SHELL_CMDS.includes(firstWord)) {
-    return {
-      category: 'read-bypass',
-      reason: `Shell command '${firstWord}' is DISABLED (including via 'rtk'). Use 'konoha' MCP tools instead: call find_files_clean on the workspace root (dir=".") when a path is missing/unknown, or use read_file_head, read_file_range, token_efficient_grep, get_file_structure, or code_search.`
-    };
+  for (const segment of cmdStr.split(/(?:&&|\|\||[;|\r\n])/)) {
+    const firstWord = _extractSegmentCommand(segment);
+    if (FORBIDDEN_SHELL_CMDS.includes(firstWord)) {
+      return {
+        category: 'read-bypass',
+        reason: `Shell command '${firstWord}' is DISABLED (including via 'rtk'). Use 'konoha' MCP tools instead: call find_files_clean on the workspace root (dir=".") when a path is missing/unknown, or use read_file_head, read_file_range, token_efficient_grep, get_file_structure, or code_search.`
+      };
+    }
   }
   return null;
 }

@@ -173,25 +173,25 @@ const FRAMEWORK_CARD_MOTION_SPECS: Record<'next' | 'svelte' | 'nuxt' | 'angular'
     framework: 'nextjs',
     library: 'Framer Motion (motion/react)',
     card_types: CARD_MOTION_TYPES,
-    directive: 'Framer Motion / motion/react (<motion.*> component, layout / LayoutGroup animations, whileHover & whileInView spring transitions + prefers-reduced-motion fallback)'
+    directive: 'Framer Motion / motion/react (<motion.*>, AnimatePresence, layout/layoutId, stagger, useScroll, whileHover/whileInView spring + useReducedMotion — never CSS effects alone)'
   },
   svelte: {
     framework: 'sveltekit',
-    library: 'svelte/motion',
+    library: 'svelte/motion + motion',
     card_types: CARD_MOTION_TYPES,
-    directive: 'svelte/motion (Spring + Tween physics, svelte/transition & svelte/animate flip transitions + inView and prefers-reduced-motion fallback)'
+    directive: 'svelte/motion (Spring/Tween) + motion JS (animate/stagger/inView/scroll) + svelte/animate transition + prefers-reduced-motion — never CSS effects alone'
   },
   nuxt: {
     framework: 'nuxt',
-    library: 'Vue Transition + @vueuse/motion / motion-v / CSS spring',
+    library: 'motion-v + motion',
     card_types: CARD_MOTION_TYPES,
-    directive: 'Vue <Transition>/<TransitionGroup> + motion-v (<Motion> spring), @vueuse/motion, or CSS spring transitions (+ prefers-reduced-motion fallback)'
+    directive: 'motion-v (<Motion>, <AnimatePresence>, useSpring/useScroll) + motion (animate/stagger/spring/inView + prefers-reduced-motion — never CSS effects alone)'
   },
   angular: {
     framework: 'angular',
-    library: '@angular/animations or signal-driven CSS / motion spring',
+    library: 'motion JS API + Signals',
     card_types: CARD_MOTION_TYPES,
-    directive: 'signal-driven CSS spring transitions, animate.enter/animate.leave, motion spring physics, or @angular/animations (+ prefers-reduced-motion fallback)'
+    directive: 'motion JS (animate/spring/stagger/inView/scroll in afterNextRender + DestroyRef) + animate.enter/animate.leave + prefers-reduced-motion — never CSS effects alone'
   }
 };
 
@@ -240,7 +240,8 @@ const UNIFIED_MODERN_UI_TOKENS = Object.freeze({
   scrolled_header_contrast: '>=4.5:1 in light, dark, system via --header-scrolled-bg + --header-scrolled-fg',
   nav_menu_policy: 'seeded >=3 compact desktop nav patterns (14px-16px, >=44px; no overlay >=24px); mobile-only bottom dock (md:hidden / display:none >=768px); ban hamburger/drawer',
   desktop_nav_patterns: DESKTOP_NAV_PATTERNS.map((p) => p.id),
-  hero_layout_policy: 'full-width edge-to-edge w-full (no max-width/boxed/rounded card); frameless transparent 3D (no box/border/white/opaque panel)',
+  hero_layout_policy: 'full-width edge-to-edge w-full photographic <img> banner (no max-width/boxed/rounded card or SVG-only placeholder); frameless transparent 3D (no box/border/white/opaque panel)',
+  purple_ban_policy: 'strictly block purple, violet, indigo, fuchsia, and magenta colors/classes/hexes across all 4 frameworks',
   runtime_hygiene_policy: 'ban THREE.Clock and PCFSoftShadowMap (use THREE.Timer or RAF delta + THREE.PCFShadowMap); set data-scroll-behavior="smooth" on Next.js <html>; touch-action: none on @use-gesture/drag targets; zero console/build warnings/errors',
   gradient_system: '4-stop harmonious gradient palette across ambient canvas, mesh, hero, and accent surfaces (no flat single-color or 2-stop stock shells)',
   scroll_reveal: 'IntersectionObserver + prefers-reduced-motion',
@@ -398,20 +399,21 @@ function unifiedModernUiUxDirectives(
   const desktopNav = pickDesktopNavPattern(seed);
   const cardMotion = pickCardMotionSpec(displayFramework);
   const cardMotionDirective = cardMotion
-    ? `Card Motion (${fw}): EVERY card (${cardMotion.card_types.join(', ')}) animates on load, view, and hover using ${cardMotion.directive}.`
-    : `Card Motion (${fw}): EVERY card (product, feature, bento, metric, content) animates on load, view, and hover with framework-native spring/transition physics (+ prefers-reduced-motion fallback).`;
+    ? `Card Motion (${fw}): EVERY card (${cardMotion.card_types.join(', ')}) on load/view/hover uses ${cardMotion.directive}.`
+    : `Card Motion (${fw}): EVERY card (product, feature, bento, metric, content) on load/view/hover uses native spring physics + prefers-reduced-motion.`;
   return [
-    `Style Board (${fw}): load jonin-skill/reference-style-design (1300px, 160-200px pad-y, 3-col bento 333x303 / 665x635, 120/90/60px display, 16/26px body, #0c0a0a ink, #f4efec bone).`,
-    `4-Gradient Color System (${fw}): emit harmonious 4-stop / 4-color gradient tokens (--grad-1..--grad-4, --grad-ambient, --grad-mesh) in root CSS on first pass across ambient canvas, mesh, hero, and accent surfaces (avoid background-blend-mode: screen washout on light backgrounds); no flat/2-stop stock shells.`,
-    `Full Glassmorphism (${fw}): uniform glass on ALL cards (product, feature, bento, metric, content + nested/inner cards), nav, hero, dock with backdrop-filter: blur(18px) saturate(180%), translucent rgba surface tokens, consistent 1px luminous hairline borders, specular highlight / inner-glow (inset 0 1px 0), >=4.5:1 contrast; ban plain white/opaque cards, ad-hoc corner tints, picsum.photos.`,
-    `Motion & Scroll (${fw}): 200/400/600/1000ms spring/expo-out, hover scale(1.07), sticky glass header, scroll progress, IntersectionObserver, touch-action: none on all @use-gesture/drag targets, prefers-reduced-motion.`,
+    `Style Board (${fw}): load jonin-skill/reference-style-design (1300px, 160-200px py, 3-col bento 333x303/665x635, 120/90/60px display, 16/26px body, #0c0a0a ink, #f4efec bone).`,
+    `4-Gradient Color System (${fw}): harmonious 4-stop / 4-color gradient (--grad-1..--grad-4, --grad-ambient, --grad-mesh) across ambient canvas, mesh, hero, and accent surfaces (avoid background-blend-mode: screen washout on light; ban purple/violet/indigo/fuchsia/magenta); no flat/2-stop shells.`,
+    `Full Glassmorphism (${fw}): uniform glass on ALL cards (inc. nested/inner cards), nav, hero, dock with backdrop-filter: blur(18px) saturate(180%), translucent rgba surface tokens, consistent 1px luminous hairline borders, specular highlight (inset 0 1px 0), >=4.5:1; ban plain white/opaque cards, ad-hoc corner tints, picsum.photos.`,
+    `Full Framer Motion Choreography (${fw}): ${cardMotion ? cardMotion.library : 'motion/react|motion-v|svelte/motion|motion'} (200/400/600/1000ms spring/expo-out, stagger/AnimatePresence/layoutId, useScroll/inView, hover scale(1.07), sticky header, IntersectionObserver, touch-action: none on @use-gesture/drag targets, prefers-reduced-motion — NEVER CSS-only effects).`,
     cardMotionDirective,
-    `Interactive Hero Banner Carousel: full-width edge-to-edge w-full (no max-width/inset/boxed/rounded card wrapper); frameless transparent 3D object proportional to slides (no box, border, opaque canvas bg, or white panel); ${isSource ? 'for source heroes, enforce >=4 slides, ' : ''}aria-roledescription="carousel", >=4 slides, perspective: 1200px (rotateY/translateZ/keyframes), prev/next, dots, ArrowLeft/ArrowRight, swipe, pause, 3400ms, reduced-motion.`,
-    `Nav & Mobile (${fw}): desktop [${desktopNav.id}] (${desktopNav.label}: ${desktopNav.structure}; seeded compact frosted-glass navigation bar or compact popover/command pill, 14px-16px nav items, >=44px height); ban oversized full-screen display-font menu overlays (>=24px links/full-viewport overlays); mobile-only docking bottom navigation (data-bottom-dock, md:hidden / display:none >=768px so never desktop-visible, position: fixed, pb-20 safe-area, >=44px) — ban hamburger toggle/mobile drawer/slide-out menu; zero duplicate nav DOM.`,
-    `Themes & Fonts (${fw}): Dark/Light toggle (data-theme-toggle) for light, dark, and system (localStorage 0-FOUC init) + 20+ font pool + scrolled sticky header token pair (--header-scrolled-bg/--header-scrolled-fg, >=4.5:1 text/links/buttons in light, dark, system; never inherit unchecked).`,
-    `Transitions & Errors (${fw}): 1000ms cubic-bezier(.63,0,.22,1) route transitions + custom artistic 4xx/5xx error pages.`,
-    `Admin Parity (${fw}): dashboards share uniform full glassmorphism surfaces (blur + saturate, rgba tokens, 1px borders, inner-glow), 4-color gradient, animated metrics, Phosphor icons (no lucide-*, zero UI emojis).`,
-    '3-Agent & Runtime Contract: @chunin checks npm/Playwright REA; @yamanaka ships 1 lazy scroll .glb + poster (primary_glb_path); ban THREE.Clock and PCFSoftShadowMap (use THREE.Timer or RAF delta + THREE.PCFShadowMap; never bare R3F <Canvas shadows>); set data-scroll-behavior="smooth" on <html> if scroll-behavior: smooth is used; @jonin builds independent package.json (zero console errors, browser/build warnings, deprecations, CVEs; 100/100 aislop).'
+    `Interactive Hero Banner Carousel: full-width edge-to-edge w-full (no max-width/inset/boxed/rounded card wrapper), photographic <img> banner spanning hero width (object-cover; ban SVG placeholder boxes), frameless transparent 3D (no box, border, opaque canvas bg, or white panel); ${isSource ? 'source >=4 slides, ' : ''}>=4 slides, aria-roledescription="carousel", perspective: 1200px, prev/next/dots/ArrowLeft/ArrowRight/swipe/pause/3400ms/reduced-motion.`,
+    `Nav & Mobile (${fw}): [${desktopNav.id}] compact frosted-glass navigation bar or compact popover/command pill (14px-16px nav items, >=44px); ban oversized full-screen display-font menu overlays (>=24px); zero duplicate nav DOM; mobile-only docking bottom navigation (data-bottom-dock, md:hidden, display:none >=768px, never desktop-visible, position: fixed, pb-20, safe-area, >=44px); ban hamburger toggle, mobile drawer, slide-out menu.`,
+    `Themes & Fonts (${fw}): data-theme-toggle for light, dark, and system (localStorage 0-FOUC), 20+ font pool, scrolled sticky header token pair (--header-scrolled-bg/--header-scrolled-fg, >=4.5:1 in light, dark, system; never inherit unchecked).`,
+    `Transitions & Errors (${fw}): 1000ms cubic-bezier(.63,0,.22,1) route transitions + custom 4xx/5xx error pages.`,
+    `Admin Parity (${fw}): dashboards share uniform glass, 4-color gradient, animated metrics, Phosphor icons (no lucide-*, zero emojis).`,
+    `Skills (${resolveFrameworkSkillPrefix(fw) || 'target'}): load only jonin-skill/${resolveFrameworkSkillPrefix(fw) || 'target'}-ui-expert + jonin-skill/motion-${resolveFrameworkSkillPrefix(fw) || 'target'} + listed required_skills via get_skill (never bulk-load all 19 refs).`,
+    '3-Agent & Runtime: @chunin npm/Playwright REA; @yamanaka 1 lazy scroll .glb+poster (primary_glb_path); ban THREE.Clock & PCFSoftShadowMap (THREE.Timer or RAF delta + PCFShadowMap; no bare <Canvas shadows>); <html data-scroll-behavior="smooth">; @jonin independent package.json (zero console errors, browser/build warnings, deprecations, CVEs; 100/100 aislop).'
   ];
 }
 
@@ -501,6 +503,43 @@ function resolveBuildSourceDir(sourceDir: unknown): string {
     throw new Error(`Source directory not found: ${sourceDir}`);
   }
   return resolved;
+}
+
+function resolveFrameworkSkillPrefix(displayFramework: unknown): string | null {
+  const key = resolveFrameworkKey(displayFramework);
+  return key ? BUILD_FRAMEWORKS[key].skill_prefix : null;
+}
+
+function resolveScopedJoninSkills(
+  displayFramework: unknown,
+  mode: 'build_from_text' | 'build_from_source'
+): { required: string[]; embedded: string[] } {
+  const prefix = resolveFrameworkSkillPrefix(displayFramework);
+  const fwUi = prefix ? `jonin-skill/${prefix}-ui-expert` : null;
+  const fwMotion = prefix ? `jonin-skill/motion-${prefix}` : null;
+  if (mode === 'build_from_source') {
+    const required = [
+      fwUi,
+      fwMotion,
+      'jonin-skill/reference-style-design',
+      'jonin-skill/taste-skill-frontend-expert',
+      'jonin-skill/source-fidelity-directives'
+    ].filter((s): s is string => Boolean(s));
+    const embedded = [fwUi, fwMotion, 'jonin-skill/source-fidelity-directives'].filter((s): s is string => Boolean(s));
+    return { required, embedded };
+  }
+  const required = [
+    fwUi,
+    fwMotion,
+    'jonin-skill/framer-motion-animator',
+    'jonin-skill/svg-animation-motion-expert',
+    'jonin-skill/web-3d-graphics-expert',
+    'jonin-skill/glsl-shader-expert',
+    'jonin-skill/reference-style-design',
+    'jonin-skill/taste-skill-frontend-expert'
+  ].filter((s): s is string => Boolean(s));
+  const embedded = [fwUi, fwMotion, 'jonin-skill/reference-style-design'].filter((s): s is string => Boolean(s));
+  return { required, embedded };
 }
 
 function normalizeFrameworkName(framework: unknown): string {
@@ -626,6 +665,8 @@ export {
   validateBuildInput,
   resolveBuildSourceDir,
   normalizeFrameworkName,
+  resolveFrameworkSkillPrefix,
+  resolveScopedJoninSkills,
   loadSkillContentForBuild,
   DESIGN_BRIEF_FIELDS,
   DOMAIN_VECTORS,

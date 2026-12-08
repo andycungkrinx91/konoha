@@ -26,6 +26,7 @@ import {
   isBrokenModuleCacheError,
   resolveChangedWithDirectImports
 } from './aislop_scan_invoke';
+import { resolveClientAislopConfig } from '../aislop_config_optional';
 import type { OptionalAislopConfig as AislopResolvedConfig } from '../aislop_config_optional';
 
 export type { AislopScanOptions, AislopScanResult, SlopFinding };
@@ -235,6 +236,38 @@ function resolveTargetFiles(args: AntiSlopAuditArgs, root: string, gateStage?: '
   return collectCandidateFiles(root, 50);
 }
 
+const MAX_RETURNED_FINDINGS = 15;
+const MAX_RETURNED_FILES_SCANNED = 25;
+
+function _matchesExcludePattern(relPosix: string, pattern: string): boolean {
+  const clean = pattern.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  if (!clean) return false;
+  if (clean.endsWith('/**')) {
+    const prefix = clean.slice(0, -3);
+    return relPosix === prefix || relPosix.startsWith(`${prefix}/`);
+  }
+  if (!clean.includes('*')) {
+    return relPosix === clean || relPosix.startsWith(`${clean}/`) || relPosix.split('/').includes(clean);
+  }
+  const regexStr = `^${clean.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '.*').replace(/\*/g, '[^/]*')}$`;
+  return new RegExp(regexStr).test(relPosix);
+}
+
+function _filterFinalExcludedFiles(root: string, files: string[], clientName: string): string[] {
+  let excludes: string[] = [];
+  try {
+    const cfg = resolveClientAislopConfig({ client: clientName, projectPath: root } as Parameters<typeof resolveClientAislopConfig>[0]);
+    if (Array.isArray(cfg.config?.exclude)) excludes = cfg.config.exclude;
+  } catch (err) {
+    swallow(err, 'anti_slop.resolveFinalExcludes');
+  }
+  if (excludes.length === 0) return files;
+  return files.filter((abs) => {
+    const rel = path.relative(root, abs).split(path.sep).join('/');
+    return !excludes.some((pat) => _matchesExcludePattern(rel, pat));
+  });
+}
+
 function _prepareAudit(args: AntiSlopAuditArgs): {
   root: string;
   resolvedFiles: string[];
@@ -244,9 +277,12 @@ function _prepareAudit(args: AntiSlopAuditArgs): {
   process.stderr.write(`[mcp konoha] tool_call: anti_slop(args=${JSON.stringify(args)})\n`);
   const root = args.project_path || args.path || getWorkspaceRoot() || process.cwd();
   const gateStage = _resolveAuditGateStage(args);
-  const resolvedFiles = resolveTargetFiles(args, root, gateStage)
+  let resolvedFiles = resolveTargetFiles(args, root, gateStage)
     .map((f) => (path.isAbsolute(f) ? f : path.resolve(root, f)))
     .filter((f) => fs.existsSync(f) && fs.statSync(f).isFile());
+  if (gateStage === 'final') {
+    resolvedFiles = _filterFinalExcludedFiles(root, resolvedFiles, _resolveScanClient(args));
+  }
   const scanOptions: AislopScanOptions = {
     ...(gateStage === 'final'
       ? { gateStage: 'final' as const, changes: false }
@@ -311,17 +347,35 @@ function _finishAudit(
     } catch (_) { /* best-effort */ }
   }
 
+  const severityRank = (f: SlopFinding): number => {
+    const sev = String(f.severity || f.level || '').toLowerCase();
+    if (sev === 'error') return 0;
+    if (sev === 'warning' || sev === 'warn') return 1;
+    return isAdvisory(f) ? 3 : 2;
+  };
+  const ruleCounts: Record<string, number> = {};
+  for (const f of allFindings) {
+    const ruleId = String(f.rule || 'unknown');
+    ruleCounts[ruleId] = (ruleCounts[ruleId] || 0) + 1;
+  }
+  const orderedFindings = [...allFindings].sort((a, b) => severityRank(a) - severityRank(b));
+  const cappedFindings = orderedFindings.slice(0, MAX_RETURNED_FINDINGS);
+  const truncatedFindings = Math.max(0, allFindings.length - cappedFindings.length);
   const relativeFilesScanned = resolvedFiles.map((f) => path.relative(root, f) || f);
+  const cappedFilesScanned = relativeFilesScanned.slice(0, MAX_RETURNED_FILES_SCANNED);
   const payload = {
     status: isClean ? 'success' : 'failed',
     clean: isClean,
     ai_slop_clean: isClean,
     ai_slop_findings: totalFindings,
     advisory_findings: advisoryFindings.length,
-    advisories: advisoryFindings,
+    advisories: advisoryFindings.slice(0, MAX_RETURNED_FINDINGS),
     score: finalScore,
-    findings: allFindings,
-    files_scanned: relativeFilesScanned,
+    findings: cappedFindings,
+    rule_counts: ruleCounts,
+    truncated_findings: truncatedFindings,
+    files_scanned: cappedFilesScanned,
+    files_scanned_total: relativeFilesScanned.length,
     scan_mode: engineResult.scan_mode || (gateStage === 'final' ? 'full' : 'incremental'),
     ...(gateStage ? { gate_stage: gateStage } : {}),
     summary: isClean

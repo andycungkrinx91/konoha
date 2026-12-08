@@ -2,8 +2,11 @@
 
 require('./helpers/isolate_db.ts');
 const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { BANNED_PATTERNS, runAntiSlopAudit } = require('../dist/src/mcp/anti_slop');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { BANNED_PATTERNS, executeAislopScan, runAntiSlopAudit } = require('../dist/src/mcp/anti_slop');
 const { validateToolArguments } = require('../dist/src/mcp/arg_validation');
 
 const placeholderRule = BANNED_PATTERNS.find(p => p.rule === 'placeholder-code');
@@ -107,5 +110,91 @@ assert.ok(
   Array.isArray(sentinelMockAudit.findings) && sentinelMockAudit.findings.some((f) => f.rule === 'mock-sentinel-rule'),
   `mockOutput must reach executeAislopScan without invoking real scanner, got ${JSON.stringify(sentinelMockAudit.findings)}`
 );
+
+// W3: anti_slop output caps (findings <= 15, files_scanned <= 25) + full SDLC DB persistence
+// + gate_stage=final honors project .aislop/config.yml exclude & imports.provided.
+const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
+const { resolveClientAislopConfig } = require('@konoha/kernel');
+const capTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-anti-slop-cap-'));
+try {
+  const projDir = path.join(capTmp, 'proj');
+  fs.mkdirSync(path.join(projDir, 'src', 'templates', 'skills', 'demo'), { recursive: true });
+  fs.mkdirSync(path.join(projDir, '.aislop'), { recursive: true });
+  const fileList: string[] = [];
+  for (let i = 0; i < 32; i++) {
+    const rel = `src/mod_${i}.ts`;
+    fs.writeFileSync(path.join(projDir, rel), `export const v${i} = ${i};\n`, 'utf8');
+    fileList.push(rel);
+  }
+  const placeholderSlop = `${'//'}${' placeholder'}`;
+  fs.writeFileSync(path.join(projDir, 'src', 'templates', 'skills', 'demo', 'ref.js'), `${placeholderSlop}\n`, 'utf8');
+  fs.writeFileSync(path.join(projDir, '.aislop', 'config.yml'), [
+    'version: 1',
+    'imports:',
+    '  provided:',
+    '    - vscode',
+    'exclude:',
+    '  - "src/templates/skills/**"',
+    ''
+  ].join('\n'), 'utf8');
+
+  const syntheticFindings = Array.from({ length: 30 }, (_, idx) => ({
+    rule: idx % 2 === 0 ? 'rule-alpha' : 'rule-beta',
+    severity: idx < 5 ? 'error' : 'warning',
+    file: `src/mod_${idx}.ts`,
+    message: `Finding ${idx}`
+  }));
+
+  const capTaskId = 'task-anti-slop-cap-1';
+  const cappedRes = JSON.parse(runAntiSlopAudit({
+    project_path: projDir,
+    changed_files: fileList,
+    task_id: capTaskId,
+    gate_stage: 'intermediate',
+    mockOutput: { score: 20, findings: syntheticFindings }
+  }));
+
+  assert.strictEqual(cappedRes.findings.length, 15, 'returned findings must be capped at 15');
+  assert.strictEqual(cappedRes.truncated_findings, 15, 'truncated_findings must report omitted finding count');
+  assert.deepStrictEqual(cappedRes.rule_counts, { 'rule-alpha': 15, 'rule-beta': 15 }, 'rule_counts must aggregate all findings');
+  assert.strictEqual(cappedRes.files_scanned.length, 25, 'returned files_scanned must be capped at 25');
+  assert.strictEqual(cappedRes.files_scanned_total, 32, 'files_scanned_total must report full count');
+
+  const storedTask = sdlcManager.getTask(capTaskId);
+  assert.ok(storedTask && storedTask.slop_result && Array.isArray(storedTask.slop_result.findings), 'recordSlopResult must store full findings');
+  assert.strictEqual(storedTask.slop_result.findings.length, 30, 'SDLC DB recordSlopResult must retain all 30 un-truncated findings');
+
+  const mergedCfg = resolveClientAislopConfig({ client: 'antigravity', home: capTmp, projectPath: projDir });
+  assert.ok(mergedCfg.config.exclude.includes('src/templates/skills/**'), 'project .aislop/config.yml exclude must merge cleanly');
+  assert.ok(mergedCfg.config.imports.provided.includes('vscode'), 'project .aislop/config.yml imports.provided must merge cleanly');
+
+  const finalRes = JSON.parse(runAntiSlopAudit({
+    project_path: projDir,
+    gate_stage: 'final',
+    mockOutput: { score: 100, findings: [] }
+  }));
+  assert.strictEqual(finalRes.clean, true, 'gate_stage=final must exclude src/templates/skills/** from semantic checks too');
+
+  // Verify real runner receives merged exclude & imports.provided in config
+  const fakePkg = path.join(projDir, 'node_modules', 'aislop');
+  fs.mkdirSync(path.join(fakePkg, 'dist'), { recursive: true });
+  fs.writeFileSync(path.join(fakePkg, 'package.json'), JSON.stringify({ name: 'aislop', version: '0.24.0', type: 'module', dependencies: {} }));
+  fs.writeFileSync(path.join(fakePkg, 'dist', 'index.js'), [
+    'export async function scanCommand(_dir, config) {',
+    '  const hasExclude = Array.isArray(config?.exclude) && config.exclude.includes("src/templates/skills/**");',
+    '  const hasVscode = Array.isArray(config?.imports?.provided) && config.imports.provided.includes("vscode");',
+    '  if (!hasExclude || !hasVscode) {',
+    '    console.log(JSON.stringify({ score: 0, findings: [{ rule: "missing-project-cfg", severity: "error", message: JSON.stringify(config) }] }));',
+    '    return { exitCode: 1 };',
+    '  }',
+    '  console.log(JSON.stringify({ score: 100, findings: [] }));',
+    '  return { exitCode: 0 };',
+    '}'
+  ].join('\n'), 'utf8');
+  const finalRunnerRes = executeAislopScan(projDir, { home: capTmp, gateStage: 'final' });
+  assert.strictEqual(finalRunnerRes.ok, true, `gateStage=final runner must receive project .aislop/config.yml exclude and imports.provided: ${JSON.stringify(finalRunnerRes.findings)}`);
+} finally {
+  rmSyncWithRetry(capTmp, { recursive: true, force: true });
+}
 
 console.log('test_anti_slop_mcp: PASS');

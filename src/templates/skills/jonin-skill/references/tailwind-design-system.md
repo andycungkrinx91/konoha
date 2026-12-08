@@ -23,17 +23,17 @@
   --font-display: "Clash Display", ui-sans-serif, system-ui, sans-serif;
   --radius-card: 1.5rem;
 
-  --color-brand: #4f46e5;   /* replace with the brief's brand color */
+  --color-brand: #0284c7;   /* strictly non-purple brand color */
   --color-brand-foreground: #ffffff;
-  --color-accent: #06b6d4;
-  --grad-1: #4f46e5;
-  --grad-2: #8b5cf6;
-  --grad-3: #ec4899;
-  --grad-4: #06b6d4;
+  --color-accent: #14b8a6;
+  --grad-1: #f59e0b;
+  --grad-2: #f43f5e;
+  --grad-3: #0ea5e9;
+  --grad-4: #14b8a6;
   --gradient-primary: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
   --gradient-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
-  --color-glow: rgba(79, 70, 229, 0.15);
-  --color-glow-accent: rgba(6, 182, 212, 0.1);
+  --color-glow: rgba(14, 165, 233, 0.15);
+  --color-glow-accent: rgba(20, 184, 166, 0.1);
 }
 ```
 
@@ -49,7 +49,7 @@ Never deliver flat, basic designs. Use premium aesthetics:
 2. **Icons**: ALWAYS use Phosphor Icons (`@phosphor-icons/react` for Next.js, `@phosphor-icons/web` CSS classes for SvelteKit/Nuxt/Angular) — never a Lucide package (AI-scaffold fingerprint). **Icons follow the brief's color system** (solid brand, muted, or 4-stop gradient) — pick one treatment and apply it consistently. For a gradient treatment, define an SVG `<linearGradient>` from the project's CSS variables and apply it via `stroke="url(#theme-gradient)"`. Do not hallucinate raw SVGs.
    ```css
    @theme {
-     --gradient-primary: linear-gradient(135deg, #f59e0b 0%, #ec4899 34%, #6366f1 68%, #14b8a6 100%);
+     --gradient-primary: linear-gradient(135deg, #f59e0b 0%, #f43f5e 34%, #0ea5e9 68%, #14b8a6 100%);
    }
    ```
 2. **Full Glassmorphism**: Use layered frosted glass (`bg-white/70 backdrop-blur-xl backdrop-saturate-150 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_16px_40px_rgba(0,0,0,0.2)]`) with verified WCAG AA `>= 4.5:1` contrast.
@@ -155,12 +155,12 @@ To resolve low contrast issues in dark mode across multiple gradient-themed desi
      --color-primary-end: #b29168;
      --color-primary-glow: rgba(226, 207, 167, 0.2);
    }
-   html.dark.theme-nebula {
-     --color-gold-400: #c084fc; /* High contrast bright purple */
-     --color-gold-500: #8b5cf6;
-     --color-gold-600: #60a5fa;
-     --color-primary-start: #c084fc;
-     --color-primary-end: #60a5fa;
+   html.dark.theme-obsidian {
+     --color-gold-400: #38bdf8;
+     --color-gold-500: #0ea5e9;
+     --color-gold-600: #14b8a6;
+     --color-primary-start: #38bdf8;
+     --color-primary-end: #14b8a6;
    }
    html.dark.theme-aurora {
      --color-gold-400: #34d399; /* High contrast bright teal */
@@ -195,24 +195,24 @@ To resolve low contrast issues in dark mode across multiple gradient-themed desi
      --color-primary-end: #fb923c;
    }
    html.dark.theme-sakura {
-     --color-gold-400: #f472b6; /* High contrast bright pink */
-     --color-gold-500: #ec4899;
-     --color-gold-600: #fb7185;
-     --color-primary-start: #f472b6;
-     --color-primary-end: #fb7185;
+     --color-gold-400: #fb7185; /* High contrast bright coral-rose */
+     --color-gold-500: #f43f5e;
+     --color-gold-600: #f59e0b;
+     --color-primary-start: #fb7185;
+     --color-primary-end: #f59e0b;
    }
    html.dark.theme-cyberpunk {
-     --color-gold-400: #f472b6; /* High contrast bright magenta */
-     --color-gold-500: #d946ef;
-     --color-gold-600: #a78bfa;
-     --color-primary-start: #f472b6;
-     --color-primary-end: #a78bfa;
+     --color-gold-400: #22d3ee; /* High contrast bright cyan */
+     --color-gold-500: #0ea5e9;
+     --color-gold-600: #14b8a6;
+     --color-primary-start: #22d3ee;
+     --color-primary-end: #14b8a6;
    }
    html.dark.theme-midnight {
-     --color-gold-400: #818cf8; /* High contrast bright indigo */
-     --color-gold-500: #6366f1;
+     --color-gold-400: #38bdf8; /* High contrast sky accent */
+     --color-gold-500: #0284c7;
      --color-gold-600: #94a3b8;
-     --color-primary-start: #818cf8;
+     --color-primary-start: #38bdf8;
      --color-primary-end: #94a3b8;
    }
    html.dark.theme-gold {

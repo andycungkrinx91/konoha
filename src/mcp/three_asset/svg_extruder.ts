@@ -103,7 +103,7 @@ function ensureSvgDomParser(): void {
   }
 }
 
-function parseSvgColor(colorStr: unknown, fallbackHex: string = '#4f46e5'): string {
+function parseSvgColor(colorStr: unknown, fallbackHex: string = '#64748b'): string {
   const value = String(colorStr == null ? '' : colorStr);
   if (!value || value === 'none' || value === 'transparent') return fallbackHex;
   if (value.startsWith('#')) return value;
@@ -203,7 +203,7 @@ function buildSvg3DScene(svgInput: unknown, options: Record<string, unknown> = {
     curveSegments: 16
   };
 
-  const defaultColor = options.color || '#4f46e5';
+  const defaultColor = options.color || '#64748b';
   let triangleCount = 0;
   let vertexCount = 0;
   let meshCount = 0;

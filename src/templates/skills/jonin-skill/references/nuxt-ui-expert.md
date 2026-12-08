@@ -10,14 +10,14 @@ Canonical design system directives and production blueprints for **Nuxt 4.3 + Vu
    - Compose hero stages, sections, and file-based Nuxt routes dynamically from the 9-field design brief (`build_from_text` / `build_from_source`).
    - Keep `nuxt.config.ts` minimal without stock Nuxt UI / `@nuxtjs/tailwindcss` defaults; define custom semantic tokens (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--text-primary`, `--text-muted`, `--border-hairline`, `--accent-primary`) with WCAG AA (`>= 4.5:1`) contrast.
 2. **4-Gradient Color System, Uniform Glassmorphism & Scrolled-Header Contrast**:
-   - Apply 4-stop / 4-color gradient (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) plus explicit `--header-scrolled-bg` / `--header-scrolled-fg` scrolled sticky header contrast (`>= 4.5:1` across `light`, `dark`, `system`).
+   - Apply non-purple 4-stop / 4-color gradient (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`; strictly ban ALL purple/violet/indigo/fuchsia colors) plus explicit `--header-scrolled-bg` / `--header-scrolled-fg` scrolled sticky header contrast (`>= 4.5:1` across `light`, `dark`, `system`).
    - Enforce **uniform frosted glass** (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` hairline border, specular `inset 0 1px 0` glow) across ALL cards (`product`, `feature`, `bento`, `metric`, `content` **and nested/inner cards**), nav, and dock; ban plain white/opaque cards and ad-hoc corner tints.
-3. **Full Card Motion, Drag Touch Safety & Runtime Hygiene**:
-   - Every card animates natively via Vue `<Transition>`/`<TransitionGroup>`, `motion-v`, `@vueuse/motion`, or CSS spring (`animate`, `inView`, `scroll`, `stagger` — see `jonin-skill/motion-nuxt`) inside `onMounted()` with `onBeforeUnmount()` cleanup, `touch-action: none` on `@use-gesture`/drag targets, `@media (prefers-reduced-motion: reduce)`, **ban on `THREE.Clock`** (`THREE.Timer` or RAF delta), and zero console/browser/build warnings.
+3. **Full Motion Choreography (`motion-v` + `motion`), Drag Touch Safety & Runtime Hygiene**:
+   - Every hero stage, section, and card MUST animate via full Motion physics (`motion-v` `<Motion>`, `<AnimatePresence>`, `useSpring`/`useScroll` + `motion` `animate`, `inView`, `scroll`, `stagger` — see `jonin-skill/motion-nuxt` — never CSS-only transition effects) inside `onMounted()` with `onBeforeUnmount()` cleanup, `touch-action: none` on `@use-gesture`/drag targets, `@media (prefers-reduced-motion: reduce)`, **ban on `THREE.Clock`** (`THREE.Timer` or RAF delta), and zero console/browser/build warnings.
 4. **Seeded Desktop Nav + Mobile-Only Bottom Dock (Zero Hamburger)**:
    - Follow seeded `desktop_nav_pattern` (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, `editorial-popover-bar` — `14px-16px` / `0.9375rem`, `>= 44x44px`, `Escape`/keyboard, zero duplicate nav DOM). On mobile (`< 768px`), render ONLY mobile-only `data-bottom-dock` (`md:hidden` / `display: none` at `>= 768px` so never visible on desktop); strictly ban hamburger toggles, mobile drawers, slide-out menus, and oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0`).
-5. **Full-Width Interactive Hero Banner Carousel & Frameless 3D**:
-   - Hero banner must be full-width edge-to-edge (`w-full`, no `max-width`/boxed/rounded wrapper); hero 3D object renders transparent and frameless proportional to slides (no box, border, opaque bg, or white panel). Enforce `>= 4` slides, `aria-roledescription="carousel"`, prev/next, dots, `ArrowLeft`/`ArrowRight`, swipe, pause, and reduced-motion guard.
+5. **Full-Width Photographic Hero Banner Carousel & Frameless 3D**:
+   - Hero banner must be full-width edge-to-edge (`w-full`, `min-height: 78dvh`, no `max-width`/boxed/rounded card wrapper) and render a full-bleed photographic `<img>` banner (`object-cover`; ban boxed SVG placeholder cards); hero 3D object renders transparent and frameless proportional to slides (no box, border, opaque bg, or white panel). Enforce `>= 4` slides, `aria-roledescription="carousel"`, prev/next, dots, `ArrowLeft`/`ArrowRight`, swipe, pause, and reduced-motion guard.
 6. **Konoha Signature, Real-Time Dev & Zero-Slop Gate**:
    - Include `<meta name="generator" content="Build by konoha">` via `useHead({ meta: [{ name: 'generator', content: 'Build by konoha' }] })` and visible `Build by konoha` in `<footer>`.
    - Use `@phosphor-icons/vue` or hand-exported inline SVGs (never `lucide-vue-next`, zero emojis).
@@ -56,8 +56,8 @@ useHead({
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
   --accent-primary: #38bdf8;
   --grad-1: #f97316;
-  --grad-2: #ec4899;
-  --grad-3: #6366f1;
+  --grad-2: #f43f5e;
+  --grad-3: #0ea5e9;
   --grad-4: #14b8a6;
   --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
   --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
@@ -180,12 +180,16 @@ onBeforeUnmount(() => {
 ```vue
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { Motion, AnimatePresence, useScroll, useTransform } from 'motion-v';
+import { stagger, spring } from 'motion';
 
 export interface ShowcaseSlide {
   id: string;
   tag: string;
   title: string;
   summary: string;
+  image: string;
+  imageAlt: string;
 }
 
 const props = withDefaults(defineProps<{
@@ -198,8 +202,12 @@ const props = withDefaults(defineProps<{
 const activeIndex = ref(0);
 const paused = ref(false);
 const touchStartX = ref<number | null>(null);
+const stageRef = ref<HTMLElement | null>(null);
+const reduceMotion = ref(false);
 let timer: ReturnType<typeof setInterval> | null = null;
 
+const { scrollYProgress } = useScroll({ target: stageRef });
+const parallaxY = useTransform(scrollYProgress, [0, 1], ['0%', '12%']);
 const activeSlide = computed(() => props.slides[activeIndex.value] ?? null);
 
 function goTo(idx: number): void {
@@ -234,7 +242,8 @@ function onTouchEnd(event: TouchEvent): void {
 
 onMounted(() => {
   if (props.slides.length <= 1) return;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  reduceMotion.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduceMotion.value) return;
   timer = setInterval(() => {
     if (!paused.value) step(1);
   }, props.intervalMs);
@@ -247,7 +256,8 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    class="glass-surface hero-stage"
+    ref="stageRef"
+    class="hero-stage w-full"
     aria-roledescription="carousel"
     aria-label="Featured showcase highlights"
     tabindex="0"
@@ -259,19 +269,40 @@ onBeforeUnmount(() => {
     @touchstart.passive="onTouchStart"
     @touchend="onTouchEnd"
   >
-    <div v-if="activeSlide" :key="activeSlide.id" class="slide-content slide-3d" aria-live="polite">
-      <span class="slide-tag">{{ activeSlide.tag }}</span>
-      <h1>{{ activeSlide.title }}</h1>
-      <p>{{ activeSlide.summary }}</p>
-    </div>
+    <AnimatePresence mode="wait">
+      <Motion
+        v-if="activeSlide"
+        :key="activeSlide.id"
+        as="div"
+        :initial="reduceMotion ? {} : { opacity: 0, scale: 1.03 }"
+        :animate="{ opacity: 1, scale: 1 }"
+        :exit="reduceMotion ? {} : { opacity: 0, scale: 0.985 }"
+        :transition="{ type: 'spring', stiffness: 240, damping: 26, delay: stagger(0.05) }"
+        class="slide-content slide-3d"
+        aria-live="polite"
+      >
+        <Motion as="div" :style="reduceMotion ? {} : { y: parallaxY }" class="hero-media">
+          <img class="hero-banner-img" :src="activeSlide.image" :alt="activeSlide.imageAlt || activeSlide.title" />
+        </Motion>
+        <div class="hero-overlay">
+          <span class="slide-tag">{{ activeSlide.tag }}</span>
+          <h1>{{ activeSlide.title }}</h1>
+          <p>{{ activeSlide.summary }}</p>
+        </div>
+      </Motion>
+    </AnimatePresence>
 
     <div class="carousel-controls">
       <div role="tablist" aria-label="Slide selector" class="slide-dots">
-        <button
+        <Motion
           v-for="(slide, idx) in slides"
           :key="slide.id"
+          as="button"
           type="button"
           role="tab"
+          :while-hover="reduceMotion ? {} : { scale: 1.15 }"
+          :while-tap="reduceMotion ? {} : { scale: 0.95 }"
+          :transition="{ type: spring, stiffness: 360, damping: 26 }"
           :aria-selected="idx === activeIndex"
           :aria-label="`Slide ${idx + 1}: ${slide.title}`"
           class="dot-btn"
@@ -288,9 +319,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.hero-stage { perspective: 1200px; transform-style: preserve-3d; }
-.slide-3d { transform: perspective(1200px) rotateY(0deg) translateZ(0); animation: nuxtSlide3d 520ms cubic-bezier(0.16, 1, 0.3, 1); }
-@keyframes nuxtSlide3d { from { opacity: 0.45; transform: perspective(1200px) rotateY(7deg) translateZ(-28px); } to { opacity: 1; transform: perspective(1200px) rotateY(0deg) translateZ(0); } }
+.hero-stage { position: relative; width: 100%; min-height: 78dvh; overflow: hidden; display: grid; align-content: end; perspective: 1200px; transform-style: preserve-3d; padding: clamp(2rem, 5vw, 4rem); }
+.hero-media { position: absolute; inset: 0; z-index: 0; }
+.hero-banner-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero-overlay, .carousel-controls { position: relative; z-index: 1; }
 </style>
 ```
 

@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
-import { loadBinLib, IS_WIN, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from '@konoha/kernel';
+import { loadBinLib, IS_WIN, swallow, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from '@konoha/kernel';
 import { pruneStaleRuntimeMirrors, applyPruneToCleanResult } from './deploy_runtime_prune';
 
 interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; TEMPLATES_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; }
@@ -564,11 +564,32 @@ function cleanKonohaRuntimeDir(options: { targetDir?: string; srcDir?: string; s
   return result;
 }
 
+function ensureWorkspaceLinksInRuntime(destDir: string, sourceRoot: string): void {
+  if (path.resolve(sourceRoot) === path.resolve(destDir)) return;
+  const nodeModulesDir = path.join(destDir, 'node_modules');
+  if (fs.lstatSync(nodeModulesDir, { throwIfNoEntry: false })?.isSymbolicLink()) return;
+  const scopeDir = path.join(nodeModulesDir, '@konoha');
+  ensureDir(scopeDir);
+  for (const [relWs] of resolveWorkspaceMirrorTargets(sourceRoot)) {
+    const pkgName = path.basename(relWs);
+    const targetPkgDir = path.join(destDir, relWs);
+    const linkDest = path.join(scopeDir, pkgName);
+    if (!fileExists(path.join(targetPkgDir, 'package.json')) || fileExists(linkDest)) continue;
+    try {
+      fs.symlinkSync(targetPkgDir, linkDest, process.platform === 'win32' ? 'junction' : 'dir');
+    } catch (symErr) {
+      swallow(symErr, 'deploy_installer#ensureWorkspaceLinksInRuntime:symlink');
+      fs.cpSync(targetPkgDir, linkDest, { recursive: true, dereference: true });
+    }
+  }
+}
+
 export {
   KONOHA_CANONICAL_TOOLS,
   buildKonohaFilesMcpEntry,
   installFileTools,
   syncRuntimeSubdirectories,
   resolveWorkspaceMirrorTargets,
+  ensureWorkspaceLinksInRuntime,
   cleanKonohaRuntimeDir
 };

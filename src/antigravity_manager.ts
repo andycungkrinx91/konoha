@@ -509,10 +509,73 @@ function _removeAntigravityMcpServers(mcpConfigPath: string, silent: boolean): v
   } catch { /* intentional best-effort fallback */ }
 }
 
+const ANTIGRAVITY_KONOHA_HOOK_SCRIPTS = ['prompt_hook.js', 'antigravity_subagent_hook.js', 'antigravity_tool_sanitize_hook.js'];
+
+function _filterAntigravityHookList(list: unknown[]): { filtered: unknown[]; changed: boolean } {
+  let changed = false;
+  const filtered: unknown[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') { filtered.push(item); continue; }
+    const obj = item as AnyRec;
+    if (typeof obj.command === 'string' && ANTIGRAVITY_KONOHA_HOOK_SCRIPTS.some((s) => obj.command.includes(s))) {
+      changed = true;
+      continue;
+    }
+    if (Array.isArray(obj.hooks)) {
+      const inner = obj.hooks.filter((e: AnyRec) => !(typeof e?.command === 'string' && ANTIGRAVITY_KONOHA_HOOK_SCRIPTS.some((s) => e.command.includes(s))));
+      if (inner.length !== obj.hooks.length) changed = true;
+      if (inner.length > 0) filtered.push({ ...obj, hooks: inner });
+      continue;
+    }
+    filtered.push(item);
+  }
+  return { filtered, changed };
+}
+
+function _cleanHooksContainer(container: AnyRec): boolean {
+  let changed = false;
+  for (const [k, v] of Object.entries(container)) {
+    if (!Array.isArray(v)) continue;
+    const res = _filterAntigravityHookList(v);
+    if (res.changed) {
+      container[k] = res.filtered;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function _removeAntigravityHooks(hooksPath: string, silent: boolean): void {
+  if (!fs.existsSync(hooksPath)) return;
+  try {
+    const config = JSON.parse(fs.readFileSync(hooksPath, 'utf8')) as AnyRec;
+    if (!config || typeof config !== 'object') return;
+    let changed = false;
+    for (const key of ['konoha-prompt-hook', 'konoha-tool-sanitize', 'konoha-subagent-hook']) {
+      if (config[key] !== undefined) { delete config[key]; changed = true; }
+    }
+    if (_cleanHooksContainer(config)) changed = true;
+    if (config.hooks && typeof config.hooks === 'object' && _cleanHooksContainer(config.hooks as AnyRec)) {
+      changed = true;
+    }
+    if (changed) {
+      fs.writeFileSync(hooksPath, JSON.stringify(config, null, 2) + '\n', 'utf8');
+      if (!silent) process.stderr.write(`✓ Removed Konoha hooks from ${hooksPath}\n`);
+    }
+  } catch (err) {
+    require('@konoha/kernel').swallow(err, 'antigravity_manager#_removeAntigravityHooks');
+    if (!silent) {
+      process.stderr.write(`! Failed to clean Konoha hooks in ${hooksPath}: ${err instanceof Error ? err.message : String(err)}\n`);
+    }
+  }
+}
+
 function removeAntigravityConfig(silent = true, options: AnyRec = {}): AnyRec {
   const home = options.home || process.env.HOME || os.homedir();
   const mcpConfigPath = options.configPath || path.join(home, '.gemini', 'config', 'mcp_config.json');
+  const hooksPath = options.hooksPath || path.join(home, '.gemini', 'config', 'hooks.json');
   _removeAntigravityMcpServers(mcpConfigPath, silent);
+  _removeAntigravityHooks(hooksPath, silent);
   removeAntigravityAgents({ home });
   return { ok: true };
 }

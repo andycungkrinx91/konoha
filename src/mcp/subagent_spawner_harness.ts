@@ -7,7 +7,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { fileExists, userBinDirs, swallow } from '@konoha/kernel';
+import { fileExists, userBinDirs, swallow, quoteCmdArg, slicePreservingHeadMiddleTail } from '@konoha/kernel';
 
 export interface HarnessCommandOptions {
   agent?: string;
@@ -24,6 +24,7 @@ export interface HarnessCommandSpec {
   command: string;
   args: string[];
   windowsVerbatimArguments?: boolean;
+  stdinPayload?: string;
 }
 
 /** Harness binaries in preference order paired with their registered client key. */
@@ -122,16 +123,20 @@ export function resolveInstalledHarnessClient(pathEnv?: string): string | null {
   return null;
 }
 
-function _windowsShimSpec(binPath: string, args: string[]): HarnessCommandSpec {
-  const quote = (value: string): string => `"${value.replace(/[\r\n]+/g, ' ').replace(/"/g, '""')}"`;
-  const line = [binPath, ...args].map(quote).join(' ');
-  return { command: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', `"${line}"`], windowsVerbatimArguments: true };
+function _windowsShimSpec(binPath: string, args: string[], stdinPayload?: string): HarnessCommandSpec {
+  const line = [binPath, ...args].map(quoteCmdArg).join(' ');
+  return {
+    command: process.env.ComSpec || 'cmd.exe',
+    args: ['/d', '/s', '/c', `"${line}"`],
+    windowsVerbatimArguments: true,
+    ...(stdinPayload !== undefined ? { stdinPayload } : {})
+  };
 }
 
 function _platformHarnessSpec(spec: HarnessCommandSpec): HarnessCommandSpec {
   const command = path.isAbsolute(spec.command) ? spec.command : (findExecutableOnPath(spec.command) || spec.command);
   if (process.platform !== 'win32' || !/\.(cmd|bat)$/i.test(command)) return { ...spec, command };
-  return _windowsShimSpec(command, spec.args);
+  return _windowsShimSpec(command, spec.args, spec.stdinPayload);
 }
 
 function _roleSystemPrompt(agent: string, readOnly: boolean): string {
@@ -363,12 +368,18 @@ export function extractStructuredSpawnError(stdout: string, stderr: string): str
 
 export function serializeSpawnContext(context: unknown, maxLen = 300): string {
   if (context === null || context === undefined) return '';
-  if (typeof context === 'string') return context.trim().slice(0, maxLen);
-  try {
-    return JSON.stringify(context).slice(0, maxLen);
-  } catch {
-    return String(context).slice(0, maxLen);
+  let raw = '';
+  if (typeof context === 'string') {
+    raw = context.trim();
+  } else {
+    try {
+      raw = JSON.stringify(context);
+    } catch {
+      raw = String(context);
+    }
   }
+  if (raw.length <= maxLen) return raw;
+  return slicePreservingHeadMiddleTail(raw, maxLen, { markerLabel: 'spawn-ctx' });
 }
 
 export function mergeOpenCodeChildConfig(existingRaw: string | undefined, agent: string, readOnly = false): string {
@@ -416,60 +427,67 @@ export function harnessInvocation(client: string, options: HarnessCommandOptions
   if (!bin) return null;
   const message = fullPrompt || prompt || '';
   const rolePrompt = _roleSystemPrompt(agent, Boolean(readOnly));
+  const explicitModel = typeof options.model === 'string' && options.model.trim() ? options.model.trim() : null;
+  const useStdinPrompt = process.platform === 'win32' && Buffer.byteLength(message, 'utf8') > 2000;
+  const withStdin = (args: string[]): HarnessCommandSpec =>
+    useStdinPrompt ? { command: bin, args, stdinPayload: message } : { command: bin, args };
 
   switch (canonicalClient) {
     case 'claude': {
-      const args = ['-p', message, '--output-format', 'json', '--append-system-prompt', rolePrompt];
+      const args = ['-p', ...(useStdinPrompt ? [] : [message]), '--output-format', 'json', '--append-system-prompt', rolePrompt];
       const model = resolveClaudeSessionModel(options);
       if (model) args.push('--model', model);
       if (readOnly) args.push('--disallowedTools', 'Write,Edit,Bash,NotebookEdit,Agent', '--permission-mode', 'plan');
       else args.push('--permission-mode', 'acceptEdits');
-      return { command: bin, args };
+      return withStdin(args);
     }
     case 'codex':
-      return {
-        command: bin,
-        args: [
-          'exec', '--json', '--skip-git-repo-check',
-          ...(readOnly ? ['--sandbox', 'read-only'] : ['--sandbox', 'workspace-write', '-c', 'approval_policy="never"']),
-          message
-        ]
-      };
+      return withStdin([
+        'exec', '--json', '--skip-git-repo-check',
+        ...(explicitModel ? ['-m', explicitModel] : []),
+        ...(readOnly ? ['--sandbox', 'read-only'] : ['--sandbox', 'workspace-write', '-c', 'approval_policy="never"']),
+        useStdinPrompt ? '-' : message
+      ]);
     case 'opencode':
-      return {
-        command: bin,
-        args: ['run', '--format', 'json', '--agent', agent, ...(readOnly ? [] : ['--auto']), message]
-      };
+      return withStdin([
+        'run', '--format', 'json', '--agent', agent,
+        ...(explicitModel ? ['-m', explicitModel] : []),
+        ...(readOnly ? [] : ['--auto']),
+        useStdinPrompt ? '-' : message
+      ]);
     case 'omp':
       // OMP rejects `--agent` (exit 2), so specialist identity travels via appended system prompt.
-      return {
-        command: bin,
-        args: [
-          '-p', '--mode', 'json', '--no-session', '--append-system-prompt', rolePrompt,
-          ...(readOnly ? ['--tools', 'read,grep,glob,find'] : ['--auto-approve', '--approval-mode=yolo']),
-          message
-        ]
-      };
+      return withStdin([
+        '-p', '--mode', 'json', '--no-session', '--append-system-prompt', rolePrompt,
+        ...(explicitModel ? ['--model', explicitModel] : []),
+        ...(readOnly ? ['--tools', 'read,grep,glob,find'] : ['--auto-approve', '--approval-mode=yolo']),
+        ...(useStdinPrompt ? [] : [message])
+      ]);
     case 'cursor':
-      return {
-        command: bin,
-        args: ['-p', message, '--output-format', 'json', '--approve-mcps', '--trust', ...(readOnly ? ['--mode', 'plan'] : ['--force'])]
-      };
+      return withStdin([
+        '-p', ...(useStdinPrompt ? [] : [message]), '--output-format', 'json', '--approve-mcps', '--trust',
+        ...(explicitModel ? ['--model', explicitModel] : []),
+        ...(readOnly ? ['--mode', 'plan'] : ['--force'])
+      ]);
     case 'commandcode':
-      return {
-        command: bin,
-        args: [
-          '-p', message, '--output-format', 'json',
-          ...(readOnly ? ['--permission-mode', 'plan'] : ['--tools-all', '--permission-mode', 'accept-edits'])
-        ]
-      };
+      return withStdin([
+        '-p', ...(useStdinPrompt ? [] : [message]), '--output-format', 'json',
+        ...(explicitModel ? ['--model', explicitModel] : []),
+        ...(readOnly ? ['--permission-mode', 'plan'] : ['--tools-all', '--permission-mode', 'accept-edits'])
+      ]);
     case 'antigravity':
-      return { command: bin, args: ['-p', message, '--output-format', 'json', ...(readOnly ? ['--mode', 'plan'] : [])] };
+      return withStdin([
+        '-p', ...(useStdinPrompt ? [] : [message]), '--output-format', 'json',
+        ...(explicitModel ? ['--model', explicitModel] : []),
+        ...(readOnly ? ['--mode', 'plan'] : [])
+      ]);
     case 'pi':
-      return {
-        command: bin,
-        args: ['-p', '--mode', 'json', '--no-session', '--append-system-prompt', rolePrompt, ...(readOnly ? ['--tools', 'read,grep,find,ls'] : []), message]
-      };
+      return withStdin([
+        '-p', '--mode', 'json', '--no-session', '--append-system-prompt', rolePrompt,
+        ...(explicitModel ? ['--model', explicitModel] : []),
+        ...(readOnly ? ['--tools', 'read,grep,find,ls'] : []),
+        ...(useStdinPrompt ? [] : [message])
+      ]);
     default:
       return null;
   }

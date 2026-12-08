@@ -268,18 +268,19 @@ async function testWorkflowTokenBurnPrevention() {
   // build_from_text payload size & deduplication
   const textSpec = JSON.parse(buildFromText('token-test-site', 'Modern portfolio showcase with dark header and responsive layout', 'nextjs'));
   assert.strictEqual(textSpec.status, 'success');
-  assert.ok(JSON.stringify(textSpec).length < 25000, `build_from_text payload must be < 25KB, got ${JSON.stringify(textSpec).length}`);
-  assert.deepStrictEqual(textSpec.directives, textSpec.delegate_constraints, 'directives and delegate_constraints must match');
+  assert.ok(JSON.stringify(textSpec).length < 20000, `build_from_text payload must be < 20KB, got ${JSON.stringify(textSpec).length}`);
+  assert.strictEqual(textSpec.delegate_constraints, undefined, 'duplicate delegate_constraints must be removed');
   assert.ok(textSpec.scaffold_command.includes('--silent'), 'scaffold_command must include --silent');
   assert.ok(textSpec.scaffold_command.includes('rtk'), 'scaffold_command must be wrapped in rtk');
-  console.log(`  ✓ build_from_text payload is compact (${JSON.stringify(textSpec).length} bytes, < 25KB) with non-interactive rtk command`);
+  console.log(`  ✓ build_from_text payload is compact (${JSON.stringify(textSpec).length} bytes, < 20KB) with non-interactive rtk command`);
 
-  // build_from_source payload size (< 25KB, resolved from 117KB)
+  // build_from_source payload size (< 20KB)
   const sourceSpec = JSON.parse(buildFromSource('token-source-site', path.join(__dirname, '..', 'src'), 'nextjs'));
   assert.strictEqual(sourceSpec.status, 'success');
   const sourcePayloadLen = JSON.stringify(sourceSpec).length;
-  assert.ok(sourcePayloadLen < 25000, `build_from_source payload must be < 25KB, got ${sourcePayloadLen}`);
-  console.log(`  ✓ build_from_source payload is compact (${sourcePayloadLen} bytes, < 25KB, verified 80% reduction)`);
+  assert.ok(sourcePayloadLen < 20000, `build_from_source payload must be < 20KB, got ${sourcePayloadLen}`);
+  assert.strictEqual(sourceSpec.delegate_constraints, undefined, 'source duplicate delegate_constraints must be removed');
+  console.log(`  ✓ build_from_source payload is compact (${sourcePayloadLen} bytes, < 20KB, verified reduction)`);
 
   // runSannin triage payload size. The cap is checked on the *worst* client, not
   // on whichever one the ambient machine happens to detect: OMP's `task(...)`

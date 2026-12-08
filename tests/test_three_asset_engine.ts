@@ -236,6 +236,28 @@ async function runTests() {
     process.removeListener('warning', onWarning);
   }
 
+  // Yamanaka Round-2: no fake 1x1 preview stub, no duplicate aliases, neutral untextured fallback colors
+  assert.strictEqual((orchResult as Record<string, unknown>).asset_path, undefined, 'Duplicate alias asset_path must be omitted');
+  assert.strictEqual((orchResult as Record<string, unknown>).output_path, undefined, 'Duplicate alias output_path must be omitted');
+  assert.strictEqual((orchResult as Record<string, unknown>).primary_glb_path, undefined, 'Duplicate alias primary_glb_path must be omitted');
+  assert.strictEqual((orchResult as Record<string, unknown>).preview_png_path, undefined, 'Duplicate alias preview_png_path must be omitted');
+  assert.strictEqual((orchResult as Record<string, unknown>).triangle_count, undefined, 'Duplicate alias triangle_count must be omitted');
+  assert.strictEqual((orchResult as Record<string, unknown>).spec, undefined, 'Inline spec must default to omitted unless include_spec=true');
+  if (orchResult.preview_rendered === false) {
+    assert.strictEqual(orchResult.preview_path, null, 'Failed preview render must return preview_path=null instead of a 1x1 stub');
+    assert.strictEqual(fs.existsSync(path.join(path.dirname(orchResult.glb_path), 'preview.png')), false, 'Must not write 1x1 stub preview.png on render failure');
+  }
+  const withSpecRes = await generate3DAsset({ name: 'SpecOptIn', archetype: 'saas', out_dir: path.join(QA_DIR, 'spec_opt_in'), format: 'glb', include_spec: true });
+  assert.ok(withSpecRes.spec && withSpecRes.dsl, 'include_spec: true must include spec and dsl');
+
+  const { extractPalette } = require('../dist/src/mcp/three_asset/prompt_synthesizer');
+  const { PALETTE } = require('../dist/src/mcp/three_asset/part_library');
+  assert.strictEqual(extractPalette('titanium rover chassis').primary, '#64748b', 'Untextured default fallback must use neutral slate');
+  assert.strictEqual(extractPalette('glowing purple crystal').primary, '#9333ea', 'Explicit purple prompt must still resolve to purple');
+  assert.strictEqual(PALETTE.P5, '#64748b', 'PALETTE.P5 must use neutral slate instead of indigo');
+  assert.strictEqual(PALETTE.P7, '#94a3b8', 'PALETTE.P7 must use muted neutral slate instead of violet');
+  console.log('  ✓ Yamanaka preview_path=null fail-closed, alias deduplication, and neutral fallback palette verified.');
+
   console.log('\nAll tests in test_three_asset_engine.js passed cleanly!\n');
 }
 

@@ -240,6 +240,7 @@ export function inspectRuntimeHygiene(combined: string): { ok: boolean; issue?: 
 }
 
 export interface GateCheckContext {
+  noPurple?: { ok: boolean; reason?: string; pattern?: string; file?: string; line?: number };
   grad: {
     hasAllFourVars: boolean;
     distinctCount: number;
@@ -255,6 +256,7 @@ export interface GateCheckContext {
   bottomDock: { ok: boolean; reason?: string };
   hasPlaceholder: boolean;
   hasMotionOrScroll?: boolean;
+  motionReason?: string;
   runtimeHygiene?: { ok: boolean; issue?: RuntimeHygieneIssue };
 }
 
@@ -277,6 +279,18 @@ export function buildUiRejectionDetails(
     });
   };
 
+  if (isBlocking('no_purple') && ctx.noPurple && !ctx.noPurple.ok) {
+    const loc = ctx.noPurple.file && ctx.noPurple.line
+      ? { file: ctx.noPurple.file, line: ctx.noPurple.line }
+      : findPreferredLocation(files, CSS_EXTS, /purple|violet|indigo|fuchsia|--grad-/i);
+    pushDetail(
+      'no_purple',
+      ctx.noPurple.pattern || 'purple/violet/indigo',
+      ctx.noPurple.reason || 'Purple/violet/indigo/fuchsia colors are strictly prohibited across all 4 frameworks; use curated non-purple tokens',
+      loc
+    );
+  }
+
   if (isBlocking('placeholder') && ctx.hasPlaceholder) {
     const match = findMatchLocation(files, PLACEHOLDER_HOST_RE) || { ...findPreferredLocation(files, MARKUP_EXTS), snippet: 'picsum.photos' };
     pushDetail('placeholder', match.snippet, 'Replace placeholder image URLs with curated or local brand assets', match);
@@ -297,14 +311,19 @@ export function buildUiRejectionDetails(
     pushDetail('glassmorphism', pattern, 'All card surfaces must use backdrop-filter: blur(...) saturate(...), translucent rgba surface, 1px hairline border, and inset 0 1px 0 specular glow', loc);
   }
 
-  if (ctx.hasMotionOrScroll === false) {
-    const loc = findPreferredLocation(files, CSS_EXTS, /prefers-reduced-motion|@keyframes|data-reveal/i);
-    pushDetail('motion_or_scroll', 'prefers-reduced-motion | IntersectionObserver | data-reveal | @keyframes', 'Include scroll reveal, motion choreography, or prefers-reduced-motion styling', loc);
+  if (isBlocking('framer_motion') && ctx.hasMotionOrScroll === false) {
+    const loc = findPreferredLocation(files, MARKUP_EXTS, /motion\/react|motion-v|svelte\/motion|@keyframes|data-reveal/i);
+    pushDetail(
+      'framer_motion',
+      'motion/react | motion-v | svelte/motion | motion (spring + stagger/AnimatePresence/layoutId + scroll)',
+      ctx.motionReason || 'Implement full Framer Motion / Motion choreography across cards, hero, and scroll timelines (CSS transitions/@keyframes alone are rejected)',
+      loc
+    );
   }
 
   if (isBlocking('carousel') && !ctx.carousel.ok) {
     const loc = findPreferredLocation(files, MARKUP_EXTS, /aria-roledescription=["']carousel["']/i);
-    pushDetail('carousel', ctx.carousel.reason || 'aria-roledescription="carousel"', 'Render an interactive 3D hero carousel with >= 3 slides, prev/next/tab controls, 3D perspective, and motion animation', loc);
+    pushDetail('carousel', ctx.carousel.reason || 'aria-roledescription="carousel"', 'Render a full-width edge-to-edge interactive 3D hero carousel with photographic <img> banner, >= 3 slides, prev/next/tab controls, 3D perspective, and Motion animation', loc);
   }
 
   if (isBlocking('nav') && (ctx.oversizedNav || (ctx.hasMotionOrScroll !== undefined && !findMatchLocation(files, /<nav\b/i)))) {

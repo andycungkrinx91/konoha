@@ -12,7 +12,7 @@ import type { SqliteDatabase as Database } from '@konoha/kernel';
 import { loadClientDetectionOptional } from './host_bridges.js';
 import { loadKernel, loadPrimitives } from './workspace_bridge.js';
 
-const { dbFacade: db, vectorPipeline, swallow } = loadKernel();
+const { dbFacade: db, vectorPipeline, swallow, slicePreservingHeadMiddleTail } = loadKernel();
 const { classifySemanticStatus } = loadPrimitives();
 
 const { getDb, initMemoryTables, computeProjectHash, saveOrUpdateProject } = require('./persona_memory_projects.js');
@@ -260,7 +260,11 @@ function remember(opts: RememberOptions = {}): KnowledgeRecord & { created: bool
   const sourceRef = String(opts.sourceRef || opts.source_ref || '').trim();
   assertDurableKnowledgeSafe({ content, memoryType, title: titleArg, sourceRef });
 
-  const safeContent = content.length > 1000 ? content.substring(0, 1000) : content;
+  const safeContent = content.length > 1000
+    ? slicePreservingHeadMiddleTail(content, 1000, {
+        tailMarker: `\n...[truncated: ${content.length}->1000 chars]...\n`
+      })
+    : content;
   const cleanAgent = _normalizeAgent(opts.agentName || opts.agent_name || opts.persona);
   const dbPath = opts.dbPath || opts.db_path || null;
   const projectPath = opts.projectPath || opts.project_path || null;

@@ -266,7 +266,7 @@ export function InteractiveOrbital3DStage() {
     const ambient = new THREE.AmbientLight(0x38bdf8, 0.65);
     const keyLight = new THREE.DirectionalLight(0xf8fafc, 1.8);
     keyLight.position.set(3, 4, 5);
-    const rimLight = new THREE.PointLight(0x6366f1, 2.4, 14);
+    const rimLight = new THREE.PointLight(0x38bdf8, 2.4, 14);
     rimLight.position.set(-3, -2, 3);
     scene.add(ambient, keyLight, rimLight);
 
@@ -351,7 +351,7 @@ export function InteractiveOrbital3DStage() {
       drag="x"
       dragConstraints={{ left: -24, right: 24 }}
       style={reduceMotion ? undefined : { y: yParallax }}
-      className="relative w-full h-[420px] rounded-2xl overflow-hidden border border-[var(--border-subtle)] bg-slate-950"
+      className="relative w-full h-[420px] overflow-hidden"
     >
       <canvas ref={canvasRef} data-3d-stage="true" className="w-full h-full block" />
     </motion.div>
@@ -415,6 +415,8 @@ export interface CarouselMotionSlide {
   id: string;
   headline: string;
   summary: string;
+  image: string;
+  imageAlt?: string;
 }
 
 export function HeroBannerCarouselMotion({ slides }: { slides: CarouselMotionSlide[] }) {
@@ -449,7 +451,7 @@ export function HeroBannerCarouselMotion({ slides }: { slides: CarouselMotionSli
       onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)}
       onBlurCapture={() => setPaused(false)}
-      className="rounded-3xl border border-white/20 bg-[var(--bg-surface)]/80 backdrop-blur-md p-8"
+      className="relative w-full min-h-[75dvh] overflow-hidden flex flex-col justify-end px-6 md:px-14 py-12"
     >
       <AnimatePresence mode="wait">
         {current && (
@@ -465,9 +467,15 @@ export function HeroBannerCarouselMotion({ slides }: { slides: CarouselMotionSli
             animate={{ opacity: 1, x: 0 }}
             exit={reduceMotion ? undefined : { opacity: 0, x: -24 }}
             transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+            className="w-full"
           >
-            <h2 className="text-3xl font-bold text-[var(--text-primary)]">{current.headline}</h2>
-            <p className="mt-2 text-sm text-[var(--text-muted)]">{current.summary}</p>
+            <img
+              src={current.image}
+              alt={current.imageAlt || current.headline}
+              className="absolute inset-0 -z-10 h-full w-full object-cover"
+            />
+            <h2 className="text-3xl md:text-5xl font-bold text-[var(--text-primary)]">{current.headline}</h2>
+            <p className="mt-2 max-w-2xl text-sm md:text-base text-[var(--text-muted)]">{current.summary}</p>
           </motion.div>
         )}
       </AnimatePresence>

@@ -6,6 +6,13 @@ import * as workflowConstants from '@konoha/primitives';
 import { resolveDomainRepoRoot } from '../../repo_root.js';
 import { loadContextBudget, loadPersonaMemory } from '../../host_bridges.js';
 import * as advisorSteering from './advisor_steering';
+import * as sdlcReadiness from './sdlc_readiness';
+import {
+  checkOwnedFilesAndWorktree,
+  checkFabricatedAndConflictFiles,
+  recordTaskOwnershipCollisions,
+  type BoundaryViolation
+} from './advisor_boundary_guards';
 
 const contextBudget = loadContextBudget();
 
@@ -40,14 +47,13 @@ export interface MonitorEvaluateOptions {
   goal?: string; plan?: string; todos?: advisorSteering.TodoItemLike[]; client?: string;
   modelDrift?: { source?: string; drift?: boolean; reason?: string; usage?: unknown } | null;
 }
-export interface MonitorViolation { type: string; file?: string; detail: string; }
+export type MonitorViolation = BoundaryViolation;
 
 const MAX_ADVISOR_TURN_TOKENS = 8192;
 const MAX_ADVISOR_TURN_BYTES = MAX_ADVISOR_TURN_TOKENS * 4;
 const ADVISOR_MODES = Object.freeze(['realtime-idle', 'turn-gate', 'off'] as const);
 
 const PLACEHOLDER_SLOP_PATTERN = /\b(\x54ODO:\s*implement|\x46IXME:\s*implement|placeholder implementation|coming soon|lorem ipsum|not implemented yet)\b/i;
-const CONFLICT_MARKER_PATTERN = /^(<<<<<<<|=======|>>>>>>>)(\s|$)/m;
 
 const staleTelemetryStore = new Map<string, unknown>();
 
@@ -66,136 +72,6 @@ function evictStaleAdvisorState(sessionKey?: string | null): void {
   staleTelemetryStore.delete(sessionKey);
 }
 
-function _normalizeRelPath(filePath: unknown, baseDir?: string | null): string {
-  if (!filePath || typeof filePath !== 'string') return '';
-  const trimmed = filePath.trim();
-  if (!baseDir) return trimmed.replace(/\\/g, '/');
-  const abs = path.isAbsolute(trimmed) ? path.resolve(trimmed) : path.resolve(baseDir, trimmed);
-  return path.relative(path.resolve(baseDir), abs).replace(/\\/g, '/');
-}
-
-function _isInsideDir(targetPath: string, baseDir: string): boolean {
-  const absBase = path.resolve(baseDir);
-  const absTarget = path.resolve(targetPath);
-  const rel = path.relative(absBase, absTarget);
-  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return false;
-  try {
-    if (fs.existsSync(absTarget)) {
-      if (fs.lstatSync(absTarget).isSymbolicLink()) return false;
-      const realBase = fs.realpathSync(absBase);
-      const realTarget = fs.realpathSync(absTarget);
-      const realRel = path.relative(realBase, realTarget);
-      if (realRel === '..' || realRel.startsWith(`..${path.sep}`) || path.isAbsolute(realRel)) return false;
-    }
-  } catch (_) {
-    return false;
-  }
-  return true;
-}
-
-function _matchesOwnedPattern(rel: string, pattern: unknown, effectiveBase: string): boolean {
-  if (!rel || rel === '..' || rel.startsWith('../') || path.isAbsolute(rel)) return false;
-  const rawPat = String(pattern || '').trim();
-  if (!rawPat) return true;
-  const normPat = (path.isAbsolute(rawPat) ? _normalizeRelPath(rawPat, effectiveBase) : rawPat)
-    .replace(/\\/g, '/')
-    .replace(/^\.\//, '');
-  if (!normPat || normPat === '..' || normPat.startsWith('../') || path.isAbsolute(normPat)) return false;
-  if (normPat.endsWith('/**') || normPat.endsWith('/*')) {
-    const prefix = normPat.replace(/\/\*+$/, '');
-    return rel === prefix || rel.startsWith(`${prefix}/`);
-  }
-  return rel === normPat || rel.startsWith(`${normPat}/`);
-}
-
-function _checkSingleFileBoundary(
-  f: string,
-  opts: { ownedFiles: string[]; worktreePath: string | null; effectiveBase: string }
-): MonitorViolation[] {
-  const { ownedFiles, worktreePath, effectiveBase } = opts;
-  const fileViolations: MonitorViolation[] = [];
-  if (worktreePath) {
-    const absTarget = path.isAbsolute(f) ? path.resolve(f) : path.resolve(worktreePath, f);
-    if (!_isInsideDir(absTarget, worktreePath)) {
-      fileViolations.push({
-        type: 'worktree_escape',
-        file: f,
-        detail: `File "${f}" is outside assigned worktree "${worktreePath}".`
-      });
-    }
-  }
-  if (Array.isArray(ownedFiles) && ownedFiles.length > 0) {
-    const rel = _normalizeRelPath(f, effectiveBase);
-    const allowed = ownedFiles.some((pat) => _matchesOwnedPattern(rel, pat, effectiveBase));
-    if (!allowed) {
-      fileViolations.push({
-        type: 'owned_files_breach',
-        file: rel,
-        detail: `Modified "${rel}" outside delegated owned_files contract (${ownedFiles.join(', ')}).`
-      });
-    }
-  }
-  return fileViolations;
-}
-
-function _checkOwnedFilesAndWorktree(opts: {
-  filesCreated?: string[];
-  filesModified?: string[];
-  ownedFiles?: string[];
-  worktreePath?: string | null;
-  projectPath?: string | null;
-}): MonitorViolation[] {
-  const { filesCreated = [], filesModified = [], ownedFiles = [], worktreePath = null, projectPath = null } = opts;
-  const violations: MonitorViolation[] = [];
-  const allFiles = [...(Array.isArray(filesCreated) ? filesCreated : []), ...(Array.isArray(filesModified) ? filesModified : [])];
-  if (allFiles.length === 0) return violations;
-
-  const effectiveBase = worktreePath || projectPath || process.cwd();
-  for (const f of allFiles) {
-    if (!f || typeof f !== 'string') continue;
-    violations.push(..._checkSingleFileBoundary(f, { ownedFiles, worktreePath, effectiveBase }));
-  }
-  return violations;
-}
-
-function _hasConflictMarkersOnDisk(absPath: string, baseDir: string | null = null): boolean {
-  try {
-    const lstat = fs.lstatSync(absPath);
-    if (lstat.isSymbolicLink() || !lstat.isFile() || lstat.size > 512 * 1024) return false;
-    if (baseDir && !_isInsideDir(absPath, baseDir)) return false;
-    return CONFLICT_MARKER_PATTERN.test(fs.readFileSync(absPath, 'utf8'));
-  } catch (_) {
-    return false;
-  }
-}
-
-function _checkFabricatedAndConflictFiles(opts: {
-  filesCreated?: string[];
-  filesModified?: string[];
-  worktreePath?: string | null;
-  projectPath?: string | null;
-  checkDiskExistence?: boolean;
-}): MonitorViolation[] {
-  const { filesCreated = [], filesModified = [], worktreePath = null, projectPath = null, checkDiskExistence = false } = opts;
-  const violations: MonitorViolation[] = [];
-  const baseDir = worktreePath || projectPath;
-  if (!baseDir) return violations;
-
-  const allFiles = [...(Array.isArray(filesCreated) ? filesCreated : []), ...(Array.isArray(filesModified) ? filesModified : [])];
-  for (const f of allFiles) {
-    if (!f || typeof f !== 'string') continue;
-    const absPath = path.isAbsolute(f) ? f : path.resolve(baseDir, f);
-    if (checkDiskExistence && !fs.existsSync(absPath)) {
-      violations.push({ type: 'fabricated_file', file: f, detail: `Claimed file "${f}" does not exist on disk at "${absPath}".` });
-      continue;
-    }
-    if (fs.existsSync(absPath) && _hasConflictMarkersOnDisk(absPath, baseDir)) {
-      violations.push({ type: 'conflict_marker', file: f, detail: `Unresolved git conflict markers (<<<<<<< / ======= / >>>>>>>) detected in "${f}".` });
-    }
-  }
-  return violations;
-}
-
 function buildInterruptCorrectionDirective(opts: {
   agent?: string;
   taskId?: string | null;
@@ -209,9 +85,11 @@ function buildInterruptCorrectionDirective(opts: {
   const { agent, taskId, delegatedTodo, goal, plan, worktreePath, ownedFiles, violations = [] } = opts;
   const header = `[ADVISOR INTERRUPT -> @${agent || 'worker'}${taskId ? ` (${taskId})` : ''}] [ADVISOR STEER]`;
   const vLines = violations.slice(0, 4).map((v, i) => `${i + 1}. [${v.type}] ${v.detail}`).join('\n');
-  const todoLine = delegatedTodo ? `Target TODO: ${delegatedTodo.slice(0, 200)}` : 'Target TODO: Execute only the assigned task slice.';
-  const goalLine = goal ? `User Goal Anchor: ${String(goal).slice(0, 180)}` : '';
-  const planLine = plan ? `Approved Plan Anchor: ${String(plan).slice(0, 180)}` : '';
+  const todoLine = delegatedTodo
+    ? `Target TODO: ${contextBudget.sliceBytesPreservingHeadMiddleTail(delegatedTodo, 200, { markerLabel: 'todo-cap' })}`
+    : 'Target TODO: Execute only the assigned task slice.';
+  const goalLine = goal ? `User Goal Anchor: ${contextBudget.sliceBytesPreservingHeadMiddleTail(String(goal), 180, { markerLabel: 'goal-cap' })}` : '';
+  const planLine = plan ? `Approved Plan Anchor: ${contextBudget.sliceBytesPreservingHeadMiddleTail(String(plan), 180, { markerLabel: 'plan-cap' })}` : '';
   const wtLine = worktreePath ? `Worktree Lock: Stay strictly inside \`${worktreePath}\`.` : '';
   const ownLine = Array.isArray(ownedFiles) && ownedFiles.length > 0 ? `Owned Files Lock: Touch ONLY ${ownedFiles.slice(0, 6).join(', ')}.` : '';
   const actionLine = 'Direct Steer Action: Realign immediately with Goal, Plan, and Target TODO, revert out-of-scope edits, run verification via `rtk`, and report via `konoha.report_from_agent`.';
@@ -270,7 +148,7 @@ function evaluateWorkerTurn(event: MonitorWorkerEvent = {}, options: MonitorEval
     }
   }
 
-  violations.push(..._checkOwnedFilesAndWorktree({
+  violations.push(...checkOwnedFilesAndWorktree({
     filesCreated: event.filesCreated,
     filesModified: event.filesModified,
     ownedFiles: event.ownedFiles,
@@ -278,7 +156,7 @@ function evaluateWorkerTurn(event: MonitorWorkerEvent = {}, options: MonitorEval
     projectPath: event.projectPath
   }));
 
-  violations.push(..._checkFabricatedAndConflictFiles({
+  violations.push(...checkFabricatedAndConflictFiles({
     filesCreated: event.filesCreated,
     filesModified: event.filesModified,
     worktreePath: event.worktreePath,
@@ -299,6 +177,16 @@ function evaluateWorkerTurn(event: MonitorWorkerEvent = {}, options: MonitorEval
 
   if (event.summary && PLACEHOLDER_SLOP_PATTERN.test(event.summary)) {
     violations.push({ type: 'placeholder_slop', detail: 'Worker summary contains forbidden placeholder/slop markers.' });
+  }
+
+  const surgicalGuard = sdlcReadiness.evaluateSurgicalBugFixGuard({
+    editDiscipline: event.workflowStatus?.edit_discipline,
+    projectPath: event.projectPath,
+    filesModified: event.filesModified,
+    explicitRefactorRequested: sdlcReadiness.hasExplicitRefactorIntent(`${event.goal || options.goal || ''} ${event.plan || options.plan || ''}`)
+  });
+  if (!surgicalGuard.ok && surgicalGuard.reason) {
+    violations.push({ type: 'surgical_churn', file: surgicalGuard.offenders[0]?.file, detail: surgicalGuard.reason });
   }
 
   evictStaleAdvisorState(sessionKey);
@@ -400,25 +288,6 @@ function _appendRagMemorySlice(
     }
   } catch (_) {
     /* best-effort RAG lookup */
-  }
-}
-
-function _recordTaskOwnershipCollisions(
-  t: { id?: string; owned_files?: string[]; parallel_group?: string },
-  seenOwned: Map<string, { id?: string; parallel_group?: string }>,
-  violations: MonitorViolation[]
-): void {
-  if (!t || !Array.isArray(t.owned_files)) return;
-  for (const f of t.owned_files) {
-    const prev = seenOwned.get(f);
-    if (prev && prev.id !== t.id && t.parallel_group && prev.parallel_group === t.parallel_group) {
-      violations.push({
-        type: 'parallel_ownership_collision',
-        file: f,
-        detail: `Parallel tasks "${prev.id || ''}" and "${t.id || ''}" share owned file "${f}".`
-      });
-    }
-    seenOwned.set(f, { id: t.id, parallel_group: t.parallel_group });
   }
 }
 
@@ -633,7 +502,7 @@ function superviseLifecycleStage(
     const tasks = Array.isArray(status.tasks) ? status.tasks : (Array.isArray(context.todos) ? context.todos : []);
     const seenOwned = new Map<string, { id?: string; parallel_group?: string }>();
     for (const t of tasks as Array<{ id?: string; owned_files?: string[]; parallel_group?: string }>) {
-      _recordTaskOwnershipCollisions(t, seenOwned, violations);
+      recordTaskOwnershipCollisions(t, seenOwned, violations);
     }
   } else if (normStage === 'compaction') {
     const comp = context.compaction || status.compaction || {};

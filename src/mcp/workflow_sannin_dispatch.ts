@@ -64,6 +64,7 @@ export interface SanninPrepareResult {
   directSubagent?: string | null;
   dorResult?: { ready: boolean; score?: number; missing?: string[] };
   executionTrack?: string;
+  editDiscipline?: string;
   parallelWorkstreams?: Array<{ agent: string; domain: string; ready_to_dispatch: boolean; task?: string }>;
   route?: SanninRouterMod.RouteDecision;
   flowHash?: string;
@@ -216,6 +217,7 @@ export async function runSanninAsync(
 export interface InstructionContext {
   selectedAgent: string;
   executionTrack: string;
+  editDiscipline?: string;
   flowHash: string;
   routedSkills: string[];
   description: string;
@@ -265,6 +267,9 @@ export function buildSanninInstructionText(
   const trackGuidance = ctx.executionTrack === 'fast_track'
     ? '\n\n### ⚡ Fast-Track: Execute directly without 8-phase DAG.'
     : '';
+  const editDisciplineGuidance = ctx.editDiscipline === 'surgical'
+    ? '\n- **Surgical bug-fix constraint**: keep changes minimal to the broken path; avoid broad rewrites or >45% deletion churn without explicit refactor scope.'
+    : '';
   const executionBlock = (
     '\n\n## Delegation Steps\n' +
     `1. Call \`${ctx.selectedAgent}\` (\`task_id="${ctx.taskId}"\`, \`flow_hash="${ctx.flowHash}"\`).\n` +
@@ -280,6 +285,7 @@ export function buildSanninInstructionText(
     `**Agent**: \`${ctx.selectedAgent}\`\n` +
     routeLine +
     `**Task**: ${ctx.effPrompt}` +
+    editDisciplineGuidance +
     advisorLine +
     spawnBlock +
     executionBlock +
@@ -294,6 +300,7 @@ export interface RecordTaskContext {
   sdlcConfig: { dor_mode?: string; hitl_mode?: string };
   dorResult: { ready: boolean; score?: number; missing?: string[] };
   executionTrack: string;
+  editDiscipline?: string;
   flowHash: string;
   routedSkills: string[];
   resolvedProjPath: string;
@@ -310,7 +317,7 @@ export interface RecordTaskContext {
 
 export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
   const {
-    sdlcManager, taskId, effPrompt, sdlcConfig, dorResult, executionTrack, flowHash,
+    sdlcManager, taskId, effPrompt, sdlcConfig, dorResult, executionTrack, editDiscipline, flowHash,
     routedSkills, resolvedProjPath, resolvedSessionId, actClient, resolvedTaskDir,
     route, invocationMode, directSubagent, loadStatus, saveStatus, initAdvisor
   } = ctx;
@@ -319,6 +326,7 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
     const nextEvidence = {
       ...(existingTask && existingTask.evidence && typeof existingTask.evidence === 'object' ? existingTask.evidence : {}),
       execution_track: executionTrack,
+      edit_discipline: editDiscipline || 'standard',
       flow_hash: flowHash,
       routed_skills: routedSkills,
       active_skills: routedSkills,
@@ -355,6 +363,7 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
     st.task_id = taskId;
     st.prompt = effPrompt;
     st.execution_track = executionTrack;
+    st.edit_discipline = editDiscipline || 'standard';
     st.invocation_mode = invocationMode || 'konoha_orchestrator';
     if (directSubagent) st.direct_subagent = directSubagent.replace(/_/g, '-');
     st.session_id = resolvedSessionId;

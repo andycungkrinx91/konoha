@@ -402,10 +402,6 @@ async function renderAssetPreview(
   } catch (err) {
     previewError = (err as Error).message;
   }
-  if (!previewRendered) {
-    const fallbackPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
-    fs.writeFileSync(previewPngPath, fallbackPng);
-  }
   return { previewRendered, previewError };
 }
 
@@ -470,6 +466,7 @@ async function generate3DAsset(args: Generate3DAssetArgs = {}): Promise<Record<s
   validateGlbHeader(exportBuffer);
 
   const { previewRendered, previewError } = await renderAssetPreview(primaryGlbPath, assetDir, previewPngPath);
+  const actualPreviewPath = previewRendered && fs.existsSync(previewPngPath) ? previewPngPath : null;
 
   const resolvedArchetype = (sceneSpec && sceneSpec.archetype) ? String(sceneSpec.archetype) : archetype;
   const { manifestPath, manifest } = writeAssetHandoffManifest(assetDir, {
@@ -478,7 +475,7 @@ async function generate3DAsset(args: Generate3DAssetArgs = {}): Promise<Record<s
     assetDir,
     assetRel: path.join('assets', assetId),
     primaryGlbPath,
-    previewPngPath,
+    previewPngPath: actualPreviewPath,
     displayName: safeName,
     archetype: resolvedArchetype,
     profile: String(profileName),
@@ -502,44 +499,36 @@ async function generate3DAsset(args: Generate3DAssetArgs = {}): Promise<Record<s
 
   onProgress({ percent: 100, stage: 'Completed', detail: '3D asset pipeline completed successfully.' });
   const fileBytes = exportRes.bytes || (fs.existsSync(primaryGlbPath) ? fs.statSync(primaryGlbPath).size : 0);
+  const includeSpec = args.include_spec === true;
 
   return {
     success: true,
     name: safeName,
-    asset_path: primaryGlbPath,
     glb_path: primaryGlbPath,
-    output_path: primaryGlbPath,
-    primary_glb_path: primaryGlbPath,
-    preview_path: previewPngPath,
-    preview_png_path: previewPngPath,
+    preview_path: actualPreviewPath,
     preview_rendered: previewRendered,
     preview_error: previewError,
     manifest_path: manifestPath,
-    manifest,
     format,
     formats: { [format]: primaryGlbPath },
     bytes: fileBytes,
     triangles: triangleCount,
-    triangle_count: triangleCount,
     vertex_count: vertexCount,
     mesh_count: meshCount,
     geometry_validation: geometryValidation,
     source: sceneSource,
-    scene_source: sceneSource,
     model_used: modelUsed,
     archetype: resolvedArchetype,
     profile: profileName,
-    spec: sceneSpec,
     spec_quality: scoreRes,
     score: scoreRes.score || 95,
-    validation_rows: scoreRes.rows || [],
-    dsl: dslPayload,
     target_polycount: (sceneSpec && sceneSpec.target_polycount) || targetPoly,
     three_version: '0.187.0',
     asset_id: assetId,
     job_id: jobId,
     nonce,
-    tokens
+    tokens,
+    ...(includeSpec ? { manifest, spec: sceneSpec, validation_rows: scoreRes.rows || [], dsl: dslPayload } : {})
   };
 }
 

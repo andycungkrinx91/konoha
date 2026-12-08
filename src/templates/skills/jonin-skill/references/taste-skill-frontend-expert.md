@@ -100,7 +100,7 @@ Taste-Skill enriches the Konoha foundation with 3 core pillars:
   - Every interactive control (buttons, tabs, carousel chevrons, filter pills, chart elements, theme toggles) MUST be fully operable via keyboard alone in logical DOM reading order and carry an unambiguous accessible name (`aria-label` or visible text).
   - A control must explain itself by its visual form and affordance, never relying on a redundant explanatory sentence placed beside it.
 - **Zero-Emoji Policy**: Emojis are strictly banned from UI buttons, badges, and headings. Always use crisp vector icons from Phosphor Icons (`@phosphor-icons/react` / `@phosphor-icons/web` / `@phosphor-icons/vue`) or hand-exported inline SVGs — never a Lucide package (AI-scaffold fingerprint).
-- **No Generic AI Gradients**: Avoid generic `from-purple-600 to-indigo-600` AI-slop gradients. Use semantic theme tokens (`var(--theme-accent)`) and subtle radial mesh glares.
+- **Strict Zero-Purple Palette Across All 4 Frameworks**: Strictly ban ALL purple, violet, indigo, fuchsia, and magenta gradients/classes/hexes (`from-purple-*`, `to-indigo-*`, `bg-violet-*`, `#6366f1`, `#8b5cf6`, `#ec4899`) across CSS, Tailwind, SVGs, and 3D lighting. Use non-purple semantic theme tokens (`var(--theme-accent)`) and radial mesh glares.
 - **Mobile Viewport Stability**:
   - Full-viewport sections must use **`min-h-[100dvh]`** (never `h-screen` which jumps on mobile address bar collapse).
   - Sticky mobile bottom navigation dock (`fixed bottom-0 left-0 right-0 z-[999] lg:hidden bg-[var(--theme-bg)]/90 backdrop-blur-md border-t border-[var(--theme-border)]`).
@@ -133,10 +133,10 @@ Jonin tunes visual dynamism via 3 dials:
 > **Production Build Inspection Gate (Upstream 2.1.5)**: Always run the final quality gate on the built production artifact (`pnpm run build && pnpm run start`, or static preview), not solely on the dev server. Minifiers and bundlers alter shipping artifacts (e.g. dropping unsupported `backdrop-filter` or modifying CSS transform chains). The quality inspector warns when examining a dev server (`next dev`, `vite`, `webpack`).
 
 Before claiming any UI task complete, verify against this checklist:
-- [ ] **4-Gradient & Full Glassmorphism Tokens**: Semantic CSS variables (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--bg-glass`, `--border-hairline`, `--glass-specular`) with `blur(18px) saturate(180%)` and WCAG AA `>= 4.5:1` contrast.
+- [ ] **4-Gradient & Full Glassmorphism Tokens (Zero Purple)**: Semantic CSS variables (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--bg-glass`, `--border-hairline`, `--glass-specular`) with `blur(18px) saturate(180%)`, zero purple/violet/indigo/fuchsia colors across all 4 frameworks, and WCAG AA `>= 4.5:1` contrast.
 - [ ] **Compact Frosted-Glass Navigation**: Compact frosted navigation bar or popover/command pill (`14px-16px` nav items, `44px` touch targets); zero full-screen display-font (`>= 24px`) menu overlays.
-- [ ] **Dynamic Storytelling Hero**: Bespoke hero composition tailored to the product archetype (zero forced boilerplate carousels unless requested).
-- [ ] **Cross-Framework Motion Choreography**: Verified Motion implementation (`motion/react`, `motion-v`, `svelte/motion`, or `motion` JS API) with spring physics and `prefers-reduced-motion` fallbacks.
+- [ ] **Full-Width Photographic Hero Banner**: Edge-to-edge full-width photographic `<img>` hero (`w-full`, `object-cover`, zero boxed SVG placeholder cards); bespoke composition tailored to the product archetype.
+- [ ] **Full Framer Motion Choreography (NOT CSS Effects Alone)**: Verified Motion implementation (`motion/react` `motion.*` + `AnimatePresence` + `LayoutGroup` + `useScroll`, `motion-v`, `svelte/motion` + `motion`, or `motion` JS API) combining springs, stagger, layout transitions, scroll timelines, and `prefers-reduced-motion` fallbacks.
 - [ ] **Konoha Generator Signature**: `<meta name="generator" content="Build by konoha">` in `<head>` and visible `Build by konoha` signature in `<footer>`.
 - [ ] **Framework Baseline**: Strictly **Next.js 16.3+ App Router (React 19, Tailwind v4)**, SvelteKit 2 (Svelte 5), Nuxt 4, or Angular 19+.
 - [ ] **Taste-Skill Typography & True Italics**: Distinctive font stack (Geist/Cabinet Grotesk); Fontshare serif faces (Boska, Erode, Sentient) request explicit italic weights (e.g. `401`) preventing synthetic browser faking.

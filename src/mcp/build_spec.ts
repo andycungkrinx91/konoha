@@ -21,41 +21,8 @@ interface TextDirectivesOptions {
   validatedDials: ReturnType<typeof buildSpecCommon.validateBuildInput>['tasteDials'];
 }
 
-function resolveTextSkills(displayFramework: string, agentName: string | null): string[] {
-  const rawSkills = agentName ? skills.getAgentSkills(agentName) : null;
-  const resolved = rawSkills || skills.getAgentSkills('jonin') || ['jonin-skill'];
-  const agentSkills = resolved.map((s) => String(s));
-
-  const fwLower = displayFramework.toLowerCase();
-  const basePrefix = fwLower.includes('svelte')
-    ? 'svelte'
-    : (fwLower.includes('next') || fwLower.includes('react')
-      ? 'nextjs'
-      : (fwLower.includes('nuxt') ? 'nuxt' : (fwLower.includes('angular') ? 'angular' : null)));
-
-  const frameworkSkills = [
-    'jonin-skill/reference-style-design',
-    'jonin-skill/tailwind-design-system',
-    'jonin-skill/build-directives-manifest',
-    'jonin-skill/source-fidelity-directives',
-    'jonin-skill/framer-motion-animator',
-    'jonin-skill/svg-animation-motion-expert',
-    'jonin-skill/web-3d-graphics-expert',
-    'jonin-skill/glsl-shader-expert'
-  ];
-  if (basePrefix) {
-    frameworkSkills.push(
-      `jonin-skill/${basePrefix}-ui-expert`,
-      `jonin-skill/${basePrefix}-code-expert`,
-      `jonin-skill/motion-${basePrefix}`
-    );
-  }
-  frameworkSkills.push('jonin-skill/taste-skill-frontend-expert');
-
-  for (const s of frameworkSkills) {
-    if (!agentSkills.includes(s)) agentSkills.push(s);
-  }
-  return agentSkills;
+function resolveTextSkills(displayFramework: string): string[] {
+  return buildSpecCommon.resolveScopedJoninSkills(displayFramework, 'build_from_text').required;
 }
 
 function assembleTextDirectives(options: TextDirectivesOptions): string[] {
@@ -83,23 +50,6 @@ function assembleTextDirectives(options: TextDirectivesOptions): string[] {
   return Array.from(new Set(directives));
 }
 
-function getTextCriticalSkills(fwBase: string | null): string[] {
-  const list: Array<string | null> = [
-    fwBase ? `jonin-skill/${fwBase}-ui-expert` : null,
-    fwBase ? `jonin-skill/${fwBase}-code-expert` : null,
-    fwBase ? `jonin-skill/motion-${fwBase}` : null,
-    'jonin-skill/framer-motion-animator',
-    'jonin-skill/svg-animation-motion-expert',
-    'jonin-skill/web-3d-graphics-expert',
-    'jonin-skill/glsl-shader-expert',
-    'jonin-skill/reference-style-design',
-    'jonin-skill/build-directives-manifest',
-    'jonin-skill/tailwind-design-system',
-    'jonin-skill/taste-skill-frontend-expert'
-  ];
-  return list.filter((s): s is string => Boolean(s));
-}
-
 function safeCloseDb(conn: Database | null): void {
   if (!conn) return;
   try { conn.close(); } catch (_) { /* intentional fallback */ }
@@ -107,13 +57,7 @@ function safeCloseDb(conn: Database | null): void {
 
 function loadEmbeddedTextSkills(displayFramework: string): ReturnType<typeof buildSpecCommon.loadSkillContentForBuild> {
   let skillBlocks: ReturnType<typeof buildSpecCommon.loadSkillContentForBuild> = [];
-  const fwLower = displayFramework.toLowerCase();
-  const fwBase = fwLower.includes('svelte')
-    ? 'svelte'
-    : (fwLower.includes('next') || fwLower.includes('react')
-      ? 'nextjs'
-      : (fwLower.includes('nuxt') ? 'nuxt' : (fwLower.includes('angular') ? 'angular' : null)));
-  const criticalSkills = getTextCriticalSkills(fwBase);
+  const criticalSkills = buildSpecCommon.resolveScopedJoninSkills(displayFramework, 'build_from_text').embedded;
   let textConn: Database | null = null;
   try {
     textConn = db.getDb();
@@ -153,7 +97,7 @@ function buildFromText(
   }
 
   const displayFramework = frameworkSpec.display;
-  const agentSkills = resolveTextSkills(displayFramework, agentName);
+  const agentSkills = resolveTextSkills(displayFramework);
   const motion3dBlueprint = framerRea.getFrameworkMotion3dBlueprint(frameworkSpec.canonical);
   const directives = assembleTextDirectives({
     displayFramework, name, description, frameworkSpec, validatedDials
@@ -209,7 +153,6 @@ function buildFromText(
     },
     directives,
     required_skills: agentSkills,
-    delegate_constraints: directives,
     taste_dials: validatedDials,
     scaffold_command: frameworkSpec.scaffold_command || '',
     validation_commands: frameworkSpec.validation,

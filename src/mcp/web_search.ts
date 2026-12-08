@@ -8,7 +8,13 @@ import fs = require('fs');
 import clientDetection = require('./client_detection');
 import skills = require('./skills');
 import urlCanonical = require('@konoha/primitives');
+import kernelMod = require('@konoha/kernel');
 import webSearchEngines = require('./web_search_engines');
+
+const MAX_SNIPPET_CHARS = 400;
+const MAX_WEB_SEARCH_DEFAULT_RESULTS = 15;
+const MAX_WEB_SEARCH_HARD_RESULTS = 25;
+const MAX_WEB_SEARCH_RESPONSE_CHARS = 16384;
 
 type SearchResult = webSearchEngines.SearchResult;
 
@@ -174,11 +180,17 @@ async function runWebSearch(
   const requestedEngine = (options && options.engine) ? String(options.engine).toLowerCase() : 'all';
   const isBlended = options && options.blended !== undefined ? options.blended : (requestedEngine === 'all');
 
+  const requestedResults = Number.isFinite(Number(numResults)) ? Math.trunc(Number(numResults)) : 5;
+  const effectiveResults = Math.min(
+    Math.max(requestedResults, 1),
+    numResults === undefined ? MAX_WEB_SEARCH_DEFAULT_RESULTS : MAX_WEB_SEARCH_HARD_RESULTS
+  );
+
   for (const q of queries) {
-    const specific = await _querySpecificEngine(requestedEngine, q, numResults);
+    const specific = await _querySpecificEngine(requestedEngine, q, effectiveResults);
     const currentResults = specific !== null
       ? specific
-      : await _queryBlendedSearch(q, numResults, isBlended, requestedEngine);
+      : await _queryBlendedSearch(q, effectiveResults, isBlended, requestedEngine);
     _appendUniqueResults(currentResults, seenUrls, allResults);
   }
 
@@ -186,13 +198,23 @@ async function runWebSearch(
   const fresh = excluded.size
     ? allResults.filter((r) => !excluded.has(urlCanonical.canonicalizeUrl(r.url) || r.url))
     : allResults;
-  const formatted = fresh.slice(0, numResults).map((r, i) => ({
-    citation_id: i + 1,
-    title: r.title,
-    url: r.url,
-    snippet: r.snippet,
-    source: r.source
-  }));
+  const formatted = fresh.slice(0, effectiveResults).map((r, i) => {
+    const rawSnippet = typeof r.snippet === 'string' ? r.snippet.trim() : '';
+    const snippet = rawSnippet.length > MAX_SNIPPET_CHARS
+      ? kernelMod.slicePreservingHeadMiddleTail(rawSnippet, MAX_SNIPPET_CHARS, { midMarker: ' ... ', tailMarker: ' ... ' })
+      : r.snippet;
+    return {
+      citation_id: i + 1,
+      title: r.title,
+      url: r.url,
+      snippet,
+      source: r.source
+    };
+  });
+
+  while (formatted.length > 1 && JSON.stringify({ status: 'success', query, results: formatted }).length > MAX_WEB_SEARCH_RESPONSE_CHARS) {
+    formatted.pop();
+  }
 
   const res = JSON.stringify({
     status: 'success',

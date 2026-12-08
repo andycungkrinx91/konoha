@@ -19,6 +19,7 @@
 
 import type { Learning } from './chunin_research_loop';
 import type { KnowledgeGap } from './chunin_research_gaps';
+import { slicePreservingHeadMiddleTail } from '@konoha/kernel';
 
 export interface ReportCitation {
   /** Number used in the report body, 1-based, in order of first appearance. */
@@ -54,7 +55,6 @@ export interface ResearchReport {
 
 export const DEFAULT_MAX_CLAIMS = 12;
 const MAX_CLAIM_CHARS = 320;
-const ELLIPSIS = '...';
 
 function normalizeText(raw: unknown): string {
   return String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim();
@@ -62,7 +62,7 @@ function normalizeText(raw: unknown): string {
 
 function truncate(text: string): string {
   if (text.length <= MAX_CLAIM_CHARS) return text;
-  return text.slice(0, MAX_CLAIM_CHARS - ELLIPSIS.length).trimEnd() + ELLIPSIS;
+  return slicePreservingHeadMiddleTail(text, MAX_CLAIM_CHARS, { midMarker: ' ... ', tailMarker: ' ... ' });
 }
 
 function citationTitle(learning: Learning, url: string): string {

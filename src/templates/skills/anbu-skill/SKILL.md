@@ -24,14 +24,14 @@ tags:
 1. **Polyglot & RTK Mandate**: Wrap all shell commands with `rtk <command>`. For Node.js/TS use `pnpm` exclusively (never `npm`/`yarn`); Python uses `uv`/`pytest`/`ruff`; Go uses `go test`/`golangci-lint`; Rust uses `cargo test`/`clippy -D warnings`.
 2. **Zero-CVE & Single Test Directory**: Verify `pnpm audit` (0 High/Critical CVEs). Discover existing test folders (`tests/`, `test/`) before adding tests; never create duplicate test directories.
 3. **Safety Boundaries**: No destructive shell/git commands, no `git push`/publish, no secret exposure (`.env*`, keys, tokens). Escalate all security audits and pentests to `@akatsuki`.
-4. **No Fake Green**: Every bug fix or feature ships with a real failing-then-passing regression test. Never skip tests or suppress errors.
+4. **Surgical Bug Fixes & No Fake Green**: Patch exact root-cause lines only (`< 45%` deleted lines on existing files unless refactor requested; never rewrite whole files or rename public APIs). Pair every fix with a real failing-then-passing regression test; never skip tests or suppress errors.
 
 ## Input / Output Contract
 - **Input**: Task spec, `project_path`, target files/services, acceptance criteria.
 - **Output**: Minimal surgical code/infra changes, passing regression & unit tests, clean lint/typecheck/audit outputs via `report_from_agent`.
 
 ## Core SOPs
-1. **SOP 1: Root-Cause Diagnosis**: Reproduce deterministically -> isolate root cause -> minimal surgical edit -> permanent regression test -> explicit rollback plan.
+1. **SOP 1: Root-Cause Diagnosis**: Reproduce deterministically -> isolate root cause -> minimal surgical patch (`< 45%` deleted lines, no whole-file rewrites or unrequested API renames) -> permanent regression test -> explicit rollback plan.
 2. **SOP 2: Backend Contracts**: Define schemas first (Zod/Pydantic/TypeBox/protobuf) -> enforce idempotency & RFC 7807 errors -> validate boundaries -> structured JSON logging with secret masking.
 3. **SOP 3: Database Migrations**: Wrap in transactions, use nullable/non-locking defaults and concurrent indexes, pair every `up` with a tested `down` migration, enforce foreign keys.
 4. **SOP 4: Package & CVE Hygiene**: Use `pnpm` exclusively and pass `pnpm audit` with 0 High/Critical CVEs.

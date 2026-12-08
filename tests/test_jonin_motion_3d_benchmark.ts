@@ -418,6 +418,15 @@ async function main() {
         await srv.close();
       }
     }
+
+    // Adversarial checks for static UI motion guards (dummy import + comment/data-* spoofs must fail closed)
+    const { inspectFullMotionChoreography, inspectFullWidthHeroBanner } = require(
+      path.join(__dirname, '..', 'packages', 'domain', 'dist', 'workflow', 'jonin-builder', 'ui_design_guards.js')
+    );
+    const dummyImportTsx = `import 'motion/react';\nimport { motion, useScroll } from 'motion/react';\n/* spring stagger */\nexport default function Hero(){ return <div data-spring-physics="stiffness:280" data-choreography="stagger:60ms" data-scroll-story="hero" style={{animation:'fade 1s'}}>Flip</div>; }`;
+    assert.strictEqual(inspectFullMotionChoreography(dummyImportTsx).ok, false, 'Dummy unused motion/react import + data-* + comments must fail inspectFullMotionChoreography');
+    assert.strictEqual(inspectFullWidthHeroBanner('<section aria-roledescription="carousel"><img src="/photo.webp"/></section><div class="w-full">unrelated</div>').ok, false, 'Unrelated w-full outside carousel/hero CSS must fail hasFullWidthMarker');
+    console.log('  ✓ Adversarial static guard spoofs (dummy motion import, comment/data-* cheat, unrelated w-full) rejected');
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

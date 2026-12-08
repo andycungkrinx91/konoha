@@ -12,7 +12,7 @@
 import fs = require('fs');
 import path = require('path');
 import os = require('os');
-import { swallow } from '@konoha/kernel';
+import { swallow, slicePreservingHeadMiddleTail } from '@konoha/kernel';
 
 export interface RedTeamReportFinding {
   id?: string;
@@ -413,8 +413,14 @@ function buildMinimalCompliantPdf(model: RedTeamReportModel): Buffer {
     ])
   ];
 
-  const textContent = lines.filter(Boolean).join('\n');
-  const safeText = textContent.replace(/[()\\]/g, '\\$&').slice(0, 4000);
+  const rawText = lines.filter(Boolean).join('\n');
+  const textContent = rawText.length > 3600
+    ? slicePreservingHeadMiddleTail(rawText, 3600, {
+        midMarker: ' ... ',
+        tailMarker: ` ... [truncated at 3600/${rawText.length} chars] ... `
+      })
+    : rawText;
+  const safeText = textContent.replace(/[()\\]/g, '\\$&');
   const stream = `BT /F1 10 Tf 50 780 Td 14 TL (${safeText.split('\n').slice(0, 45).join(') Tj T* (')}) Tj ET`;
   const streamLength = Buffer.byteLength(stream);
 

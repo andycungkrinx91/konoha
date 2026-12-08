@@ -136,7 +136,7 @@ function normalizeDslLine(rawLine: string): string {
 }
 
 function parseMaterialTokens(tokens: string[]): DslMaterial {
-  const mat: DslMaterial = { type: 'physical', color: '#6366f1', roughness: 0.3, metalness: 0.2 };
+  const mat: DslMaterial = { type: 'physical', color: '#64748b', roughness: 0.3, metalness: 0.2 };
   let i = 0;
   while (i < tokens.length) {
     const t = tokens[i];

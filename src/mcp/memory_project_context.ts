@@ -298,7 +298,11 @@ function _notifyKageReview(cleanAgent: string, finalStatus: string, verified: bo
     notifier.notifyKageReviewPassed({
       title: `Kage Gate Review: ${evaluatedScore >= 98 ? 'APPROVED' : 'FAILED'}`,
       taskId: details.effTaskId,
-      summary: details.summary && details.summary.length > 800 ? details.summary.slice(0, 800) + '...' : details.summary,
+      summary: (require('@konoha/kernel') as typeof import('@konoha/kernel')).sliceBytesPreservingHeadMiddleTail(
+        details.summary || '',
+        800,
+        { markerLabel: 'summary-cap' }
+      ),
       kageScore: evaluatedScore,
       slopFindings: 0,
       filesModified: details.filesModified || [],
@@ -490,6 +494,35 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
     }
   }
   const safeOpts = safeTaskDir ? { ...opts, taskDir: safeTaskDir } : opts;
+
+  if (finalStatus === 'completed' && !['genin', 'chunin', 'kage', 'advisor'].includes(cleanAgent)) {
+    const candidateDir = safeTaskDir || opts.taskDir;
+    const preStatus = (candidateDir && fs.existsSync(candidateDir) && fs.statSync(candidateDir).isDirectory())
+      ? (loadWorkflowStatus(candidateDir) as WorkflowStatus)
+      : null;
+    const { evaluateSurgicalBugFixGuard, hasExplicitRefactorIntent } = require('../workflow/kage-reviewer/sdlc_readiness') as typeof import('../workflow/kage-reviewer/sdlc_readiness');
+    const surgicalGuard = evaluateSurgicalBugFixGuard({
+      editDiscipline: (preStatus as AnyRec | null)?.edit_discipline as string | undefined,
+      projectPath: pPath,
+      filesModified: opts.filesModified,
+      explicitRefactorRequested: hasExplicitRefactorIntent(`${preStatus?.prompt || ''} ${preStatus?.plan || ''} ${opts.goal || ''} ${reportSummary || ''}`)
+    });
+    if (!surgicalGuard.ok && surgicalGuard.reason) {
+      finalStatus = 'rejected';
+      const firstOffender = surgicalGuard.offenders[0];
+      gateRejections = [
+        ...(gateRejections || []),
+        {
+          check: 'surgical_bugfix_guard',
+          pattern: `${firstOffender.deletedLines}/${firstOffender.originalLines} lines (${Math.round(firstOffender.ratio * 100)}%)`,
+          expected: surgicalGuard.reason,
+          file: firstOffender.file,
+          line: 1,
+          location: firstOffender.file
+        }
+      ];
+    }
+  }
 
   // `cleanAgent`, not `opts.agentName`: the dispatch guard below compares against
   // the normalized name, so `mcp_kage` and `Anbu` were rejected as mismatches.

@@ -509,17 +509,16 @@ async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: str
     return await antiSlop.runAntiSlopAuditAsync(args as antiSlop.AntiSlopAuditArgs, agent);
   }
   if (toolName === 'web_search') {
-    const query = String(args.query || '');
-    const numResults = Math.min(Math.max(parseInt(String(args.num_results || 5), 10), 1), 50);
+    const parsedNum = parseInt(String(args.num_results || 5), 10);
+    const numResults = Math.min(Math.max(Number.isFinite(parsedNum) ? parsedNum : 5, 1), 25);
     const searchDepth = ['standard', 'deep'].includes(String(args.search_depth)) ? String(args.search_depth) : 'standard';
-    const excludeUrls = Array.isArray(args.exclude_urls) ? (args.exclude_urls as string[]) : undefined;
-    return await runWebSearch(query, numResults, searchDepth, agent, { excludeUrls });
+    return await runWebSearch(String(args.query || ''), numResults, searchDepth, agent, {
+      excludeUrls: Array.isArray(args.exclude_urls) ? (args.exclude_urls as string[]) : undefined
+    });
   }
   if (toolName === 'image_search') {
-    const query = String(args.query || '');
     const parsedLimit = parseInt(String(args.num_results || 5), 10);
-    const numResults = Math.min(Math.max(Number.isFinite(parsedLimit) ? parsedLimit : 5, 1), 50);
-    return await runImageSearch(query, numResults, agent || null);
+    return await runImageSearch(String(args.query || ''), Math.min(Math.max(Number.isFinite(parsedLimit) ? parsedLimit : 5, 1), 50), agent || null);
   }
   const docEngineMethod = {
     document_create: 'documentCreate',

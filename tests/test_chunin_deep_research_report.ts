@@ -279,6 +279,19 @@ async function testGapHelpers() {
   console.log('  ok   gaps are filtered by evidence and queries are built from the gap text');
 }
 
+async function testClaimHeadTailPreservation() {
+  const longText = 'Intro claim start ' + 'details '.repeat(45) + 'critical caveat at v2.2.28 end.';
+  const rep = renderResearchReport({
+    topic: 'Truncation Test',
+    learnings: [{ learning_text: longText, canonical_url: 'https://example.com/long', source_title: 'Long', citation_id: '' }]
+  });
+  assert.strictEqual(rep.claims.length, 1);
+  assert.ok(rep.claims[0].text.length <= 320, 'claim length stays bounded within 320 chars');
+  assert.ok(rep.claims[0].text.includes('Intro claim start'), 'head preserved');
+  assert.ok(rep.claims[0].text.includes('v2.2.28 end.'), 'tail caveat preserved instead of silently chopped');
+  console.log('  ok   long claims preserve both head and tail inside 320 chars');
+}
+
 (async () => {
   console.log('Running test_chunin_deep_research_report: gap-driven deep research + cited report...');
   await testBreadthDepthSemantics();
@@ -290,6 +303,7 @@ async function testGapHelpers() {
   await testEmptySearchIsHonest();
   await testErrorsAreReported();
   await testGapHelpers();
+  await testClaimHeadTailPreservation();
   console.log('\nAll test_chunin_deep_research_report checks passed successfully!');
 })().catch((err) => {
   console.error(err && err.stack ? err.stack : err);

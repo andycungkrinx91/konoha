@@ -177,7 +177,7 @@ import * as THREE from 'three';
       animate.leave="stage-leave"
       (pointermove)="onPointerMove($event)"
       (pointerleave)="pointer.set({ x: 0, y: 0 })"
-      class="relative w-full h-[400px] rounded-2xl overflow-hidden border border-[var(--border-subtle)] bg-slate-950"
+      class="relative w-full h-[400px] overflow-hidden"
     >
       <canvas #canvasRef data-3d-stage="true" class="w-full h-full block"></canvas>
     </div>
@@ -351,6 +351,8 @@ export interface BannerSlideItem {
   id: string;
   headline: string;
   summary: string;
+  image: string;
+  imageAlt?: string;
 }
 
 @Component({
@@ -361,6 +363,7 @@ export interface BannerSlideItem {
       aria-roledescription="carousel"
       aria-label="Featured showcase highlights"
       tabindex="0"
+      class="relative w-full min-h-[75dvh] overflow-hidden"
       (keydown)="onKey($event)"
       (mouseenter)="paused.set(true)"
       (mouseleave)="paused.set(false)"
@@ -371,6 +374,7 @@ export interface BannerSlideItem {
     >
       <div #slideStage aria-live="polite">
         @if (activeSlide(); as slide) {
+          <img [src]="slide.image" [alt]="slide.imageAlt || slide.headline" class="absolute inset-0 -z-10 w-full h-full object-cover" />
           <h2>{{ slide.headline }}</h2>
           <p>{{ slide.summary }}</p>
         }

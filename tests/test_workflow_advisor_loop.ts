@@ -76,11 +76,23 @@ async function runSdlcRemediationLoopChecks() {
   const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 
   const cleanGate = sdlc.evaluateAntiSlopDeliveryGate({
-    ai_slop_clean: true, ai_slop_findings: 0, findings: [], confidence: 99
+    ai_slop_clean: true,
+    ai_slop_findings: 0,
+    findings: [],
+    confidence: 99,
+    scanned_at: new Date().toISOString(),
+    scope: 'changed-files',
+    files_scanned: 4
   });
   assert.strictEqual(cleanGate.pass, true);
   assert.strictEqual(cleanGate.findings.length, 0);
   assert.ok(cleanGate.scanned_at);
+
+  const missingMetaGate = sdlc.evaluateAntiSlopDeliveryGate({
+    ai_slop_clean: true, ai_slop_findings: 0, findings: [], confidence: 99
+  });
+  assert.strictEqual(missingMetaGate.pass, false);
+  assert.ok(missingMetaGate.findings.some((f) => f.rule === 'R-SLOP-SCAN'));
 
   const dirtyGate = sdlc.evaluateAntiSlopDeliveryGate({
     ai_slop_clean: false,

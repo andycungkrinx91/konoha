@@ -30,23 +30,23 @@ All generated Angular code must follow dynamic, domain-driven composition rather
 ```scss
 :root {
   --bg-canvas: #0c0a0a;
-  --grad-1: #4f46e5;
-  --grad-2: #8b5cf6;
-  --grad-3: #ec4899;
-  --grad-4: #06b6d4;
+  --grad-1: #0284c7;
+  --grad-2: #0ea5e9;
+  --grad-3: #f43f5e;
+  --grad-4: #14b8a6;
   --theme-primary: var(--grad-1);
   --theme-accent: var(--grad-4);
   --theme-gradient: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
   --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
-  --theme-glow: rgba(79, 70, 229, 0.35);
+  --theme-glow: rgba(14, 165, 233, 0.35);
   --theme-surface: rgba(18, 15, 16, 0.68);
   --theme-border: rgba(244, 239, 236, 0.18);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
 }
 
-[data-theme="nebula"] {
-  --grad-1: #4f46e5; --grad-2: #7c3aed; --grad-3: #ec4899; --grad-4: #06b6d4;
-  --theme-glow: rgba(79, 70, 229, 0.35);
+[data-theme="obsidian"] {
+  --grad-1: #0284c7; --grad-2: #0ea5e9; --grad-3: #f43f5e; --grad-4: #14b8a6;
+  --theme-glow: rgba(14, 165, 233, 0.35);
 }
 [data-theme="aurora"] {
   --grad-1: #059669; --grad-2: #10b981; --grad-3: #06b6d4; --grad-4: #3b82f6;
@@ -69,15 +69,15 @@ All generated Angular code must follow dynamic, domain-driven composition rather
   --theme-glow: rgba(220, 38, 38, 0.35);
 }
 [data-theme="sakura"] {
-  --grad-1: #db2777; --grad-2: #f472b6; --grad-3: #a855f7; --grad-4: #fb7185;
-  --theme-glow: rgba(219, 39, 119, 0.35);
+  --grad-1: #e11d48; --grad-2: #fb7185; --grad-3: #f59e0b; --grad-4: #0ea5e9;
+  --theme-glow: rgba(225, 29, 72, 0.35);
 }
 [data-theme="cyberpunk"] {
-  --grad-1: #7c3aed; --grad-2: #d946ef; --grad-3: #06b6d4; --grad-4: #22d3ee;
-  --theme-glow: rgba(124, 58, 237, 0.35);
+  --grad-1: #0ea5e9; --grad-2: #22d3ee; --grad-3: #14b8a6; --grad-4: #f59e0b;
+  --theme-glow: rgba(14, 165, 233, 0.35);
 }
 [data-theme="midnight"] {
-  --grad-1: #1e293b; --grad-2: #334155; --grad-3: #6366f1; --grad-4: #38bdf8;
+  --grad-1: #1e293b; --grad-2: #334155; --grad-3: #0ea5e9; --grad-4: #38bdf8;
   --theme-glow: rgba(30, 41, 59, 0.35);
 }
 [data-theme="gold"] {
@@ -98,19 +98,7 @@ body {
   box-shadow: var(--glass-specular);
 }
 
-@keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 8px 0 var(--theme-glow); }
-  50% { box-shadow: 0 0 20px 4px var(--theme-glow); }
-}
-
-.glow-card {
-  position: relative;
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
-  will-change: transform;
-}
-.glow-card:hover {
-  animation: pulse-glow 2s ease-in-out infinite;
-}
+/* Animate cards and glow accents using the 'motion' JS API (animate, stagger, spring, inView, scroll) inside afterNextRender + DestroyRef — never CSS @keyframes alone. */
 ```
 
 ### 2. `theme-switcher.component.ts` (Optional — only when the brief has multiple themes)

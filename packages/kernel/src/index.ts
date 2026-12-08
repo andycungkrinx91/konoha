@@ -86,7 +86,10 @@ export {
   getCallerPathEnv,
   isCommandAvailable,
   detectPythonOrDefault,
-  normalizeCommand
+  normalizeCommand,
+  findExecutableOnPath,
+  quoteCmdArg,
+  spawnCommandSync
 } from './platform_utils.js';
 export type { SafeSymlinkResult, CommandSpecObject, NormalizedCommand } from './platform_utils.js';
 

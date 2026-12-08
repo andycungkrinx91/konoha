@@ -22,8 +22,9 @@ type AnyRec = Record<string, unknown>;
 // Allow paths under the Konoha install directory (~/\.konoha/).
 // This ensures the MCP server can work on workspace-internal paths
 // even when the IDE workspace is something else (e.g. a brain/session dir).
-const HOME = os.homedir();
-const KONOHA_DIR = path.join(HOME, '.konoha');
+const _resolveHomeDir = (): string => process.env.HOME || process.env.USERPROFILE || os.homedir();
+const HOME = _resolveHomeDir();
+const KONOHA_DIR = process.env.KONOHA_HOME ? path.resolve(process.env.KONOHA_HOME) : path.join(HOME, '.konoha');
 let konoHaReal: string | null = null;
 try { konoHaReal = realpathOrSelf(KONOHA_DIR); } catch { konoHaReal = path.resolve(KONOHA_DIR); }
 const KONOHA_DIR_NORM = platform.normPath(konoHaReal);
@@ -105,7 +106,7 @@ export function detectWorkspaceRoot(): string | null {
   } catch (_) { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
 
   if (curClient === 'antigravity') {
-    const HOME2 = os.homedir();
+    const HOME2 = _resolveHomeDir();
     const convId = process.env.ANTIGRAVITY_CONVERSATION_ID;
     const cacheDirs = [
       path.join(HOME2, '.gemini', 'antigravity-cli', 'cache'),
@@ -143,7 +144,7 @@ export function getWorkspaceRoot(): string | null {
       ws = detected;
     } else {
       const cwd = process.cwd();
-      ws = !isIdeInstallationDirectory(cwd) ? cwd : os.homedir();
+      ws = !isIdeInstallationDirectory(cwd) ? cwd : _resolveHomeDir();
     }
   }
   return ws ? platform.stripWinExtendedPrefix(ws) : ws;
@@ -248,7 +249,7 @@ export function assertWithinAllowed(resolvedPath: string): void {
   //    These paths are used by tools like read_file_head to inspect
   //    output files written by agent sub-sessions (e.g. Gemini brain/,
   //    Claude sessions, Cursor .md files).
-  const HOME3 = os.homedir();
+  const HOME3 = _resolveHomeDir();
   const SCRATCH_PREFIXES = [
     path.join(HOME3, '.gemini'),
     path.join(HOME3, '.claude'),

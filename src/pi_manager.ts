@@ -15,7 +15,7 @@ import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { buildPiBlockerExtensionSource } from './pi_blocker_template';
 import { fileExists, readJsonSafe, ensureDirSafe } from './pi_fs_helpers';
-import { AISLOP_PACKAGE, getDeployableAgents, getDeployableAgentNames } from '@konoha/kernel';
+import { AISLOP_PACKAGE, getDeployableAgents, getDeployableAgentNames, spawnCommandSync } from '@konoha/kernel';
 import { ensureClientAislopConfig, buildClientAislopEnv } from './aislop_config_optional';
 import deployUtils = require('./deploy_utils');
 import agentContract = require('./agent_contract');
@@ -322,9 +322,7 @@ function removePiBlockerExtension(silent = true): boolean {
 function isPiInstalled(): boolean {
   if (fileExists(path.join(HOME, '.pi', 'agent'))) return true;
   try {
-    const res = process.platform === 'win32'
-      ? spawnSync('pi.cmd --version', { encoding: 'utf-8', timeout: 8000, shell: true, windowsHide: true })
-      : spawnSync('pi', ['--version'], { encoding: 'utf-8', timeout: 8000 });
+    const res = spawnCommandSync('pi', ['--version'], { encoding: 'utf-8', timeout: 8000 });
     return res.status === 0;
   } catch (_) {
     return false;

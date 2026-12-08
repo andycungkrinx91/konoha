@@ -11,28 +11,26 @@ import { formatRemediationProtocol } from './remediation_contract';
 export const MAX_CONTRACT_BYTES = 2400;
 
 export const ADHD_RULES: readonly string[] = Object.freeze([
-  'Lead with next runnable action, not context.',
-  'Number single-action steps; restate Step X of Y.',
-  'Cap visible lists at 5; suppress tangents.',
-  'Give concrete time estimates; make wins visible.',
+  'Lead with next runnable action.',
+  'Number single-action steps (Step X of Y).',
+  'Cap lists at 5; drop tangents.',
+  'State concrete time estimates and wins.',
   'End with one concrete next step.'
 ]);
 
 export const STE100_RULES: readonly string[] = Object.freeze([
-  'ASD-STE100: one word = one meaning; active voice; <=20w steps / <=25w statements.',
-  'Cite verified tool output (path, line, exit code) or mark unverified; ban hedging/filler.',
-  'Keep code, paths, commands, symbols, errors, URLs, and user quotes verbatim.'
+  'ASD-STE100: one word=one meaning; active voice; <=20w steps, <=25w statements.',
+  'Cite verified tool output (path, line, exit code) or mark unverified; no hedging.',
+  'Keep code, paths, commands, symbols, errors, URLs, and quotes verbatim.'
 ]);
 
 export const ANTISLOP_RULES: readonly string[] = Object.freeze([
   'Evidence over claims: verify before reporting success.',
-  'No placeholder handlers, empty catches, or TODO stubs.',
-  'UI only: no default-framework look, uniform card grids, or unmotivated UI gradients (never restricts 2D/3D art, SVG shading, or lighting).',
-  'Layout driven by real data, never filler.',
-  'Handle failure paths; never swallow errors silently.',
-  'No filler phrasing, "seamlessly leverage" copy, or emoji decoration.',
-  'Real labels, focus states, semantic elements.',
-  'Specific to purpose, never a copied template.'
+  'No stubs, placeholder handlers, empty catches, or swallowed errors.',
+  'Surgical Bugfix Rule: Patch exact root-cause lines only; never rewrite whole files, rename public APIs, or refactor unrelated code unless asked.',
+  'UI only: no stock grids/unmotivated gradients (never restricts 2D/3D art, SVG shading, or lighting).',
+  'Real data, labels, focus, and semantic markup; no copied templates.',
+  'Zero filler phrasing, hype copy, or emoji decoration.'
 ]);
 
 export interface DisciplineContractOptions {
@@ -79,7 +77,7 @@ export function buildDisciplineContract({
   const parts: string[] = [remediation];
 
   if (includeAntislop) {
-    parts.push('## Anti-Slop Mandate (every response and artifact)');
+    parts.push('## Anti-Slop Mandate');
     parts.push(ANTISLOP_RULES.map((r) => `- ${r}`).join('\n'));
   }
 
@@ -102,5 +100,5 @@ export function buildDisciplineContract({
  * Compact one-line fallback used when the full contract will not fit.
  */
 export const COMPACT_REMINDER =
-  'Discipline: ASD-STE100 (active voice, <=25w, cite verified tool output or mark unverified, code/paths verbatim); ' +
-  'no stubs or filler. Lead with next action, cap lists at five, end with one step.';
+  'Discipline: ASD-STE100 (active voice, <=25w, cite verified output or mark unverified, code/paths verbatim); ' +
+  'no stubs/filler. Next action first, lists <=5, one closing step.';

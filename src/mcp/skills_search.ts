@@ -294,13 +294,29 @@ export function findSkill(
   }
 }
 
-export function listSkills(agentName: string | null = null, fields: string[] | null = null): string {
+export interface ListSkillsOptions {
+  limit?: number;
+  offset?: number;
+  type?: string;
+  filter?: string;
+  include_references?: boolean;
+}
+
+const DEFAULT_LIST_SKILLS_LIMIT = 50;
+const MAX_LIST_SKILLS_LIMIT = 200;
+const MAX_LIST_SKILLS_BYTES = 16384;
+const MAX_TAG_STRING_CHARS = 256;
+
+export function listSkills(
+  agentName: string | null = null,
+  fields: string[] | null = null,
+  options: ListSkillsOptions = {}
+): string {
   process.stderr.write(`[mcp konoha] tool_call: list_skills(fields=${JSON.stringify(fields)})\n`);
   try { skillsSearchProject.autoMigrateProjectSkills(); } catch (_) { /* ignore */ }
 
-  const effFields = (fields && Array.isArray(fields) && fields.length > 0)
-    ? fields
-    : ['name', 'type', 'size'];
+  const explicitFields = Boolean(fields && Array.isArray(fields) && fields.length > 0);
+  const effFields = explicitFields ? (fields as string[]) : ['name', 'type', 'size'];
 
   let conn: Database | null = null;
   try { conn = db.acquirePooledConnection(); } catch (_) { conn = null; }
@@ -326,18 +342,45 @@ export function listSkills(agentName: string | null = null, fields: string[] | n
       rows = searchMirrorSkills('', 100, { allowEmpty: true });
     }
 
-    const skills: Record<string, unknown>[] = [];
+    const typeFilter = typeof options.type === 'string' && options.type.trim() ? options.type.trim().toLowerCase() : null;
+    const textFilter = typeof options.filter === 'string' && options.filter.trim() ? options.filter.trim().toLowerCase() : null;
+    const includeRefs = options.include_references !== false;
+
+    const allVisible: Array<{ row: SkillRow; denied: ReturnType<typeof denyIfUnauthorized> }> = [];
     const seenNames = new Set<string>();
     for (const row of rows) {
       if (seenNames.has(row.name)) continue;
       seenNames.add(row.name);
-      const denied = denyIfUnauthorized(row.name, row.tags, agentName);
       if (!isSkillRowVisible(row)) continue;
+      if (!includeRefs && row.type === 'reference') continue;
+      if (typeFilter && String(row.type || '').toLowerCase() !== typeFilter) continue;
+      if (textFilter && !`${row.name} ${row.skill_name || ''} ${row.type || ''}`.toLowerCase().includes(textFilter)) continue;
+      allVisible.push({ row, denied: denyIfUnauthorized(row.name, row.tags, agentName) });
+    }
+
+    allVisible.sort((a, b) => (a.row.type === 'skill' ? 0 : 1) - (b.row.type === 'skill' ? 0 : 1));
+    const totalCount = allVisible.length;
+    const offset = typeof options.offset === 'number' && options.offset > 0 ? Math.floor(options.offset) : 0;
+    const rawLimit = typeof options.limit === 'number' && options.limit > 0
+      ? Math.min(MAX_LIST_SKILLS_LIMIT, Math.floor(options.limit))
+      : ((explicitFields || Boolean(textFilter) || Boolean(typeFilter)) && totalCount <= 100
+          ? Math.max(1, totalCount)
+          : DEFAULT_LIST_SKILLS_LIMIT);
+    const keepFullTags = Boolean(explicitFields && totalCount <= 25 && effFields.includes('tags'));
+
+    const skills: Record<string, unknown>[] = [];
+    let approxBytes = 64;
+    for (const item of allVisible.slice(offset, offset + rawLimit)) {
+      const { row, denied } = item;
       const entry: Record<string, unknown> = {};
       if (effFields.includes('name')) entry.name = row.name;
       if (effFields.includes('type')) entry.type = row.type;
       if (effFields.includes('size')) entry.size = row.byte_size;
-      if (effFields.includes('tags')) entry.tags = row.tags;
+      if (effFields.includes('tags') && row.tags !== undefined) {
+        entry.tags = (!keepFullTags && row.tags.length > MAX_TAG_STRING_CHARS)
+          ? `${row.tags.slice(0, MAX_TAG_STRING_CHARS - 3)}...`
+          : row.tags;
+      }
       if (effFields.includes('lines')) entry.lines = row.line_count;
       if (effFields.includes('skill_name')) entry.skill_name = row.skill_name;
       if (denied) {
@@ -345,10 +388,23 @@ export function listSkills(agentName: string | null = null, fields: string[] | n
         entry.code = denied.code;
         entry.requires_lab = true;
       }
+      const entryBytes = Buffer.byteLength(JSON.stringify(entry), 'utf8') + 1;
+      if (skills.length > 0 && approxBytes + entryBytes > MAX_LIST_SKILLS_BYTES) break;
+      approxBytes += entryBytes;
       skills.push(entry);
     }
 
-    const res = JSON.stringify({ count: skills.length, skills });
+    const truncated = offset + skills.length < totalCount;
+    const res = JSON.stringify({
+      count: totalCount,
+      returned: skills.length,
+      total_count: totalCount,
+      limit: rawLimit,
+      offset,
+      truncated,
+      ...(truncated ? { next_offset: offset + skills.length } : {}),
+      skills
+    });
     logToolCall('list_skills', '', res, agentName);
     return res;
   } finally {

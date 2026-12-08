@@ -106,6 +106,14 @@ async function run() {
   assert.strictEqual(safe, false);
   console.log('✓ Extension unauthorized simulation passed');
 
+  // Windows cmd.exe /d /s /c quoting invariants shared across kernel spawnCommandSync & harness
+  assert.strictEqual(vectorSearch.quoteCmdArg('C:\\repo\\sub\\'), '"C:\\repo\\sub\\\\"', 'trailing backslashes must double before closing quote');
+  assert.strictEqual(vectorSearch.quoteCmdArg('a & b | c < d > e ^ f'), '"a & b | c < d > e ^ f"', 'metacharacters inside quotes must stay unescaped');
+  assert.strictEqual(vectorSearch.quoteCmdArg('say "hi"'), '"say ""hi"""', 'embedded quotes must keep cmd.exe quote parity balanced');
+  const quotedEnv = vectorSearch.quoteCmdArg('%PATH%&calc');
+  assert.ok(!quotedEnv.includes('%PATH%') && quotedEnv.includes('^%'), '%VAR% must split via ^% outside quotes');
+  console.log('✓ Windows cmd.exe quoting invariants passed');
+
   console.log('\nAll test_cross_platform tests passed!');
 }
 

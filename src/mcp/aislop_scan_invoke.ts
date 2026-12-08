@@ -566,8 +566,9 @@ function _createScanExecutionPlan(projectPath: string, options: AislopScanOption
     home: options.home,
     konohaHome: options.konohaHome,
     configPath: options.configPath,
-    ignorePath: options.ignorePath
-  });
+    ignorePath: options.ignorePath,
+    ...(options.configPath ? {} : { projectPath })
+  } as Parameters<typeof resolveClientAislopConfig>[0]);
   const gateStage = options.gateStage === 'final'
     ? 'final'
     : (options.gateStage === 'intermediate' || options.incremental === true ? 'intermediate' : undefined);

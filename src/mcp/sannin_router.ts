@@ -1,6 +1,7 @@
 'use strict';
 
 import type SoulMod = require('@konoha/domain');
+import { sliceBytesPreservingHeadMiddleTail } from '@konoha/kernel';
 
 type AnyRec = Record<string, unknown>;
 
@@ -209,15 +210,6 @@ export function formatRouteLine(route: RouteDecision | null | undefined): string
   return `**Route Decision**: \`${route.mode}\` (confidence ${route.confidence})${why}\n`;
 }
 
-function coverBytes(text: string, maxBytes: number): string {
-  if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text;
-  let out = text;
-  while (Buffer.byteLength(out, 'utf8') > maxBytes) {
-    out = out.substring(0, Math.max(0, out.length - 24));
-  }
-  return `${out.trimEnd()} …`;
-}
-
 /**
  * The soul is already loaded into the subagent prompt; the envelope only needs
  * the behaviour directive plus the archetype so the operator can see which
@@ -242,7 +234,7 @@ function buildSoulSnippet(agentName: string, projectPath: string | null): string
       if (rendered.length > 0) parts.push(rendered.join(' · '));
     }
     if (parts.length === 0) return '';
-    return coverBytes(parts.join(' — '), SOUL_SNIPPET_BYTES);
+    return sliceBytesPreservingHeadMiddleTail(parts.join(' — '), SOUL_SNIPPET_BYTES, { markerLabel: 'soul-cap' });
   } catch (_) {
     return '';
   }

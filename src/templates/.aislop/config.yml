@@ -20,7 +20,7 @@ quality:
   maxFunctionLoc: 80
   maxFileLoc: 450
   maxNesting: 3
-  maxParams: 5
+  maxParams: 4
 
 security:
   audit: true

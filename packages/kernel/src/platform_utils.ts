@@ -8,6 +8,7 @@ import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { loadPrimitives } from './primitives_bridge.js';
+import { swallow } from './swallowed_error.js';
 
 export interface SafeSymlinkResult {
   ok: boolean;
@@ -538,6 +539,69 @@ function resolveRepoAsset(segments: string[], fromDir?: string): string | null {
   return null;
 }
 
+function _isRunnableCandidate(candidate: string): boolean {
+  try {
+    const st = fs.statSync(candidate);
+    return st.isFile() && (IS_WIN || (st.mode & 0o111) !== 0);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') swallow(err, 'platform_utils#findExecutableOnPath');
+    return false;
+  }
+}
+
+function findExecutableOnPath(bin: string, pathEnv?: string): string | null {
+  if (!bin) return null;
+  if (path.isAbsolute(bin)) return fileExists(bin) ? bin : null;
+  const dirs = (typeof pathEnv === 'string' ? pathEnv : (process.env.PATH || process.env.Path || '')).split(path.delimiter).filter(Boolean);
+  for (const d of userBinDirs()) {
+    if (d && !dirs.includes(d) && fileExists(d)) dirs.push(d);
+  }
+  const exts = IS_WIN ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const candidate = path.join(dir, bin + ext);
+      if (_isRunnableCandidate(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+/**
+ * Quote a single argument for `cmd.exe /d /s /c "..."` targeting `.cmd`/`.bat` shims.
+ * Splits `%` into `^%` outside quotes so `%VAR%` never expands in `cmd.exe`, keeps
+ * `&|<>()^` inside quotes without injecting literal carets, doubles embedded `"`
+ * cleanly so cmd.exe quote parity never breaks, and doubles trailing `\` before `"`.
+ */
+function quoteCmdArg(value: string): string {
+  const flat = value.replace(/[\r\n]+/g, ' ').replace(/\0/g, '');
+  const quoteSegment = (segment: string): string => {
+    const escaped = segment
+      .replace(/(\\*)"/g, '$1$1""')
+      .replace(/(\\+)$/, '$1$1');
+    return `"${escaped}"`;
+  };
+  return flat.split('%').map(quoteSegment).join('^%');
+}
+
+function spawnCommandSync(
+  bin: string,
+  args: string[] = [],
+  options: import('node:child_process').SpawnSyncOptionsWithStringEncoding = { encoding: 'utf-8' }
+): import('node:child_process').SpawnSyncReturns<string> {
+  const resolved = findExecutableOnPath(bin) || bin;
+  if (IS_WIN && /\.(cmd|bat)$/i.test(resolved)) {
+    const cmdLine = `"${[resolved, ...args].map(quoteCmdArg).join(' ')}"`;
+    return spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdLine], {
+      ...options,
+      shell: false,
+      windowsHide: true,
+      windowsVerbatimArguments: true
+    });
+  }
+  return spawnSync(resolved, args, { ...options, shell: false, windowsHide: true });
+}
+
 export {
   IS_WIN,
   fileExists,
@@ -562,5 +626,8 @@ export {
   getCallerPathEnv,
   isCommandAvailable,
   detectPythonOrDefault,
-  normalizeCommand
+  normalizeCommand,
+  findExecutableOnPath,
+  quoteCmdArg,
+  spawnCommandSync
 };

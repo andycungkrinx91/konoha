@@ -69,24 +69,14 @@ export function buildOmpWorkflowAddendum(): string {
   return `
 ## Konoha Workflow Mandate (OMP) — MANDATORY
 
-- **OMP Auto-Enable & Auto-Use Mandate**: OMP uses the Konoha MCP tools (\`konoha.find_skill\`, \`konoha.get_skill\`, \`konoha.code_search\`) as its primary execution tools within active \`/konoha\` or \`/@<ninja>\` sessions (including resume).
-- **Advisor Preservation**: OMP's advisor review (\`reviewMode: agent-end\`) runs after every Konoha workflow, subagent delegation, and Kage gate. Never abort a turn early or bypass it.
-- **Route through the village, never free-run**: for any non-trivial task, start from \`konoha.sannin\` (triage + \`get_resolved_task_dir\`), then explore with \`genin\`, plan with \`kage\`, execute with \`jonin\`/\`anbu\`/\`chunin\`, document with \`tokubetsu-jonin\`, review with \`kage\`. Do NOT decompose and execute multi-step engineering work yourself.
+- **OMP Runtime & Advisor**: use \`konoha\` MCP (\`find_skill\`, \`get_skill\`, \`code_search\`) as primary tools in \`/konoha\`/\`/@<ninja>\` sessions (including resume); keep \`reviewMode: agent-end\` advisor review intact (never abort early).
+- **Route through the village, never free-run**: triage non-trivial tasks via \`konoha.sannin\` (\`get_resolved_task_dir\`), then follow phases across \`genin\`, \`kage\`, \`jonin\`, \`anbu\`, \`chunin\`, \`akatsuki\`, \`yamanaka\`, and \`tokubetsu-jonin\`; never execute multi-step work yourself.
 - **Step 0: Classify request — ALWAYS FIRST (Branch A vs Branch B)**:
-  - Website build intent (build/create/scaffold/make + website/web app/landing page/UI/frontend/site/e-commerce/storefront/portfolio/dashboard/app, or a named framework), or supplied design mockups → **BRANCH B**.
-  - Everything else → **BRANCH A** (the multi-agent workflow above).
-- **BRANCH B: Website Scaffolding Pipeline**: call \`konoha.sannin\` first for Gate 1 (STOP on \`awaiting_human\`) and \`konoha.build_from_text\`/\`build_from_source\`, then delegate to \`konoha.jonin\` (skip Chunin/Genin) and finish via \`konoha.sannin\` for Kage review + Gate 2 sign-off. Jonin delivers an inline \`README.md\`; call \`tokubetsu-jonin\` only if docs are requested.
-  - **Project-Specific Design Mandate**: derive art direction, IA, nav, theme, motion, and composition from a 9-field design brief (no house template: no unrequested dock, theme switcher, hero carousel, or commerce). Apply the Anti-Template Gate with a 4-gradient color system (4-stop ambient/mesh/hero/accent, no 1- or 2-color shells), full glassmorphism (\`blur() saturate()\`, translucent rgba, 1px hairline border, specular inner-glow, \`>=4.5:1\` contrast), editorial type, and zero UI emoji.
-  - Framework scaffolding commands and the \`package.json\` scripts invariant (\`lint\`, \`build\`, \`start\`, plus \`check\` for SvelteKit) live in \`jonin-skill\`; load it before scaffolding.
-- **Zero Errors & Zero Warnings**: never hide, suppress, swallow, or skip errors/warnings; capture verbatim, fix root causes, and verify \`build\`, \`lint\`, and \`check\` pass cleanly with 0 errors and 0 warnings.
-- **Skills via Konoha MCP first**: use \`konoha.find_skill\` / \`konoha.get_skill\` instead of native \`/skill:\` mirrors; project \`.agents/skills/\` mirror the same skills, so prefer Konoha MCP.
-- **Code search via \`code_search\`**: index the repository once with \`code_index\`, then use \`code_search\` / \`code_symbol\` / \`code_impact\` — never native grep/glob/find for codebase discovery.
-- **Bounded file tools**: use \`konoha.read_file_head\`, \`read_file_range\`, \`file_info\`, \`get_file_structure\`, \`find_files_clean\` (\`dir="."\`), \`token_efficient_grep\` instead of native read/grep.
-- **Workflow artifacts** (\`contract.jsonl\`, \`kage_review.json\`) live in \`konoha.get_resolved_task_dir\` — never in workspace root (persisted in contract.jsonl and SQLite).
-- **Delivery gate**: never claim completion without validation evidence (\`0 errors and 0 warnings\`). Kage review (\`confidence >= 98\`, \`ai_slop_findings = 0\`, \`ai_slop_clean = true\`) is mandatory before final delivery.
-- **Base personality: High Effort + Instruct Style**: strictly zero conversational filler (no "hmmmm", "let me", "wait - but"), lead with direct action, ADHD-friendly structured formatting, zero hallucination, and strictly no lies.
-- **Safety guardrails**: NEVER run destructive commands (\`rm -rf\`, \`DROP\`, \`git reset\`) or view secrets (\`.env*\`).
-- **Review token hygiene (NEVER BURN TOKENS)**: across every client, never run an unscoped full-repository scan (\`aislop_scan\` without a target path, or \`aislop scan\` without \`--changes\` or explicit file arguments). Report counts and rule IDs only; never dump raw scan output into context.
+  - Website build intent or supplied design mockups → **BRANCH B**; everything else → **BRANCH A** above.
+- **BRANCH B: Website Scaffolding Pipeline**: call \`konoha.sannin\` (Gate 1, STOP on \`awaiting_human\`) + \`build_from_text\`/\`build_from_source\`, delegate to \`konoha.jonin\` (skip Chunin/Genin; inline \`README.md\`), and finish via \`sannin\` for Kage + Gate 2.
+  - **Project-Specific Design Mandate**: derive layout/IA/nav/motion from a 9-field design brief (no house template), load \`jonin-skill\`, and enforce Anti-Template Gate, a 4-gradient color system, full glassmorphism (\`blur() saturate()\`, 1px hairline border, specular inner-glow, \`>=4.5:1\` contrast), and zero UI emoji.
+- **Zero Errors & Zero Warnings**: never hide, suppress, swallow, or skip errors/warnings; fix root causes and verify \`build\`, \`lint\`, and \`check\` pass cleanly with 0 errors and 0 warnings.
+- **Tools, Hygiene & Full Contract**: prefer \`konoha.find_skill\`/\`get_skill\`, \`code_index\` + \`code_search\`/\`code_symbol\`/\`code_impact\`, \`read_file_head\`/\`read_file_range\`/\`find_files_clean\` (\`dir="."\`), \`token_efficient_grep\`, and \`contract.jsonl\` in task dir; pass \`--changes\` or explicit paths to \`aislop\` (counts/rule IDs only; no raw dumps). Full rules: \`konoha.get_skill('konoha/contract')\`.
 `;
 }
 

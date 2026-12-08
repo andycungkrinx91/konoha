@@ -69,7 +69,7 @@ function buildPhase4b2DomainSpecs(domainDist) {
       'recordSlopResult', 'restartTask', 'resumeTask', 'safeJsonParse', 'setProjectSdlcConfig',
       'updateTask', 'writeFinalReportContract', 'writePlanContract'
     ]),
-    d('workflow/kage-reviewer/sdlc_readiness', 'workflowKageSdlcReadiness', ['CREATION_WORDS', 'DOMAIN_KEYWORDS', 'FILE_PATH_REGEX', 'PLACEHOLDER_REGEX', 'checkReadiness', 'detectReviewIndependence', 'evaluateAntiSlopDeliveryGate', 'generateSlopFixTask', 'isKonohaRepository', 'resolveProjectAcceptanceCriteria']),
+    d('workflow/kage-reviewer/sdlc_readiness', 'workflowKageSdlcReadiness', ['CREATION_WORDS', 'DOMAIN_KEYWORDS', 'FILE_PATH_REGEX', 'PLACEHOLDER_REGEX', 'checkReadiness', 'detectReviewIndependence', 'evaluateAntiSlopDeliveryGate', 'evaluateSurgicalBugFixGuard', 'generateSlopFixTask', 'hasExplicitRefactorIntent', 'isKonohaRepository', 'resolveProjectAcceptanceCriteria']),
     d('workflow/kage-reviewer/skill_guardian', 'workflowKageSkillGuardian', ['DANGEROUS_PATTERNS', 'GUARDIAN_THRESHOLD', 'buildSanitizedEnvironment', 'installSkillWithGuardian', 'recordGuardianFindingToKnowledge', 'scanSkillDirectory', 'validateSkillSourceTarget']),
     d('workflow/kage-reviewer/structured_judgment', 'workflowKageStructuredJudgment', ['SJ_AMBIGUITY_MARGIN', 'SJ_CACHE_MAX', 'SJ_FALLBACK_TTL_MS', 'SJ_MAX_TOKENS', 'SJ_MIN_CONFIDENCE', 'SJ_MODEL_TIMEOUT_MS', 'SJ_PROMPT_CHARS', 'clearJudgmentCache', 'judgeDrift', 'judgeRoute']),
     d('workflow/qa-automation/qa_codify', 'workflowQaCodify', ['buildSpecFile', 'findProjectRoot', 'getSha256', 'qaCodify', 'stripAnsi', 'verifyFlowExecution']),

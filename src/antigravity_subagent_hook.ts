@@ -48,7 +48,7 @@ function getCanonicalAgentNames(): string[] {
   return cachedCanonicalAgentNames;
 }
 
-const HOME = os.homedir();
+const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 // Self-contained: derive agent paths from HOME rather than importing bin/lib/paths.
 const USER_AGENTS_YAML = path.join(HOME, '.agents', 'agents.yaml');
 const GLOBAL_CLI_AGENTS_DIR = path.join(HOME, '.gemini', 'antigravity-cli', 'agents');

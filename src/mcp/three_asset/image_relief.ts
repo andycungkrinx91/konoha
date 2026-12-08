@@ -314,7 +314,7 @@ function buildImageReliefScene(
   );
 
   const reliefMaterial = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(options.color || '#4f46e5'),
+    color: new THREE.Color(options.color || '#64748b'),
     roughness: 0.34,
     metalness: 0.25,
     clearcoat: 0.25,

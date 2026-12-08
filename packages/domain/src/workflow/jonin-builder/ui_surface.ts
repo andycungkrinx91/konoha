@@ -34,9 +34,9 @@ const DOCS_SITE_DEPS = ['@docusaurus/core', 'vitepress', 'nextra', 'mkdocs', 'do
  * never a first-pass defect, so it is reported as advisory on `application`.
  */
 export const SURFACE_BLOCKING_GATES: Record<UiSurfaceKind, readonly string[]> = {
-  marketing: ['grad_tokens', 'glassmorphism', 'carousel', 'nav', 'theme_toggle', 'bottom_dock', 'placeholder', 'runtime_hygiene'],
-  application: ['grad_tokens', 'glassmorphism', 'nav', 'placeholder', 'runtime_hygiene'],
-  docs: ['nav', 'placeholder']
+  marketing: ['no_purple', 'grad_tokens', 'glassmorphism', 'framer_motion', 'carousel', 'nav', 'theme_toggle', 'bottom_dock', 'placeholder', 'runtime_hygiene'],
+  application: ['no_purple', 'grad_tokens', 'glassmorphism', 'framer_motion', 'nav', 'placeholder', 'runtime_hygiene'],
+  docs: ['no_purple', 'nav', 'placeholder']
 };
 
 function _readPackageJson(projectDir: string): Record<string, unknown> | null {

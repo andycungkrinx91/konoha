@@ -208,7 +208,7 @@ async function buildCsgNode(
 
     const mMesh = resultManifold.getMesh();
     const geom = manifoldMeshToThreeGeometry(THREE, mMesh);
-    const mat = builders.buildMaterial(THREE, baseMaterialSpec || { color: '#6366f1' });
+    const mat = builders.buildMaterial(THREE, baseMaterialSpec || { color: '#64748b' });
     const mesh = new THREE.Mesh(geom, mat);
     mesh.name = nodeSpec.name || `csg_${op}`;
     mesh.userData.manifold = resultManifold;

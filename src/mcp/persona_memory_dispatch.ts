@@ -55,7 +55,9 @@ function _defaultBoundPersonaMemories(mems: unknown): MemRecord[] {
     source_type: m.source_type || 'agent',
     source_ref: m.source_ref || '',
     title: m.title,
-    content: m.content && String(m.content).length > 300 ? String(m.content).substring(0, 300) + '...' : m.content,
+    content: m.content && String(m.content).length > 300
+      ? runtimeState.slicePreservingHeadMiddleTail(String(m.content), 300, { markerLabel: 'truncated' })
+      : m.content,
     updated_at: m.updated_at
   }));
 }

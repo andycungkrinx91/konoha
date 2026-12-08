@@ -27,7 +27,10 @@ function _resolveWorkerScript(): string {
 }
 
 export const WORKER_SCRIPT = _resolveWorkerScript();
-export const LOCK_FILE = path.join(os.homedir(), '.konoha', 'blender.lock');
+const _konohaRoot = process.env.KONOHA_HOME
+  ? path.resolve(process.env.KONOHA_HOME)
+  : path.join(process.env.HOME || process.env.USERPROFILE || os.homedir(), '.konoha');
+export const LOCK_FILE = path.join(_konohaRoot, 'blender.lock');
 export const TOTAL_AGENT_STEPS = 6;
 const ORGANIC_ARCHETYPES = new Set(['game-creature', 'game-character']);
 const ORGANIC_HINT = /\b(creature|fox|kurama|wolf|quadruped|organic|beast|fur|animal|dragon)\b/i;

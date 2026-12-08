@@ -10,14 +10,15 @@ Canonical design system directives and production blueprints for **Next.js 16.3 
 - Compose hero stages, sections, and interactive surfaces dynamically around the product domain and prompt.
 - Composition, section order, theme count, and compact navigation pattern come from the 9-field design brief; never reuse a house template. Place the brand identity cleanly on the left of a horizontal header (`flex items-center justify-between`).
 - **Compact Desktop Nav, Mobile-Only Dock & Zero Hamburger**: Select seeded `desktop_nav_pattern` (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, `editorial-popover-bar`; `14px-16px` items, `min-h-[44px]`). Mobile (`<768px`) uses ONLY a mobile-only `data-bottom-dock` (`md:hidden` so hidden/non-interactive on desktop); strictly ban hamburger toggles, mobile drawers, slide-out menus, and oversized full-screen display-font menu overlays (`>=24px` nav links or `inset-0` overlays).
-- **Full-Width Hero & Frameless 3D**: Hero (`>= 4` slides) must be full-width edge-to-edge (`w-full`, zero `max-width`/boxed/rounded wrapper); hero 3D canvas/object must be transparent and frameless (no card box, border, opaque bg, or white panel).
+- **Full-Width Photographic Hero Banner & Frameless 3D**: Hero (`>= 4` slides) must span full width edge-to-edge (`w-full`, zero `max-width`/boxed/rounded wrapper) and render a real full-bleed photographic `<img>` / `<Image>` banner (`object-cover`) across slides — strictly ban narrow boxed hero cards or `<svg>` icon placeholder graphics; hero 3D canvas/object must be transparent and frameless (no card box, border, opaque bg, or white panel).
+- **Strict Zero-Purple Palette**: Never emit purple, violet, indigo, fuchsia, or magenta CSS tokens, hex values (`#6366f1`, `#8b5cf6`, `#a855f7`, `#ec4899`), or Tailwind classes (`bg-purple-*`, `bg-indigo-*`, `from-violet-*`).
 
 ### 2. Adaptive Dark/Light/System Contrast, Uniform Glass & Runtime Hygiene
 - Define ink/bone tokens (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--border-hairline`, `--glass-specular`, `--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--header-scrolled-bg`, `--header-scrolled-fg`) with `>= 4.5:1` contrast across `light`, `dark`, and `system` (including scrolled sticky headers).
 - Apply **uniform glassmorphism** (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` border, `inset 0 1px 0` glow) across ALL cards (`product`, `feature`, `bento`, `metric`, `content` **and nested/inner cards**); ban plain white cards and ad-hoc corner tints. Guard `localStorage` via `useMounted()`.
 
-### 3. Motion Choreography (`motion/react`), Gesture Touch Safety & Zero Clock Deprecations
-- Every card animates via Framer Motion (`motion`, `layout`, `whileHover`/`whileInView` spring in `'use client'` leaves + `prefers-reduced-motion`). Apply `touch-action: none` on `@use-gesture`/drag targets; ban deprecated `THREE.Clock` (use `THREE.Timer` or RAF delta); enforce zero console errors, browser/build warnings, or deprecations.
+### 3. Full Framer Motion Choreography (`motion/react`), Gesture Touch Safety & Zero Clock Deprecations
+- Never rely on CSS `@keyframes` or hover effects alone: every hero stage, card, and section MUST use full Framer Motion (`motion/react` `motion.*`, `AnimatePresence`, `LayoutGroup`/`layoutId`, `variants` + `staggerChildren`, `useScroll`/`useTransform`, `whileHover`/`whileInView` spring physics + `useReducedMotion` in `'use client'` leaves). Apply `touch-action: none` on `@use-gesture`/drag targets; ban deprecated `THREE.Clock` (use `THREE.Timer` or RAF delta); enforce zero console errors, browser/build warnings, or deprecations.
 
 ### 4. Konoha Signature & Zero Errors Quality Gate
 - Include `<meta name="generator" content="Build by konoha">` in `app/layout.tsx` metadata (`other: { generator: 'Build by konoha' }` or `generator: 'Build by konoha'`) and render the visible text `Build by konoha` in `<footer>`.
@@ -44,8 +45,8 @@ Canonical design system directives and production blueprints for **Next.js 16.3 
     --border-hairline: rgba(244, 239, 236, 0.18);
     --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
     --grad-1: #f59e0b;
-    --grad-2: #ec4899;
-    --grad-3: #6366f1;
+    --grad-2: #f43f5e;
+    --grad-3: #0ea5e9;
     --grad-4: #14b8a6;
     --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
     --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
@@ -93,8 +94,6 @@ article,
 }
 
 .hero-3d-stage { perspective: 1200px; transform-style: preserve-3d; }
-.hero-3d-slide { transform: perspective(1200px) rotateY(0deg) translateZ(0); animation: slideIn3d 520ms cubic-bezier(0.16, 1, 0.3, 1); }
-@keyframes slideIn3d { from { opacity: 0.45; transform: perspective(1200px) rotateY(7deg) translateZ(-28px); } to { opacity: 1; transform: perspective(1200px) rotateY(0deg) translateZ(0); } }
 .bottom-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(0.75rem + env(safe-area-inset-bottom)); z-index: 910; backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -314,34 +313,42 @@ export interface Project {
   githubUrl: string;
 }
 
-export function PortfolioHero({ name, role, bio }: { name: string; role: string; bio: string }) {
+export function PortfolioHero({ name, bio, bannerUrl }: { name: string; bio: string; bannerUrl: string }) {
   return (
-    <section className="py-16 md:py-24 text-center max-w-4xl mx-auto px-4">
-      <div className="inline-flex items-center gap-2 rounded-full border border-[var(--theme-border)] bg-[var(--theme-secondary)] px-4 py-1.5 text-xs font-semibold text-[var(--theme-primary)] mb-6">
-        <Sparkle className="h-3.5 w-3.5" />
-        <span>Available for Strategic Projects & Architecture</span>
-      </div>
-      <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-[var(--text-primary)] leading-tight">
-        Building high-performance software with <span className="bg-[image:var(--grad-mesh)] bg-clip-text text-transparent">{name}</span>
-      </h1>
-      <p className="mt-6 text-lg sm:text-xl text-[var(--text-muted)] max-w-2xl mx-auto leading-relaxed">
-        {bio}
-      </p>
-      <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-        <Link
-          href="#projects"
-          className="inline-flex items-center gap-2 rounded-xl bg-[image:var(--grad-mesh)] px-6 py-3 text-sm font-semibold text-white shadow-md transition-all cursor-pointer"
-        >
-          View Case Studies
-          <ArrowRight className="h-4 w-4" />
-        </Link>
-        <Link
-          href="#contact"
-          className="inline-flex items-center gap-2 rounded-xl glass-surface px-6 py-3 text-sm font-semibold text-[var(--text-primary)] transition-all cursor-pointer"
-        >
-          Get in Touch
-        </Link>
-      </div>
+    <section className="relative w-full min-h-[75dvh] overflow-hidden flex items-end py-16 md:py-24 px-6 md:px-14">
+      <img src={bannerUrl} alt={`${name} showcase banner`} className="absolute inset-0 h-full w-full object-cover -z-10" />
+      <motion.div
+        initial={{ opacity: 0, y: 24 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+        className="w-full"
+      >
+        <div className="inline-flex items-center gap-2 rounded-full border border-[var(--theme-border)] bg-[var(--theme-secondary)] px-4 py-1.5 text-xs font-semibold text-[var(--theme-primary)] mb-6">
+          <Sparkle className="h-3.5 w-3.5" />
+          <span>Available for Strategic Projects & Architecture</span>
+        </div>
+        <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-[var(--text-primary)] leading-tight max-w-4xl">
+          Building high-performance software with <span className="bg-[image:var(--grad-mesh)] bg-clip-text text-transparent">{name}</span>
+        </h1>
+        <p className="mt-6 text-lg sm:text-xl text-[var(--text-muted)] max-w-2xl leading-relaxed">
+          {bio}
+        </p>
+        <div className="mt-8 flex flex-wrap items-center gap-4">
+          <Link
+            href="#projects"
+            className="inline-flex items-center gap-2 rounded-xl bg-[image:var(--grad-mesh)] px-6 py-3 text-sm font-semibold text-white shadow-md cursor-pointer"
+          >
+            View Case Studies
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link
+            href="#contact"
+            className="inline-flex items-center gap-2 rounded-xl glass-surface px-6 py-3 text-sm font-semibold text-[var(--text-primary)] cursor-pointer"
+          >
+            Get in Touch
+          </Link>
+        </div>
+      </motion.div>
     </section>
   );
 }
@@ -493,6 +500,17 @@ export function SignatureGlassNav({
   );
 }
 
+export interface BannerSlide {
+  id: string;
+  tag: string;
+  headline: string;
+  summary: string;
+  image: string;
+  imageAlt: string;
+}
+
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
+
 export function InteractiveHeroBannerCarousel({
   slides,
   intervalMs = 3400
@@ -503,6 +521,10 @@ export function InteractiveHeroBannerCarousel({
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
+  const stageRef = useRef<HTMLElement | null>(null);
+  const reduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll({ target: stageRef, offset: ['start start', 'end start'] });
+  const bannerY = useTransform(scrollYProgress, [0, 1], ['0%', '14%']);
 
   const step = (delta: number) => {
     if (slides.length === 0) return;
@@ -510,70 +532,96 @@ export function InteractiveHeroBannerCarousel({
   };
 
   useEffect(() => {
-    if (slides.length <= 1 || typeof window === 'undefined') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (slides.length <= 1 || typeof window === 'undefined' || reduceMotion) return;
     const id = setInterval(() => {
       if (!paused) step(1);
     }, intervalMs);
     return () => clearInterval(id);
-  }, [paused, slides.length, intervalMs]);
+  }, [paused, slides.length, intervalMs, reduceMotion]);
 
   const current = slides[activeIndex];
   return (
-    <section
-      aria-roledescription="carousel"
-      aria-label="Featured showcase highlights"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
-        else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
-      }}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocusCapture={() => setPaused(true)}
-      onBlurCapture={() => setPaused(false)}
-      onTouchStart={(e) => { touchStartX.current = e.touches[0]?.clientX ?? null; }}
-      onTouchEnd={(e) => {
-        if (touchStartX.current === null) return;
-        const dx = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
-        if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
-        touchStartX.current = null;
-      }}
-      className="glass-surface hero-3d-stage rounded-3xl p-8 md:p-12 shadow-xl space-y-6"
-    >
-      {current && (
-        <div key={current.id} aria-live="polite" className="hero-3d-slide space-y-3">
-          <span className="text-xs font-bold uppercase tracking-widest text-[var(--theme-primary)]">{current.tag}</span>
-          <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight text-[var(--theme-text)]">{current.headline}</h1>
-          <p className="max-w-2xl text-base md:text-lg text-[var(--theme-muted)]">{current.summary}</p>
+    <LayoutGroup>
+      <section
+        ref={stageRef}
+        aria-roledescription="carousel"
+        aria-label="Featured showcase highlights"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+          else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+        }}
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onFocusCapture={() => setPaused(true)}
+        onBlurCapture={() => setPaused(false)}
+        onTouchStart={(e) => { touchStartX.current = e.touches[0]?.clientX ?? null; }}
+        onTouchEnd={(e) => {
+          if (touchStartX.current === null) return;
+          const dx = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+          if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+          touchStartX.current = null;
+        }}
+        className="hero-3d-stage relative w-full min-h-[78dvh] overflow-hidden flex flex-col justify-end px-6 md:px-14 py-12"
+      >
+        <AnimatePresence mode="wait">
+          {current && (
+            <motion.div
+              key={current.id}
+              aria-live="polite"
+              initial={reduceMotion ? false : { opacity: 0, scale: 1.03 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reduceMotion ? undefined : { opacity: 0, scale: 0.985 }}
+              transition={{ type: 'spring', stiffness: 220, damping: 26 }}
+              className="w-full"
+            >
+              <motion.div style={reduceMotion ? undefined : { y: bannerY }} className="absolute inset-0 -z-10">
+                <img src={current.image} alt={current.imageAlt || current.headline} className="h-full w-full object-cover" />
+              </motion.div>
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ type: 'spring', stiffness: 280, damping: 24, staggerChildren: 0.08 }}
+                className="relative z-10 max-w-3xl space-y-3"
+              >
+                <span className="text-xs font-bold uppercase tracking-widest text-[var(--theme-primary)]">{current.tag}</span>
+                <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight text-[var(--theme-text)]">{current.headline}</h1>
+                <p className="max-w-2xl text-base md:text-lg text-[var(--theme-muted)]">{current.summary}</p>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <div className="relative z-10 mt-8 flex flex-wrap items-center justify-between gap-4">
+          <div role="tablist" aria-label="Slide selector" className="flex items-center gap-2">
+            {slides.map((s, idx) => (
+              <motion.button
+                key={s.id}
+                type="button"
+                role="tab"
+                whileHover={reduceMotion ? undefined : { scale: 1.15 }}
+                whileTap={reduceMotion ? undefined : { scale: 0.94 }}
+                aria-selected={idx === activeIndex}
+                aria-label={`Slide ${idx + 1}: ${s.headline}`}
+                onClick={() => setActiveIndex(idx)}
+                className="relative h-3 w-8 rounded-full border border-[var(--theme-border)] cursor-pointer overflow-hidden"
+              >
+                {idx === activeIndex && (
+                  <motion.span layoutId="hero-active-dot" transition={{ type: 'spring', stiffness: 360, damping: 28 }} className="absolute inset-0 bg-[var(--theme-primary)]" />
+                )}
+              </motion.button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <motion.button type="button" whileHover={reduceMotion ? undefined : { scale: 1.05 }} whileTap={reduceMotion ? undefined : { scale: 0.96 }} aria-label="Previous slide" onClick={() => step(-1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl glass-surface text-[var(--text-primary)] px-3 cursor-pointer">
+              <CaretLeft className="h-4 w-4" />
+            </motion.button>
+            <motion.button type="button" whileHover={reduceMotion ? undefined : { scale: 1.05 }} whileTap={reduceMotion ? undefined : { scale: 0.96 }} aria-label="Next slide" onClick={() => step(1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl glass-surface text-[var(--text-primary)] px-3 cursor-pointer">
+              <CaretRight className="h-4 w-4" />
+            </motion.button>
+          </div>
         </div>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div role="tablist" aria-label="Slide selector" className="flex items-center gap-2">
-          {slides.map((s, idx) => (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              aria-selected={idx === activeIndex}
-              aria-label={`Slide ${idx + 1}: ${s.headline}`}
-              onClick={() => setActiveIndex(idx)}
-              className={`h-3 w-3 rounded-full transition-transform cursor-pointer ${
-                idx === activeIndex ? 'bg-[var(--theme-primary)] scale-125' : 'border border-[var(--theme-border)] bg-transparent'
-              }`}
-            />
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <button type="button" aria-label="Previous slide" onClick={() => step(-1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl glass-surface text-[var(--text-primary)] px-3 cursor-pointer">
-            <CaretLeft className="h-4 w-4" />
-          </button>
-          <button type="button" aria-label="Next slide" onClick={() => step(1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl glass-surface text-[var(--text-primary)] px-3 cursor-pointer">
-            <CaretRight className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-    </section>
+      </section>
+    </LayoutGroup>
   );
 }
 ```

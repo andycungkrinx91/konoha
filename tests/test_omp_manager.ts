@@ -159,6 +159,18 @@ try {
   const status = ompManager.getOmpStatus();
   assert.strictEqual(typeof status.installed, 'boolean');
 
+  // H1: getOmpConfigPath & removeOmpConfig honor options.home
+  const h1Home = path.join(tmpDir, 'h1-home');
+  fs.mkdirSync(path.join(h1Home, '.omp', 'agent'), { recursive: true });
+  const h1CfgPath = ompManager.getOmpConfigPath({ home: h1Home });
+  assert.strictEqual(h1CfgPath, path.join(h1Home, '.omp', 'agent', 'mcp.json'));
+  ompManager.registerOmpMcp({ home: h1Home, silent: true });
+  assert.ok(fs.existsSync(h1CfgPath), 'H1: registerOmpMcp writes under options.home');
+  assert.strictEqual(ompManager.removeOmpConfig(true, { home: h1Home }), true);
+  const afterH1Remove = JSON.parse(fs.readFileSync(h1CfgPath, 'utf8'));
+  assert.strictEqual(afterH1Remove.mcpServers.konoha, undefined, 'H1: removeOmpConfig strips konoha under options.home');
+  assert.strictEqual(afterH1Remove.mcpServers.aislop, undefined, 'H1: removeOmpConfig strips aislop under options.home');
+
   // Clean removal
   const rmResult = ompManager.removeOmpConfig(true);
   assert.strictEqual(typeof rmResult, 'boolean');

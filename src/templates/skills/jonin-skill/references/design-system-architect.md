@@ -32,22 +32,22 @@ Expert guide for building and maintaining scalable UI design systems. Covers des
 @import "tailwindcss";
 
 @theme {
-  /* --- Color System (OKLCH for wide-gamut P3 displays) --- */
+  /* --- Color System (OKLCH wide-gamut non-purple sky/cobalt palette) --- */
   /* Brand */
-  --color-brand-50:  oklch(97% 0.015 250);
-  --color-brand-100: oklch(93% 0.04  250);
-  --color-brand-500: oklch(55% 0.22  250);
-  --color-brand-700: oklch(40% 0.18  250);
-  --color-brand-900: oklch(20% 0.10  250);
+  --color-brand-50:  oklch(97% 0.015 225);
+  --color-brand-100: oklch(93% 0.04  225);
+  --color-brand-500: oklch(55% 0.19  225);
+  --color-brand-700: oklch(40% 0.16  225);
+  --color-brand-900: oklch(20% 0.09  225);
 
   /* Semantic (maps to brand in light/dark automatically) */
   --color-primary:     var(--color-brand-500);
   --color-primary-fg:  oklch(100% 0 0);        /* White */
   --color-surface:     oklch(100% 0 0);        /* White */
-  --color-surface-2:   oklch(97% 0.005 250);
-  --color-border:      oklch(90% 0.01  250);
-  --color-text:        oklch(15% 0.02  250);
-  --color-text-muted:  oklch(50% 0.015 250);
+  --color-surface-2:   oklch(97% 0.005 225);
+  --color-border:      oklch(90% 0.01  225);
+  --color-text:        oklch(15% 0.02  225);
+  --color-text-muted:  oklch(50% 0.015 225);
   --color-destructive: oklch(55% 0.22  25);    /* Red */
 
   /* --- Fluid Typography (clamp) --- */
@@ -69,20 +69,19 @@ Expert guide for building and maintaining scalable UI design systems. Covers des
   --radius-xl:  1rem;
   --radius-full: 9999px;
 
-  /* --- Animation --- */
-  --animate-fade-in:   fade-in   0.2s ease-out;
-  --animate-slide-up:  slide-up  0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  --animate-scale-in:  scale-in  0.2s ease-out;
+  /* --- Motion Tokens (Pair with motion/react, motion-v, svelte/motion, or motion JS springs — never CSS effects alone) --- */
+  --motion-ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-curtain:   cubic-bezier(0.63, 0, 0.22, 1);
 }
 
 /* Dark mode tokens */
 @variant dark {
   :root {
-    --color-surface:    oklch(10% 0.015 250);
-    --color-surface-2:  oklch(15% 0.015 250);
-    --color-border:     oklch(25% 0.02  250);
-    --color-text:       oklch(95% 0.005 250);
-    --color-text-muted: oklch(60% 0.01  250);
+    --color-surface:    oklch(10% 0.015 225);
+    --color-surface-2:  oklch(15% 0.015 225);
+    --color-border:     oklch(25% 0.02  225);
+    --color-text:       oklch(95% 0.005 225);
+    --color-text-muted: oklch(60% 0.01  225);
   }
 }
 ```
@@ -207,8 +206,8 @@ import { Dialog, Button, Select } from '@base-ui-components/react';
 <Dialog.Root>
   <Dialog.Trigger render={<Button />}>Open Dialog</Dialog.Trigger>
   <Dialog.Portal>
-    <Dialog.Backdrop className="fixed inset-0 bg-black/50 animate-fade-in" />
-    <Dialog.Popup className="fixed inset-0 m-auto h-fit max-w-md rounded-xl bg-surface p-6 shadow-xl animate-slide-up">
+    <Dialog.Backdrop className="fixed inset-0 bg-black/50 backdrop-blur-sm" />
+    <Dialog.Popup className="fixed inset-0 m-auto h-fit max-w-md rounded-xl glass-surface p-6 shadow-xl">
       <Dialog.Title className="text-lg font-semibold">Title</Dialog.Title>
       <Dialog.Close className="absolute right-4 top-4">✕</Dialog.Close>
     </Dialog.Popup>
@@ -238,7 +237,7 @@ import { Dialog, Button, Select } from '@base-ui-components/react';
 #### 4. Containers & Layout (Cards, Modals, Sheets)
 - **Modals & Dialogs**: Radix UI / Base UI Dialog with automatic focus trapping and background scroll lock.
 - **Sheets / Drawers**: Bottom sheet for mobile secondary actions; side sheet on desktop.
-- **Cards**: Flat border or subtle shadow (`shadow-sm`); avoid heavy drop shadows in light mode.
+- **Cards**: Uniform frosted glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` luminous hairline border, specular `inset 0 1px 0` glow) across all & nested/inner cards; ban plain opaque cards and ad-hoc corner tints.
 
 ### WCAG 2.2 Accessibility Checklist
 - [ ] All interactive elements have visible focus indicators (`ring-2`).
@@ -310,9 +309,9 @@ Base UI (dari tim MUI) adalah alternatif Radix UI untuk 2026 dengan dukungan nat
 - Integrates with frontend orchestrators, Tailwind v4, Base UI, and shadcn/ui.
 
 ### Unified 4-Framework Modern UI/UX Token & Motion Architecture
-- **4-Gradient Color System**: Define a 4-stop / 4-color harmonious gradient palette (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces — avoiding flat single-color or 2-stop stock shells.
-- **Full Glassmorphism Tokens**: Define translucent layered tokens (`--bg-glass` `rgba`, `--border-hairline` `1px` luminous border, `--glass-specular` `inset 0 1px 0` inner-glow) using `backdrop-filter: blur(18px) saturate(180%)` (`-webkit-backdrop-filter` included) across cards, nav, hero, and overlay surfaces with verified WCAG AA (`>= 4.5:1`) text contrast.
-- **Full Motion & Scroll Interaction Tokens**: Constrain scroll reveals, scroll-progress meters (`scaleX`), sticky header elevation, and parallax motion exclusively to GPU-composited `transform` and `opacity` properties, preserving `0` CLS and strict `@media (prefers-reduced-motion: reduce)` fallbacks.
-- **Compact Frosted-Glass Navigation Menu**: Provide domain-tailored compact frosted navigation primitives (floating frosted glass pill, morphing sticky capsule, or compact popover/command drawer with `14px-16px` nav items, compact spacing, keyboard Tab/Escape handling, and `>= 44x44px` tap targets). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0` menu overlays).
-- **Interactive Hero Banner Carousel**: When showcases use rotating slides, define `aria-roledescription="carousel"`, prev/next controls, clickable slide dots, `ArrowLeft`/`ArrowRight` navigation, touch swipe support, pause on hover/focus, and reduced-motion static state.
+- **4-Gradient Color System & Global Purple Ban**: Define a non-purple 4-stop / 4-color harmonious gradient palette (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces — strictly ban ALL purple, violet, indigo, fuchsia, and magenta colors/hexes/classes across all 4 frameworks and never wash out ambient gradients with `background-blend-mode: screen`.
+- **Full Glassmorphism Tokens**: Define translucent layered tokens (`--bg-glass` `rgba`, `--border-hairline` `1px` luminous border, `--glass-specular` `inset 0 1px 0` inner-glow) using `backdrop-filter: blur(18px) saturate(180%)` (`-webkit-backdrop-filter` included) across all cards (including nested/inner cards), nav, and overlay surfaces with verified WCAG AA (`>= 4.5:1`) text contrast and explicit `--header-scrolled-bg` / `--header-scrolled-fg` scrolled tokens.
+- **Full Framer Motion Choreography (NOT CSS Effects Alone)**: Animate hero stages, cards, and scroll reveals using genuine framework Motion engines (`motion/react` `motion.*` + `AnimatePresence` + `LayoutGroup` + `useScroll`, `svelte/motion` `Spring`/`Tween` + `motion`, `motion-v` `<Motion>`/`<AnimatePresence>` + `motion`, `motion` JS API `animate`/`stagger`/`spring`/`inView`/`scroll`) combining spring physics, stagger, layout morphing, and scroll timelines with strict `@media (prefers-reduced-motion: reduce)` fallbacks.
+- **Compact Frosted-Glass Navigation Menu & Mobile-Only Dock**: Provide domain-tailored compact frosted navigation primitives (`14px-16px` nav items, `>= 44x44px` tap targets; ban `>= 24px` / full-screen overlays) PLUS mobile-only `data-bottom-dock` (`md:hidden`, zero hamburger drawers).
+- **Full-Width Photographic Hero Banner Carousel & Frameless 3D**: Hero banners MUST span full width edge-to-edge (`w-full`, zero `max-width` box or rounded card frame) with real photographic `<img>` banners (`object-cover`; zero small boxed SVG hero cards) and frameless transparent 3D, `aria-roledescription="carousel"`, prev/next controls, clickable slide dots, `ArrowLeft`/`ArrowRight` navigation, touch swipe support, pause on hover/focus, and reduced-motion static state.
 - **Zero-Slop, Zero-Error & Zero-Vulnerability Gate**: Verify live previews via `konoha dev` / `pnpm dev`, run `pnpm audit --audit-level=high` (`0` CVEs), `rtk npx aislop scan --changes` (`100/100`), and clean framework `lint`/`check`/`build`.

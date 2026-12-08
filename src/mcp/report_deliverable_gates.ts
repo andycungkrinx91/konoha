@@ -30,8 +30,27 @@ export interface JoninUiGateSummary {
   [key: string]: unknown;
 }
 
-function _formatFirstRejection(prefix: string, first: DeliverableRejectionDetail): string {
-  return `${prefix} ${first.check} (${first.location}): ${first.expected} [pattern: ${first.pattern}]`;
+function _formatBatchedRejections(
+  prefix: string,
+  rejections: readonly DeliverableRejectionDetail[],
+  maxItems = 6
+): string {
+  const unique: DeliverableRejectionDetail[] = [];
+  const seen = new Set<string>();
+  for (const r of rejections) {
+    const key = `${r.check}::${r.location}::${r.pattern}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(r);
+  }
+  if (unique.length <= 1) {
+    const first = unique[0] || rejections[0];
+    return `${prefix} ${first.check} (${first.location}): ${first.expected} [pattern: ${first.pattern}]`;
+  }
+  const shown = unique.slice(0, maxItems);
+  const lines = shown.map((r, i) => `${i + 1}. ${r.check} (${r.location}): ${r.pattern} -> ${r.expected}`);
+  const more = unique.length > maxItems ? `; +${unique.length - maxItems} more in rejections[]` : '';
+  return `${prefix} (${unique.length} issues) ${lines.join('; ')}${more}`;
 }
 
 function _findEvidenceLine(filePath: string, needle: string): number {
@@ -116,7 +135,7 @@ export function checkJoninDeliverables(
     };
     return {
       finalStatus: 'rejected',
-      summary: _formatFirstRejection('[FIRST-PASS UI GATE REJECTED]', rejection),
+      summary: _formatBatchedRejections('[FIRST-PASS UI GATE REJECTED]', [rejection]),
       rejections: [rejection]
     };
   }
@@ -138,7 +157,7 @@ export function checkJoninDeliverables(
         }];
     return {
       finalStatus: 'rejected',
-      summary: _formatFirstRejection('[FIRST-PASS UI GATE REJECTED]', rejections[0]),
+      summary: _formatBatchedRejections('[FIRST-PASS UI GATE REJECTED]', rejections, 6),
       uiGate,
       rejections
     };
@@ -185,7 +204,7 @@ export function checkTokubetsuDeliverables(
     };
     return {
       finalStatus: 'rejected',
-      summary: _formatFirstRejection(`[QUALITY GATE REJECTED - Score ${failedDoc.score}% >= 3.0%]`, rejection),
+      summary: _formatBatchedRejections(`[QUALITY GATE REJECTED - Score ${failedDoc.score}% >= 3.0%]`, [rejection]),
       rejections: [rejection]
     };
   }

@@ -33,12 +33,12 @@ interface DoctorResult {
   details: string;
 }
 
-const HOME = os.homedir();
+const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 const paths = (require('@konoha/kernel') as ConfigAccessMod).loadBinLib<PathsLike & { DIST_SRC_DIR?: string }>('paths');
 const COMPILED_SRC_DIR = paths.DIST_SRC_DIR || __dirname;
 const SRC_DIR = fs.existsSync(COMPILED_SRC_DIR) ? COMPILED_SRC_DIR : path.join(path.resolve(__dirname, '..'), 'src');
 
-const SKILLS_DB_DIR = paths.SKILLS_DB_DIR || path.join(HOME, '.konoha');
+const SKILLS_DB_DIR = paths.SKILLS_DB_DIR || (process.env.KONOHA_HOME ? path.resolve(process.env.KONOHA_HOME) : path.join(HOME, '.konoha'));
 const RUNTIME_DIST_SRC = path.join(SKILLS_DB_DIR, 'dist', 'src');
 const DB_PATH = paths.DB_PATH || path.join(SKILLS_DB_DIR, 'konoha.db');
 const SERVER_PATH = paths.SERVER_PATH || path.join(RUNTIME_DIST_SRC, 'server.js');

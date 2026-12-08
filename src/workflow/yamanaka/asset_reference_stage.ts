@@ -314,10 +314,8 @@ export function nodeAssetReferences(state: Record<string, unknown> | null | unde
     return { assetReferences: [], assetAttributionManifest: [], assetReferenceStatus: 'unreadable' };
   }
   const handoff = buildArtStageHandoff(docket);
-  if (handoff.rejected.length > 0) {
-    for (const entry of handoff.rejected) {
-      process.stderr.write(`[konoha] asset_reference_rejected ${entry.role}: ${entry.errors.join('; ')}\n`);
-    }
+  for (const entry of handoff.rejected) {
+    process.stderr.write(`[konoha] asset_reference_rejected ${entry.role}: ${entry.errors.join('; ')}\n`);
   }
   return {
     assetReferences: handoff.promoted,

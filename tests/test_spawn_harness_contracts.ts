@@ -376,6 +376,107 @@ check('16. A timeout kills the whole process tree, not just the launcher', () =>
   assert.deepStrictEqual(spawner.windowsKillInvocation(4242, true).args, ['/pid', '4242', '/T', '/F']);
 });
 
+check('17. H2/H4: All 8 harnesses forward --model/-m and serializeSpawnContext keeps tail fields', () => {
+  const spawner = require(SPAWNER);
+  const { serializeSpawnContext } = require(path.join(REPO_ROOT, 'dist', 'src', 'mcp', 'subagent_spawner_harness.js'));
+  for (const client of ['claude', 'codex', 'opencode', 'omp', 'cursor', 'commandcode', 'antigravity', 'pi']) {
+    const spec = spawner.buildRawHarnessInvocation(client, { agent: 'anbu', prompt: 'run slice', model: 'custom-model-v2' });
+    assert.ok(spec && spec.args.includes('custom-model-v2'), `${client} must pass through options.model`);
+  }
+  const serialized = serializeSpawnContext({
+    lead: 'start',
+    filler: 'a'.repeat(400),
+    worktree_path: '/tmp/wt-preserved-tail'
+  }, 300);
+  assert.ok(serialized.length <= 300, 'serializeSpawnContext must stay within maxLen');
+  assert.ok(serialized.includes('lead') && serialized.includes('wt-preserved-tail'), 'serializeSpawnContext must preserve head and tail fields');
+});
+
+check('18. C1: Windows .cmd shims escape quotes, backslashes, and %VAR% safely and pipe >2000B prompts via stdinPayload', () => {
+  const { quoteCmdArg } = require('@konoha/kernel');
+  const simulateCmdPhase2ThenCrt = (cmdOuterArg: string): string[] => {
+    assert.ok(cmdOuterArg.startsWith('"') && cmdOuterArg.endsWith('"'), 'cmd /s outer quotes required');
+    const raw = cmdOuterArg.slice(1, -1);
+    let afterCmd = '';
+    let inCmdQuotes = false;
+    for (let i = 0; i < raw.length; i += 1) {
+      const ch = raw[i];
+      if (ch === '"') { inCmdQuotes = !inCmdQuotes; afterCmd += ch; continue; }
+      if (!inCmdQuotes && ch === '^' && i + 1 < raw.length) { afterCmd += raw[++i]; continue; }
+      assert.ok(inCmdQuotes || !'&|<>'.includes(ch), `Unquoted cmd metacharacter "${ch}" in: ${raw}`);
+      afterCmd += ch;
+    }
+    assert.strictEqual(inCmdQuotes, false, `Unbalanced cmd quotes in: ${raw}`);
+    const argv: string[] = [];
+    let cur = '';
+    let inArg = false;
+    let inCrtQ = false;
+    let bs = 0;
+    for (let i = 0; i < afterCmd.length; i += 1) {
+      const c = afterCmd[i];
+      if ((c === ' ' || c === '\t') && !inCrtQ) {
+        cur += '\\'.repeat(bs); bs = 0;
+        if (inArg) { argv.push(cur); cur = ''; inArg = false; }
+        continue;
+      }
+      inArg = true;
+      if (c === '\\') { bs += 1; continue; }
+      if (c === '"') {
+        cur += '\\'.repeat(Math.floor(bs / 2));
+        if (bs % 2 === 1) { cur += '"'; }
+        else if (inCrtQ && afterCmd[i + 1] === '"') { cur += '"'; i += 1; }
+        else { inCrtQ = !inCrtQ; }
+        bs = 0;
+        continue;
+      }
+      cur += '\\'.repeat(bs) + c; bs = 0;
+    }
+    cur += '\\'.repeat(bs);
+    if (inArg) argv.push(cur);
+    return argv;
+  };
+
+  assert.strictEqual(quoteCmdArg('plain & | < > ^'), '"plain & | < > ^"', 'Do not inject ^ inside quotes');
+  assert.ok(!quoteCmdArg('"%PATH%"').includes('"%PATH%"'), '%VAR% must not remain contiguous inside quotes');
+
+  const shimDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-win-c1-'));
+  try {
+    fs.writeFileSync(path.join(shimDir, 'omp.cmd'), '@echo off\r\n');
+    const longPrompt = 'Patch "target" & verify ' + 'z'.repeat(2400);
+    const trickyArgs = [
+      'echo "quoted" & check',
+      'odd " & calc',
+      'read %PATH% & %USERPROFILE%',
+      'C:\\Users\\test\\dir\\',
+      'back\\"slash\\"'
+    ];
+    const script = `
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      process.env.PATHEXT = '.com;.exe;.bat;.cmd';
+      process.env.ComSpec = 'C:\\\\Windows\\\\system32\\\\cmd.exe';
+      const spawner = require(${JSON.stringify(SPAWNER)});
+      const spec = spawner.buildHarnessCommand('omp', { agent: 'anbu', prompt: ${JSON.stringify(longPrompt)}, readOnly: false });
+      const cases = ${JSON.stringify(trickyArgs)}.map((p) => spawner.buildHarnessCommand('omp', { agent: 'anbu', prompt: p, model: 'm%ENV%&1', readOnly: false }));
+      process.stdout.write(JSON.stringify({ spec, cases }));
+    `;
+    const run = spawnSync(process.execPath, ['-e', script], {
+      encoding: 'utf8',
+      env: { PATH: shimDir, PATHEXT: '.com;.exe;.bat;.cmd', HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec }
+    });
+    assert.strictEqual(run.status, 0, `C1 probe failed: ${run.stderr}`);
+    const parsed = JSON.parse(run.stdout) as { spec: { args: string[]; stdinPayload?: string }; cases: Array<{ args: string[] }> };
+    assert.strictEqual(parsed.spec.stdinPayload, longPrompt, 'Prompts >2000B on win32 must move into stdinPayload');
+    assert.ok(parsed.spec.args[3].length < 1024, 'Command line must stay well under Windows 8,191 char cap');
+    trickyArgs.forEach((expectedPrompt, idx) => {
+      const argv = simulateCmdPhase2ThenCrt(parsed.cases[idx].args[3]);
+      assert.ok(argv.includes(expectedPrompt), `Round-trip failed for prompt ${expectedPrompt}: ${JSON.stringify(argv)}`);
+      assert.ok(argv.includes('m%ENV%&1'), `Round-trip failed for model token: ${JSON.stringify(argv)}`);
+    });
+  } finally {
+    fs.rmSync(shimDir, { recursive: true, force: true });
+  }
+});
+
 const summary = `${passed} passed, ${failures.length} failed`;
 console.log(`\n${summary}`);
 if (failures.length > 0) {

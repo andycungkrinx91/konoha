@@ -269,14 +269,14 @@ Visual direction comes from the 9-field design brief — no fixed palette, theme
   --bg-canvas: #0c0a0a;
   --bg-glass: rgba(18, 15, 16, 0.68);
   --grad-1: var(--theme-grad-1, #f59e0b);
-  --grad-2: var(--theme-grad-2, #ec4899);
-  --grad-3: var(--theme-grad-3, #6366f1);
+  --grad-2: var(--theme-grad-2, #f43f5e);
+  --grad-3: var(--theme-grad-3, #0ea5e9);
   --grad-4: var(--theme-grad-4, #14b8a6);
   --theme-primary: var(--grad-3);
   --theme-accent: var(--grad-4);
   --theme-gradient: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
   --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
-  --theme-glow: rgba(99, 102, 241, 0.35);
+  --theme-glow: rgba(14, 165, 233, 0.35);
   --theme-surface: var(--bg-glass);
   --theme-border: rgba(244, 239, 236, 0.18);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
@@ -337,6 +337,7 @@ export function ThemeSwitcher({ themes }: { themes: { id: string; label: string 
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { CaretLeft, CaretRight, Play, Pause, Sparkle } from '@phosphor-icons/react/dist/ssr';
 
 export interface SlideItem {
@@ -353,17 +354,18 @@ export function HeroBanner({ slides, autoplayMs = 6000 }: { slides: SlideItem[];
   const [isPlaying, setIsPlaying] = useState(true);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
-    if (!isPlaying || slides.length <= 1) return;
+    if (!isPlaying || slides.length <= 1 || reduceMotion) return;
     const interval = setInterval(() => {
       setCurrent((prev) => (prev + 1) % slides.length);
     }, autoplayMs);
     return () => clearInterval(interval);
-  }, [isPlaying, slides.length]);
+  }, [isPlaying, slides.length, autoplayMs, reduceMotion]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!containerRef.current) return;
+    if (!containerRef.current || reduceMotion) return;
     const rect = containerRef.current.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width - 0.5) * 16;
     const y = ((e.clientY - rect.top) / rect.height - 0.5) * -16;
@@ -376,32 +378,38 @@ export function HeroBanner({ slides, autoplayMs = 6000 }: { slides: SlideItem[];
   const slide = slides[current];
 
   return (
-    <div
+    <section
       ref={containerRef}
+      aria-roledescription="carousel"
+      aria-label="Featured showcase banner"
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      className="relative w-full overflow-hidden rounded-3xl bg-zinc-950 text-white min-h-[460px] md:min-h-[560px] flex items-center shadow-2xl"
+      className="relative w-full overflow-hidden bg-zinc-950 text-white min-h-[75dvh] flex items-center"
       style={{
         perspective: '1200px',
       }}
     >
-      {/* Background Image with 3D Depth */}
-      <div
-        className="absolute inset-0 transition-transform duration-500 ease-out"
-        style={{
-          transform: `scale(1.05) rotateX(${tilt.y}deg) rotateY(${tilt.x}deg) translateZ(10px)`,
-        }}
-      >
-        <img
-          src={slide.image}
-          alt={slide.title}
-          className="w-full h-full object-cover opacity-40 brightness-75"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent" />
-      </div>
+      {/* Full-Width Photographic Banner with Framer Motion Spring Depth */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={slide.id}
+          initial={reduceMotion ? false : { opacity: 0, scale: 1.04 }}
+          animate={{ opacity: 1, scale: 1.02, rotateX: tilt.y, rotateY: tilt.x }}
+          exit={reduceMotion ? undefined : { opacity: 0 }}
+          transition={{ type: 'spring', stiffness: 220, damping: 26 }}
+          className="absolute inset-0"
+        >
+          <img
+            src={slide.image}
+            alt={slide.title}
+            className="w-full h-full object-cover opacity-55 brightness-90"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent" />
+        </motion.div>
+      </AnimatePresence>
 
       {/* Content Overlay */}
-      <div className="relative z-10 max-w-5xl mx-auto px-8 py-16 w-full flex flex-col justify-between min-h-[460px] md:min-h-[560px]">
+      <div className="relative z-10 w-full px-6 md:px-14 py-16 flex flex-col justify-between min-h-[75dvh]">
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wider uppercase bg-white/10 backdrop-blur-md border border-white/20 text-white mb-6">
             <Sparkle className="w-3.5 h-3.5" style={{ color: 'var(--theme-accent)' }} />

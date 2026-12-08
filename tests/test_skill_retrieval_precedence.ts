@@ -95,6 +95,48 @@ const uniqueListNames = Array.from(new Set(listNames));
 assert.strictEqual(listNames.length, uniqueListNames.length, 'list_skills must never emit duplicate skill names');
 console.log(`  ✓ list_skills returned ${listNames.length} skill(s) with 0 duplicates.`);
 
+// --- TEST 4: Compact Default Limit, Tag Capping, Skill Priority & Pagination ---
+console.log('\n--- 4. Testing listSkills Compact Budget & Pagination ---');
+const db4 = getDb(testDbPath);
+try {
+  const insertStmt = db4.prepare(`
+    INSERT INTO skills (name, skill_name, type, tags, content, byte_size, line_count, file_path)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const hugeTags = Array.from({ length: 40 }, (_, k) => `tag-category-${k}`).join(',');
+  for (let i = 0; i < 110; i++) {
+    const isTopSkill = i < 8;
+    insertStmt.run(
+      isTopSkill ? `top-bulk-skill-${i}` : `bulk-ref-skill/ref-${i}`,
+      'bulk-ref-skill',
+      isTopSkill ? 'skill' : 'reference',
+      hugeTags,
+      `Body content ${i}`,
+      120 + i,
+      5,
+      `/mock/path/${i}.md`
+    );
+  }
+} finally {
+  db4.close();
+}
+
+const pagedDefaultRaw = listSkills();
+const pagedDefault = JSON.parse(pagedDefaultRaw);
+assert.ok(pagedDefault.skills.length <= 50, `Default list_skills page must be <= 50 entries, got ${pagedDefault.skills.length}`);
+assert.ok(Buffer.byteLength(pagedDefaultRaw, 'utf8') <= 16384, 'Default list_skills payload must stay <= 16KB');
+assert.strictEqual(pagedDefault.truncated, true, 'Large skill DB must set truncated=true on default page');
+assert.ok(pagedDefault.count >= 111, `count must reflect total catalog size, got ${pagedDefault.count}`);
+assert.strictEqual(pagedDefault.skills.some((s) => 'tags' in s), false, 'Default fields must omit tags');
+assert.strictEqual(pagedDefault.skills[0].type, 'skill', 'Top-level skills must be prioritized before reference entries');
+
+const page2 = JSON.parse(listSkills(null, null, { limit: 20, offset: 50 }));
+assert.strictEqual(page2.skills.length, 20, 'Pagination offset/limit must return requested slice');
+
+const filteredExplicit = JSON.parse(listSkills(null, ['name', 'tags'], { filter: 'sqlite-primary-skill' }));
+assert.strictEqual(filteredExplicit.skills.length, 1, 'Small filtered query must preserve matching item');
+assert.strictEqual(filteredExplicit.skills[0].tags, 'primary,sqlite,test', 'Small filtered explicit tags field stays intact');
+
 // Cleanup
 try {
   fs.rmSync(QA_ROOT, { recursive: true, force: true });

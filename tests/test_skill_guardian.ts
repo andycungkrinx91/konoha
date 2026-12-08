@@ -155,6 +155,26 @@ async function testSkillGuardian() {
     assert(binRes.findings.some(f => f.ruleId === 'BINARY_EXECUTABLE_PAYLOAD'), 'Must detect BINARY_EXECUTABLE_PAYLOAD');
     console.log('✓ Binary executable disguised as markdown blocked');
 
+    // H3 / @kage: ignore .xsd schemas and skip __pycache__/.pyc in guardian, preserve .xsd in deploy_utils copy
+    const xsdSkillDir = path.join(tmpBase, 'xsd-skill');
+    const schemaDir = path.join(xsdSkillDir, 'docx-assets', 'scripts', 'office', 'schemas');
+    const pycacheDir = path.join(xsdSkillDir, '__pycache__');
+    fs.mkdirSync(schemaDir, { recursive: true });
+    fs.mkdirSync(pycacheDir, { recursive: true });
+    fs.writeFileSync(path.join(xsdSkillDir, 'SKILL.md'), '# Safe XML Doc Skill\nValidates office XML cleanly.\n', 'utf8');
+    fs.writeFileSync(path.join(schemaDir, 'wml.xsd'), Buffer.alloc(2.2 * 1024 * 1024, '<'));
+    fs.writeFileSync(path.join(pycacheDir, 'mod.cpython-312.pyc'), Buffer.from([0x4d, 0x5a, 0x00, 0x00]));
+    const xsdScanRes = skillGuardian.scanSkillDirectory(xsdSkillDir, 'xsd-skill');
+    assert.strictEqual(xsdScanRes.verdict, 'allow', 'Guardian must ignore .xsd schemas and __pycache__ bytecode');
+    assert.strictEqual(xsdScanRes.scannedFilesCount, 1, 'Only SKILL.md should be scanned when .xsd and __pycache__ are skipped');
+
+    const deployUtils = require('../dist/src/deploy_utils');
+    const copyDest = path.join(tmpBase, 'copied-xsd-skill');
+    deployUtils.copySkillsDirFast(xsdSkillDir, copyDest);
+    assert.strictEqual(fs.existsSync(path.join(copyDest, 'docx-assets', 'scripts', 'office', 'schemas', 'wml.xsd')), true, 'deploy_utils must preserve .xsd schemas');
+    assert.strictEqual(fs.existsSync(path.join(copyDest, '__pycache__')), false, 'deploy_utils must skip __pycache__');
+    console.log('✓ Guardian skips .xsd/__pycache__ while deploy_utils preserves .xsd schemas');
+
     console.log('All test_skill_guardian checks passed successfully!');
   } finally {
     try {

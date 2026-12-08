@@ -164,13 +164,13 @@ function _geometryTokens(primitive: string, size: readonly number[] | null): str
 
 function _tokensFromMaterial(mat: RefineMaterial = {}): string[] {
   const tokens = [
-    'color', String(mat.color || '#6366f1'),
+    'color', String(mat.color || '#64748b'),
     'metal', String(_round(Number.isFinite(Number(mat.metalness)) ? Number(mat.metalness) : 0.5)),
     'rough', String(_round(Number.isFinite(Number(mat.roughness)) ? Number(mat.roughness) : 0.4))
   ];
   if (Number(mat.transmission) > 0) tokens.push('glass', '0.85');
   if (Number(mat.emissiveIntensity) > 0) {
-    tokens.push('emissive', String(mat.emissive || mat.color || '#6366f1'), String(_round(Number(mat.emissiveIntensity))));
+    tokens.push('emissive', String(mat.emissive || mat.color || '#64748b'), String(_round(Number(mat.emissiveIntensity))));
   }
   return tokens;
 }
@@ -182,7 +182,7 @@ function _materialForIntent(
 ): RefineMaterial {
   const material = (node && node.material && typeof node.material === 'object') ? node.material : {};
   const merged: RefineMaterial = { ...material };
-  if (merged.color === undefined) merged.color = '#6366f1';
+  if (merged.color === undefined) merged.color = '#64748b';
   if (!Number.isFinite(Number(merged.metalness))) merged.metalness = 0.5;
   if (!Number.isFinite(Number(merged.roughness))) merged.roughness = 0.4;
   for (const token of intent.tokens || []) {

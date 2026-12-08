@@ -75,6 +75,7 @@ const {
 const {
   parseKonohaCommandInvocation,
   classifyExecutionTrack,
+  classifyEditDiscipline,
   detectParallelWorkstreams,
   computeFlowHash
 } = require('./workflow_sannin_routing') as typeof import('./workflow_sannin_routing');
@@ -96,6 +97,7 @@ interface SanninStatus {
   akatsuki_final_gate?: unknown;
   report?: string;
   execution_track?: string;
+  edit_discipline?: string;
   invocation_mode?: string;
   direct_subagent?: string;
   session_id?: string;
@@ -474,6 +476,7 @@ function _prepareSanninDispatch(
   const sdlcConfig = sdlcManager.getProjectSdlcConfig(resolvedProjPath) as { dor_mode?: string; hitl_mode?: string };
   const dorResult = sdlcManager.checkReadiness(effPrompt, resolvedProjPath) as { ready: boolean; score?: number; missing?: string[] };
   const executionTrack = classifyExecutionTrack(effPrompt);
+  const editDiscipline = classifyEditDiscipline(effPrompt);
   const parallelWorkstreams = invocationMode === 'direct_subagent' ? [] : detectParallelWorkstreams(effPrompt);
   const route = decideRoute({ prompt: effPrompt, executionTrack, workstreams: parallelWorkstreams });
   const flowHash = computeFlowHash(resolvedSessionId, taskId, effPrompt);
@@ -495,7 +498,7 @@ function _prepareSanninDispatch(
   }
 
   _parallelMod.recordSanninTaskStatusAndFlow({
-    sdlcManager, taskId, effPrompt, sdlcConfig, dorResult, executionTrack, flowHash,
+    sdlcManager, taskId, effPrompt, sdlcConfig, dorResult, executionTrack, editDiscipline, flowHash,
     routedSkills, resolvedProjPath, resolvedSessionId, actClient, resolvedTaskDir,
     route, invocationMode, directSubagent,
     loadStatus: loadWorkflowStatus as (dir: string) => AnyRec,
@@ -517,7 +520,7 @@ function _prepareSanninDispatch(
   }
   return {
     resolvedProjPath, resolvedSessionId, actClient, spawnClient, resolvedTaskDir, taskId,
-    effPrompt, invocationMode, directSubagent, dorResult, executionTrack, parallelWorkstreams,
+    effPrompt, invocationMode, directSubagent, dorResult, executionTrack, editDiscipline, parallelWorkstreams,
     route, flowHash, selectedAgent, routedSkills, judgment: options.judgment, status
   };
 }
@@ -526,7 +529,7 @@ function _finalizeSanninDispatch(prep: SanninPrepareResult, envelope: unknown): 
   const {
     resolvedProjPath = '', resolvedSessionId = '', actClient = '', spawnClient = 'universal',
     resolvedTaskDir = '', taskId = '', effPrompt = '', invocationMode = 'konoha_orchestrator',
-    directSubagent = null, dorResult = { ready: true }, executionTrack = 'fast_track',
+    directSubagent = null, dorResult = { ready: true }, executionTrack = 'fast_track', editDiscipline = 'standard',
     parallelWorkstreams = [], route = { mode: 'delegate', confidence: 0.6, reasons: [], signals: {} as SanninRouterMod.RouteSignals },
     flowHash = '', selectedAgent = 'kage', routedSkills = [], judgment
   } = prep;
@@ -570,7 +573,7 @@ function _finalizeSanninDispatch(prep: SanninPrepareResult, envelope: unknown): 
   const advisorStartup = buildAdvisorStartupDirective({ client: spawnClient, projectPath: safeProjPath, prompt: safePrompt, taskDir: resolvedTaskDir });
 
   const instruction = _parallelMod.buildSanninInstructionText({
-    selectedAgent, executionTrack, flowHash, routedSkills, description,
+    selectedAgent, executionTrack, editDiscipline, flowHash, routedSkills, description,
     resolvedTaskDir, taskId, effPrompt: safePrompt, dorResult, parallelWorkstreams, resolvedProjPath: safeProjPath,
     route, envelope, spawnDirective, parallelSpawnDirective, advisorStartup
   }, formatRouteLine);
@@ -580,7 +583,7 @@ function _finalizeSanninDispatch(prep: SanninPrepareResult, envelope: unknown): 
     status: 'routed', task_id: taskId, flow_hash: flowHash, selected_agent: selectedAgent,
     invocation_mode: invocationMode, direct_subagent: directSubagent || undefined,
     mandatory_kage_review: invocationMode === 'direct_subagent' ? true : undefined,
-    skills: routedSkills, execution_track: executionTrack, parallel_eligible: parallelWorkstreams.length > 1,
+    skills: routedSkills, execution_track: executionTrack, edit_discipline: editDiscipline, parallel_eligible: parallelWorkstreams.length > 1,
     parallel_workstreams: parallelWorkstreams.length > 1 ? parallelWorkstreams : undefined,
     parallel_spawn_directive: parallelSpawnDirective || undefined,
     advisor_supervisor: { state: advisorSupervisor.state, started_from_beginning: advisorSupervisor.started_from_beginning },
@@ -680,6 +683,7 @@ export {
   parseKonohaCommandInvocation,
   routeByKeywordsWithPrompt,
   classifyExecutionTrack,
+  classifyEditDiscipline,
   detectParallelWorkstreams,
   rankAgentCandidates,
   isRoutingAmbiguous,
