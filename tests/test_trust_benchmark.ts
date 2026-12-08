@@ -530,6 +530,41 @@ if (fs.existsSync(sweBench.ARTIFACT_PATH)) {
   assert.strictEqual(sweCliRes.status, 0, `bench_swebench --check failed: ${sweCliRes.stderr || sweCliRes.stdout}`);
 }
 
+function collectAllowedRootSegs(bounds: readonly string[], prefix: '/home' | '/opt'): string[] {
+  const segs = new Set<string>();
+  const rx = prefix === '/home' ? /^\/home\/([^/]+)/ : /^\/opt\/([^/]+)/;
+  for (const bound of bounds) {
+    if (!bound) continue;
+    let resolved = path.resolve(bound);
+    try {
+      if (fs.existsSync(resolved)) resolved = fs.realpathSync(resolved);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException | null)?.code !== 'ENOENT') throw err;
+    }
+    const match = resolved.match(rx);
+    if (match) segs.add(match[1]);
+  }
+  return [...segs];
+}
+
+function findUnexpectedDirEntries(entries: readonly string[], allowed: readonly string[]): string[] {
+  const allow = new Set(allowed);
+  return entries.filter((entry) => !allow.has(entry));
+}
+
+assert.deepStrictEqual(
+  collectAllowedRootSegs(['/home/runner/work', '/opt/hostedtoolcache/node/24.22.2/bin/node'], '/opt'),
+  ['hostedtoolcache'],
+  'Hosted runner node under /opt/hostedtoolcache must allow only hostedtoolcache in /opt'
+);
+assert.deepStrictEqual(
+  collectAllowedRootSegs([ROOT, '/usr/bin/node'], '/opt'),
+  [],
+  'Non-/opt bounds must allow zero /opt entries'
+);
+assert.deepStrictEqual(findUnexpectedDirEntries(['hostedtoolcache'], ['hostedtoolcache']), []);
+assert.deepStrictEqual(findUnexpectedDirEntries(['hostedtoolcache', 'unknown-opt-tool'], ['hostedtoolcache']), ['unknown-opt-tool']);
+
 async function runLiveBwrapIsolationCheck(): Promise<void> {
   if (process.platform !== 'linux' || !fs.existsSync('/usr/bin/bwrap') || typeof process.getuid !== 'function') {
     return;
@@ -553,21 +588,21 @@ async function runLiveBwrapIsolationCheck(): Promise<void> {
   const realHome = (() => {
     try { return require('os').userInfo().homedir || envHome; } catch { return envHome; }
   })();
-  const allowedHomeSegs = new Set<string>();
-  for (const bound of [ROOT, isoHomeEffect, workDirEffect, process.execPath]) {
-    if (!fs.existsSync(bound)) continue;
-    const m = fs.realpathSync(bound).match(/^\/home\/([^/]+)/);
-    if (m) allowedHomeSegs.add(m[1]);
-  }
+  const effectBounds = [ROOT, isoHomeEffect, workDirEffect, process.execPath];
+  const allowedHomeSegs = collectAllowedRootSegs(effectBounds, '/home');
+  const allowedOptSegs = collectAllowedRootSegs(effectBounds, '/opt');
   const proxy = sweDocker.startSwebenchSandboxProxies({ uid });
   try {
     const childScript = `
       const fs = require('fs');
       const path = require('path');
       const { spawnSync } = require('child_process');
-      const allowedHome = new Set(${JSON.stringify([...allowedHomeSegs])});
+      const allowedHome = new Set(${JSON.stringify(allowedHomeSegs)});
       const homeEntries = fs.readdirSync('/home');
       if (homeEntries.some((n) => !allowedHome.has(n))) throw new Error('Sibling /home leaked: ' + homeEntries.join(','));
+      const allowedOpt = new Set(${JSON.stringify(allowedOptSegs)});
+      const unexpectedOpt = fs.readdirSync('/opt').filter((n) => !allowedOpt.has(n));
+      if (unexpectedOpt.length !== 0) throw new Error('Unexpected /opt entries inside bwrap: ' + unexpectedOpt.join(','));
       for (const hRoot of ${JSON.stringify([...new Set([envHome, realHome])])}) {
         if (fs.existsSync(path.join(hRoot, '.ssh'))) throw new Error('~/.ssh visible inside bwrap');
         if (fs.existsSync(path.join(hRoot, '.konoha'))) throw new Error('host ~/.konoha visible inside bwrap');
@@ -579,7 +614,7 @@ async function runLiveBwrapIsolationCheck(): Promise<void> {
         if (fs.existsSync(hiddenEtc)) throw new Error(hiddenEtc + ' visible inside bwrap');
       }
       if (!fs.existsSync('/etc/passwd') || !fs.existsSync('/etc/ssl')) throw new Error('Expected /etc allowlist entries missing inside bwrap');
-      for (const mp of ['/mnt', '/media', '/srv', '/var', '/opt', '/usr/local']) {
+      for (const mp of ['/mnt', '/media', '/srv', '/var', '/usr/local']) {
         if (fs.readdirSync(mp).length !== 0) throw new Error(mp + ' not empty inside bwrap');
       }
       const runUser = fs.readdirSync('/run/user/${uid}');
