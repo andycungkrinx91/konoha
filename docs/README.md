@@ -68,7 +68,6 @@ Per-client pages stay separate on purpose — different binaries, paths, and too
 | `metrics/token-optimization-ablation` | [benchmarks/token-optimization-ablation.json](benchmarks/token-optimization-ablation.json) | Isolated schema, fast-path, and bound ablations plus failed route probes |
 | `metrics/lazy-optin-ablation` | [benchmarks/lazy-optin-ablation.json](benchmarks/lazy-optin-ablation.json) | Lazy tool surface on ordinary turns versus the full `/konoha` workflow |
 | `metrics/lazy-optin-aislop-ablation` | [benchmarks/lazy-optin-aislop-ablation.json](benchmarks/lazy-optin-aislop-ablation.json) | Paired ordinary-turn totals with both MCP servers installed and gated |
-| `metrics/swebench-verified-30` | [benchmarks/swebench-verified-30-low.json](benchmarks/swebench-verified-30-low.json) | Paired 30-task SWE-bench Verified Mini baseline (`agy` `gemini-4-hydrogen-low`) |
 | `ops/troubleshooting` | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Symptom to cause to fix |
 | `ops/ci` | [CI.md](CI.md) | Cross-platform workflow, browser provisioning, engine capability split |
 | `manual/operators` | [MANUAL.md](MANUAL.md) and [MANUAL.pdf](MANUAL.pdf) | The whole product for 2.2.28 in reading order: install, first run, CLI, TUI, Web UI, Telegram, harnesses, architecture, agents, token economy, diagnostics, troubleshooting, security, appendix |

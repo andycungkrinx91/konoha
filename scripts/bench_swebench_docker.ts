@@ -238,7 +238,8 @@ function buildSweBenchGeminiGuide(): string {
     '- Call Konoha MCP tools directly via `call_mcp_tool` on `ServerName: "konoha"` using these compact parameter schemas (do NOT read raw schema JSON files before calling them):',
     '  - `code_symbol{name,root?}`, `code_impact{name,root?}`, `code_search{query,root?,limit?}`, `code_related{file?,symbol?,root?}`',
     '  - `get_file_structure{dir?}`, `find_files_clean{dir,pattern?}`, `read_file_head{path,max_lines?}`, `read_file_range{path,start_line,end_line}`, `token_efficient_grep{pattern,dir,glob?}`',
-    '- Workflow: inspect `impact_summary` from `code_symbol` (and call `code_impact`) before modifying shared classes/mixins/base methods; match sibling class (`get_id`/serializer/formatting) conventions before adding new AST/parser classes; on single-module bugfixes jump straight to `code_symbol`/`code_impact`/`token_efficient_grep` + `read_file_range` without verbose step-tracker chatter.',
+    '- Workflow: reproduce the reported failure first when testbed exists; inspect `impact_summary` on `code_symbol` plus `code_impact`, `code_related`, and `token_efficient_grep` for subclass/override callers before editing shared classes/mixins/base methods.',
+    '- Context & Verification: read full enclosing functions/classes (`+-80` lines via `read_file_range`), match sibling class (`get_id`/serializer/formatting) conventions, and run the entire affected test module plus `git diff` before finishing; jump straight to code-intel tools without verbose step chatter.',
     '- Prefix bash commands with `rtk`; ALWAYS put env vars before `rtk` (`ENV=VAL rtk cmd`, never `rtk ENV=VAL cmd`).'
   ].join('\n');
 }
@@ -255,7 +256,7 @@ function buildSweBenchPrompt(
   ];
   if (arm === 'with_konoha') {
     lines.push(
-      'Konoha MCP ("konoha") is active via call_mcp_tool (ServerName: "konoha") with direct params: code_symbol{name,root?}, code_impact{name,root?}, code_search{query,root?,limit?}, code_related{file?,symbol?,root?}, get_file_structure{dir?}, find_files_clean{dir,pattern?}, read_file_head{path,max_lines?}, read_file_range{path,start_line,end_line}, token_efficient_grep{pattern,dir,glob?}. Call directly without reading schema files; inspect impact_summary/code_impact on shared edits and match sibling AST/get_id conventions; go straight to code_symbol/code_impact/token_efficient_grep + read_file_range without chatter. Prefix shell commands with rtk (ENV=VAL rtk cmd, never rtk ENV=VAL cmd).'
+      'Konoha MCP ("konoha") is active via call_mcp_tool (ServerName: "konoha") with direct params: code_symbol{name,root?}, code_impact{name,root?}, code_search{query,root?,limit?}, code_related{file?,symbol?,root?}, get_file_structure{dir?}, find_files_clean{dir,pattern?}, read_file_head{path,max_lines?}, read_file_range{path,start_line,end_line}, token_efficient_grep{pattern,dir,glob?}. Call directly without reading schema files; reproduce first, read enclosing +-80L via read_file_range, inspect impact_summary/code_impact/code_related plus subclass overrides and sibling get_id/serializer conventions before editing, and run the full affected test module before finishing. Prefix shell commands with rtk (ENV=VAL rtk cmd, never rtk ENV=VAL cmd).'
     );
   }
   lines.push('', 'Issue description:', task.problem_statement);

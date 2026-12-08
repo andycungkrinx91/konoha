@@ -14,6 +14,8 @@ const { spawnSync } = require('child_process');
 const dockerEval = require('./bench_swebench_docker.ts');
 const envHelpers = require('./bench_swebench_env.ts');
 
+import type { ArmTelemetryDetails } from './bench_swebench_env.ts';
+
 const ROOT = path.resolve(__dirname, '..');
 const RUNS_BASE = process.env.KONOHA_SWEBENCH_DIR || path.join(os.homedir(), 'workspace', 'swebench_runs');
 const CACHE_DATASET_PATH = path.join(RUNS_BASE, 'cache', 'verified_swebench_500.json');
@@ -22,7 +24,7 @@ const DEFAULT_NODE_BIN = process.execPath;
 const LAUNCHER_JS = path.join(ROOT, 'dist', 'src', 'file_tools_launcher.js');
 const CLI_JS = path.join(ROOT, 'dist', 'bin', 'cli.js');
 const MODEL_NAME = 'gemini-4-hydrogen-medium';
-const DEFAULT_SUBSET_COUNT = 100;
+const DEFAULT_SUBSET_COUNT = 50;
 const PRINT_TIMEOUT_SEC = '600s';
 const PROCESS_TIMEOUT_MS = 660_000;
 const MAX_TRANSIENT_RETRIES = 3;
@@ -150,6 +152,7 @@ export interface ArmExecutionResult {
   patch_valid: boolean;
   patch_bytes: number;
   patch_lines: number;
+  arm_telemetry?: ArmTelemetryDetails;
   model_patch?: string;
   error: string | null;
 }
@@ -212,19 +215,18 @@ function ensureDatasetCache(): DatasetInstance[] {
   return JSON.parse(fs.readFileSync(CACHE_DATASET_PATH, 'utf8')) as DatasetInstance[];
 }
 
-function selectDeterministicSubset(allRows: DatasetInstance[], targetCount = DEFAULT_SUBSET_COUNT): {
-  total_dataset_rows: number;
-  repo_distribution: Record<string, number>;
-  selected: DatasetInstance[];
-  selected_by_repo: Record<string, string[]>;
-} {
-  return envHelpers.selectVerifiedSubset(allRows, targetCount);
+function selectDeterministicSubset(
+  allRows: DatasetInstance[],
+  targetCount = DEFAULT_SUBSET_COUNT,
+  opts?: { excludeDevSet?: boolean; excludeIds?: Iterable<string>; harderRatio?: number }
+): ReturnType<typeof envHelpers.selectVerifiedSubset> {
+  return envHelpers.selectVerifiedSubset(allRows, targetCount, opts);
 }
 
 function pickSmokeTask(selected: DatasetInstance[], explicitId: string | null = null): DatasetInstance {
   if (explicitId) {
     const found = selected.find((t) => t.instance_id === explicitId);
-    if (!found) throw new Error(`Instance ${explicitId} is not in the 30-task subset`);
+    if (!found) throw new Error(`Instance ${explicitId} is not in the 50-task subset`);
     return found;
   }
   return [...selected].sort((a, b) => {
@@ -502,6 +504,7 @@ function runAgyArm(opts: {
   model?: string;
   testbedEnvDir?: string;
   soOverlayDir?: string | null;
+  disableImpactSummary?: boolean;
 }): ArmExecutionResult {
   const armDir = path.join(RUNS_BASE, 'runs', opts.runId, opts.task.instance_id, opts.arm);
   const workDir = path.join(armDir, 'work');
@@ -513,7 +516,10 @@ function runAgyArm(opts: {
   setupIsolatedHome(opts.arm, isolatedHome, workDir);
 
   const env = buildCleanBaseEnv(isolatedHome);
-  if (opts.arm === 'with_konoha') Object.assign(env, buildKonohaEnv(isolatedHome));
+  if (opts.arm === 'with_konoha') {
+    Object.assign(env, buildKonohaEnv(isolatedHome));
+    if (opts.disableImpactSummary) env.KONOHA_DISABLE_IMPACT_SUMMARY = '1';
+  }
 
   const prompt = buildPrompt(opts.task, opts.arm);
   const args = [
@@ -530,6 +536,7 @@ function runAgyArm(opts: {
   let stderr = '';
   let parsed = parseAgyStreamJson('');
   let attempts = 0;
+  const armStartedAtMs = Date.now();
 
   const proxy = startSwebenchSandboxProxies();
   try {
@@ -586,6 +593,7 @@ function runAgyArm(opts: {
   const konohaToolsCalled = parsed.tool_calls
     .filter((c) => c.mcp_server === 'konoha' && c.mcp_tool)
     .map((c) => String(c.mcp_tool));
+  const armTelemetry = envHelpers.extractArmTelemetryDetails(stdout, konohaDbPath, armStartedAtMs);
 
   const stepSum = sumTurnsUsage(parsed.turns);
   const matchesSum = parsed.turns.length > 0 && usageEquals(parsed.usage, stepSum);
@@ -616,6 +624,7 @@ function runAgyArm(opts: {
     patch_valid: patchInfo.patchValid,
     patch_bytes: patchInfo.patchBytes,
     patch_lines: patchInfo.patchLines,
+    arm_telemetry: armTelemetry,
     model_patch: patchInfo.modelPatch,
     error: sanitizeHostText(parsed.error || (rawExit !== 0 && stderr ? stderr.trim().slice(0, 300) : null))
   };
@@ -634,6 +643,7 @@ module.exports = {
   CACHE_DATASET_PATH,
   SWEBENCH_PYTHON,
   MODEL_NAME,
+  DEFAULT_SUBSET_COUNT,
   TELEMETRY_PATTERNS,
   emptyUsage,
   sumTurnsUsage,

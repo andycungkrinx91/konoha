@@ -300,12 +300,14 @@ function codeSymbol(args: CodeIntelToolArgs = {}): Record<string, unknown> {
   const rootPath = _optionalRoot(args);
   const result = query.findSymbol({ name, conn, rootPath });
   const rawSymbols = Array.isArray(result.symbols) ? (result.symbols as SymbolEntryRaw[]) : [];
-  const impactSummary = !result.error && rawSymbols.length >= 1 && rawSymbols.length <= 5
+  const disableImpactSummary = process.env.KONOHA_DISABLE_IMPACT_SUMMARY === '1';
+  const impactSummary = !disableImpactSummary && !result.error && rawSymbols.length >= 1 && rawSymbols.length <= 5
     ? _buildSymbolImpactSummary(name, conn, rootPath)
     : undefined;
   return {
     name: result.name, ambiguous: result.ambiguous, candidate_count: result.candidateCount || 0,
     ...(result.snapshot ? { snapshot: result.snapshot } : {}),
+    ...(result.index_incomplete ? { index_incomplete: true } : {}),
     ...(result.error ? { error: result.error } : {}),
     ...(impactSummary ? { impact_summary: impactSummary } : {}),
     symbols: rawSymbols.map((s) => ({

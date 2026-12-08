@@ -3,16 +3,18 @@
 
 /**
  * scripts/bench_swebench.ts
- * Paired 30-task SWE-bench Verified Mini benchmark for Konoha (`feat/v2.2.28`)
- * using Antigravity CLI (`agy`) and Docker `swebench.harness.run_evaluation`.
+ * Paired 50-task SWE-bench Verified benchmark for Konoha (`feat/v2.2.28`)
+ * using Antigravity CLI (`agy`, `gemini-4-hydrogen-medium`) and Docker grading.
  *
  * Strictly uses provider-reported telemetry from `agy --output-format stream-json`.
  * Never infers tokens from byte counts and never modifies live `~/.konoha/` or `~/.gemini/`.
  *
  * Usage:
  *   node scripts/bench_swebench.ts --smoke [--instance <id>]
- *   node scripts/bench_swebench.ts --run [--max-workers 4] [--run-id <id>] [--no-resume]
- *   node scripts/bench_swebench.ts --check
+ *   node scripts/bench_swebench.ts --smoke-batch [--max-workers 4] [--run-id <id>]
+ *   node scripts/bench_swebench.ts --ablate-no-impact [--max-workers 4] [--run-id <id>]
+ *   node scripts/bench_swebench.ts --run [--subset 50] [--model gemini-4-hydrogen-medium] [--max-workers 4] [--run-id <id>] [--artifact <path>] [--no-resume]
+ *   node scripts/bench_swebench.ts --check [--artifact <path>]
  */
 
 const fs = require('fs');
@@ -26,8 +28,7 @@ import type { ArmExecutionResult, DatasetInstance, SandboxMode, TokenUsage } fro
 import type { DockerCleanupResult, DockerGradeOutcome } from './bench_swebench_docker.ts';
 import type { ExtractedTestbedEnv } from './bench_swebench_env.ts';
 
-const ARTIFACT_PATH = path.join(lib.ROOT, 'docs', 'benchmarks', 'swebench-verified-100-medium.json');
-const LEGACY_ARTIFACT_PATH = path.join(lib.ROOT, 'docs', 'benchmarks', 'swebench-verified-30-low.json');
+const ARTIFACT_PATH = path.join(lib.ROOT, 'docs', 'benchmarks', 'swebench-verified-50-medium.json');
 const CHUNK_SIZE = 5;
 
 interface PairedInstanceRecord {
@@ -48,7 +49,7 @@ interface PairedInstanceRecord {
 }
 
 interface SweBenchArtifact {
-  benchmark: 'konoha-swebench-verified-100' | 'konoha-swebench-verified-30';
+  benchmark: 'konoha-swebench-verified-50';
   script: 'scripts/bench_swebench.ts';
   generated_at: string;
   git_head: string;
@@ -67,7 +68,12 @@ interface SweBenchArtifact {
     source: string;
     eval_spec_source: 'SWE-bench/SWE-bench_Verified';
     total_source_rows: number;
+    excluded_dev_count: number;
+    holdout_pool_rows: number;
     source_repo_distribution: Record<string, number>;
+    grouped_repo_distribution: Record<'Django' | 'Sphinx' | 'Other', number>;
+    difficulty_distribution: Record<string, number>;
+    harder_count: number;
     selection_rule: string;
     selected_count: number;
     selected_by_repo: Record<string, string[]>;
@@ -186,10 +192,9 @@ function buildArtifact(opts: {
   const konohaOnly = opts.paired.filter((p) => !p.no_konoha.grade.resolved && p.with_konoha.grade.resolved).length;
   const baseOnly = opts.paired.filter((p) => p.no_konoha.grade.resolved && !p.with_konoha.grade.resolved).length;
   const bothFail = opts.paired.filter((p) => !p.no_konoha.grade.resolved && !p.with_konoha.grade.resolved).length;
-  const isLegacy30 = opts.selection.selected.length === 30 && opts.selection.total_dataset_rows === 50;
 
   const artifact: SweBenchArtifact = {
-    benchmark: isLegacy30 ? 'konoha-swebench-verified-30' : 'konoha-swebench-verified-100',
+    benchmark: 'konoha-swebench-verified-50',
     script: 'scripts/bench_swebench.ts',
     generated_at: new Date().toISOString(),
     git_head: opts.gitHead,
@@ -205,13 +210,16 @@ function buildArtifact(opts: {
       docker_workers: opts.dockerWorkers
     },
     dataset: {
-      source: isLegacy30 ? 'MariusHobbhahn/swe-bench-verified-mini' : 'SWE-bench/SWE-bench_Verified',
+      source: 'SWE-bench/SWE-bench_Verified',
       eval_spec_source: 'SWE-bench/SWE-bench_Verified',
       total_source_rows: opts.selection.total_dataset_rows,
+      excluded_dev_count: opts.selection.excluded_count,
+      holdout_pool_rows: opts.selection.holdout_pool_rows,
       source_repo_distribution: opts.selection.repo_distribution,
-      selection_rule: isLegacy30
-        ? 'Group by repo ascending, sort by instance_id ascending, take first 15 per repo (30 total)'
-        : `Deterministic min-1 Hamilton largest-remainder stratified quota sorted by repo then instance_id (${opts.selection.selected.length} total)`,
+      grouped_repo_distribution: opts.selection.grouped_repo_distribution,
+      difficulty_distribution: opts.selection.difficulty_distribution,
+      harder_count: opts.selection.harder_count,
+      selection_rule: `Dev-excluded (${opts.selection.excluded_count}) min-1 Hamilton quota with ~70% harder-difficulty weighting sorted ascending by instance_id (${opts.selection.selected.length} total)`,
       selected_count: opts.selection.selected.length,
       selected_by_repo: opts.selection.selected_by_repo
     },
@@ -273,6 +281,7 @@ function runOrResumeArm(opts: {
   model?: string;
   testbedEnvDir?: string;
   soOverlayDir?: string | null;
+  disableImpactSummary?: boolean;
 }): ArmExecutionResult {
   if (opts.allowResume) {
     const cached = loadSavedArmResult(opts.runId, opts.task.instance_id, opts.arm);
@@ -288,7 +297,8 @@ function runOrResumeArm(opts: {
     arm: opts.arm,
     model: opts.model,
     testbedEnvDir: opts.testbedEnvDir,
-    soOverlayDir: opts.soOverlayDir
+    soOverlayDir: opts.soOverlayDir,
+    disableImpactSummary: opts.disableImpactSummary
   });
   saveArmResultCheckpoint(opts.runId, res);
   return res;
@@ -413,7 +423,7 @@ function executeTaskChunk(
 function validateArtifact(raw: unknown, artifactLabel = path.basename(ARTIFACT_PATH)): SweBenchArtifact {
   if (!raw || typeof raw !== 'object') throw new Error('Artifact must be a JSON object');
   const doc = raw as SweBenchArtifact;
-  if (doc.benchmark !== 'konoha-swebench-verified-100' && doc.benchmark !== 'konoha-swebench-verified-30') {
+  if (doc.benchmark !== 'konoha-swebench-verified-50') {
     throw new Error('Invalid benchmark identifier');
   }
   if (doc.token_source !== 'provider_reported') throw new Error('token_source must be provider_reported');
@@ -449,14 +459,68 @@ function validateArtifact(raw: unknown, artifactLabel = path.basename(ARTIFACT_P
 
 function resolveCheckArtifactPath(): string {
   const explicit = getArgValue('--artifact', null);
-  if (explicit) return path.resolve(lib.ROOT, explicit);
-  if (fs.existsSync(ARTIFACT_PATH)) return ARTIFACT_PATH;
-  if (fs.existsSync(LEGACY_ARTIFACT_PATH)) return LEGACY_ARTIFACT_PATH;
-  return ARTIFACT_PATH;
+  return explicit ? path.resolve(lib.ROOT, explicit) : ARTIFACT_PATH;
+}
+
+function runAblationChunked(
+  runId: string,
+  tasks: DatasetInstance[],
+  maxWorkers: number,
+  allowResume: boolean,
+  model: string
+): Array<Omit<ArmExecutionResult, 'model_patch'> & { grade: DockerGradeOutcome; difficulty: string | null }> {
+  const results: Array<Omit<ArmExecutionResult, 'model_patch'> & { grade: DockerGradeOutcome; difficulty: string | null }> = [];
+  for (let offset = 0, chunkIdx = 0; offset < tasks.length; offset += CHUNK_SIZE, chunkIdx += 1) {
+    const chunkTasks = tasks.slice(offset, offset + CHUNK_SIZE);
+    const envCacheRoot = path.join(lib.RUNS_BASE, 'testbed_envs', runId);
+    const extractedByImage = new Map<string, ExtractedTestbedEnv>();
+    const images = [...new Set(chunkTasks.map((t) => t.image))];
+    const evalId = `${runId}_ablate_${chunkIdx}_no_impact`;
+    try {
+      const arms: Array<{ task: DatasetInstance; arm: ArmExecutionResult }> = [];
+      for (const task of chunkTasks) {
+        let extracted = extractedByImage.get(task.image);
+        if (!extracted) {
+          const freshlyExtracted: ExtractedTestbedEnv = envHelpers.extractTestbedEnvForImage(task.image, envCacheRoot);
+          extractedByImage.set(task.image, freshlyExtracted);
+          extracted = freshlyExtracted;
+        }
+        const arm = runOrResumeArm({
+          runId, task, arm: 'with_konoha', allowResume, model,
+          testbedEnvDir: extracted?.envDir, soOverlayDir: extracted?.soOverlayDir, disableImpactSummary: true
+        });
+        arms.push({ task, arm });
+      }
+      const graded = dockerEval.gradePredictionsInDocker({
+        runsBase: lib.RUNS_BASE, cacheDatasetPath: lib.CACHE_DATASET_PATH, swebenchPython: lib.SWEBENCH_PYTHON,
+        evalRunId: evalId, modelNameForPath: 'agy_with_konoha_no_impact',
+        predictions: arms.map((r) => ({ instance_id: r.task.instance_id, model_name_or_path: 'agy_with_konoha_no_impact', model_patch: r.arm.model_patch || '' })),
+        maxWorkers, instanceImages: images, pruneImages: true
+      });
+      for (const r of arms) {
+        results.push({ ...stripPatch(r.arm), difficulty: r.task.difficulty || null, grade: graded.outcomes[r.task.instance_id] });
+      }
+    } finally {
+      dockerEval.cleanupSwebenchDockerResources(evalId, images, true);
+      for (const extracted of extractedByImage.values()) envHelpers.removeExtractedTestbedEnv(extracted);
+    }
+  }
+  return results;
+}
+
+function _writeSmokeSummary(runId: string, report: SweBenchArtifact): void {
+  const serialized = JSON.stringify(report, null, 2);
+  lib.assertNoHostLeaks(serialized, 'smoke_summary.json');
+  const smokeOutPath = path.join(lib.RUNS_BASE, 'runs', runId, 'smoke_summary.json');
+  fs.mkdirSync(path.dirname(smokeOutPath), { recursive: true });
+  fs.writeFileSync(smokeOutPath, `${serialized}\n`, 'utf8');
+  console.log(serialized);
 }
 
 function runMain(): void {
   const isSmoke = process.argv.includes('--smoke');
+  const isSmokeBatch = process.argv.includes('--smoke-batch');
+  const isAblateNoImpact = process.argv.includes('--ablate-no-impact');
   const isRun = process.argv.includes('--run');
   const isCheck = process.argv.includes('--check');
 
@@ -470,27 +534,60 @@ function runMain(): void {
     return;
   }
 
-  if (!isSmoke && !isRun) {
-    console.error('Usage: node scripts/bench_swebench.ts --smoke [--instance <id>] | --run [--subset 100] [--model gemini-4-hydrogen-medium] [--max-workers 4] [--run-id <id>] [--artifact <path>] [--no-resume] | --check [--artifact <path>]');
+  if (!isSmoke && !isSmokeBatch && !isAblateNoImpact && !isRun) {
+    console.error('Usage: node scripts/bench_swebench.ts --smoke [--instance <id>] | --smoke-batch [--max-workers 4] [--run-id <id>] | --ablate-no-impact [--max-workers 4] [--run-id <id>] | --run [--subset 50] [--model gemini-4-hydrogen-medium] [--max-workers 4] [--run-id <id>] [--artifact <path>] [--no-resume] | --check [--artifact <path>]');
     process.exit(1);
   }
 
   const maxWorkers = Math.max(1, Number(getArgValue('--max-workers', '4')) || 4);
-  const subsetCount = Math.max(1, Number(getArgValue('--subset', '100')) || 100);
+  const subsetCount = Math.max(1, Number(getArgValue('--subset', String(lib.DEFAULT_SUBSET_COUNT))) || lib.DEFAULT_SUBSET_COUNT);
   const model = getArgValue('--model', lib.MODEL_NAME) || lib.MODEL_NAME;
   const outArg = getArgValue('--artifact', null);
   const outPath = outArg ? path.resolve(lib.ROOT, outArg) : ARTIFACT_PATH;
-  const runId = getArgValue('--run-id', `${isSmoke ? 'smoke' : 'run'}_${Date.now()}`) as string;
-  const allowResume = !isSmoke && !process.argv.includes('--no-resume');
+  const runId = getArgValue('--run-id', `${isSmoke || isSmokeBatch ? 'smoke' : isAblateNoImpact ? 'ablate' : 'run'}_${Date.now()}`) as string;
+  const allowResume = !isSmoke && !isSmokeBatch && !process.argv.includes('--no-resume');
   const allRows = lib.ensureDatasetCache();
   const selection = lib.selectDeterministicSubset(allRows, subsetCount);
   const cliVersion = (spawnSync('agy', ['--version'], { encoding: 'utf8', env: lib.buildCleanBaseEnv() }).stdout || '').trim() || 'unknown';
   const gitHead = (spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: lib.ROOT, encoding: 'utf8' }).stdout || '').trim() || 'unknown';
 
+  if (isAblateNoImpact) {
+    const ablateTasks = envHelpers.pickAblationSubset(selection.selected);
+    const records = runAblationChunked(runId, ablateTasks, maxWorkers, allowResume, model);
+    const ablatePayload = {
+      benchmark: 'konoha-swebench-verified-50-ablation-no-impact',
+      exploratory: true,
+      git_head: gitHead,
+      model,
+      generated_at: new Date().toISOString(),
+      selected_count: records.length,
+      resolved: records.filter((r) => r.grade.resolved).length,
+      instances: records
+    };
+    lib.assertNoHostLeaks(JSON.stringify(ablatePayload), 'ablation_summary.json');
+    const ablateOutPath = path.join(lib.RUNS_BASE, 'runs', runId, 'ablation_summary.json');
+    fs.mkdirSync(path.dirname(ablateOutPath), { recursive: true });
+    fs.writeFileSync(ablateOutPath, `${JSON.stringify(ablatePayload, null, 2)}\n`, 'utf8');
+    console.log(JSON.stringify(ablatePayload, null, 2));
+    return;
+  }
+
+  if (isSmokeBatch) {
+    const smokeTasks = envHelpers.pickSmokeSubset(selection.selected);
+    const allSmokePaired: PairedInstanceRecord[] = [];
+    for (let offset = 0, chunkIdx = 0; offset < smokeTasks.length; offset += CHUNK_SIZE, chunkIdx += 1) {
+      const chunkTasks = smokeTasks.slice(offset, offset + CHUNK_SIZE);
+      const batch = executeTaskChunk(runId, `smoke_${chunkIdx}`, chunkTasks, maxWorkers, false, model);
+      allSmokePaired.push(...batch.paired);
+    }
+    _writeSmokeSummary(runId, buildArtifact({ cliVersion, gitHead, dockerWorkers: maxWorkers, selection, paired: allSmokePaired, model }));
+    return;
+  }
+
   if (isSmoke) {
     const smokeTask = lib.pickSmokeTask(selection.selected, getArgValue('--instance', null));
     const batch = executeTaskChunk(runId, 'smoke_0', [smokeTask], 1, false, model);
-    const report = buildArtifact({
+    _writeSmokeSummary(runId, buildArtifact({
       cliVersion,
       gitHead,
       dockerWorkers: 1,
@@ -498,11 +595,7 @@ function runMain(): void {
       paired: batch.paired,
       model,
       dockerCleanup: batch.cleanup
-    });
-    const smokeOutPath = path.join(lib.RUNS_BASE, 'runs', runId, 'smoke_summary.json');
-    fs.mkdirSync(path.dirname(smokeOutPath), { recursive: true });
-    fs.writeFileSync(smokeOutPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-    console.log(JSON.stringify(report, null, 2));
+    }));
     return;
   }
 

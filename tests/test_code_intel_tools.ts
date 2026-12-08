@@ -544,6 +544,14 @@ async function run() {
   const symWithCallers = tools.code_symbol({ root: REPO, name: 'add' });
   assert.ok(symWithCallers.impact_summary && symWithCallers.impact_summary.total_refs >= 1, 'code_symbol must attach impact_summary when callers exist');
   assert.ok(symWithCallers.impact_summary.sample_callers.some((c: { path: string }) => c.path === 'lib/math.js'), 'impact_summary.sample_callers must include caller file');
+  const prevDisableImpact = process.env.KONOHA_DISABLE_IMPACT_SUMMARY;
+  try {
+    process.env.KONOHA_DISABLE_IMPACT_SUMMARY = '1';
+    assert.strictEqual(tools.code_symbol({ root: REPO, name: 'add' }).impact_summary, undefined, 'KONOHA_DISABLE_IMPACT_SUMMARY=1 must omit impact_summary for ablation');
+  } finally {
+    if (prevDisableImpact === undefined) delete process.env.KONOHA_DISABLE_IMPACT_SUMMARY;
+    else process.env.KONOHA_DISABLE_IMPACT_SUMMARY = prevDisableImpact;
+  }
   assert.strictEqual(tools.code_symbol({ root: CRED_REPO, name: 'safePublicFn' }).impact_summary, undefined, 'code_symbol must omit impact_summary when no callers exist');
   const asyncSymImpact = await tools.code_symbol_async({ root: REPO, name: 'add', lsp: false });
   assert.ok(asyncSymImpact.impact_summary && asyncSymImpact.impact_summary.total_refs >= 1, 'code_symbol_async must inherit impact_summary');
@@ -587,6 +595,7 @@ async function run() {
   assert.ok(p1Row && p1Row.status === 'stale' && Boolean(p1Row.indexed_at) && domainAutoIdxMod.isUsableRoot(p1Row), 'Phase 1 large repo must commit as usable stale snapshot');
   assert.strictEqual(Number(p1Row.file_count), 390, 'Phase 1 must commit non-test files while deferring test files');
   assert.strictEqual(tools.code_symbol({ root: LARGE_REPO, name: 'largeSrcFn_0' }).symbols[0].path, 'src/m_0.js');
+  assert.strictEqual(tools.code_symbol({ root: LARGE_REPO, name: 'largeSrcFn_0' }).index_incomplete, true);
   assert.strictEqual(tools.code_search({ root: LARGE_REPO, query: 'largeSrcFn_0' }).index_incomplete, true);
   assert.strictEqual(tools.code_symbol({ root: LARGE_REPO, name: 'largeTestFn_0' }).symbols.length, 0, 'Test files stay deferred before Phase 2 finishes');
 
@@ -594,6 +603,7 @@ async function run() {
   const p2Row = codeStore.getRoot(codeStore.openConnection(), LARGE_REPO);
   assert.ok(p2Row && p2Row.status === 'fresh' && Number(p2Row.file_count) === 420, 'Phase 2 backfill must index all 420 files and flip root to fresh');
   assert.strictEqual(tools.code_symbol({ root: LARGE_REPO, name: 'largeTestFn_0' }).symbols[0].path, 'tests/test_0.js');
+  assert.strictEqual(tools.code_symbol({ root: LARGE_REPO, name: 'largeSrcFn_0' }).index_incomplete, undefined);
   assert.strictEqual(tools.code_search({ root: LARGE_REPO, query: 'largeSrcFn_0' }).index_incomplete, undefined);
 
   // --- removal -----------------------------------------------------------

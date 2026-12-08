@@ -108,6 +108,7 @@ const sweBench = require('../scripts/bench_swebench.ts');
 const sweLib = require('../scripts/bench_swebench_lib.ts');
 const sweDocker = require('../scripts/bench_swebench_docker.ts');
 const sweEnv = require('../scripts/bench_swebench_env.ts');
+const sweAnalyze = require('../scripts/bench_swebench_analyze.ts');
 
 const syntheticAgyStream = [
   JSON.stringify({
@@ -172,78 +173,60 @@ assert.strictEqual(
   'agy result usage must equal sum of agent_response step turns'
 );
 
-const syntheticDataset: Array<Record<string, unknown>> = [];
-for (const repo of ['sphinx-doc/sphinx', 'django/django']) {
-  for (let i = 25; i >= 1; i -= 1) {
+const syntheticPool: Array<Record<string, unknown>> = [
+  { instance_id: 'django__django-11885', repo: 'django/django', difficulty: '15 min - 1 hour' },
+  { instance_id: 'sphinx-doc__sphinx-7590', repo: 'sphinx-doc/sphinx', difficulty: '1-4 hours' }
+];
+const syntheticRepos = [
+  'astropy/astropy', 'django/django', 'matplotlib/matplotlib', 'mwaskom/seaborn',
+  'pallets/flask', 'psf/requests', 'pydata/xarray', 'pylint-dev/pylint',
+  'pytest-dev/pytest', 'scikit-learn/scikit-learn', 'sphinx-doc/sphinx', 'sympy/sympy'
+];
+for (const repo of syntheticRepos) {
+  const count = repo === 'django/django' ? 200 : repo === 'sympy/sympy' ? 60 : repo === 'pallets/flask' ? 1 : 20;
+  for (let i = count; i >= 1; i -= 1) {
     const id = `${repo.replace('/', '__')}-${String(i).padStart(4, '0')}`;
-    syntheticDataset.push({
-      instance_id: id,
-      repo,
-      base_commit: 'abc123',
-      problem_statement: 'Fix bug',
-      patch: '',
-      test_patch: '',
-      version: '1.0',
-      image: `swebench/sweb.eval.x86_64.${id}:latest`,
-      eval_type: 'pass_and_fail',
-      log_parser: 'parse_log_pytest',
-      eval_script: 'pytest'
+    const diff = repo === 'pallets/flask' ? '<15 min fix' : (i % 10 === 0 ? '1-4 hours' : i % 3 === 0 ? '<15 min fix' : '15 min - 1 hour');
+    syntheticPool.push({
+      instance_id: id, repo, difficulty: diff, base_commit: 'abc123', problem_statement: 'Fix bug',
+      patch: '', test_patch: '', version: '1.0', image: `swebench/sweb.eval.x86_64.${id}:latest`,
+      eval_type: 'pass_and_fail', log_parser: 'parse_log_pytest', eval_script: 'pytest'
     });
   }
 }
-const subset = sweLib.selectDeterministicSubset(syntheticDataset, 30);
-assert.strictEqual(subset.total_dataset_rows, 50);
-assert.strictEqual(subset.selected.length, 30);
-assert.strictEqual(subset.selected_by_repo['django/django'].length, 15);
-assert.strictEqual(subset.selected_by_repo['sphinx-doc/sphinx'].length, 15);
-assert.strictEqual(subset.selected_by_repo['django/django'][0], 'django__django-0001');
-assert.strictEqual(subset.selected_by_repo['sphinx-doc/sphinx'][14], 'sphinx-doc__sphinx-0015');
+const subset = sweLib.selectDeterministicSubset(syntheticPool, 50);
+assert.strictEqual(subset.excluded_count, 2, 'Dev-set exclusions must filter excluded IDs before quota allocation');
+assert.strictEqual(subset.selected.length, 50, 'Default 50-task subset must select exact 50 tasks');
+assert.strictEqual(subset.harder_count, 35, '70% difficulty weighting must select 35 harder tasks across 50');
+assert.strictEqual(Object.keys(subset.selected_by_repo).length, 12);
+assert.ok(Object.values(subset.selected_by_repo).every((ids: unknown) => Array.isArray(ids) && ids.length >= 1), 'Every repo must get min-1 quota');
+assert.strictEqual(subset.selected.some((t: { instance_id: string }) => t.instance_id === 'django__django-11885' || t.instance_id === 'sphinx-doc__sphinx-7590'), false);
+const smoke10 = sweEnv.pickSmokeSubset(subset.selected);
+const ablate20 = sweEnv.pickAblationSubset(subset.selected);
+assert.strictEqual(smoke10.length, 10);
+assert.strictEqual(ablate20.length, 20);
+assert.strictEqual(smoke10.filter((t: unknown) => ablate20.includes(t)).length, 0, 'smoke10 and ablation20 slices must not overlap');
 
-const rows500: Array<Record<string, unknown>> = [];
-for (let rIdx = 0; rIdx < 12; rIdx += 1) {
-  const repo = `org/repo_${String(rIdx).padStart(2, '0')}`;
-  const n = rIdx === 0 ? 150 : (rIdx < 4 ? 50 : 25);
-  for (let i = 1; i <= n; i += 1) rows500.push({ instance_id: `${repo.replace('/', '__')}-${String(i).padStart(4, '0')}`, repo });
-}
-const subset100 = sweLib.selectDeterministicSubset(rows500, 100);
-assert.strictEqual(subset100.selected.length, 100, 'Stratified 100-task subset must select exact 100 tasks');
-assert.strictEqual(Object.keys(subset100.selected_by_repo).length, 12);
-assert.ok(Object.values(subset100.selected_by_repo).every((ids: unknown) => Array.isArray(ids) && ids.length >= 1), 'Every repo must get min-1 quota');
+const telOut = sweEnv.extractArmTelemetryDetails([
+  JSON.stringify({ event: 'step_update', step_update: { step_index: 1, state: 'DONE', step_type: 'tool', tool_name: 'read_file', tool_info: { parameters: {}, output: 'ok' } } }),
+  JSON.stringify({ event: 'step_update', step_update: { step_index: 2, state: 'DONE', step_type: 'tool', tool_name: 'call_mcp_tool', tool_info: { parameters: { ServerName: 'konoha', ToolName: 'code_symbol' }, output: JSON.stringify({ name: 'X', index_incomplete: true, impact_summary: { total_refs: 2 } }) } } })
+].join('\n'), path.join(ROOT, 'nonexistent-tel.db'), Date.now());
+assert.strictEqual(telOut.raw_read_file_calls, 1);
+assert.strictEqual(telOut.index_incomplete_calls, 1);
+assert.strictEqual(telOut.impact_summary_calls, 1);
 
 const makeSyntheticArm = (arm: 'no_konoha' | 'with_konoha', resolved: boolean) => ({
-  arm,
-  instance_id: 'django__django-0001',
-  repo: 'django/django',
-  exit_code: 0,
-  attempts: 1,
-  status: 'SUCCESS',
-  telemetry_available: true,
-  duration_seconds: 2.5,
-  num_turns: 1,
-  step_count: agyParsed.turns.length,
-  turns: JSON.parse(JSON.stringify(agyParsed.turns)),
-  usage: { ...agyParsed.usage },
-  usage_matches_step_sum: true,
-  nominal_cost_usd: sweLib.computeNominalCostUsd(agyParsed.usage),
-  permission_mode: 'always-proceed',
-  init_tools_count: 2,
-  konoha_mcp_booted: arm === 'with_konoha',
-  konoha_db_bytes: arm === 'with_konoha' ? 4096 : 0,
+  arm, instance_id: 'django__django-0001', repo: 'django/django', exit_code: 0, attempts: 1, status: 'SUCCESS',
+  telemetry_available: true, duration_seconds: 2.5, num_turns: 1, step_count: agyParsed.turns.length,
+  turns: JSON.parse(JSON.stringify(agyParsed.turns)), usage: { ...agyParsed.usage }, usage_matches_step_sum: true,
+  nominal_cost_usd: sweLib.computeNominalCostUsd(agyParsed.usage), permission_mode: 'always-proceed', init_tools_count: 2,
+  konoha_mcp_booted: arm === 'with_konoha', konoha_db_bytes: arm === 'with_konoha' ? 4096 : 0,
   tools_called: arm === 'with_konoha' ? ['call_mcp_tool:konoha/read_file_range'] : ['edit_file'],
   konoha_tools_called: arm === 'with_konoha' ? ['read_file_range'] : [],
-  patch_non_empty: true,
-  patch_valid: true,
-  patch_bytes: 100,
-  patch_lines: 5,
-  error: null,
+  patch_non_empty: true, patch_valid: true, patch_bytes: 100, patch_lines: 5, error: null,
   grade: {
-    status: resolved ? 'resolved' : 'unresolved',
-    resolved,
-    fail_to_pass_passed: resolved ? 1 : 0,
-    fail_to_pass_total: 1,
-    pass_to_pass_passed: 10,
-    pass_to_pass_total: 10,
-    reason: null
+    status: resolved ? 'resolved' : 'unresolved', resolved,
+    fail_to_pass_passed: resolved ? 1 : 0, fail_to_pass_total: 1, pass_to_pass_passed: 10, pass_to_pass_total: 10, reason: null
   }
 });
 
@@ -277,6 +260,21 @@ assert.throws(() => sweBench.validateArtifact(badSweByteInf), /byte_inference_us
 const badSweHostLeak = JSON.parse(JSON.stringify(syntheticArtifact));
 badSweHostLeak.instances[0].with_konoha.error = '/home/alice/secret/path';
 assert.throws(() => sweBench.validateArtifact(badSweHostLeak), /leaked host/);
+
+assert.strictEqual(sweAnalyze.exactMcNemarTest(7, 0).significant_p05, true, '7 vs 0 discordant pairs must reach p < 0.05');
+assert.strictEqual(sweAnalyze.exactMcNemarTest(4, 1).interpretation, 'not distinguishable from noise');
+const bootEq = sweAnalyze.pairedBootstrapDiffCi(Array.from({ length: 50 }, (_, i) => ({ noResolved: i < 40, withResolved: i < 40 })), 1000, 7);
+assert.strictEqual(bootEq.non_inferior_at_margin, true);
+assert.ok(sweAnalyze.wilcoxonSignedRank([[100, 60], [120, 70], [90, 50], [110, 65], [130, 80], [95, 55], [105, 62]]).p_value < 0.05);
+const analyzed50 = sweAnalyze.analyzeArtifact(syntheticArtifact);
+assert.strictEqual(analyzed50.grouped_repos.Django.total, 1);
+const missingV2Cli = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'bench_swebench_analyze.ts'), '--artifact', path.join(ROOT, 'docs', 'benchmarks', 'trust-benchmark.json'), '--v2', path.join(ROOT, 'nonexistent-v2.json')], { cwd: ROOT, encoding: 'utf8' });
+assert.strictEqual(missingV2Cli.status, 1, 'Explicit missing --v2 artifact must fail non-zero');
+assert.ok((missingV2Cli.stderr || '').includes('Missing v2 SWE-bench artifact'));
+
+const badSweId = JSON.parse(JSON.stringify(syntheticArtifact));
+badSweId.benchmark = 'konoha-swebench-invalid';
+assert.throws(() => sweBench.validateArtifact(badSweId), /Invalid benchmark identifier/);
 
 const badSweSandboxMode = JSON.parse(JSON.stringify(syntheticArtifact));
 badSweSandboxMode.sandbox_mode = 'invalid_mode';
@@ -315,16 +313,11 @@ assert.strictEqual(parsedGrade.pass_to_pass_passed, 2);
 assert.strictEqual(parsedGrade.reason, 'patch failed to apply');
 
 // Security: strict base env allowlist, pinned PATH, bwrap sandbox wrapper & zero hardcoded user paths
-const savedSecEnv = {
-  PATH: process.env.PATH,
-  SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK,
-  ANTIGRAVITY_CSRF_TOKEN: process.env.ANTIGRAVITY_CSRF_TOKEN,
-  OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-  AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY,
-  DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
-  XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR,
-  DISPLAY: process.env.DISPLAY,
-  WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY
+const savedSecEnv: Record<string, string | undefined> = {
+  PATH: process.env.PATH, SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK, ANTIGRAVITY_CSRF_TOKEN: process.env.ANTIGRAVITY_CSRF_TOKEN,
+  OPENAI_API_KEY: process.env.OPENAI_API_KEY, AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY,
+  DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS, XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR,
+  DISPLAY: process.env.DISPLAY, WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY
 };
 process.env.PATH = `/tmp/untrusted-bin:${process.env.PATH || ''}`;
 process.env.SSH_AUTH_SOCK = '/tmp/fake-ssh.sock';
@@ -400,8 +393,8 @@ try {
   }
   assert.strictEqual(/read schemas in/i.test(promptYes), false, 'with_konoha prompt must not tell agent to read raw schema dirs');
   assert.strictEqual(promptNo.includes('Konoha MCP'), false, 'no_konoha prompt must stay clean of Konoha MCP directives');
-  assert.ok(gemMd.includes('impact_summary') && gemMd.includes('get_id'), 'GEMINI.md must include impact_summary & sibling class convention hint');
-  assert.ok(promptYes.includes('code_symbol{name,root?}') && promptYes.includes('ENV=VAL rtk cmd') && promptYes.includes('impact_summary'), 'with_konoha prompt must include inline schemas, caller/sibling hint, and rtk ordering');
+  assert.ok(gemMd.includes('impact_summary') && gemMd.includes('get_id') && gemMd.includes('code_related') && gemMd.includes('+-80'), 'GEMINI.md must include impact_summary, code_related, enclosing context, and sibling hint');
+  assert.ok(promptYes.includes('code_symbol{name,root?}') && promptYes.includes('ENV=VAL rtk cmd') && promptYes.includes('impact_summary') && promptYes.includes('full affected test module'), 'with_konoha prompt must include inline schemas, caller/sibling/module-test hints, and rtk ordering');
 
   const fakeSitePkg = path.join(promptTmpRoot, 'site-packages');
   fs.mkdirSync(fakeSitePkg, { recursive: true });
@@ -432,69 +425,28 @@ try {
 const extraBindDir = path.join(ROOT, 'docs');
 for (const nonLinux of ['darwin', 'win32'] as const) {
   assert.throws(
-    () =>
-      sweDocker.buildBwrapAgyArgs({
-        platform: nonLinux,
-        homeDir: '/home/test-user',
-        uid: 1000,
-        agyBin: '/usr/bin/true',
-        proxyBusSocketPath: ROOT,
-        netProxySocketPath: ROOT,
-        isolatedHome: '/tmp/konoha-iso-home',
-        workDir: '/tmp/konoha-work',
-        agyArgs: []
-      }),
+    () => sweDocker.buildBwrapAgyArgs({
+      platform: nonLinux, homeDir: '/home/test-user', uid: 1000, agyBin: '/usr/bin/true',
+      proxyBusSocketPath: ROOT, netProxySocketPath: ROOT, isolatedHome: '/tmp/konoha-iso-home',
+      workDir: '/tmp/konoha-work', agyArgs: []
+    }),
     /requires Linux bwrap/
   );
 }
-assert.throws(
-  () =>
-    sweDocker.buildBwrapAgyArgs({
-      platform: 'linux',
-      homeDir: '/home/test-user',
-      uid: 1000,
-      bwrapBin: '/usr/bin/bwrap',
-      agyBin: '/usr/bin/true',
-      proxyBusSocketPath: '/nonexistent/konoha-missing.bus',
-      netProxySocketPath: ROOT,
-      isolatedHome: '/tmp/konoha-iso-home',
-      workDir: '/tmp/konoha-work',
-      agyArgs: []
+for (const [label, patchOpts, rx] of [
+  ['bus', { proxyBusSocketPath: '/nonexistent/konoha-missing.bus', netProxySocketPath: ROOT }, /proxyBusSocketPath/],
+  ['net', { proxyBusSocketPath: ROOT, netProxySocketPath: '/nonexistent/konoha-missing-net.sock' }, /netProxySocketPath/],
+  ['host', { proxyBusSocketPath: '/run/user/1000/bus', netProxySocketPath: ROOT }, /proxyBusSocketPath|host/]
+] as Array<[string, Record<string, unknown>, RegExp]>) {
+  assert.throws(
+    () => sweDocker.buildBwrapAgyArgs({
+      platform: 'linux', homeDir: '/home/test-user', uid: 1000, bwrapBin: '/usr/bin/bwrap', agyBin: '/usr/bin/true',
+      isolatedHome: '/tmp/konoha-iso-home', workDir: '/tmp/konoha-work', agyArgs: [], ...patchOpts
     }),
-  /proxyBusSocketPath/
-);
-assert.throws(
-  () =>
-    sweDocker.buildBwrapAgyArgs({
-      platform: 'linux',
-      homeDir: '/home/test-user',
-      uid: 1000,
-      bwrapBin: '/usr/bin/bwrap',
-      agyBin: '/usr/bin/true',
-      proxyBusSocketPath: ROOT,
-      netProxySocketPath: '/nonexistent/konoha-missing-net.sock',
-      isolatedHome: '/tmp/konoha-iso-home',
-      workDir: '/tmp/konoha-work',
-      agyArgs: []
-    }),
-  /netProxySocketPath/
-);
-assert.throws(
-  () =>
-    sweDocker.buildBwrapAgyArgs({
-      platform: 'linux',
-      homeDir: '/home/test-user',
-      uid: 1000,
-      bwrapBin: '/usr/bin/bwrap',
-      agyBin: '/usr/bin/true',
-      proxyBusSocketPath: '/run/user/1000/bus',
-      netProxySocketPath: ROOT,
-      isolatedHome: '/tmp/konoha-iso-home',
-      workDir: '/tmp/konoha-work',
-      agyArgs: []
-    }),
-  /proxyBusSocketPath|host/
-);
+    rx,
+    `Invalid ${label} socket must fail closed`
+  );
+}
 const bwrapProbe = sweDocker.buildBwrapAgyArgs({
   platform: 'linux',
   homeDir: '/var/lib/test-user',
@@ -558,7 +510,7 @@ assert.ok(simJoined.includes('--ro-bind /etc/passwd /etc/passwd') && simJoined.i
 assert.ok(!simJoined.includes('/etc/service_key'), 'etcPaths override must still reject non-allowlisted /etc/service_key');
 assert.strictEqual(/[A-Za-z]:\\/.test(simJoined), false, 'Linux container paths must never receive Win32 drive prefixes');
 
-for (const fname of ['bench_swebench.ts', 'bench_swebench_lib.ts', 'bench_swebench_docker.ts']) {
+for (const fname of ['bench_swebench.ts', 'bench_swebench_lib.ts', 'bench_swebench_docker.ts', 'bench_swebench_env.ts', 'bench_swebench_analyze.ts']) {
   const src = fs.readFileSync(path.join(ROOT, 'scripts', fname), 'utf8');
   assert.strictEqual(/(['"`])\/(?:home|Users)\/[A-Za-z0-9._-]+/.test(src), false, `${fname} must not hardcode /home/ or /Users/ paths`);
 }
@@ -680,7 +632,7 @@ async function runLiveBwrapIsolationCheck(): Promise<void> {
 
 runLiveBwrapIsolationCheck()
   .then(() => {
-    console.log('  ✓ SWE-bench agy stream parser, 30-task selector, artifact validator, and Docker cleanup target scoping verified.');
+    console.log('  ✓ SWE-bench agy stream parser, 50-task dev-excluded weighted selector, statistical analyzer, and Docker cleanup target scoping verified.');
     console.log('All tests in test_trust_benchmark.ts passed cleanly!');
   })
   .catch((err) => {
