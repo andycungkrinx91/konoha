@@ -469,6 +469,31 @@ async function run() {
     } finally {
       domainAutoIndexMod.ensureRootIndexedAsync = origEnsureAsync;
     }
+
+    // Symlinked-parent + nonexistent workspace root must match canonical realpath (e.g. macOS /var -> /private/var)
+    const REAL_SYM_BASE = path.join(tmpRoot, 'real-ws-parent');
+    const LINK_SYM_BASE = path.join(tmpRoot, 'link-ws-parent');
+    fs.mkdirSync(REAL_SYM_BASE, { recursive: true });
+    let symlinkCreated = false;
+    try {
+      fs.symlinkSync(REAL_SYM_BASE, LINK_SYM_BASE, process.platform === 'win32' ? 'junction' : 'dir');
+      symlinkCreated = true;
+    } catch (symErr) {
+      if (process.platform !== 'win32') throw symErr;
+    }
+    if (symlinkCreated) {
+      const linkNonexistentWs = path.join(LINK_SYM_BASE, 'nonexistent-child');
+      const realNonexistentWs = path.join(fs.realpathSync(REAL_SYM_BASE), 'nonexistent-child');
+      const siblingOutside = path.join(tmpRoot, 'sibling-outside-ws');
+      const commonMod = require('../packages/domain/dist/index.js').fileToolsCommon;
+      router.setWorkspaceRoot(linkNonexistentWs);
+      router.assertWithinAllowed(realNonexistentWs);
+      commonMod.assertWithinAllowed(realNonexistentWs, linkNonexistentWs, path.join(tmpRoot, 'unused-dev-root'));
+      assert.throws(() => router.assertWithinAllowed(siblingOutside), /Path outside workspace/);
+      assert.throws(() => commonMod.assertWithinAllowed(siblingOutside, linkNonexistentWs, path.join(tmpRoot, 'unused-dev-root')), /Path outside workspace/);
+      const symLinkOmitRes = await tools.code_symbol_async({ name: 'omittedRootSymbolProbe' });
+      assert.ok(!symLinkOmitRes.error, `Symlinked nonexistent workspace root must not error on omitted-root symbol lookup: ${symLinkOmitRes.error}`);
+    }
   } finally {
     router.setWorkspaceRoot(prevWsRoot);
   }

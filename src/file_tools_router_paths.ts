@@ -25,7 +25,7 @@ type AnyRec = Record<string, unknown>;
 const HOME = os.homedir();
 const KONOHA_DIR = path.join(HOME, '.konoha');
 let konoHaReal: string | null = null;
-try { konoHaReal = fs.realpathSync(KONOHA_DIR); } catch { konoHaReal = path.resolve(KONOHA_DIR); }
+try { konoHaReal = realpathOrSelf(KONOHA_DIR); } catch { konoHaReal = path.resolve(KONOHA_DIR); }
 const KONOHA_DIR_NORM = platform.normPath(konoHaReal);
 
 // In dev mode (running from the source repo rather than ~/.konoha/), the
@@ -274,13 +274,7 @@ export function assertWithinAllowed(resolvedPath: string): void {
   // Inside workspace root — if set
   const workspace = getWorkspaceRoot();
   if (!workspace) return;
-  let wsReal: string;
-  try {
-    wsReal = fs.realpathSync(path.resolve(workspace));
-  } catch {
-    wsReal = path.resolve(workspace);
-  }
-  wsReal = platform.stripWinExtendedPrefix(wsReal);
+  const wsReal = platform.stripWinExtendedPrefix(realpathOrSelf(path.resolve(workspace)));
   const wsNorm = platform.normPath(wsReal);
 
   // macOS exposes /var as a symlink to /private/var, and every root above is

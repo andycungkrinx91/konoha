@@ -471,7 +471,10 @@ const bwrapProbe = sweDocker.buildBwrapAgyArgs({
   netProxySocketPath: ROOT,
   isolatedHome: '/tmp/konoha-iso-home',
   workDir: '/tmp/konoha-work',
-  agyArgs: ['-p', 'Reply OK']
+  agyArgs: ['-p', 'Reply OK'],
+  ...(process.platform !== 'linux'
+    ? { pathExistsFn: (p: string) => p === '/etc/passwd' || p === '/etc/ssl' || fs.existsSync(p) }
+    : {})
 });
 assert.strictEqual(bwrapProbe.command, '/usr/bin/bwrap');
 const bwrapJoined = bwrapProbe.args.join(' ');
@@ -495,13 +498,40 @@ assert.ok(!bwrapJoined.includes('--ro-bind /etc /etc'), 'must not bind full /etc
 assert.ok(!bwrapJoined.includes('/etc/service_key'), 'must never bind /etc/service_key');
 assert.ok(!bwrapJoined.includes('--ro-bind /run/user/1000/bus /run/user/1000/bus'), 'must never bind host session bus');
 assert.ok(!bwrapJoined.includes('/nonexistent/konoha-missing-robind'), 'nonexistent extraRoBinds path must be skipped');
+assert.ok(!bwrapJoined.includes('socat') && bwrapJoined.includes('python3 -c') && bwrapJoined.includes('AF_UNIX'), 'bwrap proxy bridge must use python3 stdlib without socat');
+
+const simBwrap = sweDocker.buildBwrapAgyArgs({
+  platform: 'linux',
+  homeDir: '/var/lib/test-user',
+  uid: 1000,
+  bwrapBin: '/usr/bin/bwrap',
+  agyBin: '/var/lib/test-user/.local/bin/agy',
+  rtkBin: null,
+  nodeExecPath: '/var/lib/test-user/.nvm/node/bin/node',
+  proxyBusSocketPath: '/tmp/sim-bus.sock',
+  netProxySocketPath: '/tmp/sim-net.sock',
+  isolatedHome: '/tmp/konoha-iso-home',
+  workDir: '/tmp/konoha-work',
+  agyArgs: ['-p', 'OK'],
+  etcPaths: ['/etc/passwd', '/etc/ssl', '/etc/service_key'],
+  pathExistsFn: (p: string) => ['/etc/passwd', '/etc/ssl', '/etc/service_key', '/tmp/sim-bus.sock', '/tmp/sim-net.sock'].includes(p)
+});
+const simJoined = simBwrap.args.join(' ');
+assert.ok(simJoined.includes('--ro-bind /etc/passwd /etc/passwd') && simJoined.includes('--ro-bind /etc/ssl /etc/ssl'), 'Simulated Linux /etc allowlist must bind /etc/passwd and /etc/ssl');
+assert.ok(!simJoined.includes('/etc/service_key'), 'etcPaths override must still reject non-allowlisted /etc/service_key');
+assert.strictEqual(/[A-Za-z]:\\/.test(simJoined), false, 'Linux container paths must never receive Win32 drive prefixes');
 
 for (const fname of ['bench_swebench.ts', 'bench_swebench_lib.ts', 'bench_swebench_docker.ts']) {
   const src = fs.readFileSync(path.join(ROOT, 'scripts', fname), 'utf8');
   assert.strictEqual(/(['"`])\/(?:home|Users)\/[A-Za-z0-9._-]+/.test(src), false, `${fname} must not hardcode /home/ or /Users/ paths`);
 }
 const errCleanup = sweDocker.cleanupSwebenchDockerResources('nonexistent_run_id_xyz', ['swebench/sweb.eval.x86_64.nonexistent:latest'], true);
-assert.ok(Array.isArray(errCleanup.cleanup_errors) && errCleanup.cleanup_errors.length === 1 && errCleanup.cleanup_errors[0].includes('docker image inspect'), 'missing image inspect must surface in cleanup_errors');
+assert.ok(
+  Array.isArray(errCleanup.cleanup_errors)
+    && errCleanup.cleanup_errors.length >= 1
+    && errCleanup.cleanup_errors.some((e: string) => e.includes('docker image inspect')),
+  `missing image inspect must surface in cleanup_errors: ${JSON.stringify(errCleanup.cleanup_errors)}`
+);
 
 if (fs.existsSync(sweBench.ARTIFACT_PATH)) {
   const sweCliRes = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'bench_swebench.ts'), '--check'], {

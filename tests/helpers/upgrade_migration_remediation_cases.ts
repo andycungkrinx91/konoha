@@ -531,7 +531,8 @@ function testDirectV25TransitionBridgeAndShimShadowing(): void {
     const report = { updated: [], created: [], ok: [], failed: [], sourceCli: distCli };
     const contents = buildShimContents(distCli, pkgCli, process.execPath);
     updateExistingShim(shadowShim, contents[path.basename(shadowShim)], { mode: 0o755, isWin: process.platform === 'win32', sourceCli: distCli }, report);
-    assert.ok(fs.readFileSync(shadowShim, 'utf8').includes(distCli.replace(/\\/g, '/')), 'shadow shim must be repaired to dist/bin/cli.js');
+    const expectedShimCli = process.platform === 'win32' ? distCli : distCli.replace(/\\/g, '/');
+    assert.ok(fs.readFileSync(shadowShim, 'utf8').includes(expectedShimCli), 'shadow shim must be repaired to dist/bin/cli.js');
   } finally {
     rmSyncWithRetry(tmpRepo, { recursive: true, force: true });
     rmSyncWithRetry(mockHome, { recursive: true, force: true });

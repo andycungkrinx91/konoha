@@ -339,13 +339,7 @@ function assertWithinAllowed(resolvedPath: string, baseDir: string | null = null
   // Inside workspace root — if provided
   const workspace = cleanBaseDir || process.cwd();
   if (!workspace) return;
-  let wsReal = stripWinPrefix(workspace);
-  try {
-    wsReal = fs.realpathSync(path.resolve(wsReal));
-  } catch {
-    wsReal = path.resolve(wsReal);
-  }
-  wsReal = stripWinPrefix(wsReal);
+  const wsReal = stripWinPrefix(realpathOrSelf(path.resolve(stripWinPrefix(workspace))));
   const wsNorm = norm(wsReal);
 
   // macOS exposes /var as a symlink to /private/var, and the roots above are

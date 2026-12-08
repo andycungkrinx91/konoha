@@ -10,7 +10,7 @@ const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { rmSyncWithRetry } = require('./fs_cleanup.ts');
+const { rmSyncWithRetry, tryRmSyncWithRetry } = require('./fs_cleanup.ts');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
@@ -156,12 +156,14 @@ async function runNineAgentEightClientSpawnMatrix(): Promise<void> {
     assert.strictEqual(ev.task_id, path.basename(spawnTaskDir), 'Correlated task_id must match');
     assert.ok(ev.evidence && ev.evidence.verified === true, 'Correlated task evidence must be verified in sdlc_tasks');
   } finally {
+    if (typeof dbMod.closePooledConnections === 'function') dbMod.closePooledConnections();
     dbMod.DB_PATH = origDbProp;
     if (prevDbEnv === undefined) delete process.env.KONOHA_DB_PATH;
     else process.env.KONOHA_DB_PATH = prevDbEnv;
-    rmSyncWithRetry(spawnTaskDir, { recursive: true, force: true });
-    rmSyncWithRetry(piSupportedHome, { recursive: true, force: true });
-    rmSyncWithRetry(barePiHome, { recursive: true, force: true });
+    const cleanupOpts = { maxRetries: 10, retryDelayMs: 50, maxDelayMs: 500, ignoreRetryablePlatforms: ['win32'] as const };
+    tryRmSyncWithRetry(spawnTaskDir, { ...cleanupOpts, label: 'konoha_spawn_matrix' });
+    tryRmSyncWithRetry(piSupportedHome, { ...cleanupOpts, label: 'konoha_pi_ext_home' });
+    tryRmSyncWithRetry(barePiHome, { ...cleanupOpts, label: 'konoha_pi_bare_home' });
   }
 }
 

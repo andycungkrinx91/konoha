@@ -314,6 +314,8 @@ export interface BwrapAgyOptions {
   workDir: string;
   agyArgs: string[];
   unsharePid?: boolean;
+  etcPaths?: string[];
+  pathExistsFn?: (targetPath: string) => boolean;
 }
 
 export interface KeyringProxyHandle {
@@ -328,26 +330,35 @@ export interface SandboxProxiesHandle {
   stop: () => void;
 }
 
-function isPathWithin(candidate: string, parentDir: string): boolean {
-  const rel = path.relative(path.resolve(parentDir), path.resolve(candidate));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+function _resolveTargetPath(targetPath: string): string {
+  return targetPath.startsWith('/') ? path.posix.resolve(targetPath) : path.resolve(targetPath);
 }
 
-function resolveHostBinary(name: string, candidates: string[] = []): string | null {
+function isPathWithin(candidate: string, parentDir: string): boolean {
+  const candPosix = candidate.startsWith('/');
+  const parentPosix = parentDir.startsWith('/');
+  if (candPosix !== parentPosix) return false;
+  const rel = candPosix
+    ? path.posix.relative(path.posix.resolve(parentDir), path.posix.resolve(candidate))
+    : path.relative(path.resolve(parentDir), path.resolve(candidate));
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel) && !path.posix.isAbsolute(rel));
+}
+
+function resolveHostBinary(name: string, candidates: string[] = [], existsFn: (p: string) => boolean = fs.existsSync): string | null {
   for (const candidate of candidates) {
-    if (candidate && fs.existsSync(candidate)) return candidate;
+    if (candidate && existsFn(candidate)) return candidate;
   }
   const probe = spawnSync('which', [name], { encoding: 'utf8', timeout: 5_000 });
   if (probe.status === 0 && !probe.error) {
     const resolved = (probe.stdout || '').trim().split(/\r?\n/)[0]?.trim();
-    if (resolved && fs.existsSync(resolved)) return resolved;
+    if (resolved && existsFn(resolved)) return resolved;
   }
   return null;
 }
 
 function addUniqueRoBind(args: string[], seen: Set<string>, target: string | null | undefined): void {
   if (!target) return;
-  const resolved = path.resolve(target);
+  const resolved = _resolveTargetPath(target);
   if (seen.has(resolved)) return;
   seen.add(resolved);
   args.push('--ro-bind', resolved, resolved);
@@ -500,22 +511,64 @@ function startSwebenchSandboxProxies(opts?: {
   }
 }
 
+function buildBwrapLaunchScript(netProxyPort: number): string {
+  const pyBridge = [
+    'import socket,sys,threading',
+    'up,pt=sys.argv[1],int(sys.argv[2])',
+    'def pipe(s,d):',
+    '  try:',
+    '    while True:',
+    '      b=s.recv(65536)',
+    '      if not b: break',
+    '      d.sendall(b)',
+    '  except OSError: pass',
+    '  finally:',
+    '    try: d.shutdown(socket.SHUT_WR)',
+    '    except OSError: pass',
+    'def handle(c):',
+    '  u=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)',
+    '  try:',
+    '    u.connect(up)',
+    '    t1=threading.Thread(target=pipe,args=(c,u),daemon=True); t2=threading.Thread(target=pipe,args=(u,c),daemon=True)',
+    '    t1.start(); t2.start(); t1.join(); t2.join()',
+    '  except OSError: pass',
+    '  finally:',
+    '    for k in (c,u):',
+    '      try: k.close()',
+    '      except OSError: pass',
+    'srv=socket.socket(socket.AF_INET,socket.SOCK_STREAM); srv.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)',
+    'srv.bind(("127.0.0.1",pt)); srv.listen(64)',
+    'while True:',
+    '  c,_=srv.accept(); threading.Thread(target=handle,args=(c,),daemon=True).start()'
+  ].join('\n');
+  return [
+    `python3 -c '${pyBridge}' "$1" ${netProxyPort} >/dev/null 2>&1 &`,
+    'sp=$!; i=0;',
+    'while [ "$i" -lt 40 ]; do',
+    `  if python3 -c "import socket,sys; s=socket.socket(); s.settimeout(0.2); s.connect((sys.argv[1],int(sys.argv[2]))); s.close()" 127.0.0.1 ${netProxyPort} 2>/dev/null; then break; fi;`,
+    '  i=$((i+1)); sleep 0.05;',
+    'done;',
+    'if [ "$i" -ge 40 ]; then echo "net proxy bridge readiness timeout" >&2; kill "$sp" 2>/dev/null || true; exit 125; fi;',
+    'bin="$2"; shift 2; "$bin" "$@"; rc=$?; kill "$sp" 2>/dev/null || true; exit "$rc"'
+  ].join(' ');
+}
+
 function buildBwrapAgyArgs(opts: BwrapAgyOptions): BwrapAgyInvocation {
   const plat = opts.platform || process.platform;
   if (plat !== 'linux') {
     throw new Error(`Isolated SWE-bench execution requires Linux bwrap sandbox (unsupported platform: ${plat})`);
   }
-
+  const pathExists = opts.pathExistsFn || fs.existsSync;
   const homeDir = opts.homeDir || os.homedir();
-  const agyBin = opts.agyBin || resolveHostBinary('agy', [
-    path.join(homeDir, '.local', 'bin', 'agy'),
-    '/usr/bin/agy'
-  ]);
+  const homeJoin = (base: string, ...segs: string[]): string => (
+    base.startsWith('/') ? path.posix.join(base, ...segs) : path.join(base, ...segs)
+  );
+  const agyBin = opts.agyBin || resolveHostBinary('agy', [homeJoin(homeDir, '.local', 'bin', 'agy'), '/usr/bin/agy'], pathExists);
   if (!agyBin) {
     throw new Error('agy binary not found for isolated SWE-bench execution');
   }
 
-  const bwrapBin = opts.bwrapBin || resolveHostBinary('bwrap', ['/usr/bin/bwrap', '/bin/bwrap']);
+  const bwrapBin = opts.bwrapBin || resolveHostBinary('bwrap', ['/usr/bin/bwrap', '/bin/bwrap'], pathExists);
   if (!bwrapBin) {
     throw new Error('bwrap (bubblewrap) is required on Linux for isolated agy execution');
   }
@@ -524,75 +577,55 @@ function buildBwrapAgyArgs(opts: BwrapAgyOptions): BwrapAgyInvocation {
   if (uid === null) {
     throw new Error('POSIX uid is required for isolated bwrap D-Bus mounting');
   }
-  if (!opts.proxyBusSocketPath || !fs.existsSync(opts.proxyBusSocketPath)) {
+  if (!opts.proxyBusSocketPath || !pathExists(opts.proxyBusSocketPath)) {
     throw new Error('Isolated proxyBusSocketPath is required for bwrap execution (host D-Bus bind is forbidden)');
   }
-  if (!opts.netProxySocketPath || !fs.existsSync(opts.netProxySocketPath)) {
+  if (!opts.netProxySocketPath || !pathExists(opts.netProxySocketPath)) {
     throw new Error('Isolated netProxySocketPath is required for bwrap execution');
   }
-  const resolvedProxySock = path.resolve(opts.proxyBusSocketPath);
-  const resolvedNetSock = path.resolve(opts.netProxySocketPath);
+  const resolvedProxySock = _resolveTargetPath(opts.proxyBusSocketPath);
+  const resolvedNetSock = _resolveTargetPath(opts.netProxySocketPath);
   const containerDbusSock = `/run/user/${uid}/bus`;
-  if (resolvedProxySock === path.resolve(containerDbusSock)) {
+  if (resolvedProxySock === path.posix.resolve(containerDbusSock)) {
     throw new Error('Refusing direct mount of host session bus; pass isolated proxyBusSocketPath');
   }
 
   const rtkBin = opts.rtkBin === undefined
-    ? resolveHostBinary('rtk', [path.join(homeDir, '.local', 'bin', 'rtk'), '/usr/bin/rtk'])
+    ? resolveHostBinary('rtk', [homeJoin(homeDir, '.local', 'bin', 'rtk'), '/usr/bin/rtk'], pathExists)
     : opts.rtkBin;
-  const nodeDir = path.dirname(opts.nodeExecPath || process.execPath);
+  const rawNodeExec = opts.nodeExecPath || process.execPath;
+  const nodeDir = rawNodeExec.startsWith('/') ? path.posix.dirname(rawNodeExec) : path.dirname(rawNodeExec);
   const containerNetSock = '/run/konoha/net.sock';
   const proxyUrl = `http://127.0.0.1:${CONTAINER_NET_PROXY_PORT}`;
 
   const etcAllowlist = [
-    '/etc/passwd',
-    '/etc/group',
-    '/etc/nsswitch.conf',
-    '/etc/hosts',
-    '/etc/localtime',
-    '/etc/ld.so.cache',
-    '/etc/ld.so.conf',
-    '/etc/ld.so.conf.d',
-    '/etc/ssl',
-    '/etc/ca-certificates',
-    '/etc/ca-certificates.conf'
+    '/etc/passwd', '/etc/group', '/etc/nsswitch.conf', '/etc/hosts', '/etc/localtime',
+    '/etc/ld.so.cache', '/etc/ld.so.conf', '/etc/ld.so.conf.d', '/etc/ssl',
+    '/etc/ca-certificates', '/etc/ca-certificates.conf'
   ];
 
   const bwrapArgs: string[] = ['--die-with-parent'];
   if (opts.unsharePid !== false) bwrapArgs.push('--unshare-pid');
   bwrapArgs.push(
-    '--unshare-net',
-    '--unshare-ipc',
-    '--ro-bind', '/usr', '/usr',
-    '--tmpfs', '/usr/local',
-    '--symlink', 'usr/bin', '/bin',
-    '--symlink', 'usr/lib', '/lib',
-    '--symlink', 'usr/lib64', '/lib64',
-    '--symlink', 'usr/sbin', '/sbin',
-    '--dir', '/etc'
+    '--unshare-net', '--unshare-ipc', '--ro-bind', '/usr', '/usr', '--tmpfs', '/usr/local',
+    '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib',
+    '--symlink', 'usr/lib64', '/lib64', '--symlink', 'usr/sbin', '/sbin', '--dir', '/etc'
   );
   const roSeen = new Set<string>();
-  for (const etcPath of etcAllowlist) {
-    if (fs.existsSync(etcPath)) addUniqueRoBind(bwrapArgs, roSeen, etcPath);
+  const allowedEtcSet = new Set(etcAllowlist);
+  const etcToBind = (opts.etcPaths || etcAllowlist).filter((p) => allowedEtcSet.has(p) && pathExists(p));
+  for (const etcPath of etcToBind) {
+    addUniqueRoBind(bwrapArgs, roSeen, etcPath);
   }
   bwrapArgs.push(
-    '--dev', '/dev',
-    '--proc', '/proc',
-    '--tmpfs', '/tmp',
-    '--tmpfs', '/run',
-    '--tmpfs', '/var',
-    '--tmpfs', '/home',
-    '--tmpfs', '/opt',
-    '--tmpfs', '/mnt',
-    '--tmpfs', '/media',
-    '--tmpfs', '/srv',
+    '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--tmpfs', '/run',
+    '--tmpfs', '/var', '--tmpfs', '/home', '--tmpfs', '/opt', '--tmpfs', '/mnt',
+    '--tmpfs', '/media', '--tmpfs', '/srv',
     '--ro-bind', resolvedProxySock, containerDbusSock,
     '--ro-bind', resolvedNetSock, containerNetSock,
     '--setenv', 'DBUS_SESSION_BUS_ADDRESS', `unix:path=${containerDbusSock}`,
-    '--setenv', 'HTTPS_PROXY', proxyUrl,
-    '--setenv', 'HTTP_PROXY', proxyUrl,
-    '--setenv', 'https_proxy', proxyUrl,
-    '--setenv', 'http_proxy', proxyUrl
+    '--setenv', 'HTTPS_PROXY', proxyUrl, '--setenv', 'HTTP_PROXY', proxyUrl,
+    '--setenv', 'https_proxy', proxyUrl, '--setenv', 'http_proxy', proxyUrl
   );
   if (!isPathWithin(homeDir, '/home')) {
     bwrapArgs.push('--tmpfs', homeDir);
@@ -600,7 +633,7 @@ function buildBwrapAgyArgs(opts: BwrapAgyOptions): BwrapAgyInvocation {
 
   const addNonSystemRoBind = (target: string | null | undefined): void => {
     if (!target) return;
-    const resolved = path.resolve(target);
+    const resolved = _resolveTargetPath(target);
     if (isPathWithin(resolved, '/usr') && !isPathWithin(resolved, '/usr/local')) {
       return;
     }
@@ -609,23 +642,14 @@ function buildBwrapAgyArgs(opts: BwrapAgyOptions): BwrapAgyInvocation {
   addNonSystemRoBind(agyBin);
   if (rtkBin) addNonSystemRoBind(rtkBin);
   if (isPathWithin(nodeDir, homeDir)) addNonSystemRoBind(nodeDir);
-  if (opts.repoRoot && fs.existsSync(opts.repoRoot)) addNonSystemRoBind(opts.repoRoot);
+  if (opts.repoRoot && pathExists(opts.repoRoot)) addNonSystemRoBind(opts.repoRoot);
   for (const extra of opts.extraRoBinds || []) {
-    if (extra && fs.existsSync(extra)) addNonSystemRoBind(extra);
+    if (extra && pathExists(extra)) addNonSystemRoBind(extra);
   }
 
-  const isoHome = path.resolve(opts.isolatedHome);
-  const workDir = path.resolve(opts.workDir);
-  const launchScript = [
-    `socat TCP-LISTEN:${CONTAINER_NET_PROXY_PORT},bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:"$1" >/dev/null 2>&1 &`,
-    'sp=$!; i=0;',
-    `while [ "$i" -lt 40 ]; do`,
-    `  if python3 -c "import socket,sys; s=socket.socket(); s.settimeout(0.2); s.connect((sys.argv[1],int(sys.argv[2]))); s.close()" 127.0.0.1 ${CONTAINER_NET_PROXY_PORT} 2>/dev/null; then break; fi;`,
-    '  i=$((i+1)); sleep 0.05;',
-    'done;',
-    `if [ "$i" -ge 40 ]; then echo "socat proxy readiness timeout" >&2; kill "$sp" 2>/dev/null || true; exit 125; fi;`,
-    'bin="$2"; shift 2; "$bin" "$@"; rc=$?; kill "$sp" 2>/dev/null || true; exit "$rc"'
-  ].join(' ');
+  const isoHome = _resolveTargetPath(opts.isolatedHome);
+  const workDir = _resolveTargetPath(opts.workDir);
+  const launchScript = buildBwrapLaunchScript(CONTAINER_NET_PROXY_PORT);
   bwrapArgs.push(
     '--bind', isoHome, isoHome,
     '--bind', workDir, workDir,

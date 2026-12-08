@@ -318,7 +318,14 @@ function _resolveRootForLsp(args: CodeIntelToolArgs, relPath = ''): string | nul
   const byRelPath = _resolveRootByRelPath(relPath);
   if (byRelPath) return byRelPath;
   const ws = _router().getWorkspaceRoot();
-  return ws ? _validateRootPath(ws) : null;
+  if (!ws) return null;
+  try {
+    const resolved = _validateRootPath(ws);
+    return fs.existsSync(resolved) ? resolved : null;
+  } catch (err) {
+    if (_isExpectedRootResolutionError(err)) return null;
+    throw err;
+  }
 }
 
 async function codeSymbolAsync(args: CodeIntelToolArgs = {}): Promise<Record<string, unknown>> {
