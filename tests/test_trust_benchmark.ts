@@ -549,17 +549,29 @@ async function runLiveBwrapIsolationCheck(): Promise<void> {
   const workDirEffect = path.join(effectRoot, 'work');
   fs.mkdirSync(isoHomeEffect, { recursive: true });
   fs.mkdirSync(workDirEffect, { recursive: true });
+  const envHome = require('os').homedir();
+  const realHome = (() => {
+    try { return require('os').userInfo().homedir || envHome; } catch { return envHome; }
+  })();
+  const allowedHomeSegs = new Set<string>();
+  for (const bound of [ROOT, isoHomeEffect, workDirEffect, process.execPath]) {
+    if (!fs.existsSync(bound)) continue;
+    const m = fs.realpathSync(bound).match(/^\/home\/([^/]+)/);
+    if (m) allowedHomeSegs.add(m[1]);
+  }
   const proxy = sweDocker.startSwebenchSandboxProxies({ uid });
   try {
     const childScript = `
       const fs = require('fs');
       const path = require('path');
       const { spawnSync } = require('child_process');
-      const homeBase = path.basename(${JSON.stringify(require('os').homedir())});
+      const allowedHome = new Set(${JSON.stringify([...allowedHomeSegs])});
       const homeEntries = fs.readdirSync('/home');
-      if (homeEntries.some((n) => n !== homeBase)) throw new Error('Sibling /home leaked: ' + homeEntries.join(','));
-      if (fs.existsSync(path.join(${JSON.stringify(require('os').homedir())}, '.ssh'))) throw new Error('~/.ssh visible inside bwrap');
-      if (fs.existsSync(path.join(${JSON.stringify(require('os').homedir())}, '.konoha'))) throw new Error('host ~/.konoha visible inside bwrap');
+      if (homeEntries.some((n) => !allowedHome.has(n))) throw new Error('Sibling /home leaked: ' + homeEntries.join(','));
+      for (const hRoot of ${JSON.stringify([...new Set([envHome, realHome])])}) {
+        if (fs.existsSync(path.join(hRoot, '.ssh'))) throw new Error('~/.ssh visible inside bwrap');
+        if (fs.existsSync(path.join(hRoot, '.konoha'))) throw new Error('host ~/.konoha visible inside bwrap');
+      }
       if (fs.existsSync('/run/docker.sock')) throw new Error('/run/docker.sock visible inside bwrap');
       if (fs.existsSync('/tmp/.X11-unix')) throw new Error('/tmp/.X11-unix visible inside bwrap');
       if (fs.existsSync('/var/snap/lxd') || fs.existsSync('/var/snap')) throw new Error('/var/snap visible inside bwrap');

@@ -35,6 +35,10 @@
       "types": "./dist/code_intel/tools.d.ts",
       "default": "./dist/code_intel/tools.js"
     },
+    "./file_tools/common": {
+      "types": "./dist/file_tools/common.d.ts",
+      "default": "./dist/file_tools/common.js"
+    },
     "./migrate_helpers": {
       "types": "./dist/migrate_helpers.d.ts",
       "default": "./dist/migrate_helpers.js"
