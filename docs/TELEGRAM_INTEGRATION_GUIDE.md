@@ -233,7 +233,7 @@ All inbound two-way commands — including `/run`, `/status`, `/approve`, `/reje
    - Persistent CLI poller refuses invalid config with exit code `1`, stays alive, enqueues a mocked `/status` and `/yamanaka` update into `prompt_queue`, reports `Running` from a separate `konoha telegram status` process, rejects a duplicate second poller, and stops cleanly on `stop-poller` or `SIGTERM`.
 2. **Existing regression suites & static gates**:
    - `pnpm build:ts && pnpm typecheck` (`0` errors)
-   - `tests/test_telegram_integration.ts`, `tests/test_telegram_agent_parity.ts`, `tests/test_telegram_approval.ts`, `tests/test_telegram_no_sh.ts`, `tests/test_telegram_session_manager.ts`, and `tests/test_docs_currency.ts`
+   - `tests/test_telegram_integration.ts`, `tests/test_telegram_surface.ts`, `tests/test_telegram_approval.ts`, `tests/test_telegram_session_manager.ts`, and `tests/test_docs_currency_and_ai_detector.ts`
    - `npx aislop scan` on modified files (`0` errors, `0` warnings)
 3. **End-to-end restart check**:
    - Restart `konoha ui`, confirm `GET /api/v1/telegram/config` returns `poller_running: true` without touching `/remote`, and send `/status` from Telegram to verify immediate round-trip response.

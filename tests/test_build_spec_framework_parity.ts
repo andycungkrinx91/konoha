@@ -27,6 +27,7 @@ const {
   buildFromText,
   buildFromSource,
   DESKTOP_NAV_PATTERNS,
+  HERO_LAYOUT_PATTERNS,
   CARD_MOTION_TYPES
 } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'build_spec'));
 const runtimeState = require(path.join(ROOT, 'dist', 'src', 'mcp', 'runtime_state'));
@@ -90,6 +91,9 @@ function assertSingleSpecParity(spec: any, fw: FrameworkExpectation, modeLabel: 
     assert.ok(cssBlock.includes(gradToken), `${modeLabel}(${fw.id}): missing gradient token "${gradToken}"`);
   }
   assert.strictEqual(tokens.gradient_palette?.colors?.length, 4, `${modeLabel}(${fw.id}): expected 4 gradient colors`);
+  assert.ok(cssBlock.includes('@media (prefers-color-scheme:dark)'), `${modeLabel}(${fw.id}): css_tokens_block missing @media (prefers-color-scheme:dark)`);
+  assert.ok(String(spec.theme_contract || '').includes('light|dark|system') && String(spec.theme_contract || '').includes('data-theme-toggle'), `${modeLabel}(${fw.id}): missing compact 3-mode theme_contract`);
+  assert.ok(tokens.hero_layout_pattern && typeof tokens.hero_layout_pattern.id === 'string', `${modeLabel}(${fw.id}): missing design_tokens.hero_layout_pattern`);
 
   assert.deepStrictEqual(tokens.theme_modes, ['light', 'dark', 'system'], `${modeLabel}(${fw.id}): missing light/dark/system theme_modes`);
   assert.ok(directives.includes('light, dark, and system'), `${modeLabel}(${fw.id}): directives must require light, dark, and system`);
@@ -163,18 +167,35 @@ function testDesktopNavSeededVarietyAndDeterminism(srcDir: string): void {
     secondRun.design_tokens.desktop_nav_pattern.id,
     'Same seed must deterministically select the same desktop nav pattern'
   );
+  assert.strictEqual(
+    firstRun.design_tokens.hero_layout_pattern.id,
+    secondRun.design_tokens.hero_layout_pattern.id,
+    'Same seed must deterministically select the same hero layout pattern'
+  );
 
+  assert.ok(HERO_LAYOUT_PATTERNS.length >= 5, `Expected >= 5 hero layout patterns, found ${HERO_LAYOUT_PATTERNS.length}`);
   const textPatterns = new Set<string>();
   const sourcePatterns = new Set<string>();
+  const heroPatterns = new Set<string>();
   for (let i = 0; i < 24; i += 1) {
     const sampleName = `brand-seed-${i}-${i * 17}`;
-    const textSpec = JSON.parse(buildFromText(sampleName, 'Kinetic studio website', 'nextjs'));
+    const textSpec = JSON.parse(buildFromText(sampleName, 'Architectural gallery website', 'nextjs', { design_variance: (i % 10) + 1 }));
     textPatterns.add(textSpec.design_tokens.desktop_nav_pattern.id);
+    heroPatterns.add(textSpec.design_tokens.hero_layout_pattern.id);
     const srcSpec = JSON.parse(buildFromSource(sampleName, srcDir, 'angular'));
     sourcePatterns.add(srcSpec.design_tokens.desktop_nav_pattern.id);
   }
   assert.ok(textPatterns.size >= 3, `Expected >= 3 distinct desktop nav patterns across seeds in buildFromText, got ${textPatterns.size}`);
   assert.ok(sourcePatterns.size >= 3, `Expected >= 3 distinct desktop nav patterns across seeds in buildFromSource, got ${sourcePatterns.size}`);
+  assert.ok(heroPatterns.size >= 4, `Expected >= 4 distinct creative hero patterns across seeds/dials, got ${heroPatterns.size}`);
+
+  for (const fw of FRAMEWORK_EXPECTATIONS) {
+    const standardRaw = buildFromText(`lean-${fw.id}`, 'Online ceramics shop with product catalog and checkout', fw.id);
+    const byteSize = Buffer.byteLength(standardRaw, 'utf8');
+    assert.ok(byteSize < 12000, `buildFromText(${fw.id}) standard payload must stay < 12000 B (got ${byteSize})`);
+    const standardSpec = JSON.parse(standardRaw);
+    assert.strictEqual(standardSpec.required_skills.length, 4, `buildFromText(${fw.id}) standard website must scope required_skills to 4 core skills, got ${standardSpec.required_skills.join(',')}`);
+  }
 }
 
 function extractRenderedTemplatePortion(fw: string, code: string): string {

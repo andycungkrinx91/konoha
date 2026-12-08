@@ -36,6 +36,8 @@ export interface ModernUiAuditResult {
   passed: boolean;
   score: string;
   placeholder_images_detected: boolean;
+  hero_layout_mode?: 'carousel' | 'creative-hero' | 'none';
+  supports_system_theme?: boolean;
   checks: {
     no_purple_palette: boolean;
     no_placeholder_images: boolean;
@@ -69,9 +71,11 @@ export interface ProjectUiAuditResult {
   has_full_glassmorphism: boolean;
   has_full_motion: boolean;
   has_3d_hero_carousel: boolean;
+  has_creative_hero?: boolean;
   has_full_width_hero_image: boolean;
   oversized_nav_detected: boolean;
   has_theme_toggle: boolean;
+  supports_system_theme?: boolean;
   has_bottom_dock: boolean;
   issues: string[];
   rejections?: UiGateFailureDetail[];
@@ -217,50 +221,42 @@ function hasFullGlassmorphism(combined: string): boolean {
 }
 
 /**
- * Verifies the hero banner interactive 3D carousel has >= 3 slides/items, interactive controls,
- * and 3D perspective/depth + animation styling.
+ * Verifies either an interactive 3D hero carousel (>=3 slides, controls, depth, motion)
+ * OR a creative full-width hero composition (photographic <img> or frameless 3D + motion).
  */
-function hasInteractive3dHeroCarousel(combined: string): { ok: boolean; reason?: string } {
-  if (!/aria-roledescription=["']carousel["']/i.test(combined)) {
-    return { ok: false, reason: 'missing aria-roledescription="carousel"' };
-  }
-  const hasInteractiveControls =
-    /(?:Previous slide|Next slide|data-slide-dot|role=["']tab["']|ArrowRight|ArrowLeft|step\(|goTo\()/i.test(
+function hasInteractive3dHeroCarousel(combined: string): { ok: boolean; mode: 'carousel' | 'creative-hero' | 'none'; reason?: string } {
+  const hasMotion =
+    /(?:transition\s*:|transition-(?:all|transform)|@keyframes|animate-|framer-motion|motion\/react|motion-v|svelte\/motion|from\s+['"]motion['"]|data-spring-physics|data-scroll-story|requestAnimationFrame|useScroll|useSpring)/i.test(
       combined
     );
-  if (!hasInteractiveControls) {
-    return { ok: false, reason: 'missing interactive prev/next/dot/keyboard carousel controls' };
+  const hasCarouselAttr = /aria-roledescription=["']carousel["']/i.test(combined);
+  if (!hasCarouselAttr) {
+    const heroBanner = inspectFullWidthHeroBanner(combined);
+    if (!heroBanner.ok) return { ok: false, mode: 'none', reason: heroBanner.reason };
+    if (!hasMotion) return { ok: false, mode: 'none', reason: 'creative hero stage missing Framer Motion or scroll/transition animation' };
+    return { ok: true, mode: 'creative-hero' };
   }
+  const hasControls = /(?:Previous slide|Next slide|data-slide-dot|role=["']tab["']|ArrowRight|ArrowLeft|step\(|goTo\()/i.test(combined);
+  if (!hasControls) return { ok: false, mode: 'none', reason: 'missing interactive prev/next/dot/keyboard carousel controls' };
   const tabCount = (combined.match(/role=["']tab["']/gi) || []).length;
   const dotCount = (combined.match(/data-slide-dot=["']\d+["']/gi) || []).length;
   const slideRoleCount = (combined.match(/aria-roledescription=["']slide["']/gi) || []).length;
   const renderedCount = Math.max(tabCount, dotCount, slideRoleCount);
-  const hasDynamicLoop =
-    /(?:slides\s*\.map|\{#each\s+slides|v-for=["'][^"']*slides|@for\s*\([^)]*slides)/i.test(
-      combined
-    );
+  const hasDynamicLoop = /(?:slides\s*\.map|\{#each\s+slides|v-for=["'][^"']*slides|@for\s*\([^)]*slides)/i.test(combined);
   if (renderedCount > 0 && renderedCount < 3 && !hasDynamicLoop) {
-    return { ok: false, reason: `only ${renderedCount} hero carousel item(s) rendered; minimum 3 required` };
+    return { ok: false, mode: 'none', reason: `only ${renderedCount} hero carousel item(s) rendered; minimum 3 required` };
   }
   if (renderedCount === 0 && !hasDynamicLoop) {
-    return { ok: false, reason: 'missing >= 3 hero carousel slide indicators or slide loop' };
+    return { ok: false, mode: 'none', reason: 'missing >= 3 hero carousel slide indicators or slide loop' };
   }
   const has3dDepth =
     /(?:perspective\s*:|perspective-(?:none|dramatic|normal|midrange|distant|\[[^\]]+\])|transform-3d|preserve-3d|rotateX\(|rotateY\(|translateZ\(|translate3d\(|rotate-[xy]-|translate-z-|PerspectiveCamera|@threlte|@react-three\/fiber|TresCanvas|NgtCanvas)/i.test(
       combined
     );
-  const hasMotion =
-    /(?:transition\s*:|transition-(?:all|transform)|@keyframes|animate-|framer-motion|motion\/react|motion-v|svelte\/motion|from\s+['"]motion['"]|requestAnimationFrame)/i.test(
-      combined
-    );
-  if (!has3dDepth || !hasMotion) {
-    return { ok: false, reason: 'hero carousel missing 3D perspective/depth or motion animation' };
-  }
+  if (!has3dDepth || !hasMotion) return { ok: false, mode: 'none', reason: 'hero carousel missing 3D perspective/depth or motion animation' };
   const heroBanner = inspectFullWidthHeroBanner(combined);
-  if (!heroBanner.ok) {
-    return { ok: false, reason: heroBanner.reason };
-  }
-  return { ok: true };
+  if (!heroBanner.ok) return { ok: false, mode: 'none', reason: heroBanner.reason };
+  return { ok: true, mode: 'carousel' };
 }
 
 /**
@@ -327,10 +323,14 @@ function hasOversizedNavOverlay(combined: string): boolean {
 }
 
 /**
- * Verifies a rendered UI dark/light theme toggle control, persistence/state switching,
- * and semantic CSS custom properties for both dark and light modes.
+ * Verifies a rendered dark/light/system theme toggle control, persistence/state switching,
+ * and semantic CSS custom properties for dark, light, and system prefers-color-scheme modes.
  */
-function hasThemeToggle(combined: string): { ok: boolean; reason?: string } {
+function hasThemeToggle(combined: string): { ok: boolean; supportsSystemTheme: boolean; reason?: string } {
+  const supportsSystemTheme =
+    /['"]system['"]/i.test(combined) &&
+    /prefers-color-scheme/i.test(combined) &&
+    /(?:matchMedia|@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\))/i.test(combined);
   const hasRenderedControl =
     /<(?:button|label|input|a)\b[^>]*(?:data-theme-toggle|aria-label=["'][^"']*(?:dark|light|theme|color\s*mode|appearance)[^"']*["']|id=["'][^"']*(?:theme-toggle|theme_toggle|color-mode|mode-toggle)[^"']*["'])/i.test(
       combined
@@ -341,6 +341,7 @@ function hasThemeToggle(combined: string): { ok: boolean; reason?: string } {
   if (!hasRenderedControl) {
     return {
       ok: false,
+      supportsSystemTheme,
       reason: 'missing rendered dark/light mode toggle button or switch in UI'
     };
   }
@@ -355,6 +356,7 @@ function hasThemeToggle(combined: string): { ok: boolean; reason?: string } {
   if (!hasToggleLogic) {
     return {
       ok: false,
+      supportsSystemTheme,
       reason: 'missing persisted dark/light theme toggle state logic (data-theme + localStorage)'
     };
   }
@@ -369,10 +371,11 @@ function hasThemeToggle(combined: string): { ok: boolean; reason?: string } {
   if (!hasDarkVars || !hasLightVars) {
     return {
       ok: false,
+      supportsSystemTheme,
       reason: 'missing [data-theme="dark"] and [data-theme="light"] / :root CSS custom property tokens'
     };
   }
-  return { ok: true };
+  return { ok: true, supportsSystemTheme };
 }
 
 /**
@@ -553,7 +556,7 @@ export function auditProjectUiDirectory(
     findings.push({ gate: 'framer_motion', message: `Missing Full Framer Motion Choreography (${fullMotion.reason || 'require motion/react, motion-v, svelte/motion, or motion springs + stagger + scroll choreography'}).` });
   }
   if (!carousel.ok) {
-    findings.push({ gate: 'carousel', message: `Missing full-width photographic 3D hero banner carousel (${carousel.reason || 'requires w-full edge-to-edge photographic <img> banner, >= 3 slides, interactive controls, 3D perspective/motion'}).` });
+    findings.push({ gate: 'carousel', message: `Missing full-width hero carousel or creative hero composition (${carousel.reason || 'requires w-full edge-to-edge photographic <img> or frameless 3D hero stage'}).` });
   }
   if (oversizedNav) {
     findings.push({ gate: 'nav', message: 'Detected oversized full-screen or display-font (>= 24px) navigation overlay — use a compact frosted-glass navigation bar or compact popover/command pill.' });
@@ -591,10 +594,12 @@ export function auditProjectUiDirectory(
     has_grad_mesh_or_ambient: grad.hasMeshOrAmbient,
     has_full_glassmorphism: glassOk,
     has_full_motion: fullMotion.ok,
-    has_3d_hero_carousel: carousel.ok,
+    has_3d_hero_carousel: carousel.ok && carousel.mode === 'carousel',
+    has_creative_hero: carousel.ok && carousel.mode === 'creative-hero',
     has_full_width_hero_image: heroBanner.ok && heroBanner.hasHeroImage,
     oversized_nav_detected: oversizedNav,
     has_theme_toggle: themeToggle.ok,
+    supports_system_theme: themeToggle.supportsSystemTheme,
     has_bottom_dock: bottomDock.ok,
     issues, rejections, content_hash: contentHash
   });
@@ -663,7 +668,7 @@ export function auditModernFrontendUi(html = '', sourceCode = ''): ModernUiAudit
     issues.push(`Missing Full Framer Motion Choreography (${fullMotion.reason || 'requires full Framer Motion / Motion springs, stagger, layout/AnimatePresence, and scroll choreography'}).`);
   }
   if (!hasCarousel) {
-    issues.push(`Missing full-width photographic 3D Interactive Hero Banner Carousel (${carouselCheck.reason || 'w-full edge-to-edge <img> banner, aria-roledescription="carousel", >=3 slides, 3D perspective/motion'}).`);
+    issues.push(`Missing full-width hero carousel or creative hero composition (${carouselCheck.reason || 'w-full edge-to-edge <img> or frameless 3D hero stage'}).`);
   }
   if (!hasNav) {
     issues.push(
@@ -687,6 +692,6 @@ export function auditModernFrontendUi(html = '', sourceCode = ''): ModernUiAudit
     ? buildUiRejectionDetails([{ relPath: 'rendered.html', content: combined, sha256: contentHash }], { noPurple: noPurpleCtx, grad: gradInfo, glassOk: hasGlass, opaqueCard, carousel: carouselCheck, oversizedNav, themeToggle: themeCheck, bottomDock: dockCheck, hasPlaceholder: hasPlaceholderImages, hasMotionOrScroll, motionReason: fullMotion.reason, runtimeHygiene })
     : [];
   return setCachedModernAudit<ModernUiAuditResult>(contentHash, {
-    passed: issues.length === 0, score: `${passedCount}/${Object.keys(checks).length}`, placeholder_images_detected: hasPlaceholderImages, checks, issues, rejections, content_hash: contentHash
+    passed: issues.length === 0, score: `${passedCount}/${Object.keys(checks).length}`, placeholder_images_detected: hasPlaceholderImages, hero_layout_mode: carouselCheck.mode, supports_system_theme: themeCheck.supportsSystemTheme, checks, issues, rejections, content_hash: contentHash
   });
 }

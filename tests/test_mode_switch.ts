@@ -67,7 +67,7 @@ async function run() {
   console.log('✓ Mode persistence round-trip verified');
 
   // Gate prompt builders stay available; YOLO skipping is enforced in the graph nodes
-  // (tests/test_yolo_gate2_auto_signoff.ts covers the precedence matrix).
+  // (tests/test_yolo_surface.ts covers the precedence matrix).
   const { buildGate1Prompt, buildGate2Prompt } = require('../dist/src/mcp/workflow_gates');
   const fakeStatus = { task_id: 'task_yolo', tasks: [], plan_approved: false };
   const g1 = JSON.parse(buildGate1Prompt(fakeStatus, tmpDir, 'task_yolo', '# plan'));

@@ -499,7 +499,7 @@ async function runAllParallel() {
     f.includes('_attribution.')
     || f === 'test_akatsuki_lab_isolation.ts'
     || f === 'test_akatsuki_skill_authz_db_isolation.ts'
-    || f === 'test_akatsuki_init.ts'
+    || f === 'test_akatsuki_init_surface.ts'
     || f === 'test_akatsuki_security_centralization.ts'
     || f === 'test_vector_search.ts'
     || f === 'test_tarball_copyleft_scan.ts'

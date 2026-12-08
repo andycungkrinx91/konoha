@@ -261,7 +261,8 @@ function _detectPackageFramework(pkgPath: string): string | null {
 }
 
 function _resolveJoninSkills(resolvedProjPath: string, instructions: string, context: unknown, currentSkills: string[]): string[] {
-  if (currentSkills.length > 0) return currentSkills;
+  const cleaned = currentSkills.filter((s) => !s.toLowerCase().startsWith('antislop'));
+  if (cleaned.length > 0) return cleaned;
   let targetFw = resolvedProjPath && fs.existsSync(resolvedProjPath)
     ? _detectPackageFramework(path.join(resolvedProjPath, 'package.json'))
     : null;
@@ -283,16 +284,17 @@ function _buildTasteSkillBlock(tasteDials: Record<string, number | undefined> | 
   const densDial = dials.visual_density !== undefined ? dials.visual_density : 6;
   return (
     '### Taste-Skill Design Engine: Design Brief & Anti-Template Directives (First-Pass 6-Gate + Runtime Hygiene):\n' +
+    '- 1) Theme Toggle FIRST: Light/Dark/System `[data-theme-toggle]` (`light|dark|system`, `localStorage`, `matchMedia(\'(prefers-color-scheme: dark)\')`, 0-FOUC `<head>` script) + `--header-scrolled-bg`/`--header-scrolled-fg` across all 4 frameworks.\n' +
     '- Anti-Template Gate: 9-field design brief + konoha.build_from_text first; 375/768/1440; zero emojis; Phosphor icons.\n' +
     `- Dials: DESIGN_VARIANCE=${varDial}/10 | MOTION_INTENSITY=${motDial}/10 | VISUAL_DENSITY=${densDial}/10\n` +
-    '- 4-gradient color system & full glassmorphism: 1) `:root` `--grad-1..--grad-4` (non-purple; ban purple/violet/indigo/fuchsia) + `--grad-mesh`/`--grad-ambient` (no screen washout). 2) ALL cards full glass (`blur(18px) saturate(180%)`, rgba, 1px border, `inset 0 1px 0`). 3) Full Framer Motion (`motion/react`, `motion-v`, `svelte/motion`, `motion` springs+stagger+scroll; no CSS-only effects). 4) Full-width `<img>` hero (`w-full`, >=4 slides `aria-roledescription="carousel"`, `perspective: 1200px`; no SVG box). 5) Compact frosted nav + mobile-only `data-bottom-dock` (`md:hidden`, zero drawer). 6) `data-theme-toggle` + scrolled tokens.\n' +
-    '- Hygiene: `THREE.Timer` + `PCFShadowMap` (no `THREE.Clock`), `<html data-scroll-behavior="smooth">`, `Build by konoha` meta+footer, pnpm, `rtk npx aislop scan --changes`.\n'
+    '- 4-gradient color system & full glassmorphism: 2) `:root` `--grad-1..--grad-4` (non-purple; ban purple/violet/indigo/fuchsia) + `--grad-mesh`/`--grad-ambient` (no screen washout). 3) ALL cards full glass (`blur(18px) saturate(180%)`, rgba, 1px border, `inset 0 1px 0`). 4) Full Framer Motion (`motion/react`, `motion-v`, `svelte/motion`, `motion` springs+stagger+scroll; no CSS-only effects). 5) Creative full-width `w-full` hero from `hero_layout_pattern` (`asymmetric-editorial-split|spatial-stage-spotlight|kinetic-type-curtain|bento-mosaic-showcase|cinematic-3d-carousel`; photographic `<img>` or frameless 3D; interactive `>=4`-slide carousel optional). 6) Compact frosted nav + mobile-only `data-bottom-dock` (`md:hidden`, zero drawer).\n' +
+    '- Hygiene: `THREE.Timer` + `PCFShadowMap` (no `THREE.Clock`), Next.js `<html data-scroll-behavior="smooth">`, `Build by konoha` meta+footer, pnpm, `rtk npx aislop scan --changes`.\n'
   );
 }
 
 const COMPACT_DOC_CORE = '[doc-design-core] document/spreadsheet/presentation/diagram_create, animation_export, FTS5 skills, T01-T20 light mode, AI <3.0%, CV>=0.85.\n';
 const _compactTasteCore = (full: string): string =>
-  `[taste-core] ${(full.match(/- Dials:[^\n]+/)?.[0] || 'DESIGN_VARIANCE=8/10 | MOTION_INTENSITY=7/10 | VISUAL_DENSITY=6/10').replace(/^- Dials:\s*/, '')}; non-purple --grad-1..4; full glass; Framer Motion; full-width <img> carousel (>=4 slides); THREE.Timer+PCFShadowMap; aislop 0.\n`;
+  `[taste-core] Light/Dark/System [data-theme-toggle] (light|dark|system, localStorage, matchMedia, 0-FOUC); ${(full.match(/- Dials:[^\n]+/)?.[0] || 'DESIGN_VARIANCE=8/10 | MOTION_INTENSITY=7/10 | VISUAL_DENSITY=6/10').replace(/^- Dials:\s*/, '')}; non-purple --grad-1..4; full glass; Framer Motion; creative full-width w-full <img>/3D hero (carousel optional); THREE.Timer+PCFShadowMap; aislop 0.\n`;
 
 function _buildTokubetsuDocBlock(): string {
   return (
@@ -530,7 +532,11 @@ function _resolveSkillsAndAuth(
         if (auto.length > 0) skillsList = auto;
       } catch { /* skills table may not exist yet */ }
     }
-    if (dbAgentName === 'jonin') skillsList = _resolveJoninSkills(resolvedProjPath, instructions, opts.context, skillsList);
+    if (dbAgentName === 'jonin') {
+      skillsList = _resolveJoninSkills(resolvedProjPath, instructions, opts.context, skillsList);
+    } else if (skillsList.some((s) => s.startsWith('jonin-skill'))) {
+      skillsList = skillsList.filter((s) => !s.toLowerCase().startsWith('antislop'));
+    }
     deniedSkillBlock = findUnauthorizedSkill(skillsList, dbAgentName, conn);
   } finally { _closeConn(conn); }
   return { skillsList, deniedSkillBlock };
@@ -655,7 +661,7 @@ export function _finalizeAgentRun(p: PreparedAgentRun, projectContextBlock: stri
   if (spawnError && spawnError.code === 'SKILL_AUTHORIZATION_DENIED') {
     return JSON.stringify({ status: 'blocked', phase: 'skill_authorization', agent: p.dbAgentName, ...spawnError });
   }
-  const preReportUiGate = p.dbAgentName === 'jonin' ? { hard_blocking: true, required_first_pass: ['css_grad_1_to_4_and_mesh', 'zero_purple_palette', 'all_card_full_glassmorphism', 'full_framer_motion_choreography', 'hero_3plus_item_3d_carousel', 'full_width_hero_banner_image', 'compact_frosted_nav', 'dark_light_theme_toggle', 'frosted_bottom_menu_dock', 'runtime_hygiene'] } : undefined;
+  const preReportUiGate = p.dbAgentName === 'jonin' ? { hard_blocking: true, required_first_pass: ['css_grad_1_to_4_and_mesh', 'zero_purple_palette', 'all_card_full_glassmorphism', 'full_framer_motion_choreography', 'creative_hero_composition', 'full_width_hero_banner_image', 'compact_frosted_nav', 'dark_light_system_theme_toggle', 'frosted_bottom_menu_dock', 'runtime_hygiene'] } : undefined;
   const res = JSON.stringify({
     status: spawnError ? 'unsupported_native_spawn' : 'ready', phase: 'execution', agent: p.dbAgentName, model: p.meta.assignedModel,
     mandatory_next_step: p.dbAgentName === 'kage' ? 'delivery' : 'kage_review', flow_hash: p.opts.flowHash || undefined,

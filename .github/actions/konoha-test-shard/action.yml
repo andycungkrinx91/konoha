@@ -205,7 +205,7 @@ runs:
       continue-on-error: true
       run: node scripts/prefetch_semantic_models.ts
 
-    # tests/test_qa_headed_smoke.ts fails closed in CI without a display; the
+    # tests/test_qa_surface.ts fails closed in CI without a display; the
     # test starts its own Xvfb on Linux when the binary is present.
     - name: Install Xvfb (Linux)
       if: runner.os == 'Linux'

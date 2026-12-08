@@ -51,7 +51,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Consumers:** Sannin router, all 9 specialist subagents, external MCP clients.
 * **Storage:** Two sources, merged on every lookup. (1) The project's own tree — `.agents/skills` plus sixteen sibling locations from `PROJECT_SKILL_SUBDIRS`, resolved by `getProjectSkillRoots()`; (2) SQLite FTS5 (`skills` table in `~/.konoha/konoha.db`) with ONNX embeddings cached natively by `@huggingface/transformers` (`HF_HOME` / Hugging Face `FileCache`, honoring `HF_HUB_CACHE` / `HUGGINGFACE_HUB_CACHE`). The database is an accelerator, not a prerequisite: an unmigrated project skill still resolves through `find_skill`, `get_skill`, and `list_skills`, and `migrate_skills` adds ranked search and reranking rather than access.
 * **Configuration:** `~/.konoha/mcp_config.json`, embedding model config in `packages/kernel/src/vector_search.ts`.
-* **Tests:** `tests/test_skill_resolution.ts`, `tests/test_project_skills_dual_source.ts`, `tests/test_skill_uri_resolution.ts`, `tests/test_no_filesystem_mirrors.ts`, `tests/test_vector_search.ts`, `tests/test_fts5_sanitization.ts`.
+* **Tests:** `tests/test_skill_retrieval.ts`, `tests/test_project_skills_dual_source.ts`, `tests/test_no_filesystem_mirrors.ts`, `tests/test_vector_search.ts`, `tests/test_fts5_sanitization.ts`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `docs/ADDING-SKILLS.md`.
 * **Dependencies:** `node:sqlite`, `@huggingface/transformers`, `tar`.
 * **Token Optimization (ADR-0004):** Snippet-first search responses (~150 chars clean text vs 500 chars raw markdown, -32.3% payload reduction), intra-session search deduplication (`[LOADED]` badge on repeats, -38.4% reduction), and token-budgeted/section-targeted retrieval in `get_skill` (-87.1% reduction). See `docs/architecture/TOKEN-BASELINE.md`.
@@ -159,7 +159,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Consumers:** Sannin router, Kage reviewer, Anbu builder, Web UI.
 * **Storage:** SQLite `sdlc_tasks` table (`dor_result`, `evidence`, `slop_result` JSON columns).
 * **Configuration:** Confidence threshold (`MINIMUM_CONFIDENCE = 98`), global per-harness `config.yml` and `.aislopignore` (plus `~/.konoha/aislop/` fallback, with `AISLOP_NO_HISTORY=1` so target projects stay untouched), placeholder comment regex boundary (`\/\/\s*placeholder\s*(?:$|[.:!\-\n])` under G-07).
-* **Tests:** `tests/test_sdlc_dor.ts`, `tests/test_sdlc_tasks.ts`, `tests/test_anti_slop_gate.ts`, `tests/test_ai_detector.ts`, `tests/test_docs_ai_detector.ts`.
+* **Tests:** `tests/test_sdlc_dor.ts`, `tests/test_sdlc_tasks.ts`, `tests/test_anti_slop_gate.ts`, `tests/test_docs_currency_and_ai_detector.ts`, `tests/test_docs_ai_detector.ts`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `docs/README.md`, `docs/SecurityCompliance/security_compliance_report_2.2.23_2026-11-17.md`.
 * **Dependencies:** `node:sqlite`, `aislop` CLI.
 * **Known Legacy Paths:** None.
@@ -177,7 +177,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Consumers:** External MCP clients, local AI tools.
 * **Storage:** SQLite `bridges` table in `~/.konoha/konoha.db`.
 * **Configuration:** Port bindings, provider credentials.
-* **Tests:** `tests/test_bridge_gateway.ts`, `tests/test_antigravity_bridge_contract.ts`.
+* **Tests:** `tests/test_bridge_gateway_surface.ts`, `tests/test_antigravity_bridge_contract.ts`.
 * **Documentation:** `docs/LLM-BRIDGE-GATEWAY.md`.
 * **Dependencies:** Node.js native `http`, `net`, `dgram`.
 * **Known Legacy Paths:** None (stable finalized subsystem; zero-modification invariant).
@@ -313,7 +313,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Consumers:** Mobile operators, remote developers, webhook integrators.
 * **Storage:** Configuration in `~/.konoha/telegram_config.json`, offset tracking in `~/.konoha/telegram_offset`.
 * **Security & Guardrails:** Whitelisted chat ID gating, strict `isDangerousCommand` blacklist filter (`rm -rf`, `DROP`, secrets access), zero conversational emoji policy.
-* **Tests:** `tests/test_telegram_integration.ts`, `tests/test_telegram_agent_parity.ts`, `tests/test_telegram_session_manager.ts`.
+* **Tests:** `tests/test_telegram_integration.ts`, `tests/test_telegram_surface.ts`, `tests/test_telegram_session_manager.ts`.
 * **Documentation:** `docs/TELEGRAM_INTEGRATION_GUIDE.md`, `docs/ALL-WORKFLOW-DIAGRAMS.md`.
 * **Dependencies:** Node.js native `https`.
 
@@ -347,7 +347,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
   - Blue mode: Direct host SAST and secrets audit; immediately stops and removes any active `akatsuki-lab` containers (fail-closed safety invariant).
   - Red mode: Strict written RoE authorization check; automated provisioning of unprivileged Docker (`--cap-drop=ALL`, `internal=true` bridge, 0 host network, 0 host filesystem mounts) or unprivileged LXC container (`labbr0` bridge, `lab-egress` deny ACL).
   - Persona Firewall: Non-Akatsuki agents (`@genin`, `@anbu`, `@jonin`, `@chunin`, `@kage`) are fail-closed blocked if offensive cyber skills are requested.
-* **Tests:** `tests/test_akatsuki_mode_and_templates.ts`, `tests/test_akatsuki_lab_isolation.ts`, `tests/test_akatsuki_skill_authz_db_isolation.ts`.
+* **Tests:** `tests/test_akatsuki_policy.ts`, `tests/test_akatsuki_lab_isolation.ts`, `tests/test_akatsuki_skill_authz_db_isolation.ts`.
 * **Documentation:** `docs/ALL-WORKFLOW-DIAGRAMS.md`, `docs/SECURITY.md`, `src/templates/skills/akatsuki-skill/SKILL.md`.
 * **Dependencies:** Docker or LXC (system), Node.js native `child_process`.
 
@@ -399,7 +399,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Pipeline:** prompt/image intake (Text-to-3D, Image-to-3D, SVG extrusion, CSG) → manifold watertight geometry synthesis (Three.js + Manifold-3D) → PBR shading → live Blender LTS refinement (`dcc-mcp-blender`) → 11-row `scoreSpec` evaluation gate → GLB export + canonical `manifest.json` handoff (`asset_handoff.ts`); `compute_selector` reports the effective compute mode (GPU when Blender is available, otherwise CPU).
 * **GPU Telemetry:** `packages/kernel/src/gpu_telemetry.ts` samples the host GPU with a 10 s TTL and 2500 ms timeout, and is surfaced as `system.gpu` on `GET /api/v1/system`; a host without a readable GPU reports `available: false` rather than a placeholder value.
 * **Diagnostics:** `src/doctor_3d.ts` probes the Blender LTS install, `dcc-mcp-blender` host support, Three.js, and Manifold-3D, and is rendered on both `/doctor` surfaces.
-* **Tests:** `tests/test_three_asset_engine.ts`, `tests/test_three_asset_single_image.ts`, `tests/test_three_asset_production_pbr.ts`, `tests/test_three_asset_style_profile.ts`, `tests/test_three_asset_storage_manager.ts`, `tests/test_doctor_client_coverage.ts` (note: `tests/test_yamanaka_*.ts` including `tests/test_yamanaka_asset_handoff.ts` skip under `UNRELEASED_PREFIXES` across `2.2.*`, and `tests/test_blender_materials_and_lighting.py` runs outside `run_all.ts`; Yamanaka stays excluded from automated QA).
+* **Tests:** `tests/test_three_asset_core.ts`, `tests/test_three_asset_parts.ts`, `tests/test_doctor_surface.ts` (note: `tests/test_yamanaka_*.ts` including `tests/test_yamanaka_asset_handoff.ts` skip under `UNRELEASED_PREFIXES` across `2.2.*`, and `tests/test_blender_materials_and_lighting.py` runs outside `run_all.ts`; Yamanaka stays excluded from automated QA).
 * **Documentation:** `docs/SETUP-WEB-UI.md`, `docs/ARCHITECTURE.md`, `src/templates/skills/yamanaka-skill/SKILL.md`.
 * **Dependencies:** Blender LTS + `dcc-mcp-blender` (optional, for refinement), Three.js, Manifold-3D.
 
@@ -409,7 +409,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Canonical Implementation:** `bin/commands/doctor_runtime.ts` (`purgeInvalidRuntimeMirrors`), `bin/commands/init.ts` (unconditional `cleanStaleRuntimeFiles()` and `installFileTools(true)`, forced full replacement with no legacy `HOME/.agents/skills` template fallback), `bin/commands/upgrade.ts` (`--force` global package flags, `readInstalledVersion`, upgrade-pending marker, `runForcedRuntimeSync()`), `bin/lib/upgrade_verify.ts` (`assertPathVersionMatches`, `runForcedRuntimeSync`), `bin/lib/runtime_boot_probe.ts` (`probeRuntimeMcpBoot` stdio boot gate), `bin/lib/mirror_prune.ts` (`pruneRemovedMirrorFiles`, `pruneStaleDistArtifacts`), `bin/lib/runtime_install.ts` (`resolveWebBuildSource`, `readBuildVersion`), `bin/cli.ts` (Node 24 guard, interrupted-upgrade warning, uninitialized-runtime message), `src/deploy_utils.ts` (`mirrorReferenceEntrypoints`, `removeNestedSkillDir`), `src/file_tools_mcp.ts` (`parseToolArguments`), `src/mcp/skills_common.ts` (`validateSkillPath`, `resolveSkillPathWithinRoot`). Guarded by `tests/test_forced_no_legacy_upgrade.ts`.
 * **Package contract:** `engines.node >= 24.0.0` is required (`node:sqlite`); `packageManager` pinned to `pnpm@12.16.1`; `files` exclusions are extension-scoped so `src/mcp/langgraph/nodes/plan.ts` ships (an unscoped `!**/PLAN*` glob dropped it on case-insensitive filesystems); the package declares no install-time lifecycle script, so installs perform no network access, no package installation, and no runtime setup (explicit `konoha init --yes`); `bundleDependencies` is empty since `v2.2.27`, so the tarball ships no `node_modules` and is produced with `pnpm pack`.
 * **Failure transparency:** an upgrade whose package install fails exits 1 before the post-upgrade lifecycle; version verification never substitutes the requested version for the installed one; a missing Playwright reports `{ error: 'qa_blocked' }` from `qa_codify`.
-* **Tests:** `tests/test_install_layout_integrity.ts`, `tests/test_mcp_argument_parsing.ts`, `tests/test_skill_uri_resolution.ts`, `tests/test_pnpm_config_migration.ts`, `tests/test_upgrade_failure_reporting.ts`.
+* **Tests:** `tests/test_install_layout.ts`, `tests/test_mcp_argument_parsing.ts`, `tests/test_skill_retrieval.ts`, `tests/test_pnpm_config_migration.ts`, `tests/test_upgrade_failure_reporting.ts`.
 
 | Platform | Verified | Evidence |
 |---|---|---|
@@ -433,7 +433,7 @@ Do not mark a platform verified from static tests; update this table only after 
   - MCP Tools: `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove`.
   - Web API: `GET /api/v1/code/status`, `POST /api/v1/code/search`.
 * **Storage:** `code_index_roots`, `code_files`, `code_symbols`, `code_refs`, `code_edges`, `code_chunks`, `code_chunks_fts`.
-* **Tests:** `tests/test_code_intel_parser.ts`, `tests/test_code_intel_search.ts`, `tests/test_code_intel_graph.ts`, `tests/test_code_intel_hardening.ts`, `tests/test_code_intel_async_and_provenance.ts`, `tests/test_code_intel_isolation.ts`.
+* **Tests:** `tests/test_code_intel_indexing.ts`, `tests/test_code_intel_search.ts`, `tests/test_code_intel_graph.ts`, `tests/test_code_intel_hardening.ts`, `tests/test_code_intel_async_ui.ts`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `docs/architecture/CANONICAL-API.md`, `docs/BENCHMARK.md`, `docs/DATABASE-ERD.md`.
 
 ---
@@ -445,7 +445,7 @@ Do not mark a platform verified from static tests; update this table only after 
 * **Entry Points:**
   - MCP Tools: `qa_codify`, `qa_e2e_run` (`headed`, `grep`, `last_failed`, `max_failures`, `timeout_ms`).
   - Web API: `GET /api/v1/activity/live` keeps its graph payload (`zero new REST endpoints`).
-* **Tests:** `tests/test_qa_local_browser.ts`, `tests/test_qa_codify.ts`, `tests/test_qa_e2e_run.ts`, `tests/test_jonin_dynamic_design_and_watermark.ts`.
+* **Tests:** `tests/test_qa_local_browser.ts`, `tests/test_qa_codify.ts`, `tests/test_qa_surface.ts`, `tests/test_jonin_dynamic_design_and_watermark.ts`.
 * **Documentation:** `docs/QA-AUTOMATION.md`, `docs/QA-TEST-CHECKLIST.md`, `src/templates/skills/anbu-skill/references/qa-automation.md`.
 
 ---

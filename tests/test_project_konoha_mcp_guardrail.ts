@@ -99,7 +99,7 @@ runTest('2. Rejects native file read/search/glob/outline/shell-bypass across all
     { tool_name: 'list_dir', tool_input: { DirectoryPath: path.join(REPO_ROOT, 'src') } },
     { tool_name: 'view_file_outline', tool_input: { AbsolutePath: path.join(REPO_ROOT, 'src', 'server.js') } },
     { tool_name: 'Bash', tool_input: { command: 'cat src/server.js' } },
-    { tool_name: 'Bash', tool_input: { command: 'node tests/test_docs_currency.js' } },
+    { tool_name: 'Bash', tool_input: { command: 'node tests/test_docs_currency_and_ai_detector.ts' } },
     { tool_name: 'Write', tool_input: { file_path: path.join(REPO_ROOT, 'prompt.md') } },
     { tool_name: 'call_mcp_tool', tool_input: { ServerName: 'semble', ToolName: 'search', Arguments: {} } },
     { tool_name: 'mcp__konoha__build_with_image_design', tool_input: {} }
@@ -135,7 +135,7 @@ runTest('3. Allows Konoha MCP calls, companion aislop MCP, rtk commands, binary 
     { tool_name: 'mcp__konoha__find_skill', tool_input: { query: 'code intel' } },
     { tool_name: 'mcp__aislop__aislop_scan', tool_input: { paths: ['src/project_konoha_mcp_guardrail.js'] } },
     { tool_name: 'code_search', tool_input: { root: REPO_ROOT, query: 'ensureSchema' } },
-    { tool_name: 'Bash', tool_input: { command: 'rtk node tests/test_docs_currency.js' } },
+    { tool_name: 'Bash', tool_input: { command: 'rtk node tests/test_docs_currency_and_ai_detector.ts' } },
     { tool_name: 'edit_file', tool_input: { Path: path.join(REPO_ROOT, 'src', 'project_konoha_mcp_guardrail.js') } },
     { tool_name: 'view_file', tool_input: { AbsolutePath: path.join(REPO_ROOT, 'assets', 'hero.webp') } }
   ];

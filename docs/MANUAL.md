@@ -637,8 +637,8 @@ What YOLO (`hitl_mode = disabled`) does and does not do:
 | Gate 2 (Delivery Sign-Off) | pauses | skipped |
 | `KONOHA_HITL_MODE=enabled` | enforces | overrides YOLO and enforces |
 
-Regression coverage: `tests/test_yolo_mode_fresh_db.ts` (mode set on a bare database, persistence, YOLO skipping Gate 1,
-and restoring HITL) and `tests/test_yolo_gate2_auto_signoff.ts` (YOLO skips both gates, HITL still pauses with a client
+Regression coverage: `tests/test_yolo_surface.ts` (mode set on a bare database, persistence, YOLO skipping Gate 1,
+restoring HITL, YOLO skipping both gates, and HITL still pausing with a client
 picker, and `KONOHA_HITL_MODE=enabled` outranks YOLO).
 
 ### 5.6 `ui` and `service`

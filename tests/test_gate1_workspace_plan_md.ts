@@ -298,12 +298,17 @@ async function runTests(): Promise<void> {
     for (const refSkill of ['jonin-skill/svelte-ui-expert', 'jonin-skill/svelte-code-expert', 'jonin-skill/motion-svelte']) {
       assert.ok(arsyaSpec.planMarkdown.includes(refSkill), `Matched Skills must include ${refSkill}`);
     }
+    const matchedLine = arsyaSpec.planMarkdown.split('\n').find((l: string) => l.includes('**Matched Skills:**')) || '';
+    assert.strictEqual(matchedLine.includes('antislop'), false, 'Website Gate 1 Matched Skills must exclude generic antislop* skills');
+    assert.strictEqual(matchedLine.includes('i-have-adhd'), false, 'Website Gate 1 Matched Skills must exclude generic i-have-adhd');
+    assert.ok(arsyaSpec.planMarkdown.includes('Light/Dark/System') && arsyaSpec.planMarkdown.includes('data-theme-toggle'), 'SvelteKit Gate 1 PLAN must include 3-mode Light/Dark/System toggle');
 
     const arsyaNext = compileGate1ActionPlan({
       prompt: 'Build Next.js ecommerce store. Site name: Arsya Gaming Store'
     });
     assert.strictEqual(arsyaNext.projectTitle, 'Arsya Gaming Store');
     assert.ok(arsyaNext.planMarkdown.includes('<html data-scroll-behavior="smooth">'), 'Next.js Gate 1 plan must keep <html data-scroll-behavior="smooth">');
+    assert.ok(arsyaNext.planMarkdown.includes('Light/Dark/System') && arsyaNext.planMarkdown.includes('data-theme-toggle'), 'Next.js Gate 1 PLAN must include 3-mode Light/Dark/System toggle');
     for (const nextRef of ['jonin-skill/nextjs-ui-expert', 'jonin-skill/nextjs-code-expert', 'jonin-skill/motion-nextjs']) {
       assert.ok(arsyaNext.planMarkdown.includes(nextRef), `Next.js Matched Skills must include ${nextRef}`);
     }

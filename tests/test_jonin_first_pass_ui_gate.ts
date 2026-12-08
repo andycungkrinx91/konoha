@@ -642,6 +642,38 @@ async function runTests(): Promise<void> {
     assert.equal(standaloneFail?.passed, false, 'Incomplete Next.js storefront must be blocked by inspectStandaloneFrontendUiGate');
     console.log('  ok   runtime hygiene (THREE.Timer, PCFShadowMap, data-scroll-behavior="smooth") & standalone review gate verified');
 
+    // Creative non-carousel heroes + 3-mode light/dark/system theme toggle across all 4 frameworks
+    const { auditModernFrontendUi } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'workflow', 'jonin-builder', 'modern_ui_audit'));
+    const sysCss = `${GOOD_CSS}\n@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink: #f4efec; } }`;
+    for (const fw of FOUR_FRAMEWORK_LAYOUTS) {
+      const creativeDir = path.join(tmpRoot, `creative-${fw.id}`);
+      const creativeView = fw.viewSource
+        .replace(/aria-roledescription=["']carousel["']/i, 'data-hero-layout="asymmetric-editorial-split"')
+        .replace(/'light'/g, "'system'");
+      const scriptReCompat = creativeView.includes("matchMedia('(prefers-color-scheme: dark)')")
+        ? creativeView
+        : creativeView.replace('data-theme-toggle', 'data-theme-toggle data-system-sync="matchMedia(\'(prefers-color-scheme: dark)\')"');
+      fs.mkdirSync(path.join(creativeDir, path.dirname(fw.cssRel)), { recursive: true });
+      fs.mkdirSync(path.join(creativeDir, path.dirname(fw.viewRel)), { recursive: true });
+      fs.writeFileSync(path.join(creativeDir, fw.cssRel), sysCss, 'utf8');
+      fs.writeFileSync(path.join(creativeDir, fw.viewRel), scriptReCompat, 'utf8');
+      const creativeAudit = auditProjectUiDirectory(creativeDir, [fw.cssRel, fw.viewRel]);
+      assert.equal(creativeAudit.passed, true, `${fw.id} creative non-carousel hero must pass: ${creativeAudit.issues.join(' | ')}`);
+      assert.equal(creativeAudit.has_creative_hero, true, `${fw.id}: expected has_creative_hero=true`);
+      assert.equal(creativeAudit.supports_system_theme, true, `${fw.id}: expected supports_system_theme=true`);
+
+      const boxedCreativeView = scriptReCompat.replace('data-hero-layout="asymmetric-editorial-split"', 'data-hero-layout="asymmetric-editorial-split" max-w-[680px]');
+      fs.writeFileSync(path.join(creativeDir, fw.viewRel), boxedCreativeView, 'utf8');
+      const boxedFail = auditProjectUiDirectory(creativeDir, [fw.cssRel, fw.viewRel]);
+      assert.equal(boxedFail.passed, false, `${fw.id}: narrow boxed creative hero must still be rejected`);
+    }
+    const spatial3dHtml = '<!doctype html><html data-theme="dark"><head><style>:root,[data-theme="light"]{--grad-1:#f59e0b;--grad-2:#f43f5e;--grad-3:#0ea5e9;--grad-4:#14b8a6;--grad-ambient:linear-gradient(135deg,#f59e0b,#f43f5e,#0ea5e9,#14b8a6);--grad-mesh:radial-gradient(circle,#f59e0b38,transparent)}[data-theme="dark"]{--ink:#f4efec}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#f4efec}}.glass-card{background:rgba(18,15,16,0.68);backdrop-filter:blur(18px) saturate(180%);border:1px solid rgba(255,255,255,0.18);box-shadow:inset 0 1px 0 rgba(255,255,255,0.22)}.bottom-dock{position:fixed;bottom:12px;padding-bottom:env(safe-area-inset-bottom);backdrop-filter:blur(18px) saturate(180%)}@media(min-width:768px){.bottom-dock{display:none}}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body data-choreography="stagger:60ms"><div role="progressbar" data-scroll-progress="0"></div><nav aria-label="Primary" class="glass-nav"><a href="/">Home</a><button data-theme-toggle onclick="const m=[\'light\',\'dark\',\'system\'][0];matchMedia(\'(prefers-color-scheme: dark)\');localStorage.setItem(\'konoha-theme\',m);document.documentElement.dataset.theme=m">Theme</button></nav><main><section data-hero-layout="spatial-stage-spotlight" class="w-full" data-spring-physics="stiffness:280,damping:24" data-layout-state="ready" style="transition:transform 300ms"><h1>Spatial Stage</h1><canvas data-3d-stage="true" class="w-full"></canvas></section><article class="glass-card">Spec</article></main><nav data-bottom-dock class="bottom-dock" style="min-height:44px"><a href="#a">A</a><a href="#b">B</a></nav><script>new IntersectionObserver(()=>{});</script><footer>Build by konoha</footer></body></html>';
+    const spatialAudit = auditModernFrontendUi(spatial3dHtml);
+    assert.equal(spatialAudit.passed, true, `Frameless 3D creative hero + system theme must pass: ${spatialAudit.issues.join(' | ')}`);
+    assert.equal(spatialAudit.hero_layout_mode, 'creative-hero');
+    assert.equal(spatialAudit.supports_system_theme, true);
+    console.log('  ok   creative non-carousel heroes & 3-mode system theme toggle verified across all 4 frameworks');
+
     console.log('PASS test_jonin_first_pass_ui_gate');
   } finally {
     rmSyncWithRetry(tmpRoot);

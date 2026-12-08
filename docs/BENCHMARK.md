@@ -249,7 +249,7 @@ The same prompts under `--agent konoha-workflow` cost 387560 and scored 1/12 exa
 
 Gate behaviour, observed: a file lookup answers immediately; a routed request returns `awaiting_human` plus the plan path and picker link, and replying with `choice: "Compact and approve"` resumes and finishes it. The button itself stays unverified here — no terminal harness exists in this session — though the resume call hits the same verdict handler.
 
-Gate precedence has its own regression: `tests/test_yolo_gate2_auto_signoff.ts` isolates `HOME` and `KONOHA_DB_PATH` and drives real gates. An explicit `konoha mode yolo` skips Gate 1 and Gate 2; plain HITL pauses at Gate 1 with a client picker; `KONOHA_HITL_MODE=enabled` outranks YOLO and restores the gate.
+Gate precedence has its own regression: `tests/test_yolo_surface.ts` isolates `HOME` and `KONOHA_DB_PATH` and drives real gates. An explicit `konoha mode yolo` skips Gate 1 and Gate 2; plain HITL pauses at Gate 1 with a client picker; `KONOHA_HITL_MODE=enabled` outranks YOLO and restores the gate.
 
 Honest limits: one workstation, one alias, two repeats, short prompts. Field-exact grading proves the answers, not the absence of invented prose; `12/12` is not a hallucination certificate.
 
@@ -301,7 +301,7 @@ This section compares three operating modes using verified repository invariants
 
 | Metric / Surface | Without Konoha | With Konoha Legacy (`08a40c23`) | With Konoha Canonical TypeScript (`v2.2.26` baseline) | Source / Reproduction |
 |---|---|---|---|---|
-| **Cold-start instruction footprint** | Monolithic 45 KB+ workspace prompt files loaded every turn | Reduced via skill DB, partial legacy templates | Pointer contract `< 1.2 KB` (`1,097–1,211 bytes`); full rules loaded on demand via `get_skill` | `docs/ARCHITECTURE.md`, `tests/test_skill_pointer_budget.ts` |
+| **Cold-start instruction footprint** | Monolithic 45 KB+ workspace prompt files loaded every turn | Reduced via skill DB, partial legacy templates | Pointer contract `< 1.2 KB` (`1,097–1,211 bytes`); full rules loaded on demand via `get_skill` | `docs/ARCHITECTURE.md`, `tests/test_skill_retrieval.ts` |
 | **Context payload byte reduction** | 0% baseline (raw files and full command logs) | Bounded retrieval active on file and skill tools | 60–90% tool-payload corpus byte reduction (`tool_calls`); end-to-end provider tokens depend on task length vs. `+9,797` tok/turn schema cost (see Section 6B) | `docs/benchmarks/trust-benchmark.json`, `node scripts/generate_benchmark.ts --measure` |
 | **Router cold require (median, 7 runs)** | N/A (no MCP router) | `29.7 ms` | `44.11 ms` (shim `40.08 ms` vs direct `dist/` `40.29 ms`; zero measurable shim penalty) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.ts .` |
 | **Warm `read_file_head` dispatch** | Unbounded full-file read | `0.40 ms` per call (200 warm iterations) | `0.46 ms` per call (200 warm iterations) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.ts .` |

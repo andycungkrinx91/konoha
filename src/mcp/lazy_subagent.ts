@@ -103,7 +103,7 @@ const CLIENT_SPAWN: Record<string, { tool: string; headlessBin: string; generic?
     // Konoha has already prepared the worktree named in the task text.
     // `context` is the shared envelope and must not repeat the per-task body, so it
     // names the delegation only; the slice and its worktree stay in `task`.
-    args: (d) => `task(context=${JSON.stringify(`Konoha delegation for @${d.agent}; slice body in tasks[0].task.`)}, tasks=[{name:"${d.agent}", agent:"${d.agent}", task:${d.taskArg}, solutionSpace:${JSON.stringify('scope fixed by the envelope')}}])`
+    args: (d) => `task(context="Konoha @${d.agent}", tasks=[{name:"${d.agent}", agent:"${d.agent}", task:${d.taskArg}, solutionSpace:"envelope"}])`
   },
   cursor: {
     tool: 'Task',
@@ -310,13 +310,13 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
     if (desc.generic) {
       return [
         '## Spawn (mandatory)',
-        `Spawn \`${targetAgent}\` via CLI fallback: \`${cliBase}\`. Report via \`konoha.report_from_agent\`.`
+        `Spawn \`${targetAgent}\` via CLI fallback: \`${cliBase}\`.`
       ].join('\n');
     }
     const callStr = desc.args({ client, agent: targetAgent, skills: skillsForTarget, projectPath, prompt, taskArg, taskDir, worktreePath: resolvedWt });
     return [
       '## Spawn (mandatory)',
-      `Spawn \`${targetAgent}\` via \`${callStr}\` (CLI fallback: \`${cliBase}\`). Report via \`konoha.report_from_agent\`.`
+      `Spawn \`${targetAgent}\` via \`${callStr}\` (CLI fallback: \`${cliBase}\`).`
     ].join('\n');
   }
   return JSON.stringify(
@@ -428,7 +428,7 @@ function buildAdvisorStartupDirective(input: {
   if (settingsPath) resolveOpts.settingsPath = settingsPath;
 
   const desc = resolveSpawnDescriptor(client, resolveOpts);
-  const advisorPrompt = 'Idle turn-0 @advisor: watch Plan/TODO/Goals; steer.';
+  const advisorPrompt = 'Idle @advisor: watch Plan/TODO/Goals.';
   const taskArg = spawnTaskArg(advisorPrompt, null);
   // `--execute` is load-bearing: without it `run-agent` only prints another
   // spawn directive, so the harnesses that fall back here (pi, gemini,

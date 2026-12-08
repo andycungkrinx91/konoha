@@ -58,7 +58,7 @@ const harness = path.join(__dirname, 'run_all.ts');
 // A filter that matches exactly one suite, so the empty-shard case below cannot
 // drift into a non-empty one when another suite with a similar name is added.
 function runHarness(env) {
-  return spawnSync(process.execPath, [harness, 'test_docs_freshness_api'], {
+  return spawnSync(process.execPath, [harness, 'test_docs_freshness_and_index'], {
     encoding: 'utf8',
     timeout: 300000,
     env: { ...process.env, ...env }

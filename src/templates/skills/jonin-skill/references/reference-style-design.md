@@ -43,7 +43,7 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
 - **Zero Purple Policy Across All 4 Frameworks**: Strictly prohibit ALL purple, violet, indigo, fuchsia, and magenta colors (`#6366f1`, `#4f46e5`, `#8b5cf6`, `#7c3aed`, `#a855f7`, `#d946ef`, `#ec4899`, `bg-purple-*`, `bg-violet-*`, `bg-indigo-*`, `from-indigo-*`, `bg-fuchsia-*`) in CSS tokens, gradients, Tailwind utilities, SVG fills, and 3D lighting across Next.js, SvelteKit, Nuxt, and Angular.
 - **Timing Curve, Drag Touch Safety & Hover**: Expo-out / spring physics across `200ms / 400ms / 600ms / 1000ms` tiers with smooth `scale(1.07)` GPU-composited image/card hover. Apply `touch-action: none` on every `@use-gesture` or drag target so runtime gesture warnings never fire.
 - **Full Framer Motion Choreography Across All Surfaces (NOT CSS Effects Alone)**: Never ship bare CSS `transition:` or `@keyframes` hover effects by themselves. Every interactive page, card (`product`, `feature`, `bento`, `metric`, `content`), chart, and table row MUST use full physics-based Motion choreography combining spring physics + staggered reveals + `AnimatePresence`/shared-layout transitions + scroll timelines (`motion/react` `motion.*`, `AnimatePresence`, `LayoutGroup`/`layoutId`, `useScroll`, `useTransform`, `useSpring` in Next.js; `svelte/motion` `Spring`+`Tween` + `motion` `animate`/`stagger`/`inView`/`scroll` + `flip` in SvelteKit; `motion-v` `<Motion>`/`<AnimatePresence>` + `motion` in Nuxt; `motion` JS API `animate`/`stagger`/`spring`/`inView`/`scroll` inside `afterNextRender` + `DestroyRef` in Angular) with `@media (prefers-reduced-motion: reduce)` fallbacks.
-- **Full-Width Edge-to-Edge Photographic Hero Banner & Frameless 3D**: Hero banners MUST span full viewport/container width edge-to-edge (`w-full`, `width: 100%`, zero `max-width` box, zero inset side-column card, zero rounded card frame) and render a real photographic `<img>` / `<picture>` banner covering the stage (`object-cover`) across slides — strictly ban small boxed hero cards or inline `<svg>` icon placeholder graphics inside the hero media slot. Any 3D canvas/object inside the hero must be frameless and transparent (no card box, border, opaque canvas background, or white panel) and proportional like an image slide. Minimum `4` slides, `aria-roledescription="carousel"`, prev/next buttons, clickable dots (`role="tab"`), `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe, hover/focus pause, and `3400ms` interval.
+- **Creative Hero Architecture Variety (`hero_layout_pattern`, Carousel Optional)**: Never lock every build to one carousel template. Seed `design_tokens.hero_layout_pattern` across creative full-width `w-full` compositions (`asymmetric-editorial-split`, `spatial-stage-spotlight`, `kinetic-type-curtain`, `bento-mosaic-showcase`, or `cinematic-3d-carousel` when multi-slide fits). Hero stages MUST span full width (`width: 100%`, zero `max-width` box, zero inset side-column card, zero rounded card frame) and render either a real photographic `<img>` / `<picture>` (`object-cover`) or a frameless transparent `.glb` / 3D canvas (no opaque/white panel; ban SVG-only placeholder hero cards). When using `cinematic-3d-carousel`, ship minimum `4` slides, `aria-roledescription="carousel"`, `perspective: 1200px`, prev/next/dot (`role="tab"`) buttons, `ArrowLeft`/`ArrowRight`, swipe, pause, and `3400ms` interval.
 - **Route Page-Transition Animation**: Expanding `1000ms cubic-bezier(.63, 0, .22, 1)` wipe/veil across route navigations:
   - Next.js: `app/template.tsx` (`motion/react` `AnimatePresence` / curtain overlay)
   - Nuxt 4: `app.pageTransition` in `nuxt.config.ts` (`duration: 1000`, `cubic-bezier(.63,0,.22,1)`)
@@ -80,7 +80,7 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
 Author a project-tailored **Reference Style Board** inside your workspace design brief before scaffolding any route or component:
 1. **Selected Font Pair (`CURATED_FONT_POOL`)**: Record chosen display face (`-4px..-6px` tracking, `120/90/60px` scale) + body face (`16/26px`).
 2. **Seeded 4-Color Gradient (`c1..c4`)**: Record exact light/dark surface tokens, Ink `#0c0a0a`, Bone `#f4efec`, and computed WCAG AA contrast ratios (`>= 4.5:1`). The pick is seeded from the project name, so a rerun of the same build reproduces the same palette.
-3. **Bento Grid & Rhythm Map**: Map hero carousel (`>= 4` slides, `3400ms`), seeded desktop nav (`desktop_nav_pattern`), featured `665x635` (`2x2`) centerpiece, and `333x303` animated glassmorphic cards inside `1300px` max width (`160px-200px` section padding).
+3. **Bento Grid & Hero Pattern Map**: Record chosen `hero_layout_pattern` (`w-full` split/spatial/curtain/bento stage, or multi-slide `>= 4`-slide `3400ms` carousel if warranted), seeded desktop nav (`desktop_nav_pattern`), featured `665x635` (`2x2`) centerpiece, and `333x303` animated glassmorphic cards inside `1300px` max width (`160px-200px` section padding).
 4. **Yamanaka 3D Asset & Poster Contract**: Document `primary_glb_path`, scroll-progress rotation/camera spline, `IntersectionObserver` lazy mount, and static WebP/AVIF poster fallback for WebGL-off/reduced-motion clients.
 5. **Transition & Error Route Map**: Map the `1000ms cubic-bezier(.63, 0, .22, 1)` page transition curtain and distinct `404` / `500` error compositions across routes.
 
@@ -101,24 +101,7 @@ Include an inline synchronous `<head>` theme resolver in every framework root sh
 ```
 Define semantic CSS variables for both `[data-theme="dark"]` (Ink `#0c0a0a` ground, Bone `#f4efec` foreground) and `[data-theme="light"]` (Bone `#f4efec` ground, Ink `#0c0a0a` foreground), wired directly to the 4-color build gradient (`--grad-1..--grad-4`):
 ```css
-:root, [data-theme="dark"] {
-  --bg-canvas: #0c0a0a;
-  --bg-surface: #171414;
-  --bg-glass: rgba(18, 15, 16, 0.68);
-  --fg-primary: #f4efec;
-  --fg-muted: #b6ada7;
-  --border-hairline: rgba(244, 239, 236, 0.18);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
-  --header-scrolled-bg: rgba(12, 10, 10, 0.92);
-  --header-scrolled-fg: #f4efec;
-  --grad-1: #f59e0b;
-  --grad-2: #f43f5e;
-  --grad-3: #0ea5e9;
-  --grad-4: #14b8a6;
-  --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
-  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
-}
-[data-theme="light"] {
+:root, [data-theme="light"] {
   --bg-canvas: #f4efec;
   --bg-surface: #ffffff;
   --bg-glass: rgba(255, 255, 255, 0.72);
@@ -128,6 +111,35 @@ Define semantic CSS variables for both `[data-theme="dark"]` (Ink `#0c0a0a` grou
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
   --header-scrolled-bg: rgba(244, 239, 236, 0.92);
   --header-scrolled-fg: #0c0a0a;
+  --grad-1: #f59e0b;
+  --grad-2: #f43f5e;
+  --grad-3: #0ea5e9;
+  --grad-4: #14b8a6;
+  --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
+}
+[data-theme="dark"] {
+  --bg-canvas: #0c0a0a;
+  --bg-surface: #171414;
+  --bg-glass: rgba(18, 15, 16, 0.68);
+  --fg-primary: #f4efec;
+  --fg-muted: #b6ada7;
+  --border-hairline: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+  --header-scrolled-bg: rgba(12, 10, 10, 0.92);
+  --header-scrolled-fg: #f4efec;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-canvas: #0c0a0a;
+    --bg-surface: #171414;
+    --bg-glass: rgba(18, 15, 16, 0.68);
+    --fg-primary: #f4efec;
+    --fg-muted: #b6ada7;
+    --border-hairline: rgba(244, 239, 236, 0.18);
+    --header-scrolled-bg: rgba(12, 10, 10, 0.92);
+    --header-scrolled-fg: #f4efec;
+  }
 }
 ```
 
@@ -177,5 +189,5 @@ First match wins:
 Before marking any UI build ready for sign-off:
 1. Verify fresh standalone `package.json` with zero deprecated adapters and `pnpm audit --audit-level=high` returning `0` vulnerabilities.
 2. Run typecheck, framework check (`svelte-check`, `nuxt typecheck`, `tsc --noEmit`, `ng build`), lint, and production build with `0` errors and `0` warnings.
-3. Run Playwright visual and interactive inspection at `1440x900`, `768x1024`, and `375x812` across `light`, `dark`, and `system` modes, verifying hero carousel navigation, docking bottom bar, scroll-driven `.glb` / poster fallback, `1000ms` route transitions, and distinct `404`/`500` error renders.
+3. Run Playwright visual and interactive inspection at `1440x900`, `768x1024`, and `375x812` across `light`, `dark`, and `system` modes, verifying hero composition or carousel navigation, docking bottom bar, scroll-driven `.glb` / poster fallback, `1000ms` route transitions, and distinct `404`/`500` error renders.
 4. Run `rtk npx aislop scan --changes` for `100/100` score (manual fixes only), and preserve `Build by konoha` signature.

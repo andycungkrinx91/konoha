@@ -194,8 +194,95 @@ async function verifyReducedMotionContext(
   }
 }
 
-async function auditModernUiDomInPage(page: PlaywrightPageLike): Promise<{
+async function auditHeroDomInPage(page: PlaywrightPageLike): Promise<{
   carouselSlides: number;
+  domIssues: string[];
+}> {
+  return await page.evaluate(() => {
+    const doc = document;
+    const win = window;
+    const domIssues: string[] = [];
+    const vw = Math.max(1, win.innerWidth || 1);
+
+    const isElemVisible = (css: { opacity?: string; visibility?: string; display?: string }): boolean =>
+      css.opacity !== '0' && css.visibility !== 'hidden' && css.display !== 'none';
+
+    const svgOverlapsImg = (svgRect: { top: number; left: number; right: number; bottom: number }, svgZ: number, img: ElementLike): boolean => {
+      const r = img.getBoundingClientRect();
+      const ow = Math.max(0, Math.min(svgRect.right, r.right) - Math.max(svgRect.left, r.left));
+      const oh = Math.max(0, Math.min(svgRect.bottom, r.bottom) - Math.max(svgRect.top, r.top));
+      const iz = Number(win.getComputedStyle(img).zIndex);
+      return (ow * oh) / Math.max(1, r.width * r.height) >= 0.35 && !(Number.isFinite(iz) && iz > (Number.isFinite(svgZ) ? svgZ : 0));
+    };
+
+    const getMaskingSvgs = (root: ElementLike, bannerImgs: ElementLike[], heroWidth: number): boolean => {
+      const svgs = root.querySelectorAll ? Array.from(root.querySelectorAll('svg')) : [];
+      for (const svg of svgs) {
+        const css = win.getComputedStyle(svg);
+        const rect = svg.getBoundingClientRect();
+        if (!isElemVisible(css) || rect.width < Math.max(160, heroWidth * 0.35) || rect.height < 100) continue;
+        if (bannerImgs.some((img) => svgOverlapsImg(rect, Number(css.zIndex), img))) return true;
+      }
+      return false;
+    };
+
+    const getVisibleBannerImgs = (root: ElementLike, heroWidth: number): ElementLike[] => {
+      const imgs = root.querySelectorAll ? Array.from(root.querySelectorAll('img')) : [];
+      return imgs.filter((img) => {
+        const r = img.getBoundingClientRect();
+        return Boolean(img.complete && (img.naturalWidth || 0) > 0 && r.width >= heroWidth * 0.75 && r.height >= 120 && isElemVisible(win.getComputedStyle(img)));
+      });
+    };
+
+    const checkSingleCarousel = (el: ElementLike): number => {
+      const slides = el.querySelectorAll ? el.querySelectorAll('[aria-roledescription="slide"], [role="tab"], [data-slide-dot]') : [];
+      if (slides.length < 3) domIssues.push(`Runtime Playwright check: hero carousel needs >= 3 slides/tabs (found ${slides.length})`);
+      const rect = el.getBoundingClientRect();
+      const css = win.getComputedStyle(el);
+      if (rect.width < vw * 0.9) domIssues.push(`Runtime Playwright check: hero carousel width ${Math.round(rect.width)}px must span full width (>= ${Math.round(vw * 0.9)}px) instead of boxed framing`);
+      if (rect.height < 120 || !isElemVisible(css)) domIssues.push(`Runtime Playwright check: hero carousel must stay visible with height >= 120px (got ${Math.round(rect.height)}px, opacity=${css.opacity}, visibility=${css.visibility})`);
+      const bannerImgs = getVisibleBannerImgs(el, rect.width);
+      if (bannerImgs.length === 0) {
+        domIssues.push('Runtime Playwright check: hero carousel must render a loaded visible full-width photographic <img> banner (width >= 75%, height >= 120px)');
+        return slides.length;
+      }
+      if (getMaskingSvgs(el, bannerImgs, rect.width)) {
+        domIssues.push('Runtime Playwright check: hero carousel renders an <svg> visually masking the photographic <img> banner as a fake hero card');
+      }
+      return slides.length;
+    };
+
+    const checkCreativeHero = (heroEl: ElementLike): void => {
+      const rect = heroEl.getBoundingClientRect();
+      if (rect.width < vw * 0.9) domIssues.push(`Runtime Playwright check: hero stage width ${Math.round(rect.width)}px must span full width (>= ${Math.round(vw * 0.9)}px)`);
+      if (rect.height < 120 || !isElemVisible(win.getComputedStyle(heroEl))) domIssues.push(`Runtime Playwright check: hero stage must stay visible with height >= 120px (got ${Math.round(rect.height)}px)`);
+      const bannerImgs = getVisibleBannerImgs(heroEl, rect.width);
+      const canvases = heroEl.querySelectorAll ? Array.from(heroEl.querySelectorAll('canvas')) : [];
+      const has3dStage = canvases.some((c) => {
+        const cr = c.getBoundingClientRect();
+        return cr.width >= Math.max(180, rect.width * 0.35) && cr.height >= 120 && isElemVisible(win.getComputedStyle(c));
+      });
+      if (bannerImgs.length === 0 && !has3dStage) {
+        domIssues.push('Runtime Playwright check: creative hero stage must render a full-width photographic <img> or visible 3D <canvas> stage');
+        return;
+      }
+      if (bannerImgs.length > 0 && getMaskingSvgs(heroEl, bannerImgs, rect.width)) {
+        domIssues.push('Runtime Playwright check: hero stage renders an <svg> visually masking the photographic <img> banner');
+      }
+    };
+
+    const carousels = Array.from(doc.querySelectorAll('[aria-roledescription="carousel"]'));
+    if (carousels.length > 0) {
+      return { carouselSlides: carousels.reduce((acc, el) => acc + checkSingleCarousel(el), 0), domIssues };
+    }
+    const creativeHeroes = Array.from(doc.querySelectorAll('[data-hero-layout], section.hero, section[class*="hero"], main > section:first-of-type'));
+    if (creativeHeroes.length === 0) domIssues.push('Runtime Playwright check: hero carousel or creative full-width hero composition required (found 0)');
+    else checkCreativeHero(creativeHeroes[0]);
+    return { carouselSlides: 0, domIssues };
+  });
+}
+
+async function auditChromeAndPaletteDomInPage(page: PlaywrightPageLike): Promise<{
   bottomDockFixedFrosted: boolean;
   domIssues: string[];
 }> {
@@ -204,132 +291,82 @@ async function auditModernUiDomInPage(page: PlaywrightPageLike): Promise<{
     const win = window;
     const domIssues: string[] = [];
 
-    const isElemVisible = (css: { opacity?: string; visibility?: string; display?: string }): boolean =>
-      css.opacity !== '0' && css.visibility !== 'hidden' && css.display !== 'none';
-
-    const svgOverlapsImg = (
-      svgRect: { top: number; left: number; right: number; bottom: number },
-      svgZ: number,
-      img: ElementLike
-    ): boolean => {
-      const imgRect = img.getBoundingClientRect();
-      const imgArea = Math.max(1, imgRect.width * imgRect.height);
-      const ow = Math.max(0, Math.min(svgRect.right, imgRect.right) - Math.max(svgRect.left, imgRect.left));
-      const oh = Math.max(0, Math.min(svgRect.bottom, imgRect.bottom) - Math.max(svgRect.top, imgRect.top));
-      const imgZ = Number(win.getComputedStyle(img).zIndex);
-      return (ow * oh) / imgArea >= 0.35 && !(Number.isFinite(imgZ) && imgZ > (Number.isFinite(svgZ) ? svgZ : 0));
-    };
-
-    const svgMasksAnyBannerImg = (svg: ElementLike, bannerImgs: ElementLike[], heroWidth: number): boolean => {
-      const svgCss = win.getComputedStyle(svg);
-      const svgRect = svg.getBoundingClientRect();
-      if (!isElemVisible(svgCss) || svgRect.width < Math.max(160, heroWidth * 0.35) || svgRect.height < 100) return false;
-      const svgZ = Number(svgCss.zIndex);
-      return bannerImgs.some((img) => svgOverlapsImg(svgRect, svgZ, img));
-    };
-
-    const isVisibleBannerImg = (img: ElementLike, heroWidth: number): boolean => {
-      const r = img.getBoundingClientRect();
-      return Boolean(
-        img.complete && (img.naturalWidth || 0) > 0 && r.width >= heroWidth * 0.75 && r.height >= 120 && isElemVisible(win.getComputedStyle(img))
-      );
-    };
-
-    const checkSingleCarousel = (carouselEl: ElementLike): number => {
-      const slides = carouselEl.querySelectorAll
-        ? carouselEl.querySelectorAll('[aria-roledescription="slide"], [role="tab"], [data-slide-dot]')
-        : [];
-      if (slides.length < 3) {
-        domIssues.push(`Runtime Playwright check: hero carousel needs >= 3 slides/tabs (found ${slides.length})`);
-      }
-      const heroRect = carouselEl.getBoundingClientRect();
-      const heroCss = win.getComputedStyle(carouselEl);
-      const vw = Math.max(1, win.innerWidth || 1);
-      if (heroRect.width < vw * 0.9) {
-        domIssues.push(`Runtime Playwright check: hero carousel width ${Math.round(heroRect.width)}px must span full width (>= ${Math.round(vw * 0.9)}px) instead of boxed framing`);
-      }
-      if (heroRect.height < 120 || !isElemVisible(heroCss)) {
-        domIssues.push(`Runtime Playwright check: hero carousel must stay visible with height >= 120px (got ${Math.round(heroRect.height)}px, opacity=${heroCss.opacity}, visibility=${heroCss.visibility})`);
-      }
-      const imgs = carouselEl.querySelectorAll ? Array.from(carouselEl.querySelectorAll('img')) : [];
-      const bannerImgs = imgs.filter((img) => isVisibleBannerImg(img, heroRect.width));
-      if (bannerImgs.length === 0) {
-        domIssues.push('Runtime Playwright check: hero carousel must render a loaded visible full-width photographic <img> banner (width >= 75%, height >= 120px)');
-        return slides.length;
-      }
-      const svgs = carouselEl.querySelectorAll ? Array.from(carouselEl.querySelectorAll('svg')) : [];
-      if (svgs.some((svg) => svgMasksAnyBannerImg(svg, bannerImgs, heroRect.width))) {
-        domIssues.push('Runtime Playwright check: hero carousel renders an <svg> visually masking the photographic <img> banner as a fake hero card');
-      }
-      return slides.length;
-    };
-
-    const carousels = Array.from(doc.querySelectorAll('[aria-roledescription="carousel"]'));
-    if (carousels.length === 0) domIssues.push('Runtime Playwright check: hero carousel needs >= 3 slides/tabs (found 0)');
-    const carouselSlides = carousels.reduce((acc, el) => acc + checkSingleCarousel(el), 0);
-
     const isPurpleCssColor = (raw: string): boolean => {
       const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(raw || '');
       if (!m) return false;
-      const r = Number(m[1]) / 255;
-      const g = Number(m[2]) / 255;
-      const b = Number(m[3]) / 255;
+      const [r, g, b] = [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255];
       const max = Math.max(r, g, b);
-      const min = Math.min(r, g, b);
-      const delta = max - min;
-      if (delta < 0.06) return false;
-      const l = (max + min) / 2;
-      if (l < 0.08 || l > 0.96) return false;
-      const sat = delta / Math.max(0.0001, 1 - Math.abs(2 * l - 1));
-      if (sat < 0.2) return false;
+      const delta = max - Math.min(r, g, b);
+      const l = (max + Math.min(r, g, b)) / 2;
+      if (delta < 0.06 || l < 0.08 || l > 0.96) return false;
+      if (delta / Math.max(0.0001, 1 - Math.abs(2 * l - 1)) < 0.2) return false;
       let hue = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
       hue = ((hue * 60) % 360 + 360) % 360;
-      if (hue >= 241 && hue <= 338) return true;
-      return hue >= 236 && hue < 241 && r >= 0.3 && b >= 0.7;
+      return (hue >= 241 && hue <= 338) || (hue >= 236 && hue < 241 && r >= 0.3 && b >= 0.7);
     };
+
     const styledEls = doc.querySelectorAll('body, header, nav, main, section, article, button, a, footer, div');
     for (let i = 0; i < Math.min(styledEls.length, 160); i += 1) {
       const cs = win.getComputedStyle(styledEls[i]);
-      const bgImgStops = (cs.backgroundImage || '').match(/rgba?\([^)]+\)/gi) || [];
-      const badColor = [cs.backgroundColor, cs.color, cs.borderTopColor || '', ...bgImgStops].find((c) =>
-        isPurpleCssColor(c)
-      );
+      const stops = (cs.backgroundImage || '').match(/rgba?\([^)]+\)/gi) || [];
+      const badColor = [cs.backgroundColor, cs.color, cs.borderTopColor || '', ...stops].find(isPurpleCssColor);
       if (badColor) {
         domIssues.push(`Runtime Playwright check: detected computed purple/violet/indigo color (${badColor}) in DOM styles`);
         break;
       }
     }
 
-    const dockEl = doc.querySelector(
-      '[data-bottom-dock], nav[aria-label*="dock" i], nav[aria-label*="bottom" i], .bottom-dock'
-    );
+    const dockEl = doc.querySelector('[data-bottom-dock], nav[aria-label*="dock" i], nav[aria-label*="bottom" i], .bottom-dock');
     let bottomDockFixedFrosted = false;
     if (!dockEl) {
       domIssues.push('Runtime Playwright check: missing rendered bottom menu dock');
     } else {
       const dockCss = win.getComputedStyle(dockEl);
       const blurVal = dockCss.backdropFilter || dockCss.webkitBackdropFilter || '';
-      const dockRect = dockEl.getBoundingClientRect();
-      bottomDockFixedFrosted =
-        dockCss.position === 'fixed' && /blur\(/i.test(blurVal) && dockRect.height > 0;
-      if (!bottomDockFixedFrosted) {
-        domIssues.push('Runtime Playwright check: bottom menu dock must use position: fixed and frosted backdrop-filter blur');
-      }
+      bottomDockFixedFrosted = dockCss.position === 'fixed' && /blur\(/i.test(blurVal) && dockEl.getBoundingClientRect().height > 0;
+      if (!bottomDockFixedFrosted) domIssues.push('Runtime Playwright check: bottom menu dock must use position: fixed and frosted backdrop-filter blur');
     }
 
-    const navLinks = doc.querySelectorAll('nav a, nav button');
-    for (let i = 0; i < navLinks.length; i += 1) {
-      const fontPx = parseFloat(win.getComputedStyle(navLinks[i]).fontSize || '14');
+    for (const navEl of Array.from(doc.querySelectorAll('nav a, nav button'))) {
+      const fontPx = parseFloat(win.getComputedStyle(navEl).fontSize || '14');
       if (fontPx >= 24) {
         domIssues.push(`Runtime Playwright check: nav item font-size ${fontPx}px violates < 24px compact cap`);
         break;
       }
     }
+    return { bottomDockFixedFrosted, domIssues };
+  });
+}
 
+async function readPageThemeSnapshot(page: PlaywrightPageLike): Promise<{
+  attr: string;
+  pref: string;
+  hasPrefSchemeCss: boolean;
+  bg: string;
+  fg: string;
+}> {
+  return await page.evaluate(() => {
+    const root = document.documentElement;
+    const bodyStyle = window.getComputedStyle(document.body);
+    let hasPrefSchemeCss = false;
+    for (const sheet of Array.from(document.styleSheets)) {
+      let rulesText = '';
+      try {
+        rulesText = sheet.cssRules ? Array.from(sheet.cssRules, (r) => r.cssText || '').join('\n') : '';
+      } catch {
+        rulesText = '';
+      }
+      if (/prefers-color-scheme/i.test(rulesText)) {
+        hasPrefSchemeCss = true;
+        break;
+      }
+    }
     return {
-      carouselSlides,
-      bottomDockFixedFrosted,
-      domIssues
+      attr: root.getAttribute('data-theme') || (root.classList.contains('dark') ? 'dark' : 'light'),
+      pref: root.getAttribute('data-theme-preference') || '',
+      hasPrefSchemeCss,
+      bg: bodyStyle.backgroundColor,
+      fg: bodyStyle.color
     };
   });
 }
@@ -337,49 +374,49 @@ async function auditModernUiDomInPage(page: PlaywrightPageLike): Promise<{
 async function probeModernUiRuntimeInPage(page: PlaywrightPageLike): Promise<{
   passed: boolean;
   theme_toggled: boolean;
+  supports_system_theme: boolean;
   carousel_slides: number;
   bottom_dock_fixed_frosted: boolean;
   issues: string[];
 }> {
   const issues: string[] = [];
-  const toggleSel =
-    '[data-theme-toggle], button[aria-label*="theme" i], button[aria-label*="dark" i], button[aria-label*="light" i], button[aria-label*="mode" i]';
-  const readThemeState = () =>
-    page.evaluate(() => {
-      const root = document.documentElement;
-      const bodyStyle = window.getComputedStyle(document.body);
-      return {
-        attr: root.getAttribute('data-theme') || (root.classList.contains('dark') ? 'dark' : 'light'),
-        bg: bodyStyle.backgroundColor,
-        fg: bodyStyle.color
-      };
-    });
-
+  const toggleSel = '[data-theme-toggle], button[aria-label*="theme" i], button[aria-label*="dark" i], button[aria-label*="light" i], button[aria-label*="mode" i]';
   let themeToggled = false;
+  let supportsSystemTheme = false;
   const toggleLoc = page.locator(toggleSel).first();
+
   if ((await toggleLoc.count()) === 0) {
     issues.push('Runtime Playwright check: missing interactive Dark/Light theme toggle control');
   } else {
-    const before = await readThemeState();
+    const before = await readPageThemeSnapshot(page);
+    const seenModes = new Set([before.pref || before.attr]);
     await toggleLoc.click();
     await page.waitForTimeout(30);
-    const after = await readThemeState();
-    themeToggled = before.attr !== after.attr || before.bg !== after.bg || before.fg !== after.fg;
-    if (!themeToggled) {
-      issues.push('Runtime Playwright check: clicking theme toggle did not change theme state or CSS surface');
-    }
+    const after = await readPageThemeSnapshot(page);
+    seenModes.add(after.pref || after.attr);
+    themeToggled = before.attr !== after.attr || before.bg !== after.bg || before.fg !== after.fg || before.pref !== after.pref;
+    if (!themeToggled) issues.push('Runtime Playwright check: clicking theme toggle did not change theme state or CSS surface');
     await toggleLoc.click();
     await page.waitForTimeout(20);
+    const third = await readPageThemeSnapshot(page);
+    seenModes.add(third.pref || third.attr);
+    if ((third.pref || third.attr) !== (before.pref || before.attr)) {
+      await toggleLoc.click();
+      await page.waitForTimeout(20);
+      seenModes.add((await readPageThemeSnapshot(page)).pref || (await readPageThemeSnapshot(page)).attr);
+    }
+    supportsSystemTheme = seenModes.has('system') || Boolean(before.hasPrefSchemeCss && before.pref);
   }
 
-  const domAudit = await auditModernUiDomInPage(page);
-
-  issues.push(...domAudit.domIssues);
+  const heroDom = await auditHeroDomInPage(page);
+  const chromeDom = await auditChromeAndPaletteDomInPage(page);
+  issues.push(...heroDom.domIssues, ...chromeDom.domIssues);
   return {
     passed: issues.length === 0,
     theme_toggled: themeToggled,
-    carousel_slides: domAudit.carouselSlides,
-    bottom_dock_fixed_frosted: domAudit.bottomDockFixedFrosted,
+    supports_system_theme: supportsSystemTheme,
+    carousel_slides: heroDom.carouselSlides,
+    bottom_dock_fixed_frosted: chromeDom.bottomDockFixedFrosted,
     issues
   };
 }
@@ -456,8 +493,9 @@ export async function verifyInteractiveExperienceWithPlaywright(
       requireMotionAnd3d: options.requireMotionAnd3d !== false,
       requireModernUi: enforceModernUi
     });
+    let modernRuntime: Awaited<ReturnType<typeof probeModernUiRuntimeInPage>> | null = null;
     if (enforceModernUi) {
-      const modernRuntime = await probeModernUiRuntimeInPage(page);
+      modernRuntime = await probeModernUiRuntimeInPage(page);
       if (!modernRuntime.passed) {
         baseCheck.issues.push(...modernRuntime.issues);
         baseCheck.passed = false;
@@ -553,6 +591,7 @@ export async function verifyInteractiveExperienceWithPlaywright(
       canvas_3d: canvasMetrics,
       responsive_viewports: responsiveResults,
       reduced_motion_verified: reducedMotionHonored,
+      supports_system_theme: modernRuntime ? modernRuntime.supports_system_theme : false,
       inspection: baseCheck
     };
   } finally {

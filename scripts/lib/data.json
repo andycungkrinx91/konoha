@@ -1662,10 +1662,10 @@
     "~"
    ],
    [
-    "node tests/test_docs_currency.ts",
+    "node tests/test_docs_currency_and_ai_detector.ts",
     [
      "node",
-     "tests/test_docs_currency.ts"
+     "tests/test_docs_currency_and_ai_detector.ts"
     ],
     "DOCS CURRENCY VERIFIED",
     null,

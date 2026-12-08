@@ -12,6 +12,7 @@ export interface HeroBannerCheckResult {
   hasHeroImage: boolean;
   hasSvgPlaceholderHero: boolean;
   hasBoxedNarrowHero: boolean;
+  heroLayoutMode?: 'carousel' | 'creative-hero';
   reason?: string;
 }
 
@@ -205,14 +206,13 @@ export function inspectNoPurpleColors(
   return hit ? { ok: false, violation: hit } : { ok: true };
 }
 
-interface CarouselSegment {
+interface HeroSegment {
   tagAttrs: string;
   inner: string;
 }
 
-function extractCarouselSegments(combined: string): CarouselSegment[] {
-  const attrRe = /aria-roledescription\s*=\s*["']carousel["']/gi;
-  const segments: CarouselSegment[] = [];
+function captureMatchedTagSegments(combined: string, attrRe: RegExp): HeroSegment[] {
+  const segments: HeroSegment[] = [];
   let match: RegExpExecArray | null;
   while ((match = attrRe.exec(combined)) !== null) {
     const openIdx = combined.lastIndexOf('<', match.index);
@@ -238,6 +238,21 @@ function extractCarouselSegments(combined: string): CarouselSegment[] {
     segments.push({ tagAttrs, inner: combined.slice(bodyStart, closeIdx) });
   }
   return segments;
+}
+
+function extractCarouselSegments(combined: string): HeroSegment[] {
+  return captureMatchedTagSegments(combined, /aria-roledescription\s*=\s*["']carousel["']/gi);
+}
+
+function extractCreativeHeroSegments(combined: string): HeroSegment[] {
+  const explicit = captureMatchedTagSegments(combined, /data-hero-layout\s*=\s*["'][^"']+["']/gi);
+  if (explicit.length > 0) return explicit;
+  const fallback = captureMatchedTagSegments(combined, /<section\b([^>]*)>/gi);
+  return fallback.filter(
+    (seg) =>
+      /\b(?:hero|hero-stage|hero-banner|hero-3d)\b/i.test(seg.tagAttrs) ||
+      (/\b(?:w-full|w-screen)\b/i.test(seg.tagAttrs) && /<h1\b/i.test(seg.inner))
+  );
 }
 
 function isNarrowCssLength(rawValue: string): boolean {
@@ -297,9 +312,10 @@ function isSmallOrThumbImg(tag: string): boolean {
   return Boolean((cssW && Number(cssW[1]) < 240) || (cssH && Number(cssH[1]) < 120));
 }
 
-function inspectSingleCarouselSegment(
-  segment: CarouselSegment,
-  heroCssBlocks: readonly string[]
+function inspectHeroSegmentMedia(
+  segment: HeroSegment,
+  heroCssBlocks: readonly string[],
+  mode: 'carousel' | 'creative-hero'
 ): HeroBannerCheckResult {
   if (hasNarrowHeroSizing(segment.tagAttrs, heroCssBlocks)) {
     return {
@@ -307,10 +323,11 @@ function inspectSingleCarouselSegment(
       hasHeroImage: false,
       hasSvgPlaceholderHero: false,
       hasBoxedNarrowHero: true,
+      heroLayoutMode: mode,
       reason: 'hero banner must be full-width edge-to-edge (remove narrow max-width/container/boxed wrapper)'
     };
   }
-  const bannerMediaTags = segment.inner.match(/<(?:img|image|picture)\b[^>]*>/gi) || [];
+  const bannerMediaTags = segment.inner.match(/<(?:img|image|picture|canvas)\b[^>]*>/gi) || [];
   const fullWidthScope = [segment.tagAttrs, ...bannerMediaTags, ...heroCssBlocks].join('\n');
   const hasFullWidthMarker =
     /\bw-full\b|\bw-screen\b|\bw-\[100(?:%|vw)\]|width\s*:\s*100(?:%|vw)|\binset-0\b/i.test(fullWidthScope);
@@ -324,44 +341,64 @@ function inspectSingleCarouselSegment(
     if (!hasSrc) return false;
     return !hasLargeSvg || /\b(?:w-full|w-screen|hero-banner|banner-img|object-cover|inset-0)\b/i.test(tag);
   });
-  const hasSvgPlaceholderHero = svgTags.length > 0 && (!hasFullBannerImg || hasLargeSvg && !hasFullBannerImg);
+  const hasFrameless3dStage =
+    mode === 'creative-hero' &&
+    /<(?:canvas\b|TresCanvas\b|NgtCanvas\b|Canvas\b)|@(?:threlte|react-three\/fiber)/i.test(segment.inner) &&
+    !/canvas\b[^>]*(?:bg-white|background(?:-color)?\s*:\s*(?:#fff\b|#ffffff\b|white\b|rgb\(255))/i.test(segment.inner);
+  const hasMedia = hasFullBannerImg || hasFrameless3dStage;
+  const hasSvgPlaceholderHero = svgTags.length > 0 && (!hasMedia || (hasLargeSvg && !hasMedia));
 
-  if (!hasFullBannerImg || hasSvgPlaceholderHero || !hasFullWidthMarker) {
+  if (!hasMedia || hasSvgPlaceholderHero || !hasFullWidthMarker) {
     return {
       ok: false,
-      hasHeroImage: hasFullBannerImg,
+      hasHeroImage: hasMedia,
       hasSvgPlaceholderHero,
       hasBoxedNarrowHero: false,
+      heroLayoutMode: mode,
       reason: hasSvgPlaceholderHero
-        ? 'hero carousel uses SVG card placeholder instead of a full-width photographic <img> banner'
-        : !hasFullBannerImg
-          ? 'hero carousel must render a full-width photographic <img>/<Image> hero banner'
+        ? 'hero uses SVG card placeholder instead of a full-width photographic <img> or frameless 3D canvas'
+        : !hasMedia
+          ? 'hero must render a full-width photographic <img> banner or frameless 3D canvas stage'
           : 'hero banner missing full-width edge-to-edge sizing (w-full / width: 100% / inset-0)'
     };
   }
-  return { ok: true, hasHeroImage: true, hasSvgPlaceholderHero: false, hasBoxedNarrowHero: false };
+  return {
+    ok: true,
+    hasHeroImage: hasMedia,
+    hasSvgPlaceholderHero: false,
+    hasBoxedNarrowHero: false,
+    heroLayoutMode: mode
+  };
 }
 
 export function inspectFullWidthHeroBanner(combined: string): HeroBannerCheckResult {
-  const segments = extractCarouselSegments(combined);
-  if (segments.length === 0) {
+  const heroCssBlocks =
+    combined.match(
+      /(?:^|[}\s,])(?:[a-z0-9_-]+)?(?:\.(?:hero|carousel|banner)[a-z0-9_-]*|\[aria-roledescription\s*=\s*["']carousel["']\]|\[data-hero-layout[^\]]*\])[^{]*\{[^}]+\}/gi
+    ) || [];
+  const carouselSegments = extractCarouselSegments(combined);
+  if (carouselSegments.length > 0) {
+    for (const seg of carouselSegments) {
+      const res = inspectHeroSegmentMedia(seg, heroCssBlocks, 'carousel');
+      if (!res.ok) return res;
+    }
+    return { ok: true, hasHeroImage: true, hasSvgPlaceholderHero: false, hasBoxedNarrowHero: false, heroLayoutMode: 'carousel' };
+  }
+  const creativeSegments = extractCreativeHeroSegments(combined);
+  if (creativeSegments.length === 0) {
     return {
       ok: false,
       hasHeroImage: false,
       hasSvgPlaceholderHero: false,
       hasBoxedNarrowHero: false,
-      reason: 'missing aria-roledescription="carousel"'
+      reason: 'missing carousel or creative hero composition (aria-roledescription="carousel" or full-width [data-hero-layout] hero stage)'
     };
   }
-  const heroCssBlocks =
-    combined.match(
-      /(?:^|[}\s,])(?:[a-z0-9_-]+)?(?:\.(?:hero|carousel|banner)[a-z0-9_-]*|\[aria-roledescription\s*=\s*["']carousel["']\])[^{]*\{[^}]+\}/gi
-    ) || [];
-  for (const seg of segments) {
-    const res = inspectSingleCarouselSegment(seg, heroCssBlocks);
+  for (const seg of creativeSegments) {
+    const res = inspectHeroSegmentMedia(seg, heroCssBlocks, 'creative-hero');
     if (!res.ok) return res;
   }
-  return { ok: true, hasHeroImage: true, hasSvgPlaceholderHero: false, hasBoxedNarrowHero: false };
+  return { ok: true, hasHeroImage: true, hasSvgPlaceholderHero: false, hasBoxedNarrowHero: false, heroLayoutMode: 'creative-hero' };
 }
 
 export function inspectFullMotionChoreography(
