@@ -15,8 +15,11 @@ export const EXCLUDED_DIRS = new Set([
   'target', 'coverage', '.next', '.nuxt', '.svelte-kit', '.turbo', '.cache',
   '.vite', '.parcel-cache', 'test-results', 'playwright-report',
   '__pycache__', '.venv', 'venv', 'env', '.tox', '.mypy_cache', '.pytest_cache',
-  'Pods', '.gradle', '.idea', '.vs', 'obj', '.terraform'
+  'Pods', '.gradle', '.idea', '.vs', 'obj', '.terraform',
+  '.ssh', '.gnupg', '.aws', '.kube', '.docker'
 ]);
+
+const EXCLUDED_DIR_SUBPATHS = new Set(['.config/gh']);
 
 // Binary and generated artifacts that would only pollute the index.
 export const EXCLUDED_EXTENSIONS = new Set([
@@ -25,7 +28,7 @@ export const EXCLUDED_EXTENSIONS = new Set([
   '.zip', '.tar', '.gz', '.bz2', '.xz', '.7z', '.rar', '.zst',
   '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
   '.exe', '.dll', '.so', '.dylib', '.o', '.a', '.obj', '.lib', '.wasm',
-  '.class', '.jar', '.pyc', '.pyo', '.node',
+  '.class', '.jar', '.pyc', '.pyo', '.mo', '.node',
   '.woff', '.woff2', '.ttf', '.otf', '.eot',
   '.db', '.sqlite', '.sqlite3', '.db-wal', '.db-shm', '.log', '.map',
   '.lock', '.min.js', '.min.css', '.snap'
@@ -52,8 +55,15 @@ export const SEARCH_SNIPPET_MAX_CHARS = 2000;
 export const IMPACT_MAX_DEPTH = 3;
 export const IMPACT_MAX_NODES = 200;
 
-// Credential-bearing names and bloated machine lockfiles.
-const SECRET_NAMES = /^(\.env(\..*)?|\.npmrc|\.netrc|\.pgpass|id_(rsa|dsa|ecdsa|ed25519)(\..*)?)$/i;
+// Credential-bearing names, config subpaths, and bloated machine lockfiles.
+const SECRET_NAMES = /^(\.env(\..*)?|\.npmrc|\.netrc|\.pgpass|\.git-credentials|id_(rsa|dsa|ecdsa|ed25519)(\..*)?)$/i;
+const SECRET_REL_PATHS = new Set([
+  '.config/gh/hosts.yml',
+  '.docker/config.json',
+  '.kube/config',
+  '.aws/credentials',
+  '.aws/config'
+]);
 const SECRET_EXTENSIONS = new Set(['.pem', '.key', '.p12', '.pfx', '.keystore', '.jks', '.asc']);
 export const EXCLUDED_BASENAMES = new Set([
   'package-lock.json',
@@ -65,17 +75,31 @@ export const EXCLUDED_BASENAMES = new Set([
   'poetry.lock'
 ]);
 
-export function isExcludedDir(name: string): boolean {
-  return EXCLUDED_DIRS.has(name);
+function _normalizeRelPath(raw: string): string {
+  return raw.replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/^\/+|\/+$/g, '').toLowerCase();
 }
 
-export function isExcludedFile(name: string): boolean {
-  const lower = name.toLowerCase();
-  if (SECRET_NAMES.test(name)) return true;
-  if (EXCLUDED_BASENAMES.has(lower)) return true;
-  for (const ext of EXCLUDED_EXTENSIONS) {
-    if (lower.endsWith(ext)) return true;
+export function isExcludedDir(name: string, relPath?: string): boolean {
+  if (EXCLUDED_DIRS.has(name)) return true;
+  const normRel = _normalizeRelPath(relPath || name);
+  for (const sub of EXCLUDED_DIR_SUBPATHS) {
+    if (normRel === sub || normRel.endsWith(`/${sub}`)) return true;
   }
-  const dot = lower.lastIndexOf('.');
-  return dot >= 0 && SECRET_EXTENSIONS.has(lower.slice(dot));
+  return false;
+}
+
+export function isExcludedFile(name: string, relPath?: string): boolean {
+  const normFull = _normalizeRelPath(relPath || name);
+  const slash = normFull.lastIndexOf('/');
+  const base = slash >= 0 ? normFull.slice(slash + 1) : normFull;
+  if (SECRET_NAMES.test(base)) return true;
+  for (const secRel of SECRET_REL_PATHS) {
+    if (normFull === secRel || normFull.endsWith(`/${secRel}`)) return true;
+  }
+  if (EXCLUDED_BASENAMES.has(base)) return true;
+  for (const ext of EXCLUDED_EXTENSIONS) {
+    if (base.endsWith(ext)) return true;
+  }
+  const dot = base.lastIndexOf('.');
+  return dot >= 0 && SECRET_EXTENSIONS.has(base.slice(dot));
 }

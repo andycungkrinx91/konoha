@@ -1,6 +1,7 @@
 'use strict';
 
 import fs = require('fs');
+import os = require('os');
 import path = require('path');
 import autoIndex = require('./auto_index');
 import indexer = require('./indexer');
@@ -139,10 +140,43 @@ function _conn(): Database {
   return store.openConnection();
 }
 
+function _isExpectedRootResolutionError(err: unknown): boolean {
+  const code = err && typeof err === 'object' ? (err as { code?: unknown }).code : undefined;
+  if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EACCES' || code === 'EPERM') return true;
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return /outside (?:repository root|workspace)|not exist|no such file|not a directory|root required|cannot determine/i.test(msg);
+}
+
+function _isSamePath(a: string, b: string): boolean {
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+function _isUnsafeFallbackRoot(rootPath: string): boolean {
+  const resolved = _realpathOrResolve(path.resolve(rootPath));
+  if (path.parse(resolved).root === resolved) return true;
+  const candidates = [os.homedir(), process.env.HOME, process.env.USERPROFILE];
+  for (const raw of candidates) {
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    if (!trimmed) continue;
+    const candidate = path.resolve(trimmed);
+    const candidateReal = _realpathOrResolve(candidate);
+    if (_isSamePath(resolved, candidate) || _isSamePath(resolved, candidateReal)) return true;
+  }
+  return false;
+}
+
 async function _prewarmRoot(args: CodeIntelToolArgs = {}): Promise<void> {
+  let explicitRoot: string | undefined;
   let rootPath: string | undefined;
-  try { rootPath = _optionalRoot(args); } catch (_) { return; }
-  if (!rootPath) return;
+  try {
+    explicitRoot = _optionalRoot(args);
+    rootPath = explicitRoot || _rootPath(args);
+  } catch (err) {
+    if (_isExpectedRootResolutionError(err)) return;
+    throw err;
+  }
+  if (!rootPath || !fs.existsSync(rootPath)) return;
+  if (!explicitRoot && _isUnsafeFallbackRoot(rootPath)) return;
   const conn = _conn();
   if (autoIndex.isUsableRoot(store.getRoot(conn, rootPath))) return;
   await autoIndex.ensureRootIndexedAsync(conn, rootPath, args.timeout_ms !== undefined ? Number(args.timeout_ms) : undefined);
@@ -247,6 +281,7 @@ function codeSearch(args: CodeIntelToolArgs = {}): Record<string, unknown> {
 async function codeSearchAsync(args: CodeIntelToolArgs = {}): Promise<Record<string, unknown>> {
   const opts = _searchOptions(args);
   if (!opts.query) return { error: 'query is required' };
+  await _prewarmRoot(args);
   return _formatSearchResponse(await query.searchAsync(opts));
 }
 
@@ -442,6 +477,7 @@ function codeRelated(args: CodeIntelToolArgs = {}): Record<string, unknown> {
 async function codeRelatedAsync(args: CodeIntelToolArgs = {}): Promise<Record<string, unknown>> {
   const opts = _buildRelatedOptions(args);
   if (opts.error) return { error: opts.error };
+  await _prewarmRoot(args);
   const base = _formatRelatedResponse(await query.relatedAsync(opts));
   const anchor = (base.anchor && typeof base.anchor === 'object') ? (base.anchor as { relPath?: string; symbol?: string; language?: string }) : null;
   if (base.error || args.lsp === false || !anchor || !anchor.relPath) return base;

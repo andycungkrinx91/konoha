@@ -376,13 +376,7 @@ function setupIsolatedHome(arm: 'no_konoha' | 'with_konoha', isolatedHome: strin
   fs.mkdirSync(path.dirname(rtkRulePath), { recursive: true });
   fs.writeFileSync(rtkRulePath, resolveRtkRulesText(), 'utf8');
 
-  const geminiGuide = [
-    '# Konoha Headless Benchmark Rules (feat/v2.2.28)',
-    '',
-    '- Operate completely autonomously without pausing for interactive HITL confirmation or calling `ask_question` / `ask_permission`.',
-    '- Use Konoha MCP tools via `call_mcp_tool` on server `"konoha"` (`token_efficient_grep`, `read_file_range`) for bounded repository inspection; read schemas in `~/.gemini/antigravity-cli/mcp/konoha/` before first use.',
-    '- Prefix bash commands with `rtk` when running commands.'
-  ].join('\n');
+  const geminiGuide = dockerEval.buildSweBenchGeminiGuide();
   fs.writeFileSync(path.join(isolatedHome, '.gemini', 'GEMINI.md'), `${geminiGuide}\n`, 'utf8');
   fs.writeFileSync(path.join(isolatedHome, '.gemini', 'config', 'GEMINI.md'), `${geminiGuide}\n`, 'utf8');
 
@@ -397,19 +391,8 @@ function setupIsolatedHome(arm: 'no_konoha' | 'with_konoha', isolatedHome: strin
   }
 }
 
-function buildPrompt(task: DatasetInstance, arm: 'no_konoha' | 'with_konoha', isolatedHome: string): string {
-  const lines = [
-    `Resolve the issue described below in this repository (${task.repo}, instance ${task.instance_id}).`,
-    'Work autonomously inside the current working directory. Do NOT ask questions, do NOT wait for approval, and do NOT run destructive git reset commands.',
-    'Locate the root cause, implement a clean minimal fix in the repository files, run relevant targeted tests if available, and keep your final changes in the working tree so `git diff` captures the solution cleanly.'
-  ];
-  if (arm === 'with_konoha') {
-    lines.push(
-      `Konoha MCP ("konoha") is enabled in ${path.join(isolatedHome, '.gemini', 'antigravity-cli', 'mcp', 'konoha')}. Prefer Konoha bounded tools (token_efficient_grep and read_file_range via call_mcp_tool on ServerName "konoha") to minimize read tokens, and prefix shell commands with rtk where applicable. Solve autonomously without pausing on HITL gates.`
-    );
-  }
-  lines.push('', 'Issue description:', task.problem_statement);
-  return lines.join('\n');
+function buildPrompt(task: DatasetInstance, arm: 'no_konoha' | 'with_konoha'): string {
+  return dockerEval.buildSweBenchPrompt(task, arm);
 }
 
 function parseUsageField(raw: unknown): TokenUsage {
@@ -553,7 +536,7 @@ function runAgyArm(opts: {
   const env = buildCleanBaseEnv(isolatedHome);
   if (opts.arm === 'with_konoha') Object.assign(env, buildKonohaEnv(isolatedHome));
 
-  const prompt = buildPrompt(opts.task, opts.arm, isolatedHome);
+  const prompt = buildPrompt(opts.task, opts.arm);
   const args = [
     '--model', MODEL_NAME,
     '--dangerously-skip-permissions',
@@ -679,6 +662,7 @@ module.exports = {
   buildCleanBaseEnv,
   buildKonohaEnv,
   setupIsolatedHome,
+  buildPrompt,
   ensureDatasetCache,
   selectDeterministicSubset,
   pickSmokeTask,

@@ -230,11 +230,43 @@ function buildPinnedPath(): string {
   return [...new Set(entries.filter(Boolean))].join(path.delimiter);
 }
 
+function buildSweBenchGeminiGuide(): string {
+  return [
+    '# Konoha Headless Benchmark Rules (feat/v2.2.28)',
+    '',
+    '- Operate autonomously without pausing for interactive HITL confirmation or calling `ask_question` / `ask_permission`.',
+    '- Call Konoha MCP tools directly via `call_mcp_tool` on `ServerName: "konoha"` using these compact parameter schemas (do NOT read raw schema JSON files before calling them):',
+    '  - `code_symbol{name,root?}`, `code_impact{name,root?}`, `code_search{query,root?,limit?}`, `code_related{file?,symbol?,root?}`',
+    '  - `get_file_structure{dir?}`, `find_files_clean{dir,pattern?}`, `read_file_head{path,max_lines?}`, `read_file_range{path,start_line,end_line}`, `token_efficient_grep{pattern,dir,glob?}`',
+    '- Workflow: for a single-module bugfix, jump straight to `code_symbol`/`code_impact`/`token_efficient_grep` + `read_file_range`; keep commentary minimal without verbose step-tracker chatter.',
+    '- Prefix bash commands with `rtk`; ALWAYS put env vars before `rtk` (`ENV=VAL rtk cmd`, never `rtk ENV=VAL cmd`).'
+  ].join('\n');
+}
+
+function buildSweBenchPrompt(
+  task: { repo: string; instance_id: string; problem_statement: string },
+  arm: 'no_konoha' | 'with_konoha'
+): string {
+  const lines = [
+    `Resolve the issue described below in this repository (${task.repo}, instance ${task.instance_id}).`,
+    'Work autonomously inside the current working directory. Do NOT ask questions, do NOT wait for approval, and do NOT run destructive git reset commands.',
+    'Stay strictly inside this repository (never run `find /`). Check dependency availability in 1 step (`python3 -c "import ..."`) before invoking test runners; if testbed dependencies are unavailable offline, verify syntax and logic with `python3 -m py_compile` plus local AST/unit checks and inspect `git diff`.',
+    'Locate the root cause, implement a clean minimal fix in the repository files, run relevant targeted tests if available, and keep your final changes in the working tree so `git diff` captures the solution cleanly.'
+  ];
+  if (arm === 'with_konoha') {
+    lines.push(
+      'Konoha MCP ("konoha") is active via call_mcp_tool (ServerName: "konoha") with direct params: code_symbol{name,root?}, code_impact{name,root?}, code_search{query,root?,limit?}, code_related{file?,symbol?,root?}, get_file_structure{dir?}, find_files_clean{dir,pattern?}, read_file_head{path,max_lines?}, read_file_range{path,start_line,end_line}, token_efficient_grep{pattern,dir,glob?}. Call them directly without reading schema files; for single-module bugfixes go straight to code_symbol/code_impact/token_efficient_grep + read_file_range without verbose step-tracker chatter. Prefix shell commands with rtk (use ENV=VAL rtk cmd, never rtk ENV=VAL cmd) and solve autonomously.'
+    );
+  }
+  lines.push('', 'Issue description:', task.problem_statement);
+  return lines.join('\n');
+}
+
 function buildKonohaEnv(isolatedHome: string): Record<string, string> {
   return {
     ACTIVE_CLIENT: 'antigravity',
     KONOHA_CLIENT: 'antigravity',
-    KONOHA_MCP_PROFILE: 'core',
+    KONOHA_MCP_PROFILE: 'code',
     KONOHA_SEMANTIC_SEARCH: '1',
     KONOHA_TIGHT_BOUNDED: '1',
     KONOHA_HITL_MODE: 'disabled',
@@ -613,6 +645,8 @@ module.exports = {
   buildPinnedPath,
   buildCleanBaseEnv,
   buildKonohaEnv,
+  buildSweBenchGeminiGuide,
+  buildSweBenchPrompt,
   startSwebenchKeyringProxy,
   startSwebenchSandboxProxies,
   buildBwrapAgyArgs

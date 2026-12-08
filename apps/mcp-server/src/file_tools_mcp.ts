@@ -559,14 +559,30 @@ const CORE_MCP_TOOL_NAMES: ReadonlySet<string> = new Set<string>([
   'report_from_agent'
 ]);
 
+// Code-task profile: expands the core surface with AST/graph code-intel and bounded
+// structural discovery while keeping orchestration/doc/red-team schemas out of context.
+const CODE_MCP_TOOL_NAMES: ReadonlySet<string> = new Set<string>([
+  ...CORE_MCP_TOOL_NAMES,
+  'code_symbol',
+  'code_impact',
+  'code_search',
+  'code_related',
+  'get_file_structure',
+  'find_files_clean',
+  'read_file_head'
+]);
+
 function selectAdvertisedTools(allTools: unknown[]): unknown[] {
   const explicitProfile = (process.env.KONOHA_MCP_PROFILE || '').trim().toLowerCase();
   if (explicitProfile === 'full') return allTools;
-  const useCore = explicitProfile === 'core' || process.env.OPENCODE_CLIENT === '1';
-  if (!useCore) return allTools;
+  const allowed: ReadonlySet<string> | null =
+    explicitProfile === 'code'
+      ? CODE_MCP_TOOL_NAMES
+      : (explicitProfile === 'core' || process.env.OPENCODE_CLIENT === '1' ? CORE_MCP_TOOL_NAMES : null);
+  if (!allowed) return allTools;
   return allTools.filter((t) => {
     const name = t && typeof t === 'object' ? String((t as { name?: unknown }).name || '') : '';
-    return CORE_MCP_TOOL_NAMES.has(name);
+    return allowed.has(name);
   });
 }
 

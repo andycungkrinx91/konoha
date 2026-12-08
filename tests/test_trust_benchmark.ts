@@ -343,6 +343,55 @@ try {
     else process.env[k] = v;
   }
 }
+const promptTmpRoot = fs.mkdtempSync(path.join(ROOT, '.konoha-swebench-prompt-test-'));
+try {
+  const isoHomePrompt = path.join(promptTmpRoot, 'home');
+  const isoWorkPrompt = path.join(promptTmpRoot, 'work');
+  fs.mkdirSync(isoWorkPrompt, { recursive: true });
+  const konohaBenchEnv = sweLib.buildKonohaEnv(isoHomePrompt);
+  assert.strictEqual(konohaBenchEnv.KONOHA_MCP_PROFILE, 'code', 'SWE-bench Konoha env must select code MCP profile');
+  sweLib.setupIsolatedHome('with_konoha', isoHomePrompt, isoWorkPrompt);
+
+  const gemMd = fs.readFileSync(path.join(isoHomePrompt, '.gemini', 'GEMINI.md'), 'utf8');
+  const cfgGemMd = fs.readFileSync(path.join(isoHomePrompt, '.gemini', 'config', 'GEMINI.md'), 'utf8');
+  assert.strictEqual(gemMd, cfgGemMd, 'Both GEMINI.md files must match');
+  assert.strictEqual(/read schemas in/i.test(gemMd), false, 'GEMINI.md must not instruct reading raw schema JSON directories');
+  for (const sig of [
+    'code_symbol{name,root?}', 'code_impact{name,root?}', 'code_search{query,root?,limit?}',
+    'code_related{file?,symbol?,root?}', 'get_file_structure{dir?}', 'find_files_clean{dir,pattern?}',
+    'read_file_head{path,max_lines?}', 'read_file_range{path,start_line,end_line}',
+    'token_efficient_grep{pattern,dir,glob?}', 'ENV=VAL rtk cmd'
+  ]) {
+    assert.ok(gemMd.includes(sig), `GEMINI.md missing compact signature/hint: ${sig}`);
+  }
+
+  const agySettings = JSON.parse(fs.readFileSync(path.join(isoHomePrompt, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'));
+  const agyApproved = new Set<string>(agySettings?.tools?.autoApprove || agySettings?.autoApprove || []);
+  const mcpCfg = JSON.parse(fs.readFileSync(path.join(isoHomePrompt, '.gemini', 'antigravity', 'mcp_config.json'), 'utf8'));
+  const mcpApproved = new Set<string>(mcpCfg?.mcpServers?.konoha?.autoApprove || []);
+  for (const toolName of [
+    'read_file_range', 'token_efficient_grep', 'sannin', 'report_from_agent',
+    'code_symbol', 'code_impact', 'code_search', 'code_related',
+    'get_file_structure', 'find_files_clean', 'read_file_head'
+  ]) {
+    assert.ok(mcpApproved.has(toolName), `mcp_config.json autoApprove missing code profile tool: ${toolName}`);
+    assert.ok(agyApproved.has(`mcp(konoha/${toolName})`), `settings.json autoApprove missing mcp(konoha/${toolName})`);
+    assert.ok(agyApproved.has(`konoha/${toolName}`), `settings.json autoApprove missing konoha/${toolName}`);
+  }
+
+  const sampleTask = { repo: 'django/django', instance_id: 'django__django-10000', problem_statement: 'Fix QuerySet filtering bug.' };
+  const promptNo = sweLib.buildPrompt(sampleTask, 'no_konoha');
+  const promptYes = sweLib.buildPrompt(sampleTask, 'with_konoha');
+  for (const symmetricToken of ['find /', 'python3 -c "import', 'py_compile', 'git diff']) {
+    assert.ok(promptNo.includes(symmetricToken), `no_konoha prompt missing symmetric hygiene guidance: ${symmetricToken}`);
+    assert.ok(promptYes.includes(symmetricToken), `with_konoha prompt missing symmetric hygiene guidance: ${symmetricToken}`);
+  }
+  assert.strictEqual(/read schemas in/i.test(promptYes), false, 'with_konoha prompt must not tell agent to read raw schema dirs');
+  assert.strictEqual(promptNo.includes('Konoha MCP'), false, 'no_konoha prompt must stay clean of Konoha MCP directives');
+  assert.ok(promptYes.includes('code_symbol{name,root?}') && promptYes.includes('ENV=VAL rtk cmd'), 'with_konoha prompt must include inline schemas and rtk env ordering');
+} finally {
+  tryRmSyncWithRetry(promptTmpRoot, { label: 'swebench_prompt_test' });
+}
 const extraBindDir = path.join(ROOT, 'docs');
 for (const nonLinux of ['darwin', 'win32'] as const) {
   assert.throws(

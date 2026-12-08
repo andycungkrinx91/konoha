@@ -202,11 +202,11 @@ function _precheckEntry(
 ): { done: WalkOutcome | null } {
   if (entry.isSymbolicLink()) return { done: { skip: 'symlink' } };
   if (entry.isDirectory()) {
-    if (isExcludedDir(entry.name) || _isIgnored(relPath, true, rules)) return { done: {} };
+    if (isExcludedDir(entry.name, relPath) || _isIgnored(relPath, true, rules)) return { done: {} };
     return { done: { dir: true } };
   }
   if (!entry.isFile()) return { done: {} };
-  if (isExcludedFile(entry.name) || _isIgnored(relPath, false, rules)) return { done: {} };
+  if (isExcludedFile(entry.name, relPath) || _isIgnored(relPath, false, rules)) return { done: {} };
   if (!detectLanguage(entry.name)) return { done: {} };
   return { done: null };
 }
