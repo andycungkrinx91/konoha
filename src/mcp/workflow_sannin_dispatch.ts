@@ -241,7 +241,7 @@ export function buildSanninInstructionText(
   let advisoryText = '';
   if (!ctx.dorResult.ready && ctx.dorResult.missing && ctx.dorResult.missing.length > 0) {
     advisoryText = (
-      '\n\n### DoR Hints\n' +
+      '\n\n### Definition-of-Readiness (DoR) Advisory Hints:\n' +
       ctx.dorResult.missing.map((m) => `- ${m}`).join('\n')
     );
   }

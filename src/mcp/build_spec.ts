@@ -31,7 +31,7 @@ function assembleTextDirectives(options: TextDirectivesOptions): string[] {
     `Build ${displayFramework} '${name}': '${description}'.`,
     `Scaffold: '${frameworkSpec.scaffold_command || ''}'. Routing: ${frameworkSpec.routing}`,
     `Brief & Taste-Skill: author 9 design_brief fields first; DESIGN_VARIANCE=${validatedDials.design_variance}/10, MOTION_INTENSITY=${validatedDials.motion_intensity}/10, VISUAL_DENSITY=${validatedDials.visual_density}/10; Anti-Template Gate (zero unrequested commerce/SaaS/cart/pricing/testimonials, fresh layout, 375/768/1440, 0 em/en-dash, reduced-motion, framework-native).`,
-    `Tooling: konoha.web_search + @chunin REA; konoha dev; independent package.json (rtk pnpm add --silent); scripts 'pnpm dev', 'pnpm lint', 'pnpm build', 'pnpm start'${displayFramework === 'SvelteKit' ? ", 'pnpm check'" : ''} (0 errors/warnings).`,
+    `Tooling: konoha.web_search + @chunin REA; konoha dev / konoha run dev; independent package.json (rtk pnpm add --silent); scripts 'pnpm dev', 'pnpm lint', 'pnpm build', 'pnpm start'${displayFramework === 'SvelteKit' ? ", 'pnpm check'" : ''} (0 errors/warnings).`,
     ...buildSpecCommon.humanBuiltFingerprintDirectives('build_from_text'),
     ...buildSpecCommon.frameworkStylingDirectives(displayFramework),
     ...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_text', name, validatedDials.design_variance)
