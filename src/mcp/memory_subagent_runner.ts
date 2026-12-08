@@ -93,12 +93,6 @@ const { authorizeSkillAccess, lookupSkillTags, findUnauthorizedSkill } = _requir
 
 export { _loadBaseProjectContext, buildSubagentMcpBlock };
 
-const AUTOLOAD_SKILL_STOPWORDS = new Set([
-  'with', 'from', 'this', 'that', 'have', 'make', 'into', 'then', 'more', 'some',
-  'when', 'will', 'also', 'about', 'your', 'using', 'need', 'want', 'only', 'after',
-  'before', 'first', 'last', 'each', 'every', 'both', 'between', 'under', 'over',
-  'task', 'build', 'create', 'setup', 'update', 'test', 'help', 'work', 'code'
-]);
 const RESEARCH_AGENTS = new Set(['chunin']);
 
 export const PROMPT_CEILING_BYTES = 8000;
@@ -111,21 +105,16 @@ function _closeConn(conn: DbConnection | null): void {
   try { conn?.close(); } catch { /* best-effort */ }
 }
 
-export function autoloadSkillsFromPrompt(prompt: StrOpt, conn: DbConnection, maxMatches = 3): string[] {
-  if (!prompt || !prompt.trim()) return [];
-  const tokens = prompt.toLowerCase().replace(/[^a-z0-9_-]/g, ' ').split(/\s+/).filter((t) => t.length > 3 && !AUTOLOAD_SKILL_STOPWORDS.has(t));
-  if (tokens.length === 0) return [];
-  const rows = conn.prepare("SELECT skill_name, content FROM skills WHERE type = 'skill'").all() as Array<{ skill_name: string; content?: string }>;
-  const scored: Array<{ score: number; name: string }> = [];
-  for (const row of rows) {
-    if (row.skill_name.startsWith('antislop') || row.skill_name === 'i-have-adhd') continue;
-    const nameLower = row.skill_name.toLowerCase();
-    const haystack = `${nameLower} ${(row.content || '').substring(0, 300)}`.toLowerCase();
-    const score = tokens.reduce((s, t) => s + (nameLower.includes(t) ? 5 : (haystack.includes(t) ? 1 : 0)), 0);
-    if (score > 0) scored.push({ score, name: row.skill_name });
-  }
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, maxMatches).map((x) => x.name);
+export function autoloadSkillsFromPrompt(
+  prompt: StrOpt,
+  conn: DbConnection,
+  maxMatches = 3,
+  options: { agentName?: StrOpt } = {}
+): string[] {
+  const { selectAutoloadSkills } = _requireModule<{
+    selectAutoloadSkills: (p: StrOpt, c: DbConnection, max?: number, agent?: StrOpt) => string[];
+  }>(['./skills_retrieval', '../../src/mcp/skills_retrieval']);
+  return selectAutoloadSkills(prompt, conn, maxMatches, options?.agentName);
 }
 
 export function buildResearchFetchRule(agentName: string): string {
@@ -535,7 +524,7 @@ function _resolveSkillsAndAuth(
   try {
     if (conn && skillsList.length === 0 && instructions) {
       try {
-        const auto = autoloadSkillsFromPrompt(instructions, conn).filter(
+        const auto = autoloadSkillsFromPrompt(instructions, conn, 3, { agentName: dbAgentName }).filter(
           (skillName) => authorizeSkillAccess({ skillName, tags: lookupSkillTags(conn as DbConnection, skillName), agentName: dbAgentName }).authorized
         );
         if (auto.length > 0) skillsList = auto;

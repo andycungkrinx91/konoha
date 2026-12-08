@@ -627,14 +627,9 @@ export function optimizeReport(keyword: string | null = null, agentName: string 
   process.stderr.write(`[mcp konoha] tool_call: optimize_report(keyword='${keyword}')\n`);
   const conn = db.acquirePooledConnection();
   try {
-    const rows = (keyword ? querySkillsByKeyword(conn, keyword, 10) : conn.prepare(`
-      SELECT name, skill_name, type, tags,
-             content, byte_size, line_count, file_path,
-             0 AS rank
-      FROM skills
-      ORDER BY skill_name, type DESC
-      LIMIT 20
-    `).all()).map(_toRetrievalRow);
+    const rows = (keyword ? querySkillsByKeyword(conn, keyword, 10) : conn.prepare(
+      'SELECT name, skill_name, type, tags, content, byte_size, line_count, file_path, 0 AS rank FROM skills ORDER BY skill_name, type DESC LIMIT 20'
+    ).all()).map(_toRetrievalRow);
 
     const visibleRows = rows.filter((r) => isSkillRowVisible(r));
     const reports: Record<string, unknown>[] = [];
@@ -655,14 +650,41 @@ export function optimizeReport(keyword: string | null = null, agentName: string 
       });
     }
 
-    const res = JSON.stringify({
-      found: reports.length,
-      query: keyword || '(all)',
-      reports
-    });
+    const res = JSON.stringify({ found: reports.length, query: keyword || '(all)', reports });
     logToolCall('optimize_report', keyword || '', res, agentName);
     return res;
   } finally {
     conn.close();
   }
+}
+
+const AUTOLOAD_SKILL_STOPWORDS = new Set(
+  'with from this that have make into then more some when will also about your using need want only after before first last each every both between under over task build create setup update test help work code'.split(' ')
+);
+const YAMANAKA_MEDIA_SKILL_RE = /^(?:yamanaka-skill|threlte-|anime-|motion-production|cinema|rigging|live2d|blender)/i;
+const EXPLICIT_3D_ANIME_PROMPT_RE = /\b(?:three\.?js|threejs|webgl|threlte|blender|gltf|glb|3d\s+(?:model|scene|asset|mesh|avatar|mascot|world|island|render)|anime|cel[- ]?shad(?:ing|er)|shader|glsl|mascot|sakuga|rigging|live2d|sprite\s+rig|cinema(?:tic)?\s+(?:camera|film|render|video)|video\s+production|animation\s+film)\b/i;
+
+export function selectAutoloadSkills(
+  prompt: string | null | undefined,
+  conn: Pick<Database, 'prepare'>,
+  maxMatches = 3,
+  agentName?: string | null
+): string[] {
+  if (!prompt || !prompt.trim()) return [];
+  const tokens = prompt.toLowerCase().replace(/[^a-z0-9_-]/g, ' ').split(/\s+/).filter((t) => t.length > 3 && !AUTOLOAD_SKILL_STOPWORDS.has(t));
+  if (tokens.length === 0) return [];
+  const normAgent = String(agentName || '').trim().toLowerCase().replace(/^mcp_/, '');
+  const allowMediaSkills = normAgent === 'yamanaka' || EXPLICIT_3D_ANIME_PROMPT_RE.test(prompt);
+  const rows = conn.prepare("SELECT skill_name, content FROM skills WHERE type = 'skill'").all() as Array<{ skill_name: string; content?: string }>;
+  const scored: Array<{ score: number; name: string }> = [];
+  for (const row of rows) {
+    const nameLower = row.skill_name.toLowerCase();
+    if (nameLower.startsWith('antislop') || nameLower === 'i-have-adhd') continue;
+    if (!allowMediaSkills && YAMANAKA_MEDIA_SKILL_RE.test(nameLower)) continue;
+    const haystack = `${nameLower} ${(row.content || '').substring(0, 300)}`.toLowerCase();
+    const score = tokens.reduce((s, t) => s + (nameLower.includes(t) ? 5 : (haystack.includes(t) ? 1 : 0)), 0);
+    if (score > 0) scored.push({ score, name: row.skill_name });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, maxMatches).map((x) => x.name);
 }

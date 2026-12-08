@@ -270,7 +270,7 @@ function _mergeUnique(target: string[], source: string[]): string[] {
 
 function _collectRoutedSkills(effPrompt: string, selectedAgent: string, sharedConn: Database | null = null): string[] {
   const { autoloadSkillsFromPrompt } = require('./memory_reporting') as {
-    autoloadSkillsFromPrompt: (p: string, conn: Database) => string[];
+    autoloadSkillsFromPrompt: (p: string, conn: Database, max?: number, opts?: { agentName?: string }) => string[];
   };
   const { authorizeSkillAccess, lookupSkillTags } = require('@konoha/domain') as {
     authorizeSkillAccess: (opts: { skillName: string; tags: string[]; agentName: string }) => { authorized: boolean };
@@ -278,7 +278,7 @@ function _collectRoutedSkills(effPrompt: string, selectedAgent: string, sharedCo
   };
   const routedSkills: string[] = [];
   const collect = (conn: Database): string[] => {
-    const autoLoaded = autoloadSkillsFromPrompt(effPrompt, conn).filter((skillName) =>
+    const autoLoaded = autoloadSkillsFromPrompt(effPrompt, conn, 3, { agentName: selectedAgent }).filter((skillName) =>
       authorizeSkillAccess({ skillName, tags: lookupSkillTags(conn, skillName), agentName: selectedAgent }).authorized
     );
     _mergeUnique(routedSkills, autoLoaded);

@@ -255,6 +255,35 @@ async function runTests(): Promise<void> {
     assert.ok(backendPlanContent.includes('`@genin`') && backendPlanContent.includes('`@anbu`') && backendPlanContent.includes('`@kage`'));
     console.log('  ✓ Non-frontend engineering prompt compiles structured backend Action Plan');
 
+    // SvelteKit ecommerce QRIS prompt with unset agent & stubbed task resolves Lead Specialist: @jonin and orders @jonin -> @anbu -> @akatsuki -> @kage
+    const { compileGate1ActionPlan, ensureCompiledGate1Plan } = require('../dist/src/mcp/gate1_plan_compiler');
+    const projSvelte = path.join(tmpRoot, 'svelte-qris-shop');
+    const taskSvelte = path.join(tmpRoot, 'tasks', 'task_svelte_qris_1');
+    fs.mkdirSync(projSvelte, { recursive: true });
+    fs.mkdirSync(taskSvelte, { recursive: true });
+    const sveltePrompt = '/konoha Build a SvelteKit ecommerce website with product images, smooth motion transitions, dummy QRIS payment, and production build';
+    const svelteStatus: Record<string, any> = {
+      task_id: 'task_svelte_qris_1',
+      project_path: projSvelte,
+      prompt: sveltePrompt,
+      tasks: [{ id: 'task_1', agent: 'sannin', task: sveltePrompt, status: 'pending' }]
+    };
+    const sveltePlan = ensureCompiledGate1Plan(svelteStatus, taskSvelte, projSvelte) as string;
+    assert.ok(sveltePlan && sveltePlan.includes('**Lead Specialist:** `@jonin`'), 'Unset agent on SvelteKit site must resolve Lead Specialist: @jonin');
+    const svelteAgents = (svelteStatus.tasks as Array<{ agent: string }>).map((t) => t.agent);
+    const akIdx = svelteAgents.indexOf('akatsuki');
+    const anbuIdx = svelteAgents.indexOf('anbu');
+    const kageIdx = svelteAgents.indexOf('kage');
+    assert.ok(anbuIdx > 0, 'Frontend pipeline must include @anbu CLI verification gate');
+    assert.ok(akIdx > anbuIdx, 'Frontend pipeline must schedule @akatsuki Blue Mode security gate after @anbu');
+    assert.ok(kageIdx > akIdx, 'Frontend pipeline must place @akatsuki before @kage final gate');
+
+    const backendApiSpec = compileGate1ActionPlan({
+      prompt: 'Build REST backend API webhook service with Postgres for ecommerce orders'
+    });
+    assert.ok(backendApiSpec.planMarkdown.includes('**Lead Specialist:** `@anbu`'), 'Backend API/webhook prompt without frontend tech must remain @anbu');
+    console.log('  ✓ SvelteKit QRIS plan defaults Lead Specialist to @jonin with @anbu + @akatsuki gates before @kage');
+
     console.log('\nAll test_gate1_workspace_plan_md tests passed successfully!');
   } finally {
     for (const dir of cleanupDirs) {

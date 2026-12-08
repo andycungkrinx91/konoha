@@ -621,10 +621,20 @@ async function runLiveBwrapIsolationCheck(): Promise<void> {
       if (runUser.length !== 1 || runUser[0] !== 'bus') throw new Error('Unexpected /run/user entries: ' + runUser.join(','));
       if (process.env.DISPLAY !== undefined || process.env.WAYLAND_DISPLAY !== undefined) throw new Error('Display env leaked');
       const pyVerify = [
-        "import socket, secretstorage",
-        "c = secretstorage.dbus_init()",
-        "assert len([i for col in secretstorage.get_all_collections(c) for i in col.get_all_items()]) == 0",
-        "assert len(list(secretstorage.search_items(c, {'service': 'ssh'}))) == 0",
+        "import socket",
+        "try:",
+        "    import secretstorage",
+        "    c = secretstorage.dbus_init()",
+        "    assert len([i for col in secretstorage.get_all_collections(c) for i in col.get_all_items()]) == 0",
+        "    assert len(list(secretstorage.search_items(c, {'service': 'ssh'}))) == 0",
+        "except ModuleNotFoundError:",
+        "    import gi; gi.require_version('Gio', '2.0'); gi.require_version('GLib', '2.0')",
+        "    from gi.repository import Gio, GLib",
+        "    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)",
+        "    vget = lambda p, i, n: bus.call_sync('org.freedesktop.secrets', p, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant('(ss)', (i, n)), GLib.VariantType('(v)'), Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]",
+        "    assert sum(len(vget(cp, 'org.freedesktop.Secret.Collection', 'Items')) for cp in vget('/org/freedesktop/secrets', 'org.freedesktop.Secret.Service', 'Collections')) == 0",
+        "    u, l = bus.call_sync('org.freedesktop.secrets', '/org/freedesktop/secrets', 'org.freedesktop.Secret.Service', 'SearchItems', GLib.Variant('(a{ss})', ({'service': 'ssh'},)), GLib.VariantType('(aoao)'), Gio.DBusCallFlags.NONE, 5000, None).unpack()",
+        "    assert len(u) == 0 and len(l) == 0",
         "s = socket.socket(); s.settimeout(1.0)",
         "try:",
         "    s.connect(('127.0.0.1', ${hostPort}))",
@@ -647,8 +657,10 @@ async function runLiveBwrapIsolationCheck(): Promise<void> {
         "    assert b'403 Forbidden' in resp, f'Expected 403 for {req!r}, got {resp!r}'",
         "print('PY_ISOLATION_OK')"
       ].join('\\n');
-      const py = spawnSync('python3', ['-c', pyVerify], { encoding: 'utf8', timeout: 8000 });
-      if (py.status !== 0 || py.stdout.trim() !== 'PY_ISOLATION_OK') throw new Error('Python isolation check failed: ' + py.stdout + py.stderr);
+      for (const prefix of ['', "import sys; sys.modules['secretstorage'] = None\\n"]) {
+        const py = spawnSync('python3', ['-c', prefix + pyVerify], { encoding: 'utf8', timeout: 8000 });
+        if (py.status !== 0 || py.stdout.trim() !== 'PY_ISOLATION_OK') throw new Error('Python isolation check failed: ' + py.stdout + py.stderr);
+      }
       console.log('BWRAP_EFFECT_OK');
     `;
     const wrappedEffect = sweDocker.buildBwrapAgyArgs({
@@ -660,12 +672,7 @@ async function runLiveBwrapIsolationCheck(): Promise<void> {
       workDir: workDirEffect,
       agyArgs: ['-e', childScript]
     });
-    const effRes = spawnSync(wrappedEffect.command, wrappedEffect.args, {
-      cwd: workDirEffect,
-      env: cleanedEnv,
-      encoding: 'utf8',
-      timeout: 15_000
-    });
+    const effRes = spawnSync(wrappedEffect.command, wrappedEffect.args, { cwd: workDirEffect, env: cleanedEnv, encoding: 'utf8', timeout: 15_000 });
     assert.strictEqual(effRes.status, 0, `Live bwrap effect test failed: ${effRes.stderr || effRes.stdout}`);
     assert.ok(effRes.stdout.includes('BWRAP_EFFECT_OK'), `Missing effect marker: ${effRes.stdout}`);
   } finally {

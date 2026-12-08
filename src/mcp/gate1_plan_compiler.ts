@@ -58,6 +58,13 @@ export function extractProjectTitle(goal: string): string {
   return clean.length > 72 ? `${clean.slice(0, 69)}...` : (clean || 'Konoha Task');
 }
 
+const BACKEND_OVERRIDE_RE = /\b(?:backend|rest\s+api|graphql|grpc|microservice|database|postgres|sqlite|webhook|cron|cli\s+tool|daemon|worker\s+queue)\b/i;
+const EXPLICIT_FRONTEND_TECH_RE = /\b(?:next\.?js|nextjs|sveltekit|svelte\s*5?|nuxt\.?js|nuxt|vue\s*3?|vuejs|angular|react|frontend|ui|landing\s*page|website|web\s*app)\b/i;
+
+function _hasBackendOnlyOverride(goal: string): boolean {
+  return BACKEND_OVERRIDE_RE.test(goal) && !EXPLICIT_FRONTEND_TECH_RE.test(goal);
+}
+
 export function detectFrameworkSpec(goal: string, agent: string): FrameworkSpec | null {
   const lower = goal.toLowerCase();
   if (/\b(?:next\.?js|nextjs)\b/.test(lower)) return BUILD_FRAMEWORKS.next;
@@ -175,14 +182,28 @@ function _buildFrontendTasks(
     {
       id: 'task_4',
       agent: 'jonin',
-      task: `Add automated smoke & Playwright UI tests (375/768/1440 viewports), verify real-time live builder via \`konoha dev --once\`, and pass ${fw.validation.join(' + ')} with 0 errors and 0 warnings.`,
+      task: 'Add automated smoke & Playwright responsive UI tests (375/768/1440 viewports) and verify real-time live builder via `konoha dev --once`.',
       status: 'pending',
       priority: 'medium'
     },
     {
       id: 'task_5',
+      agent: 'anbu',
+      task: `Run framework CLI validation (${fw.validation.join(' + ')}) exiting with code 0 (0 errors and 0 warnings).`,
+      status: 'pending',
+      priority: 'medium'
+    },
+    {
+      id: 'task_6',
+      agent: 'akatsuki',
+      task: 'Run `konoha.akatsuki` Blue Mode security audit (CSP, XSS/script-injection hardening, auth/payment validation, `auditErrorSuppression`, 0 High/Critical CVEs).',
+      status: 'pending',
+      priority: 'high'
+    },
+    {
+      id: 'task_7',
       agent: 'kage',
-      task: 'Run Zero-AI-Slop scan (`aislop scan --changes`), security & dependency audit, and Kage final delivery gate (>= 98% confidence).',
+      task: 'Run Zero-AI-Slop two-step gate (`aislop scan --changes` 100/100, `antislop` 0 findings) and `@advisor` / Kage final delivery gate (>= 98% confidence).',
       status: 'pending',
       priority: 'medium'
     }
@@ -257,10 +278,13 @@ function _buildEngineeringTasks(
 export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGate1Plan {
   const goal = cleanGoalPrompt(input.prompt);
   const rawLead = String(input.selectedAgent || '').trim().toLowerCase();
-  const leadAgent = (!rawLead || rawLead === 'sannin' || rawLead === 'auto') ? 'anbu' : rawLead;
+  const hasExplicitSpecialist = Boolean(rawLead && rawLead !== 'sannin' && rawLead !== 'auto');
+  const backendOnly = _hasBackendOnlyOverride(goal);
+  const defaultSpecialist = !backendOnly && detectFrameworkSpec(goal, 'jonin') ? 'jonin' : 'anbu';
+  const candidateLead = hasExplicitSpecialist ? rawLead : defaultSpecialist;
   const track = String(input.executionTrack || 'full_sdlc').trim();
   const title = extractProjectTitle(goal);
-  const fw = detectFrameworkSpec(goal, leadAgent);
+  const fw = backendOnly ? null : detectFrameworkSpec(goal, candidateLead);
   const requirements = _extractExplicitRequirements(goal);
   const domainHints = inferDomainHints(goal);
   const refinement = String(input.refinement || '').trim();
@@ -271,6 +295,8 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
   const preserveExisting = Array.isArray(input.existingTasks)
     && input.existingTasks.length > 1
     && !refinement;
+  const useFrontendTasks = !preserveExisting && Boolean(fw);
+  const leadAgent = useFrontendTasks ? 'jonin' : candidateLead;
   const tasks: GatePlanTask[] = preserveExisting
     ? (input.existingTasks as GatePlanTask[]).map((t, i) => ({
       id: String(t.id || `task_${i + 1}`),
@@ -404,10 +430,17 @@ export function ensureCompiledGate1Plan(
   const rawPrompt = String(options.prompt || status.prompt || '').trim();
   if (!rawPrompt) return null;
 
-  const selectedAgent = String(status.selected_agent || status.assigned_agent || '').trim()
-    || (Array.isArray(status.tasks) && status.tasks[0] && typeof (status.tasks[0] as Record<string, unknown>).agent === 'string'
-      ? String((status.tasks[0] as Record<string, unknown>).agent)
-      : 'anbu');
+  const explicitAgent = String(status.selected_agent || status.assigned_agent || '').trim();
+  const nonStubTaskAgent = (!isRawPromptTaskStub(status.tasks, rawPrompt)
+    && Array.isArray(status.tasks)
+    && status.tasks[0]
+    && typeof (status.tasks[0] as Record<string, unknown>).agent === 'string')
+    ? String((status.tasks[0] as Record<string, unknown>).agent).trim()
+    : '';
+  const selectedAgent = (explicitAgent && !['sannin', 'auto'].includes(explicitAgent.toLowerCase()))
+    ? explicitAgent
+    : (nonStubTaskAgent
+      || (!_hasBackendOnlyOverride(rawPrompt) && detectFrameworkSpec(rawPrompt, 'jonin') ? 'jonin' : 'anbu'));
 
   const compiled = compileGate1ActionPlan({
     prompt: rawPrompt,

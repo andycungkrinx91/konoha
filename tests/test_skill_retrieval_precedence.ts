@@ -137,6 +137,42 @@ const filteredExplicit = JSON.parse(listSkills(null, ['name', 'tags'], { filter:
 assert.strictEqual(filteredExplicit.skills.length, 1, 'Small filtered query must preserve matching item');
 assert.strictEqual(filteredExplicit.skills[0].tags, 'primary,sqlite,test', 'Small filtered explicit tags field stays intact');
 
+// --- TEST 5: Autoload Domain Gating for Anime / 2D / 3D / Threlte Skills ---
+console.log('\n--- 5. Testing Autoload Gating for Anime / 3D / Threlte Skills ---');
+const { autoloadSkillsFromPrompt } = require('../dist/src/mcp/memory_subagent_runner');
+const db5 = getDb(testDbPath);
+try {
+  const ins5 = db5.prepare(`
+    INSERT OR REPLACE INTO skills (name, skill_name, type, tags, content, byte_size, line_count, file_path)
+    VALUES (?, ?, 'skill', ?, ?, 120, 4, ?)
+  `);
+  ins5.run('anime-production', 'anime-production', 'anime,video', '# Anime Production Pipeline\nProduction anime storyboard and motion video.', '/tmp/mock/anime-production/SKILL.md');
+  ins5.run('motion-production-router', 'motion-production-router', 'anime,motion', '# Motion Production Router\nMotion video and image production routing.', '/tmp/mock/motion-production-router/SKILL.md');
+  ins5.run('threlte-anime-2d-motion', 'threlte-anime-2d-motion', 'threlte,svelte,anime', '# Threlte Anime 2D Motion\nSvelte 5 Threlte sprite rigging and shaders.', '/tmp/mock/threlte-anime-2d-motion/SKILL.md');
+  ins5.run('jonin-skill', 'jonin-skill', 'jonin,frontend,svelte', '# Jonin UI Specialist\nSvelteKit ecommerce checkout and UI architecture.', '/tmp/mock/jonin-skill/SKILL.md');
+
+  const webPrompt = 'Build a SvelteKit ecommerce website with QRIS payment, product images, smooth motion checkout, and production build';
+  const webLoaded = autoloadSkillsFromPrompt(webPrompt, db5, 5, { agentName: 'jonin' });
+  assert.ok(!webLoaded.includes('anime-production'), `General webapp must not autoload anime-production: ${webLoaded.join(',')}`);
+  assert.ok(!webLoaded.includes('motion-production-router'), `General webapp must not autoload motion-production-router: ${webLoaded.join(',')}`);
+  assert.ok(!webLoaded.includes('threlte-anime-2d-motion'), `General webapp must not autoload threlte-anime-2d-motion: ${webLoaded.join(',')}`);
+  assert.ok(webLoaded.includes('jonin-skill'), `General SvelteKit ecommerce prompt should still autoload jonin-skill: ${webLoaded.join(',')}`);
+
+  const threeDAnimePrompt = 'Build a Three.js WebGL 3D mascot viewer with Threlte anime shaders';
+  const threeDLoaded = autoloadSkillsFromPrompt(threeDAnimePrompt, db5, 5, { agentName: 'jonin' });
+  assert.ok(threeDLoaded.includes('threlte-anime-2d-motion'), `Explicit 3D/anime prompt must load threlte-anime-2d-motion: ${threeDLoaded.join(',')}`);
+
+  const animeVideoPrompt = 'Create an anime production storyboard video';
+  const animeLoaded = autoloadSkillsFromPrompt(animeVideoPrompt, db5, 5, { agentName: 'jonin' });
+  assert.ok(animeLoaded.includes('anime-production'), `Explicit anime video prompt must load anime-production: ${animeLoaded.join(',')}`);
+
+  const yamanakaLoaded = autoloadSkillsFromPrompt('Create character motion scene', db5, 5, { agentName: 'yamanaka' });
+  assert.ok(yamanakaLoaded.some((s) => s.startsWith('threlte-') || s.includes('motion-production')), `Yamanaka agent must load spatial/motion skills: ${yamanakaLoaded.join(',')}`);
+  console.log('  ✓ Domain gating excludes anime/3D/threlte on ecommerce webapps while keeping explicit 3D/anime & Yamanaka active.');
+} finally {
+  db5.close();
+}
+
 // Cleanup
 try {
   fs.rmSync(QA_ROOT, { recursive: true, force: true });
