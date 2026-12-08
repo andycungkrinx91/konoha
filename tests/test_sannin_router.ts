@@ -357,6 +357,30 @@ async function run() {
     assert.strictEqual(JSON.parse(fs.readFileSync(statusPath, 'utf8')).route_mode, 'delegate');
   });
 
+  check('SvelteKit ecommerce triage routes Svelte Jonin refs and omits openbot-site-hosting', () => {
+    const dbMod = require('../dist/src/db');
+    const conn = dbMod.getDb();
+    try {
+      conn.prepare(`
+        INSERT OR REPLACE INTO skills (name, skill_name, type, tags, content, byte_size, line_count, file_path)
+        VALUES (?, ?, 'skill', 'openbot,hosting', '# OpenBot Hosting\nPublish website store checkout static site.', 80, 2, '/tmp/openbot-site-hosting/SKILL.md')
+      `).run('openbot-site-hosting', 'openbot-site-hosting');
+      const svelteRun = routePrompt(
+        'build me website ecommerce production grade mvp with Qris payment using svelte. Name site is Arsya Gaming Store',
+        'svelte-arsya'
+      );
+      assert.strictEqual(svelteRun.selected_agent, 'jonin');
+      assert.strictEqual(svelteRun.skills.includes('openbot-site-hosting'), false, `openbot-site-hosting must be excluded: ${svelteRun.skills.join(',')}`);
+      for (const expectedRef of ['jonin-skill/svelte-ui-expert', 'jonin-skill/svelte-code-expert', 'jonin-skill/motion-svelte']) {
+        assert.ok(svelteRun.skills.includes(expectedRef), `routed skills must include ${expectedRef}: ${svelteRun.skills.join(',')}`);
+        assert.ok(svelteRun.delegation_envelope.skills.includes(expectedRef), `envelope skills must preserve ${expectedRef}`);
+      }
+    } finally {
+      conn.prepare('DELETE FROM skills WHERE name = ?').run('openbot-site-hosting');
+      conn.close();
+    }
+  });
+
   section('Command invocation classification & track accuracy benchmark');
   check('12 canonical & informal invocations classify at >= 95% accuracy', () => {
     const cases = [

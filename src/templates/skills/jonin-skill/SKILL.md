@@ -23,7 +23,7 @@ tags:
 
 ## Mandatory 3-Agent Pipeline (`@jonin` + `@chunin` + `@yamanaka`)
 1. **`@chunin` (Pre-Scaffold Intel)**: Always verify latest stable npm versions (`next@16.5.0`, `nuxt@4.7.1`, `svelte@5.60.2`, `@sveltejs/kit@3.5.0`, `@angular/core@22.3.2`, `three@0.187.0`, `motion@15.0.1`, `gsap@3.15.1`, `tailwindcss@4.3.5`, `@phosphor-icons/*`) and inspect live Framer/online design refs via REA before scaffolding.
-2. **`@yamanaka` (3D Hero Model)**: Synthesize **1 interactive `.glb` 3D model** with scroll-driven animation, lazy-loaded asynchronously with an immediate static poster fallback, wired via `primary_glb_path` + deterministic GPU disposal.
+2. **`@yamanaka` (3D Hero Model)**: Synthesize **1 interactive `.glb` 3D model** with scroll-driven animation, lazy-loaded with static poster fallback, wired via `primary_glb_path` + deterministic GPU disposal.
 3. **`@jonin` (UI & Motion Execution)**: Author the **Reference Style Board** (`jonin-skill/reference-style-design`) and 9-field brief first, then build inside a fresh independent `package.json` (`<= 700` lines per file).
 
 ## Hard Invariants (All 17 Standards)
@@ -34,7 +34,7 @@ tags:
    - **Hero 3D Carousel**: full-width edge-to-edge (`w-full`, no `max-width`/boxed/rounded card wrapper) with photographic `<img>` banner (`object-cover`; zero SVG box cards) + transparent frameless 3D proportional to slides (no box/border/opaque/white panel), min `4` slides (`aria-roledescription="carousel"`, `perspective: 1200px`, prev/next, dots, `ArrowLeft`/`ArrowRight`, swipe, pause, `3400ms`, reduced-motion).
    - Route transitions (`1000ms cubic-bezier(.63,0,.22,1)`) via Next `template.tsx`, Nuxt `pageTransition`, SvelteKit `onNavigate`, Angular `withViewTransitions()`.
    - Compact frosted nav seeded across `>=3` patterns (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, `editorial-popover-bar`; `14-16px`, `>=44px` target; ban `>=24px`/full-screen overlays) **PLUS** mobile-only `data-bottom-dock` (`md:hidden` / `display:none` `>=768px`, `position: fixed`, `backdrop-filter: blur(18px) saturate(180%)`, safe-area + `pb-20`); ban hamburger toggles or mobile drawers.
-4. **Dynamic Error Pages & Clean Tooling**: Ship distinct artistic 4xx/5xx error pages. Use **Phosphor Icons** (`@phosphor-icons/*`) or inline SVGs (zero emojis; ban `lucide-*`) and `Build by konoha` meta/footer. Ban `THREE.Clock` & `PCFSoftShadowMap` (use `THREE.Timer` or RAF delta + `PCFShadowMap`), set `<html data-scroll-behavior="smooth">` for smooth CSS scroll, and require `0` console/browser/build warnings, deprecations, and CVEs.
+4. **Dynamic Error Pages & Clean Tooling**: Ship artistic 4xx/5xx error pages. Use **Phosphor Icons** (`@phosphor-icons/*`) or inline SVGs (zero emojis; ban `lucide-*`) and `Build by konoha` meta/footer. Ban `THREE.Clock` & `PCFSoftShadowMap` (use `THREE.Timer` or RAF delta + `PCFShadowMap`), set `<html data-scroll-behavior="smooth">` only on **Next.js** smooth-scroll shells (not SvelteKit/Nuxt/Angular), and require `0` console/browser/build warnings, deprecations, and CVEs.
 5. **Quality Gate**: Fresh independent `package.json`; verify `pnpm audit --audit-level=high` (`0` CVEs, `0` deprecated), `rtk npx aislop scan --changes` (`100/100`), and `pnpm run lint && pnpm run build` (`+ pnpm run check`) with `0` errors/warnings.
 
 ## Surface Contract (Landing Page vs Application vs Docs)

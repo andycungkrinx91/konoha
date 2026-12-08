@@ -516,10 +516,12 @@ function resolveScopedJoninSkills(
 ): { required: string[]; embedded: string[] } {
   const prefix = resolveFrameworkSkillPrefix(displayFramework);
   const fwUi = prefix ? `jonin-skill/${prefix}-ui-expert` : null;
+  const fwCode = prefix ? `jonin-skill/${prefix}-code-expert` : null;
   const fwMotion = prefix ? `jonin-skill/motion-${prefix}` : null;
   if (mode === 'build_from_source') {
     const required = [
       fwUi,
+      fwCode,
       fwMotion,
       'jonin-skill/reference-style-design',
       'jonin-skill/taste-skill-frontend-expert',
@@ -530,6 +532,7 @@ function resolveScopedJoninSkills(
   }
   const required = [
     fwUi,
+    fwCode,
     fwMotion,
     'jonin-skill/framer-motion-animator',
     'jonin-skill/svg-animation-motion-expert',
@@ -540,6 +543,11 @@ function resolveScopedJoninSkills(
   ].filter((s): s is string => Boolean(s));
   const embedded = [fwUi, fwMotion, 'jonin-skill/reference-style-design'].filter((s): s is string => Boolean(s));
   return { required, embedded };
+}
+
+function resolveFrameworkRoutingRefs(displayFramework: unknown): string[] {
+  const prefix = resolveFrameworkSkillPrefix(displayFramework);
+  return prefix ? [`jonin-skill/${prefix}-ui-expert`, `jonin-skill/${prefix}-code-expert`, `jonin-skill/motion-${prefix}`] : [];
 }
 
 function normalizeFrameworkName(framework: unknown): string {
@@ -667,6 +675,7 @@ export {
   normalizeFrameworkName,
   resolveFrameworkSkillPrefix,
   resolveScopedJoninSkills,
+  resolveFrameworkRoutingRefs,
   loadSkillContentForBuild,
   DESIGN_BRIEF_FIELDS,
   DOMAIN_VECTORS,

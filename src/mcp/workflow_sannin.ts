@@ -272,6 +272,7 @@ function _collectRoutedSkills(effPrompt: string, selectedAgent: string, sharedCo
   const { autoloadSkillsFromPrompt } = require('./memory_reporting') as {
     autoloadSkillsFromPrompt: (p: string, conn: Database, max?: number, opts?: { agentName?: string }) => string[];
   };
+  const { resolveFrontendRoutedRefs } = require('./gate1_plan_compiler') as typeof import('./gate1_plan_compiler');
   const { authorizeSkillAccess, lookupSkillTags } = require('@konoha/domain') as {
     authorizeSkillAccess: (opts: { skillName: string; tags: string[]; agentName: string }) => { authorized: boolean };
     lookupSkillTags: (conn: Database, skill: string) => string[];
@@ -282,6 +283,7 @@ function _collectRoutedSkills(effPrompt: string, selectedAgent: string, sharedCo
       authorizeSkillAccess({ skillName, tags: lookupSkillTags(conn, skillName), agentName: selectedAgent }).authorized
     );
     _mergeUnique(routedSkills, autoLoaded);
+    _mergeUnique(routedSkills, resolveFrontendRoutedRefs(effPrompt, selectedAgent));
     const agentRow = conn.prepare('SELECT skills FROM agents WHERE name = ? OR name = ?').get(selectedAgent, `mcp_${selectedAgent}`) as
       | { skills?: string }
       | undefined;

@@ -89,6 +89,22 @@ try {
   assert.strictEqual(unknownStack.manifest, null);
   console.log('  ✓ Unknown stack returns clean fallback structure.');
 
+  // Node without lockfile defaults cleanly to pnpm while keeping npm when package-lock.json exists
+  const nodeNoLockDir = path.join(tmpRoot, 'node_no_lock');
+  fs.mkdirSync(nodeNoLockDir);
+  fs.writeFileSync(path.join(nodeNoLockDir, 'package.json'), JSON.stringify({ name: 'arsya-gaming-store', scripts: { build: 'vite build' } }));
+  const nodeNoLockStack = detectStack(nodeNoLockDir);
+  assert.strictEqual(nodeNoLockStack.package_manager, 'pnpm');
+  assert.strictEqual(nodeNoLockStack.build_command, 'rtk pnpm run build');
+
+  const nodeNpmLockDir = path.join(tmpRoot, 'node_npm_lock');
+  fs.mkdirSync(nodeNpmLockDir);
+  fs.writeFileSync(path.join(nodeNpmLockDir, 'package.json'), JSON.stringify({ name: 'legacy-npm-app', scripts: { build: 'vite build' } }));
+  fs.writeFileSync(path.join(nodeNpmLockDir, 'package-lock.json'), '{}');
+  const nodeNpmStack = detectStack(nodeNpmLockDir);
+  assert.strictEqual(nodeNpmStack.package_manager, 'npm');
+  console.log('  ✓ Lockfile-less Node project defaults to pnpm while keeping npm for package-lock.json.');
+
 } finally {
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 }

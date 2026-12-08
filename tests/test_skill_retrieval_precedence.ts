@@ -150,13 +150,26 @@ try {
   ins5.run('motion-production-router', 'motion-production-router', 'anime,motion', '# Motion Production Router\nMotion video and image production routing.', '/tmp/mock/motion-production-router/SKILL.md');
   ins5.run('threlte-anime-2d-motion', 'threlte-anime-2d-motion', 'threlte,svelte,anime', '# Threlte Anime 2D Motion\nSvelte 5 Threlte sprite rigging and shaders.', '/tmp/mock/threlte-anime-2d-motion/SKILL.md');
   ins5.run('jonin-skill', 'jonin-skill', 'jonin,frontend,svelte', '# Jonin UI Specialist\nSvelteKit ecommerce checkout and UI architecture.', '/tmp/mock/jonin-skill/SKILL.md');
+  ins5.run('openbot-site-hosting', 'openbot-site-hosting', 'openbot,hosting', '# OpenBot Site Hosting\nBuild publish website ecommerce static site on openbot.site.', '/tmp/mock/openbot-site-hosting/SKILL.md');
+  ins5.run('antigravity-cli-isolated-home', 'antigravity-cli-isolated-home', 'antigravity,cli', '# Antigravity CLI Home\nIsolated website testing CLI home setup.', '/tmp/mock/antigravity-cli-isolated-home/SKILL.md');
+  ins5.run('conversations', 'conversations', 'openbot,chat', '# Conversations API\nManage local website conversations metadata.', '/tmp/mock/conversations/SKILL.md');
+  ins5.run('run-workflow', 'run-workflow', 'workflow', '# Run Workflow\nOrchestrate website production multi-agent scripts.', '/tmp/mock/run-workflow/SKILL.md');
+  ins5.run('swarm_monitor', 'swarm_monitor', 'swarm', '# Swarm Monitor\nMonitor swarm website build progress.', '/tmp/mock/swarm_monitor/SKILL.md');
 
-  const webPrompt = 'Build a SvelteKit ecommerce website with QRIS payment, product images, smooth motion checkout, and production build';
+  const webPrompt = 'build me website ecommerce production grade mvp with Qris payment, product images, smooth motion checkout using svelte. Name site is Arsya Gaming Store';
   const webLoaded = autoloadSkillsFromPrompt(webPrompt, db5, 5, { agentName: 'jonin' });
   assert.ok(!webLoaded.includes('anime-production'), `General webapp must not autoload anime-production: ${webLoaded.join(',')}`);
   assert.ok(!webLoaded.includes('motion-production-router'), `General webapp must not autoload motion-production-router: ${webLoaded.join(',')}`);
   assert.ok(!webLoaded.includes('threlte-anime-2d-motion'), `General webapp must not autoload threlte-anime-2d-motion: ${webLoaded.join(',')}`);
+  for (const hostMeta of ['openbot-site-hosting', 'antigravity-cli-isolated-home', 'conversations', 'run-workflow', 'swarm_monitor']) {
+    assert.ok(!webLoaded.includes(hostMeta), `General webapp must not autoload host/meta skill ${hostMeta}: ${webLoaded.join(',')}`);
+  }
   assert.ok(webLoaded.includes('jonin-skill'), `General SvelteKit ecommerce prompt should still autoload jonin-skill: ${webLoaded.join(',')}`);
+
+  const openbotLoaded = autoloadSkillsFromPrompt('Host static website using openbot-site-hosting', db5, 5, { agentName: 'anbu' });
+  assert.ok(openbotLoaded.includes('openbot-site-hosting'), `Explicit openbot prompt must still load openbot-site-hosting: ${openbotLoaded.join(',')}`);
+  const swarmLoaded = autoloadSkillsFromPrompt('Check stalled swarm via swarm_monitor', db5, 5, { agentName: 'anbu' });
+  assert.ok(swarmLoaded.includes('swarm_monitor'), `Explicit swarm prompt must still load swarm_monitor: ${swarmLoaded.join(',')}`);
 
   const threeDAnimePrompt = 'Build a Three.js WebGL 3D mascot viewer with Threlte anime shaders';
   const threeDLoaded = autoloadSkillsFromPrompt(threeDAnimePrompt, db5, 5, { agentName: 'jonin' });

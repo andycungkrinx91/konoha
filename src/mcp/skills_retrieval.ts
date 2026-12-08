@@ -663,6 +663,8 @@ const AUTOLOAD_SKILL_STOPWORDS = new Set(
 );
 const YAMANAKA_MEDIA_SKILL_RE = /^(?:yamanaka-skill|threlte-|anime-|motion-production|cinema|rigging|live2d|blender)/i;
 const EXPLICIT_3D_ANIME_PROMPT_RE = /\b(?:three\.?js|threejs|webgl|threlte|blender|gltf|glb|3d\s+(?:model|scene|asset|mesh|avatar|mascot|world|island|render)|anime|cel[- ]?shad(?:ing|er)|shader|glsl|mascot|sakuga|rigging|live2d|sprite\s+rig|cinema(?:tic)?\s+(?:camera|film|render|video)|video\s+production|animation\s+film)\b/i;
+const HOST_META_SKILL_RE = /^(?:openbot-|openbot_|antigravity-cli-isolated-home$|conversations$|run-workflow$|swarm_)/i;
+const EXPLICIT_HOST_META_PROMPT_RE = /\b(?:openbot|swarm(?:_monitor|_pane)?|antigravity[- ]cli|run[-_ ]workflow|antigravity\s+conversations)\b/i;
 
 export function selectAutoloadSkills(
   prompt: string | null | undefined,
@@ -671,16 +673,19 @@ export function selectAutoloadSkills(
   agentName?: string | null
 ): string[] {
   if (!prompt || !prompt.trim()) return [];
-  const tokens = prompt.toLowerCase().replace(/[^a-z0-9_-]/g, ' ').split(/\s+/).filter((t) => t.length > 3 && !AUTOLOAD_SKILL_STOPWORDS.has(t));
+  const lowerPrompt = prompt.toLowerCase();
+  const tokens = lowerPrompt.replace(/[^a-z0-9_-]/g, ' ').split(/\s+/).filter((t) => t.length > 3 && !AUTOLOAD_SKILL_STOPWORDS.has(t));
   if (tokens.length === 0) return [];
   const normAgent = String(agentName || '').trim().toLowerCase().replace(/^mcp_/, '');
   const allowMediaSkills = normAgent === 'yamanaka' || EXPLICIT_3D_ANIME_PROMPT_RE.test(prompt);
+  const allowHostMeta = EXPLICIT_HOST_META_PROMPT_RE.test(prompt);
   const rows = conn.prepare("SELECT skill_name, content FROM skills WHERE type = 'skill'").all() as Array<{ skill_name: string; content?: string }>;
   const scored: Array<{ score: number; name: string }> = [];
   for (const row of rows) {
     const nameLower = row.skill_name.toLowerCase();
     if (nameLower.startsWith('antislop') || nameLower === 'i-have-adhd') continue;
     if (!allowMediaSkills && YAMANAKA_MEDIA_SKILL_RE.test(nameLower)) continue;
+    if (HOST_META_SKILL_RE.test(nameLower) && !allowHostMeta && (nameLower === 'conversations' || !lowerPrompt.includes(nameLower))) continue;
     const haystack = `${nameLower} ${(row.content || '').substring(0, 300)}`.toLowerCase();
     const score = tokens.reduce((s, t) => s + (nameLower.includes(t) ? 5 : (haystack.includes(t) ? 1 : 0)), 0);
     if (score > 0) scored.push({ score, name: row.skill_name });

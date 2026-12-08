@@ -69,7 +69,7 @@ export function assessValidationEvidence(validation: unknown): ValidationAssessm
   }
   return {
     verified: false,
-    reason: "validation entries contain no command/exit-code evidence (expected entries like 'npm run build exited 0' or 'pytest: 12 passed')"
+    reason: "validation entries contain no command/exit-code evidence (expected entries like 'pnpm run build exited 0' or 'pytest: 12 passed')"
   };
 }
 
@@ -598,7 +598,7 @@ function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
     }
   } else if (!verified) {
     receiptReason = verificationReason;
-    receiptRemediation = "Task recorded as UNVERIFIED. Re-run validation commands, then re-report with entries like 'npm run build exited 0'.";
+    receiptRemediation = "Task recorded as UNVERIFIED. Re-run validation commands, then re-report with entries like 'pnpm run build exited 0'.";
   } else if (result.advisor_interrupted) {
     const firstViolation = Array.isArray(result.advisor_violations) && result.advisor_violations.length > 0
       ? (result.advisor_violations[0] as AnyRec)

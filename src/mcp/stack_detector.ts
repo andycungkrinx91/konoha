@@ -140,8 +140,11 @@ function detectNodePkgManager(root: string): string | null {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     if (pkg.packageManager?.startsWith('pnpm')) return 'pnpm';
+    if (pkg.packageManager?.startsWith('yarn')) return 'yarn';
+    if (pkg.packageManager?.startsWith('bun')) return 'bun';
+    if (pkg.packageManager?.startsWith('npm')) return 'npm';
   } catch (_) { /* ignore */ }
-  return 'npm';
+  return 'pnpm';
 }
 
 function parseNodeScripts(root: string): Record<string, boolean> {
