@@ -20,11 +20,15 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const lib = require('./bench_swebench_lib.ts');
 const dockerEval = require('./bench_swebench_docker.ts');
+const envHelpers = require('./bench_swebench_env.ts');
 
 import type { ArmExecutionResult, DatasetInstance, SandboxMode, TokenUsage } from './bench_swebench_lib.ts';
 import type { DockerCleanupResult, DockerGradeOutcome } from './bench_swebench_docker.ts';
+import type { ExtractedTestbedEnv } from './bench_swebench_env.ts';
 
-const ARTIFACT_PATH = path.join(lib.ROOT, 'docs', 'benchmarks', 'swebench-verified-30-low.json');
+const ARTIFACT_PATH = path.join(lib.ROOT, 'docs', 'benchmarks', 'swebench-verified-100-medium.json');
+const LEGACY_ARTIFACT_PATH = path.join(lib.ROOT, 'docs', 'benchmarks', 'swebench-verified-30-low.json');
+const CHUNK_SIZE = 5;
 
 interface PairedInstanceRecord {
   instance_id: string;
@@ -44,7 +48,7 @@ interface PairedInstanceRecord {
 }
 
 interface SweBenchArtifact {
-  benchmark: 'konoha-swebench-verified-30';
+  benchmark: 'konoha-swebench-verified-100' | 'konoha-swebench-verified-30';
   script: 'scripts/bench_swebench.ts';
   generated_at: string;
   git_head: string;
@@ -60,7 +64,7 @@ interface SweBenchArtifact {
     docker_workers: number;
   };
   dataset: {
-    source: 'MariusHobbhahn/swe-bench-verified-mini';
+    source: string;
     eval_spec_source: 'SWE-bench/SWE-bench_Verified';
     total_source_rows: number;
     source_repo_distribution: Record<string, number>;
@@ -172,6 +176,7 @@ function buildArtifact(opts: {
   dockerWorkers: number;
   selection: ReturnType<typeof lib.selectDeterministicSubset>;
   paired: PairedInstanceRecord[];
+  model?: string;
   sandboxMode?: SandboxMode;
   dockerCleanup?: { no_konoha: DockerCleanupResult; with_konoha: DockerCleanupResult };
 }): SweBenchArtifact {
@@ -181,9 +186,10 @@ function buildArtifact(opts: {
   const konohaOnly = opts.paired.filter((p) => !p.no_konoha.grade.resolved && p.with_konoha.grade.resolved).length;
   const baseOnly = opts.paired.filter((p) => p.no_konoha.grade.resolved && !p.with_konoha.grade.resolved).length;
   const bothFail = opts.paired.filter((p) => !p.no_konoha.grade.resolved && !p.with_konoha.grade.resolved).length;
+  const isLegacy30 = opts.selection.selected.length === 30 && opts.selection.total_dataset_rows === 50;
 
   const artifact: SweBenchArtifact = {
-    benchmark: 'konoha-swebench-verified-30',
+    benchmark: isLegacy30 ? 'konoha-swebench-verified-30' : 'konoha-swebench-verified-100',
     script: 'scripts/bench_swebench.ts',
     generated_at: new Date().toISOString(),
     git_head: opts.gitHead,
@@ -194,16 +200,18 @@ function buildArtifact(opts: {
       client: 'antigravity-cli',
       cli_binary: 'agy',
       cli_version: opts.cliVersion,
-      model: lib.MODEL_NAME,
+      model: opts.model || lib.MODEL_NAME,
       mode_flag: '--dangerously-skip-permissions',
       docker_workers: opts.dockerWorkers
     },
     dataset: {
-      source: 'MariusHobbhahn/swe-bench-verified-mini',
+      source: isLegacy30 ? 'MariusHobbhahn/swe-bench-verified-mini' : 'SWE-bench/SWE-bench_Verified',
       eval_spec_source: 'SWE-bench/SWE-bench_Verified',
       total_source_rows: opts.selection.total_dataset_rows,
       source_repo_distribution: opts.selection.repo_distribution,
-      selection_rule: 'Group by repo ascending, sort by instance_id ascending, take first 15 per repo (30 total)',
+      selection_rule: isLegacy30
+        ? 'Group by repo ascending, sort by instance_id ascending, take first 15 per repo (30 total)'
+        : `Deterministic min-1 Hamilton largest-remainder stratified quota sorted by repo then instance_id (${opts.selection.selected.length} total)`,
       selected_count: opts.selection.selected.length,
       selected_by_repo: opts.selection.selected_by_repo
     },
@@ -257,35 +265,52 @@ function saveArmResultCheckpoint(runId: string, res: ArmExecutionResult): void {
   fs.writeFileSync(path.join(armDir, 'arm_result.json'), `${JSON.stringify(stripPatch(res), null, 2)}\n`, 'utf8');
 }
 
-function runOrResumeArm(runId: string, task: DatasetInstance, arm: 'no_konoha' | 'with_konoha', allowResume: boolean): ArmExecutionResult {
-  if (allowResume) {
-    const cached = loadSavedArmResult(runId, task.instance_id, arm);
+function runOrResumeArm(opts: {
+  runId: string;
+  task: DatasetInstance;
+  arm: 'no_konoha' | 'with_konoha';
+  allowResume: boolean;
+  model?: string;
+  testbedEnvDir?: string;
+  soOverlayDir?: string | null;
+}): ArmExecutionResult {
+  if (opts.allowResume) {
+    const cached = loadSavedArmResult(opts.runId, opts.task.instance_id, opts.arm);
     if (cached) {
-      process.stderr.write(`[bench_swebench] Resumed ${task.instance_id} (${arm}) from arm_result.json\n`);
+      process.stderr.write(`[bench_swebench] Resumed ${opts.task.instance_id} (${opts.arm}) from arm_result.json\n`);
       return cached;
     }
   }
-  process.stderr.write(`[bench_swebench] Running ${task.instance_id} (${arm})...\n`);
-  const res = lib.runAgyArm({ runId, task, arm });
-  saveArmResultCheckpoint(runId, res);
+  process.stderr.write(`[bench_swebench] Running ${opts.task.instance_id} (${opts.arm})...\n`);
+  const res = lib.runAgyArm({
+    runId: opts.runId,
+    task: opts.task,
+    arm: opts.arm,
+    model: opts.model,
+    testbedEnvDir: opts.testbedEnvDir,
+    soOverlayDir: opts.soOverlayDir
+  });
+  saveArmResultCheckpoint(opts.runId, res);
   return res;
 }
 
-function executeRepoBatch(
+function executeTaskChunk(
   runId: string,
-  repo: string,
+  chunkLabel: string,
   tasks: DatasetInstance[],
   maxWorkers: number,
-  allowResume: boolean
+  allowResume: boolean,
+  model?: string
 ): { paired: PairedInstanceRecord[]; cleanup: { no_konoha: DockerCleanupResult; with_konoha: DockerCleanupResult } } {
-  const checkpointPath = path.join(lib.RUNS_BASE, 'checkpoints', `${runId}_${repo.replace('/', '__')}.json`);
+  const safeLabel = chunkLabel.replace(/[^A-Za-z0-9._-]+/g, '_');
+  const checkpointPath = path.join(lib.RUNS_BASE, 'checkpoints', `${runId}_${safeLabel}.json`);
   fs.mkdirSync(path.dirname(checkpointPath), { recursive: true });
   if (allowResume && fs.existsSync(checkpointPath)) {
     const saved = JSON.parse(fs.readFileSync(checkpointPath, 'utf8')) as {
       paired: PairedInstanceRecord[];
       cleanup?: { no_konoha: DockerCleanupResult; with_konoha: DockerCleanupResult };
     };
-    if (Array.isArray(saved.paired) && saved.paired.length === tasks.length) {
+    if (Array.isArray(saved.paired) && saved.paired.length === tasks.length && saved.paired.every((p, i) => p.instance_id === tasks[i].instance_id)) {
       return {
         paired: saved.paired,
         cleanup: saved.cleanup
@@ -309,20 +334,30 @@ function executeRepoBatch(
     }
   }
 
-  const armResults: Array<{ task: DatasetInstance; noKonoha: ArmExecutionResult; withKonoha: ArmExecutionResult }> = [];
-  for (const task of tasks) {
-    const armA = runOrResumeArm(runId, task, 'no_konoha', allowResume);
-    const armB = runOrResumeArm(runId, task, 'with_konoha', allowResume);
-    armResults.push({ task, noKonoha: armA, withKonoha: armB });
-  }
+  const envCacheRoot = path.join(lib.RUNS_BASE, 'testbed_envs', runId);
+  const extractedByImage = new Map<string, ExtractedTestbedEnv>();
+  const images = [...new Set(tasks.map((t) => t.image))];
+  const evalIdA = `${runId}_${safeLabel}_no_konoha`;
+  const evalIdB = `${runId}_${safeLabel}_with_konoha`;
 
-  const images = tasks.map((t) => t.image);
-  const repoSlug = repo.replace('/', '_');
-  const evalIdA = `${runId}_${repoSlug}_no_konoha`;
-  const evalIdB = `${runId}_${repoSlug}_with_konoha`;
   let resA: { outcomes: Record<string, DockerGradeOutcome>; cleanup: DockerCleanupResult };
   let resB: { outcomes: Record<string, DockerGradeOutcome>; cleanup: DockerCleanupResult };
   try {
+    const armResults: Array<{ task: DatasetInstance; noKonoha: ArmExecutionResult; withKonoha: ArmExecutionResult }> = [];
+    for (const task of tasks) {
+      const needA = !allowResume || !loadSavedArmResult(runId, task.instance_id, 'no_konoha');
+      const needB = !allowResume || !loadSavedArmResult(runId, task.instance_id, 'with_konoha');
+      let extracted = extractedByImage.get(task.image);
+      if (!extracted && (needA || needB)) {
+        const freshlyExtracted: ExtractedTestbedEnv = envHelpers.extractTestbedEnvForImage(task.image, envCacheRoot);
+        extractedByImage.set(task.image, freshlyExtracted);
+        extracted = freshlyExtracted;
+      }
+      const armA = runOrResumeArm({ runId, task, arm: 'no_konoha', allowResume, model, testbedEnvDir: extracted?.envDir, soOverlayDir: extracted?.soOverlayDir });
+      const armB = runOrResumeArm({ runId, task, arm: 'with_konoha', allowResume, model, testbedEnvDir: extracted?.envDir, soOverlayDir: extracted?.soOverlayDir });
+      armResults.push({ task, noKonoha: armA, withKonoha: armB });
+    }
+
     resA = dockerEval.gradePredictionsInDocker({
       runsBase: lib.RUNS_BASE,
       cacheDatasetPath: lib.CACHE_DATASET_PATH,
@@ -353,35 +388,40 @@ function executeRepoBatch(
       instanceImages: images,
       pruneImages: true
     });
+
+    const paired = armResults.map((r) =>
+      buildPairedRecord(
+        r.task,
+        r.noKonoha,
+        resA.outcomes[r.task.instance_id],
+        r.withKonoha,
+        resB.outcomes[r.task.instance_id]
+      )
+    );
+    const cleanup = { no_konoha: resA.cleanup, with_konoha: resB.cleanup };
+    fs.writeFileSync(checkpointPath, `${JSON.stringify({ runId, chunkLabel, paired, cleanup }, null, 2)}\n`, 'utf8');
+    return { paired, cleanup };
   } finally {
     dockerEval.cleanupSwebenchDockerResources(evalIdA, [], false);
     dockerEval.cleanupSwebenchDockerResources(evalIdB, images, true);
+    for (const extracted of extractedByImage.values()) {
+      envHelpers.removeExtractedTestbedEnv(extracted);
+    }
   }
-
-  const paired = armResults.map((r) =>
-    buildPairedRecord(
-      r.task,
-      r.noKonoha,
-      resA.outcomes[r.task.instance_id],
-      r.withKonoha,
-      resB.outcomes[r.task.instance_id]
-    )
-  );
-  const cleanup = { no_konoha: resA.cleanup, with_konoha: resB.cleanup };
-  fs.writeFileSync(checkpointPath, `${JSON.stringify({ runId, repo, paired, cleanup }, null, 2)}\n`, 'utf8');
-  return { paired, cleanup };
 }
 
-function validateArtifact(raw: unknown): SweBenchArtifact {
+function validateArtifact(raw: unknown, artifactLabel = path.basename(ARTIFACT_PATH)): SweBenchArtifact {
   if (!raw || typeof raw !== 'object') throw new Error('Artifact must be a JSON object');
   const doc = raw as SweBenchArtifact;
-  if (doc.benchmark !== 'konoha-swebench-verified-30') throw new Error('Invalid benchmark identifier');
+  if (doc.benchmark !== 'konoha-swebench-verified-100' && doc.benchmark !== 'konoha-swebench-verified-30') {
+    throw new Error('Invalid benchmark identifier');
+  }
   if (doc.token_source !== 'provider_reported') throw new Error('token_source must be provider_reported');
   if (doc.byte_inference_used !== false) throw new Error('byte_inference_used must be false');
   if (doc.sandbox_mode !== 'host_isolated' && doc.sandbox_mode !== 'bwrap') {
     throw new Error("sandbox_mode must be 'host_isolated' or 'bwrap'");
   }
-  lib.assertNoHostLeaks(JSON.stringify(doc), 'swebench-verified-30-low.json');
+  lib.assertNoHostLeaks(JSON.stringify(doc), artifactLabel);
 
   if (!Array.isArray(doc.instances) || doc.instances.length === 0) {
     throw new Error('instances array must be non-empty');
@@ -407,42 +447,56 @@ function validateArtifact(raw: unknown): SweBenchArtifact {
   return doc;
 }
 
+function resolveCheckArtifactPath(): string {
+  const explicit = getArgValue('--artifact', null);
+  if (explicit) return path.resolve(lib.ROOT, explicit);
+  if (fs.existsSync(ARTIFACT_PATH)) return ARTIFACT_PATH;
+  if (fs.existsSync(LEGACY_ARTIFACT_PATH)) return LEGACY_ARTIFACT_PATH;
+  return ARTIFACT_PATH;
+}
+
 function runMain(): void {
   const isSmoke = process.argv.includes('--smoke');
   const isRun = process.argv.includes('--run');
   const isCheck = process.argv.includes('--check');
 
   if (isCheck) {
-    if (!fs.existsSync(ARTIFACT_PATH)) throw new Error(`Missing artifact: ${ARTIFACT_PATH}`);
-    const doc = validateArtifact(JSON.parse(fs.readFileSync(ARTIFACT_PATH, 'utf8')));
+    const checkPath = resolveCheckArtifactPath();
+    if (!fs.existsSync(checkPath)) throw new Error(`Missing artifact: ${checkPath}`);
+    const doc = validateArtifact(JSON.parse(fs.readFileSync(checkPath, 'utf8')), path.basename(checkPath));
     console.log(
-      `✓ Validated ${path.relative(lib.ROOT, ARTIFACT_PATH)} (${doc.instances.length} instances, resolved ${doc.summary.no_konoha.resolved} vs ${doc.summary.with_konoha.resolved})`
+      `✓ Validated ${path.relative(lib.ROOT, checkPath)} (${doc.instances.length} instances, resolved ${doc.summary.no_konoha.resolved} vs ${doc.summary.with_konoha.resolved})`
     );
     return;
   }
 
   if (!isSmoke && !isRun) {
-    console.error('Usage: node scripts/bench_swebench.ts --smoke [--instance <id>] | --run [--max-workers 4] [--run-id <id>] [--no-resume] | --check');
+    console.error('Usage: node scripts/bench_swebench.ts --smoke [--instance <id>] | --run [--subset 100] [--model gemini-4-hydrogen-medium] [--max-workers 4] [--run-id <id>] [--artifact <path>] [--no-resume] | --check [--artifact <path>]');
     process.exit(1);
   }
 
   const maxWorkers = Math.max(1, Number(getArgValue('--max-workers', '4')) || 4);
+  const subsetCount = Math.max(1, Number(getArgValue('--subset', '100')) || 100);
+  const model = getArgValue('--model', lib.MODEL_NAME) || lib.MODEL_NAME;
+  const outArg = getArgValue('--artifact', null);
+  const outPath = outArg ? path.resolve(lib.ROOT, outArg) : ARTIFACT_PATH;
   const runId = getArgValue('--run-id', `${isSmoke ? 'smoke' : 'run'}_${Date.now()}`) as string;
   const allowResume = !isSmoke && !process.argv.includes('--no-resume');
   const allRows = lib.ensureDatasetCache();
-  const selection = lib.selectDeterministicSubset(allRows);
+  const selection = lib.selectDeterministicSubset(allRows, subsetCount);
   const cliVersion = (spawnSync('agy', ['--version'], { encoding: 'utf8', env: lib.buildCleanBaseEnv() }).stdout || '').trim() || 'unknown';
   const gitHead = (spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: lib.ROOT, encoding: 'utf8' }).stdout || '').trim() || 'unknown';
 
   if (isSmoke) {
     const smokeTask = lib.pickSmokeTask(selection.selected, getArgValue('--instance', null));
-    const batch = executeRepoBatch(runId, smokeTask.repo, [smokeTask], 1, false);
+    const batch = executeTaskChunk(runId, 'smoke_0', [smokeTask], 1, false, model);
     const report = buildArtifact({
       cliVersion,
       gitHead,
       dockerWorkers: 1,
       selection,
       paired: batch.paired,
+      model,
       dockerCleanup: batch.cleanup
     });
     const smokeOutPath = path.join(lib.RUNS_BASE, 'runs', runId, 'smoke_summary.json');
@@ -452,19 +506,16 @@ function runMain(): void {
     return;
   }
 
-  const byRepo = new Map<string, DatasetInstance[]>();
-  for (const task of selection.selected) {
-    const arr = byRepo.get(task.repo) || [];
-    arr.push(task);
-    byRepo.set(task.repo, arr);
-  }
   const allPaired: PairedInstanceRecord[] = [];
   const totalCleanup: { no_konoha: DockerCleanupResult; with_konoha: DockerCleanupResult } = {
     no_konoha: { removed_containers: [], removed_images: [], cleanup_errors: [] },
     with_konoha: { removed_containers: [], removed_images: [], cleanup_errors: [] }
   };
-  for (const [repo, tasks] of byRepo.entries()) {
-    const batch = executeRepoBatch(runId, repo, tasks, maxWorkers, allowResume);
+  const totalChunks = Math.ceil(selection.selected.length / CHUNK_SIZE);
+  for (let offset = 0, chunkIdx = 0; offset < selection.selected.length; offset += CHUNK_SIZE, chunkIdx += 1) {
+    const chunkTasks = selection.selected.slice(offset, offset + CHUNK_SIZE);
+    process.stderr.write(`[bench_swebench] Chunk ${chunkIdx + 1}/${totalChunks} (${chunkTasks.length} tasks)...\n`);
+    const batch = executeTaskChunk(runId, `chunk_${chunkIdx}`, chunkTasks, maxWorkers, allowResume, model);
     allPaired.push(...batch.paired);
     totalCleanup.no_konoha.removed_containers.push(...batch.cleanup.no_konoha.removed_containers);
     totalCleanup.no_konoha.removed_images.push(...batch.cleanup.no_konoha.removed_images);
@@ -479,13 +530,14 @@ function runMain(): void {
     dockerWorkers: maxWorkers,
     selection,
     paired: allPaired,
+    model,
     dockerCleanup: totalCleanup
   });
   const rawSerialized = JSON.stringify(artifact, null, 2);
-  lib.assertNoHostLeaks(rawSerialized, 'swebench-verified-30-low.json');
-  fs.mkdirSync(path.dirname(ARTIFACT_PATH), { recursive: true });
-  fs.writeFileSync(ARTIFACT_PATH, `${rawSerialized}\n`, 'utf8');
-  console.log(`✓ Wrote ${allPaired.length} paired SWE-bench results to docs/benchmarks/swebench-verified-30-low.json`);
+  lib.assertNoHostLeaks(rawSerialized, path.basename(outPath));
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, `${rawSerialized}\n`, 'utf8');
+  console.log(`✓ Wrote ${allPaired.length} paired SWE-bench results to ${path.relative(lib.ROOT, outPath)}`);
 }
 
 if (require.main === module) {

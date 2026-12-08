@@ -1,7 +1,6 @@
 'use strict';
 
 import fs = require('fs');
-import os = require('os');
 import path = require('path');
 import autoIndex = require('./auto_index');
 import indexer = require('./indexer');
@@ -147,22 +146,9 @@ function _isExpectedRootResolutionError(err: unknown): boolean {
   return /outside (?:repository root|workspace)|not exist|no such file|not a directory|root required|cannot determine/i.test(msg);
 }
 
-function _isSamePath(a: string, b: string): boolean {
-  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
-}
-
-function _isUnsafeFallbackRoot(rootPath: string): boolean {
-  const resolved = _realpathOrResolve(path.resolve(rootPath));
-  if (path.parse(resolved).root === resolved) return true;
-  const candidates = [os.homedir(), process.env.HOME, process.env.USERPROFILE];
-  for (const raw of candidates) {
-    const trimmed = typeof raw === 'string' ? raw.trim() : '';
-    if (!trimmed) continue;
-    const candidate = path.resolve(trimmed);
-    const candidateReal = _realpathOrResolve(candidate);
-    if (_isSamePath(resolved, candidate) || _isSamePath(resolved, candidateReal)) return true;
-  }
-  return false;
+function _isClosedDbError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return /not open|closed|SQLITE_MISUSE|cannot open/i.test(msg);
 }
 
 async function _prewarmRoot(args: CodeIntelToolArgs = {}): Promise<void> {
@@ -176,10 +162,16 @@ async function _prewarmRoot(args: CodeIntelToolArgs = {}): Promise<void> {
     throw err;
   }
   if (!rootPath || !fs.existsSync(rootPath)) return;
-  if (!explicitRoot && _isUnsafeFallbackRoot(rootPath)) return;
-  const conn = _conn();
-  if (autoIndex.isUsableRoot(store.getRoot(conn, rootPath))) return;
-  await autoIndex.ensureRootIndexedAsync(conn, rootPath, args.timeout_ms !== undefined ? Number(args.timeout_ms) : undefined);
+  if (!explicitRoot && autoIndex.isUnsafeFallbackRoot(rootPath)) return;
+  try {
+    const conn = _conn();
+    if (!conn || (conn as { open?: boolean }).open === false) return;
+    if (autoIndex.isUsableRoot(store.getRoot(conn, rootPath))) return;
+    await autoIndex.ensureRootIndexedAsync(conn, rootPath, args.timeout_ms !== undefined ? Number(args.timeout_ms) : undefined);
+  } catch (err) {
+    if (_isClosedDbError(err)) return;
+    throw err;
+  }
 }
 
 function _buildIndexOptions(args: CodeIntelToolArgs = {}): {
@@ -285,15 +277,37 @@ async function codeSearchAsync(args: CodeIntelToolArgs = {}): Promise<Record<str
   return _formatSearchResponse(await query.searchAsync(opts));
 }
 
+function _buildSymbolImpactSummary(name: unknown, conn: Database, rootPath: string | undefined): Record<string, unknown> | undefined {
+  const impactRes = query.impact({ name, conn, rootPath, maxDepth: 1, maxNodes: 8 });
+  if (impactRes.error || !Array.isArray(impactRes.nodes) || impactRes.nodes.length === 0) return undefined;
+  const nodes = impactRes.nodes as ImpactNodeRaw[];
+  return {
+    total_refs: nodes.length,
+    truncated: Boolean(impactRes.truncated || nodes.length > 5),
+    sample_callers: nodes.slice(0, 5).map((n) => ({
+      path: n.relPath,
+      line: n.line,
+      kind: n.kind,
+      enclosing: n.enclosing
+    }))
+  };
+}
+
 function codeSymbol(args: CodeIntelToolArgs = {}): Record<string, unknown> {
   const name = args.name || args.symbol || args.identifier;
   if (!name) return { error: 'name is required' };
-  const result = query.findSymbol({ name, conn: _conn(), rootPath: _optionalRoot(args) });
+  const conn = _conn();
+  const rootPath = _optionalRoot(args);
+  const result = query.findSymbol({ name, conn, rootPath });
   const rawSymbols = Array.isArray(result.symbols) ? (result.symbols as SymbolEntryRaw[]) : [];
+  const impactSummary = !result.error && rawSymbols.length >= 1 && rawSymbols.length <= 5
+    ? _buildSymbolImpactSummary(name, conn, rootPath)
+    : undefined;
   return {
     name: result.name, ambiguous: result.ambiguous, candidate_count: result.candidateCount || 0,
     ...(result.snapshot ? { snapshot: result.snapshot } : {}),
     ...(result.error ? { error: result.error } : {}),
+    ...(impactSummary ? { impact_summary: impactSummary } : {}),
     symbols: rawSymbols.map((s) => ({
       name: s.name, kind: s.kind, parent: s.parentName || null, path: s.relPath, language: s.language,
       lines: [s.startLine, s.endLine], signature: s.signature, provenance: s.provenance || 'heuristic',
@@ -523,8 +537,13 @@ function codeStatus(args: CodeIntelToolArgs = {}): Record<string, unknown> {
 
 function codeRemove(args: CodeIntelToolArgs = {}): { root: string; removed: boolean } {
   const rootPath = _rootPath(args);
+  autoIndex.clearPendingBackgroundWork(rootPath);
   const removed = store.removeRoot(_conn(), rootPath);
   return { root: rootPath, removed };
+}
+
+function startBackgroundPrewarm(rootPath: string | null | undefined): boolean {
+  return autoIndex.startBackgroundPrewarm(rootPath);
 }
 
 export {
@@ -541,5 +560,7 @@ export {
   codeRelated as code_related,
   codeRelatedAsync as code_related_async,
   codeStatus as code_status,
-  codeRemove as code_remove
+  codeRemove as code_remove,
+  startBackgroundPrewarm,
+  startBackgroundPrewarm as start_background_prewarm
 };

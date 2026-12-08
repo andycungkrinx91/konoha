@@ -537,6 +537,65 @@ async function run() {
   const credHits = tools.code_search({ root: CRED_REPO, query: 'secretToken' });
   assert.strictEqual(credHits.total, 0, 'Credential files must yield 0 code_search hits');
 
+  // --- Track D: code_symbol impact_summary, startup prewarm, two-phase large repo ---
+  const domainToolsMod = require('../packages/domain/dist/code_intel/tools');
+  const domainAutoIdxMod = require('../packages/domain/dist/code_intel/auto_index');
+
+  const symWithCallers = tools.code_symbol({ root: REPO, name: 'add' });
+  assert.ok(symWithCallers.impact_summary && symWithCallers.impact_summary.total_refs >= 1, 'code_symbol must attach impact_summary when callers exist');
+  assert.ok(symWithCallers.impact_summary.sample_callers.some((c: { path: string }) => c.path === 'lib/math.js'), 'impact_summary.sample_callers must include caller file');
+  assert.strictEqual(tools.code_symbol({ root: CRED_REPO, name: 'safePublicFn' }).impact_summary, undefined, 'code_symbol must omit impact_summary when no callers exist');
+  const asyncSymImpact = await tools.code_symbol_async({ root: REPO, name: 'add', lsp: false });
+  assert.ok(asyncSymImpact.impact_summary && asyncSymImpact.impact_summary.total_refs >= 1, 'code_symbol_async must inherit impact_summary');
+
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(null), false);
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(tmpRoot), false, 'startBackgroundPrewarm must reject HOME root');
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(path.parse(tmpRoot).root), false, 'startBackgroundPrewarm must reject filesystem root');
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(path.join(tmpRoot, 'antigravity-ide')), false, 'startBackgroundPrewarm must reject IDE install dir');
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(REPO), false, 'startBackgroundPrewarm must skip already usable root');
+
+  const BG_REPO = path.join(tmpRoot, 'bg-prewarm-repo');
+  fs.mkdirSync(BG_REPO, { recursive: true });
+  fs.writeFileSync(path.join(BG_REPO, 'bg_mod.js'), 'function bgPrewarmFn() { return 1; }\n', 'utf8');
+  const prevRoEnv = process.env.KONOHA_READONLY;
+  try {
+    process.env.KONOHA_READONLY = '1';
+    assert.strictEqual(domainToolsMod.startBackgroundPrewarm(BG_REPO), false, 'startBackgroundPrewarm must skip read-only session');
+  } finally {
+    if (prevRoEnv === undefined) delete process.env.KONOHA_READONLY;
+    else process.env.KONOHA_READONLY = prevRoEnv;
+  }
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(BG_REPO), true, 'startBackgroundPrewarm must schedule unindexed project dir');
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(BG_REPO), false, 'duplicate startup prewarm must coalesce');
+  for (let tick = 0; tick < 80 && tools.code_status({ root: BG_REPO }).roots.length === 0; tick += 1) {
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  assert.strictEqual(tools.code_status({ root: BG_REPO }).roots.length, 1, 'Background setImmediate prewarm must index BG_REPO');
+  const closedNull = await domainAutoIdxMod.ensureRootIndexedAsync({ open: false }, path.join(tmpRoot, 'closed-db-repo'));
+  assert.strictEqual(closedNull, null, 'Closed DB connection must return null gracefully during teardown');
+
+  const LARGE_REPO = path.join(tmpRoot, 'large-two-phase-repo');
+  fs.mkdirSync(path.join(LARGE_REPO, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(LARGE_REPO, 'tests'), { recursive: true });
+  for (let i = 0; i < 390; i += 1) {
+    fs.writeFileSync(path.join(LARGE_REPO, 'src', `m_${i}.js`), `function largeSrcFn_${i}() { return ${i}; }\n`, 'utf8');
+  }
+  for (let i = 0; i < 30; i += 1) {
+    fs.writeFileSync(path.join(LARGE_REPO, 'tests', `test_${i}.js`), `function largeTestFn_${i}() { return ${i}; }\n`, 'utf8');
+  }
+  const p1Row = await domainAutoIdxMod.ensureRootIndexedAsync(codeStore.openConnection(), LARGE_REPO);
+  assert.ok(p1Row && p1Row.status === 'stale' && Boolean(p1Row.indexed_at) && domainAutoIdxMod.isUsableRoot(p1Row), 'Phase 1 large repo must commit as usable stale snapshot');
+  assert.strictEqual(Number(p1Row.file_count), 390, 'Phase 1 must commit non-test files while deferring test files');
+  assert.strictEqual(tools.code_symbol({ root: LARGE_REPO, name: 'largeSrcFn_0' }).symbols[0].path, 'src/m_0.js');
+  assert.strictEqual(tools.code_search({ root: LARGE_REPO, query: 'largeSrcFn_0' }).index_incomplete, true);
+  assert.strictEqual(tools.code_symbol({ root: LARGE_REPO, name: 'largeTestFn_0' }).symbols.length, 0, 'Test files stay deferred before Phase 2 finishes');
+
+  await domainAutoIdxMod.waitForBackgroundPhase2(LARGE_REPO);
+  const p2Row = codeStore.getRoot(codeStore.openConnection(), LARGE_REPO);
+  assert.ok(p2Row && p2Row.status === 'fresh' && Number(p2Row.file_count) === 420, 'Phase 2 backfill must index all 420 files and flip root to fresh');
+  assert.strictEqual(tools.code_symbol({ root: LARGE_REPO, name: 'largeTestFn_0' }).symbols[0].path, 'tests/test_0.js');
+  assert.strictEqual(tools.code_search({ root: LARGE_REPO, query: 'largeSrcFn_0' }).index_incomplete, undefined);
+
   // --- removal -----------------------------------------------------------
   // Dispatched last: removal is the one case with an order dependency.
   const rawRemove = dispatchTool('code_remove', { root: REPO });

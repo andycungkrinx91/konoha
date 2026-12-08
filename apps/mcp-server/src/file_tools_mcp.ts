@@ -362,6 +362,14 @@ function recordActiveSession(client: string, root: string | null, connState: Mcp
   }
 }
 
+function _scheduleStartupPrewarm(workspaceRoot: string | null | undefined): void {
+  if (!workspaceRoot) return;
+  try {
+    const mod = require('@konoha/domain/code_intel/tools') as { startBackgroundPrewarm?: (r: string) => boolean };
+    mod.startBackgroundPrewarm?.(workspaceRoot);
+  } catch (err) { swallow(err, 'file_tools_mcp:startup_prewarm'); }
+}
+
 function createMcpSession(opts: { syncGlobals?: boolean } = {}) {
   const syncGlobals = opts.syncGlobals === true;
   const connState: McpConnectionState = {
@@ -388,6 +396,7 @@ function createMcpSession(opts: { syncGlobals?: boolean } = {}) {
 
     connState.initialized = true;
     const effectiveWs = connState.workspaceRoot || router.getWorkspaceRoot();
+    _scheduleStartupPrewarm(effectiveWs);
     process.stderr.write(`[mcp ${SERVER_NAME}] Initialized workspace: ${effectiveWs} (client: ${connState.activeClient})\n`);
 
     return {

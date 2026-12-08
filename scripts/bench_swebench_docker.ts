@@ -238,7 +238,7 @@ function buildSweBenchGeminiGuide(): string {
     '- Call Konoha MCP tools directly via `call_mcp_tool` on `ServerName: "konoha"` using these compact parameter schemas (do NOT read raw schema JSON files before calling them):',
     '  - `code_symbol{name,root?}`, `code_impact{name,root?}`, `code_search{query,root?,limit?}`, `code_related{file?,symbol?,root?}`',
     '  - `get_file_structure{dir?}`, `find_files_clean{dir,pattern?}`, `read_file_head{path,max_lines?}`, `read_file_range{path,start_line,end_line}`, `token_efficient_grep{pattern,dir,glob?}`',
-    '- Workflow: for a single-module bugfix, jump straight to `code_symbol`/`code_impact`/`token_efficient_grep` + `read_file_range`; keep commentary minimal without verbose step-tracker chatter.',
+    '- Workflow: inspect `impact_summary` from `code_symbol` (and call `code_impact`) before modifying shared classes/mixins/base methods; match sibling class (`get_id`/serializer/formatting) conventions before adding new AST/parser classes; on single-module bugfixes jump straight to `code_symbol`/`code_impact`/`token_efficient_grep` + `read_file_range` without verbose step-tracker chatter.',
     '- Prefix bash commands with `rtk`; ALWAYS put env vars before `rtk` (`ENV=VAL rtk cmd`, never `rtk ENV=VAL cmd`).'
   ].join('\n');
 }
@@ -250,12 +250,12 @@ function buildSweBenchPrompt(
   const lines = [
     `Resolve the issue described below in this repository (${task.repo}, instance ${task.instance_id}).`,
     'Work autonomously inside the current working directory. Do NOT ask questions, do NOT wait for approval, and do NOT run destructive git reset commands.',
-    'Stay strictly inside this repository (never run `find /`). Check dependency availability in 1 step (`python3 -c "import ..."`) before invoking test runners; if testbed dependencies are unavailable offline, verify syntax and logic with `python3 -m py_compile` plus local AST/unit checks and inspect `git diff`.',
-    'Locate the root cause, implement a clean minimal fix in the repository files, run relevant targeted tests if available, and keep your final changes in the working tree so `git diff` captures the solution cleanly.'
+    'Stay strictly inside this repository (never run `find /`). Check availability in 1 step (`python3 -c "import ..."`) and run targeted repo tests (`pytest` or repo test runner such as `runtests.py`) in the sandbox when available; fall back to `python3 -m py_compile` plus local AST/unit checks only if dependencies are unavailable, and inspect `git diff` before finishing.',
+    'Locate the root cause, implement a clean minimal fix in the repository files, and keep your final changes in the working tree so `git diff` captures the solution cleanly.'
   ];
   if (arm === 'with_konoha') {
     lines.push(
-      'Konoha MCP ("konoha") is active via call_mcp_tool (ServerName: "konoha") with direct params: code_symbol{name,root?}, code_impact{name,root?}, code_search{query,root?,limit?}, code_related{file?,symbol?,root?}, get_file_structure{dir?}, find_files_clean{dir,pattern?}, read_file_head{path,max_lines?}, read_file_range{path,start_line,end_line}, token_efficient_grep{pattern,dir,glob?}. Call them directly without reading schema files; for single-module bugfixes go straight to code_symbol/code_impact/token_efficient_grep + read_file_range without verbose step-tracker chatter. Prefix shell commands with rtk (use ENV=VAL rtk cmd, never rtk ENV=VAL cmd) and solve autonomously.'
+      'Konoha MCP ("konoha") is active via call_mcp_tool (ServerName: "konoha") with direct params: code_symbol{name,root?}, code_impact{name,root?}, code_search{query,root?,limit?}, code_related{file?,symbol?,root?}, get_file_structure{dir?}, find_files_clean{dir,pattern?}, read_file_head{path,max_lines?}, read_file_range{path,start_line,end_line}, token_efficient_grep{pattern,dir,glob?}. Call directly without reading schema files; inspect impact_summary/code_impact on shared edits and match sibling AST/get_id conventions; go straight to code_symbol/code_impact/token_efficient_grep + read_file_range without chatter. Prefix shell commands with rtk (ENV=VAL rtk cmd, never rtk ENV=VAL cmd).'
     );
   }
   lines.push('', 'Issue description:', task.problem_statement);
@@ -316,6 +316,8 @@ export interface BwrapAgyOptions {
   unsharePid?: boolean;
   etcPaths?: string[];
   pathExistsFn?: (targetPath: string) => boolean;
+  testbedEnvDir?: string;
+  pythonPath?: string;
 }
 
 export interface KeyringProxyHandle {
@@ -542,10 +544,10 @@ function buildBwrapLaunchScript(netProxyPort: number): string {
     '  c,_=srv.accept(); threading.Thread(target=handle,args=(c,),daemon=True).start()'
   ].join('\n');
   return [
-    `python3 -c '${pyBridge}' "$1" ${netProxyPort} >/dev/null 2>&1 &`,
+    `/usr/bin/python3 -c '${pyBridge}' "$1" ${netProxyPort} >/dev/null 2>&1 &`,
     'sp=$!; i=0;',
     'while [ "$i" -lt 40 ]; do',
-    `  if python3 -c "import socket,sys; s=socket.socket(); s.settimeout(0.2); s.connect((sys.argv[1],int(sys.argv[2]))); s.close()" 127.0.0.1 ${netProxyPort} 2>/dev/null; then break; fi;`,
+    `  if /usr/bin/python3 -c "import socket,sys; s=socket.socket(); s.settimeout(0.2); s.connect((sys.argv[1],int(sys.argv[2]))); s.close()" 127.0.0.1 ${netProxyPort} 2>/dev/null; then break; fi;`,
     '  i=$((i+1)); sleep 0.05;',
     'done;',
     'if [ "$i" -ge 40 ]; then echo "net proxy bridge readiness timeout" >&2; kill "$sp" 2>/dev/null || true; exit 125; fi;',
@@ -629,6 +631,16 @@ function buildBwrapAgyArgs(opts: BwrapAgyOptions): BwrapAgyInvocation {
   );
   if (!isPathWithin(homeDir, '/home')) {
     bwrapArgs.push('--tmpfs', homeDir);
+  }
+  if (opts.testbedEnvDir && pathExists(opts.testbedEnvDir)) {
+    const resolvedTestbed = _resolveTargetPath(opts.testbedEnvDir);
+    bwrapArgs.push(
+      '--dir', '/opt/miniconda3', '--dir', '/opt/miniconda3/envs',
+      '--ro-bind', resolvedTestbed, '/opt/miniconda3/envs/testbed',
+      '--setenv', 'CONDA_PREFIX', '/opt/miniconda3/envs/testbed',
+      '--setenv', 'PATH', `/opt/miniconda3/envs/testbed/bin:${buildPinnedPath()}`
+    );
+    if (opts.pythonPath) bwrapArgs.push('--setenv', 'PYTHONPATH', _resolveTargetPath(opts.pythonPath));
   }
 
   const addNonSystemRoBind = (target: string | null | undefined): void => {

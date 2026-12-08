@@ -12,16 +12,17 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const dockerEval = require('./bench_swebench_docker.ts');
+const envHelpers = require('./bench_swebench_env.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 const RUNS_BASE = process.env.KONOHA_SWEBENCH_DIR || path.join(os.homedir(), 'workspace', 'swebench_runs');
-const CACHE_DATASET_PATH = path.join(RUNS_BASE, 'cache', 'verified_mini_swebench5.json');
+const CACHE_DATASET_PATH = path.join(RUNS_BASE, 'cache', 'verified_swebench_500.json');
 const SWEBENCH_PYTHON = path.join(os.homedir(), '.venvs', 'swebench', 'bin', 'python');
 const DEFAULT_NODE_BIN = process.execPath;
 const LAUNCHER_JS = path.join(ROOT, 'dist', 'src', 'file_tools_launcher.js');
 const CLI_JS = path.join(ROOT, 'dist', 'bin', 'cli.js');
-const MODEL_NAME = 'gemini-4-hydrogen-low';
-const SUBSET_QUOTA_PER_REPO = 15;
+const MODEL_NAME = 'gemini-4-hydrogen-medium';
+const DEFAULT_SUBSET_COUNT = 100;
 const PRINT_TIMEOUT_SEC = '600s';
 const PROCESS_TIMEOUT_MS = 660_000;
 const MAX_TRANSIENT_RETRIES = 3;
@@ -69,7 +70,7 @@ const KONOHA_AUTO_APPROVE_TOOLS = [
 ] as const;
 
 const UNTRACKED_JUNK_PREFIXES = ['.konoha/', '.agents/', '__pycache__/', '.pytest_cache/', '.venv/'];
-const UNTRACKED_JUNK_EXTS = ['.pyc', '.pyo'];
+const UNTRACKED_JUNK_EXTS = ['.pyc', '.pyo', '.so', '.pyd'];
 
 export interface DatasetInstance {
   instance_id: string;
@@ -201,52 +202,23 @@ function ensureDatasetCache(): DatasetInstance[] {
   const pyCode = [
     'import json',
     'from datasets import load_dataset',
-    'mini = load_dataset("MariusHobbhahn/swe-bench-verified-mini", split="test")',
-    'full = {r["instance_id"]: r for r in load_dataset("SWE-bench/SWE-bench_Verified", split="test")}',
-    'merged = [full[r["instance_id"]] for r in mini]',
-    `open(${JSON.stringify(CACHE_DATASET_PATH)}, "w").write(json.dumps(merged))`
+    'rows = [dict(r) for r in load_dataset("SWE-bench/SWE-bench_Verified", split="test")]',
+    `open(${JSON.stringify(CACHE_DATASET_PATH)}, "w").write(json.dumps(rows))`
   ].join('\n');
   const res = spawnSync(SWEBENCH_PYTHON, ['-c', pyCode], { encoding: 'utf8', timeout: 180_000 });
   if (res.status !== 0) {
-    throw new Error(`Failed to cache SWE-bench Verified Mini dataset: ${(res.stderr || res.stdout || '').trim()}`);
+    throw new Error(`Failed to cache SWE-bench_Verified dataset: ${(res.stderr || res.stdout || '').trim()}`);
   }
   return JSON.parse(fs.readFileSync(CACHE_DATASET_PATH, 'utf8')) as DatasetInstance[];
 }
 
-/**
- * Deterministic selection rule:
- * Group `MariusHobbhahn/swe-bench-verified-mini` (50 instances across django/django and
- * sphinx-doc/sphinx) by repo ascending, sort each repo lexicographically by instance_id
- * ascending, and select the first 15 per repository (30 total).
- */
-function selectDeterministicSubset(allRows: DatasetInstance[]): {
+function selectDeterministicSubset(allRows: DatasetInstance[], targetCount = DEFAULT_SUBSET_COUNT): {
   total_dataset_rows: number;
   repo_distribution: Record<string, number>;
   selected: DatasetInstance[];
   selected_by_repo: Record<string, string[]>;
 } {
-  const byRepo = new Map<string, DatasetInstance[]>();
-  for (const row of allRows) {
-    const bucket = byRepo.get(row.repo) || [];
-    bucket.push(row);
-    byRepo.set(row.repo, bucket);
-  }
-  const repoDistribution: Record<string, number> = {};
-  const selected: DatasetInstance[] = [];
-  const selectedByRepo: Record<string, string[]> = {};
-  for (const repo of [...byRepo.keys()].sort()) {
-    const sorted = [...(byRepo.get(repo) || [])].sort((a, b) => a.instance_id.localeCompare(b.instance_id));
-    repoDistribution[repo] = sorted.length;
-    const take = sorted.slice(0, SUBSET_QUOTA_PER_REPO);
-    selected.push(...take);
-    selectedByRepo[repo] = take.map((item) => item.instance_id);
-  }
-  return {
-    total_dataset_rows: allRows.length,
-    repo_distribution: repoDistribution,
-    selected,
-    selected_by_repo: selectedByRepo
-  };
+  return envHelpers.selectVerifiedSubset(allRows, targetCount);
 }
 
 function pickSmokeTask(selected: DatasetInstance[], explicitId: string | null = null): DatasetInstance {
@@ -287,7 +259,7 @@ function prepareTaskWorktree(task: DatasetInstance, workDir: string): string {
   fs.mkdirSync(path.dirname(excludePath), { recursive: true });
   const existing = fs.existsSync(excludePath) ? fs.readFileSync(excludePath, 'utf8') : '';
   const merged = new Set(existing.split(/\r?\n/).filter(Boolean));
-  for (const pat of [...UNTRACKED_JUNK_PREFIXES, '*.pyc', '*.pyo']) merged.add(pat);
+  for (const pat of [...UNTRACKED_JUNK_PREFIXES, '*.pyc', '*.pyo', '*.so', '*.pyd', '*.egg-info/']) merged.add(pat);
   fs.writeFileSync(excludePath, `${Array.from(merged).join('\n')}\n`, 'utf8');
   return mirrorDir;
 }
@@ -323,6 +295,8 @@ const {
     isolatedHome: string;
     workDir: string;
     agyArgs: string[];
+    testbedEnvDir?: string;
+    pythonPath?: string;
   }) => { command: string; args: string[] };
 };
 
@@ -490,6 +464,7 @@ function usageEquals(a: TokenUsage, b: TokenUsage): boolean {
 function isUntrackedJunk(relPath: string): boolean {
   const norm = relPath.replace(/\\/g, '/');
   if (UNTRACKED_JUNK_PREFIXES.some((p) => norm.startsWith(p) || norm.includes(`/${p}`))) return true;
+  if (norm.split('/').some((seg) => seg.endsWith('.egg-info'))) return true;
   return UNTRACKED_JUNK_EXTS.some((ext) => norm.endsWith(ext));
 }
 
@@ -524,6 +499,9 @@ function runAgyArm(opts: {
   runId: string;
   task: DatasetInstance;
   arm: 'no_konoha' | 'with_konoha';
+  model?: string;
+  testbedEnvDir?: string;
+  soOverlayDir?: string | null;
 }): ArmExecutionResult {
   const armDir = path.join(RUNS_BASE, 'runs', opts.runId, opts.task.instance_id, opts.arm);
   const workDir = path.join(armDir, 'work');
@@ -531,6 +509,7 @@ function runAgyArm(opts: {
   fs.mkdirSync(armDir, { recursive: true });
 
   const mirrorDir = prepareTaskWorktree(opts.task, workDir);
+  if (opts.soOverlayDir) envHelpers.overlayPrebuiltBinaries(opts.soOverlayDir, workDir);
   setupIsolatedHome(opts.arm, isolatedHome, workDir);
 
   const env = buildCleanBaseEnv(isolatedHome);
@@ -538,7 +517,7 @@ function runAgyArm(opts: {
 
   const prompt = buildPrompt(opts.task, opts.arm);
   const args = [
-    '--model', MODEL_NAME,
+    '--model', opts.model || MODEL_NAME,
     '--dangerously-skip-permissions',
     '--output-format', 'stream-json',
     '--print-timeout', PRINT_TIMEOUT_SEC
@@ -561,7 +540,8 @@ function runAgyArm(opts: {
       netProxySocketPath: proxy.netSocketPath,
       isolatedHome,
       workDir,
-      agyArgs: args
+      agyArgs: args,
+      ...(opts.testbedEnvDir ? { testbedEnvDir: opts.testbedEnvDir, pythonPath: workDir } : {})
     });
 
     while (attempts < MAX_TRANSIENT_RETRIES) {

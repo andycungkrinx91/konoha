@@ -107,6 +107,7 @@ console.log('  ✓ docs/BENCHMARK.md synchronized with trust-benchmark.json.');
 const sweBench = require('../scripts/bench_swebench.ts');
 const sweLib = require('../scripts/bench_swebench_lib.ts');
 const sweDocker = require('../scripts/bench_swebench_docker.ts');
+const sweEnv = require('../scripts/bench_swebench_env.ts');
 
 const syntheticAgyStream = [
   JSON.stringify({
@@ -190,13 +191,24 @@ for (const repo of ['sphinx-doc/sphinx', 'django/django']) {
     });
   }
 }
-const subset = sweLib.selectDeterministicSubset(syntheticDataset);
+const subset = sweLib.selectDeterministicSubset(syntheticDataset, 30);
 assert.strictEqual(subset.total_dataset_rows, 50);
 assert.strictEqual(subset.selected.length, 30);
 assert.strictEqual(subset.selected_by_repo['django/django'].length, 15);
 assert.strictEqual(subset.selected_by_repo['sphinx-doc/sphinx'].length, 15);
 assert.strictEqual(subset.selected_by_repo['django/django'][0], 'django__django-0001');
 assert.strictEqual(subset.selected_by_repo['sphinx-doc/sphinx'][14], 'sphinx-doc__sphinx-0015');
+
+const rows500: Array<Record<string, unknown>> = [];
+for (let rIdx = 0; rIdx < 12; rIdx += 1) {
+  const repo = `org/repo_${String(rIdx).padStart(2, '0')}`;
+  const n = rIdx === 0 ? 150 : (rIdx < 4 ? 50 : 25);
+  for (let i = 1; i <= n; i += 1) rows500.push({ instance_id: `${repo.replace('/', '__')}-${String(i).padStart(4, '0')}`, repo });
+}
+const subset100 = sweLib.selectDeterministicSubset(rows500, 100);
+assert.strictEqual(subset100.selected.length, 100, 'Stratified 100-task subset must select exact 100 tasks');
+assert.strictEqual(Object.keys(subset100.selected_by_repo).length, 12);
+assert.ok(Object.values(subset100.selected_by_repo).every((ids: unknown) => Array.isArray(ids) && ids.length >= 1), 'Every repo must get min-1 quota');
 
 const makeSyntheticArm = (arm: 'no_konoha' | 'with_konoha', resolved: boolean) => ({
   arm,
@@ -382,13 +394,38 @@ try {
   const sampleTask = { repo: 'django/django', instance_id: 'django__django-10000', problem_statement: 'Fix QuerySet filtering bug.' };
   const promptNo = sweLib.buildPrompt(sampleTask, 'no_konoha');
   const promptYes = sweLib.buildPrompt(sampleTask, 'with_konoha');
-  for (const symmetricToken of ['find /', 'python3 -c "import', 'py_compile', 'git diff']) {
+  for (const symmetricToken of ['find /', 'python3 -c "import', 'pytest', 'py_compile', 'git diff']) {
     assert.ok(promptNo.includes(symmetricToken), `no_konoha prompt missing symmetric hygiene guidance: ${symmetricToken}`);
     assert.ok(promptYes.includes(symmetricToken), `with_konoha prompt missing symmetric hygiene guidance: ${symmetricToken}`);
   }
   assert.strictEqual(/read schemas in/i.test(promptYes), false, 'with_konoha prompt must not tell agent to read raw schema dirs');
   assert.strictEqual(promptNo.includes('Konoha MCP'), false, 'no_konoha prompt must stay clean of Konoha MCP directives');
-  assert.ok(promptYes.includes('code_symbol{name,root?}') && promptYes.includes('ENV=VAL rtk cmd'), 'with_konoha prompt must include inline schemas and rtk env ordering');
+  assert.ok(gemMd.includes('impact_summary') && gemMd.includes('get_id'), 'GEMINI.md must include impact_summary & sibling class convention hint');
+  assert.ok(promptYes.includes('code_symbol{name,root?}') && promptYes.includes('ENV=VAL rtk cmd') && promptYes.includes('impact_summary'), 'with_konoha prompt must include inline schemas, caller/sibling hint, and rtk ordering');
+
+  const fakeSitePkg = path.join(promptTmpRoot, 'site-packages');
+  fs.mkdirSync(fakeSitePkg, { recursive: true });
+  fs.writeFileSync(path.join(fakeSitePkg, 'django.egg-link'), '/testbed\n.\n', 'utf8');
+  fs.writeFileSync(path.join(fakeSitePkg, 'easy-install.pth'), '/testbed\n/usr/lib/third_party\n', 'utf8');
+  fs.writeFileSync(path.join(fakeSitePkg, '__editable__.pkg_1_0.pth'), 'import __editable___pkg_finder; __editable___pkg_finder.install()\n', 'utf8');
+  fs.writeFileSync(path.join(fakeSitePkg, '__editable___pkg_finder.py'), "MAPPING = {'pkg': '/testbed/pkg'}\n", 'utf8');
+  const stripStats = sweEnv.stripTestbedLinksInSitePackages(fakeSitePkg);
+  assert.strictEqual(stripStats.removedEggLinks, 1);
+  assert.strictEqual(stripStats.removedEditableFinders, 1);
+  assert.strictEqual(fs.existsSync(path.join(fakeSitePkg, 'django.egg-link')), false);
+  assert.strictEqual(fs.existsSync(path.join(fakeSitePkg, '__editable__.pkg_1_0.pth')), false);
+  assert.strictEqual(fs.readFileSync(path.join(fakeSitePkg, 'easy-install.pth'), 'utf8'), '/usr/lib/third_party\n');
+
+  const tbBwrap = sweDocker.buildBwrapAgyArgs({
+    platform: 'linux', homeDir: '/var/lib/test-user', uid: 1000, bwrapBin: '/usr/bin/bwrap', agyBin: '/var/lib/test-user/.local/bin/agy',
+    rtkBin: null, proxyBusSocketPath: '/tmp/b.sock', netProxySocketPath: '/tmp/n.sock',
+    isolatedHome: '/tmp/h', workDir: '/tmp/w', testbedEnvDir: '/tmp/tb-env', pythonPath: '/tmp/w', agyArgs: ['-p', 'OK'],
+    etcPaths: ['/etc/passwd'], pathExistsFn: (p: string) => ['/etc/passwd', '/tmp/b.sock', '/tmp/n.sock', '/tmp/tb-env'].includes(p)
+  }).args.join(' ');
+  assert.ok(tbBwrap.includes('/usr/bin/python3 -c'), 'bwrap bridge must invoke /usr/bin/python3 explicitly');
+  assert.ok(tbBwrap.includes('--dir /opt/miniconda3 --dir /opt/miniconda3/envs --ro-bind /tmp/tb-env /opt/miniconda3/envs/testbed'));
+  assert.ok(tbBwrap.includes('--setenv CONDA_PREFIX /opt/miniconda3/envs/testbed') && tbBwrap.includes('--setenv PYTHONPATH /tmp/w'));
+  assert.ok(tbBwrap.includes('--setenv PATH /opt/miniconda3/envs/testbed/bin:'), 'testbed bin must prepend PATH');
 } finally {
   tryRmSyncWithRetry(promptTmpRoot, { label: 'swebench_prompt_test' });
 }
