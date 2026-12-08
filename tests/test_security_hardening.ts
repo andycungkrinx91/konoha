@@ -253,6 +253,13 @@ async function run() {
     });
   }
 
+  const { runSecurityAuditWebCoreCases } = require('./helpers/security_audit_web_cases.ts');
+  const { runSecurityAuditWebRoutesCases } = require('./helpers/security_audit_web_routes_cases.ts');
+  const { runSecurityAuditRuntimeCases } = require('./helpers/security_audit_runtime_cases.ts');
+  await runSecurityAuditWebCoreCases();
+  await runSecurityAuditWebRoutesCases();
+  await runSecurityAuditRuntimeCases();
+
   console.log('\nAll test_security_hardening checks passed successfully!');
 }
 

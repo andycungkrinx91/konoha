@@ -119,20 +119,22 @@ test.describe('Konoha Web UI End-to-End Suite', () => {
       timeout: 60000
     });
 
-    let masterOut = '';
-    try {
-      masterOut = execFileSync(process.execPath, [path.join(REPO_ROOT, 'tests/test_konoha_2_2_18_master.ts')], {
-        cwd: REPO_ROOT,
-        encoding: 'utf8',
-        timeout: 180000
-      });
-    } catch (err) {
-      const execErr = err && typeof err === 'object' ? (err as { stdout?: unknown; stderr?: unknown; message?: unknown }) : null;
-      const stdout = typeof execErr?.stdout === 'string' ? execErr.stdout : '';
-      const stderr = typeof execErr?.stderr === 'string' ? execErr.stderr : String(execErr?.message ?? err);
-      throw new Error(`master suite failed:\nSTDOUT:\n${stdout}\nSTDERR_TAIL:\n${stderr.slice(-600)}`);
+    for (const suiteRel of ['tests/test_taste_skill_jonin.ts', 'tests/test_web_auth_token_isolation.ts']) {
+      let suiteOut = '';
+      try {
+        suiteOut = execFileSync(process.execPath, [path.join(REPO_ROOT, suiteRel)], {
+          cwd: REPO_ROOT,
+          encoding: 'utf8',
+          timeout: 180000
+        });
+      } catch (err) {
+        const execErr = err && typeof err === 'object' ? (err as { stdout?: unknown; stderr?: unknown; message?: unknown }) : null;
+        const stdout = typeof execErr?.stdout === 'string' ? execErr.stdout : '';
+        const stderr = typeof execErr?.stderr === 'string' ? execErr.stderr : String(execErr?.message ?? err);
+        throw new Error(`${suiteRel} failed:\nSTDOUT:\n${stdout}\nSTDERR_TAIL:\n${stderr.slice(-600)}`);
+      }
+      expect(suiteOut).toContain('passed');
     }
-    expect(masterOut).toContain('ALL KONOHA 2.2.18 MASTER TESTS & BENCHMARKS PASSED');
 
     const lintOut = execFileSync(process.execPath, [path.join(REPO_ROOT, 'scripts/lint.ts')], {
       cwd: REPO_ROOT,

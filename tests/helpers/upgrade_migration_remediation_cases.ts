@@ -1,9 +1,10 @@
-#!/usr/bin/env node
 'use strict';
 
 /**
- * Regression suite for feat/v2.2.26 upgrade, packaging, client migration,
- * runtime mirror parity, init auto-setup marker parity, and SQLite v1/v2 schema order.
+ * Remediation regression cases extracted for test_upgrade_client_migration_and_synced_init:
+ * packaging launcher parity, Pi/OpenCode/hook migration, workspace mirrors,
+ * legacy v1/v2 SQLite persona_memories migration, init auto-setup marker parity,
+ * advisor_monitor fallback resolution, short-circuit upgrade checks, and v2.2.25 transition bridge.
  */
 
 const assert = require('node:assert/strict');
@@ -11,14 +12,14 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { rmSyncWithRetry } = require('./fs_cleanup.ts');
+const { writeFakeCli } = require('./fake_cli.ts');
 
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(__dirname, '..', '..');
 
 function parseResultMarker<T>(stdout: string): T {
   const marker = '__RESULT__';
-  const line = stdout
-    .split(/\r?\n/)
-    .find((entry) => entry.startsWith(marker));
+  const line = stdout.split(/\r?\n/).find((entry) => entry.startsWith(marker));
   if (line === undefined) {
     throw new assert.AssertionError({
       message: `Missing ${marker} payload in subprocess output:\n${stdout}`,
@@ -28,11 +29,7 @@ function parseResultMarker<T>(stdout: string): T {
   return JSON.parse(line.slice(marker.length)) as T;
 }
 
-function runNodeScriptWithHome(homeDir: string, scriptBody: string, extraEnv: Record<string, string> = {}): {
-  status: number | null;
-  stdout: string;
-  stderr: string;
-} {
+function runNodeScriptWithHome(homeDir: string, scriptBody: string, extraEnv: Record<string, string> = {}) {
   const res = spawnSync(process.execPath, ['-e', scriptBody], {
     cwd: ROOT,
     encoding: 'utf8',
@@ -49,24 +46,14 @@ function runNodeScriptWithHome(homeDir: string, scriptBody: string, extraEnv: Re
       ...extraEnv
     }
   });
-  return {
-    status: res.status,
-    stdout: res.stdout || '',
-    stderr: res.stderr || ''
-  };
+  return { status: res.status, stdout: res.stdout || '', stderr: res.stderr || '' };
 }
 
 function testPackageJsonIncludesLauncher(): void {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { files?: string[] };
   const filesList = Array.isArray(pkg.files) ? pkg.files : [];
-  assert.ok(
-    filesList.includes('src/file_tools_launcher.sh'),
-    'package.json files array must include src/file_tools_launcher.sh'
-  );
-  assert.ok(
-    fs.existsSync(path.join(ROOT, 'src', 'file_tools_launcher.sh')),
-    'src/file_tools_launcher.sh must exist in repository'
-  );
+  assert.ok(filesList.includes('src/file_tools_launcher.sh'), 'package.json files array must include src/file_tools_launcher.sh');
+  assert.ok(fs.existsSync(path.join(ROOT, 'src', 'file_tools_launcher.sh')), 'src/file_tools_launcher.sh must exist in repository');
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-launcher-check-'));
   try {
@@ -82,14 +69,8 @@ function testPackageJsonIncludesLauncher(): void {
     const okRecords: Array<{ status: string; details: string }> = [];
     let okErrors = 0;
     checkAndRepairFile(
-      'file_tools_launcher.sh',
-      destOk,
-      'File Tools Launcher (file_tools_launcher.sh)',
-      {
-        record: (_name, status, details) => okRecords.push({ status, details }),
-        incrementRepairs: () => {},
-        markError: () => { okErrors += 1; }
-      },
+      'file_tools_launcher.sh', destOk, 'File Tools Launcher (file_tools_launcher.sh)',
+      { record: (_n, status, details) => okRecords.push({ status, details }), incrementRepairs: () => {}, markError: () => { okErrors += 1; } },
       path.join(ROOT, 'src')
     );
     assert.strictEqual(okErrors, 0, 'checkAndRepairFile must succeed when src/file_tools_launcher.sh exists');
@@ -102,20 +83,14 @@ function testPackageJsonIncludesLauncher(): void {
     const failRecords: Array<{ status: string; details: string }> = [];
     let failErrors = 0;
     checkAndRepairFile(
-      'file_tools_launcher.sh',
-      destFail,
-      'File Tools Launcher (file_tools_launcher.sh)',
-      {
-        record: (_name, status, details) => failRecords.push({ status, details }),
-        incrementRepairs: () => {},
-        markError: () => { failErrors += 1; }
-      },
+      'file_tools_launcher.sh', destFail, 'File Tools Launcher (file_tools_launcher.sh)',
+      { record: (_n, status, details) => failRecords.push({ status, details }), incrementRepairs: () => {}, markError: () => { failErrors += 1; } },
       emptyPkgSrc
     );
     assert.strictEqual(failErrors, 1, 'missing launcher source must fail closed and mark error');
     assert.strictEqual(failRecords[0]?.status, 'FAILED');
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
   console.log('  ok   (a) package.json ships src/file_tools_launcher.sh and doctor_runtime verifies/fails closed');
 }
@@ -157,10 +132,9 @@ function testMigrateCoversPiOpenCodeAndHooks(): void {
       second: { migrated: string[]; errors: string[] };
     };
     assert.strictEqual(parsed.first.errors.length, 0);
-    for (const [p] of files) {
-      assert.ok(parsed.first.migrated.includes(p), `expected ${p} to be migrated`);
-    }
+    for (const [p] of files) assert.ok(parsed.first.migrated.includes(p), `expected ${p} to be migrated`);
     assert.deepStrictEqual(parsed.second.migrated, [], 'second pass must be idempotent');
+
     const hasDistSubpath = (filePath: string, ...segments: string[]): boolean => {
       const content = fs.readFileSync(filePath, 'utf8');
       const joined = path.join('.konoha', 'dist', ...segments);
@@ -173,7 +147,7 @@ function testMigrateCoversPiOpenCodeAndHooks(): void {
     assert.ok(hasDistSubpath(files[3][0], 'src', 'cursor_bootstrap.js'));
     assert.ok(hasDistSubpath(files[4][0], 'bin', 'cli.js'));
   } finally {
-    fs.rmSync(homeDir, { recursive: true, force: true });
+    rmSyncWithRetry(homeDir, { recursive: true, force: true });
   }
   console.log('  ok   (b) migrateLegacyClientConfigPaths covers Pi, OpenCode legacy, and hook configs');
 }
@@ -238,10 +212,7 @@ function testUpgradeInvokesClientMigrationAndWorkspaceMirrors(): void {
       path.join('apps', 'mcp-server', 'dist', 'index.js'),
       path.join('apps', 'cli', 'dist', 'index.js')
     ]) {
-      assert.ok(
-        fs.existsSync(path.join(homeDir, '.konoha', relPkg)),
-        `runtime mirror must copy workspace entry: ${relPkg}`
-      );
+      assert.ok(fs.existsSync(path.join(homeDir, '.konoha', relPkg)), `runtime mirror must copy workspace entry: ${relPkg}`);
     }
     const { buildShimContents } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_shims.js')) as {
       buildShimContents: (src: string, pkg: string, nodeCmd: string) => Record<string, string>;
@@ -253,7 +224,7 @@ function testUpgradeInvokesClientMigrationAndWorkspaceMirrors(): void {
     );
     assert.ok(shims.konoha.includes(path.join('.konoha', 'dist', 'bin', 'cli.js').replace(/\\/g, '/')));
   } finally {
-    fs.rmSync(homeDir, { recursive: true, force: true });
+    rmSyncWithRetry(homeDir, { recursive: true, force: true });
   }
   assert.strictEqual(typeof collectUpgradeChoices, 'function');
   console.log('  ok   (c) upgrade sync migrates client configs, mirrors workspaces, and replaces stale shim');
@@ -266,20 +237,13 @@ function testLegacyV1V2PersonaMemoriesMigration(): void {
   );
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-v1-mem-'));
   try {
-    // Legacy v1 DB without project_hash or session_id on persona_memories
     const v1Path = path.join(tmpDir, 'legacy_v1.db');
     const v1Conn = new SqliteDriver(v1Path);
     v1Conn.exec(`
       CREATE TABLE persona_memories (
-        id TEXT PRIMARY KEY,
-        agent_name TEXT NOT NULL,
-        memory_type TEXT NOT NULL,
-        title TEXT NOT NULL,
-        content TEXT NOT NULL,
-        tags TEXT,
-        importance INTEGER DEFAULT 1,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
+        id TEXT PRIMARY KEY, agent_name TEXT NOT NULL, memory_type TEXT NOT NULL,
+        title TEXT NOT NULL, content TEXT NOT NULL, tags TEXT, importance INTEGER DEFAULT 1,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
       );
       INSERT INTO persona_memories (id, agent_name, memory_type, title, content, tags, importance, created_at, updated_at)
       VALUES ('v1_m1', 'anbu', 'fact', 'Legacy rule', 'No project_hash or session_id yet', 'tag1', 2, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
@@ -294,28 +258,19 @@ function testLegacyV1V2PersonaMemoriesMigration(): void {
     assert.ok((v1Conn.prepare('PRAGMA foreign_key_list(persona_memories)').all() as Array<{ table: string }>).some((fk) => fk.table === 'projects'));
     v1Conn.close();
 
-    // Legacy v2 DB with project_hash (valid, empty string, and dangling orphan) but missing session_id and FK
     const v2Path = path.join(tmpDir, 'legacy_v2.db');
     const v2Conn = new SqliteDriver(v2Path);
     v2Conn.exec(`
       CREATE TABLE projects (
-        project_hash TEXT PRIMARY KEY,
-        project_path TEXT NOT NULL,
-        project_name TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
+        project_hash TEXT PRIMARY KEY, project_path TEXT NOT NULL, project_name TEXT NOT NULL,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
       );
       INSERT INTO projects (project_hash, project_path, project_name, created_at, updated_at)
       VALUES ('proj_ok', '/tmp/proj', 'proj', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
       CREATE TABLE persona_memories (
-        id TEXT PRIMARY KEY,
-        project_hash TEXT DEFAULT '',
-        agent_name TEXT NOT NULL,
-        memory_type TEXT NOT NULL,
-        title TEXT NOT NULL,
-        content TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
+        id TEXT PRIMARY KEY, project_hash TEXT DEFAULT '', agent_name TEXT NOT NULL,
+        memory_type TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
       );
       INSERT INTO persona_memories VALUES ('v2_valid', 'proj_ok', 'anbu', 'fact', 'Valid', 'Keep', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
       INSERT INTO persona_memories VALUES ('v2_empty', '', 'anbu', 'fact', 'EmptyProj', 'Normalize null', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
@@ -329,14 +284,13 @@ function testLegacyV1V2PersonaMemoriesMigration(): void {
     assert.deepStrictEqual(validateCanonicalSchema(v2Conn), { valid: true, errors: [] });
     v2Conn.close();
 
-    // Failing branch: malformed persona_memories missing NOT NULL agent_name must throw PERSONA_MEMORIES_FK_MIGRATION_FAILED cleanly
     const badPath = path.join(tmpDir, 'bad_mem.db');
     const badConn = new SqliteDriver(badPath);
     badConn.exec('CREATE TABLE persona_memories (id TEXT PRIMARY KEY, title TEXT NOT NULL);');
     assert.throws(() => setupSchema(badConn), /PERSONA_MEMORIES_FK_MIGRATION_FAILED/);
     badConn.close();
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
   console.log('  ok   (d) legacy v1/v2 persona_memories DBs migrate cleanly and malformed tables fail closed');
 }
@@ -374,8 +328,9 @@ function testInitAutoSetupMarkerParity(): void {
     const checkRes = runNodeScriptWithHome(homeDir, `
       const path = require('node:path');
       const { checkAutoSetupNeeded } = require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_lifecycle.js'))});
-      const statePath = path.join(process.env.HOME, '.konoha', '.auto_setup_state.json');
-      const agentsYaml = path.join(process.env.HOME, '.agents', 'agents.yaml');
+      const home = process.env.HOME || process.env.USERPROFILE;
+      const statePath = path.join(home, '.konoha', '.auto_setup_state.json');
+      const agentsYaml = path.join(home, '.agents', 'agents.yaml');
       const same = checkAutoSetupNeeded(false, statePath, ${JSON.stringify(pkgVer)}, agentsYaml);
       const changed = checkAutoSetupNeeded(false, statePath, '9.9.9', agentsYaml);
       process.stdout.write(JSON.stringify({ same, changed }));
@@ -388,7 +343,7 @@ function testInitAutoSetupMarkerParity(): void {
     assert.deepStrictEqual(checked.same, { needed: false, versionChanged: false }, 'doctor after init must skip redundant auto-setup');
     assert.deepStrictEqual(checked.changed, { needed: true, versionChanged: true }, 'version mismatch must invalidate auto-setup state');
   } finally {
-    fs.rmSync(homeDir, { recursive: true, force: true });
+    rmSyncWithRetry(homeDir, { recursive: true, force: true });
   }
   console.log('  ok   (e) init writes both auto-setup markers cleanly and avoids redundant doctor backfill');
 }
@@ -418,106 +373,22 @@ function testAdvisorMonitorFallbackPath(): void {
 function testAlreadyCurrentUpgradeShortCircuit(): void {
   const { isAlreadyCurrentRegistryRelease } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_verify.js')) as {
     isAlreadyCurrentRegistryRelease: (input: {
-      hasOverride: boolean;
-      forceReinstall: boolean;
-      latestKnown: boolean;
-      latestVer: string | null;
-      cleanTarget: string;
-      installedSource: string | null;
-      installedVersion: string | null;
+      hasOverride: boolean; forceReinstall: boolean; latestKnown: boolean;
+      latestVer: string | null; cleanTarget: string; installedSource: string | null; installedVersion: string | null;
     }) => boolean;
   };
-  assert.strictEqual(
-    isAlreadyCurrentRegistryRelease({
-      hasOverride: false,
-      forceReinstall: false,
-      latestKnown: true,
-      latestVer: '2.2.25',
-      cleanTarget: '2.2.26',
-      installedSource: 'installed',
-      installedVersion: '2.2.26'
-    }),
-    true,
-    'pre-publish 2.2.26 with published latest 2.2.25 must skip redundant npm install'
-  );
-  assert.strictEqual(
-    isAlreadyCurrentRegistryRelease({
-      hasOverride: false,
-      forceReinstall: false,
-      latestKnown: true,
-      latestVer: '2.2.26',
-      cleanTarget: '2.2.26',
-      installedSource: 'installed',
-      installedVersion: '2.2.26'
-    }),
-    true,
-    'matching published version 2.2.26 must skip redundant npm install unless forced'
-  );
-  assert.strictEqual(
-    isAlreadyCurrentRegistryRelease({
-      hasOverride: false,
-      forceReinstall: true,
-      latestKnown: true,
-      latestVer: '2.2.26',
-      cleanTarget: '2.2.26',
-      installedSource: 'installed',
-      installedVersion: '2.2.26'
-    }),
-    false,
-    '--force must never skip package installation'
-  );
-  assert.strictEqual(
-    isAlreadyCurrentRegistryRelease({
-      hasOverride: true,
-      forceReinstall: false,
-      latestKnown: true,
-      latestVer: '2.2.26',
-      cleanTarget: '2.2.26',
-      installedSource: 'installed',
-      installedVersion: '2.2.26'
-    }),
-    false,
-    'KONOHA_UPGRADE_TARGET tarball override must never skip package installation'
-  );
-  assert.strictEqual(
-    isAlreadyCurrentRegistryRelease({
-      hasOverride: false,
-      forceReinstall: false,
-      latestKnown: false,
-      latestVer: null,
-      cleanTarget: '2.2.26',
-      installedSource: 'installed',
-      installedVersion: '2.2.26'
-    }),
-    false,
-    'failed/offline registry lookup must not falsely claim the package is up to date'
-  );
-  assert.strictEqual(
-    isAlreadyCurrentRegistryRelease({
-      hasOverride: false,
-      forceReinstall: false,
-      latestKnown: true,
-      latestVer: '2.2.27',
-      cleanTarget: '2.2.27',
-      installedSource: 'installed',
-      installedVersion: '2.2.26'
-    }),
-    false,
-    'newer available release (2.2.27 > 2.2.26) must install the update'
-  );
-  assert.strictEqual(
-    isAlreadyCurrentRegistryRelease({
-      hasOverride: false,
-      forceReinstall: false,
-      latestKnown: true,
-      latestVer: '2.2.26',
-      cleanTarget: '2.2.26',
-      installedSource: 'unverified',
-      installedVersion: null
-    }),
-    false,
-    'unverified/missing global package must fail closed instead of skipping install'
-  );
+  const cases: Array<[Parameters<typeof isAlreadyCurrentRegistryRelease>[0], boolean, string]> = [
+    [{ hasOverride: false, forceReinstall: false, latestKnown: true, latestVer: '2.2.25', cleanTarget: '2.2.26', installedSource: 'installed', installedVersion: '2.2.26' }, true, 'pre-publish 2.2.26 with published latest 2.2.25 must skip redundant npm install'],
+    [{ hasOverride: false, forceReinstall: false, latestKnown: true, latestVer: '2.2.26', cleanTarget: '2.2.26', installedSource: 'installed', installedVersion: '2.2.26' }, true, 'matching published version 2.2.26 must skip redundant npm install unless forced'],
+    [{ hasOverride: false, forceReinstall: true, latestKnown: true, latestVer: '2.2.26', cleanTarget: '2.2.26', installedSource: 'installed', installedVersion: '2.2.26' }, false, '--force must never skip package installation'],
+    [{ hasOverride: true, forceReinstall: false, latestKnown: true, latestVer: '2.2.26', cleanTarget: '2.2.26', installedSource: 'installed', installedVersion: '2.2.26' }, false, 'KONOHA_UPGRADE_TARGET tarball override must never skip package installation'],
+    [{ hasOverride: false, forceReinstall: false, latestKnown: false, latestVer: null, cleanTarget: '2.2.26', installedSource: 'installed', installedVersion: '2.2.26' }, false, 'failed/offline registry lookup must not falsely claim the package is up to date'],
+    [{ hasOverride: false, forceReinstall: false, latestKnown: true, latestVer: '2.2.27', cleanTarget: '2.2.27', installedSource: 'installed', installedVersion: '2.2.26' }, false, 'newer available release (2.2.27 > 2.2.26) must install the update'],
+    [{ hasOverride: false, forceReinstall: false, latestKnown: true, latestVer: '2.2.26', cleanTarget: '2.2.26', installedSource: 'unverified', installedVersion: null }, false, 'unverified/missing global package must fail closed instead of skipping install']
+  ];
+  for (const [input, expected, msg] of cases) {
+    assert.strictEqual(isAlreadyCurrentRegistryRelease(input), expected, msg);
+  }
   const upgradeSrc = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'upgrade.ts'), 'utf8');
   assert.ok(
     upgradeSrc.includes('isAlreadyCurrentRegistryRelease') && upgradeSrc.includes("args.includes('--force')"),
@@ -527,12 +398,9 @@ function testAlreadyCurrentUpgradeShortCircuit(): void {
 }
 
 function testDirectV25TransitionBridgeAndShimShadowing(): void {
-  const {
-    PACK_BRIDGE_MARKER,
-    buildV25BridgeScriptSource,
-    preparePackBridge,
-    cleanupPackBridge
-  } = require(path.join(ROOT, 'scripts', 'pack_v25_bridge.ts')) as {
+  const { PACK_BRIDGE_MARKER, buildV25BridgeScriptSource, preparePackBridge, cleanupPackBridge } = require(
+    path.join(ROOT, 'scripts', 'pack_v25_bridge.ts')
+  ) as {
     PACK_BRIDGE_MARKER: string;
     buildV25BridgeScriptSource: () => string;
     preparePackBridge: (repoRoot: string) => string;
@@ -540,7 +408,7 @@ function testDirectV25TransitionBridgeAndShimShadowing(): void {
   };
   const { updateExistingShim, buildShimContents, getCandidateShimDirs } = require(
     path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_shims.js')
-  ) as typeof import('../bin/lib/runtime_shims.js');
+  ) as typeof import('../../bin/lib/runtime_shims.js');
 
   const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_v25_bridge_repo_'));
   const mockHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_v25_bridge_home_'));
@@ -557,13 +425,10 @@ function testDirectV25TransitionBridgeAndShimShadowing(): void {
     fs.mkdirSync(isolatedBridgeDir, { recursive: true });
     const orphanBridge = path.join(isolatedBridgeDir, 'cli.js');
     fs.writeFileSync(orphanBridge, buildV25BridgeScriptSource(), 'utf8');
-    // The bridge probes `npm|pnpm root -g`; a real global install on the host or
-    // runner would satisfy it, so the sandbox provides failing stubs instead.
     const stubBin = path.join(tmpRepo, 'empty-bin');
     fs.mkdirSync(stubBin, { recursive: true });
-    for (const name of ['npm', 'pnpm', 'npm.cmd', 'pnpm.cmd']) {
-      fs.writeFileSync(path.join(stubBin, name), process.platform === 'win32' ? '@echo off\r\nexit /b 1\r\n' : '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-    }
+    writeFakeCli(stubBin, 'npm', { exitCode: 1 });
+    writeFakeCli(stubBin, 'pnpm', { exitCode: 1 });
     const sandboxHome = path.join(tmpRepo, 'nohome');
     const failProbe = spawnSync(process.execPath, [orphanBridge, '--version'], {
       cwd: tmpRepo,
@@ -581,9 +446,6 @@ function testDirectV25TransitionBridgeAndShimShadowing(): void {
         NPM_CONFIG_PREFIX: ''
       }
     });
-    // A global install beside the running node satisfies the bridge, which is
-    // correct behaviour for the transition package; the probe only proves the
-    // fail-closed branch when no such install is reachable.
     const hostModules = path.resolve(process.execPath, '..', process.platform === 'win32' ? 'node_modules' : path.join('..', 'lib', 'node_modules'));
     const hostGlobalDist = ['konoha-mcp', 'konoha'].some((pkg) => fs.existsSync(path.join(hostModules, pkg, 'dist', 'bin', 'cli.js')));
     if (hostGlobalDist) {
@@ -611,7 +473,7 @@ function testDirectV25TransitionBridgeAndShimShadowing(): void {
     const { DatabaseSync } = require('node:sqlite') as { DatabaseSync: new (p: string) => { exec: (s: string) => void; prepare: (s: string) => { run: (...a: unknown[]) => void; get: (...a: unknown[]) => Record<string, unknown> }; close: () => void } };
     const dbPath = path.join(runtimeDir, 'konoha.db');
     const db = new DatabaseSync(dbPath);
-    db.exec(`PRAGMA foreign_keys=OFF; CREATE TABLE persona_memories (id TEXT PRIMARY KEY, agent_name TEXT NOT NULL, memory_type TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL, tags TEXT, importance INTEGER DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL); PRAGMA user_version = 1;`);
+    db.exec('PRAGMA foreign_keys=OFF; CREATE TABLE persona_memories (id TEXT PRIMARY KEY, agent_name TEXT NOT NULL, memory_type TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL, tags TEXT, importance INTEGER DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL); PRAGMA user_version = 1;');
     db.prepare('INSERT INTO persona_memories (id, agent_name, memory_type, title, content, tags, importance, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run('upgtst25', 'anbu', 'fact', 'v25 Seed', 'survives', 'qa', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
     db.close();
 
@@ -632,7 +494,7 @@ function testDirectV25TransitionBridgeAndShimShadowing(): void {
       }
     });
     assert.strictEqual(verRes.status, 0, `bridge transition failed:\n${verRes.stderr}\n${verRes.stdout}`);
-    assert.ok(verRes.stdout.includes(`Current Version:`), `stdout missing Current Version:\n${verRes.stdout}`);
+    assert.ok(verRes.stdout.includes('Current Version:'), `stdout missing Current Version:\n${verRes.stdout}`);
     assert.ok(!verRes.stdout.includes('Web UI application installed'), 'stdout must stay clean on --version');
     assert.ok(fs.existsSync(path.join(runtimeDir, 'dist', 'bin', 'cli.js')), 'dist/bin/cli.js must be synced');
     assert.ok(fs.existsSync(path.join(runtimeDir, 'packages', 'kernel', 'dist', 'index.js')), 'workspace mirrors must be synced');
@@ -660,8 +522,7 @@ function testDirectV25TransitionBridgeAndShimShadowing(): void {
     const prevPath = process.env.PATH;
     try {
       process.env.PATH = `${localBin}${path.delimiter}${prevPath || ''}`;
-      const candDirs = getCandidateShimDirs(process.platform === 'win32', mockHome);
-      assert.ok(candDirs.has(localBin), '~/.local/bin with dangling/shadow shim must be discovered');
+      assert.ok(getCandidateShimDirs(process.platform === 'win32', mockHome).has(localBin), '~/.local/bin with dangling/shadow shim must be discovered');
     } finally {
       process.env.PATH = prevPath;
     }
@@ -672,14 +533,13 @@ function testDirectV25TransitionBridgeAndShimShadowing(): void {
     updateExistingShim(shadowShim, contents[path.basename(shadowShim)], { mode: 0o755, isWin: process.platform === 'win32', sourceCli: distCli }, report);
     assert.ok(fs.readFileSync(shadowShim, 'utf8').includes(distCli.replace(/\\/g, '/')), 'shadow shim must be repaired to dist/bin/cli.js');
   } finally {
-    fs.rmSync(tmpRepo, { recursive: true, force: true });
-    fs.rmSync(mockHome, { recursive: true, force: true });
+    rmSyncWithRetry(tmpRepo, { recursive: true, force: true });
+    rmSyncWithRetry(mockHome, { recursive: true, force: true });
   }
   console.log('  ok   v2.2.25 pack bridge transition, runtime/DB sync, and ~/.local/bin shim repair verified');
 }
 
-function main(): void {
-  console.log('Running test_v2_2_26_upgrade_and_migration_remediation...');
+function runUpgradeMigrationRemediationCases(): void {
   testPackageJsonIncludesLauncher();
   testMigrateCoversPiOpenCodeAndHooks();
   testUpgradeInvokesClientMigrationAndWorkspaceMirrors();
@@ -688,7 +548,6 @@ function main(): void {
   testAdvisorMonitorFallbackPath();
   testAlreadyCurrentUpgradeShortCircuit();
   testDirectV25TransitionBridgeAndShimShadowing();
-  console.log('\nAll test_v2_2_26_upgrade_and_migration_remediation checks passed!');
 }
 
-main();
+module.exports = { runUpgradeMigrationRemediationCases };

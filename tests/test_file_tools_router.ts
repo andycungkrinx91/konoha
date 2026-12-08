@@ -43,4 +43,68 @@ assert.ok(
 
 console.log('  ✓ file_tools_router parameter resolution verified.');
 
+// Legacy alias pruning & canonical schema completeness (consolidated from test_legacy_regression_guard)
+{
+  const activeSchemas = router.listToolSchemas();
+  const activeToolNames = new Set(activeSchemas.map((t: { name: string }) => t.name));
+
+  const BANNED_FROM_TOOL_LIST = [
+    'find_skills',
+    'build_with_image_design',
+    'delegate_to_sannin',
+    'delegate_to_kage',
+    'delegate_to_jonin',
+    'delegate_to_anbu',
+    'delegate_to_chunin',
+    'delegate_to_tokubetsu_jonin',
+    'delegate_to_genin'
+  ];
+
+  for (const tool of BANNED_FROM_TOOL_LIST) {
+    assert.ok(
+      !activeToolNames.has(tool),
+      `Deprecated tool "${tool}" must not be advertised in listToolSchemas()`
+    );
+    assert.ok(
+      !router.MCP_MANIFEST.tools.some((t: { name: string }) => t.name === tool),
+      `Removed alias "${tool}" must not exist in MCP_MANIFEST.tools`
+    );
+    assert.strictEqual(
+      router.TOOL_HANDLERS[tool],
+      undefined,
+      `Removed alias "${tool}" must not exist in TOOL_HANDLERS`
+    );
+  }
+
+  const CANONICAL_REQUIRED_TOOLS = [
+    'find_skill',
+    'list_skills',
+    'get_skill',
+    'build_from_source',
+    'build_from_text',
+    'sannin',
+    'kage',
+    'jonin',
+    'anbu',
+    'chunin',
+    'tokubetsu_jonin',
+    'genin',
+    'report_from_agent',
+    'get_project_context',
+    'save_project_context',
+    'query_project_memory',
+    'check_readiness',
+    'get_task_evidence',
+    'get_slop_findings'
+  ];
+
+  for (const tool of CANONICAL_REQUIRED_TOOLS) {
+    assert.ok(
+      activeToolNames.has(tool),
+      `Canonical tool "${tool}" must be present in active schemas`
+    );
+  }
+  console.log('  ✓ Legacy alias pruning and canonical schema surface verified.');
+}
+
 console.log('All tests in test_file_tools_router.js passed!\n');

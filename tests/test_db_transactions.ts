@@ -6,10 +6,12 @@ const path = require('path');
 const os = require('os');
 const Database = require('@konoha/kernel').SqliteDatabase;
 const personaMemory = require('@konoha/domain').personaMemory;
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_tx_test_'));
 const dbPath = path.join(tmpDir, 'test_tx.db');
 
+async function main() {
 try {
   // Test 1: deleteProject atomicity
   {
@@ -219,8 +221,111 @@ try {
     }
   }
 
+  // Additional DB safety, checkpoint, savings, and driver remediation checks
+  {
+    const { spawnSync } = require('child_process');
+    const dbMod = require('../dist/src/db');
+    const { dbRecovery, dbSavings } = require('@konoha/kernel');
+    const { KonohaCheckpointSaver } = require('@konoha/domain');
+
+    const existingBackup = path.join(tmpDir, 'existing.backup.db');
+    fs.writeFileSync(existingBackup, 'ORIGINAL_BACKUP_SENTINEL', 'utf8');
+    assert.throws(() => dbMod.backupDatabase(existingBackup, path.join(tmpDir, 'missing_source.db'), true));
+    assert.strictEqual(fs.readFileSync(existingBackup, 'utf8'), 'ORIGINAL_BACKUP_SENTINEL', 'C5: failed backup must not clobber existing target');
+
+    const rollbackDir = path.join(tmpDir, 'rollback_test');
+    fs.mkdirSync(rollbackDir, { recursive: true });
+    const targetDb = path.join(rollbackDir, 'target.db');
+    const stagedDb = path.join(rollbackDir, 'staged.db');
+    const c1 = new Database(targetDb);
+    c1.exec("CREATE TABLE keep(v TEXT); INSERT INTO keep VALUES ('safe');");
+    c1.close();
+    const c2 = new Database(stagedDb);
+    c2.exec("CREATE TABLE keep(v TEXT); INSERT INTO keep VALUES ('staged');");
+    c2.close();
+    assert.throws(
+      () => dbRecovery.restoreDatabase({
+        dbPath: targetDb,
+        backupPath: stagedDb,
+        targetPath: targetDb,
+        force: true,
+        _simulateAtomicFailure: true
+      }),
+      /original database preserved/
+    );
+    const verify = new Database(targetDb);
+    const keepRow = verify.prepare('SELECT v FROM keep').get();
+    verify.close();
+    assert.strictEqual(keepRow.v, 'safe', 'C5: rollback must restore original database after failure');
+
+    assert.throws(() => new Database(':memory:', { timeout: -5 }), RangeError);
+    const corruptCkptDb = new Database(':memory:');
+    const saver = new KonohaCheckpointSaver(corruptCkptDb);
+    saver.setup();
+    corruptCkptDb.prepare(
+      'INSERT INTO lg_checkpoints (thread_id, checkpoint_ns, checkpoint_id, parent_checkpoint_id, type, checkpoint, metadata) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run('bad-th', '', 'ck-1', null, 'json', '{corrupt-json', '{}');
+    assert.throws(() => saver.getLatestCheckpointSync({ threadId: 'bad-th' }), /Corrupt checkpoint/);
+    const ckptList: unknown[] = [];
+    saver.db.prepare(
+      'INSERT INTO lg_checkpoints (thread_id, checkpoint_ns, checkpoint_id, parent_checkpoint_id, type, checkpoint, metadata) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run('good-th', '', 'ck-2', null, 'json', '{}', JSON.stringify({ 'user-id': 'alice' }));
+    for await (const item of saver.list({ configurable: { thread_id: 'good-th' } }, { filter: { 'user-id': 'alice' } })) {
+      ckptList.push(item);
+    }
+    assert.strictEqual(ckptList.length, 1, 'H11: quoted metadata filter key with hyphen must match');
+    corruptCkptDb.close();
+
+    // NEW-H1/M10: read-only getSavingsReport vs sanitize:true, plus empty DB and :memory:
+    const savingsDbPath = path.join(tmpDir, 'savings_test.db');
+    const sConn = dbMod.getConnection(savingsDbPath, false);
+    dbMod.setupSchema(sConn);
+    sConn.prepare(
+      "INSERT INTO tool_calls (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client) VALUES ('yamanaka', 'q', 10, 5000, 4990, 1247, 'yamanaka', 'opencode')"
+    ).run();
+    sConn.close();
+    dbSavings.getSavingsReport(savingsDbPath);
+    const verifyRo = dbMod.getConnection(savingsDbPath, false);
+    const rowAfterRo = verifyRo.prepare("SELECT total_library_bytes, bytes_saved FROM tool_calls WHERE tool = 'yamanaka'").get();
+    verifyRo.close();
+    assert.strictEqual(rowAfterRo.total_library_bytes, 5000, 'M10: read-only getSavingsReport must not mutate tool_calls');
+    dbSavings.getSavingsReport(savingsDbPath, { sanitize: true });
+    const verifyRw = dbMod.getConnection(savingsDbPath, false);
+    const rowAfterSanitize = verifyRw.prepare("SELECT total_library_bytes, bytes_saved FROM tool_calls WHERE tool = 'yamanaka'").get();
+    verifyRw.close();
+    assert.strictEqual(rowAfterSanitize.total_library_bytes, 10);
+    assert.strictEqual(rowAfterSanitize.bytes_saved, 0);
+
+    const emptyDbPath = path.join(tmpDir, 'empty_savings.db');
+    const emptyConn = new Database(emptyDbPath);
+    emptyConn.close();
+    assert.strictEqual(dbSavings.getSavingsReport(emptyDbPath).alltime.calls, 0);
+    assert.strictEqual(dbSavings.getSavingsReport(':memory:').alltime.calls, 0);
+
+    const pruneMissing = spawnSync(
+      process.execPath,
+      [path.join(__dirname, '..', 'packages', 'domain', 'dist', 'agent_stats.js'), '--prune'],
+      { encoding: 'utf8' }
+    );
+    assert.strictEqual(pruneMissing.status, 1);
+
+    const drv = new Database(':memory:');
+    drv.exec('CREATE TABLE d_test (id INTEGER PRIMARY KEY, val TEXT)');
+    const stmt = drv.prepare('INSERT INTO d_test (val) VALUES (:val)');
+    const splitNonPlain = stmt._splitBindArgs([new Date(), /re/]);
+    assert.strictEqual(splitNonPlain.named, null);
+    assert.strictEqual(splitNonPlain.positional.length, 2);
+    drv.close();
+  }
+
   console.log('test_db_transactions: PASS');
 } finally {
   try { require('@konoha/kernel').dbFacade.closePooledConnections(); } catch (_) {}
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  tryRmSyncWithRetry(tmpDir, { label: 'test_db_transactions' });
 }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

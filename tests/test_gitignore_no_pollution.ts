@@ -54,6 +54,7 @@ function runTests() {
       '.omp/plans/',
       '.omp/plans',
       '.omp/.',
+      '.env',
       '',
       'dist/'
     ].join('\n');
@@ -67,6 +68,7 @@ function runTests() {
     assert.ok(!cleanedText.includes('.omp/.'), '.omp/. must be removed');
     assert.ok(!cleanedText.includes('/PLAN.md'), '/PLAN.md must be removed from unrelated project');
     assert.ok(cleanedText.includes('node_modules/'), 'User node_modules/ entry must be preserved');
+    assert.ok(cleanedText.includes('.env'), 'User .env entry must be preserved');
     assert.ok(cleanedText.includes('dist/'), 'User dist/ entry must be preserved');
 
     // Idempotency check

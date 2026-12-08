@@ -11,6 +11,7 @@ const os = require('os');
 const path = require('path');
 
 const router = require('../dist/src/mcp/sannin_router');
+const { parseKonohaCommandInvocation, classifyExecutionTrack } = require('../dist/src/mcp/workflow_sannin');
 
 let passed = 0;
 
@@ -29,7 +30,150 @@ const BUILD_PROMPT = 'build a sveltekit responsive landing page component';
 const HEAVY_PROMPT = 'refactor the auth layer and migrate the session store so tokens rotate safely';
 const LOOKUP_PROMPT = 'what does classifyExecutionTrack return?';
 
-function run() {
+const { getDb } = require('../dist/src/db');
+const { parseYaml } = require('@konoha/primitives');
+const keywordScoring = require('../dist/src/mcp/sannin_keyword_scoring');
+const {
+  rankAgentCandidates,
+  routeByKeywordsWithPrompt,
+  detectParallelWorkstreams,
+  runSanninAsync
+} = require('../dist/src/mcp/workflow_sannin');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+
+async function runRoutingRegressionChecks() {
+  const sjPath = require.resolve(path.join(__dirname, '..', 'dist', 'src', 'mcp', 'structured_judgment'));
+  const agentsYamlPath = path.join(__dirname, '..', 'src', 'templates', 'agents.yaml');
+  const parsedAgents = parseYaml(fs.readFileSync(agentsYamlPath, 'utf8'));
+  assert.ok(Array.isArray(parsedAgents) && parsedAgents.length >= 8, 'src/templates/agents.yaml must parse into agents');
+
+  const connSeed = getDb();
+  try {
+    connSeed.prepare('DELETE FROM agents').run();
+    const insert = connSeed.prepare(
+      'INSERT INTO agents (name, title, purpose, delegation_keywords, skills) VALUES (?, ?, ?, ?, ?)'
+    );
+    for (const agent of parsedAgents) {
+      insert.run(
+        agent.name,
+        agent.title || null,
+        agent.purpose || null,
+        agent.delegationKeywords || agent.delegation_keywords || null,
+        JSON.stringify(Array.isArray(agent.skills) ? agent.skills : [])
+      );
+    }
+  } finally {
+    connSeed.close();
+  }
+
+  const tmpTaskDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sannin-routing-reg-'));
+  try {
+    section('Sannin keyword scoring & pipeline ambiguity regressions');
+
+    check('agents.yaml removes yamanaka self-keyword/rendering and adds anbu refactor/python terms', () => {
+      const yamanaka = parsedAgents.find((a) => a.name === 'yamanaka');
+      const anbu = parsedAgents.find((a) => a.name === 'anbu');
+      assert.ok(yamanaka && anbu, 'both yamanaka and anbu must exist in agents.yaml');
+
+      const yKws = String(yamanaka.delegationKeywords).toLowerCase().split(',').map((s) => s.trim());
+      assert.ok(!yKws.includes('yamanaka'));
+      assert.ok(!yKws.includes('rendering'));
+      assert.ok(yKws.includes('3d rendering'));
+
+      const aKws = String(anbu.delegationKeywords).toLowerCase().split(',').map((s) => s.trim());
+      for (const term of ['refactor', 'split', 'module', 'python', 'test']) {
+        assert.ok(aKws.includes(term), `anbu delegationKeywords missing "${term}"`);
+      }
+    });
+
+    check('file paths and exclusion/deferral clauses are stripped before scoring', () => {
+      const raw = 'Refactor and split Shared/konoha-anime-film/yamanaka-arena-90s/build_90s_audio.py into cohesive modules under 700 lines before Yamanaka rendering. No audio/video generation, no Yamanaka contact, not Yamanaka.';
+      const clean = keywordScoring.sanitizePromptForRouting(raw);
+      assert.ok(!clean.includes('yamanaka'));
+      assert.ok(!clean.includes('rendering'));
+      assert.ok(!clean.includes('generation'));
+      assert.ok(clean.includes('refactor') && clean.includes('split') && clean.includes('modules'));
+    });
+
+    check('partial-token fallback & word boundaries prevent false hits', () => {
+      assert.strictEqual(keywordScoring.calculateSingleKeywordScore('generate regression tests for python audio script', 'generate 3d'), 0);
+      assert.strictEqual(keywordScoring.calculateSingleKeywordScore('update the data model schema', '3d model'), 0);
+      assert.strictEqual(keywordScoring.calculateSingleKeywordScore('generate a 3d procedural asset', 'generate 3d'), 2);
+      assert.strictEqual(keywordScoring.calculateSingleKeywordScore('generate 3d mesh in blender', 'generate 3d'), 4);
+      assert.strictEqual(keywordScoring.calculateSingleKeywordScore('apply the fix and reply to the object handler', 'ply'), 0);
+      assert.strictEqual(keywordScoring.calculateSingleKeywordScore('apply the fix and reply to the object handler', 'obj'), 0);
+      assert.strictEqual(keywordScoring.calculateSingleKeywordScore('export the mesh to ply and obj formats', 'ply'), 2);
+      assert.strictEqual(keywordScoring.calculateSingleKeywordScore('export the mesh to ply and obj formats', 'obj'), 2);
+      assert.strictEqual(keywordScoring.calculateSingleKeywordScore('deploy via ci/cd pipeline', 'ci/cd'), 2);
+    });
+
+    check('exact maintenance prompt, negated spatial, symptom phrasing, and 3D routing', () => {
+      const exactPrompt =
+        'Fix the Sannin routing bug and modularize Shared/konoha-anime-film/yamanaka-arena-90s/build_90s_audio.py into cohesive python modules <=700 lines, preserving behavior and tests before Yamanaka rendering. Generate regression tests (not Yamanaka). No audio/video generation, no Yamanaka contact, no release.';
+      const ranked = rankAgentCandidates(exactPrompt);
+      assert.ok(ranked.length > 0);
+      assert.strictEqual(ranked[0].agent, 'anbu');
+      assert.strictEqual(ranked.find((r) => r.agent === 'yamanaka'), undefined);
+      assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, exactPrompt), 'anbu');
+      assert.ok(!detectParallelWorkstreams(exactPrompt).some((w) => w.agent === 'yamanaka'));
+
+      const negSpatial = 'Refactor python audio module with unit tests; do not create a 3d model or export glb.';
+      assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, negSpatial), 'anbu');
+
+      const symptomPrompt = 'Fix 404 not found bug in backend API endpoint when there is no token';
+      const symClean = keywordScoring.sanitizePromptForRouting(symptomPrompt);
+      assert.ok(symClean.includes('backend') && symClean.includes('api endpoint'));
+      assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, symptomPrompt), 'anbu');
+
+      const real3d = 'Generate 3d model of a lantern in Blender, run manifold CSG checks, and export GLB with PBR texture';
+      assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, real3d), 'yamanaka');
+    });
+
+    const tieConn = getDb();
+    try {
+      tieConn.prepare('DELETE FROM agents').run();
+      tieConn.prepare('INSERT INTO agents (name, delegation_keywords, skills) VALUES (?, ?, ?)').run('anbu', 'backend, server', '["anbu-skill"]');
+      tieConn.prepare('INSERT INTO agents (name, delegation_keywords, skills) VALUES (?, ?, ?)').run('jonin', 'frontend, component', '["jonin-skill"]');
+    } finally {
+      tieConn.close();
+    }
+
+    const judgeCalls: unknown[] = [];
+    const realSj = require(sjPath);
+    const savedEntry = require.cache[sjPath];
+    require.cache[sjPath] = {
+      id: sjPath,
+      filename: sjPath,
+      loaded: true,
+      children: [],
+      paths: [],
+      exports: {
+        ...realSj,
+        judgeRoute: async (opts: unknown) => {
+          judgeCalls.push(opts);
+          return { source: 'model', agent: 'anbu', confidence: 0.91, reason: 'backend owns split' };
+        }
+      }
+    } as unknown as NodeJS.Module;
+
+    try {
+      const pipelinePrompt = 'pipeline: refactor backend server and frontend component';
+      const res = JSON.parse(await runSanninAsync(pipelinePrompt, null, tmpTaskDir, 'pipeline-ambig-sess', {}));
+      assert.strictEqual(res.execution_mode, 'pipeline');
+      assert.strictEqual(judgeCalls.length, 1, 'pipeline mode must invoke ambiguity judgment when top candidates tie');
+      assert.strictEqual(res.selected_agent, 'anbu');
+      assert.strictEqual(res.route.judgment.source, 'model');
+      passed += 1;
+      console.log('  ok pipeline mode runs ambiguity judgment when candidates tie');
+    } finally {
+      require.cache[sjPath] = savedEntry;
+    }
+  } finally {
+    tryRmSyncWithRetry(tmpTaskDir, { label: 'sannin_routing_reg' });
+  }
+}
+
+async function run() {
   section('Signal scoring');
   check('mutation / heavy / read-only verbs are separated', () => {
     const fix = router.scoreRouteSignals('fix the typo in README');
@@ -213,13 +357,42 @@ function run() {
     assert.strictEqual(JSON.parse(fs.readFileSync(statusPath, 'utf8')).route_mode, 'delegate');
   });
 
+  section('Command invocation classification & track accuracy benchmark');
+  check('12 canonical & informal invocations classify at >= 95% accuracy', () => {
+    const cases = [
+      { input: '/konoha Architect a multi-region distributed payment ledger', mode: 'konoha_orchestrator', slash: true, track: 'full_sdlc' },
+      { input: '/sannin Build fullstack dashboard and backend API', mode: 'konoha_orchestrator', slash: true, track: 'full_sdlc' },
+      { input: '/genin Trace all references to computeProjectHash', mode: 'direct_subagent', agent: 'genin', track: 'fast_track' },
+      { input: '/anbu Fix SQLite column mismatch in activity_controller.js', mode: 'direct_subagent', agent: 'anbu', track: 'fast_track' },
+      { input: '/jonin Redesign the Agent Activity full-screen modal', mode: 'direct_subagent', agent: 'jonin', track: 'fast_track' },
+      { input: '/kage Review system architecture and threat boundaries', mode: 'direct_subagent', agent: 'kage', track: 'fast_track' },
+      { input: '/chunin Research WebGPU shader pipelines', mode: 'direct_subagent', agent: 'chunin', track: 'fast_track' },
+      { input: '/tokubetsu-jonin Write API specification document', mode: 'direct_subagent', agent: 'tokubetsu_jonin', track: 'fast_track' },
+      { input: '/akatsuki Run OWASP red-team security audit', mode: 'direct_subagent', agent: 'akatsuki', track: 'fast_track' },
+      { input: 'quick question', mode: 'konoha_orchestrator', slash: false, track: 'fast_track' },
+      { input: 'fix typo in variable name', mode: 'konoha_orchestrator', slash: false, track: 'fast_track' },
+      { input: 'Implement authentication controller and Svelte login form', mode: 'konoha_orchestrator', slash: false, track: 'full_sdlc' }
+    ];
+    let correct = 0;
+    for (const c of cases) {
+      const parsed = parseKonohaCommandInvocation(c.input);
+      const track = classifyExecutionTrack(c.input);
+      const modeOk = parsed.invocationMode === c.mode;
+      const agentOk = !c.agent || parsed.targetAgent === c.agent;
+      const slashOk = c.slash === undefined || parsed.explicitSlash === c.slash;
+      if (modeOk && agentOk && slashOk && track === c.track) correct++;
+    }
+    const accuracyPct = (correct / cases.length) * 100;
+    assert.ok(accuracyPct >= 95, `Expected accuracy >= 95%, got ${accuracyPct.toFixed(1)}%`);
+  });
+
+  await runRoutingRegressionChecks();
+
   console.log(`\n${passed} checks passed`);
 }
 
-try {
-  run();
-} catch (err) {
+run().catch((err) => {
   console.error(`\nFAILED: ${(err instanceof Error ? err.message : String(err))}`);
   console.error(String(err instanceof Error ? err.stack : err).split('\n').slice(1, 4).join('\n'));
   process.exit(1);
-}
+});

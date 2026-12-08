@@ -1,9 +1,16 @@
 'use strict';
+require('./helpers/isolate_db.ts');
 
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const {
+  MAX_ADVISOR_TURN_TOKENS,
+  buildAdvisorCoreCharter,
+  retrieveAdvisorDynamicContext
+} = require('../dist/src/workflow/kage-reviewer/advisor_monitor');
 // Install the slop-gate stub BEFORE ../src/mcp/workflow is required: review.js
 // destructures runAislopGate at load time, so reassigning the module export later
 // would be invisible to it. The installed stub delegates through a mutable
@@ -347,6 +354,86 @@ async function runTests() {
     const resetStatus = sanninWorkflowReset(taskDir);
     assert.strictEqual(resetStatus.phase, 'route', 'sanninWorkflowReset must reset phase to route');
     console.log('✓ Test 8: Sannin workflow facade helpers verified');
+  }
+
+  // Test 9: Direct /genin without Gate 2, unspawned directive, and parallel proof + Always-On Advisor
+  {
+    const charter = buildAdvisorCoreCharter();
+    assert.ok(charter.tokens_used <= MAX_ADVISOR_TURN_TOKENS, `Advisor charter tokens ${charter.tokens_used} > ${MAX_ADVISOR_TURN_TOKENS}`);
+
+    const directDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_direct_'));
+    const unspawnedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_unspawned_'));
+    const parDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_par_'));
+    try {
+      fs.writeFileSync(path.join(directDir, 'status.json'), JSON.stringify({
+        project_path: directDir, confidence: 100, ai_slop_clean: true, ai_slop_findings: 0
+      }, null, 2), 'utf8');
+      const directStep1 = await runKonohaGraph({
+        prompt: '/genin Map all exports in src/mcp/workflow_sannin.js',
+        taskDir: directDir,
+        projectPath: directDir,
+        threadId: `direct_${Date.now()}`,
+        sliceExecutor: async (task) => ({ task_id: task.id, status: 'completed', summary: `Mapped exports for ${task.id}`, child_execution_verified: true })
+      });
+      const directStatus = directStep1.workflow_status || JSON.parse(fs.readFileSync(path.join(directDir, 'status.json'), 'utf8'));
+      assert.strictEqual(directStep1.invocationMode, 'direct_subagent');
+      assert.strictEqual(directStep1.directSubagent, 'genin');
+      assert.strictEqual(directStep1.mandatoryKageReview, true);
+      assert.strictEqual(directStep1.phase, 'done', 'direct subagent run must complete without Gate 2');
+      assert.ok(directStatus.advisor_audit_log.length >= 2, 'Advisor lifecycle telemetry must be recorded');
+
+      fs.writeFileSync(path.join(unspawnedDir, 'status.json'), JSON.stringify({
+        project_path: unspawnedDir, confidence: 100, ai_slop_clean: true, ai_slop_findings: 0
+      }, null, 2), 'utf8');
+      const unspawned = await runKonohaGraph({
+        prompt: '/genin Map all exports in src/mcp/workflow_sannin.js',
+        taskDir: unspawnedDir,
+        projectPath: unspawnedDir,
+        threadId: `unspawned_${Date.now()}`
+      });
+      assert.strictEqual(unspawned.spawnPending, true, 'an unexecuted slice must report spawnPending');
+      assert.strictEqual(unspawned.phase, 'execute', 'an unexecuted slice must stay in the execute phase');
+      const unspawnedPending = unspawned.spawn_pending || [];
+      assert.ok(unspawnedPending.length >= 1, 'the client must receive the slice it has to spawn');
+      assert.ok(
+        unspawnedPending.every((p) => typeof p.spawn_directive === 'string' && p.spawn_directive.includes('Spawn')),
+        'every pending slice must carry a spawn directive'
+      );
+
+      fs.writeFileSync(path.join(parDir, 'status.json'), JSON.stringify({
+        project_path: parDir,
+        plan: '1. Backend API\n2. Frontend UI',
+        plan_approved: true,
+        human_signed_off: true,
+        confidence: 100,
+        ai_slop_clean: true,
+        ai_slop_findings: 0,
+        phase: 'execute',
+        tasks: [
+          { id: 't1', agent: 'anbu', task: 'Build API endpoint', status: 'pending', owned_files: ['src/api.js'] },
+          { id: 't2', agent: 'jonin', task: 'Build UI view', status: 'pending', owned_files: ['src/View.svelte'] }
+        ]
+      }, null, 2), 'utf8');
+
+      const parRes = await runKonohaGraph({
+        prompt: '/konoha Build backend API endpoint and frontend UI component',
+        taskDir: parDir,
+        projectPath: parDir,
+        threadId: `par_${Date.now()}`,
+        sliceExecutor: async (task) => ({ task_id: task.id, status: 'completed', summary: `Delivered ${task.id}`, child_execution_verified: true })
+      });
+      const parStatus = parRes.workflow_status || JSON.parse(fs.readFileSync(path.join(parDir, 'status.json'), 'utf8'));
+      assert.ok(parStatus.parallel_execution_proof, 'Parallel execution proof must be recorded');
+      assert.strictEqual(parStatus.parallel_execution_proof.concurrent_count, 2);
+
+      const dynCtx = retrieveAdvisorDynamicContext({ taskDir: parDir, status: parStatus });
+      assert.ok(dynCtx.context.includes('Tasks (2)'), 'Advisor dynamic context must summarize parallel tasks');
+      console.log('✓ Test 9: Direct /genin, unspawned directive, and parallel proof + Always-On Advisor verified');
+    } finally {
+      rmSyncWithRetry(directDir, { recursive: true, force: true });
+      rmSyncWithRetry(unspawnedDir, { recursive: true, force: true });
+      rmSyncWithRetry(parDir, { recursive: true, force: true });
+    }
   }
 
   console.log('\nAll test_langgraph_workflow tests passed cleanly!');

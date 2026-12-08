@@ -7,6 +7,12 @@ const os = require('os');
 const { readFileRange } = require('../dist/src/file_tools/read_file_range');
 const { readFileHead } = require('../dist/src/file_tools/read_file_head');
 const { getFileStructure } = require('../dist/src/file_tools/get_file_structure');
+const { assertWithinAllowed } = require('../dist/src/file_tools_router');
+const { isTrustedKonohaTaskReadPath, isCanonicalKonohaSubagentName } = require('../dist/src/hook-base');
+const { computeProjectHash } = require('@konoha/domain').personaMemoryProjects;
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+
+const REPO_ROOT = path.resolve(__dirname, '..');
 
 async function testFileToolsAccuracy() {
   console.log('Running test_file_tools_accuracy...');
@@ -110,6 +116,39 @@ func main() {
     assert(goNames.some(n => n.includes('Start')), 'Must detect method Start');
     assert(goNames.some(n => n.includes('main')), 'Must detect func main');
     console.log('✓ Go symbol extraction accuracy verified');
+
+    const homeDir = os.homedir();
+    const clients = ['antigravity', 'claude', 'cursor', 'opencode', 'commandcode', 'codex', 'pi', 'omp'];
+    for (const client of clients) {
+      const projectId = computeProjectHash(REPO_ROOT).slice(0, 12);
+      const sessionId = `sess_${client}_mw74elgs_${Math.floor(Math.random() * 900000 + 100000)}`;
+      const taskId = `task_mw74g0aa_${client}`;
+      const dynamicTarget = path.join(homeDir, '.konoha', 'tmp', client, projectId, sessionId, 'scratch', 'tasks', taskId, 'walkthrough_todos.json');
+      const targetDir = path.dirname(dynamicTarget);
+      const sessDir = path.join(homeDir, '.konoha', 'tmp', client, projectId, sessionId);
+      fs.mkdirSync(targetDir, { recursive: true });
+      try {
+        const payload = JSON.stringify({
+          task_id: taskId,
+          todos: [{ id: '1', content: `Verify trusted Konoha task read path for ${client}`, status: 'completed' }]
+        }, null, 2);
+        fs.writeFileSync(dynamicTarget, payload, 'utf8');
+
+        assert.strictEqual(isTrustedKonohaTaskReadPath(dynamicTarget), true, `Dynamic walkthrough_todos.json path must be trusted for ${client}`);
+        assert.doesNotThrow(() => assertWithinAllowed(dynamicTarget), `file_tools_router must allow read of walkthrough_todos.json for ${client}`);
+        const headRes = readFileHead({ file_path: dynamicTarget, max_lines: 20, workspace: REPO_ROOT }).text;
+        assert.ok(headRes.includes(taskId), `read_file_head must read walkthrough_todos.json outside workspace for ${client}`);
+        assert.strictEqual(isTrustedKonohaTaskReadPath(`${targetDir}/../../../etc/passwd`), false);
+        assert.strictEqual(isTrustedKonohaTaskReadPath(`${targetDir}/arbitrary_script.sh`), false);
+      } finally {
+        rmSyncWithRetry(sessDir, { recursive: true, force: true });
+      }
+    }
+    assert.strictEqual(isTrustedKonohaTaskReadPath('/etc/passwd'), false);
+    for (const name of ['sannin', 'kage', 'jonin', 'anbu', 'chunin', 'tokubetsu_jonin', 'genin', 'akatsuki', 'yamanaka', 'advisor']) {
+      assert.strictEqual(isCanonicalKonohaSubagentName(name), true);
+    }
+    console.log('✓ Trusted Konoha task read path (walkthrough_todos.json) & traversal rejection verified');
 
     console.log('All test_file_tools_accuracy checks passed with 100% precision!');
   } finally {

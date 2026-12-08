@@ -463,11 +463,14 @@ function testUpgradeBootsRuntimeMcpServerAndFailsClosed(): void {
   console.log('  ok   (3) upgrade boot probe boots the synced MCP server and fails closed on a missing workspace package');
 }
 
+const { runUpgradeMigrationRemediationCases } = require('./helpers/upgrade_migration_remediation_cases.ts');
+
 function main(): void {
   console.log('Running test_upgrade_client_migration_and_synced_init...');
   testUpgradeHealsAllClientPathsWithBackups();
   testInitYesFromSyncedKonohaRuntimeWithoutRepo();
   testUpgradeBootsRuntimeMcpServerAndFailsClosed();
+  runUpgradeMigrationRemediationCases();
   console.log('\nAll test_upgrade_client_migration_and_synced_init checks passed!');
 }
 

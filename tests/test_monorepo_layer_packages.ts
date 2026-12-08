@@ -643,6 +643,7 @@ async function main() {
   checkPrimitivesHardening();
   await checkCompiledLayerPackagesAndApps();
   checkPhysicalExtractionReexports();
+  await require('./helpers/core_ts_batch_shared.ts').runCoreTsBatchSuites();
   console.log('\nAll test_monorepo_layer_packages checks passed!');
 }
 

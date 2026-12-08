@@ -424,6 +424,9 @@ async function run() {
     fs.rmSync(root8, { recursive: true, force: true });
   }
 
+  const { runWorkflowGateRemediationCases } = require('./helpers/workflow_gate_remediation_cases.ts');
+  await runWorkflowGateRemediationCases();
+
   console.log('\nAll test_workflow_gates passed cleanly!');
 }
 

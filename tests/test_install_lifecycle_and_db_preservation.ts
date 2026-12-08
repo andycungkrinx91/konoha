@@ -4,6 +4,57 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+
+function runSafeClientInstallAndUserPreservationChecks() {
+  const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_install_lifecycle_'));
+  const sandboxHome = path.join(sandboxRoot, 'home');
+  const sandboxProj = path.join(sandboxRoot, 'user_project');
+  fs.mkdirSync(sandboxHome, { recursive: true });
+  fs.mkdirSync(sandboxProj, { recursive: true });
+
+  const userAgentsDir = path.join(sandboxHome, '.gemini', 'antigravity-cli', 'agents');
+  const userConvsDir = path.join(sandboxHome, '.gemini', 'antigravity-cli', 'conversations');
+  fs.mkdirSync(userAgentsDir, { recursive: true });
+  fs.mkdirSync(userConvsDir, { recursive: true });
+  const customAgentPath = path.join(userAgentsDir, 'custom_user_agent.md');
+  const customConvPath = path.join(userConvsDir, 'conv_001.json');
+  fs.writeFileSync(customAgentPath, '# Custom User Agent\nMust never be deleted.\n', 'utf8');
+  fs.writeFileSync(customConvPath, JSON.stringify({ id: 'conv_001', preserved: true }), 'utf8');
+
+  const userGitignore = path.join(sandboxProj, '.gitignore');
+  fs.writeFileSync(userGitignore, 'node_modules/\ndist/\n', 'utf8');
+
+  try {
+    const antigravityManager = require('../dist/src/antigravity_manager');
+    const cursorManager = require('../dist/src/cursor_manager');
+    const mcpClientsManager = require('../dist/src/mcp_clients_manager');
+    const agentManager = require('../dist/src/agent_manager');
+    const { sanitizePollutedProjectGitignore } = require('../dist/src/deploy_utils');
+
+    const setupAgents = agentManager.loadAgents();
+    const serverPath = path.join(REPO_ROOT, 'src', 'server.js');
+    antigravityManager.ensureAntigravityAgents(setupAgents, { home: sandboxHome });
+    antigravityManager.ensureAntigravityPermissions(true, { home: sandboxHome });
+    cursorManager.registerCursorMcp('node', serverPath, true, { home: sandboxHome, konohaHome: path.join(sandboxHome, '.konoha') });
+    cursorManager.deployCursorGlobalRule(setupAgents, true, { home: sandboxHome });
+    cursorManager.deployCursorGlobalAgents(setupAgents, true, { home: sandboxHome });
+    assert.ok(fs.existsSync(path.join(sandboxHome, '.cursor', 'agents', 'sannin.md')), 'Cursor global agents must be deployed');
+
+    mcpClientsManager.registerClaudeCodePermissions(true, { home: sandboxHome });
+    mcpClientsManager.registerCommandCodePermissions(true, { home: sandboxHome });
+    sanitizePollutedProjectGitignore(sandboxProj);
+
+    assert.ok(fs.existsSync(customAgentPath), 'User custom agent must be preserved across fresh install & upgrade');
+    assert.ok(fs.existsSync(customConvPath), 'User conversation history must be preserved across fresh install & upgrade');
+    const afterGitignore = fs.readFileSync(userGitignore, 'utf8');
+    assert.ok(!afterGitignore.includes('PLAN.md') && !afterGitignore.includes('.omp/plans'), 'Unrelated project .gitignore must never receive Konoha plan block');
+  } finally {
+    rmSyncWithRetry(sandboxRoot, { recursive: true, force: true });
+  }
+}
 
 function runTests() {
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-test-lifecycle-'));
@@ -86,6 +137,8 @@ function runTests() {
 
       return collectUpgradeChoices(['--yes']).then((choices) => {
         assert.strictEqual(choices.injectConfigs, false, 'Upgrade must never auto-inject client configs (require explicit konoha init --client=<name>)');
+        runSafeClientInstallAndUserPreservationChecks();
+        require('./helpers/install_remediation_cases.ts').runInstallRemediationCases();
         console.log('PASS: test_install_lifecycle_and_db_preservation.js');
       });
     }).catch((err) => {

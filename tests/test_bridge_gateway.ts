@@ -48,11 +48,14 @@ async function run() {
     const rowAfter = conn.prepare("SELECT port, provider FROM bridges WHERE name='test_bridge'").get();
     assert.strictEqual(rowAfter, undefined);
     console.log('✓ Bridge creation and retrieval verified');
-
-    console.log('\nAll test_bridge_gateway tests passed!');
   } finally {
     conn.close();
   }
+
+  const { runBridgeAuditRemediationCases } = require('./helpers/bridge_audit_remediation_cases.ts');
+  await runBridgeAuditRemediationCases();
+
+  console.log('\nAll test_bridge_gateway tests passed!');
 }
 
 if (require.main === module) {

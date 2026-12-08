@@ -248,7 +248,7 @@ test('playwright_preflight skips locally on missing Chromium and throws under CI
 test('Chromium-dependent suites SKIP cleanly locally, fail loudly under CI=true, and count as skipped in run_all.ts', () => {
   const suites = [
     'test_three_asset_single_image.ts',
-    'test_web_3d_viewport_regression.ts',
+    'test_three_asset_viewport.ts',
     'test_document_animation_webp.ts',
     'test_diagram_dual_output.ts',
     'test_qa_local_browser.ts',

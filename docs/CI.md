@@ -284,7 +284,7 @@ was classified. Every row below is now green; see
 | test_jonin_motion_3d_benchmark | PASS | PASS | double-green | — |
 | test_rtk_cross_client | PASS | PASS | double-green | — |
 | test_soul_skill_provenance | PASS | PASS | double-green | — |
-| test_token_regression_gate | PASS | PASS | double-green | — |
+| test_token_regression_gate (suite merged into test_token_budget_gate in 2.2.28; historical result) | PASS | PASS | double-green | — |
 | test_yamanaka_langgraph_pipeline | PASS | PASS | double-green | — |
 | test_yamanaka_refine_fork | PASS | PASS | double-green | — |
 | test_yamanaka_web_api | PASS | PASS | double-green | — |
@@ -302,7 +302,7 @@ was classified. Every row below is now green; see
 | test_no_hardcoded_homedir | FAIL | FAIL | double-red | Found hardcoded homedir violations: bin/lib/extension.ts C:\Users\First |
 | test_persona_memory | FAIL | FAIL | double-red | Web UI query with allSessions: true finds memories across sessions |
 | test_project_skills_auto_migrate.test | FAIL | FAIL | double-red | Expected at least 1 match, got found:0 for test-project-ops |
-| test_remediation_contract | FAIL | FAIL | double-red | jonin prompt is missing "Fixing remediation" |
+| test_remediation_contract (suite merged into test_workflow_advisor_loop in 2.2.28; historical result) | FAIL | FAIL | double-red | jonin prompt is missing "Fixing remediation" |
 | test_skill_retrieval_precedence | FAIL | FAIL | double-red | Primary skill must be retrieved: Skill 'sqlite-primary-skill' not found |
 | test_structured_delegation | FAIL | FAIL | double-red | resJonin.instructions.includes('Taste-Skill Design Engine') |
 | test_tool_count_repo_wide_sync | FAIL | FAIL | double-red | [README.md] Missing expected count text: "The unified `konoha` server exposes 48 canonical tools" |
@@ -328,7 +328,7 @@ expectation, and no `continue-on-error` was added anywhere.
 - **Persona memory (test_persona_memory)** — `appendSessionFilter` returns an
   empty clause when `allSessions` is set without a project hash, instead of
   emitting `AND session_id = ?` with no bound parameter.
-- **Prompt budget (test_remediation_contract, test_structured_delegation,
+- **Prompt budget (test_remediation_contract [merged into test_workflow_advisor_loop in 2.2.28], test_structured_delegation,
   test_taste_skill_jonin)** — `src/mcp/memory_subagent_runner.ts` dropped the
   duplicated base-personality block and tightened the taste-skill brief. The
   8000-byte ceiling was not raised; the worst agent prompt is now 7962 B and
