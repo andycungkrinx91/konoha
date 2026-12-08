@@ -539,6 +539,99 @@ function testDirectV25TransitionBridgeAndShimShadowing(): void {
   console.log('  ok   v2.2.25 pack bridge transition, runtime/DB sync, and ~/.local/bin shim repair verified');
 }
 
+function testWindowsSpacePathShimsAndTornRecovery(): void {
+  const {
+    buildShimContents,
+    getCandidateShimDirs,
+    buildWinCmdInvocation,
+    hasTornLegacyRuntime
+  } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_shims.js')) as typeof import('../../bin/lib/runtime_shims.js');
+
+  const winSrc = 'C:\\Users\\Abdul Lathif\\.konoha\\dist\\bin\\cli.js';
+  const winPkg = 'C:\\Users\\Abdul Lathif\\AppData\\Roaming\\npm\\node_modules\\konoha-mcp\\dist\\bin\\cli.js';
+  const winNode = 'C:\\Program Files\\nodejs\\node.exe';
+  const shims = buildShimContents(winSrc, winPkg, winNode);
+
+  assert.ok(shims['konoha.cmd'].includes(`if exist "${winSrc}"`), 'konoha.cmd must use Windows backslashes for dist entry');
+  assert.ok(shims['konoha.cmd'].includes(`else if exist "${winPkg}"`), 'konoha.cmd must use Windows backslashes for pkg fallback');
+  assert.strictEqual(shims['konoha.cmd'].split(winNode).length - 1, 2, 'konoha.cmd else branch must not execute missing cli.js');
+  assert.ok(shims['konoha.cmd'].includes('exit /b 1') && shims['konoha.cmd'].includes('1>&2'), 'konoha.cmd missing-entry else branch must report error and exit 1');
+  assert.ok(shims['konoha.ps1'].includes(`Test-Path "${winSrc}"`), 'konoha.ps1 must use Windows backslashes');
+  assert.strictEqual(shims['konoha.ps1'].split(winNode).length - 1, 2, 'konoha.ps1 else branch must not execute missing cli.js');
+  assert.ok(shims['konoha.ps1'].includes('Write-Error') && shims['konoha.ps1'].includes('exit 1'));
+  assert.ok(shims.konoha.includes('C:/Users/Abdul Lathif/.konoha/dist/bin/cli.js'), 'POSIX konoha wrapper must retain forward slashes');
+  assert.strictEqual(shims.konoha.split('exec ').length - 1, 2, 'POSIX konoha else branch must fail clearly instead of executing missing cli.js');
+  assert.strictEqual(
+    buildWinCmdInvocation('C:\\Users\\Abdul Lathif\\npm\\pnpm.cmd', [
+      'add',
+      '--global',
+      'github:andycungkrinx91/konoha#v2.2.27',
+      'konoha-mcp@2.2.27',
+      'C:\\Users\\Abdul Lathif\\konoha mcp_v2.tgz'
+    ]),
+    '""C:\\Users\\Abdul Lathif\\npm\\pnpm.cmd" "add" "--global" "github:andycungkrinx91/konoha#v2.2.27" "konoha-mcp@2.2.27" "C:\\Users\\Abdul Lathif\\konoha mcp_v2.tgz""'
+  );
+  for (const unsafeTok of ['bad"quote', 'x & calc', '%APPDATA%', 'a|b', 'a<b', 'a>b', 'a^b', 'a\nb', 'a\rb', 'a\0b']) {
+    assert.throws(
+      () => buildWinCmdInvocation('npm.cmd', [unsafeTok]),
+      /Unsafe Windows cmd\.exe token/,
+      `buildWinCmdInvocation must reject unsafe token: ${JSON.stringify(unsafeTok)}`
+    );
+  }
+
+  const tmpWin = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_win_abdul_'));
+  const savedEnv = { APPDATA: process.env.APPDATA, LOCALAPPDATA: process.env.LOCALAPPDATA, PNPM_HOME: process.env.PNPM_HOME, PATH: process.env.PATH };
+  try {
+    const fakeHome = path.join(tmpWin, 'Abdul Lathif');
+    const appData = path.join(fakeHome, 'AppData', 'Roaming');
+    const localAppData = path.join(fakeHome, 'AppData', 'Local');
+    const pnpmHome = path.join(tmpWin, 'Abdul Lathif pnpm');
+    const psOnlyDir = path.join(tmpWin, 'ps1 only dir');
+    const shOnlyDir = path.join(tmpWin, 'sh only dir');
+    fs.mkdirSync(psOnlyDir, { recursive: true });
+    fs.mkdirSync(shOnlyDir, { recursive: true });
+    fs.writeFileSync(path.join(psOnlyDir, 'konoha.ps1'), 'Write-Output "old"\n', 'utf8');
+    fs.writeFileSync(path.join(shOnlyDir, 'konoha'), '#!/bin/sh\necho old\n', 'utf8');
+
+    process.env.APPDATA = appData;
+    process.env.LOCALAPPDATA = localAppData;
+    process.env.PNPM_HOME = pnpmHome;
+    process.env.PATH = `${psOnlyDir}${path.delimiter}"${shOnlyDir}"${path.delimiter}${savedEnv.PATH || ''}`;
+
+    const dirs = getCandidateShimDirs(true, fakeHome);
+    for (const expected of [path.join(appData, 'npm'), path.join(localAppData, 'npm'), path.join(localAppData, 'pnpm'), pnpmHome, path.dirname(process.execPath), psOnlyDir, shOnlyDir]) {
+      assert.ok(dirs.has(expected), `Windows shim candidate dirs missing: ${expected}`);
+    }
+
+    assert.strictEqual(hasTornLegacyRuntime(path.join(tmpWin, 'missing-konoha')), false);
+    const emptyKonoha = path.join(tmpWin, 'empty-konoha');
+    fs.mkdirSync(emptyKonoha, { recursive: true });
+    assert.strictEqual(hasTornLegacyRuntime(emptyKonoha), false);
+
+    const cleanKonoha = path.join(tmpWin, 'clean-konoha');
+    fs.mkdirSync(path.join(cleanKonoha, 'dist', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(cleanKonoha, 'dist', 'bin', 'cli.js'), '// ok\n', 'utf8');
+    assert.strictEqual(hasTornLegacyRuntime(cleanKonoha), false);
+
+    const legacyBinKonoha = path.join(tmpWin, 'legacy-bin-konoha');
+    fs.mkdirSync(path.join(legacyBinKonoha, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(legacyBinKonoha, 'bin', 'cli.js'), '// stale\n', 'utf8');
+    assert.strictEqual(hasTornLegacyRuntime(legacyBinKonoha), true);
+
+    const deletedMarkerTorn = path.join(tmpWin, 'deleted-marker-torn');
+    fs.mkdirSync(deletedMarkerTorn, { recursive: true });
+    fs.writeFileSync(path.join(deletedMarkerTorn, 'package.json'), '{"version":"2.2.25"}\n', 'utf8');
+    assert.strictEqual(hasTornLegacyRuntime(deletedMarkerTorn), true);
+  } finally {
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    rmSyncWithRetry(tmpWin, { recursive: true, force: true });
+  }
+  console.log('  ok   Windows spaced-path shims, candidate dir discovery, cmd.exe quoting, and torn runtime detection verified');
+}
+
 function runUpgradeMigrationRemediationCases(): void {
   testPackageJsonIncludesLauncher();
   testMigrateCoversPiOpenCodeAndHooks();
@@ -548,6 +641,7 @@ function runUpgradeMigrationRemediationCases(): void {
   testAdvisorMonitorFallbackPath();
   testAlreadyCurrentUpgradeShortCircuit();
   testDirectV25TransitionBridgeAndShimShadowing();
+  testWindowsSpacePathShimsAndTornRecovery();
 }
 
 module.exports = { runUpgradeMigrationRemediationCases };

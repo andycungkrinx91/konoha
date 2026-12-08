@@ -11,6 +11,7 @@ const { getConfigValue } = require("../lib/config_defaults");
 const { C, log, warn, error, header, getCliVersion } = require("../lib/format");
 const { fileExists, confirmPrompt, KonohaProgressBar } = require("../lib/prompt");
 const { reconcileGlobalCommand, purgePackageCaches } = require("../lib/runtime");
+const { buildWinCmdInvocation, hasTornLegacyRuntime, repairGlobalShimsSafely } = require("../lib/runtime_shims");
 const { collectUpgradeChoices } = require("../lib/upgrade_prompts");
 const { cmdInit: defaultCmdInit } = require("./init");
 const { executePreInstallBackup, runTransactionalDatabaseMigration } = require("../lib/install_lifecycle");
@@ -135,7 +136,7 @@ function buildPackageManagerCandidates(pkgTarget: string, isWin: boolean): PmCan
   const checkCmd = (c: string): boolean => {
     try {
       const res = isWin
-        ? spawnSync(`"${c}" --version`, { encoding: 'utf-8', shell: true, timeout: 30000, windowsHide: true })
+        ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', buildWinCmdInvocation(c, ['--version'])], { encoding: 'utf-8', windowsVerbatimArguments: true, timeout: 30000, windowsHide: true })
         : spawnSync(c, ['--version'], { encoding: 'utf-8', timeout: 30000 });
       return res.status === 0;
     } catch { return false; }
@@ -191,9 +192,8 @@ interface InstallAttempt {
 
 function tryInstallCandidate(pm: PmCandidate, args: string[], spawnOptions: Record<string, unknown>, isWin = false): InstallAttempt {
   try {
-    const quotedArgs = args.map((a) => `"${String(a).replace(/"/g, '\\"')}"`).join(' ');
     const res = isWin
-      ? spawnSync(`"${pm.cmd}" ${quotedArgs}`, { stdio: spawnOptions.stdio, timeout: spawnOptions.timeout, shell: true, windowsHide: true })
+      ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', buildWinCmdInvocation(pm.cmd, args)], { stdio: spawnOptions.stdio, timeout: spawnOptions.timeout, windowsVerbatimArguments: true, windowsHide: true })
       : spawnSync(pm.cmd, args, spawnOptions);
     if (res.status === 0) return { success: true };
     const raw = `${res.stderr || ''}${res.stdout || ''}`;
@@ -271,7 +271,7 @@ function locateGlobalPackageRoot(isWin: boolean = process.platform === 'win32', 
       // extension, so `npm.cmd.cmd` would not exist. Use the extension-less name
       // and let the shell resolve it.
       const res = isWin
-        ? spawnSync(`${cmd} root -g`, { encoding: 'utf-8', timeout: 30000, shell: true, windowsHide: true })
+        ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', buildWinCmdInvocation(cmd, ['root', '-g'])], { encoding: 'utf-8', timeout: 30000, windowsVerbatimArguments: true, windowsHide: true })
         : spawnSync(cmd, ['root', '-g'], { encoding: 'utf-8', timeout: 30000 });
       const out = ((res.stdout || '') + '').trim().split(/\r?\n/).filter(Boolean).pop();
       // A root that never contained konoha-mcp (a stale store path, a pnpm home
@@ -401,7 +401,7 @@ function deployOptionalRtkAndRepairShims(pbar: UpgradeBar, rtk: boolean, globalP
   } catch { /* best-effort */ }
 
   try {
-    const shimReport = reconcileGlobalCommand();
+    const shimReport = reconcileGlobalCommand(globalPkgRoot || undefined);
     const shimsTouched = [...new Set([...shimReport.updated, ...shimReport.created])];
     if (shimsTouched.length > 0) {
       pbar.logStep(`Global command 'konoha' → ${shimReport.sourceCli} (${shimsTouched.length} shim(s) repaired)`);
@@ -471,6 +471,9 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
   const cleanTarget = String(targetTag || '').replace(/^v/, '');
   const globalPkgRoot = (deps.locateGlobalPackageRoot ?? locateGlobalPackageRoot)(process.platform === 'win32', cleanTarget);
   (deps.prepareUpgradeSourceRoot ?? prepareUpgradeSourceRoot)(globalPkgRoot);
+  const repairShims = () => (deps.repairGlobalShims ?? ((root?: string | null) => repairGlobalShimsSafely(warn, root)))(globalPkgRoot);
+  if (globalPkgRoot && fileExists(path.join(globalPkgRoot, 'dist', 'bin', 'cli.js'))) repairShims();
+  let shimsSyncedAfterInstall = false;
 
   pbar.update(2, `${C.cyan}[Stage 3/7]${C.reset} Verifying Node.js, uv, and runtime dependencies...`);
   try {
@@ -479,6 +482,7 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
       await withUpgradeStep('client-path migration', () => assertClientPathMigration(syncMigratedClientPaths((msg: string) => pbar.logStep(msg))));
     }
     await withUpgradeStep('rtk and aislop deploy', () => (deps.deployOptionalRtkAndRepairShims ?? deployOptionalRtkAndRepairShims)(pbar, rtk, globalPkgRoot, { aislop, injectConfigs }));
+    shimsSyncedAfterInstall = true;
     pbar.logStep(`Web UI bundle is ready; run "konoha ui start" to serve it on port ${UI_PORT}`);
 
     const installed = (deps.readInstalledVersion ?? readInstalledVersion)(globalPkgRoot);
@@ -539,6 +543,7 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
     if (readUpgradePendingMarker()) error('Recovery marker retained: fix the failed step, then re-run "konoha upgrade --yes".');
     process.exit(1);
   } finally {
+    if (!shimsSyncedAfterInstall) repairShims();
     delete process.env.KONOHA_UPGRADE_SOURCE_ROOT;
   }
 }
@@ -611,7 +616,7 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
   purgePackageCaches({ silent: true });
 
   const localVer = getCliVersion();
-  const forceReinstall = Boolean((args && (args.includes('--force') || args.includes('-f'))) || recoveringInterrupted);
+  const forceReinstall = Boolean((args && (args.includes('--force') || args.includes('-f'))) || recoveringInterrupted || hasTornLegacyRuntime(SKILLS_DB_DIR));
   const override = resolveUpgradeTargetOverride();
   const resolved = override ? null : await resolveTargetVersion(localVer);
   const targetVer = (override ? override.targetVer : resolved!.targetVer) || '';

@@ -633,7 +633,7 @@ function installCliRuntime(options: InstallStageOptions = {}): void {
   } catch (err) {
     if (options.throwOnError) throw err;
     require('@konoha/kernel').swallow(err, 'runtime_install:installCliRuntime');
-    return path.join(SKILLS_DB_DIR, 'bin', 'cli.js');
+    return path.join(SKILLS_DB_DIR, 'dist', 'bin', 'cli.js');
   }
 }
 
@@ -641,17 +641,18 @@ interface DirEntry { name: string; isDirectory: () => boolean; isFile: () => boo
 type ShimReport = import('./runtime_shims.js').ShimReport;
 const { getCandidateShimDirs, buildShimContents, updateExistingShim } = require('./runtime_shims') as typeof import('./runtime_shims.js');
 
-function reconcileGlobalCommand() {
+function reconcileGlobalCommand(preferredPkgRoot?: string) {
   const report: ShimReport = { updated: [], created: [], ok: [], failed: [], sourceCli: null };
   const isWin = process.platform === 'win32';
   const distSourceCli = path.join(SKILLS_DB_DIR, 'dist', 'bin', 'cli.js');
   const legacySourceCli = path.join(SKILLS_DB_DIR, 'bin', 'cli.js');
-  const sourceCli = fileExists(distSourceCli) || !fileExists(legacySourceCli) ? distSourceCli : legacySourceCli;
-  const distPackageCli = path.join(DIST_BIN_DIR, 'cli.js');
+  const prefDistCli = preferredPkgRoot ? path.join(preferredPkgRoot, 'dist', 'bin', 'cli.js') : '';
+  const distPackageCli = prefDistCli && fileExists(prefDistCli) ? prefDistCli : path.join(DIST_BIN_DIR, 'cli.js');
   const legacyPackageCli = path.join(BIN_DIR, 'cli.js');
+  const sourceCli = fileExists(distSourceCli) || fileExists(distPackageCli) || !fileExists(legacySourceCli) ? distSourceCli : legacySourceCli;
   const packageCli = fileExists(distPackageCli) || !fileExists(legacyPackageCli) ? distPackageCli : legacyPackageCli;
   report.sourceCli = sourceCli;
-  if (!fileExists(sourceCli)) {
+  if (!fileExists(sourceCli) && !preferredPkgRoot && !fileExists(packageCli)) {
     try { installCliRuntime(); } catch (_) { /* best-effort */ }
   }
   if (!fileExists(sourceCli) && !fileExists(packageCli)) return report;

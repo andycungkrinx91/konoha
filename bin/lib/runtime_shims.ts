@@ -23,43 +23,82 @@ export interface ShimReport {
   sourceCli?: string | null;
 }
 
+const WIN_SHIM_NAMES = ['konoha.cmd', 'konoha.ps1', 'konoha'] as const;
+const WIN_UNSAFE_CMD_RE = /["\r\n%&|<>^]/;
+
+function quoteWinCmdToken(value: string): string {
+  const str = String(value);
+  if (str.includes('\0') || WIN_UNSAFE_CMD_RE.test(str)) {
+    throw new Error(`Unsafe Windows cmd.exe token rejected: ${JSON.stringify(str.slice(0, 64))}`);
+  }
+  return `"${str}"`;
+}
+
+/** Build a cmd.exe /d /s /c command string that preserves quotes across paths with spaces. */
+export function buildWinCmdInvocation(cmd: string, args: readonly string[]): string {
+  const tokens = [quoteWinCmdToken(cmd), ...args.map(quoteWinCmdToken)];
+  return `"${tokens.join(' ')}"`;
+}
+
+function probeNpmGlobalBinDir(isWin: boolean): string | null {
+  try {
+    const res = isWin
+      ? spawnSync(
+          process.env.ComSpec || 'cmd.exe',
+          ['/d', '/s', '/c', buildWinCmdInvocation('npm.cmd', ['config', 'get', 'prefix'])],
+          { encoding: 'utf-8', timeout: 30000, windowsVerbatimArguments: true, windowsHide: true }
+        )
+      : spawnSync('npm', ['config', 'get', 'prefix'], { encoding: 'utf-8', timeout: 30000 });
+    const prefix = ((res.stdout || '') + '').trim().split(/\r?\n/).filter(Boolean).pop();
+    if (!prefix || !fs.existsSync(prefix)) return null;
+    return isWin ? prefix : path.join(prefix, 'bin');
+  } catch (err) {
+    swallow(err, 'runtime_shims#npmPrefix');
+    return null;
+  }
+}
+
+function probeExistingShimInDir(dir: string, isWin: boolean): boolean {
+  const candidates = isWin ? WIN_SHIM_NAMES : (['konoha'] as const);
+  for (const name of candidates) {
+    const shimFile = path.join(dir, name);
+    try {
+      if (fs.existsSync(shimFile)) return true;
+      fs.lstatSync(shimFile);
+      return true;
+    } catch (err) {
+      if ((err as { code?: unknown } | null)?.code !== 'ENOENT') {
+        swallow(err, 'runtime_shims#pathProbe');
+      }
+    }
+  }
+  return false;
+}
+
 /** Collect candidate PATH and package-manager bin directories containing or hosting konoha shims. */
 export function getCandidateShimDirs(isWin: boolean, homeDir: string): Set<string> {
   const candidateDirs = new Set<string>();
-  try {
-    const npmCmd = isWin ? 'npm.cmd' : 'npm';
-    const res = isWin
-      ? spawnSync('npm.cmd config get prefix', { encoding: 'utf-8', timeout: 30000, shell: true, windowsHide: true })
-      : spawnSync(npmCmd, ['config', 'get', 'prefix'], { encoding: 'utf-8', timeout: 30000 });
-    const prefix = ((res.stdout || '') + '').trim().split(/\r?\n/).filter(Boolean).pop();
-    if (prefix && fs.existsSync(prefix)) {
-      candidateDirs.add(isWin ? prefix : path.join(prefix, 'bin'));
-    }
-  } catch (err) {
-    swallow(err, 'runtime_shims#npmPrefix');
-  }
+  const npmBin = probeNpmGlobalBinDir(isWin);
+  if (npmBin) candidateDirs.add(npmBin);
 
   if (isWin) {
+    const appData = process.env.APPDATA || path.join(homeDir, 'AppData', 'Roaming');
     const localAppData = process.env.LOCALAPPDATA || path.join(homeDir, 'AppData', 'Local');
+    candidateDirs.add(path.join(appData, 'npm'));
+    candidateDirs.add(path.join(localAppData, 'npm'));
     candidateDirs.add(path.join(localAppData, 'pnpm'));
+    if (process.env.PNPM_HOME) candidateDirs.add(process.env.PNPM_HOME);
+    candidateDirs.add(path.dirname(process.execPath));
   } else {
     candidateDirs.add(path.join(homeDir, '.local', 'share', 'pnpm'));
     candidateDirs.add(path.join(homeDir, 'Library', 'pnpm'));
     candidateDirs.add(path.join(homeDir, '.local', 'bin'));
   }
 
-  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
-    if (!dir) continue;
-    try {
-      const shimFile = path.join(dir, isWin ? 'konoha.cmd' : 'konoha');
-      if (fs.existsSync(shimFile)) {
-        candidateDirs.add(dir);
-      } else {
-        fs.lstatSync(shimFile);
-        candidateDirs.add(dir);
-      }
-    } catch (err) {
-      if ((err as { code?: unknown } | null)?.code !== 'ENOENT') swallow(err, 'runtime_shims#pathProbe');
+  for (const rawDir of (process.env.PATH || '').split(path.delimiter)) {
+    const dir = rawDir.trim().replace(/^"(.*)"$/, '$1');
+    if (dir && probeExistingShimInDir(dir, isWin)) {
+      candidateDirs.add(dir);
     }
   }
   return candidateDirs;
@@ -67,14 +106,66 @@ export function getCandidateShimDirs(isWin: boolean, homeDir: string): Set<strin
 
 /** Build POSIX shell, Windows CMD, and PowerShell wrapper contents for the konoha CLI. */
 export function buildShimContents(sourceCli: string, packageCli: string, nodeCmd: string): Record<string, string> {
-  const shSourceCli = sourceCli.replace(/\\/g, '/');
-  const shPackageCli = packageCli.replace(/\\/g, '/');
-  const shNodeCmd = nodeCmd.replace(/\\/g, '/');
+  const toPosix = (p: string): string => p.replace(/\\/g, '/');
+  const shSourceCli = toPosix(sourceCli);
+  const shPackageCli = toPosix(packageCli);
+  const shNodeCmd = toPosix(nodeCmd);
+
+  const isWinTarget =
+    /^[a-zA-Z]:[\\/]/.test(sourceCli) ||
+    /^[a-zA-Z]:[\\/]/.test(packageCli) ||
+    sourceCli.startsWith('\\\\') ||
+    process.platform === 'win32';
+  const toWin = (p: string): string => (isWinTarget ? p.replace(/\//g, '\\') : toPosix(p));
+  const winSourceCli = toWin(sourceCli);
+  const winPackageCli = toWin(packageCli);
+  const winNodeCmd = toWin(nodeCmd);
+
   return {
-    'konoha': `#!/bin/sh\nif [ -f "${shSourceCli}" ]; then\n  exec "${shNodeCmd}" "${shSourceCli}" "$@"\nelif [ -f "${shPackageCli}" ]; then\n  exec "${shNodeCmd}" "${shPackageCli}" "$@"\nelse\n  exec "${shNodeCmd}" "${shSourceCli}" "$@"\nfi\n`,
-    'konoha.cmd': `@echo off\r\nif exist "${shSourceCli}" (\r\n  "${shNodeCmd}" "${shSourceCli}" %*\r\n) else if exist "${shPackageCli}" (\r\n  "${shNodeCmd}" "${shPackageCli}" %*\r\n) else (\r\n  "${shNodeCmd}" "${shSourceCli}" %*\r\n)\r\n`,
-    'konoha.ps1': `if (Test-Path "${shSourceCli}") {\r\n  & "${shNodeCmd}" "${shSourceCli}" @args\r\n} elseif (Test-Path "${shPackageCli}") {\r\n  & "${shNodeCmd}" "${shPackageCli}" @args\r\n} else {\r\n  & "${shNodeCmd}" "${shSourceCli}" @args\r\n}\r\n`
+    'konoha':
+      `#!/bin/sh\nif [ -f "${shSourceCli}" ]; then\n  exec "${shNodeCmd}" "${shSourceCli}" "$@"\nelif [ -f "${shPackageCli}" ]; then\n  exec "${shNodeCmd}" "${shPackageCli}" "$@"\nelse\n  echo "Konoha CLI entrypoint missing (${shSourceCli}). Run: npm install -g konoha-mcp@latest" >&2\n  exit 1\nfi\n`,
+    'konoha.cmd':
+      `@echo off\r\nif exist "${winSourceCli}" (\r\n  "${winNodeCmd}" "${winSourceCli}" %*\r\n) else if exist "${winPackageCli}" (\r\n  "${winNodeCmd}" "${winPackageCli}" %*\r\n) else (\r\n  echo Konoha CLI entrypoint missing. Run: npm install -g konoha-mcp@latest 1>&2\r\n  exit /b 1\r\n)\r\n`,
+    'konoha.ps1':
+      `if (Test-Path "${winSourceCli}") {\r\n  & "${winNodeCmd}" "${winSourceCli}" @args\r\n} elseif (Test-Path "${winPackageCli}") {\r\n  & "${winNodeCmd}" "${winPackageCli}" @args\r\n} else {\r\n  Write-Error "Konoha CLI entrypoint missing (${winSourceCli}). Run: npm install -g konoha-mcp@latest"\r\n  exit 1\r\n}\r\n`
   };
+}
+
+/** Detect an interrupted or partially migrated legacy ~/.konoha runtime tree even without markers. */
+export function hasTornLegacyRuntime(konohaHome: string): boolean {
+  if (!konohaHome || !fs.existsSync(konohaHome)) return false;
+  if (fs.existsSync(path.join(konohaHome, 'bin', 'cli.js')) || fs.existsSync(path.join(konohaHome, 'src'))) {
+    return true;
+  }
+  if (fs.existsSync(path.join(konohaHome, 'dist', 'bin', 'cli.js'))) {
+    return false;
+  }
+  return ['package.json', 'konoha.db', 'dist', 'templates'].some((entry) =>
+    fs.existsSync(path.join(konohaHome, entry))
+  );
+}
+
+/** Best-effort wrapper around reconcileGlobalCommand that surfaces any shim errors cleanly. */
+export function repairGlobalShimsSafely(
+  warnFn?: (msg: string) => void,
+  preferredPkgRoot?: string | null
+): ShimReport | null {
+  const reportWarn = typeof warnFn === 'function' ? warnFn : (msg: string) => process.stderr.write(`${msg}\n`);
+  try {
+    const { reconcileGlobalCommand } = require('./runtime_install') as {
+      reconcileGlobalCommand: (pkgRoot?: string) => ShimReport;
+    };
+    const report = reconcileGlobalCommand(preferredPkgRoot || undefined);
+    if (Array.isArray(report?.failed) && report.failed.length > 0) {
+      const detail = report.failed.map((f) => `${f.path} (${f.error})`).join('; ');
+      reportWarn(`Could not repair ${report.failed.length} shim(s): ${detail}`);
+    }
+    return report;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    reportWarn(`Global command shim repair failed: ${msg}`);
+    return null;
+  }
 }
 
 function _chmodExecutableIfPosix(shimPath: string, isWin?: boolean): void {

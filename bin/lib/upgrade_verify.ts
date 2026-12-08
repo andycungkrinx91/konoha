@@ -197,6 +197,7 @@ interface PostUpgradeDeps {
     globalPkgRoot: string | null,
     mcpChoices: { injectConfigs?: boolean; aislop?: boolean } | null
   ) => void;
+  repairGlobalShims?: (pkgRoot?: string | null) => void;
   readInstalledVersion?: (preferredRoot: string | null) => { version: string | null; source: string; error?: string };
   assertPathVersionMatches?: typeof assertPathVersionMatches;
 }

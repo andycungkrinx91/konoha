@@ -261,7 +261,7 @@ console.log('Upgrade timeout budgets');
 expectTimeout('upgrade', /controller\.abort\(\)/, 30000, 'HTTP metadata fetch abort');
 expectTimeout('upgrade', /--version.*timeout: \d+/, 30000, 'CLI version probe');
 expectTimeout('upgrade', /sizeErr|execSync|spawnSync\(c, \['--version'\]/, 30000, 'CLI version probe (exec form)');
-expectTimeout('upgrade', /root -g.*timeout: \d+/, 30000, 'global root lookup');
+expectTimeoutWindow('upgrade', /buildWinCmdInvocation\(cmd, \['root', '-g'\]\)/, 30000, 'global root lookup');
 expectTimeout('upgrade', /spawnSync\(cmd, \['root', '-g'\]/, 30000, 'global root lookup (exec form)');
 expectTimeout('upgrade', /^      timeout: \d+,$/, 60000, 'installed version read');
 
@@ -300,8 +300,8 @@ console.log('Skill migrate / reindex budgets');
 
 console.log('Short operational guards');
 
-expectTimeout('runtimeShims', /config get prefix.*timeout: \d+/, 30000, 'npm prefix lookup');
-expectTimeout('runtimeShims', /spawnSync\(npmCmd, \['config', 'get', 'prefix'\]/, 30000, 'npm prefix lookup (exec form)');
+expectTimeoutWindow('runtimeShims', /buildWinCmdInvocation\('npm\.cmd', \['config', 'get', 'prefix'\]\)/, 30000, 'npm prefix lookup');
+expectTimeoutWindow('runtimeShims', /spawnSync\('npm', \['config', 'get', 'prefix'\]/, 30000, 'npm prefix lookup (exec form)');
 expectTimeout('mcp', /timeout: \d+, env: childEnv/, SHORT_GUARD_MS, 'MCP registration spawn');
 expectTimeout('mcp', /timeout: \d+, env: cleanEnv/, SHORT_GUARD_MS, 'MCP handshake');
 

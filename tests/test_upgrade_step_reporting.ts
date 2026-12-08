@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
@@ -395,6 +396,59 @@ async function testWindowsLockRetriesAcrossHelpers(): Promise<void> {
   }
 }
 
+async function testPreAndFinallyShimRepairAndCatchFallback(): Promise<void> {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-shim-order-'));
+  try {
+    const pkgRoot = path.join(workDir, 'global', 'konoha-mcp');
+    fs.mkdirSync(path.join(pkgRoot, 'dist', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(pkgRoot, 'dist', 'bin', 'cli.js'), '// v27\n', 'utf8');
+
+    writeUpgradePendingMarker('2.2.27');
+    const calls: string[] = [];
+    const pbar = makeFakeBar();
+    const res = await captureRun(() =>
+      runPostUpgradeInit(pbar, 'v2.2.27', { injectConfigs: false, migrateClientPaths: true }, false, {
+        ...baseSuccessDeps(),
+        locateGlobalPackageRoot: () => pkgRoot,
+        repairGlobalShims: (root?: string | null) => {
+          calls.push(`repair:${root}`);
+        },
+        runForcedRuntimeSync: async () => {
+          calls.push('sync:start');
+          throw new Error('mid-sync prune interrupted');
+        }
+      })
+    );
+    assert.equal(res.exitCode, 1, 'mid-sync failure must exit 1');
+    assert.deepEqual(
+      calls,
+      [`repair:${pkgRoot}`, 'sync:start', `repair:${pkgRoot}`],
+      'runPostUpgradeInit must repair shims BEFORE sync/prune and again in finally on mid-sync failure'
+    );
+
+    // installCliRuntime catch fallback must point to dist/bin/cli.js (never bin/cli.js).
+    const { installCliRuntime } = require(path.join(REPO_ROOT, 'dist', 'bin', 'lib', 'runtime_install.js')) as {
+      installCliRuntime: (opts?: Record<string, unknown>) => string;
+    };
+    const fakeKonoha = path.join(TEMP_HOME, '.konoha');
+    fs.mkdirSync(fakeKonoha, { recursive: true });
+    const blockerDist = path.join(fakeKonoha, 'dist');
+    tryRmSyncWithRetry(blockerDist, { label: 'cleanup-before-blocker' });
+    fs.writeFileSync(blockerDist, 'file-blocks-mkdir', 'utf8');
+    try {
+      const fallbackCli = installCliRuntime({ sourceRoot: REPO_ROOT });
+      assert.ok(
+        fallbackCli.endsWith(path.join('dist', 'bin', 'cli.js')),
+        `installCliRuntime catch fallback must resolve dist/bin/cli.js, got: ${fallbackCli}`
+      );
+    } finally {
+      tryRmSyncWithRetry(blockerDist, { label: 'cleanup-blocker-file' });
+    }
+  } finally {
+    tryRmSyncWithRetry(workDir, { label: 'shim-order-workdir' });
+  }
+}
+
 async function run(): Promise<void> {
   console.log('Running upgrade step reporting behavior tests...');
   try {
@@ -403,6 +457,7 @@ async function run(): Promise<void> {
     await testSuccessPathClearsMarker();
     await testForcedRuntimeSyncFailurePropagation();
     await testWindowsLockRetriesAcrossHelpers();
+    await testPreAndFinallyShimRepairAndCatchFallback();
     console.log('[PASS] test_upgrade_step_reporting');
   } finally {
     if (ORIG_HOME === undefined) delete process.env.HOME;
