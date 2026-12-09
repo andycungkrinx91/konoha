@@ -346,7 +346,10 @@ function resolveWorkspaceMirrorTargets(rootDir: string): Array<[string, string]>
 
 function syncRuntimeSubdirectories(srcDir: string, destDir: string): number {
   let synced = 0;
-  const rootDir = path.resolve(srcDir, '..');
+  const isDistSrc = path.basename(srcDir) === 'src' && path.basename(path.dirname(srcDir)) === 'dist';
+  const rootDir = isDistSrc ? path.resolve(srcDir, '..', '..') : path.resolve(srcDir, '..');
+  const rootPkg = path.join(rootDir, 'package.json');
+  if (fileExists(rootPkg) && path.resolve(rootDir) !== path.resolve(destDir) && copyIfDifferent(rootPkg, path.join(destDir, 'package.json'))) synced++;
   const patchesSrc = path.join(rootDir, 'patches');
   if (fileExists(patchesSrc)) {
     synced += copyRecursiveIfDifferent(patchesSrc, path.join(destDir, 'patches'));
@@ -362,7 +365,9 @@ function syncRuntimeSubdirectories(srcDir: string, destDir: string): number {
   }
   const templatesSrc = fileExists(path.join(srcDir, 'templates'))
     ? path.join(srcDir, 'templates')
-    : (fileExists(path.join(distSrc, 'templates')) ? path.join(distSrc, 'templates') : (TEMPLATES_DIR || ''));
+    : (fileExists(path.join(rootDir, 'src', 'templates'))
+      ? path.join(rootDir, 'src', 'templates')
+      : (fileExists(path.join(distSrc, 'templates')) ? path.join(distSrc, 'templates') : (TEMPLATES_DIR || '')));
   const templatesDest = path.join(destDir, 'dist', 'templates');
   if (templatesSrc && fileExists(templatesSrc) && path.resolve(templatesSrc) !== path.resolve(templatesDest)) {
     synced += copyRecursiveIfDifferent(templatesSrc, templatesDest);
@@ -440,21 +445,30 @@ function installRuntimePackageDependencies(destDir: string, silent: boolean, sou
   return remaining.length === 0;
 }
 
-function setupLauncherScript(): void {
-  const srcCandidate = path.join(SRC_DIR, 'file_tools_launcher.sh');
-  const distCandidate = DIST_SRC_DIR ? path.join(DIST_SRC_DIR, 'file_tools_launcher.sh') : '';
+function setupLauncherScript(effectiveSrcDir = SRC_DIR, compiledSrcDir = DIST_SRC_DIR || SRC_DIR): void {
+  const srcCandidate = path.join(effectiveSrcDir, 'file_tools_launcher.sh');
+  const distCandidate = compiledSrcDir ? path.join(compiledSrcDir, 'file_tools_launcher.sh') : '';
   const launcherShSrc = fileExists(srcCandidate) ? srcCandidate : distCandidate;
   if (!launcherShSrc || !fileExists(launcherShSrc)) return;
   copyIfDifferent(launcherShSrc, FILE_TOOLS_LAUNCHER_PATH);
   if (IS_WIN) return;
-  try { fs.chmodSync(FILE_TOOLS_LAUNCHER_PATH, 0o755); } catch { /* intentional fallback */ }
+  try { fs.chmodSync(FILE_TOOLS_LAUNCHER_PATH, 0o755); } catch (err) { swallow(err, 'deploy_installer#setupLauncherScript:chmod'); }
 }
 
-function installFileTools(silent = true, pythonCmd: string | string[] | null = null): boolean {
+function resolveInstallSourceRoot(options?: { sourceRoot?: string }): string {
+  const explicit = options?.sourceRoot || process.env.KONOHA_UPGRADE_SOURCE_ROOT || '';
+  if (explicit && (fileExists(path.join(explicit, 'dist', 'src')) || fileExists(path.join(explicit, 'src')))) return path.resolve(explicit);
+  if (fileExists(path.join(path.resolve(SRC_DIR, '..'), 'package.json'))) return path.resolve(SRC_DIR, '..');
+  return DIST_SRC_DIR ? path.resolve(DIST_SRC_DIR, '..', '..') : path.resolve(SRC_DIR, '..');
+}
+
+function installFileTools(silent = true, pythonCmd: string | string[] | null = null, options?: { sourceRoot?: string }): boolean {
   ensureDir(SKILLS_DB_DIR);
-  const compiledSrcDir = DIST_SRC_DIR && fileExists(DIST_SRC_DIR) ? DIST_SRC_DIR : SRC_DIR;
-  const upgradeSrcDir = process.env.KONOHA_UPGRADE_SOURCE_ROOT ? path.join(process.env.KONOHA_UPGRADE_SOURCE_ROOT, 'src') : '';
-  const effectiveSrcDir = fileExists(SRC_DIR) ? SRC_DIR : (upgradeSrcDir && fileExists(upgradeSrcDir) ? upgradeSrcDir : SRC_DIR);
+  const sourceRoot = resolveInstallSourceRoot(options);
+  const rootSrc = path.join(sourceRoot, 'src');
+  const rootDistSrc = path.join(sourceRoot, 'dist', 'src');
+  const compiledSrcDir = fileExists(rootDistSrc) ? rootDistSrc : (fileExists(rootSrc) ? rootSrc : (DIST_SRC_DIR && fileExists(DIST_SRC_DIR) ? DIST_SRC_DIR : SRC_DIR));
+  const effectiveSrcDir = fileExists(rootSrc) ? rootSrc : compiledSrcDir;
   syncRuntimeSubdirectories(effectiveSrcDir, SKILLS_DB_DIR);
   const distSrcDest = path.join(SKILLS_DB_DIR, 'dist', 'src');
   ensureDir(distSrcDest);
@@ -462,10 +476,10 @@ function installFileTools(silent = true, pythonCmd: string | string[] | null = n
     ? path.join(effectiveSrcDir, 'mcp_tool_manifest.json')
     : path.join(compiledSrcDir, 'mcp_tool_manifest.json');
   copyIfDifferent(manifestSrc, path.join(distSrcDest, 'mcp_tool_manifest.json'));
-  setupLauncherScript();
+  setupLauncherScript(effectiveSrcDir, compiledSrcDir);
   writeNodeExecPathRecord();
   writePythonCmdRecord(pythonCmd);
-  const pruneRes = pruneStaleRuntimeMirrors(SKILLS_DB_DIR, compiledSrcDir, SRC_DIR);
+  const pruneRes = pruneStaleRuntimeMirrors(SKILLS_DB_DIR, compiledSrcDir, effectiveSrcDir);
   if (!silent) {
     for (const quarantined of pruneRes.quarantinedLegacyDirs) {
       console.warn(
@@ -473,10 +487,7 @@ function installFileTools(silent = true, pythonCmd: string | string[] | null = n
       );
     }
   }
-  const depSourceRoot = fileExists(path.join(path.resolve(effectiveSrcDir, '..'), 'package.json'))
-    ? path.resolve(effectiveSrcDir, '..')
-    : path.resolve(compiledSrcDir, '..', '..');
-  const depsOk = installRuntimePackageDependencies(SKILLS_DB_DIR, silent, depSourceRoot);
+  const depsOk = installRuntimePackageDependencies(SKILLS_DB_DIR, silent, sourceRoot);
   return depsOk && fileExists(FILE_TOOLS_MCP_PATH);
 }
 

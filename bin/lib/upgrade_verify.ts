@@ -21,7 +21,7 @@ const { error, warn } = require('./format');
 const { swallow } = require('@konoha/kernel');
 const { SKILLS_DB_DIR } = require('./paths') as { SKILLS_DB_DIR: string };
 const { runtimeMcpBootFailure } = require('./runtime_boot_probe') as typeof import('./runtime_boot_probe.js');
-const { pruneRemovedMirrorFiles, pruneStaleDistArtifacts } = require('./mirror_prune') as typeof import('./mirror_prune.js');
+const { pruneRemovedMirrorFiles, pruneStaleDistArtifacts, verifyRuntimeSyncParity } = require('./mirror_prune') as typeof import('./mirror_prune.js');
 
 function syncMigratedClientPaths(
   logFn?: (msg: string) => void,
@@ -228,18 +228,29 @@ async function runForcedRuntimeSync(
   if (Array.isArray(cleanResult?.errors) && cleanResult.errors.length > 0) {
     failures.push(`Runtime cleanup failed: ${cleanResult.errors.join('; ')}`);
   }
-  const installFileTools = deps.installFileTools || require('../../src/deploy_installer').installFileTools;
-  const fileToolsInstalled = installFileTools(true);
-  if (fileToolsInstalled === false) {
-    failures.push('File-tools installation failed: file_tools_mcp.js missing after sync');
-  }
+  const prevUpgradeSourceRoot = process.env.KONOHA_UPGRADE_SOURCE_ROOT;
+  if (globalPkgRoot) process.env.KONOHA_UPGRADE_SOURCE_ROOT = globalPkgRoot;
   try {
-    const installCliRuntime = deps.installCliRuntime || require('./runtime').installCliRuntime;
-    installCliRuntime({ sourceRoot: globalPkgRoot, throwOnError: true });
-  } catch (err) {
-    const reason = messageOf(err);
-    swallow(err, 'upgrade_verify.installCliRuntime');
-    failures.push(`CLI runtime sync failed: ${reason}`);
+    try {
+      const installCliRuntime = deps.installCliRuntime || require('./runtime').installCliRuntime;
+      installCliRuntime({ sourceRoot: globalPkgRoot, throwOnError: true });
+    } catch (err) {
+      const reason = messageOf(err);
+      swallow(err, 'upgrade_verify.installCliRuntime');
+      failures.push(`CLI runtime sync failed: ${reason}`);
+    }
+    const installFileTools = deps.installFileTools || require('../../src/deploy_installer').installFileTools;
+    const fileToolsInstalled = installFileTools(true);
+    if (fileToolsInstalled === false) {
+      failures.push('File-tools installation failed: file_tools_mcp.js missing after sync');
+    }
+  } finally {
+    if (prevUpgradeSourceRoot === undefined) delete process.env.KONOHA_UPGRADE_SOURCE_ROOT;
+    else process.env.KONOHA_UPGRADE_SOURCE_ROOT = prevUpgradeSourceRoot;
+  }
+  if (!deps.installCliRuntime && !deps.installFileTools && globalPkgRoot && fileExists(path.join(globalPkgRoot, 'dist', 'src'))) {
+    const parity = verifyRuntimeSyncParity(globalPkgRoot, SKILLS_DB_DIR);
+    if (!parity.ok) failures.push(`Runtime parity check failed (${parity.mismatches.length} mismatch(es)): ${parity.mismatches.slice(0, 5).join(', ')}`);
   }
 
   let migrationResult: { ok: boolean; missingRequired?: unknown; reason?: string; migratedConfigs?: string[]; migrationErrors?: string[] } = { ok: false };
@@ -666,6 +677,7 @@ export {
   expandGlobalPackageRoots,
   pruneRemovedMirrorFiles,
   pruneStaleDistArtifacts,
+  verifyRuntimeSyncParity,
   collectRelativeRequires,
   findEscapingRuntimeRequires,
   assertRuntimeImportsSelfContained,

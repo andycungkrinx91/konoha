@@ -187,7 +187,11 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     return cliDest;
   }
 
-  const effectiveSrcDir = fileExists(path.join(sourceRoot, 'src')) ? path.join(sourceRoot, 'src') : SRC_DIR;
+  const sourceSrcDir = path.join(sourceRoot, 'src');
+  const compiledSrcSource = path.join(sourceRoot, 'dist', 'src');
+  const effectiveSrcDir = fileExists(sourceSrcDir)
+    ? sourceSrcDir
+    : (fileExists(compiledSrcSource) ? compiledSrcSource : SRC_DIR);
   const freshness = assessSourceRootFreshness(sourceRoot);
   if (freshness.stale) {
     warn(
@@ -201,7 +205,6 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
   const srcDist = path.join(sourceRoot, 'dist');
   const destDist = path.join(SKILLS_DB_DIR, 'dist');
   if (!fileExists(srcDist)) return cliDest;
-  const compiledSrcSource = path.join(srcDist, 'src');
   const staticCopies = ['mcp_tool_manifest.json', 'file_tools_launcher.sh'].map((staticFile) => ({
     staticFile,
     srcStatic: fileExists(path.join(effectiveSrcDir, staticFile))
@@ -233,8 +236,8 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     copyTree(templatesSrc, templatesDest);
     upgradeVerify.pruneRemovedMirrorFiles(templatesSrc, templatesDest);
   }
-  if (fileExists(path.join(sourceRoot, 'src', 'templates')) && path.resolve(sourceRoot) !== path.resolve(SKILLS_DB_DIR)) {
-    try { fs.writeFileSync(path.join(SKILLS_DB_DIR, '.package_root'), `${path.resolve(sourceRoot)}\n`, 'utf8'); } catch { /* best-effort */ }
+  if ((fileExists(path.join(sourceRoot, 'src', 'templates')) || fileExists(path.join(srcDist, 'templates'))) && path.resolve(sourceRoot) !== path.resolve(SKILLS_DB_DIR)) {
+    try { fs.writeFileSync(path.join(SKILLS_DB_DIR, '.package_root'), `${path.resolve(sourceRoot)}\n`, 'utf8'); } catch (err) { require('@konoha/kernel').swallow(err, 'runtime_install:writePackageRoot'); }
   }
   const { pruneStaleRuntimeMirrors } = require('../../src/deploy_runtime_prune');
   const pruneRes = pruneStaleRuntimeMirrors(SKILLS_DB_DIR, path.join(srcDist, 'src'), effectiveSrcDir);
@@ -516,6 +519,21 @@ function copyTreeEntry(entry: DirEntry, src: string, dest: string, copyTree: (sr
   if (entry.isFile()) copyIfDifferent(s, d);
 }
 
+function assertRuntimeMirrorParityIfStrict(sourceRoot: string, options: InstallStageOptions): void {
+  if (!options.throwOnError) return;
+  if (path.resolve(sourceRoot) === path.resolve(SKILLS_DB_DIR)) return;
+  if (!fileExists(path.join(sourceRoot, 'dist', 'src'))) return;
+  if (assessSourceRootFreshness(sourceRoot).stale) return;
+  const destVer = readPackageVersionSafe(path.join(SKILLS_DB_DIR, 'package.json'));
+  const srcVer = readPackageVersionSafe(path.join(sourceRoot, 'package.json'));
+  if (destVer && srcVer && isSimpleSemverNewer(destVer, srcVer)) return;
+  const { verifyRuntimeSyncParity } = require('./mirror_prune') as typeof import('./mirror_prune.js');
+  const parity = verifyRuntimeSyncParity(sourceRoot, SKILLS_DB_DIR);
+  if (!parity.ok) {
+    throw new Error(`Runtime mirror parity check failed (${parity.mismatches.length} mismatch(es)): ${parity.mismatches.slice(0, 5).join(', ')}`);
+  }
+}
+
 function installCliRuntime(options: InstallStageOptions = {}): void {
   const sourceRoot = resolveEffectiveSourceRoot(options);
   const skipNames = new Set(['.ruff_cache', '__pycache__', '.pytest_cache', '.DS_Store', 'node_modules', '.svelte-kit', 'build', 'dist']);
@@ -532,6 +550,7 @@ function installCliRuntime(options: InstallStageOptions = {}): void {
     installWebUiRuntime(copyTree, sourceRoot);
     ensureRuntimeDependencies(sourceRoot);
     (require('../../src/deploy_installer') as { ensureWorkspaceLinksInRuntime: (dest: string, src: string) => void }).ensureWorkspaceLinksInRuntime(SKILLS_DB_DIR, sourceRoot);
+    assertRuntimeMirrorParityIfStrict(sourceRoot, options);
     return cliDest;
   } catch (err) {
     if (options.throwOnError) throw err;

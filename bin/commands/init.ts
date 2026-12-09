@@ -15,6 +15,7 @@ const antigravityManager = require('../../src/antigravity_manager');
 const deployUtils = require('../../src/deploy_utils');
 const { installFileTools } = require('../../src/deploy_installer');
 const {
+  PROJECT_ROOT,
   SKILLS_DB_DIR,
   SERVER_PATH,
   USER_AGENTS_YAML_PATH,
@@ -43,8 +44,10 @@ const {
 } = require('../lib/runtime_lifecycle');
 const {
   installCliRuntime,
-  reconcileGlobalCommand
+  reconcileGlobalCommand,
+  resolveEffectiveSourceRoot
 } = require('../lib/runtime_install');
+const { verifyRuntimeSyncParity } = require('../lib/mirror_prune');
 const { migrateLegacyClientConfigPaths } = require('./doctor_clients');
 const { purgePackageCaches } = require('../lib/runtime_mcp');
 const { probeRuntimeMcpBoot } = require('../lib/runtime_boot_probe');
@@ -271,6 +274,58 @@ async function promptInitializationConsent(args: string[], explicitSelection: bo
   return await confirmPrompt('Initialize Konoha runtime and SQLite database (~/.konoha/)?', true);
 }
 
+function verifyInitRuntimeParity(): void {
+  const initSourceRoot = resolveEffectiveSourceRoot();
+  if (
+    path.resolve(PROJECT_ROOT) === path.resolve(SKILLS_DB_DIR) ||
+    path.resolve(initSourceRoot) === path.resolve(SKILLS_DB_DIR) ||
+    !fileExists(path.join(initSourceRoot, 'dist', 'src'))
+  ) {
+    return;
+  }
+  const parity = verifyRuntimeSyncParity(initSourceRoot, SKILLS_DB_DIR);
+  if (!parity.ok) {
+    error(`Runtime mirror parity check failed (${parity.mismatches.length} mismatch(es)): ${parity.mismatches.slice(0, 5).join(', ')}`);
+    error('Re-run: konoha init --yes');
+    process.exit(1);
+  }
+}
+
+function finalizeInitClientIntegrations(
+  clientFlags: ClientFlags,
+  args: string[],
+  options: InitOptions,
+  pkgSkillsDir: string,
+  progress: { phase: (name: string) => void }
+): void {
+  agentManager.loadAgents();
+  try {
+    deployUtils.ensureGlobalGitExcludes();
+    deployUtils.sanitizePollutedProjectGitignore(process.cwd());
+    const { syncAllGlobalClientSkills } = require('@konoha/domain');
+    syncAllGlobalClientSkills({ clients: clientFlags.requestedClients || ['all'], templatesRoot: pkgSkillsDir });
+  } catch (err) {
+    require('@konoha/kernel').swallow(err, 'init#finalizeInitClientIntegrations');
+  }
+  const hasClientsToSetup = clientFlags.explicitSelection || (
+    clientFlags.allowAntigravity || clientFlags.allowCursor || clientFlags.allowClaudeCode ||
+    clientFlags.allowOpenCode || clientFlags.allowCommandCode || clientFlags.allowCodex ||
+    clientFlags.allowPi || clientFlags.allowOmp
+  );
+  if (hasClientsToSetup) {
+    progress.phase('configuration');
+    const setupAgents = agentManager.loadAgents();
+    setupClientIntegrations({
+      ...clientFlags,
+      setupAgents,
+      currentCwd: path.resolve(process.cwd()),
+      onProgress: options.onProgress
+    });
+    if (clientFlags.allowAntigravity) deployRtkRules(args);
+  }
+  deployFormaEngine(args);
+}
+
 async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<void> {
   if (args.includes('help') || args.includes('--help') || args.includes('-h')) {
     cmdInitHelp();
@@ -335,8 +390,15 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
   }
 
   cleanStaleRuntimeFiles();
+  try {
+    installCliRuntime({ throwOnError: true });
+  } catch (syncErr) {
+    error(`Runtime CLI sync failed: ${messageOf(syncErr)}`);
+    error('Re-run: konoha init --yes');
+    process.exit(1);
+  }
   installFileTools(true);
-  installCliRuntime();
+  verifyInitRuntimeParity();
   // A fresh install must fail closed when the mirrored MCP server cannot boot:
   // a version string and a present file both stay green on a broken require chain.
   const bootProbe = probeRuntimeMcpBoot(SKILLS_DB_DIR);
@@ -366,35 +428,7 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
     progress
   });
 
-  agentManager.loadAgents();
-  try {
-    deployUtils.ensureGlobalGitExcludes();
-    deployUtils.sanitizePollutedProjectGitignore(process.cwd());
-    const { syncAllGlobalClientSkills } = require('@konoha/domain');
-    syncAllGlobalClientSkills({ clients: clientFlags.requestedClients || ['all'], templatesRoot: pkgSkillsDir });
-  } catch (_) { /* intentional fallback */ }
-
-  const hasClientsToSetup = clientFlags.explicitSelection || (
-    clientFlags.allowAntigravity || clientFlags.allowCursor || clientFlags.allowClaudeCode ||
-    clientFlags.allowOpenCode || clientFlags.allowCommandCode || clientFlags.allowCodex ||
-    clientFlags.allowPi || clientFlags.allowOmp
-  );
-
-  if (hasClientsToSetup) {
-    progress.phase('configuration');
-    const setupAgents = agentManager.loadAgents();
-    const currentCwd = path.resolve(process.cwd());
-    setupClientIntegrations({
-      ...clientFlags,
-      setupAgents,
-      currentCwd,
-      onProgress: options.onProgress
-    });
-    if (clientFlags.allowAntigravity) {
-      deployRtkRules(args);
-    }
-  }
-  deployFormaEngine(args);
+  finalizeInitClientIntegrations(clientFlags, args, options, pkgSkillsDir, progress);
 
   // Settle before the summary block: the bar owns the last few lines on screen,
   // and the install summary must not print underneath a live bar.

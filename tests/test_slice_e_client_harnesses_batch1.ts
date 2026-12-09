@@ -382,7 +382,7 @@ describe('Slice E Batch 1 — Client Harnesses & Doctor Regression Suite', () =>
         'Delegate to @kage or invoke /sannin and check .anbu files.',
         'Do NOT use Cursor `Read`/`Grep`/`Glob` or shell `cat`.',
         'NEVER use built-in Grep/Glob/SemanticSearch.',
-        'Call konoha.yamanaka and coordinate tokubetsu-jonin.'
+        'Call konoha.yamanaka, konoha.use_skills({ skills: ["anbu-skill"] }), bare use_skills, and coordinate tokubetsu-jonin.'
       ].join('\n');
       const adapted: string = claudeAgentFiles.adaptInstructionsForClaudeCode(input);
       assert.ok(adapted.includes('@kage'), '@kage must not be mangled');
@@ -391,6 +391,8 @@ describe('Slice E Batch 1 — Client Harnesses & Doctor Regression Suite', () =>
       assert.ok(adapted.includes('Do NOT use Cursor `Read`/`Grep`/`Glob`'), 'Prohibition must not rewrite Grep/Glob to mcp__konoha__*');
       assert.ok(adapted.includes('NEVER use built-in Grep/Glob/SemanticSearch'), 'NEVER prohibition must preserve Grep/Glob');
       assert.ok(adapted.includes('mcp__konoha__yamanaka'), 'konoha.yamanaka must still map');
+      assert.ok(adapted.includes('mcp__konoha__use_skills'), 'konoha.use_skills and use_skills must map to mcp__konoha__use_skills');
+      assert.ok(!/(?<!mcp__konoha__)\buse_skills\b/.test(adapted), 'bare use_skills must not remain unprefixed');
       assert.ok(adapted.includes('mcp__konoha__tokubetsu_jonin'), 'Standalone tokubetsu-jonin must still map');
 
       // registerClaudeCodeBashGuard preserves sibling hook in same group & is idempotent

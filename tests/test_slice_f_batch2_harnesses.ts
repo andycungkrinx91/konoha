@@ -264,6 +264,8 @@ test('2b. OMP manager aborts on corrupt mcp.json and respects home/agentDir in g
     assert.strictEqual(statusByAgentDir.configPath, mcpPath);
     assert.strictEqual(statusByAgentDir.contractDeployed, true);
     assert.strictEqual(statusByAgentDir.blockerDeployed, true);
+    const anbuMd = fs.readFileSync(path.join(agentDir, 'agents', 'anbu.md'), 'utf8');
+    assert.ok(anbuMd.includes('konoha.use_skills'), 'OMP deployed agent must enforce konoha.use_skills');
   } finally {
     rmSyncWithRetry(tmp, { recursive: true, force: true });
   }
