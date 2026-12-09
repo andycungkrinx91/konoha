@@ -19,6 +19,7 @@ const { stopActiveKonohaDaemons } = require("../lib/runtime_lifecycle");
 const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync: defaultRunForcedRuntimeSync, assertForcedRuntimeSync: defaultAssertForcedRuntimeSync, syncMigratedClientPaths: defaultSyncMigratedClientPaths, assertClientPathMigration: defaultAssertClientPathMigration, expandGlobalPackageRoots, parseSemver, semverCompare, isAlreadyCurrentRegistryRelease } = require("../lib/upgrade_verify");
 import type { PostUpgradeDeps } from '../lib/upgrade_verify.js';
 import { messageOf } from '../lib/cli_types.js';
+import { extractPackageManagerError } from '../lib/upgrade_pm_error.js';
 
 /** The npm registry document the upgrade reads for candidate tags. */
 interface NpmRegistryDoc { version?: string; 'dist-tags'?: { latest?: string; [tag: string]: string | undefined }; [key: string]: unknown; }
@@ -193,14 +194,13 @@ interface InstallAttempt {
 function tryInstallCandidate(pm: PmCandidate, args: string[], spawnOptions: Record<string, unknown>, isWin = false): InstallAttempt {
   try {
     const res = isWin
-      ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', buildWinCmdInvocation(pm.cmd, args)], { stdio: spawnOptions.stdio, timeout: spawnOptions.timeout, windowsVerbatimArguments: true, windowsHide: true })
+      ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', buildWinCmdInvocation(pm.cmd, args)], { encoding: 'utf8', stdio: spawnOptions.stdio, timeout: spawnOptions.timeout, windowsVerbatimArguments: true, windowsHide: true })
       : spawnSync(pm.cmd, args, spawnOptions);
     if (res.status === 0) return { success: true };
-    const raw = `${res.stderr || ''}${res.stdout || ''}`;
-    const errOut = (res.stderr || res.stdout || '').toString().trim();
+    const raw = `${(res.stderr ?? '').toString()}\n${(res.stdout ?? '').toString()}`;
     return {
       success: false,
-      error: errOut ? errOut.split('\n').pop() : `exit status ${res.status}`,
+      error: extractPackageManagerError(res),
       permissionDenied: PERMISSION_DENIED_RE.test(raw)
     };
   } catch (err) {
@@ -210,9 +210,13 @@ function tryInstallCandidate(pm: PmCandidate, args: string[], spawnOptions: Reco
 }
 
 function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, targetTag: string, isWin: boolean, pbar: UpgradeBar): { ok: boolean; error?: string | null; permissionDenied?: boolean } {
-  const spawnOptions = { stdio: ['ignore', 'pipe', 'pipe'], timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, windowsHide: true };
-  let lastError = null;
+  const spawnOptions = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, windowsHide: true };
+  const errors: string[] = [];
   let permissionDenied = false;
+  const recordFailure = (label: string, result: InstallAttempt) => {
+    if (result.error) errors.push(`${label}: ${result.error}`);
+    permissionDenied = permissionDenied || Boolean(result.permissionDenied);
+  };
 
   for (const pm of pmCandidates) {
     const result = tryInstallCandidate(pm, pm.args, spawnOptions, isWin);
@@ -221,14 +225,14 @@ function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, t
       pbar.logStep(`Konoha installed via ${pm.name}`);
       return { ok: true };
     }
-    lastError = result.error;
-    permissionDenied = permissionDenied || Boolean(result.permissionDenied);
+    recordFailure(String(pm.name || pm.cmd), result);
   }
 
   // A local tarball has no registry counterpart and no GitHub tag to fall back
   // to; rewriting it into a git URL would install something the caller never
   // asked for. Report the package-manager failure instead.
   if (pkgTarget.endsWith('.tgz')) {
+    const lastError = errors.length > 0 ? errors.join('; ') : null;
     pbar.stopPulse();
     pbar.logStep(lastError ? `Package manager note (${lastError})` : 'Package manager could not install the local tarball');
     return { ok: false, error: lastError, permissionDenied };
@@ -243,11 +247,12 @@ function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, t
       pbar.logStep(`Konoha ${targetTag} installed from GitHub fallback via ${pm.name}`);
       return { ok: true };
     }
-    permissionDenied = permissionDenied || Boolean(result.permissionDenied);
+    recordFailure(`${String(pm.name || pm.cmd)} (github fallback)`, result);
   }
 
+  const lastError = errors.length > 0 ? errors.join('; ') : null;
   pbar.stopPulse();
-  pbar.logStep(lastError ? `Package manager note (${lastError}); synchronizing local runtime files` : 'Package manager step completed; synchronizing local runtime files');
+  pbar.logStep(lastError ? `Package manager install failed (${lastError})` : 'Package manager install failed');
   return { ok: false, error: lastError, permissionDenied };
 }
 

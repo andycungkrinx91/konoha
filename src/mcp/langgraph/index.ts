@@ -28,7 +28,7 @@ const path = require('path');
 const { StateGraph } = require('@langchain/langgraph');
 const { KonohaWorkflowState } = require('./state');
 const { KonohaCheckpointSaver } = require('./checkpointer');
-const { getDb } = require('../../db');
+const { getDb, registerDbCloseListener } = require('../../db');
 const { normalizeTokenBudget } = require('./token_guard');
 const { wrapGuardedNode } = require('./node_guard');
 const {
@@ -180,6 +180,22 @@ function createGraphBuilder(): any {
 
 let defaultSaver: { db?: { close?: () => void } } | null = null;
 let defaultSaverDbPath: string | null = null;
+
+function closeDefaultCheckpointer(targetDbPath: string | null = null): void {
+  if (!defaultSaver) return;
+  const targetResolved = targetDbPath ? path.resolve(path.normalize(targetDbPath)) : null;
+  const saverResolved = defaultSaverDbPath ? path.resolve(path.normalize(defaultSaverDbPath)) : null;
+  if (targetResolved !== null && saverResolved !== targetResolved) return;
+  if (defaultSaver.db && typeof defaultSaver.db.close === 'function') {
+    try { defaultSaver.db.close(); } catch (_) { /* best-effort close stale handle */ }
+  }
+  defaultSaver = null;
+  defaultSaverDbPath = null;
+}
+
+if (typeof registerDbCloseListener === 'function') {
+  registerDbCloseListener(closeDefaultCheckpointer);
+}
 
 function getDefaultCheckpointer(): unknown {
   const dbModule = require('../../db') as { DB_PATH?: string };
@@ -407,3 +423,4 @@ export const buildSpecialistAgentGraph = agentGraphs.buildSpecialistAgentGraph;
 export const getSpecialistAgentGraph = agentGraphs.getSpecialistAgentGraph;
 export const runSpecialistAgentGraphAsync = agentGraphs.runSpecialistAgentGraphAsync;
 export const recordAgentGraphReport = agentGraphs.recordAgentGraphReport;
+export const closeSpecialistGraphConnections = agentGraphs.closeSpecialistGraphConnections;

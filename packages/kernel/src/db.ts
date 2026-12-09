@@ -416,11 +416,34 @@ function _scheduleIdleClose(entry: PooledEntry): void {
   entry.idleTimer.unref();
 }
 
+type DbCloseListener = (resolvedDbPath: string | null) => void;
+const _dbCloseListeners = new Set<DbCloseListener>();
+
+function registerDbCloseListener(listener: DbCloseListener): () => void {
+  if (typeof listener === 'function') {
+    _dbCloseListeners.add(listener);
+  }
+  return () => {
+    _dbCloseListeners.delete(listener);
+  };
+}
+
+function _notifyDbCloseListeners(resolvedDbPath: string | null): void {
+  for (const listener of Array.from(_dbCloseListeners)) {
+    try {
+      listener(resolvedDbPath);
+    } catch (err) {
+      swallow(err, 'db#closeListener');
+    }
+  }
+}
+
 function closePooledConnections(dbPath: string | null = null): void {
   if (dbPath === null) {
     for (const entry of Array.from(_pooledConnections.values())) {
       _destroyPooledEntry(entry);
     }
+    _notifyDbCloseListeners(null);
     return;
   }
   const resolved = path.resolve(path.normalize(dbPath));
@@ -429,6 +452,7 @@ function closePooledConnections(dbPath: string | null = null): void {
       _destroyPooledEntry(entry);
     }
   }
+  _notifyDbCloseListeners(resolved);
 }
 
 function setPoolIdleMs(ms: number): void {
@@ -560,6 +584,7 @@ const dbExports = {
   },
   acquirePooledConnection,
   closePooledConnections,
+  registerDbCloseListener,
   setPoolIdleMs,
   backupDatabase,
   getConnection,

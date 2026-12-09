@@ -116,7 +116,6 @@
     "test_ownership_and_hook_scoping.ts",
     "test_p2_ts_merge.ts",
     "test_persona_memory.ts",
-    "test_persona_memory_categories.ts",
     "test_persona_upsert_atomic.ts",
     "test_phase2_zero_shim_and_client_migration.ts",
     "test_pi_contract_dedup.ts",

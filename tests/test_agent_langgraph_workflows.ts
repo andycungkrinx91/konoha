@@ -127,6 +127,28 @@ async function runTests(): Promise<void> {
     assert.strictEqual((remRes.status as Record<string, any>).assigned_agent, 'akatsuki', 'remediateNode must preserve specialist agent instead of hardcoding anbu');
     console.log('  ✓ Delegated slice LangGraph & remediateNode specialist preservation verified');
 
+    console.log('=== 5. Verify specialist graph checkpointer handles close on DB_PATH switch ===');
+    const dbMod = require('../dist/src/db') as { DB_PATH: string; closePooledConnections?: (p?: string | null) => void };
+    const prevDbPath = dbMod.DB_PATH;
+    const isolatedDbDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-lg-close-'));
+    const isolatedDbPath = path.join(isolatedDbDir, 'isolated.db');
+    try {
+      dbMod.DB_PATH = isolatedDbPath;
+      const isolatedRes = await langgraph.runSpecialistAgentGraphAsync('anbu', {
+        task: 'Verify checkpointer handle release',
+        projectPath: tmpProj,
+        taskDir: path.join(tmpHome, 'tasks', 'task_close_check'),
+        taskId: 'slice_close',
+        parentThreadId: 'parent-close-test'
+      });
+      assert.ok(isolatedRes, 'runSpecialistAgentGraphAsync must succeed without explicit runner');
+    } finally {
+      dbMod.DB_PATH = prevDbPath;
+      dbMod.closePooledConnections?.(isolatedDbPath);
+      rmSyncWithRetry(isolatedDbDir, { recursive: true, force: true, maxRetries: 20, retryDelayMs: 100 });
+    }
+    console.log('  ✓ Cached specialist graph checkpointer handles close cleanly on DB_PATH switch');
+
     console.log('\nAll test_agent_langgraph_workflows assertions passed cleanly!');
   } finally {
     if (prevHome === undefined) delete process.env.KONOHA_HOME;

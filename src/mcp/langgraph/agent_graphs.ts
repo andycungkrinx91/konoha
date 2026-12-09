@@ -13,7 +13,7 @@ import {
 } from './agent_graph_specs';
 import { KonohaCheckpointSaver } from './checkpointer';
 
-const { getDb } = require('../../db') as typeof import('../../db');
+const { getDb, registerDbCloseListener } = require('../../db') as typeof import('../../db');
 
 export const ALL_AGENT_GRAPH_IDS: readonly string[] = Object.freeze(['sannin', ...SPECIALIST_AGENT_IDS]);
 
@@ -55,7 +55,37 @@ export interface CompiledSpecialistGraph {
   updateState: (config: Record<string, unknown>, values: Record<string, unknown>) => Promise<unknown>;
 }
 
-const _compiledGraphCache = new Map<string, { sqliteBacked: boolean; graph: CompiledSpecialistGraph }>();
+interface CachedSpecialistGraph {
+  sqliteBacked: boolean;
+  dbPath: string;
+  conn: { open?: boolean; close: () => void } | null;
+  graph: CompiledSpecialistGraph;
+}
+
+const _compiledGraphCache = new Map<string, CachedSpecialistGraph>();
+
+function _closeGraphConn(conn: { open?: boolean; close: () => void } | null | undefined, site: string): void {
+  if (!conn || typeof conn.close !== 'function') return;
+  try {
+    if (conn.open !== false) conn.close();
+  } catch (err) {
+    swallow(err, site);
+  }
+}
+
+export function closeSpecialistGraphConnections(targetDbPath: string | null = null): void {
+  const targetResolved = targetDbPath ? path.resolve(path.normalize(targetDbPath)) : null;
+  for (const [key, entry] of Array.from(_compiledGraphCache.entries())) {
+    const entryResolved = entry.dbPath ? path.resolve(path.normalize(entry.dbPath)) : '';
+    if (targetResolved !== null && entryResolved !== targetResolved) continue;
+    _closeGraphConn(entry.conn, 'langgraph.agent_graphs.closeConn');
+    _compiledGraphCache.delete(key);
+  }
+}
+
+if (typeof registerDbCloseListener === 'function') {
+  registerDbCloseListener(closeSpecialistGraphConnections);
+}
 
 export function normalizeSpecialistGraphAgent(agentName: string): SpecialistAgentId | null {
   const norm = String(agentName || '').trim().toLowerCase().replace(/^@/, '').replace(/-/g, '_');
@@ -84,18 +114,23 @@ export function deriveSpecialistThreadId(
   return `${agentId}:${sliceKey}:${scopeHash}`;
 }
 
-function _createDefaultCheckpointer(): { saver: unknown; sqliteBacked: boolean; dbPath: string } {
+function _createDefaultCheckpointer(): {
+  saver: unknown;
+  sqliteBacked: boolean;
+  dbPath: string;
+  conn: { open?: boolean; close: () => void } | null;
+} {
   const dbModule = require('../../db') as { DB_PATH?: string };
   const dbPath = String(dbModule.DB_PATH || '');
   try {
     const conn = getDb();
     if (conn) {
-      return { saver: new KonohaCheckpointSaver(conn), sqliteBacked: true, dbPath };
+      return { saver: new KonohaCheckpointSaver(conn), sqliteBacked: true, dbPath, conn };
     }
   } catch (err) {
     swallow(err, 'langgraph.agent_graphs.checkpointer');
   }
-  return { saver: new MemorySaver(), sqliteBacked: false, dbPath };
+  return { saver: new MemorySaver(), sqliteBacked: false, dbPath, conn: null };
 }
 
 function _applyYamanakaIntake(
@@ -260,13 +295,15 @@ function _buildFinalizeNode(spec: AgentGraphSpec, sqliteBacked: boolean) {
   };
 }
 
-export function buildSpecialistAgentGraph(
+function _buildSpecialistAgentGraphInternal(
   agentId: SpecialistAgentId,
   options: { checkpointer?: unknown; runner?: SpecialistRunnerFn } = {}
 ): {
   spec: AgentGraphSpec;
   graph: CompiledSpecialistGraph;
   sqliteBacked: boolean;
+  dbPath: string;
+  conn: { open?: boolean; close: () => void } | null;
 } {
   const spec = AGENT_GRAPH_SPECS[agentId];
   const defaultRunner: SpecialistRunnerFn = (a, opts) => {
@@ -275,7 +312,7 @@ export function buildSpecialistAgentGraph(
   };
   const runner = options.runner || defaultRunner;
   const cp = options.checkpointer !== undefined
-    ? { saver: options.checkpointer, sqliteBacked: true }
+    ? { saver: options.checkpointer, sqliteBacked: true, dbPath: '', conn: null }
     : _createDefaultCheckpointer();
 
   const compiled = new StateGraph(AgentWorkflowState)
@@ -294,7 +331,19 @@ export function buildSpecialistAgentGraph(
     invoke: (input, config) => compiled.invoke(input as StateLike, config) as Promise<Record<string, unknown>>,
     updateState: (config, values) => compiled.updateState(config, values)
   };
-  return { spec, graph: wrapped, sqliteBacked: cp.sqliteBacked };
+  return { spec, graph: wrapped, sqliteBacked: cp.sqliteBacked, dbPath: cp.dbPath, conn: cp.conn };
+}
+
+export function buildSpecialistAgentGraph(
+  agentId: SpecialistAgentId,
+  options: { checkpointer?: unknown; runner?: SpecialistRunnerFn } = {}
+): {
+  spec: AgentGraphSpec;
+  graph: CompiledSpecialistGraph;
+  sqliteBacked: boolean;
+} {
+  const built = _buildSpecialistAgentGraphInternal(agentId, options);
+  return { spec: built.spec, graph: built.graph, sqliteBacked: built.sqliteBacked };
 }
 
 export function getSpecialistAgentGraph(agentName: string): {
@@ -308,15 +357,23 @@ export function getSpecialistAgentGraph(agentName: string): {
   const cacheKey = `${agentId}::${String(dbModule.DB_PATH || '')}`;
   const cached = _compiledGraphCache.get(cacheKey);
   if (cached) {
-    return {
-      spec: AGENT_GRAPH_SPECS[agentId],
-      graph: cached.graph,
-      sqliteBacked: cached.sqliteBacked
-    };
+    if (!cached.conn || cached.conn.open !== false) {
+      return {
+        spec: AGENT_GRAPH_SPECS[agentId],
+        graph: cached.graph,
+        sqliteBacked: cached.sqliteBacked
+      };
+    }
+    _compiledGraphCache.delete(cacheKey);
   }
-  const built = buildSpecialistAgentGraph(agentId);
-  _compiledGraphCache.set(cacheKey, { sqliteBacked: built.sqliteBacked, graph: built.graph });
-  return built;
+  const built = _buildSpecialistAgentGraphInternal(agentId);
+  _compiledGraphCache.set(cacheKey, {
+    sqliteBacked: built.sqliteBacked,
+    dbPath: built.dbPath,
+    conn: built.conn,
+    graph: built.graph
+  });
+  return { spec: built.spec, graph: built.graph, sqliteBacked: built.sqliteBacked };
 }
 
 export async function runSpecialistAgentGraphAsync(
@@ -326,9 +383,8 @@ export async function runSpecialistAgentGraphAsync(
 ): Promise<SpecialistGraphRunResult | null> {
   const agentId = normalizeSpecialistGraphAgent(agentName);
   if (!agentId) return null;
-  const built = runner
-    ? buildSpecialistAgentGraph(agentId, { runner })
-    : (getSpecialistAgentGraph(agentId) || buildSpecialistAgentGraph(agentId));
+  const ephemeralBuilt = runner ? _buildSpecialistAgentGraphInternal(agentId, { runner }) : null;
+  const built = ephemeralBuilt || getSpecialistAgentGraph(agentId) || buildSpecialistAgentGraph(agentId);
   const threadId = deriveSpecialistThreadId(agentId, {
     threadId: input.threadId,
     parentThreadId: input.parentThreadId,
@@ -338,40 +394,44 @@ export async function runSpecialistAgentGraphAsync(
     projectPath: input.projectPath
   });
 
-  const finalState = await built.graph.invoke(
-    {
-      agent: agentId,
+  try {
+    const finalState = await built.graph.invoke(
+      {
+        agent: agentId,
+        graphName: built.spec.graphName,
+        threadId,
+        parentThreadId: input.parentThreadId || '',
+        taskId: input.taskId || '',
+        taskDir: input.taskDir || '',
+        projectPath: input.projectPath || '',
+        sessionId: input.sessionId || '',
+        flowHash: input.flowHash || '',
+        client: input.client || '',
+        callerIdentity: input.callerIdentity || '',
+        task: typeof input.task === 'string' ? input.task : String(input.task || ''),
+        context: input.context ?? null,
+        constraints: input.constraints ?? null,
+        skills: input.skills ?? null,
+        tasteDials: input.tasteDials ?? null,
+        worktree: input.worktree ?? null,
+        rawArgs: input.rawArgs || {},
+        nodesVisited: []
+      },
+      { configurable: { thread_id: threadId } }
+    );
+
+    return {
+      rawOutput: String(finalState.rawOutput || ''),
+      parsedOutput: (finalState.parsedOutput as Record<string, unknown> | null) || null,
       graphName: built.spec.graphName,
       threadId,
       parentThreadId: input.parentThreadId || '',
-      taskId: input.taskId || '',
-      taskDir: input.taskDir || '',
-      projectPath: input.projectPath || '',
-      sessionId: input.sessionId || '',
-      flowHash: input.flowHash || '',
-      client: input.client || '',
-      callerIdentity: input.callerIdentity || '',
-      task: typeof input.task === 'string' ? input.task : String(input.task || ''),
-      context: input.context ?? null,
-      constraints: input.constraints ?? null,
-      skills: input.skills ?? null,
-      tasteDials: input.tasteDials ?? null,
-      worktree: input.worktree ?? null,
-      rawArgs: input.rawArgs || {},
-      nodesVisited: []
-    },
-    { configurable: { thread_id: threadId } }
-  );
-
-  return {
-    rawOutput: String(finalState.rawOutput || ''),
-    parsedOutput: (finalState.parsedOutput as Record<string, unknown> | null) || null,
-    graphName: built.spec.graphName,
-    threadId,
-    parentThreadId: input.parentThreadId || '',
-    nodesVisited: Array.isArray(finalState.nodesVisited) ? (finalState.nodesVisited as string[]) : [],
-    checkpointPersisted: built.sqliteBacked
-  };
+      nodesVisited: Array.isArray(finalState.nodesVisited) ? (finalState.nodesVisited as string[]) : [],
+      checkpointPersisted: built.sqliteBacked
+    };
+  } finally {
+    _closeGraphConn(ephemeralBuilt?.conn, 'langgraph.agent_graphs.closeEphemeralConn');
+  }
 }
 
 export async function recordAgentGraphReport(opts: {
@@ -385,9 +445,6 @@ export async function recordAgentGraphReport(opts: {
 }): Promise<boolean> {
   const agentId = normalizeSpecialistGraphAgent(opts.agentName);
   if (!agentId) return false;
-  const built = getSpecialistAgentGraph(agentId);
-  if (!built) return false;
-
   const dir = opts.taskDir ? String(opts.taskDir).trim() : '';
   let parentTid = opts.parentThreadId ? String(opts.parentThreadId).trim() : '';
   if (!parentTid && dir) {
@@ -396,6 +453,8 @@ export async function recordAgentGraphReport(opts: {
     parentTid = `${dirBase}-${dirHash}`;
   }
   if (!parentTid && !opts.taskId) return false;
+  const built = getSpecialistAgentGraph(agentId);
+  if (!built) return false;
   const threadId = deriveSpecialistThreadId(agentId, {
     parentThreadId: parentTid || undefined,
     taskDir: dir || undefined,

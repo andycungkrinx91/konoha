@@ -243,6 +243,7 @@ export const backupDatabase: KernelDbFacade['backupDatabase'] = dbModule.backupD
 export const hasFts5Support: KernelDbFacade['hasFts5Support'] = dbModule.hasFts5Support;
 export const setupSchema: KernelDbFacade['setupSchema'] = dbModule.setupSchema;
 export const ensureSchema: KernelDbFacade['ensureSchema'] = dbModule.ensureSchema;
+export const registerDbCloseListener = dbModule.registerDbCloseListener;
 export const validateCanonicalSchema: KernelDbFacade['validateCanonicalSchema'] =
   dbModule.validateCanonicalSchema;
 
@@ -294,6 +295,7 @@ export interface KernelDbFacade {
   getConnection(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
   acquirePooledConnection(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
   closePooledConnections(dbPath?: string | null): void;
+  registerDbCloseListener?: (listener: (resolvedDbPath: string | null) => void) => () => void;
   setPoolIdleMs(ms: number): void;
   getDb(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
   openRawConnection(dbPath: string, options?: KernelOpenRawConnectionOptions): SqliteDatabase;

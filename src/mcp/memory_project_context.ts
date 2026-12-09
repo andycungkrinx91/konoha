@@ -632,18 +632,9 @@ function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
       const rootTaskId = String((workflowStatus as AnyRec)?.task_id || path.basename(safeTaskDir) || effTaskId);
       const sessionId = String(opts.sessionId || (workflowStatus as SyncStatusBoundary | null)?.session_id || '');
       recordId = persistReportToContractStore({
-        safeTaskDir,
-        cleanAgent,
-        effTaskId,
-        finalStatus,
-        reportSummary,
-        validation: opts.validation || [],
-        filesModified: opts.filesModified || [],
-        filesCreated: opts.filesCreated || [],
-        verified,
-        rootTaskId,
-        sessionId,
-        actClient
+        safeTaskDir, cleanAgent, effTaskId, finalStatus, reportSummary,
+        validation: opts.validation || [], filesModified: opts.filesModified || [],
+        filesCreated: opts.filesCreated || [], verified, rootTaskId, sessionId, actClient
       });
     }
   } catch (e) {
@@ -651,9 +642,11 @@ function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
   }
 
   _notifyKageReview(cleanAgent, finalStatus, verified, { summary: reportSummary, effTaskId, filesModified: opts.filesModified, actClient });
-  try {
-    void (require('./langgraph/agent_graphs') as typeof import('./langgraph/agent_graphs')).recordAgentGraphReport({ agentName: cleanAgent, taskDir: safeTaskDir || opts.taskDir || null, taskId: effTaskId, verdict: finalStatus, summary: reportSummary, verified });
-  } catch (e) { process.stderr.write(`[mcp report_from_agent] child graph sync skipped: ${(e as Error).message}\n`); }
+  if (safeTaskDir || opts.taskDir || opts.taskId || (preStatus?.current_dispatch as AnyRec | undefined)?.task_id) {
+    try {
+      void (require('./langgraph/agent_graphs') as typeof import('./langgraph/agent_graphs')).recordAgentGraphReport({ agentName: cleanAgent, taskDir: safeTaskDir || opts.taskDir || null, taskId: effTaskId, verdict: finalStatus, summary: reportSummary, verified });
+    } catch (e) { process.stderr.write(`[mcp report_from_agent] child graph sync skipped: ${(e as Error).message}\n`); }
+  }
   const advisorFields: AnyRec = {};
   if (result.advisor_interrupted) {
     advisorFields.advisor_status = result.advisor_status;
