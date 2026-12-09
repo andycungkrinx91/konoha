@@ -16,11 +16,13 @@ export interface McpToolManifest {
 
 export function loadManifest(): McpToolManifest {
   const pkgRoot = (require('@konoha/kernel') as { resolvePackageRoot: (d: string) => string }).resolvePackageRoot(__dirname);
+  const home = process.env.HOME || process.env.USERPROFILE || os.homedir();
+  const konohaHome = process.env.KONOHA_HOME ? path.resolve(process.env.KONOHA_HOME) : path.join(home, '.konoha');
   const candidates = [
     path.resolve(__dirname, '..', '..', '..', 'src', 'mcp_tool_manifest.json'),
     path.join(pkgRoot, 'src', 'mcp_tool_manifest.json'),
     path.join(pkgRoot, 'mcp_tool_manifest.json'),
-    path.join(os.homedir(), '.konoha', 'mcp_tool_manifest.json'),
+    path.join(konohaHome, 'mcp_tool_manifest.json'),
     path.join(__dirname, '..', 'mcp_tool_manifest.json')
   ];
   for (const candidate of candidates) {

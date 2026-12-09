@@ -366,9 +366,11 @@ function collectFilesRecursively(dir: string, rootDir = dir): CollectedSkillEntr
       continue;
     }
     if (entry.isDirectory()) {
-      if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'anthropic-cybersecurity-skills-assets') continue;
+      if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === '__pycache__' || entry.name === 'anthropic-cybersecurity-skills-assets') continue;
       files.push(...collectFilesRecursively(fullPath, rootDir));
     } else if (entry.isFile()) {
+      const lower = entry.name.toLowerCase();
+      if (lower.endsWith('.xsd') || lower.endsWith('.pyc') || lower.endsWith('.pyo')) continue;
       files.push({ fullPath, relPath });
     }
   }

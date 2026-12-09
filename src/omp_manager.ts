@@ -108,9 +108,12 @@ function isOmpInstalled(): boolean {
   );
 }
 
-function getOmpConfigPath(): string {
+function getOmpConfigPath(options: OmpOptions = {}): string {
+  if (options.configPath) return options.configPath;
+  if (options.home) return path.join(options.home, '.omp', 'agent', 'mcp.json');
+  const envHome = process.env.HOME || process.env.USERPROFILE;
+  if (envHome) return path.join(envHome, '.omp', 'agent', 'mcp.json');
   // Primary OMP MCP configuration is strictly ~/.omp/agent/mcp.json
-  if (fileExists(OMP_MCP_CONFIG)) return OMP_MCP_CONFIG;
   return OMP_MCP_CONFIG;
 }
 
@@ -132,7 +135,7 @@ function readJsonSafe(filePath: string): OmpMcpConfigFile | null {
 
 function writeJsonAtomic(filePath: string, data: unknown): void {
   ensureDir(path.dirname(filePath));
-  const tempPath = `${filePath}.tmp.${Date.now()}`;
+  const tempPath = `${filePath}.tmp.${process.pid}.${Date.now()}`;
   fs.writeFileSync(tempPath, JSON.stringify(data, null, 2) + '\n', 'utf-8');
   fs.renameSync(tempPath, filePath);
 }
@@ -357,8 +360,10 @@ function ensureOmpSetup(options: OmpOptions = {}) {
   };
 }
 
-function removeOmpConfig(silent = true): boolean {
-  const configPath = getOmpConfigPath();
+function removeOmpConfig(silent: boolean | OmpOptions = true, options: OmpOptions = {}): boolean {
+  const opts = typeof silent === 'object' && silent !== null ? silent : options;
+  const isSilent = typeof silent === 'boolean' ? silent : (opts.silent !== false);
+  const configPath = getOmpConfigPath(opts);
   if (!fileExists(configPath)) return true;
 
   try {
@@ -370,10 +375,10 @@ function removeOmpConfig(silent = true): boolean {
     }
 
     writeJsonAtomic(configPath, config);
-    if (!silent) process.stderr.write(`✓ Removed Konoha MCP servers from OMP: ${configPath}\n`);
+    if (!isSilent) process.stderr.write(`✓ Removed Konoha MCP servers from OMP: ${configPath}\n`);
     return true;
   } catch (err) {
-    if (!silent) console.warn(`⚠ Could not remove OMP MCP config: ${errMessage(err)}`);
+    if (!isSilent) console.warn(`⚠ Could not remove OMP MCP config: ${errMessage(err)}`);
     return false;
   }
 }
@@ -404,9 +409,9 @@ function removeOmpContract(silent = true): boolean {
   }
 }
 
-function getOmpStatus() {
+function getOmpStatus(options: OmpOptions = {}) {
   const installed = isOmpInstalled();
-  const configPath = getOmpConfigPath();
+  const configPath = getOmpConfigPath(options);
   let mcpKonoha = false;
   let mcpAislop = false;
   let contractDeployed = false;

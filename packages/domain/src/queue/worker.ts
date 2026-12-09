@@ -14,6 +14,8 @@ import inboxModule = require('./inbox');
 import { loadKernel, loadPrimitives } from '../workspace_bridge.js';
 import { loadTaskNotificationBusOptional, loadWebhookManagerOptional } from '../host_bridges.js';
 
+const { slicePreservingHeadMiddleTail } = loadKernel();
+
 const CLIENT_DISPLAY_NAMES: Record<string, string> = {
   antigravity: 'Antigravity IDE/CLI',
   claudecode: 'Claude Code',
@@ -71,9 +73,11 @@ function sanitizeExecutionEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.
   const sensitivePattern = /(token|secret|password|passwd|auth|api_?key|credential|private_?key|webhook|master_?key|vault_?key)/i;
   const sanitized: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(baseEnv || {})) {
-    if (allowedExact.has(key)) {
+    const upperKey = key.toUpperCase();
+    const lowerKey = key.toLowerCase();
+    if (allowedExact.has(upperKey)) {
       sanitized[key] = value;
-    } else if (!sensitivePattern.test(key) && !key.startsWith('npm_') && !key.startsWith('npm_config_')) {
+    } else if (!sensitivePattern.test(key) && !lowerKey.startsWith('npm_')) {
       sanitized[key] = value;
     }
   }
@@ -309,7 +313,9 @@ export function extractTaskSummary(output: unknown): string {
   const summaryMatch = clean.match(/(?:###\s*(?:Summary|Verification|Kage Reviewer Confidence Gate Report|Completed Fixes)[\s\S]+)$/i);
   if (summaryMatch && summaryMatch[0]) {
     const section = summaryMatch[0].trim();
-    return section.length > 800 ? section.slice(0, 800) + '...' : section;
+    return section.length > 800
+      ? slicePreservingHeadMiddleTail(section, 800, { markerLabel: 'truncated' })
+      : section;
   }
 
   if (clean.length > 800) {
@@ -478,7 +484,9 @@ async function runAiCodingTask(task: PromptQueueTask, prompt: string): Promise<v
   const duration = formatDuration(Date.now() - startTime);
   const output = (stdout || stderr || (exitError ? exitError.message : '')).trim();
   const isSuccess = !exitError;
-  const summary = isSuccess ? extractTaskSummary(output) : (output ? output.slice(0, 500) : '(Task failed with 0 output)');
+  const summary = isSuccess
+    ? extractTaskSummary(output)
+    : (output ? slicePreservingHeadMiddleTail(output, 500, { markerLabel: 'truncated' }) : '(Task failed with 0 output)');
   const kageScore = isSuccess ? extractKageScore(output) : 0;
   const agentName = detectExecutingAgent(prompt, output);
   const clientName = task.client ? (CLIENT_DISPLAY_NAMES[task.client.toLowerCase()] || task.client) : 'Antigravity Headless CLI';

@@ -55,13 +55,13 @@ JSON.stringify(listToolSchemas())   58 tools   31,756 bytes   7,006 tokens (cl10
              JSON structure + keys    21,509 bytes   4,996 tokens
 ```
 
-The structure — not the prose — is the cost, so trimming `description` strings cannot move this number materially; only removing or lazily loading tools can. The Phase 0 / Round 1 / Round 2 columns above are a historical record of a different metric and are **not** comparable with 7,207. `tests/test_token_regression_gate.ts` now measures this surface in-process and fails above **7,300 tokens** or at any tool count other than 58, so an unbudgeted schema fails CI before it hits an invoice. Costs stay visible.
+The structure — not the prose — is the cost, so trimming `description` strings cannot move this number materially; only removing or lazily loading tools can. The Phase 0 / Round 1 / Round 2 columns above are a historical record of a different metric and are **not** comparable with 7,207; line 52 records the reconciled `cl100k_base` baseline snapshot (`31,756 bytes`, **7,006 tokens**; live `cl100k_base` is 7,002 tokens across `31,715 bytes`). `tests/test_token_budget_gate.ts` serializes this canonical surface in-process with `gpt-tokenizer` (currently measuring **7,278 tokens** across **58 tools**) and enforces a CI gate ceiling of **7,300 tokens** (`LIMIT_CANONICAL_SCHEMA_TOKENS = 7300`), failing above that threshold or at any tool count other than 58 so an unbudgeted schema fails CI before it hits an invoice. Costs stay visible.
 
 ### Optimizations Applied & Drift Prevention:
 1. **Schema Description Trimming**: Condensed verbose multi-line tool descriptions across canonical tools (`website_ai_detector`, `docs_ai_detector`, `check_readiness`, `get_slop_findings`, `get_task_evidence`, `find_skill`) while preserving parameter typing and semantic routing.
 2. **Zero Deprecated Aliases**: Deprecated compatibility aliases were removed from `src/mcp_tool_manifest.json`, `src/file_tools_router.ts`, and `src/mcp/tool_dispatch.ts`, keeping all 58 manifest tools canonical.
 3. **Structured Parameter Exposure**: Live schemas explicitly declare `"task_id"` in `find_skill` and `"token_budget"`, `"section"`, `"task_id"` in `get_skill`.
-4. **Automated Synchronization & Drift Lock**: `scripts/sync_canonical_api.ts` automatically generates Section 1 of `CANONICAL-API.md` directly from `listToolSchemas()`, while `scripts/sync_canonical_api.ts --check`, `tests/test_docs_currency.ts`, and `tests/test_tool_count_repo_wide_sync.ts` assert 0 drift and 58 tools in manifest (58 canonical, 0 deprecated) in CI/CD.
+4. **Automated Synchronization & Drift Lock**: `scripts/sync_canonical_api.ts` automatically generates Section 1 of `CANONICAL-API.md` directly from `listToolSchemas()`, while `scripts/sync_canonical_api.ts --check`, `tests/test_docs_currency_and_ai_detector.ts`, and `tests/test_tool_count_repo_wide_sync.ts` assert 0 drift and 58 tools in manifest (58 canonical, 0 deprecated) in CI/CD.
 5. **Tool Count Historical Sequence**: Tool count was previously unlocked and shifted across documents (44 → 38 until locked at exactly 35 historically, subsequently expanded to 37, 40, 46, 47 with Akatsuki Lab init, 55 with code-intelligence v1, 56 with the animation contract fix, and locked at exactly 58 canonical tools active across all 58 entries in manifest) in `src/file_tools_router.ts`.
 6. **External Code-Search & Aislop Schema Optimization (PLAN-PHASE2 Problem 1)**: Condensed verbose multi-line descriptions and redundant parameter blurbs across the then-registered external code-search MCP (`search.json`, `find_related.json` saving -280 tokens / -35.7%) and Aislop (`aislop_scan.json`, `aislop_fix.json`, `aislop_why.json`, `aislop_baseline.json`). The external server was later retired in favour of the in-process SQLite FTS5 code index, so those schema tokens no longer exist at all.
 
@@ -261,7 +261,7 @@ In Issue 9, prompt generation was unified into a single deterministic token-boun
 | **Canonical API Schema Sync** | `rtk node scripts/sync_canonical_api.ts --check` / `test_docs_currency.ts` | N/A (new test) | **58 tools in manifest (58 canonical, 0 deprecated), 0 drift** | **PASSED (100%)** |
 | **Reconcile Presentation Gate** | `rtk node tests/test_reconcile_presentation.ts` | N/A (new test) | **Honest scoping & live bounds verified** | **PASSED (100%)** |
 | **Repo-Wide Tool Count Sync** | `rtk node tests/test_tool_count_repo_wide_sync.ts` | N/A (new test) | **All tracked repo files matched to 58 canonical tools (58 manifest entries)** | **PASSED (100%)** |
-| **CI Token Regression Gate** | `rtk node tests/test_token_regression_gate.ts` | N/A (new test) | **All 5 token budgets enforced with +10% margin** | **PASSED (100%)** |
+| **CI Token Regression Gate** | `rtk node tests/test_token_budget_gate.ts` | N/A (new test) | **Canonical schema (`7,300`), prompt ceiling (`8,000` B), delegation envelope (`900`), & memory payload budgets (`200`/`350`/`400`) enforced; external Aislop `350`-token check warns** | **PASSED (100%)** |
 | **Zero-AI-Slop Code Quality** | `rtk aislop scan --changes` | 100/100 Healthy (0 issues) | **100/100 Healthy (0 issues)** | **PASSED (0 warn, 0 err)** |
 | **Schema Integrity** | `rtk node tests/test_schema_integrity.ts` | Passed | **Passed** | **PASSED** |
 | **Workflow Loop & Gates** | `tests/test_workflow_*.ts` | Passed | **Passed** | **PASSED** |
@@ -307,7 +307,7 @@ Measured across N=5 sequential production tasks in a single continuous session t
 
 ## 9. Detailed Breakdown: Metric 9 — Permanent CI Token Regression Gate (PLAN-PHASE2 Problem 5)
 
-Enforced mechanically via `tests/test_token_regression_gate.ts` with automated +10% regression margin limits:
+Enforced mechanically via `tests/test_token_budget_gate.ts` (hard CI assertions on canonical schema `7,300` tokens, prompt ceiling `8,000` bytes, delegation envelope `900` tokens, and the three memory payloads below; `LIMIT_AISLOP = 350` logs a warning for the external Aislop MCP schema when installed):
 
 | Gate Component | Measured Baseline | Permitted Ceiling (+10% margin) | Live CI Test Result | Verification Status |
 |---|---|---|---|---|
@@ -317,7 +317,7 @@ Enforced mechanically via `tests/test_token_regression_gate.ts` with automated +
 | **`query_project_memory`** | 311 tokens | 400 tokens | **311 tokens** | **PASS** |
 
 ### Deliberate-Failure Induced Verification Proof:
-1. Induced failure by lowering `LIMIT_AISLOP` from 350 to 250 tokens in `tests/test_token_regression_gate.ts`.
+1. Historical PLAN-PHASE2 check induced failure by lowering `LIMIT_AISLOP` from 350 to 250 tokens in the earlier token-regression suite (consolidated into `tests/test_token_budget_gate.ts`, where `LIMIT_AISLOP = 350` emits a non-fatal warning for external schemas while canonical schema `7,300`, prompt ceiling `8,000` bytes, delegation envelope `900`, and memory payload budgets `200`/`350`/`400` fail via `assert`).
 2. Re-ran test runner: failed immediately with `AssertionError: Aislop schema regressed: 314 > 250` (Process Exit Code 1).
 3. Restored `LIMIT_AISLOP = 350`: all assertions passed cleanly with Process Exit Code 0.
 

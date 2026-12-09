@@ -163,8 +163,8 @@ function _checkDeliverySignoff(
     status.hitl_gate = null;
     status.phase = 'done';
     try { sdlcManager.updateTask(rootId, { status: 'completed' }); } catch (err) { swallow(err, 'workflow_runner.checkDeliverySignoff.updateTask'); }
+    cleanupTransientScratchFiles(resolvedTaskDir, status);
     saveWorkflowStatus(resolvedTaskDir, status);
-    cleanupTransientScratchFiles(resolvedTaskDir);
     const res = JSON.stringify({ status: 'completed', phase: 'done', task_id: rootId, task_dir: resolvedTaskDir });
     logToolCall('sannin', `task_dir=${resolvedTaskDir}`, res, 'sannin');
     return res;
@@ -638,7 +638,7 @@ function runMcpWorkflow(taskDir: string | null = null, options: WorkflowRunOptio
   }
 
   if (phase === 'done') {
-    cleanupTransientScratchFiles(resolvedTaskDir);
+    cleanupTransientScratchFiles(resolvedTaskDir, status);
     const rootId = status.task_id || path.basename(resolvedTaskDir) || process.env.KONOHA_TASK_ID || '';
     const finalReport = status.report || '';
     const res = JSON.stringify({ status: 'completed', phase: 'done', task_id: rootId, task_dir: resolvedTaskDir, final_report_path: finalReport });

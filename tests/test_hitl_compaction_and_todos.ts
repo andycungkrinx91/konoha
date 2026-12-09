@@ -79,10 +79,16 @@ async function runTests() {
     dispatch_id: 'disp_1',
     client: 'codex'
   }));
-  assert.ok(Array.isArray(reportRes.todos), 'reportFromAgent must return synced todos');
-  assert.strictEqual(reportRes.todos.find(t => t.id === 'step_2').status, 'completed', 'reportFromAgent must advance completed task in realtime');
-  assert.ok(reportRes.client_todo_directive && reportRes.client_todo_directive.native_tool === 'update_plan');
-  assert.ok(reportRes.client_todo_directive.native_payload && Array.isArray(reportRes.client_todo_directive.native_payload.plan));
+  assert.strictEqual(reportRes.status, 'recorded', 'reportFromAgent must return compact recorded receipt');
+  assert.strictEqual(reportRes.task_status, 'completed');
+  assert.strictEqual(reportRes.verified, true);
+  assert.strictEqual(reportRes.summary, undefined, 'O1 compact receipt must drop echoed summary');
+  assert.strictEqual(reportRes.todos, undefined, 'O1 compact receipt must drop echoed todos');
+  assert.strictEqual(reportRes.client_todo_directive, undefined, 'O1 compact receipt must drop echoed client_todo_directive');
+  assert.ok(reportRes.record_id, 'O1 compact receipt must return persisted record_id');
+  const persistedStatus = JSON.parse(fs.readFileSync(path.join(liveTaskDir, 'status.json'), 'utf8'));
+  assert.strictEqual(persistedStatus.tasks.find(t => t.id === 'step_2').status, 'completed', 'reportFromAgent must still advance completed task on disk');
+  assert.ok(fs.existsSync(path.join(liveTaskDir, 'TODO.md')), 'reportFromAgent must still update TODO.md on disk');
 
   const traversalReport = JSON.parse(reportFromAgent({
     agent_name: 'anbu',

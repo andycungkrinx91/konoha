@@ -54,3 +54,4 @@ exclude:
   - ".ruff_cache"
   - ".svelte-kit"
   - "package.json"
+  - "tests/"

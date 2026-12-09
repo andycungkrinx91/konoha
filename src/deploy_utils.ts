@@ -16,7 +16,8 @@ import {
   resolveCompatibleNode,
   resolveCompatibleNodeEnv,
   writeNodeExecPathRecord,
-  writePythonCmdRecord
+  writePythonCmdRecord,
+  spawnCommandSync
 } from '@konoha/kernel';
 import { pruneObsoleteStandaloneSkills, backupOnce, resolveSoulSource, syncSoulAcrossClients } from '@konoha/domain';
 import {
@@ -71,11 +72,8 @@ const cachedResolvedWebUiByKey = new Map<string, string>();
 
 function probeNpmGlobalRoot(): string {
   if (cachedNpmGlobalRoot !== null) return cachedNpmGlobalRoot;
-  const isWin = process.platform === 'win32';
   try {
-    const res = isWin
-      ? spawnSync('npm.cmd root -g', { encoding: 'utf-8', timeout: 8000, shell: true, windowsHide: true })
-      : spawnSync('npm', ['root', '-g'], { encoding: 'utf-8', timeout: 8000 });
+    const res = spawnCommandSync('npm', ['root', '-g'], { encoding: 'utf-8', timeout: 8000 });
     cachedNpmGlobalRoot = ((res.stdout || '') + '').trim().split(/\r?\n/).filter(Boolean).pop() || '';
   } catch {
     cachedNpmGlobalRoot = '';
@@ -299,8 +297,9 @@ function listSkillEntries(skillsDir: string): string[] {
 }
 
 function isIgnoredFingerprintName(dir: string, root: string, name: string): boolean {
+  if (name === '__pycache__' || name.endsWith('.pyc') || name.endsWith('.pyo') || name === '.DS_Store') return true;
   if (dir !== root) return false;
-  return name === '.claude' || name === '.cursor' || name === 'CLAUDE.md' || name === '.git' || name === '.DS_Store';
+  return name === '.claude' || name === '.cursor' || name === 'CLAUDE.md' || name === '.git';
 }
 
 function processFingerprintEntry(dir: string, entry: fs.Dirent, context: FingerprintContext): void {
@@ -338,7 +337,10 @@ function copyFastEntry(
   options: { srcRoot: string; destRoot: string; walk: (d: string) => void }
 ): void {
   const { srcRoot, destRoot, walk } = options;
-  if (dir === srcRoot && (entry.name === '.claude' || entry.name === '.cursor' || entry.name === 'CLAUDE.md' || entry.name === '.git' || entry.name === '.DS_Store')) {
+  if (entry.name === '__pycache__' || entry.name.endsWith('.pyc') || entry.name.endsWith('.pyo') || entry.name === '.DS_Store') {
+    return;
+  }
+  if (dir === srcRoot && (entry.name === '.claude' || entry.name === '.cursor' || entry.name === 'CLAUDE.md' || entry.name === '.git')) {
     return;
   }
   const s = path.join(dir, entry.name);

@@ -1,0 +1,533 @@
+import type { CollectedUiFile } from './ui_audit_cache.js';
+
+export interface PurpleViolation {
+  pattern: string;
+  reason: string;
+  file?: string;
+  line?: number;
+}
+
+export interface HeroBannerCheckResult {
+  ok: boolean;
+  hasHeroImage: boolean;
+  hasSvgPlaceholderHero: boolean;
+  hasBoxedNarrowHero: boolean;
+  heroLayoutMode?: 'carousel' | 'creative-hero';
+  reason?: string;
+}
+
+export interface MotionChoreographyCheckResult {
+  ok: boolean;
+  hasMotionLibrary: boolean;
+  pillarCount: number;
+  cssOnlyDetected: boolean;
+  reason?: string;
+}
+
+const TW_PURPLE_CLASS_RE =
+  /\b(?:bg|text|border|from|via|to|ring|stroke|fill|accent|decoration|shadow|outline)-(?:purple|violet|indigo|fuchsia)(?:-\d+|\/\d+|(?![a-z-]))/i;
+const TW_ARB_COLOR_RE =
+  /(?:bg|text|border|from|via|to|ring|fill|stroke|shadow)-\[#([0-9a-f]{3,8})\]/gi;
+const NAMED_PURPLE_RE =
+  /\b(?:purple|rebeccapurple|mediumpurple|indigo|violet|blueviolet|darkviolet|fuchsia|magenta|darkmagenta|orchid|mediumorchid|darkorchid|plum|lavender|thistle)\b/i;
+const CSS_COLOR_DECL_RE =
+  /(?:--[a-z0-9-]+|color|background(?:-color|-image)?|border(?:-[a-z-]+)?|outline(?:-color)?|fill|stroke|stop-color|box-shadow|text-shadow)\s*:\s*([^;}\n`]+)/gi;
+const ATTR_COLOR_DECL_RE =
+  /(?:\bfill|\bstroke|\bstop-color|\bcolor|\bbackground|\bbackgroundColor|\bborderColor|\baccent|\bthemeColor)\s*[:=]\s*["']([^"']+)["']/gi;
+const INLINE_STYLE_ATTR_RE = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\{([^}]*)\}\})/gi;
+const THREE_HEX_COLOR_RE =
+  /(?:THREE\.(?:Color|PointLight|DirectionalLight|SpotLight)\s*\([^)]*|color\s*:\s*)0x([0-9a-f]{6})\b/gi;
+
+function stripComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/(^|[\s;{}()])\/\/[^\n]*/gm, '$1');
+}
+
+function wrapHue(h: number): number {
+  return ((h % 360) + 360) % 360;
+}
+
+export function hexToRgb01(hexRaw: string): [number, number, number] | null {
+  const hex = hexRaw.replace(/^#/, '').trim();
+  if (hex.length === 3 || hex.length === 4) {
+    return [
+      parseInt(hex[0] + hex[0], 16) / 255,
+      parseInt(hex[1] + hex[1], 16) / 255,
+      parseInt(hex[2] + hex[2], 16) / 255
+    ];
+  }
+  if (hex.length === 6 || hex.length === 8) {
+    return [
+      parseInt(hex.slice(0, 2), 16) / 255,
+      parseInt(hex.slice(2, 4), 16) / 255,
+      parseInt(hex.slice(4, 6), 16) / 255
+    ];
+  }
+  return null;
+}
+
+export function isPurpleRgb01(r: number, g: number, b: number): boolean {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  if (delta < 0.06) return false;
+  const lightness = (max + min) / 2;
+  if (lightness < 0.08 || lightness > 0.96) return false;
+  const sat = delta / Math.max(0.0001, 1 - Math.abs(2 * lightness - 1));
+  if (sat < 0.2) return false;
+  let hue: number;
+  if (max === r) hue = ((g - b) / delta) % 6;
+  else if (max === g) hue = (b - r) / delta + 2;
+  else hue = (r - g) / delta + 4;
+  const deg = wrapHue(hue * 60);
+  if (deg >= 241 && deg <= 338) return true;
+  return deg >= 236 && deg < 241 && r >= 0.3 && b >= 0.7;
+}
+
+function inspectColorValueString(raw: string): string | null {
+  const named = NAMED_PURPLE_RE.exec(raw);
+  if (named) return named[0];
+
+  const hexRe = /#([0-9a-f]{3,8})\b/gi;
+  let hm: RegExpExecArray | null;
+  while ((hm = hexRe.exec(raw)) !== null) {
+    const rgb = hexToRgb01(hm[1]);
+    if (rgb && isPurpleRgb01(rgb[0], rgb[1], rgb[2])) return `#${hm[1]}`;
+  }
+
+  const rgbRe = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/gi;
+  let rm: RegExpExecArray | null;
+  while ((rm = rgbRe.exec(raw)) !== null) {
+    const r = Number(rm[1]) / 255;
+    const g = Number(rm[2]) / 255;
+    const b = Number(rm[3]) / 255;
+    if (isPurpleRgb01(r, g, b)) return rm[0];
+  }
+
+  const hslRe = /hsla?\(\s*([\d.]+)(?:deg)?[,\s]+([\d.]+)%[,\s]+([\d.]+)%/gi;
+  let sm: RegExpExecArray | null;
+  while ((sm = hslRe.exec(raw)) !== null) {
+    const h = wrapHue(Number(sm[1]));
+    const s = Number(sm[2]);
+    const l = Number(sm[3]);
+    if (h >= 235 && h <= 338 && s >= 20 && l >= 8 && l <= 96) return sm[0];
+  }
+
+  const oklchRe = /oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)/gi;
+  let om: RegExpExecArray | null;
+  while ((om = oklchRe.exec(raw)) !== null) {
+    const c = Number(om[2]);
+    const h = wrapHue(Number(om[3]));
+    if (c >= 0.04 && h >= 268 && h <= 342) return om[0];
+  }
+  return null;
+}
+
+function findFirstPurpleInText(text: string): PurpleViolation | null {
+  const cleaned = stripComments(text);
+
+  const tw = TW_PURPLE_CLASS_RE.exec(cleaned);
+  if (tw) {
+    return { pattern: tw[0], reason: `Banned Tailwind purple/indigo/violet class: ${tw[0]}` };
+  }
+
+  TW_ARB_COLOR_RE.lastIndex = 0;
+  let am: RegExpExecArray | null;
+  while ((am = TW_ARB_COLOR_RE.exec(cleaned)) !== null) {
+    const rgb = hexToRgb01(am[1]);
+    if (rgb && isPurpleRgb01(rgb[0], rgb[1], rgb[2])) {
+      return { pattern: am[0], reason: `Banned arbitrary purple/indigo/violet Tailwind color: ${am[0]}` };
+    }
+  }
+
+  CSS_COLOR_DECL_RE.lastIndex = 0;
+  let cm: RegExpExecArray | null;
+  while ((cm = CSS_COLOR_DECL_RE.exec(cleaned)) !== null) {
+    const hit = inspectColorValueString(cm[1]);
+    if (hit) {
+      return { pattern: hit, reason: `Banned purple/indigo/violet color token (${hit})` };
+    }
+  }
+
+  ATTR_COLOR_DECL_RE.lastIndex = 0;
+  let km: RegExpExecArray | null;
+  while ((km = ATTR_COLOR_DECL_RE.exec(cleaned)) !== null) {
+    const hit = inspectColorValueString(km[1]);
+    if (hit) {
+      return { pattern: hit, reason: `Banned purple/indigo/violet color attribute (${hit})` };
+    }
+  }
+
+  INLINE_STYLE_ATTR_RE.lastIndex = 0;
+  let im: RegExpExecArray | null;
+  while ((im = INLINE_STYLE_ATTR_RE.exec(cleaned)) !== null) {
+    const body = im[1] || im[2] || im[3] || '';
+    const hit = inspectColorValueString(body);
+    if (hit) {
+      return { pattern: hit, reason: `Banned purple/indigo/violet inline style (${hit})` };
+    }
+  }
+
+  THREE_HEX_COLOR_RE.lastIndex = 0;
+  let tm: RegExpExecArray | null;
+  while ((tm = THREE_HEX_COLOR_RE.exec(cleaned)) !== null) {
+    const rgb = hexToRgb01(tm[1]);
+    if (rgb && isPurpleRgb01(rgb[0], rgb[1], rgb[2])) {
+      return { pattern: `0x${tm[1]}`, reason: `Banned purple/indigo/violet 3D color literal (0x${tm[1]})` };
+    }
+  }
+
+  return null;
+}
+
+export function inspectNoPurpleColors(
+  combined: string,
+  files?: readonly CollectedUiFile[]
+): { ok: boolean; violation?: PurpleViolation } {
+  if (files && files.length > 0) {
+    for (const f of files) {
+      const hit = findFirstPurpleInText(f.content);
+      if (hit) {
+        const idx = f.content.indexOf(hit.pattern);
+        let line = 1;
+        if (idx > 0) {
+          for (let i = 0; i < idx; i += 1) {
+            if (f.content.charCodeAt(i) === 10) line += 1;
+          }
+        }
+        return { ok: false, violation: { ...hit, file: f.relPath, line } };
+      }
+    }
+    return { ok: true };
+  }
+  const hit = findFirstPurpleInText(combined);
+  return hit ? { ok: false, violation: hit } : { ok: true };
+}
+
+interface HeroSegment {
+  tagAttrs: string;
+  inner: string;
+}
+
+function captureMatchedTagSegments(combined: string, attrRe: RegExp): HeroSegment[] {
+  const segments: HeroSegment[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = attrRe.exec(combined)) !== null) {
+    const openIdx = combined.lastIndexOf('<', match.index);
+    if (openIdx < 0) continue;
+    const tagMatch = /^<([a-z0-9-]+)\b([^>]*)>/i.exec(combined.slice(openIdx, openIdx + 2000));
+    if (!tagMatch) continue;
+    const tagName = tagMatch[1].toLowerCase();
+    const tagAttrs = tagMatch[2] || '';
+    const bodyStart = openIdx + tagMatch[0].length;
+    const limitEnd = Math.min(combined.length, bodyStart + 25000);
+    const tagTokenRe = new RegExp(`<(\\/)?${tagName}\\b`, 'gi');
+    tagTokenRe.lastIndex = bodyStart;
+    let depth = 1;
+    let closeIdx = limitEnd;
+    let token: RegExpExecArray | null;
+    while ((token = tagTokenRe.exec(combined)) !== null && token.index < limitEnd) {
+      depth += token[1] ? -1 : 1;
+      if (depth === 0) {
+        closeIdx = token.index;
+        break;
+      }
+    }
+    segments.push({ tagAttrs, inner: combined.slice(bodyStart, closeIdx) });
+  }
+  return segments;
+}
+
+function extractCarouselSegments(combined: string): HeroSegment[] {
+  return captureMatchedTagSegments(combined, /aria-roledescription\s*=\s*["']carousel["']/gi);
+}
+
+function extractCreativeHeroSegments(combined: string): HeroSegment[] {
+  const explicit = captureMatchedTagSegments(combined, /data-hero-layout\s*=\s*["'][^"']+["']/gi);
+  if (explicit.length > 0) return explicit;
+  const fallback = captureMatchedTagSegments(combined, /<section\b([^>]*)>/gi);
+  return fallback.filter(
+    (seg) =>
+      /\b(?:hero|hero-stage|hero-banner|hero-3d)\b/i.test(seg.tagAttrs) ||
+      (/\b(?:w-full|w-screen)\b/i.test(seg.tagAttrs) && /<h1\b/i.test(seg.inner))
+  );
+}
+
+function isNarrowCssLength(rawValue: string): boolean {
+  const val = rawValue.trim().toLowerCase();
+  if (!val || val === 'none' || val === 'full' || val === 'screen' || val === 'auto') return false;
+  if (/^\d+(?:\.\d+)?$/.test(val)) return Number(val) < 1200;
+  const pxMatch = /^(\d+(?:\.\d+)?)px$/.exec(val);
+  if (pxMatch) return Number(pxMatch[1]) < 1200;
+  const remMatch = /^(\d+(?:\.\d+)?)(?:rem|em)$/.exec(val);
+  if (remMatch) return Number(remMatch[1]) * 16 < 1200;
+  const relMatch = /^(\d+(?:\.\d+)?)(?:%|vw|dvw)$/.exec(val);
+  if (relMatch) return Number(relMatch[1]) < 95;
+  return true;
+}
+
+function hasNarrowHeroSizing(tagAttrs: string, heroCssBlocks: readonly string[]): boolean {
+  if (/\b(?:max-w-(?:xs|sm|md|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl|screen-md|screen-lg)|container)\b/i.test(tagAttrs)) {
+    return true;
+  }
+  const arbClassRe = /(?:^|[\s"'`])(?:max-w|w)-\[([^\]]+)\]/gi;
+  let am: RegExpExecArray | null;
+  while ((am = arbClassRe.exec(tagAttrs)) !== null) {
+    if (isNarrowCssLength(am[1])) return true;
+  }
+  const styleWidthRe = /\b(?:max-width|maxWidth)\s*:\s*['"]?([^;'",}\n]+)|\bwidth\s*:\s*['"]?([^;'",}\n]+)/gi;
+  for (const src of [tagAttrs, ...heroCssBlocks]) {
+    styleWidthRe.lastIndex = 0;
+    let sm: RegExpExecArray | null;
+    while ((sm = styleWidthRe.exec(src)) !== null) {
+      if (isNarrowCssLength(sm[1] || sm[2] || '')) return true;
+    }
+  }
+  return false;
+}
+
+function isPlaceholderHeroSvg(svgTag: string): boolean {
+  if (/\b(?:w-full|h-full|hero|banner)\b/i.test(svgTag)) return true;
+  const whMatch = /\bwidth\s*=\s*["']?(\d+)(?:px)?["']?/i.exec(svgTag);
+  const htMatch = /\bheight\s*=\s*["']?(\d+)(?:px)?["']?/i.exec(svgTag);
+  if ((whMatch && Number(whMatch[1]) >= 120) || (htMatch && Number(htMatch[1]) >= 80)) return true;
+  const vbMatch = /\bviewBox\s*=\s*["'][\d.\s-]+[\s,]+([\d.]+)[\s,]+([\d.]+)["']/i.exec(svgTag);
+  if (vbMatch && (Number(vbMatch[1]) >= 120 || Number(vbMatch[2]) >= 80)) return true;
+  return false;
+}
+
+function isSmallOrThumbImg(tag: string): boolean {
+  if (/(?:favicon|logo-icon|avatar|\bthumbnails?\b|\bicon\b)/i.test(tag)) return true;
+  if (/(?:^|[\s"'`])(?:w-(?:[1-9]|[1-4]\d)|h-(?:[1-9]|1\d|2\d))(?=$|[\s"'`])/i.test(tag)) return true;
+  const arbW = /(?:^|[\s"'`])w-\[(\d+)px\]/i.exec(tag);
+  const arbH = /(?:^|[\s"'`])h-\[(\d+)px\]/i.exec(tag);
+  if ((arbW && Number(arbW[1]) < 240) || (arbH && Number(arbH[1]) < 120)) return true;
+  const htmlW = /\bwidth\s*=\s*["']?(\d+)(?:px)?["']?/i.exec(tag);
+  const htmlH = /\bheight\s*=\s*["']?(\d+)(?:px)?["']?/i.exec(tag);
+  if ((htmlW && Number(htmlW[1]) < 240) || (htmlH && Number(htmlH[1]) < 120)) return true;
+  const cssW = /\bwidth\s*:\s*(\d+)px/i.exec(tag);
+  const cssH = /\bheight\s*:\s*(\d+)px/i.exec(tag);
+  return Boolean((cssW && Number(cssW[1]) < 240) || (cssH && Number(cssH[1]) < 120));
+}
+
+function inspectHeroSegmentMedia(
+  segment: HeroSegment,
+  heroCssBlocks: readonly string[],
+  mode: 'carousel' | 'creative-hero'
+): HeroBannerCheckResult {
+  if (hasNarrowHeroSizing(segment.tagAttrs, heroCssBlocks)) {
+    return {
+      ok: false,
+      hasHeroImage: false,
+      hasSvgPlaceholderHero: false,
+      hasBoxedNarrowHero: true,
+      heroLayoutMode: mode,
+      reason: 'hero banner must be full-width edge-to-edge (remove narrow max-width/container/boxed wrapper)'
+    };
+  }
+  const bannerMediaTags = segment.inner.match(/<(?:img|image|picture|canvas)\b[^>]*>/gi) || [];
+  const fullWidthScope = [segment.tagAttrs, ...bannerMediaTags, ...heroCssBlocks].join('\n');
+  const hasFullWidthMarker =
+    /\bw-full\b|\bw-screen\b|\bw-\[100(?:%|vw)\]|width\s*:\s*100(?:%|vw)|\binset-0\b/i.test(fullWidthScope);
+
+  const svgTags = segment.inner.match(/<svg\b[^>]*>/gi) || [];
+  const hasLargeSvg = svgTags.some(isPlaceholderHeroSvg);
+  const imgTags = segment.inner.match(/<(?:img|image|picture|source)\b[^>]*>/gi) || [];
+  const hasFullBannerImg = imgTags.some((tag) => {
+    if (/data:image\/svg\+xml/i.test(tag) || isSmallOrThumbImg(tag)) return false;
+    const hasSrc = /\bsrc\s*=|\bsr[Cc]Set\s*=|:src\s*=|\[src\]\s*=/i.test(tag) || /\.(?:jpg|jpeg|png|webp|avif)\b/i.test(segment.inner);
+    if (!hasSrc) return false;
+    return !hasLargeSvg || /\b(?:w-full|w-screen|hero-banner|banner-img|object-cover|inset-0)\b/i.test(tag);
+  });
+  const hasFrameless3dStage =
+    mode === 'creative-hero' &&
+    /<(?:canvas\b|TresCanvas\b|NgtCanvas\b|Canvas\b)|@(?:threlte|react-three\/fiber)/i.test(segment.inner) &&
+    !/canvas\b[^>]*(?:bg-white|background(?:-color)?\s*:\s*(?:#fff\b|#ffffff\b|white\b|rgb\(255))/i.test(segment.inner);
+  const hasMedia = hasFullBannerImg || hasFrameless3dStage;
+  const hasSvgPlaceholderHero = svgTags.length > 0 && (!hasMedia || (hasLargeSvg && !hasMedia));
+
+  if (!hasMedia || hasSvgPlaceholderHero || !hasFullWidthMarker) {
+    return {
+      ok: false,
+      hasHeroImage: hasMedia,
+      hasSvgPlaceholderHero,
+      hasBoxedNarrowHero: false,
+      heroLayoutMode: mode,
+      reason: hasSvgPlaceholderHero
+        ? 'hero uses SVG card placeholder instead of a full-width photographic <img> or frameless 3D canvas'
+        : !hasMedia
+          ? 'hero must render a full-width photographic <img> banner or frameless 3D canvas stage'
+          : 'hero banner missing full-width edge-to-edge sizing (w-full / width: 100% / inset-0)'
+    };
+  }
+  return {
+    ok: true,
+    hasHeroImage: hasMedia,
+    hasSvgPlaceholderHero: false,
+    hasBoxedNarrowHero: false,
+    heroLayoutMode: mode
+  };
+}
+
+export function inspectFullWidthHeroBanner(combined: string): HeroBannerCheckResult {
+  const heroCssBlocks =
+    combined.match(
+      /(?:^|[}\s,])(?:[a-z0-9_-]+)?(?:\.(?:hero|carousel|banner)[a-z0-9_-]*|\[aria-roledescription\s*=\s*["']carousel["']\]|\[data-hero-layout[^\]]*\])[^{]*\{[^}]+\}/gi
+    ) || [];
+  const carouselSegments = extractCarouselSegments(combined);
+  if (carouselSegments.length > 0) {
+    for (const seg of carouselSegments) {
+      const res = inspectHeroSegmentMedia(seg, heroCssBlocks, 'carousel');
+      if (!res.ok) return res;
+    }
+    return { ok: true, hasHeroImage: true, hasSvgPlaceholderHero: false, hasBoxedNarrowHero: false, heroLayoutMode: 'carousel' };
+  }
+  const creativeSegments = extractCreativeHeroSegments(combined);
+  if (creativeSegments.length === 0) {
+    return {
+      ok: false,
+      hasHeroImage: false,
+      hasSvgPlaceholderHero: false,
+      hasBoxedNarrowHero: false,
+      reason: 'missing carousel or creative hero composition (aria-roledescription="carousel" or full-width [data-hero-layout] hero stage)'
+    };
+  }
+  for (const seg of creativeSegments) {
+    const res = inspectHeroSegmentMedia(seg, heroCssBlocks, 'creative-hero');
+    if (!res.ok) return res;
+  }
+  return { ok: true, hasHeroImage: true, hasSvgPlaceholderHero: false, hasBoxedNarrowHero: false, heroLayoutMode: 'creative-hero' };
+}
+
+export function inspectFullMotionChoreography(
+  combined: string,
+  files?: readonly CollectedUiFile[]
+): MotionChoreographyCheckResult {
+  const cleaned = stripComments(combined);
+  const isFrameworkSource = files
+    ? files.some(
+        (f) =>
+          /\.(?:tsx|jsx|svelte|vue)$/i.test(f.relPath) ||
+          (/\.ts$/i.test(f.relPath) && /@Component\s*\(/i.test(stripComments(f.content)))
+      )
+    : /import\s+[^;]*from\s+['"][^'"]+['"]|import\s+['"][^'"]+['"]/i.test(cleaned);
+
+  const usageCode = cleaned.replace(
+    /import\s+(?:type\s+)?(?:[\s\S]*?\bfrom\s+)?['"][^'"]+['"]\s*;?/g,
+    ''
+  );
+
+  const hasReactMotion =
+    /from\s+['"](?:motion\/react|framer-motion)['"]/i.test(cleaned) &&
+    /(?:<motion\.[a-z0-9]+|\bAnimatePresence\b|\bLayoutGroup\b|\buseScroll\b|\buseSpring\b|\buseTransform\b|\buseAnimate\b)/i.test(
+      usageCode
+    );
+  const hasNuxtMotion =
+    (/from\s+['"]motion-v['"]/i.test(cleaned) &&
+      /(?:<Motion\b|<AnimatePresence\b|\buseSpring\b|\buseScroll\b|\buseTransform\b)/i.test(usageCode)) ||
+    (/from\s+['"]motion['"]/i.test(cleaned) && /(?<![.\w])(?:animate|inView|scroll|stagger|spring)\s*\(/i.test(usageCode));
+  const hasSvelteMotion =
+    (/from\s+['"]svelte\/motion['"]/i.test(cleaned) && /\b(?:new\s+)?(?:Spring|Tween|spring|tweened)\b/i.test(usageCode)) ||
+    (/from\s+['"]svelte\/animate['"]/i.test(cleaned) && /\b(?:flip|animate:flip)\b/i.test(usageCode)) ||
+    /\banimate:flip\b/i.test(usageCode) ||
+    (/from\s+['"]motion['"]/i.test(cleaned) && /(?<![.\w])(?:animate|inView|scroll|stagger|spring)\s*\(/i.test(usageCode));
+  const hasAngularMotion =
+    (/from\s+['"]motion['"]/i.test(cleaned) && /(?<![.\w])(?:animate|inView|scroll|stagger|spring)\s*\(/i.test(usageCode)) ||
+    /\banimate\.(?:enter|leave)\b/i.test(usageCode) ||
+    (/from\s+['"]@angular\/animations['"]/i.test(cleaned) && /\b(?:trigger|transition|animate|style)\s*\(/i.test(usageCode));
+  const hasMotionLibrary = hasReactMotion || hasNuxtMotion || hasSvelteMotion || hasAngularMotion;
+  const hasMotionJsImport = /from\s+['"]motion(?:-v|\/react)?['"]|from\s+['"]framer-motion['"]/i.test(
+    cleaned
+  );
+  const hasSvelteAnimate =
+    (/from\s+['"]svelte\/animate['"]/i.test(cleaned) && /\bflip\b/i.test(usageCode)) ||
+    /\banimate:flip\b/i.test(usageCode);
+
+  const allowHtmlMarkers = !isFrameworkSource;
+  const hasHtmlSpringSpec =
+    allowHtmlMarkers &&
+    /data-spring-physics\s*=\s*["'][^"'\s]*(?:stiffness|damping|mass|spring|\d)[^"']*["']/i.test(cleaned);
+  const hasHtmlChoreoSpec =
+    allowHtmlMarkers &&
+    /(?:data-choreography\s*=\s*["'][^"'\s]*(?:stagger|staggerChildren|sequence|layout|ms)[^"']*["']|data-layout-state\s*=\s*["'][^"'\s][^"']*["'])/i.test(
+      cleaned
+    );
+  const hasHtmlScrollSpec =
+    allowHtmlMarkers &&
+    /(?:data-scroll-story\s*=\s*["'][^"'\s][^"']*["']|data-scroll-progress\s*=\s*["'][^"'\s][^"']*["'])/i.test(
+      cleaned
+    );
+
+  const hasSpringPhysics =
+    /(?:type\s*:\s*['"]spring['"]|\buseSpring\b|\bnew\s+Spring\b|(?<![.\w])spring\s*\(|stiffness\s*:\s*\d+)/i.test(
+      usageCode
+    ) ||
+    hasHtmlSpringSpec ||
+    (hasMotionJsImport && /\btype\s*:\s*spring\b/i.test(usageCode));
+  const hasSequenceOrLayout =
+    /(?:\bAnimatePresence\b|\bLayoutGroup\b|\blayoutId\b|\bstaggerChildren\b|(?<![.\w])stagger\s*\(|<Motion\b|<motion\.[a-z0-9]+[^>]*\b(?:variants|layout|exit)\b|\banimate\.enter\b)/i.test(
+      usageCode
+    ) ||
+    hasSvelteAnimate ||
+    hasHtmlChoreoSpec;
+  const hasMotionScrollCall =
+    hasMotionJsImport &&
+    /(?:(?<![.\w])scroll\s*\(\s*(?:\(|animate|[a-zA-Z_$][\w$]*\s*=>|\{[^}]*(?:target|offset|container))|(?<![.\w])inView\s*\()/i.test(
+      usageCode
+    );
+  const hasScrollOrGesture =
+    /(?:\buseScroll\b|\buseTransform\b|\bwhileHover\b|\bwhileTap\b|\bwhileInView\b|\bScrollTrigger\b)/i.test(
+      usageCode
+    ) ||
+    hasMotionScrollCall ||
+    hasHtmlScrollSpec;
+
+  const pillarCount = [hasSpringPhysics, hasSequenceOrLayout, hasScrollOrGesture].filter(Boolean).length;
+  const hasCssOnlyEffect =
+    !hasMotionLibrary &&
+    /(?:@keyframes|transition\s*:|animate-|prefers-reduced-motion)/i.test(cleaned) &&
+    pillarCount < 2;
+
+  if (isFrameworkSource) {
+    if (!hasMotionLibrary) {
+      return {
+        ok: false,
+        hasMotionLibrary: false,
+        pillarCount,
+        cssOnlyDetected: hasCssOnlyEffect,
+        reason:
+          'missing active Framer Motion / Motion engine usage (motion/react, motion-v, svelte/motion, or motion JS API) — CSS effects or dummy imports alone are rejected'
+      };
+    }
+    if (pillarCount < 2) {
+      return {
+        ok: false,
+        hasMotionLibrary: true,
+        pillarCount,
+        cssOnlyDetected: false,
+        reason:
+          'shallow single-effect motion detected — require full Motion choreography combining >=2 pillars (spring physics, stagger/AnimatePresence/layoutId, and scroll/gesture choreography)'
+      };
+    }
+    return { ok: true, hasMotionLibrary: true, pillarCount, cssOnlyDetected: false };
+  }
+
+  const hasRuntimeChoreography =
+    pillarCount >= 2 &&
+    (/(?:requestAnimationFrame|IntersectionObserver)/i.test(usageCode) ||
+      (hasHtmlSpringSpec && hasHtmlChoreoSpec) ||
+      hasMotionLibrary);
+  if (!hasRuntimeChoreography) {
+    return {
+      ok: false,
+      hasMotionLibrary,
+      pillarCount,
+      cssOnlyDetected: !hasRuntimeChoreography,
+      reason:
+        'CSS-only animation effect detected — must implement full Framer Motion / Motion choreography (spring physics, stagger/AnimatePresence/layoutId, and scroll/gesture timelines)'
+    };
+  }
+  return { ok: true, hasMotionLibrary, pillarCount, cssOnlyDetected: false };
+}

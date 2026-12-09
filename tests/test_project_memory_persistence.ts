@@ -11,6 +11,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const personaMemory = require('@konoha/domain').personaMemory;
+const { computeProjectHash } = require('@konoha/domain').personaMemoryProjects;
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const db = require('../dist/src/db');
 
 async function run() {
@@ -153,9 +155,16 @@ async function run() {
     }
     console.log('✓ All agents receive project context memory passed');
 
+    // Symlink project hash parity
+    const realDir = path.join(tmpDir, 'real_repo');
+    const linkDir = path.join(tmpDir, 'link_repo');
+    fs.mkdirSync(realDir, { recursive: true });
+    fs.symlinkSync(realDir, linkDir);
+    assert.strictEqual(computeProjectHash(realDir), computeProjectHash(linkDir), 'Symlinked workspace must produce identical project_hash');
+
     console.log('\nAll test_project_memory_persistence tests passed!');
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
 }
 

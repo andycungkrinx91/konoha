@@ -59,11 +59,13 @@ interface IndexOptions {
   rootPath?: string; conn?: Database; verify?: string; fast_stat?: boolean; force?: boolean;
   maxFiles?: number; maxFileBytes?: number; respectGitignore?: boolean; timeoutMs?: number;
   signal?: AbortSignal; embed?: boolean; embeddingModel?: string;
+  excludeContentKinds?: string[]; deferTestAboveFiles?: number;
   onProgress?: (msg: string) => void; beforeCommitFile?: (op: PreparedOp) => void;
 }
 interface IndexContext {
   absRoot: string; conn: Database; rootHash: string; headSha: string; verifyMode: string;
-  files: WalkFileEntry[]; walkSkipped: WalkSkippedEntry[]; started: number; deadlineMs: number;
+  files: WalkFileEntry[]; walkedFiles: WalkFileEntry[]; excludedContentKinds: string[]; deferredFileCount: number;
+  walkSkipped: WalkSkippedEntry[]; started: number; deadlineMs: number;
   stats: IndexStats; scanTracker: ScanTracker; scanInfo?: ScanCompleteness;
 }
 interface EmbedStats {
@@ -340,7 +342,9 @@ function _pruneVanished(conn: Database, rootHash: string, files: WalkFileEntry[]
   return removed;
 }
 
-function _initContextBase(options: IndexOptions): { absRoot: string; conn: Database; rootHash: string } {
+function _initContextBase(options: IndexOptions): {
+  absRoot: string; conn: Database; rootHash: string; existingRoot: Record<string, unknown> | undefined;
+} {
   const rootPath = options.rootPath;
   if (!rootPath) throw new Error('code_intel: rootPath is required');
   const absRoot = path.resolve(rootPath);
@@ -348,13 +352,14 @@ function _initContextBase(options: IndexOptions): { absRoot: string; conn: Datab
     throw new Error(`code_intel: not a directory: ${absRoot}`);
   }
   const conn = options.conn || store.openConnection();
+  const existingRoot = store.getRoot(conn, absRoot);
   const rootHash = store.ensureRoot(conn, absRoot);
   store.markRootStatus(conn, rootHash, 'indexing', '');
-  return { absRoot, conn, rootHash };
+  return { absRoot, conn, rootHash, existingRoot };
 }
 
 function _buildContextState(
-  base: { absRoot: string; conn: Database; rootHash: string },
+  base: { absRoot: string; conn: Database; rootHash: string; existingRoot: Record<string, unknown> | undefined },
   walkRes: { files: WalkFileEntry[]; skipped?: WalkSkippedEntry[] },
   options: IndexOptions
 ): IndexContext {
@@ -363,9 +368,31 @@ function _buildContextState(
   const started = Date.now();
   const deadlineMs = options.timeoutMs && options.timeoutMs > 0 ? started + options.timeoutMs : 0;
   const walkSkipped = Array.isArray(walkRes.skipped) ? walkRes.skipped : [];
+  const walkedFiles = walkRes.files;
+  let excludedContentKinds = Array.isArray(options.excludeContentKinds)
+    ? options.excludeContentKinds.map((k) => String(k).trim()).filter(Boolean)
+    : [];
+  const hasSnapshot = options.force !== true && Boolean(base.existingRoot?.indexed_at) && Number(base.existingRoot?.file_count || 0) > 0;
+  if (
+    excludedContentKinds.length === 0
+    && typeof options.deferTestAboveFiles === 'number' && options.deferTestAboveFiles > 0
+    && options.force !== true && !hasSnapshot
+    && walkedFiles.length > options.deferTestAboveFiles
+    && walkedFiles.some((f) => (f.contentKind || 'code') === 'test')
+  ) {
+    excludedContentKinds = ['test'];
+  }
+  const excludeSet = new Set(excludedContentKinds);
+  const files = excludeSet.size > 0
+    ? walkedFiles.filter((f) => !excludeSet.has(f.contentKind || 'code'))
+    : walkedFiles;
+  const deferredFileCount = walkedFiles.length - files.length;
   const scanTracker: ScanTracker = { unreadableFiles: new Set(), transientVanished: new Set() };
   const stats: IndexStats = { indexed: 0, skippedUnchanged: 0, errors: 0, symbols: 0, chunks: 0, skipped: [...walkSkipped], updatedFileIds: [] };
-  return { ...base, headSha, verifyMode, files: walkRes.files, walkSkipped, started, deadlineMs, stats, scanTracker };
+  return {
+    absRoot: base.absRoot, conn: base.conn, rootHash: base.rootHash, headSha, verifyMode,
+    files, walkedFiles, excludedContentKinds, deferredFileCount, walkSkipped, started, deadlineMs, stats, scanTracker
+  };
 }
 
 function _prepareIndexContext(options: IndexOptions): IndexContext {
@@ -395,8 +422,9 @@ function _buildIndexResult(
   const scanInfo = ctx.scanInfo || { incomplete: false, capReached: false, unreadableDirs: [], unreadableFiles: [] };
   return {
     rootHash: ctx.rootHash, rootPath: ctx.absRoot, headSha: counts.headSha,
-    status: counts.status || (scanInfo.incomplete ? 'stale' : 'fresh'),
+    status: counts.status || (scanInfo.incomplete || ctx.deferredFileCount > 0 ? 'stale' : 'fresh'),
     incomplete: Boolean(scanInfo.incomplete), capReached: Boolean(scanInfo.capReached),
+    needsPhase2: ctx.deferredFileCount > 0 && !scanInfo.incomplete, deferredFiles: ctx.deferredFileCount, walkedFiles: ctx.walkedFiles.length,
     unreadableDirs: scanInfo.unreadableDirs || [], unreadableFiles: scanInfo.unreadableFiles || [],
     verifyMode: ctx.verifyMode, files: counts.files, symbols: counts.symbols, chunks: counts.chunks, edges: counts.edges,
     ...extra, indexed: ctx.stats.indexed, removed, skippedUnchanged: ctx.stats.skippedUnchanged,
@@ -426,14 +454,19 @@ function _commitIndexTransaction(
       if (typeof options.onProgress === 'function') options.onProgress(`indexed ${op.file.relPath}`);
     }
     _checkExplicitCancelOnly(options.signal);
-    const removed = _pruneVanished(ctx.conn, ctx.rootHash, ctx.files, scanInfo);
+    const removed = _pruneVanished(ctx.conn, ctx.rootHash, ctx.walkedFiles, scanInfo);
     const hasGraphDelta = ctx.stats.updatedFileIds.length > 0 || removed > 0;
     const edgesResolved = hasGraphDelta ? graphResolver.resolveEdgesForRoot(ctx.conn, ctx.rootHash, ctx.absRoot, ctx.stats.updatedFileIds) : 0;
     const hasEmbeddingDelta = Boolean(existingChunkEmbeddings && existingChunkEmbeddings.length > 0 && embedStats && embedStats.embeddingModel);
     if (hasEmbeddingDelta && embedStats?.embeddingModel) {
       store.writeChunkEmbeddingsById(ctx.conn, ctx.rootHash, embedStats.embeddingModel, existingChunkEmbeddings);
     }
-    const finalizeOpts = scanInfo.incomplete ? { status: 'stale', error: scanInfo.reason } : { status: 'fresh' };
+    const phase1Reason = ctx.deferredFileCount > 0
+      ? `phase 1 partial index (${ctx.excludedContentKinds.join(', ')} pending: ${ctx.deferredFileCount})`
+      : '';
+    const finalizeOpts = scanInfo.incomplete
+      ? { status: 'stale', error: scanInfo.reason }
+      : (ctx.deferredFileCount > 0 ? { status: 'stale', error: phase1Reason } : { status: 'fresh' });
     const counts = store.finalizeRoot(ctx.conn, ctx.rootHash, ctx.headSha, finalizeOpts);
     return { counts, removed, edgesResolved, slabDirty: hasGraphDelta || hasEmbeddingDelta };
   });

@@ -46,6 +46,36 @@ try {
   assert.ok(parsedAfterRemove.mcpServers.other_custom_server, 'other custom servers must be preserved');
   console.log('  ✓ antigravity_manager removeAntigravityConfig verified.');
 
+  // Verify ensureAntigravitySetup prunes legacy servers from both primary and secondary Antigravity MCP configs
+  const ideDir = path.join(tempHome, '.gemini', 'antigravity-ide');
+  const ideMcpFile = path.join(ideDir, 'mcp_config.json');
+  fs.mkdirSync(ideDir, { recursive: true });
+  for (const cfgTarget of [mcpConfigFile, ideMcpFile]) {
+    fs.writeFileSync(cfgTarget, JSON.stringify({
+      mcpServers: {
+        'skills-db': { command: 'node', args: ['old1.js'] },
+        'konoha-files': { command: 'node', args: ['old2.js'] },
+        semble: { command: 'uvx', args: ['semble'] },
+        user_custom: { command: 'custom' }
+      }
+    }, null, 2));
+  }
+  const setupRes = agManager.ensureAntigravitySetup({
+    silent: true,
+    home: tempHome,
+    konohaHome: path.join(tempHome, '.konoha')
+  });
+  assert.strictEqual(setupRes.ok, true, 'ensureAntigravitySetup must succeed');
+  for (const cfgTarget of [mcpConfigFile, ideMcpFile]) {
+    const afterSetup = JSON.parse(fs.readFileSync(cfgTarget, 'utf8'));
+    for (const legacyName of ['skills-db', 'konoha-files', 'semble']) {
+      assert.strictEqual(afterSetup.mcpServers[legacyName], undefined, `${legacyName} must be pruned from ${cfgTarget}`);
+    }
+    assert.ok(afterSetup.mcpServers.konoha, `konoha must be configured in ${cfgTarget}`);
+    assert.ok(afterSetup.mcpServers.user_custom, `user_custom must be preserved in ${cfgTarget}`);
+  }
+  console.log('  ✓ antigravity_manager ensureAntigravitySetup legacy MCP pruning verified.');
+
   // Test mcp_clients_manager removeCommandCodeConfig
   const mcpClients = require('../dist/src/mcp_clients_manager');
   assert.strictEqual(typeof mcpClients.removeCommandCodeConfig, 'function', 'removeCommandCodeConfig should be exported');
@@ -92,6 +122,64 @@ try {
   assert.match(contractSource, /Konoha-Bridge extension scoping invariant/, 'agent contract must include Konoha-Bridge extension scoping invariant');
   assert.match(contractSource, /is exclusively for Antigravity IDE/, 'agent contract must state extension is exclusively for Antigravity IDE');
   console.log('  ✓ agent_contract.js Konoha-Bridge scoping invariant verified.');
+
+  // H5: removeClaudeCodeConfig strips hooks & unlinks blocker/guard scripts
+  const claudeCode = require('../dist/src/mcp_clients/claude_code');
+  const claudeDir = path.join(tempHome, '.claude');
+  const localBin = path.join(tempHome, '.local', 'bin');
+  fs.mkdirSync(claudeDir, { recursive: true });
+  fs.mkdirSync(localBin, { recursive: true });
+  fs.writeFileSync(path.join(localBin, 'konoha-native-blocker.js'), '// blocker');
+  fs.writeFileSync(path.join(localBin, 'konoha-bash-guard.js'), '// guard');
+  const claudeSettings = path.join(claudeDir, 'settings.json');
+  fs.writeFileSync(claudeSettings, JSON.stringify({
+    permissions: { allow: ['mcp__konoha__sannin', 'Read'] },
+    hooks: {
+      PreToolUse: [
+        { matcher: '^(Read)$', hooks: [{ type: 'command', command: 'node konoha-native-blocker.js' }] },
+        { matcher: 'Bash', hooks: [{ type: 'command', command: 'node konoha-bash-guard.js' }] },
+        { matcher: 'Bash', hooks: [{ type: 'command', command: 'rtk hook claude' }] },
+        { matcher: 'Write', hooks: [{ type: 'command', command: 'user-custom-hook.sh' }] }
+      ],
+      UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'node workflow_reminder.js' }] }],
+      SessionStart: [{ matcher: 'resume', hooks: [{ type: 'command', command: 'node workflow_reminder.js' }] }]
+    }
+  }));
+  claudeCode.removeClaudeCodeConfig(true, { home: tempHome });
+  const parsedClaude = JSON.parse(fs.readFileSync(claudeSettings, 'utf8'));
+  assert.strictEqual(parsedClaude.hooks.PreToolUse.length, 1, 'H5: only non-Konoha user hooks remain in PreToolUse');
+  assert.strictEqual(parsedClaude.hooks.UserPromptSubmit.length, 0, 'H5: UserPromptSubmit reminder removed');
+  assert.strictEqual(parsedClaude.hooks.SessionStart.length, 0, 'H5: SessionStart reminder removed');
+  assert.strictEqual(fs.existsSync(path.join(localBin, 'konoha-native-blocker.js')), false, 'H5: blocker script unlinked');
+  assert.strictEqual(fs.existsSync(path.join(localBin, 'konoha-bash-guard.js')), false, 'H5: bash guard script unlinked');
+
+  // H6: removeAntigravityConfig removes hooks.json konoha entries while preserving user hooks
+  const agHooksFile = path.join(geminiConfigDir, 'hooks.json');
+  fs.writeFileSync(agHooksFile, JSON.stringify({
+    'konoha-prompt-hook': { PreInvocation: [{ type: 'command', command: 'node prompt_hook.js' }] },
+    'konoha-tool-sanitize': { PreToolUse: [{ hooks: [{ type: 'command', command: 'node antigravity_tool_sanitize_hook.js' }] }] },
+    customUserHook: { PreToolUse: [{ hooks: [{ type: 'command', command: 'my-linter.sh' }] }] }
+  }));
+  agManager.removeAntigravityConfig(true, { home: tempHome });
+  const parsedAgHooks = JSON.parse(fs.readFileSync(agHooksFile, 'utf8'));
+  assert.strictEqual(parsedAgHooks['konoha-prompt-hook'], undefined, 'H6: konoha-prompt-hook removed');
+  assert.strictEqual(parsedAgHooks['konoha-tool-sanitize'], undefined, 'H6: konoha-tool-sanitize removed');
+  assert.ok(parsedAgHooks.customUserHook, 'H6: user hooks preserved');
+
+  // M4: removeCommandCodeConfig clears SessionStart workflow_reminder & unlinks blocker script
+  const ccSettingsFile = path.join(ccDir, 'settings.json');
+  fs.writeFileSync(path.join(localBin, 'konoha-native-blocker-cc.js'), '// cc blocker');
+  fs.writeFileSync(ccSettingsFile, JSON.stringify({
+    hooks: {
+      PreToolUse: [{ hooks: [{ type: 'command', command: 'node konoha-native-blocker-cc.js' }] }],
+      SessionStart: [{ hooks: [{ type: 'command', command: 'node workflow_reminder.js' }] }, { hooks: [{ type: 'command', command: 'user-cc.sh' }] }]
+    }
+  }));
+  mcpClients.removeCommandCodeConfig(true, { home: tempHome });
+  const parsedCcSettings = JSON.parse(fs.readFileSync(ccSettingsFile, 'utf8'));
+  assert.strictEqual(parsedCcSettings.hooks.PreToolUse.length, 0, 'M4: PreToolUse blocker removed');
+  assert.strictEqual(parsedCcSettings.hooks.SessionStart.length, 1, 'M4: SessionStart workflow_reminder removed while keeping user hook');
+  assert.strictEqual(fs.existsSync(path.join(localBin, 'konoha-native-blocker-cc.js')), false, 'M4: blocker script unlinked');
 
   process.env.HOME = origHome;
 } finally {

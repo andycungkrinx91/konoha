@@ -11,6 +11,14 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./db": {
+      "types": "./dist/db.d.ts",
+      "default": "./dist/db.js"
+    },
+    "./swallowed_error": {
+      "types": "./dist/swallowed_error.d.ts",
+      "default": "./dist/swallowed_error.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

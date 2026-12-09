@@ -3,6 +3,7 @@
   import { T, useTask, useThrelte } from '@threlte/core';
   import { OrbitControls, useGltf } from '@threlte/extras';
   import * as THREE from 'three';
+  import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
   import { ensureValidToken } from '#lib/shared/api/index.ts';
   import {
     applyAnimeShadingMode,
@@ -47,6 +48,7 @@
   let prototypeGroupRef = $state<THREE.Group | undefined>(undefined);
   let rimLightRef = $state<THREE.DirectionalLight | undefined>(undefined);
   let haloMeshRef = $state<THREE.Mesh | undefined>(undefined);
+  let envRenderTarget: THREE.WebGLRenderTarget | null = null;
   let loadSeq = 0;
   let fetchController: AbortController | null = null;
 
@@ -62,14 +64,26 @@
   const activePreset = $derived(resolveStudioPreset(lightingPreset));
 
   function disposeObjectTree(root: THREE.Object3D) {
+    const pbrSlots = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'bumpMap'] as const;
+    const disposedTextures = new Set<THREE.Texture>();
+    const disposeMat = (m: any) => {
+      if (!m) return;
+      if (m.userData?.__isAnimeToon) {
+        m.dispose();
+        return;
+      }
+      for (const slot of pbrSlots) {
+        const tex = m[slot];
+        if (tex && typeof tex.dispose === 'function' && !disposedTextures.has(tex)) {
+          disposedTextures.add(tex);
+          tex.dispose();
+        }
+      }
+      m.dispose();
+    };
     root.traverse((child: any) => {
       if (child.userData?.__animeOutline) return;
       if (child.geometry) child.geometry.dispose();
-      const disposeMat = (m: any) => {
-        if (!m) return;
-        if (m.map && !m.userData?.__isAnimeToon) m.map.dispose();
-        m.dispose();
-      };
       const orig = child.userData?.__origMaterial;
       const toon = child.userData?.__toonMaterial;
       if (toon) {
@@ -177,6 +191,29 @@
   }
 
   $effect(() => {
+    if (!renderer || !scene) return;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envRenderTarget.texture;
+    if ('environmentIntensity' in scene) {
+      (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.55;
+    }
+    roomEnv.dispose();
+    pmrem.dispose();
+
+    return () => {
+      if (scene && envRenderTarget && scene.environment === envRenderTarget.texture) {
+        scene.environment = null;
+      }
+      if (envRenderTarget) {
+        envRenderTarget.dispose();
+        envRenderTarget = null;
+      }
+    };
+  });
+
+  $effect(() => {
     if (scene) {
       scene.background = new THREE.Color(fourViewEnabled ? 0xd4d4d8 : activePreset.bg);
     }
@@ -275,6 +312,10 @@
     if (currentModel) {
       disposeObjectTree(currentModel);
       currentModel = null;
+    }
+    if (envRenderTarget) {
+      envRenderTarget.dispose();
+      envRenderTarget = null;
     }
     toonGradient.dispose();
     outlineMat.dispose();

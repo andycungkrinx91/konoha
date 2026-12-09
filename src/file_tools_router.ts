@@ -17,13 +17,64 @@ import {
   assertWithinAllowed
 } from './file_tools_router_paths';
 
-import { readFileRange as readFileRangeWorker } from './file_tools/read_file_range';
-import { readFileHead as readFileHeadWorker } from './file_tools/read_file_head';
-import { fileInfo as fileInfoWorker } from './file_tools/file_info';
-import { tokenEfficientGrep as tokenEfficientGrepWorker } from './file_tools/token_efficient_grep';
-import { getFileStructure as getFileStructureWorker } from './file_tools/get_file_structure';
-import { findFilesClean as findFilesCleanWorker } from './file_tools/find_files_clean';
-import CODE_INTEL_TOOLS = require('./code_intel/tools');
+type ReadFileRangeWorkerMod = typeof import('./file_tools/read_file_range');
+type ReadFileHeadWorkerMod = typeof import('./file_tools/read_file_head');
+type FileInfoWorkerMod = typeof import('./file_tools/file_info');
+type TokenEfficientGrepWorkerMod = typeof import('./file_tools/token_efficient_grep');
+type GetFileStructureWorkerMod = typeof import('./file_tools/get_file_structure');
+type FindFilesCleanWorkerMod = typeof import('./file_tools/find_files_clean');
+type CodeIntelToolsMod = typeof import('./code_intel/tools');
+type GeninGuardMod = typeof import('./mcp/genin_guard');
+
+let _readFileRangeWorker: ReadFileRangeWorkerMod['readFileRange'] | null = null;
+let _readFileHeadWorker: ReadFileHeadWorkerMod['readFileHead'] | null = null;
+let _fileInfoWorker: FileInfoWorkerMod['fileInfo'] | null = null;
+let _tokenEfficientGrepWorker: TokenEfficientGrepWorkerMod['tokenEfficientGrep'] | null = null;
+let _getFileStructureWorker: GetFileStructureWorkerMod['getFileStructure'] | null = null;
+let _findFilesCleanWorker: FindFilesCleanWorkerMod['findFilesClean'] | null = null;
+let _codeIntelTools: CodeIntelToolsMod | null = null;
+let _geninGuard: GeninGuardMod | null = null;
+
+function getReadFileRangeWorker(): ReadFileRangeWorkerMod['readFileRange'] {
+  if (!_readFileRangeWorker) _readFileRangeWorker = (require('./file_tools/read_file_range') as ReadFileRangeWorkerMod).readFileRange;
+  return _readFileRangeWorker;
+}
+
+function getReadFileHeadWorker(): ReadFileHeadWorkerMod['readFileHead'] {
+  if (!_readFileHeadWorker) _readFileHeadWorker = (require('./file_tools/read_file_head') as ReadFileHeadWorkerMod).readFileHead;
+  return _readFileHeadWorker;
+}
+
+function getFileInfoWorker(): FileInfoWorkerMod['fileInfo'] {
+  if (!_fileInfoWorker) _fileInfoWorker = (require('./file_tools/file_info') as FileInfoWorkerMod).fileInfo;
+  return _fileInfoWorker;
+}
+
+function getTokenEfficientGrepWorker(): TokenEfficientGrepWorkerMod['tokenEfficientGrep'] {
+  if (!_tokenEfficientGrepWorker) _tokenEfficientGrepWorker = (require('./file_tools/token_efficient_grep') as TokenEfficientGrepWorkerMod).tokenEfficientGrep;
+  return _tokenEfficientGrepWorker;
+}
+
+function getGetFileStructureWorker(): GetFileStructureWorkerMod['getFileStructure'] {
+  if (!_getFileStructureWorker) _getFileStructureWorker = (require('./file_tools/get_file_structure') as GetFileStructureWorkerMod).getFileStructure;
+  return _getFileStructureWorker;
+}
+
+function getFindFilesCleanWorker(): FindFilesCleanWorkerMod['findFilesClean'] {
+  if (!_findFilesCleanWorker) _findFilesCleanWorker = (require('./file_tools/find_files_clean') as FindFilesCleanWorkerMod).findFilesClean;
+  return _findFilesCleanWorker;
+}
+
+function getCodeIntelTools(): CodeIntelToolsMod {
+  if (!_codeIntelTools) _codeIntelTools = require('./code_intel/tools') as CodeIntelToolsMod;
+  return _codeIntelTools;
+}
+
+function getGeninGuard(): GeninGuardMod {
+  if (!_geninGuard) _geninGuard = require('./mcp/genin_guard') as GeninGuardMod;
+  return _geninGuard;
+}
+
 import { normalizeToolArguments, validateToolArguments, type JsonSchemaNode } from './mcp/arg_validation';
 
 type AnyRec = Record<string, unknown>;
@@ -119,7 +170,7 @@ function readFileRange(args: AnyRec = {}): ToolResult {
   }
 
   const resolved = resolveInputPath(filePath);
-  return { ...readFileRangeWorker({
+  return { ...getReadFileRangeWorker()({
     path: resolved,
     start_line: Number(start_line),
     end_line: Number(end_line),
@@ -139,13 +190,13 @@ function readFileHead(args: AnyRec = {}): ToolResult {
   } else if (process.env.KONOHA_TIGHT_BOUNDED === '1') {
     payload.max_lines = 50;
   }
-  return { ...readFileHeadWorker(payload as AnyRec) };
+  return { ...getReadFileHeadWorker()(payload as AnyRec) };
 }
 
 function fileInfo(args: AnyRec = {}): ToolResult {
   const filePath = args.path || args.file_path || args.filepath || args.FilePath || args.Path;
   const resolved = resolveInputPath(filePath);
-  return { ...fileInfoWorker({ path: resolved, workspace: getWorkspaceRoot() } as AnyRec) };
+  return { ...getFileInfoWorker()({ path: resolved, workspace: getWorkspaceRoot() } as AnyRec) };
 }
 
 function tokenEfficientGrep(args: AnyRec = {}): ToolResult {
@@ -176,13 +227,13 @@ function tokenEfficientGrep(args: AnyRec = {}): ToolResult {
   if (effIgnoreCase !== undefined) payload.ignore_case = effIgnoreCase;
   if (max_matches !== undefined) payload.max_matches = max_matches;
   else if (process.env.KONOHA_TIGHT_BOUNDED === '1') payload.max_matches = 15;
-  return { ...tokenEfficientGrepWorker(payload as AnyRec) };
+  return { ...getTokenEfficientGrepWorker()(payload as AnyRec) };
 }
 
 function getFileStructure(args: AnyRec = {}): ToolResult {
   const filePath = args.path || args.file_path || args.filepath || args.dir_path || args.dir || args.DirectoryPath || '.';
   const resolved = resolveInputPath(filePath);
-  return { ...getFileStructureWorker({ path: resolved, workspace: getWorkspaceRoot() } as AnyRec) };
+  return { ...getGetFileStructureWorker()({ path: resolved, workspace: getWorkspaceRoot() } as AnyRec) };
 }
 
 function findFilesClean(args: AnyRec = {}): ToolResult {
@@ -195,7 +246,7 @@ function findFilesClean(args: AnyRec = {}): ToolResult {
     workspace: getWorkspaceRoot()
   };
   if (args.limit !== undefined) payload.limit = args.limit;
-  return { ...findFilesCleanWorker(payload as AnyRec) };
+  return { ...getFindFilesCleanWorker()(payload as AnyRec) };
 }
 
 let _toolDispatchModule: ServerToolBoundary | null = null;
@@ -278,14 +329,14 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
   get_resolved_task_dir: (a) => runNodeSkillTool('get_resolved_task_dir', a),
   check_readiness: (a) => runNodeSkillTool('check_readiness', a),
   get_task_evidence: (a) => runNodeSkillTool('get_task_evidence', a),
-  code_index: (a) => CODE_INTEL_TOOLS.code_index(a),
-  code_search: (a) => CODE_INTEL_TOOLS.code_search(a),
-  code_symbol: (a) => CODE_INTEL_TOOLS.code_symbol(a),
-  code_context: (a) => CODE_INTEL_TOOLS.code_context(a),
-  code_impact: (a) => CODE_INTEL_TOOLS.code_impact(a),
-  code_related: (a) => CODE_INTEL_TOOLS.code_related(a),
-  code_status: (a) => CODE_INTEL_TOOLS.code_status(a),
-  code_remove: (a) => CODE_INTEL_TOOLS.code_remove(a),
+  code_index: (a) => getCodeIntelTools().code_index(a),
+  code_search: (a) => getCodeIntelTools().code_search(a),
+  code_symbol: (a) => getCodeIntelTools().code_symbol(a),
+  code_context: (a) => getCodeIntelTools().code_context(a),
+  code_impact: (a) => getCodeIntelTools().code_impact(a),
+  code_related: (a) => getCodeIntelTools().code_related(a),
+  code_status: (a) => getCodeIntelTools().code_status(a),
+  code_remove: (a) => getCodeIntelTools().code_remove(a),
   get_slop_findings: (a) => runNodeSkillTool('get_slop_findings', a),
   website_ai_detector: (a) => runNodeSkillTool('website_ai_detector', a),
   docs_ai_detector: (a) => runNodeSkillTool('docs_ai_detector', a),
@@ -315,17 +366,15 @@ const ASYNC_TOOL_HANDLERS: Record<string, ToolHandler> = {
   chunin: (a) => runNodeSkillToolAsync('chunin', a),
   tokubetsu_jonin: (a) => runNodeSkillToolAsync('tokubetsu_jonin', a),
   genin: (a) => runNodeSkillToolAsync('genin', a),
-  code_index: (a) => CODE_INTEL_TOOLS.code_index_async(a),
-  code_search: (a) => CODE_INTEL_TOOLS.code_search_async(a),
-  code_symbol: (a) => CODE_INTEL_TOOLS.code_symbol_async(a),
-  code_context: (a) => CODE_INTEL_TOOLS.code_context_async(a),
-  code_impact: (a) => CODE_INTEL_TOOLS.code_impact_async(a),
-  code_related: (a) => CODE_INTEL_TOOLS.code_related_async(a),
+  code_index: (a) => getCodeIntelTools().code_index_async(a),
+  code_search: (a) => getCodeIntelTools().code_search_async(a),
+  code_symbol: (a) => getCodeIntelTools().code_symbol_async(a),
+  code_context: (a) => getCodeIntelTools().code_context_async(a),
+  code_impact: (a) => getCodeIntelTools().code_impact_async(a),
+  code_related: (a) => getCodeIntelTools().code_related_async(a),
   qa_e2e_run: (a) => require('./workflow/qa-automation/qa_tools').qaE2eRunAsync(a),
   image_search: (a) => require('./mcp/image_search').runImageSearch(String(a.query || ''), Number(a.num_results) || 5, String(a.agent || '') || null)
 };
-
-const { checkGeninToolAccess, applyGeninCodeIndexBounds, normalizeAgentName } = require('./mcp/genin_guard') as typeof import('./mcp/genin_guard');
 
 function sanitizeValidationArgsForSchema(
   name: string,
@@ -335,6 +384,7 @@ function sanitizeValidationArgsForSchema(
   if (!schema || schema.additionalProperties !== false || !validationArgs || typeof validationArgs !== 'object' || Array.isArray(validationArgs)) {
     return;
   }
+  const { normalizeAgentName } = getGeninGuard();
   const obj = validationArgs as AnyRec;
   // Preserve undeclared self-attribution checks specifically on the `akatsuki` tool
   const keepStrictAkatsukiAttr = name === 'akatsuki';
@@ -349,6 +399,7 @@ function sanitizeValidationArgsForSchema(
 }
 
 function prepareToolCall(name: string, rawArgs: unknown): { args: AnyRec; error: string | null } {
+  const { checkGeninToolAccess, applyGeninCodeIndexBounds } = getGeninGuard();
   const args = normalizeToolArguments(name, (rawArgs || {}) as AnyRec) as AnyRec;
   const geninCheck = checkGeninToolAccess(name, args);
   if (!geninCheck.allowed) {

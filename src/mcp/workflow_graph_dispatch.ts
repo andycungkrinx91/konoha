@@ -25,7 +25,7 @@ const MAX_GRAPH_TURNS = 6;
  * Sync `executeToolSync` returns routing metadata alone for these names; every
  * MCP transport must await the async path instead.
  */
-export const WORKFLOW_GRAPH_TOOLS = Object.freeze(['sannin']);
+export const WORKFLOW_GRAPH_TOOLS = runtimeState.WORKFLOW_GRAPH_TOOLS;
 
 /** Coerce a possibly-unknown dispatch arg to string|null without changing values. */
 function _str(v: unknown): string | null {

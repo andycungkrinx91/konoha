@@ -103,7 +103,8 @@ function _dispatchFileTool(toolName: string, args: AnyRec, agent?: string): stri
     const retBytes = Buffer.byteLength(text || '', 'utf8');
     const logger = require('../tools_savings_logger') as typeof import('../tools_savings_logger');
     const attributed = agent || _resolveCallAgent(toolName, args || {});
-    logger.log(toolName, JSON.stringify(args || {}).slice(0, 500), retBytes, { agent: attributed });
+    const callClient = runtimeState.getMcpContext?.()?.client || runtimeState.getActiveClient?.() || clientDetection.detectActiveClient() || 'unattributed';
+    logger.log(toolName, JSON.stringify(args || {}).slice(0, 500), retBytes, { agent: attributed, client: callClient });
   } catch (err) {
     require('@konoha/kernel').swallow(err, 'tool_dispatch:log_file_tool');
   }
@@ -508,17 +509,16 @@ async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: str
     return await antiSlop.runAntiSlopAuditAsync(args as antiSlop.AntiSlopAuditArgs, agent);
   }
   if (toolName === 'web_search') {
-    const query = String(args.query || '');
-    const numResults = Math.min(Math.max(parseInt(String(args.num_results || 5), 10), 1), 50);
+    const parsedNum = parseInt(String(args.num_results || 5), 10);
+    const numResults = Math.min(Math.max(Number.isFinite(parsedNum) ? parsedNum : 5, 1), 25);
     const searchDepth = ['standard', 'deep'].includes(String(args.search_depth)) ? String(args.search_depth) : 'standard';
-    const excludeUrls = Array.isArray(args.exclude_urls) ? (args.exclude_urls as string[]) : undefined;
-    return await runWebSearch(query, numResults, searchDepth, agent, { excludeUrls });
+    return await runWebSearch(String(args.query || ''), numResults, searchDepth, agent, {
+      excludeUrls: Array.isArray(args.exclude_urls) ? (args.exclude_urls as string[]) : undefined
+    });
   }
   if (toolName === 'image_search') {
-    const query = String(args.query || '');
     const parsedLimit = parseInt(String(args.num_results || 5), 10);
-    const numResults = Math.min(Math.max(Number.isFinite(parsedLimit) ? parsedLimit : 5, 1), 50);
-    return await runImageSearch(query, numResults, agent || null);
+    return await runImageSearch(String(args.query || ''), Math.min(Math.max(Number.isFinite(parsedLimit) ? parsedLimit : 5, 1), 50), agent || null);
   }
   const docEngineMethod = {
     document_create: 'documentCreate',
@@ -591,9 +591,10 @@ async function executeTool(toolName: string, args: AnyRec = {}): Promise<string>
   }
   const boundedArgs: AnyRec = applyGeninCodeIndexBounds(toolName, args, agent) as AnyRec;
   const effectiveAgent = _resolveCallAgent(toolName, boundedArgs, agent);
-  const dispatchClient = (typeof runtimeState.getActiveClient === 'function' ? runtimeState.getActiveClient() : '')
+  const dispatchClient = (typeof runtimeState.getMcpContext === 'function' ? runtimeState.getMcpContext()?.client : '')
+    || (typeof runtimeState.getActiveClient === 'function' ? runtimeState.getActiveClient() : '')
     || clientDetection.detectActiveClient()
-    || 'antigravity';
+    || 'unattributed';
   const dispatchSessionId = (typeof runtimeState.getActiveSessionId === 'function' ? runtimeState.getActiveSessionId() : '') || '';
   const dispatchWorkspace = (typeof runtimeState.getWorkspaceRoot === 'function' ? runtimeState.getWorkspaceRoot() : '') || '';
   const liveToken = liveActivity.beginLiveToolExecution({

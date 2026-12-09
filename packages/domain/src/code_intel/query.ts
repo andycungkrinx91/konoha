@@ -498,6 +498,7 @@ function findSymbol(options: { name?: unknown; conn?: Database; rootPath?: strin
     ambiguous: files.size > 1,
     candidateCount: rows.length,
     ...(snapshot ? { snapshot } : {}),
+    ...(root && root.status === 'stale' ? { index_incomplete: true } : {}),
     symbols: rows.map((r) => ({
       name: r.name,
       kind: r.kind,

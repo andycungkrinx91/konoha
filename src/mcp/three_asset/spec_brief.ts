@@ -399,6 +399,29 @@ async function tryCritiqueTarget(
   return null;
 }
 
+function _summarizeMetricFields(input: unknown): string {
+  if (!input || typeof input !== 'object') return String(input || '');
+  const rec = input as Record<string, unknown>;
+  const parts: string[] = [];
+  for (const [k, v] of Object.entries(rec)) {
+    if (v === undefined || v === null) continue;
+    if (Array.isArray(v)) {
+      parts.push(`${k}=[${v.length}]`);
+    } else if (typeof v === 'object') {
+      const sub = Object.entries(v as Record<string, unknown>)
+        .filter(([, sv]) => sv === null || typeof sv !== 'object')
+        .slice(0, 6)
+        .map(([sk, sv]) => `${sk}=${String(sv)}`)
+        .join(', ');
+      if (sub) parts.push(`${k}={${sub}}`);
+    } else {
+      parts.push(`${k}=${String(v)}`);
+    }
+    if (parts.join('; ').length >= 650) break;
+  }
+  return parts.join('; ');
+}
+
 async function critiqueRender(
   options: {
     offline?: boolean;
@@ -442,9 +465,9 @@ async function critiqueRender(
   const userText = `Subject: "${cleanSubject}"
 Compare the multi-view render grid (image 1) against the reference (image 2). Report proportions, symmetry and part placement defects.`;
   const contextParts: string[] = [`Subject: "${cleanSubject}"`];
-  if (options.sceneReport) contextParts.push(`Scene metrics: ${JSON.stringify(options.sceneReport).slice(0, 800)}`);
-  if (options.objectBrief) contextParts.push(`Object brief: ${JSON.stringify(options.objectBrief).slice(0, 800)}`);
-  if (options.referenceAnalysis) contextParts.push(`Reference metrics: ${JSON.stringify(options.referenceAnalysis).slice(0, 500)}`);
+  if (options.sceneReport) contextParts.push(`Scene metrics: ${_summarizeMetricFields(options.sceneReport)}`);
+  if (options.objectBrief) contextParts.push(`Object brief: ${_summarizeMetricFields(options.objectBrief)}`);
+  if (options.referenceAnalysis) contextParts.push(`Reference metrics: ${_summarizeMetricFields(options.referenceAnalysis)}`);
   const textOnlyUserText = `${contextParts.join('\n')}\nPerform a text-only structural critique of proportions, symmetry, grounding, and part placement defects without image attachments. Return ONLY the raw JSON object.`;
   const failover = createTargetFailoverState();
   const ctx = {

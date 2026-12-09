@@ -34,6 +34,7 @@ const {
 } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'jonin-builder', 'live_browser_monitor'));
 
 const GOOD_CSS = `
+*, *::before, *::after { box-sizing: border-box; }
 :root, [data-theme="light"] {
   --bg-canvas: #f4efec;
   --bg-glass: rgba(255, 255, 255, 0.72);
@@ -42,7 +43,7 @@ const GOOD_CSS = `
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
   --grad-1: #e11d48;
   --grad-2: #f97316;
-  --grad-3: #6366f1;
+  --grad-3: #0ea5e9;
   --grad-4: #14b8a6;
   --grad-ambient: linear-gradient(135deg, var(--grad-1), var(--grad-2), var(--grad-3), var(--grad-4));
   --grad-mesh: radial-gradient(circle at 20% 20%, rgba(225, 29, 72, 0.25), transparent 50%);
@@ -63,7 +64,8 @@ main { padding-bottom: 5.5rem; }
   border: 1px solid var(--border-hairline);
   box-shadow: var(--glass-specular);
 }
-.hero-3d-stage { perspective: 1200px; transform-style: preserve-3d; transition: transform 350ms ease; }
+.hero-3d-stage { width: 100%; min-height: 420px; position: relative; perspective: 1200px; transform-style: preserve-3d; transition: transform 350ms ease; }
+.hero-banner-img { width: 100%; height: 420px; object-fit: cover; display: block; }
 .bottom-dock {
   position: fixed;
   left: 50%;
@@ -77,7 +79,7 @@ main { padding-bottom: 5.5rem; }
   border: 1px solid var(--border-hairline);
   box-shadow: var(--glass-specular);
 }
-.bottom-dock a, nav a, button { min-height: 44px; font-size: 15px; display: inline-flex; align-items: center; }
+.bottom-dock a, nav a, button { min-height: 44px; font-size: 15px; display: inline-flex; align-items: center; color: var(--text-primary); }
 @media (prefers-reduced-motion: reduce) { * { animation: none; transition: none; } }
 `;
 
@@ -94,27 +96,37 @@ const FOUR_FRAMEWORK_LAYOUTS: FrameworkLayout[] = [
     cssRel: 'src/app/globals.css',
     viewRel: 'src/app/page.tsx',
     viewSource: `
+      'use client';
+      import { AnimatePresence, LayoutGroup, motion, useScroll } from 'motion/react';
       export default function Home() {
         const slides = [
-          { id: '1', title: 'Spatial 1' },
-          { id: '2', title: 'Spatial 2' },
-          { id: '3', title: 'Spatial 3' }
+          { id: '1', title: 'Spatial 1', img: '/assets/hero-1.webp' },
+          { id: '2', title: 'Spatial 2', img: '/assets/hero-2.webp' },
+          { id: '3', title: 'Spatial 3', img: '/assets/hero-3.webp' }
         ];
+        useScroll();
         return (
-          <main className="pb-20">
-            <nav aria-label="Primary" className="glass-nav">
-              <a href="#hero">Hero</a>
-              <button type="button" data-theme-toggle aria-label="Toggle theme" onClick={() => { document.documentElement.setAttribute('data-theme', 'light'); localStorage.setItem('konoha-theme', 'light'); }}>Theme</button>
-            </nav>
-            <section aria-roledescription="carousel" className="hero-3d-stage glass-card">
-              <button role="tab">1</button><button role="tab">2</button><button role="tab">3</button>
-              <button aria-label="Next slide">Next</button>
-            </section>
-            <article className="product-card glass-card">Studio Item</article>
-            <nav data-bottom-dock aria-label="Bottom dock" className="bottom-dock glass-card">
-              <a href="#hero">Home</a><a href="#items">Items</a>
-            </nav>
-          </main>
+          <LayoutGroup>
+            <main className="pb-20 w-full">
+              <nav aria-label="Primary" className="glass-nav">
+                <a href="#hero">Hero</a>
+                <button type="button" data-theme-toggle aria-label="Toggle theme" onClick={() => { document.documentElement.setAttribute('data-theme', 'light'); localStorage.setItem('konoha-theme', 'light'); }}>Theme</button>
+              </nav>
+              <section aria-roledescription="carousel" className="hero-3d-stage w-full">
+                <AnimatePresence mode="wait">
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 24 }}>
+                    <img className="hero-banner-img w-full object-cover" src={slides[0].img} alt={slides[0].title} />
+                  </motion.div>
+                </AnimatePresence>
+                <button role="tab">1</button><button role="tab">2</button><button role="tab">3</button>
+                <button aria-label="Next slide">Next</button>
+              </section>
+              <motion.article layoutId="card-1" whileHover={{ y: -4 }} className="product-card glass-card">Studio Item</motion.article>
+              <nav data-bottom-dock aria-label="Bottom dock" className="bottom-dock glass-card">
+                <a href="#hero">Home</a><a href="#items">Items</a>
+              </nav>
+            </main>
+          </LayoutGroup>
         );
       }
     `
@@ -125,24 +137,29 @@ const FOUR_FRAMEWORK_LAYOUTS: FrameworkLayout[] = [
     viewRel: 'src/routes/+page.svelte',
     viewSource: `
       <script lang="ts">
+        import { Spring } from 'svelte/motion';
+        import { animate, inView, stagger, spring } from 'motion';
         let theme = $state('dark');
+        const tilt = new Spring({ x: 0 }, { stiffness: 0.18, damping: 0.72 });
         const slides = [1, 2, 3];
         function toggleTheme() {
           theme = theme === 'dark' ? 'light' : 'dark';
           document.documentElement.dataset.theme = theme;
           localStorage.setItem('konoha-theme', theme);
         }
+        inView('[data-hero]', () => { animate('[data-hero]', { opacity: [0, 1] }, { type: spring, delay: stagger(0.06) }); });
       </script>
       <nav aria-label="Primary" class="glass-nav">
         <a href="#hero">Hero</a>
         <button type="button" data-theme-toggle aria-label="Toggle dark/light theme" onclick={toggleTheme}>Mode</button>
       </nav>
-      <main>
-        <section aria-roledescription="carousel" class="hero-3d-stage glass-card">
+      <main class="w-full">
+        <section aria-roledescription="carousel" class="hero-3d-stage w-full" data-hero>
+          <img class="hero-banner-img w-full object-cover" src="/assets/svelte-hero.webp" alt="Svelte Hero Banner" />
           {#each slides as s}<button role="tab">{s}</button>{/each}
           <button aria-label="Next slide">Next</button>
         </section>
-        <article class="bento-tile glass-card">Svelte Feature</article>
+        <article class="bento-tile glass-card" style="transform: rotateY({tilt.current.x}deg)">Svelte Feature</article>
       </main>
       <nav data-bottom-dock aria-label="Bottom dock" class="bottom-dock">
         <a href="#hero">Home</a><a href="#work">Work</a>
@@ -155,8 +172,11 @@ const FOUR_FRAMEWORK_LAYOUTS: FrameworkLayout[] = [
     viewRel: 'app/pages/index.vue',
     viewSource: `
       <script setup lang="ts">
+        import { Motion, AnimatePresence, useScroll } from 'motion-v';
+        import { stagger, spring } from 'motion';
         const theme = ref('dark');
-        const slides = [1, 2, 3];
+        const slides = ['A', 'B', 'C'];
+        useScroll();
         function toggleTheme() {
           theme.value = theme.value === 'dark' ? 'light' : 'dark';
           document.documentElement.dataset.theme = theme.value;
@@ -168,7 +188,12 @@ const FOUR_FRAMEWORK_LAYOUTS: FrameworkLayout[] = [
           <a href="#hero">Hero</a>
           <button type="button" data-theme-toggle aria-label="Toggle theme" @click="toggleTheme">Theme</button>
         </nav>
-        <section aria-roledescription="carousel" class="hero-3d-stage glass-card">
+        <section aria-roledescription="carousel" class="hero-3d-stage w-full">
+          <AnimatePresence mode="wait">
+            <Motion :transition="{ type: spring, delay: stagger(0.06) }">
+              <img class="hero-banner-img w-full object-cover" src="/assets/nuxt-hero.webp" alt="Nuxt Hero Banner" />
+            </Motion>
+          </AnimatePresence>
           <button v-for="s in slides" :key="s" role="tab">{{ s }}</button>
           <button aria-label="Next slide">Next</button>
         </section>
@@ -184,11 +209,17 @@ const FOUR_FRAMEWORK_LAYOUTS: FrameworkLayout[] = [
     cssRel: 'src/styles.scss',
     viewRel: 'src/app/home.component.html',
     viewSource: `
+      <script type="module">
+        import { animate, stagger, spring, inView } from 'motion';
+        animate('[data-hero]', { opacity: [0, 1] }, { type: spring, stiffness: 280, damping: 24, delay: stagger(0.06) });
+        inView('[data-hero]', () => {});
+      </script>
       <nav aria-label="Primary" class="glass-nav">
         <a href="#hero">Hero</a>
         <button type="button" data-theme-toggle aria-label="Toggle theme" (click)="localStorage.setItem('konoha-theme', 'light')">Theme</button>
       </nav>
-      <section aria-roledescription="carousel" class="hero-3d-stage glass-card">
+      <section aria-roledescription="carousel" class="hero-3d-stage w-full" data-hero>
+        <img class="hero-banner-img w-full object-cover" src="/assets/angular-hero.webp" alt="Angular Hero Banner" />
         <button role="tab">1</button><button role="tab">2</button><button role="tab">3</button>
         <button aria-label="Next slide">Next</button>
       </section>
@@ -220,7 +251,8 @@ function buildRenderableHtml(fwId: string): string {
   </header>
   <main>
     <div role="progressbar" data-scroll-progress="0"></div>
-    <section aria-roledescription="carousel" class="hero-3d-stage glass-card" tabindex="0">
+    <section aria-roledescription="carousel" class="hero-3d-stage glass-card w-full" tabindex="0" data-spring-physics="stiffness:280,damping:24" data-layout-state="active" data-scroll-story="hero">
+      <img class="hero-banner-img w-full object-cover" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" alt="${fwId} Hero Banner" />
       <div id="slide-label" aria-live="polite">${fwId} Slide 1</div>
       <button role="tab" data-slide-dot="0" aria-selected="true">1</button>
       <button role="tab" data-slide-dot="1" aria-selected="false">2</button>
@@ -268,7 +300,11 @@ async function runTests(): Promise<void> {
     // Subagent contract & CSS tokens emitted on first pass
     const joninRun = JSON.parse(server.runMcpAgent('jonin', { task: 'Build flagship landing page', project_path: tmpRoot }));
     assert.equal(joninRun.pre_report_ui_gate?.hard_blocking, true);
-    assert.equal(joninRun.pre_report_ui_gate?.required_first_pass?.length, 6);
+    assert.ok((joninRun.pre_report_ui_gate?.required_first_pass?.length || 0) >= 10);
+    assert.ok(joninRun.pre_report_ui_gate?.required_first_pass?.includes('zero_purple_palette'));
+    assert.ok(joninRun.pre_report_ui_gate?.required_first_pass?.includes('full_framer_motion_choreography'));
+    assert.ok(joninRun.pre_report_ui_gate?.required_first_pass?.includes('full_width_hero_banner_image'));
+    assert.ok(joninRun.pre_report_ui_gate?.required_first_pass?.includes('runtime_hygiene'));
     assert.ok(String(joninRun.instructions || '').includes('First-Pass 6-Gate'));
 
     for (const fw of FOUR_FRAMEWORK_LAYOUTS) {
@@ -317,6 +353,38 @@ async function runTests(): Promise<void> {
         fw: FOUR_FRAMEWORK_LAYOUTS[0],
         css: GOOD_CSS,
         view: FOUR_FRAMEWORK_LAYOUTS[0].viewSource.replace(/<nav[^>]*data-bottom-dock[\s\S]*?<\/nav>/, '')
+      },
+      {
+        name: 'banned purple indigo hex in Next.js',
+        fw: FOUR_FRAMEWORK_LAYOUTS[0],
+        css: GOOD_CSS.replace('#0ea5e9', '#6366f1'),
+        view: undefined
+      },
+      {
+        name: 'banned Tailwind bg-purple class in SvelteKit',
+        fw: FOUR_FRAMEWORK_LAYOUTS[1],
+        css: GOOD_CSS,
+        view: FOUR_FRAMEWORK_LAYOUTS[1].viewSource.replace('class="bento-tile glass-card"', 'class="bento-tile glass-card bg-purple-600"')
+      },
+      {
+        name: 'boxed SVG hero placeholder instead of full-width photo in Nuxt',
+        fw: FOUR_FRAMEWORK_LAYOUTS[2],
+        css: GOOD_CSS,
+        view: FOUR_FRAMEWORK_LAYOUTS[2].viewSource.replace('<img class="hero-banner-img w-full object-cover" src="/assets/nuxt-hero.webp" alt="Nuxt Hero Banner" />', '<svg viewBox="0 0 100 60"><rect width="100" height="60"/></svg>')
+      },
+      {
+        name: 'CSS-only effects without full Motion choreography in Angular',
+        fw: FOUR_FRAMEWORK_LAYOUTS[3],
+        css: GOOD_CSS,
+        view: FOUR_FRAMEWORK_LAYOUTS[3].viewSource.replace(/<script type="module">[\s\S]*?<\/script>/, '')
+      },
+      {
+        name: 'CSS-only effects without Framer Motion in Next.js',
+        fw: FOUR_FRAMEWORK_LAYOUTS[0],
+        css: GOOD_CSS,
+        view: FOUR_FRAMEWORK_LAYOUTS[0].viewSource
+          .replace(/import[^\n]+motion\/react[^\n]+\n/, '')
+          .replace(/AnimatePresence|LayoutGroup|motion\.div|motion\.article|useScroll\(\);|layoutId="card-1"/g, 'div')
       }
     ];
 
@@ -351,6 +419,29 @@ async function runTests(): Promise<void> {
         if (await ensureChromiumOrSkip(__filename, { probeLaunch: true })) {
           const pwRes = await verifyInteractiveExperienceWithPlaywright(url, { headless: true });
           assert.equal(pwRes.passed, true, `Playwright 6-gate (${fw.id}) failed: ${JSON.stringify(pwRes.inspection.issues)}`);
+          if (fw.id === 'nextjs') {
+            const badRuntimeHtml = buildRenderableHtml('pw-runtime')
+              .replace('<link rel="stylesheet" href="/app.css" />', `<style>${GOOD_CSS}</style>`)
+              .replace('</body>', `<script>const p='rgb('+(90+9)+',102,241)';document.body.style.backgroundImage='linear-gradient(135deg,'+p+',rgb(14,165,233))';const hero=document.querySelector('.hero-3d-stage');hero.style.minHeight='60px';hero.style.height='60px';document.querySelector('.hero-banner-img').style.height='60px';</script></body>`);
+            const badPw = await verifyInteractiveExperienceWithPlaywright({ html: badRuntimeHtml }, { headless: true });
+            assert.equal(badPw.passed, false, 'Playwright runtime must reject purple backgroundImage gradient & <120px hero/img height');
+            assert.ok(badPw.inspection.issues.some((m: string) => /purple\/violet\/indigo/i.test(m)));
+            assert.ok(badPw.inspection.issues.some((m: string) => /height >= 120px/i.test(m)));
+
+            const maskedSvgHtml = buildRenderableHtml('pw-svg-mask')
+              .replace('<link rel="stylesheet" href="/app.css" />', `<style>${GOOD_CSS}</style>`)
+              .replace('<div id="slide-label"', '<svg viewBox="0 0 800 420" style="position:absolute;inset:0;width:100%;height:420px;z-index:2"><rect width="800" height="420" fill="#0ea5e9"/></svg><div id="slide-label"');
+            const maskedPw = await verifyInteractiveExperienceWithPlaywright({ html: maskedSvgHtml }, { headless: true });
+            assert.equal(maskedPw.passed, false, 'Playwright runtime must reject SVG masking hero <img>');
+            assert.ok(maskedPw.inspection.issues.some((m: string) => /masking|SVG/i.test(m)));
+
+            const secondBrokenHeroHtml = buildRenderableHtml('pw-multi-carousel')
+              .replace('<link rel="stylesheet" href="/app.css" />', `<style>${GOOD_CSS}</style>`)
+              .replace('</main>', '<section aria-roledescription="carousel" class="hero-3d-stage w-full"><img class="hero-banner-img" style="opacity:0" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" alt="Hidden"/></section></main>');
+            const secondPw = await verifyInteractiveExperienceWithPlaywright({ html: secondBrokenHeroHtml }, { headless: true });
+            assert.equal(secondPw.passed, false, 'Playwright audit must inspect ALL carousel containers, rejecting hidden 2nd hero img');
+            assert.ok(secondPw.inspection.issues.some((m: string) => /loaded visible full-width/i.test(m)));
+          }
         }
       } finally {
         await new Promise<void>((r) => httpSrv.close(() => r()));
@@ -365,11 +456,13 @@ async function runTests(): Promise<void> {
       .replace(/\.bottom-dock \{[^}]*\}/, '');
     const dashHtml = `<!doctype html>
 <html data-theme="dark"><head><style>${dashCss}</style></head>
-<body>
+<body data-choreography="stagger:60ms">
+  <div role="progressbar" data-scroll-progress="0"></div>
   <nav class="glass-nav"><a href="#metrics">Metrics</a>
     <button data-theme-toggle onclick="document.documentElement.setAttribute('data-theme','light');localStorage.setItem('konoha-theme','light')">Theme</button>
   </nav>
-  <main><section class="glass-card"><h1>Revenue</h1></section></main>
+  <main><section class="glass-card" data-spring-physics="stiffness:280,damping:24" data-layout-state="ready"><h1>Revenue</h1></section></main>
+  <script>new IntersectionObserver(()=>{});</script>
 </body></html>`;
     const appDir = path.join(tmpRoot, 'dashboard-app');
     fs.mkdirSync(path.join(appDir, 'src'), { recursive: true });
@@ -452,43 +545,134 @@ async function runTests(): Promise<void> {
     assert.deepEqual(palA.css_tokens_block, palB.css_tokens_block, 'Same project name must produce identical CSS tokens');
     assert.notDeepEqual(palA.colors, palC.colors, 'Different project names must still vary the palette');
 
-    // Artistic variety: 24 seeds must yield 24 distinct palettes, each with 4 unique
-    // stops from a curated mood family, and none in the generic indigo-violet band.
-    const seeds = Array.from({ length: 24 }, (_, i) => `palette-seed-${i}`);
+    // Artistic variety: 48 seeds must yield 48 distinct palettes, each with 4 unique
+    // stops from curated non-purple mood families, strictly outside purple/violet/indigo/fuchsia.
+    const seeds = Array.from({ length: 48 }, (_, i) => `palette-seed-${i}`);
     const palettes = seeds.map((seed) => JSON.parse(buildFromText(seed, 'Landing page', 'nextjs')).design_tokens.gradient_palette);
     const signatures = palettes.map((p: { colors: string[] }) => p.colors.join(','));
     assert.equal(new Set(signatures).size, seeds.length, 'every seed must produce a unique palette');
     const { PALETTE_MOOD_NAMES } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'palette_seed'));
+    assert.equal(PALETTE_MOOD_NAMES.includes('aubergine-studio'), false);
+    assert.equal(PALETTE_MOOD_NAMES.includes('magenta-press'), false);
     for (const palette of palettes) {
       assert.equal(new Set(palette.colors).size, 4, `palette must carry 4 unique stops: ${palette.colors.join(',')}`);
       assert.ok(PALETTE_MOOD_NAMES.includes(palette.mood.name), `unknown mood family ${palette.mood.name}`);
       assert.ok(palette.css_gradient.startsWith('linear-gradient(135deg'), 'palette must emit an applied gradient');
     }
-    const hexHue = (hex: string): { hue: number; sat: number } => {
+    const hexHsl = (hex: string): { hue: number; sat: number; delta: number } => {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
       const max = Math.max(r, g, b);
       const min = Math.min(r, g, b);
       const delta = max - min;
-      const sat = max === 0 ? 0 : delta / max;
+      const l = (max + min) / 2;
+      const sat = delta === 0 ? 0 : delta / Math.max(0.0001, 1 - Math.abs(2 * l - 1));
       let hue = 0;
       if (delta !== 0) {
         if (max === r) hue = ((g - b) / delta) % 6;
         else if (max === g) hue = (b - r) / delta + 2;
         else hue = (r - g) / delta + 4;
       }
-      return { hue: (hue * 60 + 360) % 360, sat };
+      return { hue: (hue * 60 + 360) % 360, sat, delta };
     };
     for (const palette of palettes) {
       for (const color of palette.colors as string[]) {
-        const { hue, sat } = hexHue(color);
-        assert.equal(hue >= 248 && hue <= 288 && sat > 0.35, false, `banned indigo-violet default: ${color}`);
+        const { hue, sat, delta } = hexHsl(color);
+        assert.equal(hue >= 235 && hue <= 338 && sat >= 0.2 && delta >= 0.06, false, `banned purple/indigo/violet stop: ${color}`);
       }
     }
     // Mood families must actually vary across seeds, not collapse onto one family.
     const moods = new Set(palettes.map((p: { mood: { name: string } }) => p.mood.name));
-    assert.ok(moods.size >= 4, `24 seeds must span at least 4 mood families, got ${moods.size}`);
-    console.log('  ok   artistic seeded palettes verified (24 seeds, unique, mood-varied, no indigo-violet default)');
+    assert.ok(moods.size >= 4, `48 seeds must span at least 4 mood families, got ${moods.size}`);
+    console.log('  ok   artistic seeded palettes verified (48 seeds, unique, mood-varied, zero purple)');
     console.log('  ok   surface awareness, opt-out, and deterministic palette verified');
+
+    // Runtime hygiene gate: Three.js deprecations, PCFSoftShadowMap/bare shadows, and smooth-scroll attr
+    const { inspectStandaloneFrontendUiGate, checkJoninDeliverables } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'report_deliverable_gates'));
+    const multiDir = path.join(tmpRoot, 'multi-reject-check');
+    fs.mkdirSync(path.join(multiDir, 'app'), { recursive: true });
+    fs.writeFileSync(path.join(multiDir, 'app', 'globals.css'), ':root { --bg: #ffffff; } body { background: #ffffff; color: #0c0a0a; }', 'utf8');
+    fs.writeFileSync(path.join(multiDir, 'app', 'page.html'), '<html><body><nav><a href="/">Shop</a></nav><article class="product-card bg-white">Card</article></body></html>', 'utf8');
+    const batchedRes = checkJoninDeliverables(['app/globals.css', 'app/page.html'], null, multiDir, 'Attempted multi-issue UI', 'completed');
+    assert.equal(batchedRes.finalStatus, 'rejected', 'Multi-issue UI must be rejected');
+    assert.ok(Array.isArray(batchedRes.rejections) && batchedRes.rejections.length >= 4, `Expected >=4 rejections, got ${batchedRes.rejections?.length}`);
+    assert.ok(batchedRes.summary.includes('[FIRST-PASS UI GATE REJECTED] (') && batchedRes.summary.includes('4. '), `Multi-rejection summary must batch up to 6 distinct failures cleanly: ${batchedRes.summary}`);
+    assert.ok(batchedRes.rejections.every((r: { check: string }, idx: number) => idx >= 6 || batchedRes.summary.includes(`${idx + 1}. ${r.check} (`)), 'Batched summary must include up to 6 distinct check (location): pattern lines');
+    const hygDir = path.join(tmpRoot, 'runtime-hygiene-check');
+    fs.mkdirSync(path.join(hygDir, 'app'), { recursive: true });
+    fs.writeFileSync(path.join(hygDir, 'package.json'), JSON.stringify({ name: 'demo-shop', dependencies: { next: '16.5.0', three: '0.187.0' } }));
+    const goodHygieneHtml = '<!doctype html><html data-theme="dark" data-scroll-behavior="smooth"><head><meta name="generator" content="Build by konoha"/></head><body data-choreography="stagger:60ms"><nav class="glass-nav"><a href="/">Home</a><button data-theme-toggle onclick="document.documentElement.dataset.theme=\'light\';localStorage.setItem(\'t\',\'light\')">Theme</button></nav><main><section aria-roledescription="carousel" class="hero-3d-stage glass-card w-full" data-spring-physics="stiffness:280,damping:24" data-scroll-story="hero"><img class="hero-banner-img w-full object-cover" src="/assets/hero.webp" alt="Hero"/><button role="tab">1</button><button role="tab">2</button><button role="tab">3</button><button aria-label="Next">Next</button></section></main><nav data-bottom-dock class="bottom-dock glass-nav"><a href="#a">A</a><a href="#b">B</a></nav><script>new IntersectionObserver(()=>{});</script><footer>Build by konoha</footer></body></html>';
+    const goodHygieneCss = `${GOOD_CSS}\nhtml { scroll-behavior: smooth; }\n@media (min-width: 768px) { .bottom-dock { display: none; } }`;
+    fs.writeFileSync(path.join(hygDir, 'app', 'globals.css'), goodHygieneCss, 'utf8');
+    fs.writeFileSync(path.join(hygDir, 'app', 'page.html'), goodHygieneHtml, 'utf8');
+
+    // Case A: Deprecated THREE.Clock
+    fs.writeFileSync(path.join(hygDir, 'app', 'scene.ts'), 'import * as THREE from "three"; export const c = new THREE.Clock();', 'utf8');
+    const clockFail = auditProjectUiDirectory(hygDir, ['app/globals.css', 'app/page.html', 'app/scene.ts']);
+    assert.equal(clockFail.passed, false, 'THREE.Clock must fail runtime_hygiene');
+    assert.ok(clockFail.issues.some((i: string) => /THREE\.Clock/i.test(i)), `Expected THREE.Clock issue, got: ${clockFail.issues.join(' | ')}`);
+
+    // Case B: Removed PCFSoftShadowMap and bare R3F <Canvas shadows>
+    fs.writeFileSync(path.join(hygDir, 'app', 'scene.ts'), 'import * as THREE from "three"; export const t = new THREE.Timer(); export const m = THREE.PCFSoftShadowMap;', 'utf8');
+    const softShadowFail = auditProjectUiDirectory(hygDir, ['app/globals.css', 'app/page.html', 'app/scene.ts']);
+    assert.equal(softShadowFail.passed, false, 'PCFSoftShadowMap must fail runtime_hygiene');
+    assert.ok(softShadowFail.issues.some((i: string) => /PCFSoftShadowMap|PCFShadowMap/i.test(i)));
+
+    fs.writeFileSync(path.join(hygDir, 'app', 'scene.ts'), 'export function Scene() { return "<Canvas shadows camera={{}}></Canvas>"; }', 'utf8');
+    const bareShadowsFail = auditProjectUiDirectory(hygDir, ['app/globals.css', 'app/page.html', 'app/scene.ts']);
+    assert.equal(bareShadowsFail.passed, false, 'Bare <Canvas shadows> must fail runtime_hygiene');
+
+    // Case C: Smooth scroll without <html data-scroll-behavior="smooth">
+    fs.writeFileSync(path.join(hygDir, 'app', 'scene.ts'), 'import * as THREE from "three"; export const t = new THREE.Timer(); export const s = THREE.PCFShadowMap;', 'utf8');
+    fs.writeFileSync(path.join(hygDir, 'app', 'page.html'), goodHygieneHtml.replace(' data-scroll-behavior="smooth"', ''), 'utf8');
+    const scrollAttrFail = auditProjectUiDirectory(hygDir, ['app/globals.css', 'app/page.html', 'app/scene.ts']);
+    assert.equal(scrollAttrFail.passed, false, 'html { scroll-behavior: smooth } without data-scroll-behavior="smooth" must fail');
+    assert.ok(scrollAttrFail.issues.some((i: string) => /data-scroll-behavior="smooth"/i.test(i)));
+
+    // Compliant runtime passes audit & review gate
+    fs.writeFileSync(path.join(hygDir, 'app', 'page.html'), goodHygieneHtml, 'utf8');
+    const cleanHygiene = auditProjectUiDirectory(hygDir, ['app/globals.css', 'app/page.html', 'app/scene.ts']);
+    assert.equal(cleanHygiene.passed, true, `Clean runtime hygiene must pass: ${cleanHygiene.issues.join(' | ')}`);
+    const standalonePass = inspectStandaloneFrontendUiGate(hygDir);
+    assert.equal(standalonePass?.passed, true, `Standalone frontend gate must pass compliant Next app: ${JSON.stringify(standalonePass?.issues)}`);
+
+    // Review gate helper blocks incomplete Next.js storefront missing dark tokens, toggle, and dock
+    fs.writeFileSync(path.join(hygDir, 'app', 'globals.css'), ':root { color-scheme: light; --grad-1: #f6f1e8; } body { background-blend-mode: screen; } html { scroll-behavior: smooth; }', 'utf8');
+    fs.writeFileSync(path.join(hygDir, 'app', 'page.html'), '<html><body><nav>Shop</nav></body></html>', 'utf8');
+    const standaloneFail = inspectStandaloneFrontendUiGate(hygDir);
+    assert.equal(standaloneFail?.passed, false, 'Incomplete Next.js storefront must be blocked by inspectStandaloneFrontendUiGate');
+    console.log('  ok   runtime hygiene (THREE.Timer, PCFShadowMap, data-scroll-behavior="smooth") & standalone review gate verified');
+
+    // Creative non-carousel heroes + 3-mode light/dark/system theme toggle across all 4 frameworks
+    const { auditModernFrontendUi } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'workflow', 'jonin-builder', 'modern_ui_audit'));
+    const sysCss = `${GOOD_CSS}\n@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink: #f4efec; } }`;
+    for (const fw of FOUR_FRAMEWORK_LAYOUTS) {
+      const creativeDir = path.join(tmpRoot, `creative-${fw.id}`);
+      const creativeView = fw.viewSource
+        .replace(/aria-roledescription=["']carousel["']/i, 'data-hero-layout="asymmetric-editorial-split"')
+        .replace(/'light'/g, "'system'");
+      const scriptReCompat = creativeView.includes("matchMedia('(prefers-color-scheme: dark)')")
+        ? creativeView
+        : creativeView.replace('data-theme-toggle', 'data-theme-toggle data-system-sync="matchMedia(\'(prefers-color-scheme: dark)\')"');
+      fs.mkdirSync(path.join(creativeDir, path.dirname(fw.cssRel)), { recursive: true });
+      fs.mkdirSync(path.join(creativeDir, path.dirname(fw.viewRel)), { recursive: true });
+      fs.writeFileSync(path.join(creativeDir, fw.cssRel), sysCss, 'utf8');
+      fs.writeFileSync(path.join(creativeDir, fw.viewRel), scriptReCompat, 'utf8');
+      const creativeAudit = auditProjectUiDirectory(creativeDir, [fw.cssRel, fw.viewRel]);
+      assert.equal(creativeAudit.passed, true, `${fw.id} creative non-carousel hero must pass: ${creativeAudit.issues.join(' | ')}`);
+      assert.equal(creativeAudit.has_creative_hero, true, `${fw.id}: expected has_creative_hero=true`);
+      assert.equal(creativeAudit.supports_system_theme, true, `${fw.id}: expected supports_system_theme=true`);
+
+      const boxedCreativeView = scriptReCompat.replace('data-hero-layout="asymmetric-editorial-split"', 'data-hero-layout="asymmetric-editorial-split" max-w-[680px]');
+      fs.writeFileSync(path.join(creativeDir, fw.viewRel), boxedCreativeView, 'utf8');
+      const boxedFail = auditProjectUiDirectory(creativeDir, [fw.cssRel, fw.viewRel]);
+      assert.equal(boxedFail.passed, false, `${fw.id}: narrow boxed creative hero must still be rejected`);
+    }
+    const spatial3dHtml = '<!doctype html><html data-theme="dark"><head><style>:root,[data-theme="light"]{--grad-1:#f59e0b;--grad-2:#f43f5e;--grad-3:#0ea5e9;--grad-4:#14b8a6;--grad-ambient:linear-gradient(135deg,#f59e0b,#f43f5e,#0ea5e9,#14b8a6);--grad-mesh:radial-gradient(circle,#f59e0b38,transparent)}[data-theme="dark"]{--ink:#f4efec}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#f4efec}}.glass-card{background:rgba(18,15,16,0.68);backdrop-filter:blur(18px) saturate(180%);border:1px solid rgba(255,255,255,0.18);box-shadow:inset 0 1px 0 rgba(255,255,255,0.22)}.bottom-dock{position:fixed;bottom:12px;padding-bottom:env(safe-area-inset-bottom);backdrop-filter:blur(18px) saturate(180%)}@media(min-width:768px){.bottom-dock{display:none}}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body data-choreography="stagger:60ms"><div role="progressbar" data-scroll-progress="0"></div><nav aria-label="Primary" class="glass-nav"><a href="/">Home</a><button data-theme-toggle onclick="const m=[\'light\',\'dark\',\'system\'][0];matchMedia(\'(prefers-color-scheme: dark)\');localStorage.setItem(\'konoha-theme\',m);document.documentElement.dataset.theme=m">Theme</button></nav><main><section data-hero-layout="spatial-stage-spotlight" class="w-full" data-spring-physics="stiffness:280,damping:24" data-layout-state="ready" style="transition:transform 300ms"><h1>Spatial Stage</h1><canvas data-3d-stage="true" class="w-full"></canvas></section><article class="glass-card">Spec</article></main><nav data-bottom-dock class="bottom-dock" style="min-height:44px"><a href="#a">A</a><a href="#b">B</a></nav><script>new IntersectionObserver(()=>{});</script><footer>Build by konoha</footer></body></html>';
+    const spatialAudit = auditModernFrontendUi(spatial3dHtml);
+    assert.equal(spatialAudit.passed, true, `Frameless 3D creative hero + system theme must pass: ${spatialAudit.issues.join(' | ')}`);
+    assert.equal(spatialAudit.hero_layout_mode, 'creative-hero');
+    assert.equal(spatialAudit.supports_system_theme, true);
+    console.log('  ok   creative non-carousel heroes & 3-mode system theme toggle verified across all 4 frameworks');
 
     console.log('PASS test_jonin_first_pass_ui_gate');
   } finally {

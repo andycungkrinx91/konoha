@@ -246,21 +246,43 @@ async function run() {
       assert.strictEqual(resolved.client, c, `${c} resolveClientAislopConfig must match harness`);
       assert.strictEqual(resolved.source, 'client', `${c} config must load from client harness global dir`);
       assert.strictEqual(resolved.configPath, paths.configPath);
-      assert.strictEqual(resolved.config.quality.maxFileLoc, 700, `${c} global config must enforce 700-line ceiling`);
+      assert.strictEqual(resolved.config.quality.maxFunctionLoc, 80, `${c} global config must enforce 80-line function ceiling`);
+      assert.strictEqual(resolved.config.quality.maxFileLoc, 450, `${c} global config must enforce 450-line file ceiling`);
+      assert.strictEqual(resolved.config.quality.maxNesting, 3, `${c} global config must enforce maxNesting=3`);
+      assert.strictEqual(resolved.config.quality.maxParams, 4, `${c} global config must enforce maxParams=4`);
+      assert.strictEqual(resolved.config.security.audit, true, `${c} global config must enable security.audit`);
+      assert.strictEqual(resolved.config.security.auditTimeout, 25000, `${c} global config must pin auditTimeout=25000`);
     }
 
-    // The project cap and the per-client template cap are separate decisions: this
-    // repository runs at 800/150, while generated project templates ship the stricter
-    // 450/80 profile. Both pairs are pinned so neither drifts silently.
-    const projectAislop = fs.readFileSync(path.join(__dirname, '..', '.aislop', 'config.yml'), 'utf8');
+    // Konoha itself stays on 800/150/3/5 via project overlay while user templates and
+    // per-client global configs enforce the stricter 450/80/3/4 profile + security audit.
+    const repoRoot = path.join(__dirname, '..');
+    const projectAislop = fs.readFileSync(path.join(repoRoot, '.aislop', 'config.yml'), 'utf8');
     assert.match(projectAislop, /\bmaxFileLoc:\s*800\b/, '.aislop/config.yml must set the Konoha project cap maxFileLoc: 800');
     assert.match(projectAislop, /\bmaxFunctionLoc:\s*150\b/, '.aislop/config.yml must set the Konoha project function cap maxFunctionLoc: 150');
+    assert.match(projectAislop, /\bmaxNesting:\s*3\b/, '.aislop/config.yml must keep maxNesting: 3');
+    assert.match(projectAislop, /\bmaxParams:\s*5\b/, '.aislop/config.yml must keep maxParams: 5');
+    const konohaOverlay = resolveClientAislopConfig({
+      client: 'cursor',
+      home: SANDBOX_HOME,
+      konohaHome: SANDBOX_KONOHA_HOME,
+      projectPath: repoRoot
+    });
+    assert.strictEqual(konohaOverlay.config.quality.maxFileLoc, 800, 'Konoha repo overlay must preserve maxFileLoc=800');
+    assert.strictEqual(konohaOverlay.config.quality.maxFunctionLoc, 150, 'Konoha repo overlay must preserve maxFunctionLoc=150');
+    assert.strictEqual(konohaOverlay.config.quality.maxParams, 5, 'Konoha repo overlay must preserve maxParams=5');
     for (const templateRel of ['src/templates/.aislop/config.yml']) {
-      const yamlText = fs.readFileSync(path.join(__dirname, '..', templateRel), 'utf8');
+      const yamlText = fs.readFileSync(path.join(repoRoot, templateRel), 'utf8');
       const declared = Number((yamlText.match(/\bmaxFileLoc:\s*(\d+)/) || [])[1]);
       const declaredFn = Number((yamlText.match(/\bmaxFunctionLoc:\s*(\d+)/) || [])[1]);
+      const declaredNest = Number((yamlText.match(/\bmaxNesting:\s*(\d+)/) || [])[1]);
+      const declaredParams = Number((yamlText.match(/\bmaxParams:\s*(\d+)/) || [])[1]);
       assert.strictEqual(declared, 450, `${templateRel} must pin the generated-project maxFileLoc: 450`);
       assert.strictEqual(declaredFn, 80, `${templateRel} must pin the generated-project maxFunctionLoc: 80`);
+      assert.strictEqual(declaredNest, 3, `${templateRel} must pin maxNesting: 3`);
+      assert.strictEqual(declaredParams, 4, `${templateRel} must pin maxParams: 4`);
+      assert.match(yamlText, /\baudit:\s*true\b/, `${templateRel} must enable security.audit`);
+      assert.match(yamlText, /\bauditTimeout:\s*25000\b/, `${templateRel} must pin security.auditTimeout: 25000`);
     }
 
     const cursorMcp = JSON.parse(fs.readFileSync(path.join(SANDBOX_HOME, '.cursor', 'mcp.json'), 'utf8'));

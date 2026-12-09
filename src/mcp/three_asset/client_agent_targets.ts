@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getCallerPathEnv } from '@konoha/kernel';
+import { userBinDirs } from '@konoha/kernel';
 
 const AGY_ACP_MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
 const AGY_ACP_FAILURE_TTL_MS = 60 * 1000;
@@ -119,6 +119,8 @@ export interface ResolveClientTargetsInput {
 export function resolveEffectivePathEnv(homeDir?: string, explicitPathEnv?: string): string {
   if (explicitPathEnv !== undefined) return explicitPathEnv;
   if (homeDir && path.resolve(homeDir) !== path.resolve(os.homedir())) {
+    // Isolated fixture home: only that home's bin dirs may answer, so a harness on
+    // the host can never leak into an isolated run.
     return [
       path.join(homeDir, 'bin'),
       path.join(homeDir, '.local', 'bin'),
@@ -129,14 +131,10 @@ export function resolveEffectivePathEnv(homeDir?: string, explicitPathEnv?: stri
       .filter((dir) => fs.existsSync(dir))
       .join(path.delimiter);
   }
-  const home = os.homedir();
-  const basePath = getCallerPathEnv();
-  const extraDirs = [
-    path.join(home, '.local', 'bin'),
-    path.join(home, '.gemini', 'bin'),
-    path.join(home, '.opencode', 'bin'),
-    path.join(home, '.bun', 'bin')
-  ].filter((dir) => fs.existsSync(dir));
+  // Post-ensure PATH, not getCallerPathEnv(): the child inherits this one, so a
+  // lookup on the pre-ensure snapshot reported installed harnesses as missing.
+  const basePath = process.env.PATH || process.env.Path || '';
+  const extraDirs = userBinDirs().filter((dir) => dir && fs.existsSync(dir));
   return [basePath, ...extraDirs].filter(Boolean).join(path.delimiter);
 }
 

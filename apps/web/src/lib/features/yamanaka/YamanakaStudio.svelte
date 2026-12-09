@@ -33,7 +33,7 @@
   let presetLoadError = $state('');
 
   let capabilities = $state<YamanakaCapabilitiesResponse | null>(null);
-  let loadingCaps = $state(true);
+  let loadingCaps = $state(false);
   let capsError = $state('');
   let importedSpec = $state<(EpisodeSpec & Record<string, unknown>) | null>(null);
 
@@ -74,14 +74,31 @@
     activeTab = next.id;
   }
 
+  function isValidPresetEntry(item: unknown): item is YamanakaPresetConfig {
+    if (!item || typeof item !== 'object') return false;
+    const candidate = item as Partial<YamanakaPresetConfig>;
+    return (
+      typeof candidate.id === 'string' &&
+      candidate.id.trim().length > 0 &&
+      typeof candidate.label === 'string' &&
+      candidate.label.trim().length > 0
+    );
+  }
+
   async function loadPresets(): Promise<void> {
     loadingPresets = true;
     presetLoadError = '';
     try {
       const res = await fetchYamanakaPresets();
-      if (Array.isArray(res?.presets) && res.presets.length > 0) {
-        presets = res.presets;
+      const validPresets = Array.isArray(res?.presets)
+        ? res.presets.filter(isValidPresetEntry)
+        : [];
+      if (validPresets.length > 0) {
+        presets = validPresets;
         presetsSource = 'live';
+      } else {
+        presets = YAMANAKA_PRESET_FALLBACKS;
+        presetsSource = 'fallback';
       }
     } catch (err) {
       presetLoadError = err instanceof Error ? err.message : String(err);
@@ -104,6 +121,14 @@
     }
   }
 
+  function setAdvancedOpen(next: boolean): void {
+    advancedOpen = next;
+    // Defer capability probing until Advanced Settings opens so initial Simple Mode avoids blocking hardware detection.
+    if (next && (!capabilities || capsError) && !loadingCaps) {
+      void loadCapabilities();
+    }
+  }
+
   onMount(() => {
     if (typeof window !== 'undefined') {
       const rawTab = new URLSearchParams(window.location.search).get('tab');
@@ -117,11 +142,10 @@
       }
       if (rawTab === 'anime' || rawTab === 'storyboard') {
         activeTab = rawTab;
-        advancedOpen = true;
+        setAdvancedOpen(true);
       }
     }
     void loadPresets();
-    void loadCapabilities();
   });
 </script>
 
@@ -172,7 +196,7 @@
     bind:selectedPresetId
     computeMode={selectedComputeMode}
     onOpenAdvanced={() => {
-      advancedOpen = true;
+      setAdvancedOpen(true);
       activeTab = 'anime';
     }}
     onSendToAnime={handleSendStoryboardToAnime}
@@ -195,7 +219,7 @@
         aria-expanded={advancedOpen}
         aria-controls="yamanaka-advanced-drawer"
         data-testid="yamanaka-advanced-toggle"
-        onclick={() => { advancedOpen = !advancedOpen; }}
+        onclick={() => setAdvancedOpen(!advancedOpen)}
         class="btn-3d min-h-[44px] px-4 py-2 text-xs font-bold cursor-pointer inline-flex items-center gap-2"
       >
         <span>{advancedOpen ? 'Hide Advanced Settings' : 'Show Advanced Settings'}</span>

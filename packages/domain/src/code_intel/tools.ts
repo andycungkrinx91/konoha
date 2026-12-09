@@ -139,13 +139,39 @@ function _conn(): Database {
   return store.openConnection();
 }
 
+function _isExpectedRootResolutionError(err: unknown): boolean {
+  const code = err && typeof err === 'object' ? (err as { code?: unknown }).code : undefined;
+  if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EACCES' || code === 'EPERM') return true;
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return /outside (?:repository root|workspace)|not exist|no such file|not a directory|root required|cannot determine/i.test(msg);
+}
+
+function _isClosedDbError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return /not open|closed|SQLITE_MISUSE|cannot open/i.test(msg);
+}
+
 async function _prewarmRoot(args: CodeIntelToolArgs = {}): Promise<void> {
+  let explicitRoot: string | undefined;
   let rootPath: string | undefined;
-  try { rootPath = _optionalRoot(args); } catch (_) { return; }
-  if (!rootPath) return;
-  const conn = _conn();
-  if (autoIndex.isUsableRoot(store.getRoot(conn, rootPath))) return;
-  await autoIndex.ensureRootIndexedAsync(conn, rootPath, args.timeout_ms !== undefined ? Number(args.timeout_ms) : undefined);
+  try {
+    explicitRoot = _optionalRoot(args);
+    rootPath = explicitRoot || _rootPath(args);
+  } catch (err) {
+    if (_isExpectedRootResolutionError(err)) return;
+    throw err;
+  }
+  if (!rootPath || !fs.existsSync(rootPath)) return;
+  if (!explicitRoot && autoIndex.isUnsafeFallbackRoot(rootPath)) return;
+  try {
+    const conn = _conn();
+    if (!conn || (conn as { open?: boolean }).open === false) return;
+    if (autoIndex.isUsableRoot(store.getRoot(conn, rootPath))) return;
+    await autoIndex.ensureRootIndexedAsync(conn, rootPath, args.timeout_ms !== undefined ? Number(args.timeout_ms) : undefined);
+  } catch (err) {
+    if (_isClosedDbError(err)) return;
+    throw err;
+  }
 }
 
 function _buildIndexOptions(args: CodeIntelToolArgs = {}): {
@@ -247,18 +273,43 @@ function codeSearch(args: CodeIntelToolArgs = {}): Record<string, unknown> {
 async function codeSearchAsync(args: CodeIntelToolArgs = {}): Promise<Record<string, unknown>> {
   const opts = _searchOptions(args);
   if (!opts.query) return { error: 'query is required' };
+  await _prewarmRoot(args);
   return _formatSearchResponse(await query.searchAsync(opts));
+}
+
+function _buildSymbolImpactSummary(name: unknown, conn: Database, rootPath: string | undefined): Record<string, unknown> | undefined {
+  const impactRes = query.impact({ name, conn, rootPath, maxDepth: 1, maxNodes: 8 });
+  if (impactRes.error || !Array.isArray(impactRes.nodes) || impactRes.nodes.length === 0) return undefined;
+  const nodes = impactRes.nodes as ImpactNodeRaw[];
+  return {
+    total_refs: nodes.length,
+    truncated: Boolean(impactRes.truncated || nodes.length > 5),
+    sample_callers: nodes.slice(0, 5).map((n) => ({
+      path: n.relPath,
+      line: n.line,
+      kind: n.kind,
+      enclosing: n.enclosing
+    }))
+  };
 }
 
 function codeSymbol(args: CodeIntelToolArgs = {}): Record<string, unknown> {
   const name = args.name || args.symbol || args.identifier;
   if (!name) return { error: 'name is required' };
-  const result = query.findSymbol({ name, conn: _conn(), rootPath: _optionalRoot(args) });
+  const conn = _conn();
+  const rootPath = _optionalRoot(args);
+  const result = query.findSymbol({ name, conn, rootPath });
   const rawSymbols = Array.isArray(result.symbols) ? (result.symbols as SymbolEntryRaw[]) : [];
+  const disableImpactSummary = process.env.KONOHA_DISABLE_IMPACT_SUMMARY === '1';
+  const impactSummary = !disableImpactSummary && !result.error && rawSymbols.length >= 1 && rawSymbols.length <= 5
+    ? _buildSymbolImpactSummary(name, conn, rootPath)
+    : undefined;
   return {
     name: result.name, ambiguous: result.ambiguous, candidate_count: result.candidateCount || 0,
     ...(result.snapshot ? { snapshot: result.snapshot } : {}),
+    ...(result.index_incomplete ? { index_incomplete: true } : {}),
     ...(result.error ? { error: result.error } : {}),
+    ...(impactSummary ? { impact_summary: impactSummary } : {}),
     symbols: rawSymbols.map((s) => ({
       name: s.name, kind: s.kind, parent: s.parentName || null, path: s.relPath, language: s.language,
       lines: [s.startLine, s.endLine], signature: s.signature, provenance: s.provenance || 'heuristic',
@@ -283,7 +334,14 @@ function _resolveRootForLsp(args: CodeIntelToolArgs, relPath = ''): string | nul
   const byRelPath = _resolveRootByRelPath(relPath);
   if (byRelPath) return byRelPath;
   const ws = _router().getWorkspaceRoot();
-  return ws ? _validateRootPath(ws) : null;
+  if (!ws) return null;
+  try {
+    const resolved = _validateRootPath(ws);
+    return fs.existsSync(resolved) ? resolved : null;
+  } catch (err) {
+    if (_isExpectedRootResolutionError(err)) return null;
+    throw err;
+  }
 }
 
 async function codeSymbolAsync(args: CodeIntelToolArgs = {}): Promise<Record<string, unknown>> {
@@ -442,6 +500,7 @@ function codeRelated(args: CodeIntelToolArgs = {}): Record<string, unknown> {
 async function codeRelatedAsync(args: CodeIntelToolArgs = {}): Promise<Record<string, unknown>> {
   const opts = _buildRelatedOptions(args);
   if (opts.error) return { error: opts.error };
+  await _prewarmRoot(args);
   const base = _formatRelatedResponse(await query.relatedAsync(opts));
   const anchor = (base.anchor && typeof base.anchor === 'object') ? (base.anchor as { relPath?: string; symbol?: string; language?: string }) : null;
   if (base.error || args.lsp === false || !anchor || !anchor.relPath) return base;
@@ -480,8 +539,13 @@ function codeStatus(args: CodeIntelToolArgs = {}): Record<string, unknown> {
 
 function codeRemove(args: CodeIntelToolArgs = {}): { root: string; removed: boolean } {
   const rootPath = _rootPath(args);
+  autoIndex.clearPendingBackgroundWork(rootPath);
   const removed = store.removeRoot(_conn(), rootPath);
   return { root: rootPath, removed };
+}
+
+function startBackgroundPrewarm(rootPath: string | null | undefined): boolean {
+  return autoIndex.startBackgroundPrewarm(rootPath);
 }
 
 export {
@@ -498,5 +562,7 @@ export {
   codeRelated as code_related,
   codeRelatedAsync as code_related_async,
   codeStatus as code_status,
-  codeRemove as code_remove
+  codeRemove as code_remove,
+  startBackgroundPrewarm,
+  startBackgroundPrewarm as start_background_prewarm
 };

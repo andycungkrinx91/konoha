@@ -6,7 +6,7 @@ import crypto = require('crypto');
 import type { SqliteDatabase as Database } from '@konoha/kernel';
 import { loadKernel } from './workspace_bridge.js';
 
-const { dbFacade: db } = loadKernel();
+const { dbFacade: db, slicePreservingHeadMiddleTail } = loadKernel();
 
 type Statement = ReturnType<Database['prepare']>;
 type DbOrPath = string | Database | null;
@@ -396,7 +396,11 @@ function saveOrUpdateProject(
     const tx = conn.transaction(() => {
       const existing = conn.prepare('SELECT * FROM projects WHERE project_hash = ?').get(pHash);
       const trimmedSummary = contextSummary && typeof contextSummary === 'string' ? contextSummary.trim() : '';
-      const safeSummary = trimmedSummary.length > 1000 ? trimmedSummary.substring(0, 1000) : trimmedSummary;
+      const safeSummary = trimmedSummary.length > 1000
+        ? slicePreservingHeadMiddleTail(trimmedSummary, 1000, {
+            tailMarker: `\n...[truncated: ${trimmedSummary.length}->1000 chars]...\n`
+          })
+        : trimmedSummary;
       if (existing) {
         const newSummary = safeSummary || String(existing.context_summary || '');
         conn.prepare(`

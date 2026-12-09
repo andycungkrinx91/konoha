@@ -20,7 +20,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { normCase, getConfigValue } from '@konoha/kernel';
+import { normCase, getConfigValue, swallow } from '@konoha/kernel';
 
 const BRANCH_PREFIX = 'konoha/agent/';
 const FLAG_ENV = 'KONOHA_WORKTREE_ISOLATION';
@@ -513,6 +513,10 @@ function prepareDispatchesWorktrees(options?: {
   env?: NodeJS.ProcessEnv;
 }) {
   const { status, repoRoot, groupBaseSha, items, env: _env = process.env } = options || ({} as { status: StatusState; repoRoot?: string | null; groupBaseSha?: { base_sha?: string; reason?: string }; items?: Array<{ dispatch: WorktreeRecord; agent?: string; taskId?: string }>; env?: NodeJS.ProcessEnv });
+  if (repoRoot) {
+    try { (require('./worktree_cleanup') as typeof import('./worktree_cleanup')).pruneOrphanWorktrees({ repoRoot, status, env: _env }); }
+    catch (err) { swallow(err, 'worktree_isolation.prepareDispatchesWorktrees.pruneOrphan'); }
+  }
   const results: WorktreeRecord[] = [];
   for (const item of items || []) {
     const { dispatch, agent, taskId } = item;
@@ -590,12 +594,17 @@ function integrateDispatchWorktree(options?: {
     ws.status = 'merged';
     ws.merge_commit = merge.merge_commit;
     delete ws.last_reason;
-  } else {
-    ws.status = 'failed';
-    ws.last_reason = merge.reason;
-    if (merge.conflicting_paths) ws.conflicting_paths = merge.conflicting_paths;
+    const cleanup = removeAgentWorktree({ repoRoot, worktreePath: ws.worktree_path as string, branch: ws.branch as string });
+    ws.cleaned_at = new Date().toISOString();
+    ws.cleanup = cleanup;
+    return { ...merge, cleanup, workspace: ws };
   }
-  return { ...merge, workspace: ws };
+  ws.status = 'failed';
+  ws.last_reason = merge.reason;
+  ws.branch_preserved = true;
+  ws.worktree_preserved = true;
+  if (merge.conflicting_paths) ws.conflicting_paths = merge.conflicting_paths;
+  return { ...merge, branch_preserved: true, worktree_preserved: true, workspace: ws };
 }
 
 /**

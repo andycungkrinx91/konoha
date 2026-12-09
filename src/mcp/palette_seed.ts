@@ -58,13 +58,13 @@ const PALETTE_MOODS: readonly PaletteMood[] = [
   { name: 'ember-editorial', hue: [12, 30], harmony: 'cinematic', chroma: [0.15, 0.21], lightness: [0.54, 0.7], accentBoost: 0.03 },
   { name: 'saffron-noir', hue: [36, 54], harmony: 'analogous-accent', chroma: [0.14, 0.19], lightness: [0.6, 0.76], accentBoost: 0.02 },
   { name: 'clay-muse', hue: [18, 34], harmony: 'duotone', chroma: [0.09, 0.14], lightness: [0.5, 0.64], accentBoost: 0.05 },
-  { name: 'oxblood-couture', hue: [344, 358], harmony: 'split-complementary', chroma: [0.13, 0.2], lightness: [0.42, 0.58], accentBoost: 0.04 },
+  { name: 'oxblood-couture', hue: [346, 358], harmony: 'split-complementary', chroma: [0.13, 0.2], lightness: [0.42, 0.58], accentBoost: 0.04 },
   { name: 'jade-mineral', hue: [148, 170], harmony: 'mineral', chroma: [0.09, 0.15], lightness: [0.46, 0.66], accentBoost: 0.05 },
   { name: 'teal-kinetic', hue: [176, 194], harmony: 'triadic', chroma: [0.12, 0.17], lightness: [0.52, 0.7], accentBoost: 0.03 },
   { name: 'glacier-chrome', hue: [196, 214], harmony: 'split-complementary', chroma: [0.1, 0.15], lightness: [0.56, 0.74], accentBoost: 0.04 },
   { name: 'moss-archive', hue: [96, 132], harmony: 'analogous-accent', chroma: [0.1, 0.16], lightness: [0.44, 0.62], accentBoost: 0.05 },
-  { name: 'aubergine-studio', hue: [306, 336], harmony: 'duotone', chroma: [0.08, 0.13], lightness: [0.4, 0.58], accentBoost: 0.04 },
-  { name: 'magenta-press', hue: [326, 342], harmony: 'cinematic', chroma: [0.15, 0.21], lightness: [0.5, 0.66], accentBoost: 0.03 },
+  { name: 'terracotta-atelier', hue: [16, 32], harmony: 'duotone', chroma: [0.11, 0.16], lightness: [0.48, 0.64], accentBoost: 0.04 },
+  { name: 'cobalt-harbor', hue: [208, 226], harmony: 'cinematic', chroma: [0.12, 0.18], lightness: [0.5, 0.68], accentBoost: 0.03 },
   { name: 'liquorice-gold', hue: [60, 78], harmony: 'split-complementary', chroma: [0.11, 0.17], lightness: [0.58, 0.76], accentBoost: 0.04 },
   { name: 'arctic-rose', hue: [352, 8], harmony: 'triadic', chroma: [0.1, 0.16], lightness: [0.56, 0.72], accentBoost: 0.05 }
 ];
@@ -106,44 +106,51 @@ function drawInRange(random: () => number, range: readonly [number, number]): nu
 }
 
 /**
- * The indigo-violet band around 270 degrees is the default AI gradient. A stop that
- * lands there is rotated out of it instead of being emitted.
+ * The purple/indigo/violet/fuchsia band (234-338 deg) is strictly prohibited across
+ * Jonin palettes. Any stop landing there is rotated into warm or cool non-purple hues.
  */
-const INDIGO_SLOP_MIN = 246;
-const INDIGO_SLOP_MAX = 290;
+const PURPLE_SLOP_MIN = 234;
+const PURPLE_SLOP_MAX = 338;
 
 function avoidIndigoSlop(hue: number): number {
-  return hue >= INDIGO_SLOP_MIN && hue <= INDIGO_SLOP_MAX
-    ? wrapHue(hue + (INDIGO_SLOP_MAX - INDIGO_SLOP_MIN) + 8)
-    : hue;
+  const h = wrapHue(hue);
+  return h >= PURPLE_SLOP_MIN && h <= PURPLE_SLOP_MAX
+    ? wrapHue(PURPLE_SLOP_MAX + 8 + ((h - PURPLE_SLOP_MIN) % 64))
+    : h;
 }
 
-/** sRGB hue of a rendered hex, in degrees. The slop band is checked in sRGB space. */
-function hexHueDegrees(hex: string): { hue: number; saturation: number } {
+/** sRGB hue and saturation of a rendered hex, in degrees. */
+function hexHueDegrees(hex: string): { hue: number; saturation: number; delta: number } {
   const channels = [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255);
   const max = Math.max(...channels);
   const min = Math.min(...channels);
   const delta = max - min;
-  if (delta === 0) return { hue: 0, saturation: 0 };
+  if (delta === 0) return { hue: 0, saturation: 0, delta: 0 };
   let hue: number;
   if (max === channels[0]) hue = ((channels[1] - channels[2]) / delta) % 6;
   else if (max === channels[1]) hue = (channels[2] - channels[0]) / delta + 2;
   else hue = (channels[0] - channels[1]) / delta + 4;
-  return { hue: wrapHue(hue * 60), saturation: delta / max };
+  const lightness = (max + min) / 2;
+  const saturation = delta / Math.max(0.0001, 1 - Math.abs(2 * lightness - 1));
+  return { hue: wrapHue(hue * 60), saturation, delta };
 }
 
-/** Rotate an OKLCH hue until the rendered sRGB colour leaves the indigo-violet band. */
+/** Rotate an OKLCH hue until the rendered sRGB colour leaves the banned purple band. */
 function renderOutsideIndigoSlop(lightness: number, chroma: number, hue: number): string {
-  let candidateHue = hue;
+  let candidateHue = avoidIndigoSlop(hue);
   let hex = oklchToHex(lightness, chroma, candidateHue);
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  for (let attempt = 0; attempt < 14; attempt += 1) {
     const rendered = hexHueDegrees(hex);
-    const inBand = rendered.hue >= INDIGO_SLOP_MIN && rendered.hue <= INDIGO_SLOP_MAX && rendered.saturation > 0.35;
+    const inBand =
+      rendered.hue >= PURPLE_SLOP_MIN &&
+      rendered.hue <= PURPLE_SLOP_MAX &&
+      rendered.saturation >= 0.18 &&
+      rendered.delta >= 0.05;
     if (!inBand) return hex;
-    candidateHue = wrapHue(candidateHue + 22);
+    candidateHue = avoidIndigoSlop(wrapHue(candidateHue + 28));
     hex = oklchToHex(lightness, chroma, candidateHue);
   }
-  return hex;
+  return oklchToHex(lightness, Math.min(chroma, 0.14), 38);
 }
 
 export interface GradientPaletteMoodInfo {

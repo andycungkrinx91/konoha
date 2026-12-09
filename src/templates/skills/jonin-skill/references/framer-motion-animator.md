@@ -15,7 +15,7 @@ tags:
 
 # Motion (Framer Motion v12+) Cross-Framework Storytelling & Animation Architecture
 
-This reference defines the official **Konoha Motion Standard** for `@jonin` across all four supported frontend frameworks (**Next.js 16 / React 19**, **Nuxt 4 / Vue 3.5**, **SvelteKit 2 / Svelte 5**, and **Angular 19/20+**). Every generated interface must treat motion as functional storytelling and spatial feedback — never as generic fade-in boilerplate.
+This reference defines the official **Konoha Motion Standard** for `@jonin` across all four supported frontend frameworks (**Next.js 16 / React 19**, **Nuxt 4 / Vue 3.5**, **SvelteKit 2 / Svelte 5**, and **Angular 19/20+**). Every generated interface MUST deliver **full Framer Motion / Motion choreography** (spring physics + stagger + `AnimatePresence`/shared-layout morphing + scroll timelines) — never passive fade-in boilerplate or CSS-only hover/transition effects alone.
 
 ---
 

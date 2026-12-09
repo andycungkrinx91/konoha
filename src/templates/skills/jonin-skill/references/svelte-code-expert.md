@@ -648,8 +648,8 @@ For Tailwind v4 conventions, see `tailwind-design-system.md`. For scoped SvelteK
   --border-hairline: rgba(244, 239, 236, 0.18);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
   --grad-1: var(--theme-grad-1, #f59e0b);
-  --grad-2: var(--theme-grad-2, #ec4899);
-  --grad-3: var(--theme-grad-3, #6366f1);
+  --grad-2: var(--theme-grad-2, #f43f5e);
+  --grad-3: var(--theme-grad-3, #0ea5e9);
   --grad-4: var(--theme-grad-4, #14b8a6);
   --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
 }

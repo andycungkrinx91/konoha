@@ -9,6 +9,15 @@ require('./helpers/isolate_db.ts');
 const db = require('../dist/src/db');
 const server = require('../dist/src/server');
 const personaMemory = require('@konoha/domain').personaMemory;
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { buildFromText, buildFromSource } = require('../dist/src/mcp/build_spec');
+const {
+  FRAMER_MARKETPLACE_URL,
+  discoverFramerMarketplaceComponents,
+  performFramerComponentREA,
+  adaptFramerComponentToFramework
+} = require('../dist/src/workflow/chunin-intel/framer_marketplace_rea');
+const { buildFrontendMaintenanceSkillMarkdown } = require('../dist/src/workflow/jonin-builder/project_skill_generator');
 
 async function run() {
   console.log('Running test_taste_skill_jonin tests...');
@@ -131,6 +140,149 @@ async function run() {
     const resInvalid = JSON.parse(server.buildFromText('invalid-dials', 'Test invalid dials', 'nextjs', null, { design_variance: 99 }));
     assert.ok(resInvalid.error);
     console.log('✓ Invalid dials rejected passed');
+
+    // Three Jonin creation modes: build_from_text, build_from_image, build_from_source
+    const textSpec = JSON.parse(buildFromText('nebula-studio', 'Immersive 3D motion-art AI platform', 'nextjs'));
+    assert.strictEqual(textSpec.creation_mode, 'build_from_text');
+    assert.strictEqual(textSpec.online_reference_research_required, true);
+    assert.ok(Array.isArray(textSpec.creation_modes_supported) && textSpec.creation_modes_supported.length === 3);
+
+    const tmpScratchBase = path.join(os.homedir(), '.konoha', 'tmp');
+    fs.mkdirSync(tmpScratchBase, { recursive: true });
+    const tmpImgDir = fs.mkdtempSync(path.join(tmpScratchBase, 'konoha_img_mode_'));
+    const tmpSrcDir = fs.mkdtempSync(path.join(tmpScratchBase, 'konoha_src_mode_'));
+    try {
+      const pngBuf = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex');
+      fs.writeFileSync(path.join(tmpImgDir, 'hero_mockup.png'), pngBuf);
+      const imgSpec = JSON.parse(buildFromSource('nebula-image', tmpImgDir, 'svelte'));
+      assert.strictEqual(imgSpec.creation_mode, 'build_from_image');
+
+      fs.writeFileSync(path.join(tmpSrcDir, 'index.html'), '<!doctype html><html><body><h1>Source Site</h1></body></html>', 'utf8');
+      const srcSpec = JSON.parse(buildFromSource('nebula-source', tmpSrcDir, 'nextjs'));
+      assert.strictEqual(srcSpec.creation_mode, 'build_from_source');
+    } finally {
+      rmSyncWithRetry(tmpImgDir, { recursive: true, force: true });
+      rmSyncWithRetry(tmpSrcDir, { recursive: true, force: true });
+    }
+    console.log('✓ Jonin 3 creation modes (text, image, source) passed');
+
+    // Framer Marketplace Chunin REA & Jonin 4-framework adaptation
+    const framerTextSpec = JSON.parse(buildFromText('framer-saas', 'Production analytics platform', 'nextjs'));
+    assert.strictEqual(framerTextSpec.component_discovery_source, FRAMER_MARKETPLACE_URL);
+    assert.strictEqual(framerTextSpec.chunin_playwright_rea_required, true);
+    assert.strictEqual(framerTextSpec.design_brief.fields.length, 9);
+    assert.strictEqual(framerTextSpec.framer_licensing_boundaries.no_iframe_injection, true);
+    assert.strictEqual(framerTextSpec.framer_licensing_boundaries.no_protected_source_extraction, true);
+
+    const discoveryRes = discoverFramerMarketplaceComponents({ domainHints: ['admin_operations'] });
+    const candidates = discoveryRes.components || discoveryRes;
+    assert.ok(candidates.length > 0, 'Domain hints must produce research candidates');
+    assert.ok(candidates.every((c) => c.suitability_score === null), 'Candidates must never carry fabricated scores');
+
+    const reaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_framer_rea_'));
+    try {
+      const reaReport = await performFramerComponentREA({
+        domainHints: ['admin_operations'],
+        targetFramework: 'nextjs',
+        taskDir: reaDir,
+        runPlaywrightProbe: true
+      });
+      assert.strictEqual(reaReport.discovery_source, FRAMER_MARKETPLACE_URL);
+      assert.strictEqual(reaReport.free_and_paid_evaluated, false, 'Unknown tiers must not be reported as evaluated');
+      for (const comp of reaReport.components) {
+        assert.strictEqual(comp.licensing_boundary.protected_source_extracted, false);
+        assert.strictEqual(comp.licensing_boundary.iframe_injected, false);
+        assert.strictEqual(comp.observations.responsive_viewports, null);
+        assert.strictEqual(comp.preview_evaluated, false);
+      }
+
+      const researchTarget = reaReport.components[0];
+      for (const fw of ['nextjs', 'nuxt', 'svelte', 'angular']) {
+        const adapted = adaptFramerComponentToFramework(researchTarget, fw);
+        assert.ok(!adapted.code.includes('<iframe'), `Adapted ${fw} code must never use iframe injection`);
+        assert.ok(adapted.provenance_markdown.includes(FRAMER_MARKETPLACE_URL), 'Provenance must reference Framer Marketplace');
+      }
+
+      const skillMd = buildFrontendMaintenanceSkillMarkdown({
+        slug: 'framer-production',
+        framework: 'nextjs',
+        archetype: 'dashboard',
+        componentProvenance: reaReport.components.map((c) => ({
+          component_name: c.component_name,
+          marketplace_url: c.marketplace_url,
+          pricing_tier: c.pricing.tier,
+          licensing_mode: c.licensing_boundary.implementation_strategy,
+          target_framework: 'nextjs'
+        }))
+      });
+      assert.ok(skillMd.includes('## Framer Marketplace Component Provenance (Chunin REA -> Jonin Native)'), 'Project maintenance skill must record component provenance');
+    } finally {
+      rmSyncWithRetry(reaDir, { recursive: true, force: true });
+    }
+    console.log('✓ Framer Marketplace discovery, Chunin REA & Jonin 4-framework adaptation passed');
+
+    // O4: Content-hash UI audit cache (mtime & dir-path independent, 1-byte invalidation)
+    {
+      const monitor = require('../dist/src/workflow/jonin-builder/live_browser_monitor');
+      const dirA = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_o4_a_'));
+      const dirB = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_o4_b_'));
+      const writeFixture = (dir: string, variantByte: string) => {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'index.html'), [
+          '<!doctype html>', '<html lang="en">', '<head><link rel="stylesheet" href="styles.css"></head>',
+          '<body class="theme-shell">',
+          `  <section class="hero-stage"><h1>Showcase ${variantByte}</h1><button data-theme-toggle>Theme</button></section>`,
+          '  <div class="bento-grid"><article class="glass-card" style="background: rgba(255,255,255,0.08)">Tile</article></div>',
+          '  <img src="https://picsum.photos/400/300" alt="placeholder" />',
+          '</body>', '</html>'
+        ].join('\n'), 'utf8');
+        fs.writeFileSync(path.join(dir, 'styles.css'), [
+          ':root {', '  --grad-start: #0f172a;', '  --grad-mid: #1e293b;',
+          '  --grad-end: #020617;', '  --grad-accent: #38bdf8;', '}',
+          '.hero-stage { background: linear-gradient(135deg, var(--grad-start), var(--grad-end)); backdrop-filter: blur(12px); }'
+        ].join('\n'), 'utf8');
+      };
+
+      try {
+        const uniqueTag = `${Date.now()}_${process.pid}`;
+        writeFixture(dirA, `A_${uniqueTag}`);
+        writeFixture(dirB, `A_${uniqueTag}`);
+
+        const first = monitor.auditProjectUiDirectory(dirA, ['index.html', 'styles.css'], { surface: 'marketing' });
+        assert.strictEqual(first.cache_hit, false);
+        assert.ok(typeof first.content_hash === 'string' && first.content_hash.length === 64);
+        assert.strictEqual(first.passed, false);
+        assert.ok(Array.isArray(first.rejections) && first.rejections.length > 0);
+
+        const futureTime = new Date(Date.now() + 60_000);
+        fs.utimesSync(path.join(dirA, 'index.html'), futureTime, futureTime);
+        const second = monitor.auditProjectUiDirectory(dirA, ['index.html', 'styles.css'], { surface: 'marketing' });
+        assert.strictEqual(second.cache_hit, true);
+        assert.strictEqual(second.content_hash, first.content_hash);
+
+        const crossDir = monitor.auditProjectUiDirectory(dirB, ['index.html', 'styles.css'], { surface: 'marketing' });
+        assert.strictEqual(crossDir.cache_hit, true);
+        assert.strictEqual(crossDir.content_hash, first.content_hash);
+
+        const statBefore = fs.statSync(path.join(dirA, 'index.html'));
+        const mutated = fs.readFileSync(path.join(dirA, 'index.html'), 'utf8').replace(`Showcase A_${uniqueTag}`, `Showcase B_${uniqueTag}`);
+        fs.writeFileSync(path.join(dirA, 'index.html'), mutated, 'utf8');
+        fs.utimesSync(path.join(dirA, 'index.html'), statBefore.atime, statBefore.mtime);
+
+        const invalidated = monitor.auditProjectUiDirectory(dirA, ['index.html', 'styles.css'], { surface: 'marketing' });
+        assert.strictEqual(invalidated.cache_hit, false);
+        assert.notStrictEqual(invalidated.content_hash, first.content_hash);
+
+        const inlineHtml = `<div data-run="${uniqueTag}"><button>Hi</button></div>`;
+        assert.strictEqual(monitor.auditModernFrontendUi(inlineHtml, '.card{color:red}').cache_hit, false);
+        assert.strictEqual(monitor.auditModernFrontendUi(inlineHtml, '.card{color:red}').cache_hit, true);
+        assert.strictEqual(monitor.auditModernFrontendUi(inlineHtml, '.card{color:tan}').cache_hit, false);
+        console.log('✓ O4 content-hash UI audit cache verified (mtime/dir-independent, 1-byte invalidation)');
+      } finally {
+        rmSyncWithRetry(dirA, { recursive: true, force: true });
+        rmSyncWithRetry(dirB, { recursive: true, force: true });
+      }
+    }
 
     console.log('\nAll test_taste_skill_jonin passed cleanly!');
   } finally {

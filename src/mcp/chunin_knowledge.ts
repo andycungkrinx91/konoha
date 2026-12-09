@@ -27,6 +27,7 @@ type Database = KernelApi.SqliteDatabase;
 
 const DEFAULT_TOP_K = 5;
 const DEFAULT_SEMANTIC_THRESHOLD = 0.9;
+const DEFAULT_CACHE_RECENCY_MS = 24 * 60 * 60 * 1000;
 const CONFIDENCE_TIERS = new Set(['verified', 'corroborated', 'unverified']);
 
 export interface ChuninKnowledgeRow {
@@ -48,6 +49,8 @@ export interface RetrieveRelevantOptions {
   topic?: string;
   topK?: number;
   conn?: Database | null;
+  maxAgeMs?: number;
+  now?: number | string | Date;
 }
 
 export interface LearningInput {
@@ -139,8 +142,29 @@ function toKnowledgeRow(row: Record<string, unknown>): ChuninKnowledgeRow {
     citation_id: String(row.citation_id || ''),
     confidence_tier: String(row.confidence_tier || ''),
     created_at: String(row.created_at || ''),
+    last_verified_at: String(row.last_verified_at || ''),
     embedding: Buffer.isBuffer(row.embedding) ? row.embedding : null
   };
+}
+
+function resolveNowMs(now?: number | string | Date): number {
+  if (typeof now === 'number' && Number.isFinite(now)) return now;
+  if (now instanceof Date) return now.getTime();
+  if (typeof now === 'string' && now.trim()) {
+    const parsed = Date.parse(now);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return Date.now();
+}
+
+function isWithinRecency(row: ChuninKnowledgeRow, nowMs: number, maxAgeMs?: number): boolean {
+  if (typeof maxAgeMs !== 'number' || !Number.isFinite(maxAgeMs)) return true;
+  if (maxAgeMs <= 0) return false;
+  const stampRaw = row.last_verified_at || row.created_at || '';
+  const stamp = Date.parse(stampRaw);
+  if (!Number.isFinite(stamp)) return false;
+  const ageMs = nowMs - stamp;
+  return ageMs >= 0 && ageMs <= maxAgeMs;
 }
 
 function stripEmbedding(row: ChuninKnowledgeRow): Omit<ChuninKnowledgeRow, 'embedding'> {
@@ -188,28 +212,35 @@ async function rerankIfPossible(query: string, rows: ChuninKnowledgeRow[]): Prom
  * Retrieves the top-K stored learnings for a topic using hybrid retrieval.
  */
 async function retrieveRelevant(
-  { topic, topK = DEFAULT_TOP_K, conn = null }: RetrieveRelevantOptions = {}
+  { topic, topK = DEFAULT_TOP_K, conn = null, maxAgeMs, now }: RetrieveRelevantOptions = {}
 ): Promise<Array<Omit<ChuninKnowledgeRow, 'embedding'>>> {
   if (!topic || typeof topic !== 'string') return [];
+  if (typeof maxAgeMs === 'number' && Number.isFinite(maxAgeMs) && maxAgeMs <= 0) return [];
   const ownsConn = !conn;
   const db = openDb({ conn });
   const limit = Math.max(1, Math.min(Number(topK) || DEFAULT_TOP_K, 25));
+  const candidateLimit = typeof maxAgeMs === 'number' ? Math.max(limit * 8, 40) : limit * 4;
+  const nowMs = resolveNowMs(now);
 
   try {
     let rows: ChuninKnowledgeRow[] = [];
     try {
       rows = db.prepare(
         `SELECT k.id, k.query_topic, k.learning_text, k.canonical_url, k.source_title,
-                k.content_hash, k.citation_id, k.confidence_tier, k.created_at, k.embedding
+                k.content_hash, k.citation_id, k.confidence_tier, k.created_at, k.last_verified_at, k.embedding
            FROM ${CHUNIN_KNOWLEDGE_TABLE} k
            JOIN ${CHUNIN_KNOWLEDGE_TABLE}_fts f ON f.rowid = k.rowid
           WHERE ${CHUNIN_KNOWLEDGE_TABLE}_fts MATCH ?
           ORDER BY bm25(${CHUNIN_KNOWLEDGE_TABLE}_fts)
           LIMIT ?`
-      ).all(buildFtsQuery(topic), limit * 4).map(toKnowledgeRow);
+      ).all(buildFtsQuery(topic), candidateLimit).map(toKnowledgeRow);
     } catch (err) {
       if (!isMissingTableError(err)) throw err;
       return [];
+    }
+
+    if (typeof maxAgeMs === 'number') {
+      rows = rows.filter((row) => isWithinRecency(row, nowMs, maxAgeMs));
     }
 
     if (!rows.length) {
@@ -218,12 +249,15 @@ async function retrieveRelevant(
       try {
         rows = db.prepare(
           `SELECT id, query_topic, learning_text, canonical_url, source_title,
-                  content_hash, citation_id, confidence_tier, created_at, embedding
+                  content_hash, citation_id, confidence_tier, created_at, last_verified_at, embedding
              FROM ${CHUNIN_KNOWLEDGE_TABLE}
-            WHERE query_topic = ?
-            ORDER BY created_at DESC
+            WHERE LOWER(query_topic) = LOWER(?)
+            ORDER BY COALESCE(NULLIF(last_verified_at, ''), created_at) DESC
             LIMIT ?`
-        ).all(topic, limit).map(toKnowledgeRow);
+        ).all(topic, candidateLimit).map(toKnowledgeRow);
+        if (typeof maxAgeMs === 'number') {
+          rows = rows.filter((row) => isWithinRecency(row, nowMs, maxAgeMs));
+        }
       } catch (err) {
         if (!isMissingTableError(err)) throw err;
         return [];
@@ -237,6 +271,24 @@ async function retrieveRelevant(
       try { db.close(); } catch (_) { /* ignore close error */ }
     }
   }
+}
+
+function topicWordsMatch(topic: string, row: ChuninKnowledgeRow): boolean {
+  const normTopic = topic.trim().toLowerCase();
+  if (!normTopic) return false;
+  if (row.query_topic.trim().toLowerCase() === normTopic) return true;
+  const tokens = normTopic.split(/[^\p{L}\p{N}]+/u).filter((t) => t.length > 2);
+  if (tokens.length === 0) return row.query_topic.trim().toLowerCase() === normTopic;
+  const hay = `${row.query_topic}\n${row.source_title}\n${row.learning_text}`.toLowerCase();
+  return tokens.every((tok) => hay.includes(tok));
+}
+
+async function retrieveCachedTopic(
+  { topic, topK = DEFAULT_TOP_K, conn = null, maxAgeMs = DEFAULT_CACHE_RECENCY_MS, now }: RetrieveRelevantOptions = {}
+): Promise<Array<Omit<ChuninKnowledgeRow, 'embedding'>>> {
+  if (!topic || typeof topic !== 'string' || !topic.trim()) return [];
+  const rows = await retrieveRelevant({ topic: topic.trim(), topK, conn, maxAgeMs, now });
+  return rows.filter((row) => topicWordsMatch(topic, row));
 }
 
 function loadExistingKeys(
@@ -344,6 +396,7 @@ async function storeLearnings({
 
     const existing = loadExistingKeys(db, topic);
     const survivors: Array<Omit<ChuninKnowledgeRow, 'embedding'> & { last_verified_at: string }> = [];
+    const refreshTargets: Array<{ contentHash: string; canonicalUrl: string; verifiedAt: string }> = [];
 
     for (const raw of learnings) {
       const rawObj = (raw && typeof raw === 'object' ? raw : null) as LearningInput | null;
@@ -352,14 +405,22 @@ async function storeLearnings({
         reasons.invalid += 1;
         continue;
       }
+      const timestamp = nowIso();
+      const verifiedAt = (rawObj && rawObj.last_verified_at) ? String(rawObj.last_verified_at) : timestamp;
       const contentHash = hashLearning(text);
       const canonicalUrl = canonicalizeUrl(rawObj && (rawObj.canonical_url || rawObj.url));
       if (existing.hashes.has(contentHash) || survivors.some((item) => item.content_hash === contentHash)) {
         reasons.duplicate_hash += 1;
+        if (existing.hashes.has(contentHash)) {
+          refreshTargets.push({ contentHash, canonicalUrl: '', verifiedAt });
+        }
         continue;
       }
       if (canonicalUrl && (existing.urls.has(canonicalUrl) || survivors.some((item) => item.canonical_url === canonicalUrl))) {
         reasons.duplicate_url += 1;
+        if (existing.urls.has(canonicalUrl)) {
+          refreshTargets.push({ contentHash: '', canonicalUrl, verifiedAt });
+        }
         continue;
       }
       survivors.push({
@@ -371,9 +432,18 @@ async function storeLearnings({
         content_hash: contentHash,
         citation_id: (rawObj && (rawObj.citation_id || rawObj.citation)) || '',
         confidence_tier: clampConfidence(rawObj && rawObj.confidence_tier),
-        created_at: nowIso(),
-        last_verified_at: (rawObj && rawObj.last_verified_at) || ''
+        created_at: timestamp,
+        last_verified_at: verifiedAt
       });
+    }
+
+    if (refreshTargets.length > 0) {
+      const refreshHash = db.prepare(`UPDATE ${CHUNIN_KNOWLEDGE_TABLE} SET last_verified_at = ? WHERE content_hash = ?`);
+      const refreshUrl = db.prepare(`UPDATE ${CHUNIN_KNOWLEDGE_TABLE} SET last_verified_at = ? WHERE query_topic = ? AND canonical_url = ?`);
+      for (const item of refreshTargets) {
+        if (item.contentHash) refreshHash.run(item.verifiedAt, item.contentHash);
+        else if (item.canonicalUrl) refreshUrl.run(item.verifiedAt, topic, item.canonicalUrl);
+      }
     }
 
     if (!survivors.length) {
@@ -466,9 +536,11 @@ async function storeLearnings({
 export {
   DEFAULT_TOP_K,
   DEFAULT_SEMANTIC_THRESHOLD,
+  DEFAULT_CACHE_RECENCY_MS,
   canonicalizeUrl,
   hashLearning,
   retrieveRelevant,
+  retrieveCachedTopic,
   storeLearnings,
   runDeepResearchLoop,
   float32ToBuffer,

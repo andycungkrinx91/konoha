@@ -13,7 +13,9 @@ import os = require('os');
 import crypto = require('crypto');
 import kernel = require('@konoha/kernel');
 import db = require('./db');
-import { personaMemory } from '@konoha/domain';
+import type PersonaMemoryProjectsApi = require('@konoha/domain/persona_memory_projects');
+import { loadWorkspacePackage } from './workspace_pkg';
+const personaMemory = loadWorkspacePackage<typeof PersonaMemoryProjectsApi>('@konoha/domain/persona_memory_projects', 'domain');
 const canonicalAgents = kernel;
 const runtimeState = kernel;
 type Database = kernel.SqliteDatabase;
@@ -76,65 +78,19 @@ function globSync(pattern: string): string[] {
   return results;
 }
 
-const OMP_STATE_ENV_VARS = Object.freeze([
-  'PI_SESSION_FILE',
-  'PI_CODING_AGENT_DIR',
-  'PI_CODING_AGENT_SESSION_DIR',
-  'OMP_SESSION_FILE',
-  'OMP_HOME'
-]);
-
-function _envPointsAtOmpStateDir(): boolean {
-  for (const name of OMP_STATE_ENV_VARS) {
-    const raw = process.env[name];
-    if (!raw) continue;
-    const normalized = String(raw).replace(/\\/g, '/');
-    if (normalized === '.omp' || normalized.includes('/.omp/') || normalized.endsWith('/.omp')) return true;
-  }
-  return false;
-}
-
 function _mapActiveClientOverride(activeOverride: string): string {
-  if (activeOverride.includes('codex') || activeOverride.includes('openai')) return 'codex';
-  if (activeOverride.includes('omp')) return 'omp';
-  if (activeOverride.includes('commandcode') || activeOverride.includes('command-code')) return 'commandcode';
-  if (activeOverride.includes('opencode')) return 'opencode';
-  if (activeOverride.includes('claude')) return 'claudecode';
-  if (activeOverride.includes('cursor')) return 'cursor';
-  if (activeOverride.includes('pi.dev') || activeOverride === 'pi' || activeOverride.endsWith('-pi') || activeOverride.includes('pi-')) return 'pi';
-  if (activeOverride.includes('agy') || activeOverride.includes('antigravity-cli')) return 'antigravity';
-  if (activeOverride.includes('antigravity') || activeOverride.includes('ide')) return 'antigravity';
-  return activeOverride;
+  return runtimeState.mapClientName(activeOverride) || activeOverride;
 }
 
 function detectActiveClient(): string {
   try {
+    const mcpCtx = typeof runtimeState.getMcpContext === 'function' ? runtimeState.getMcpContext() : undefined;
+    if (mcpCtx && mcpCtx.client) return mcpCtx.client;
+
     const active = runtimeState.getActiveClient();
     if (active && active !== 'unattributed' && active !== 'unknown') return active;
 
-    const activeOverride = (process.env.ACTIVE_CLIENT || process.env.KONOHA_CLIENT || '').toLowerCase().trim();
-    if (activeOverride) {
-      const mapped = _mapActiveClientOverride(activeOverride);
-      if (mapped && mapped !== 'unattributed' && mapped !== 'unknown') return mapped;
-    }
-
-    if (process.env.CODEX_SESSION || process.env.CODEX_THREAD_ID || process.env.CODEX_CI) return 'codex';
-    if (process.env.OMP_SESSION || process.env.OMP_SESSION_ID || process.env.OMP_CLIENT || process.env.OMP_AGENT) return 'omp';
-    if (process.env.OPENCODE_CLIENT === '1' || process.env.OPENCODE_SESSION === '1' || process.env.OPENCODE_SESSION_ID) return 'opencode';
-    if (process.env.COMMANDCODE_CLIENT === '1' || process.env.COMMANDCODE_SESSION === '1' || process.env.COMMANDCODE_SESSION_ID) return 'commandcode';
-    if (process.env.CLAUDE_CODE_CHILD_SESSION === '1' || process.env.CLAUDE_CONVERSATION_ID || process.env.CLAUDE_CODE_HOOK || process.env.CLAUDE_CODE_SESSION || process.env.CLAUDECODE) return 'claudecode';
-    if (_envPointsAtOmpStateDir()) return 'omp';
-    if (process.env.PI_CODING_AGENT || process.env.PI_SESSION_FILE || process.env.PI_SESSION_ID) return 'pi';
-    if (process.env.CURSOR_SESSION_ID || process.env.CURSOR_SESSION || process.env.CURSOR_TRACE_ID) return 'cursor';
-
-    const convId = process.env.ANTIGRAVITY_CONVERSATION_ID || process.env.ANTIGRAVITY_SESSION;
-    const hasAgyEnv = Object.keys(process.env).some((k) => k.startsWith('AGY_') || k.startsWith('ANTIGRAVITY_'));
-    if (convId || hasAgyEnv) {
-      if (process.env.PI_CODING_AGENT || process.env.PI_SESSION_FILE || process.env.PI_SESSION_ID) return 'pi';
-      return 'antigravity';
-    }
-
-    return 'unattributed';
+    return runtimeState.detectClientFromEnv(process.env);
   } catch (_) {
     return 'unattributed';
   }
@@ -505,36 +461,24 @@ function detectActiveAgent(): string | null {
 }
 
 function _sessionIdFromEnv(curClient: string): string {
-  if (curClient === 'antigravity') return process.env.ANTIGRAVITY_CONVERSATION_ID || '';
-  if (curClient === 'claudecode') return process.env.CLAUDE_CONVERSATION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.KONOHA_PARENT_SESSION_ID || '';
-  if (curClient === 'pi') {
-    if (process.env.PI_SESSION_ID) return process.env.PI_SESSION_ID;
-    if (process.env.PI_SESSION_FILE) {
-      try {
-        const bn = path.basename(process.env.PI_SESSION_FILE, path.extname(process.env.PI_SESSION_FILE));
-        if (bn) return bn;
-      } catch (_) { /* intentional best-effort fallback */ }
-    }
-    return '';
-  }
-  if (curClient === 'cursor') return process.env.CURSOR_SESSION_ID || '';
-  if (curClient === 'opencode') return process.env.OPENCODE_SESSION_ID || '';
-  if (curClient === 'commandcode') return process.env.COMMANDCODE_SESSION_ID || '';
-  if (curClient === 'codex') return process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION || '';
-  if (curClient === 'omp') return process.env.OMP_SESSION_ID || process.env.OMP_AGENT_ID || '';
-  return process.env.SESSION_ID || process.env.KONOHA_SESSION_ID || '';
+  return runtimeState.resolveSessionIdForClientEnv(curClient, process.env);
 }
 
 function getActiveSessionId(workspaceRoot: string | null = null, client: string | null = null): string {
+  const requestedRaw = client ? (runtimeState.mapClientName(client) || client.trim()) : null;
+  const activeClient = runtimeState.getActiveClient();
   try {
-    const runtimeState = require('@konoha/kernel') as RuntimeStateMod;
-    if (runtimeState.getActiveSessionId) {
-      const explicit = runtimeState.getActiveSessionId();
-      if (explicit) return explicit;
+    const rt = require('@konoha/kernel') as RuntimeStateMod;
+    if (rt.getActiveSessionId) {
+      const explicit = rt.getActiveSessionId();
+      if (explicit && (!requestedRaw || !activeClient || requestedRaw === activeClient)) return explicit;
     }
   } catch (_) { /* intentional best-effort fallback */ }
 
-  const curClient = client || runtimeState.getActiveClient() || detectActiveClient() || '';
+  const curClient = requestedRaw
+    || (activeClient && activeClient !== 'unattributed' ? activeClient : '')
+    || detectActiveClient()
+    || '';
   const envSess = _sessionIdFromEnv(curClient);
   if (envSess) return envSess;
 

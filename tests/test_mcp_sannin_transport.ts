@@ -92,7 +92,7 @@ async function run() {
   // here is synthetic on purpose — this suite pins the envelope → report → resume
   // transition, and real child execution is pinned by test_subagent_spawning_p0.js.
   const SYNTHETIC_EVIDENCE = 'transport fixture, no command executed: synthetic exit 0 marker';
-  async function spawnAndReport(awaiting, taskDir, label) {
+  async function spawnAndReport(awaiting, taskDir, label, topicHint = 'CSV row parser') {
     assert.equal(awaiting.status, 'spawn_pending', `${label} must hand the caller a spawn directive, not claim a parked gate`);
     assert.equal(awaiting.next_action, 'spawn_and_report');
     assert.equal(awaiting.resume_node, 'node_execute');
@@ -107,7 +107,7 @@ async function run() {
         task_dir: taskDir,
         agent_name: slice.agent || 'kage',
         task_id: slice.task_id,
-        summary: 'Transport fixture for CSV row parser: delegated slice recorded with tests; nothing was spawned or run.',
+        summary: `Transport fixture for ${topicHint}: delegated slice recorded with tests; nothing was spawned or run.`,
         validation: [SYNTHETIC_EVIDENCE]
       });
       assert.equal(report.task_status, 'completed', `a report with validation evidence must complete ${slice.task_id}`);
@@ -159,7 +159,7 @@ async function run() {
   assert.equal(lockedG1.status, 'awaiting_human');
   assert.equal(lockedG1.hitlStage, 'gate1');
   const lockedPending = await sannin({ prompt: 'Build locked HITL delivery module with tests', task_dir: lockedG1.task_dir, choice: '1', auto_signoff: true });
-  await spawnAndReport(lockedPending, lockedG1.task_dir, 'an answered locked Gate 1');
+  await spawnAndReport(lockedPending, lockedG1.task_dir, 'an answered locked Gate 1', 'locked HITL delivery module');
   const lockedG2 = await sannin({ prompt: 'Build locked HITL delivery module with tests', task_dir: lockedG1.task_dir, auto_signoff: true });
   assert.equal(lockedG2.status, 'awaiting_human', 'Gate 2 must remain enforced when hitl_mode is enabled even if auto_signoff=true');
   assert.equal(lockedG2.hitlStage, 'gate2');
@@ -282,7 +282,7 @@ async function run() {
       task_dir: agyG1.task_dir,
       choice: 'Compact and approve'
     });
-    await spawnAndReport(agyAfterG1, agyG1.task_dir, 'antigravity answered Gate 1');
+    await spawnAndReport(agyAfterG1, agyG1.task_dir, 'antigravity answered Gate 1', 'HTML preview dashboard with unit tests');
 
     const agyG2 = await sannin({
       prompt: 'Build an HTML preview dashboard with unit tests',

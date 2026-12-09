@@ -9,6 +9,9 @@ import crypto = require('crypto');
 import path = require('path');
 import projects = require('./persona_memory_projects.js');
 import type { SqliteDatabase as Database } from '@konoha/kernel';
+import { loadKernel } from './workspace_bridge.js';
+
+const { slicePreservingHeadMiddleTail } = loadKernel();
 
 type DbOrPath = string | Database | null;
 
@@ -151,7 +154,12 @@ function correctMemory({
 }): { ok: boolean; old_id: string; new_id: string; superseded_by: string; relation_id: string; audit_event_ids: string[] } {
   if (!id || !String(id).trim()) throw new Error('Memory id is required for correction.');
   if (!newContent || !String(newContent).trim()) throw new Error('newContent cannot be empty.');
-  const safeContent = String(newContent).trim().slice(0, 1000);
+  const rawNewContent = String(newContent).trim();
+  const safeContent = rawNewContent.length > 1000
+    ? slicePreservingHeadMiddleTail(rawNewContent, 1000, {
+        tailMarker: `\n...[truncated: ${rawNewContent.length}->1000 chars]...\n`
+      })
+    : rawNewContent;
   const vStatus = VALID_VERIFICATION_STATUSES.has(verificationStatus) ? verificationStatus : 'confirmed';
   const conf = Number.isFinite(Number(confidence)) ? Math.max(0, Math.min(1, Number(confidence))) : 1.0;
 

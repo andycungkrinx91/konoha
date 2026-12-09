@@ -542,38 +542,45 @@ function _cleanCommandCodeSettings(config: Record<string, unknown>): boolean {
     perms.allow = filtered;
     if (filtered.length !== initial) updated = true;
   }
-  const hooks = config.hooks as { PreToolUse?: HookGroupLike[] } | undefined;
-  if (hooks && Array.isArray(hooks.PreToolUse)) {
-    const initial = hooks.PreToolUse.length;
-    hooks.PreToolUse = hooks.PreToolUse.filter(
-      (h) => !(h.hooks && h.hooks.some((e) => e.command && e.command.includes('konoha-native-blocker-cc')))
-    );
-    if (hooks.PreToolUse.length !== initial) updated = true;
-  }
+  const hooks = config.hooks as { PreToolUse?: HookGroupLike[]; SessionStart?: HookGroupLike[] } | undefined;
+  const filterHookKey = (key: 'PreToolUse' | 'SessionStart', needle: string): void => {
+    const list = hooks?.[key];
+    if (!Array.isArray(list)) return;
+    const filtered = list.filter((h) => !(h.hooks && h.hooks.some((e) => e.command && e.command.includes(needle))));
+    if (filtered.length !== list.length) {
+      hooks![key] = filtered;
+      updated = true;
+    }
+  };
+  filterHookKey('PreToolUse', 'konoha-native-blocker-cc');
+  filterHookKey('SessionStart', 'workflow_reminder');
   return updated;
+}
+
+function _warnCleanup(target: string, err: unknown, silent: boolean): void {
+  if (!silent) process.stderr.write(`! Failed to clean ${target}: ${err instanceof Error ? err.message : String(err)}\n`);
 }
 
 function removeCommandCodeConfig(silent = true, options: CommandCodeOptions = {}): { ok: boolean } {
   const home = options.home || process.env.HOME || common.HOME;
   const commandCodeJson = options.configPath || (home === common.HOME ? common.COMMANDCODE_JSON : path.join(home, '.commandcode', 'mcp.json'));
-  if (platformUtils.fileExists(commandCodeJson)) {
-    try {
-      common.mergeJsonFile(
-        commandCodeJson,
-        (config) => common.removeKonohaFromMcpBlock(config.mcpServers),
-        silent
-      );
-    } catch { /* ignore */ }
+  const jsonCleanups: Array<[string, (c: Record<string, unknown>) => boolean, string]> = [
+    [commandCodeJson, (config) => common.removeKonohaFromMcpBlock(config.mcpServers), 'mcp'],
+    [path.join(home, '.commandcode', 'settings.json'), _cleanCommandCodeSettings, 'settings']
+  ];
+  for (const [cfgPath, updater, tag] of jsonCleanups) {
+    if (!platformUtils.fileExists(cfgPath)) continue;
+    try { common.mergeJsonFile(cfgPath, updater, silent); }
+    catch (err) { require('@konoha/kernel').swallow(err, `command_code#removeCommandCodeConfig:${tag}`); _warnCleanup(cfgPath, err, silent); }
   }
-  const settingsPath = path.join(home, '.commandcode', 'settings.json');
-  if (platformUtils.fileExists(settingsPath)) {
-    try {
-      common.mergeJsonFile(settingsPath, _cleanCommandCodeSettings, silent);
-    } catch { /* ignore */ }
-  }
-  const rtkRule = path.join(home, '.commandcode', 'rules', 'rtk.md');
-  if (platformUtils.fileExists(rtkRule)) {
-    try { fs.unlinkSync(rtkRule); } catch { /* ignore */ }
+  for (const relic of [path.join(home, '.commandcode', 'rules', 'rtk.md'), path.join(home, '.local', 'bin', 'konoha-native-blocker-cc.js')]) {
+    if (!platformUtils.fileExists(relic)) continue;
+    try { fs.unlinkSync(relic); }
+    catch (err) {
+      if ((err as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
+        require('@konoha/kernel').swallow(err, 'command_code#removeCommandCodeConfig:unlink'); _warnCleanup(relic, err, silent);
+      }
+    }
   }
   return { ok: true };
 }

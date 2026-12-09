@@ -81,9 +81,7 @@ function buildSrcCandidates(relFromSrc: string, repoRoot?: string): string[] {
   ])];
 }
 
-/** Load an unextracted module hosted under src/ (or its compiled dist/ mirror). */
-export function requireHostSrcModule<T>(relFromSrc: string, repoRoot?: string): T {
-  const candidates = buildSrcCandidates(relFromSrc, repoRoot);
+function tryRequireCandidate<T>(candidates: string[]): { found: true; value: T } | { found: false } {
   for (const candidate of candidates) {
     let resolved: string;
     try {
@@ -92,24 +90,29 @@ export function requireHostSrcModule<T>(relFromSrc: string, repoRoot?: string): 
       if (isModuleNotFound(err)) continue;
       throw err;
     }
-    return require(resolved) as T;
+    return { found: true, value: require(resolved) as T };
+  }
+  return { found: false };
+}
+
+/** Load an unextracted module hosted under src/ (or its compiled dist/ mirror). */
+export function requireHostSrcModule<T>(relFromSrc: string, repoRoot?: string): T {
+  const candidates = buildSrcCandidates(relFromSrc, repoRoot);
+  const loaded = tryRequireCandidate<T>(candidates);
+  if (loaded.found) {
+    return loaded.value;
   }
   throw new Error(`Required MCP host module "${relFromSrc}" not found (searched: ${candidates.join(', ')})`);
 }
 
-/** Load an optional module hosted under src/ (returns null only when absent). */
+/**
+ * Load an optional module hosted under src/ (returns null when absent).
+ *
+ * @public Exercised dynamically from compiled `dist/host_loader.js` by `tests/test_mcp_server_app_composition.ts`.
+ */
 export function loadOptionalHostSrcModule<T>(relFromSrc: string, repoRoot?: string): T | null {
-  for (const candidate of buildSrcCandidates(relFromSrc, repoRoot)) {
-    let resolved: string;
-    try {
-      resolved = require.resolve(candidate);
-    } catch (err) {
-      if (isModuleNotFound(err)) continue;
-      throw err;
-    }
-    return require(resolved) as T;
-  }
-  return null;
+  const loaded = tryRequireCandidate<T>(buildSrcCandidates(relFromSrc, repoRoot));
+  return loaded.found ? loaded.value : null;
 }
 
 /** Load an optional module from bin/lib/ across dev and compiled layouts. */

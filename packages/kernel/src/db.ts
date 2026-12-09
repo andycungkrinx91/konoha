@@ -324,15 +324,196 @@ function backupDatabase(
   }
 }
 
+interface PooledEntry {
+  key: string;
+  targetPath: string;
+  loadVector: boolean;
+  conn: Database;
+  inodeIdentity: string | null;
+  activeLeases: number;
+  idleTimer: NodeJS.Timeout | null;
+}
+
+const MAX_POOLED_CONNECTIONS = 16;
+const DEFAULT_POOL_IDLE_MS = (process.platform === 'win32' || process.env.KONOHA_TEST_SANDBOX === '1') ? 0 : 250;
+const _pooledConnections = new Map<string, PooledEntry>();
+let _poolIdleMs = DEFAULT_POOL_IDLE_MS;
+let _exitCleanupRegistered = false;
+
+function _getFileInodeIdentity(targetPath: string): string | null {
+  try {
+    const st = fs.statSync(targetPath, { throwIfNoEntry: false });
+    if (!st || !st.isFile()) return null;
+    return `${st.dev}:${st.ino}`;
+  } catch (_) {
+    return null;
+  }
+}
+
+function _clearEntryTimer(entry: PooledEntry): void {
+  if (entry.idleTimer) {
+    clearTimeout(entry.idleTimer);
+    entry.idleTimer = null;
+  }
+}
+
+function _destroyPooledEntry(entry: PooledEntry): void {
+  _clearEntryTimer(entry);
+  _pooledConnections.delete(entry.key);
+  try {
+    if (entry.conn.open) entry.conn.close();
+  } catch (err) {
+    swallow(err, 'db#destroyPooledEntry');
+  }
+}
+
+function _scheduleIdleClose(entry: PooledEntry): void {
+  _clearEntryTimer(entry);
+  if (entry.activeLeases > 0) return;
+  if (_poolIdleMs <= 0) {
+    _destroyPooledEntry(entry);
+    return;
+  }
+  entry.idleTimer = setTimeout(() => {
+    entry.idleTimer = null;
+    if (entry.activeLeases <= 0) {
+      _destroyPooledEntry(entry);
+    }
+  }, _poolIdleMs);
+  entry.idleTimer.unref();
+}
+
+function closePooledConnections(dbPath: string | null = null): void {
+  if (dbPath === null) {
+    for (const entry of Array.from(_pooledConnections.values())) {
+      _destroyPooledEntry(entry);
+    }
+    return;
+  }
+  const resolved = path.resolve(path.normalize(dbPath));
+  for (const entry of Array.from(_pooledConnections.values())) {
+    if (entry.targetPath === resolved) {
+      _destroyPooledEntry(entry);
+    }
+  }
+}
+
+function setPoolIdleMs(ms: number): void {
+  _poolIdleMs = Number.isFinite(ms) && ms >= 0 ? Math.round(ms) : DEFAULT_POOL_IDLE_MS;
+  for (const entry of Array.from(_pooledConnections.values())) {
+    if (entry.activeLeases <= 0 && (_poolIdleMs <= 0 || entry.idleTimer)) {
+      _scheduleIdleClose(entry);
+    }
+  }
+}
+
+function _isPooledEntryValid(entry: PooledEntry): boolean {
+  if (!entry.conn.open || entry.conn.inTransaction) return false;
+  const currentInode = _getFileInodeIdentity(entry.targetPath);
+  if (entry.inodeIdentity === null) {
+    if (currentInode !== null) entry.inodeIdentity = currentInode;
+    return true;
+  }
+  return currentInode !== null && currentInode === entry.inodeIdentity;
+}
+
+function _evictOldestIdleEntry(): void {
+  if (_pooledConnections.size < MAX_POOLED_CONNECTIONS) return;
+  for (const entry of _pooledConnections.values()) {
+    if (entry.activeLeases <= 0) {
+      _destroyPooledEntry(entry);
+      return;
+    }
+  }
+}
+
+function _wrapPooledLease(entry: PooledEntry): Database {
+  let released = false;
+  const releaseLease = (): void => {
+    if (released) return;
+    released = true;
+    entry.activeLeases = Math.max(0, entry.activeLeases - 1);
+    if (entry.conn.inTransaction || !entry.conn.open) {
+      _destroyPooledEntry(entry);
+      return;
+    }
+    if (entry.inodeIdentity === null) {
+      entry.inodeIdentity = _getFileInodeIdentity(entry.targetPath);
+    }
+    if (entry.activeLeases === 0) {
+      _scheduleIdleClose(entry);
+    }
+  };
+
+  return new Proxy(entry.conn, {
+    get(target, prop, receiver) {
+      if (prop === 'open') return !released && target.open;
+      if (prop === 'close') return () => {
+        releaseLease();
+        return receiver;
+      };
+      const val = Reflect.get(target, prop, target);
+      return typeof val === 'function' ? val.bind(target) : val;
+    }
+  });
+}
+
+/**
+ * Acquire a reusable connection handle per normalized file path and vector flag.
+ * Calling `.close()` on the returned wrapper releases the lease and arms an
+ * unref'd idle timer so hot-path bursts reuse one WAL connection without leaking
+ * file locks on short scripts or Windows test cleanups.
+ */
+function acquirePooledConnection(dbPath: string | null = null, loadVector = true): Database {
+  const rawPath = dbPath !== null ? dbPath : currentDbPath;
+  if (rawPath === ':memory:') {
+    return getConnection(':memory:', loadVector);
+  }
+  const targetPath = path.resolve(path.normalize(rawPath));
+  const key = `${targetPath}::vec=${loadVector ? 1 : 0}`;
+  let entry = _pooledConnections.get(key);
+  if (entry && !_isPooledEntryValid(entry)) {
+    _destroyPooledEntry(entry);
+    entry = undefined;
+  }
+  if (!entry) {
+    _evictOldestIdleEntry();
+    const conn = getConnection(targetPath, loadVector);
+    entry = {
+      key,
+      targetPath,
+      loadVector,
+      conn,
+      inodeIdentity: _getFileInodeIdentity(targetPath),
+      activeLeases: 0,
+      idleTimer: null
+    };
+    _pooledConnections.set(key, entry);
+    if (!_exitCleanupRegistered) {
+      process.once('exit', () => closePooledConnections());
+      _exitCleanupRegistered = true;
+    }
+  }
+  _clearEntryTimer(entry);
+  entry.activeLeases += 1;
+  return _wrapPooledLease(entry);
+}
+
 const dbExports = {
   get DB_PATH(): string {
     return currentDbPath;
   },
   set DB_PATH(val: string) {
+    if (val && currentDbPath && path.resolve(path.normalize(val)) !== path.resolve(path.normalize(currentDbPath))) {
+      closePooledConnections(currentDbPath);
+    }
     currentDbPath = val;
     if (val) process.env.KONOHA_DB_PATH = val;
     else delete process.env.KONOHA_DB_PATH;
   },
+  acquirePooledConnection,
+  closePooledConnections,
+  setPoolIdleMs,
   backupDatabase,
   getConnection,
   openRawConnection,

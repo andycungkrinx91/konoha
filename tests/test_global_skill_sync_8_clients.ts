@@ -23,8 +23,9 @@ const {
   collectCanonicalSkillFiles,
   syncAllGlobalClientSkills
 } = require('@konoha/domain');
+const { runNineAgentEightClientSpawnMatrix } = require('./helpers/akatsuki_blue_gate_and_matrix.ts');
 
-function runTests() {
+async function runTests() {
   // Verify all 17 canonical skills and new Motion references are registered
   assert.ok(CANONICAL_SKILL_NAMES.has('jonin-skill'), 'jonin-skill must be canonical');
   assert.ok(CANONICAL_SKILL_NAMES.has('yamanaka-skill'), 'yamanaka-skill must be canonical');
@@ -131,7 +132,12 @@ function runTests() {
     fs.rmSync(tmpHome, { recursive: true, force: true });
   }
 
+  await runNineAgentEightClientSpawnMatrix();
+
   console.log('✓ test_global_skill_sync_8_clients: All assertions passed.');
 }
 
-runTests();
+runTests().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

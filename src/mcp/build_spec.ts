@@ -21,83 +21,22 @@ interface TextDirectivesOptions {
   validatedDials: ReturnType<typeof buildSpecCommon.validateBuildInput>['tasteDials'];
 }
 
-function resolveTextSkills(displayFramework: string, agentName: string | null): string[] {
-  const rawSkills = agentName ? skills.getAgentSkills(agentName) : null;
-  const resolved = rawSkills || skills.getAgentSkills('jonin') || ['jonin-skill'];
-  const agentSkills = resolved.map((s) => String(s));
-
-  const fwLower = displayFramework.toLowerCase();
-  const basePrefix = fwLower.includes('svelte')
-    ? 'svelte'
-    : (fwLower.includes('next') || fwLower.includes('react')
-      ? 'nextjs'
-      : (fwLower.includes('nuxt') ? 'nuxt' : (fwLower.includes('angular') ? 'angular' : null)));
-
-  const frameworkSkills = [
-    'jonin-skill/reference-style-design',
-    'jonin-skill/tailwind-design-system',
-    'jonin-skill/build-directives-manifest',
-    'jonin-skill/source-fidelity-directives',
-    'jonin-skill/framer-motion-animator',
-    'jonin-skill/svg-animation-motion-expert',
-    'jonin-skill/web-3d-graphics-expert',
-    'jonin-skill/glsl-shader-expert'
-  ];
-  if (basePrefix) {
-    frameworkSkills.push(
-      `jonin-skill/${basePrefix}-ui-expert`,
-      `jonin-skill/${basePrefix}-code-expert`,
-      `jonin-skill/motion-${basePrefix}`
-    );
-  }
-  frameworkSkills.push('jonin-skill/taste-skill-frontend-expert');
-
-  for (const s of frameworkSkills) {
-    if (!agentSkills.includes(s)) agentSkills.push(s);
-  }
-  return agentSkills;
+function resolveTextSkills(displayFramework: string, description: string): string[] {
+  return buildSpecCommon.resolveScopedJoninSkills(displayFramework, 'build_from_text', description).required;
 }
 
 function assembleTextDirectives(options: TextDirectivesOptions): string[] {
   const { displayFramework, name, description, frameworkSpec, validatedDials } = options;
   const directives = [
-    `Build a distinctive ${displayFramework} site '${name}': '${description}'.`,
-    'Design Brief Mandate: author all 9 design_brief fields before coding; no default page layout.',
-    `Scaffold CLI: '${frameworkSpec.scaffold_command || ''}'.`,
-    'Taste-Skill references are a post-brief craft checklist, not the design source.',
-    'Framer REA: discover components on framer.com/marketplace/components via @chunin Playwright REA; recreate natively (no iframes or protected extraction).',
-    'Research design refs via konoha.web_search before coding.',
-    `Use framework-native routing: ${frameworkSpec.routing}`,
-    'Install deps in fresh independent package.json via `rtk pnpm add <packages> --silent`; pass validation_commands.',
-    `Taste-Skill dials: DESIGN_VARIANCE=${validatedDials.design_variance}/10, MOTION_INTENSITY=${validatedDials.motion_intensity}/10, VISUAL_DENSITY=${validatedDials.visual_density}/10.`,
-    'Anti-Template Gate: (1) brief authored, (2) sections match goals, (3) zero unrequested commerce/SaaS/cart/pricing/testimonials, (4) fresh layout, (5) motion/3D justified, (6) 375/768/1440.',
-    'Live preview via `konoha dev` (`konoha run dev` / `pnpm dev`), ship `pnpm test`, update project skill.',
-    'Optional Figma/OpenDesign: honor `*.fig`, `design-tokens.json`, `opendesign.json`, or Figma MCP tools.',
-    'Taste-Skill audits: zero em/en-dash, pre-flight, no repeated layouts, hero discipline, brand fidelity.',
-    "SSR/Hydration: use `'use client'` + mounted guard around localStorage/window/document in Next.js.",
+    `Build ${displayFramework} '${name}': '${description}'.`,
+    `Scaffold: '${frameworkSpec.scaffold_command || ''}'. Routing: ${frameworkSpec.routing}`,
+    `Brief & Taste-Skill: author 9 design_brief fields first; DESIGN_VARIANCE=${validatedDials.design_variance}/10, MOTION_INTENSITY=${validatedDials.motion_intensity}/10, VISUAL_DENSITY=${validatedDials.visual_density}/10; Anti-Template Gate (zero unrequested commerce/SaaS/cart/pricing/testimonials, fresh layout, 375/768/1440, 0 em/en-dash, reduced-motion, framework-native).`,
+    `Tooling: konoha.web_search + @chunin REA; konoha dev / konoha run dev; independent package.json (rtk pnpm add --silent); scripts 'pnpm dev', 'pnpm lint', 'pnpm build', 'pnpm start'${displayFramework === 'SvelteKit' ? ", 'pnpm check'" : ''} (0 errors/warnings).`,
     ...buildSpecCommon.humanBuiltFingerprintDirectives('build_from_text'),
     ...buildSpecCommon.frameworkStylingDirectives(displayFramework),
-    ...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_text'),
-    `Scripts: 'pnpm dev', 'pnpm lint', 'pnpm build', 'pnpm start'${displayFramework === 'SvelteKit' ? ", 'pnpm check'" : ''} (0 errors/warnings).`
+    ...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_text', name, validatedDials.design_variance)
   ];
   return Array.from(new Set(directives));
-}
-
-function getTextCriticalSkills(fwBase: string | null): string[] {
-  const list: Array<string | null> = [
-    fwBase ? `jonin-skill/${fwBase}-ui-expert` : null,
-    fwBase ? `jonin-skill/${fwBase}-code-expert` : null,
-    fwBase ? `jonin-skill/motion-${fwBase}` : null,
-    'jonin-skill/framer-motion-animator',
-    'jonin-skill/svg-animation-motion-expert',
-    'jonin-skill/web-3d-graphics-expert',
-    'jonin-skill/glsl-shader-expert',
-    'jonin-skill/reference-style-design',
-    'jonin-skill/build-directives-manifest',
-    'jonin-skill/tailwind-design-system',
-    'jonin-skill/taste-skill-frontend-expert'
-  ];
-  return list.filter((s): s is string => Boolean(s));
 }
 
 function safeCloseDb(conn: Database | null): void {
@@ -107,13 +46,7 @@ function safeCloseDb(conn: Database | null): void {
 
 function loadEmbeddedTextSkills(displayFramework: string): ReturnType<typeof buildSpecCommon.loadSkillContentForBuild> {
   let skillBlocks: ReturnType<typeof buildSpecCommon.loadSkillContentForBuild> = [];
-  const fwLower = displayFramework.toLowerCase();
-  const fwBase = fwLower.includes('svelte')
-    ? 'svelte'
-    : (fwLower.includes('next') || fwLower.includes('react')
-      ? 'nextjs'
-      : (fwLower.includes('nuxt') ? 'nuxt' : (fwLower.includes('angular') ? 'angular' : null)));
-  const criticalSkills = getTextCriticalSkills(fwBase);
+  const criticalSkills = buildSpecCommon.resolveScopedJoninSkills(displayFramework, 'build_from_text').embedded;
   let textConn: Database | null = null;
   try {
     textConn = db.getDb();
@@ -153,14 +86,11 @@ function buildFromText(
   }
 
   const displayFramework = frameworkSpec.display;
-  const agentSkills = resolveTextSkills(displayFramework, agentName);
+  const agentSkills = resolveTextSkills(displayFramework, description);
   const motion3dBlueprint = framerRea.getFrameworkMotion3dBlueprint(frameworkSpec.canonical);
   const directives = assembleTextDirectives({
     displayFramework, name, description, frameworkSpec, validatedDials
   });
-  directives.push(
-    `Motion & 3D (${motion3dBlueprint.display}): ${motion3dBlueprint.motion_architecture.primary_library} + ${motion3dBlueprint.three_d_rendering_approach.primary_stack.join(' + ')}.`
-  );
 
   const spec = {
     status: 'success',
@@ -177,13 +107,9 @@ function buildFromText(
     component_discovery_source: configAccess.getConfigValue('framer_marketplace_url'),
     chunin_playwright_rea_required: true,
     chunin_rea_findings: {
-      discovery_source: configAccess.getConfigValue('framer_marketplace_url'),
       target_framework: motion3dBlueprint.framework,
       motion_library: motion3dBlueprint.motion_architecture.primary_library,
-      motion_primitives: motion3dBlueprint.motion_architecture.primitives,
-      three_d_stack: motion3dBlueprint.three_d_rendering_approach.primary_stack,
-      dependencies: motion3dBlueprint.dependencies_and_versions,
-      reference_docs: motion3dBlueprint.reference_docs
+      three_d_stack: motion3dBlueprint.three_d_rendering_approach.primary_stack
     },
     framer_licensing_boundaries: {
       evaluate_free_and_paid: true,
@@ -194,23 +120,16 @@ function buildFromText(
     description,
     design_brief: buildSpecCommon.buildDesignBrief(name, description),
     taste_skill_source: process.env.KONOHA_TASTE_SKILL_DOCS || configAccess.getConfigValue('taste_skill_docs_url'),
-    taste_skill_read: 'Craft checklist after design brief is authored.',
     taste_skill_audits: ['em_dash', 'pre_flight', 'section_layout_repetition', 'hero_discipline', 'preservation', 'brand_fidelity', 'zero_ai_slop', 'sdlc_readiness'],
+    theme_contract: buildSpecCommon.buildThemeContract(displayFramework),
     design_tokens: {
-      perspective: '1200px',
-      tilt_max: '12deg',
-      transition: '300ms',
-      entrance: '500ms',
-      hero_content_entrance: '600ms',
-      ...buildSpecCommon.buildReferenceDesignTokens(name),
+      ...buildSpecCommon.buildReferenceDesignTokens(name, frameworkSpec.canonical, validatedDials.design_variance),
       generator_meta: '<meta name="generator" content="Build by konoha">',
       footer_signature: 'Build by konoha',
       zero_emoji_policy: true
     },
     directives,
     required_skills: agentSkills,
-    skill_load_sequence: agentSkills,
-    delegate_constraints: directives,
     taste_dials: validatedDials,
     scaffold_command: frameworkSpec.scaffold_command || '',
     validation_commands: frameworkSpec.validation,
@@ -225,6 +144,10 @@ function buildFromText(
 export {
   BUILD_FRAMEWORKS,
   CURATED_FONT_POOL,
+  DESKTOP_NAV_PATTERNS,
+  HERO_LAYOUT_PATTERNS,
+  CARD_MOTION_TYPES,
+  FRAMEWORK_CARD_MOTION_SPECS,
   validateBuildInput,
   resolveBuildSourceDir,
   normalizeFrameworkName,

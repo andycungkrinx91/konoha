@@ -40,7 +40,8 @@ const { isCanonicalSkill, isEmbeddedReference } = require('./canonical_skills.js
 type MigrateMod = typeof import('./migrate.js');
 
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
-const _PROJECT_SKILLS_CACHE: Record<string, string> = {};
+const _WORKSPACE_SYNC_CACHE = new Map<string, string>();
+const _SKILL_MD_EXCLUDES = new Set(['skill.md', 'readme.md', 'license.md', 'changelog.md']);
 
 function _resolveNormDir(dirPath: string): string {
   let resolved = path.resolve(dirPath);
@@ -93,16 +94,22 @@ function autoDetectSkills(skillsDir: string): string[] {
 
 function _openProjectSkillsConn(): Database | null {
   try {
-    const db = getDb();
+    const db = getDb() as {
+      acquirePooledConnection?: (dbPath?: string | null, loadVector?: boolean) => Database;
+      getDb: (dbPath?: string | null, loadVector?: boolean) => Database;
+    } | null;
     if (!db) return null;
-    const conn = db.getDb();
+    const conn = typeof db.acquirePooledConnection === 'function'
+      ? db.acquirePooledConnection(null, false)
+      : db.getDb(null, false);
     const hasSkills = conn.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='skills'").get();
     if (!hasSkills) {
       const migrateModule = require('./migrate.js') as MigrateMod & { setupDb?: (conn: Database) => Database };
       if (typeof migrateModule.setupDb === 'function') migrateModule.setupDb(conn);
     }
     return conn;
-  } catch {
+  } catch (err) {
+    process.stderr.write(`[mcp konoha] Warning: failed to open project skills DB: ${(err as Error).message}\n`);
     return null;
   }
 }
@@ -141,34 +148,132 @@ function _isDuplicateWorkspaceSkill(
   }
 }
 
-function _migrateSingleCandidateDir(
-  cdir: string,
-  migratedSkills: string[],
-  conn: Database | null,
-  normWsPrefix: string,
-  seenHashes: Map<string, Set<string>>
-): void {
-  if (!fs.existsSync(cdir) || !fs.statSync(cdir).isDirectory()) return;
-  try {
-    const st = fs.statSync(cdir);
-    const cacheKey = `${cdir}:${st.mtimeMs}:${st.size}`;
-    if (_PROJECT_SKILLS_CACHE[cdir] === cacheKey) return;
+interface DetectedCandidateDir {
+  cdir: string;
+  detected: string[];
+}
 
-    const detected = autoDetectSkills(cdir);
-    _PROJECT_SKILLS_CACHE[cdir] = cacheKey;
-    if (!detected || detected.length === 0) return;
+function _appendSkillStatParts(skillDir: string, parts: string[]): void {
+  const skillMd = path.join(skillDir, 'SKILL.md');
+  const st = fs.statSync(skillMd, { throwIfNoEntry: false });
+  if (st && st.isFile()) parts.push(`${skillMd}:${st.mtimeMs}:${st.size}`);
 
-    const migrateModule = require('./migrate.js') as MigrateMod;
-    for (const skillName of detected) {
-      if (_isDuplicateWorkspaceSkill(conn, normWsPrefix, skillName, cdir, seenHashes)) continue;
-      const cnt = migrateModule.migrateSingleSkill(skillName, cdir, conn);
-      if (cnt > 0) {
-        migratedSkills.push(`${skillName} (${cdir})`);
-        process.stderr.write(`[mcp konoha] Auto-migrated project skill '${skillName}' from ${cdir} into konoha.db\n`);
-      }
+  const refsDir = path.join(skillDir, 'references');
+  const refsStat = fs.statSync(refsDir, { throwIfNoEntry: false });
+  if (refsStat && refsStat.isDirectory()) {
+    for (const file of fs.readdirSync(refsDir).sort()) {
+      if (!file.endsWith('.md')) continue;
+      const fp = path.join(refsDir, file);
+      const fst = fs.statSync(fp, { throwIfNoEntry: false });
+      if (fst && fst.isFile()) parts.push(`${fp}:${fst.mtimeMs}:${fst.size}`);
     }
-  } catch (e) {
-    process.stderr.write(`[mcp konoha] Error auto-migrating project skills from ${cdir}: ${(e as Error).message}\n`);
+  }
+
+  for (const file of fs.readdirSync(skillDir).sort()) {
+    if (!file.endsWith('.md') || _SKILL_MD_EXCLUDES.has(file.toLowerCase())) continue;
+    const fp = path.join(skillDir, file);
+    const fst = fs.statSync(fp, { throwIfNoEntry: false });
+    if (fst && fst.isFile()) parts.push(`${fp}:${fst.mtimeMs}:${fst.size}`);
+  }
+}
+
+function _scanWorkspaceSkillFingerprint(
+  candidateSubdirs: string[],
+  resolvedWs: string
+): { candidateDirs: DetectedCandidateDir[]; skillCount: number; fingerprint: string } {
+  const candidateDirs: DetectedCandidateDir[] = [];
+  const parts: string[] = [resolvedWs];
+  let skillCount = 0;
+
+  for (const cdir of candidateSubdirs) {
+    const dirStat = fs.statSync(cdir, { throwIfNoEntry: false });
+    if (!dirStat || !dirStat.isDirectory()) continue;
+    parts.push(`dir:${cdir}:${dirStat.mtimeMs}:${dirStat.size}`);
+    const detected = autoDetectSkills(cdir).sort();
+    if (detected.length === 0) continue;
+    candidateDirs.push({ cdir, detected });
+    skillCount += detected.length;
+    for (const skillName of detected) {
+      _appendSkillStatParts(path.join(cdir, skillName), parts);
+    }
+  }
+
+  const fingerprint = crypto.createHash('sha256').update(parts.join('\n'), 'utf8').digest('hex');
+  return { candidateDirs, skillCount, fingerprint };
+}
+
+function _getDbFileStamp(dbPath: string | null | undefined): string {
+  if (!dbPath || dbPath === ':memory:') return String(dbPath || '');
+  const st = fs.statSync(dbPath, { throwIfNoEntry: false });
+  if (!st || !st.isFile()) return `${dbPath}:missing`;
+  return `${path.resolve(dbPath)}:${st.dev}:${st.ino}`;
+}
+
+function _getWorkspaceStampId(resolvedWs: string): string {
+  const hash = crypto.createHash('sha256').update(resolvedWs, 'utf8').digest('hex').slice(0, 24);
+  return `proj_skills_sync:${hash}`;
+}
+
+function _getProjectHashForWs(resolvedWs: string): string {
+  let canonical = resolvedWs;
+  try {
+    if (fs.existsSync(canonical)) canonical = fs.realpathSync(canonical);
+  } catch { /* fallback to resolved path */ }
+  return crypto.createHash('sha256').update(canonical, 'utf8').digest('hex').slice(0, 12);
+}
+
+function _hasAnyProjectSkillRows(conn: Database, ws: string): boolean {
+  const wsHash = _getProjectHashForWs(path.resolve(ws));
+  const byHash = conn.prepare("SELECT 1 FROM skills WHERE tags LIKE '%scope:project%' AND tags LIKE ? LIMIT 1").get(`%project_hash:${wsHash}%`);
+  if (byHash) return true;
+  const normWs = path.resolve(ws) + path.sep;
+  const rows = conn.prepare("SELECT file_path FROM skills WHERE file_path IS NOT NULL AND tags LIKE '%scope:project%'").all() as Array<{ file_path?: unknown }>;
+  return rows.some((r) => typeof r.file_path === 'string' && path.resolve(r.file_path).startsWith(normWs));
+}
+
+function _isDbWorkspaceStampCurrent(
+  conn: Database,
+  resolvedWs: string,
+  fingerprint: string,
+  skillCount: number
+): boolean {
+  try {
+    const hasMigrations = conn.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'").get();
+    if (!hasMigrations) return false;
+    const row = conn.prepare('SELECT checksum_sha256 FROM schema_migrations WHERE migration_id = ?').get(_getWorkspaceStampId(resolvedWs)) as { checksum_sha256?: unknown } | undefined;
+    if (!row || row.checksum_sha256 !== fingerprint) return false;
+    if (skillCount === 0) return !_hasAnyProjectSkillRows(conn, resolvedWs);
+    return _hasAnyProjectSkillRows(conn, resolvedWs);
+  } catch {
+    return false;
+  }
+}
+
+function _recordDbWorkspaceStamp(conn: Database, resolvedWs: string, fingerprint: string): void {
+  try {
+    const hasMigrations = conn.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'").get();
+    if (!hasMigrations) return;
+    conn.prepare(
+      'INSERT OR REPLACE INTO schema_migrations (migration_id, checksum_sha256, applied_at, execution_ms) VALUES (?, ?, ?, ?)'
+    ).run(_getWorkspaceStampId(resolvedWs), fingerprint, new Date().toISOString(), 0);
+  } catch { /* non-fatal when minimal test schema lacks schema_migrations */ }
+}
+
+function _migrateSingleCandidateDir(
+  entry: DetectedCandidateDir,
+  migratedSkills: string[],
+  conn: Database,
+  normWsPrefix: string,
+  seenHashes: Map<string, Set<string>>,
+  migrateModule: MigrateMod
+): void {
+  for (const skillName of entry.detected) {
+    if (_isDuplicateWorkspaceSkill(conn, normWsPrefix, skillName, entry.cdir, seenHashes)) continue;
+    const cnt = migrateModule.migrateSingleSkill(skillName, entry.cdir, conn);
+    if (cnt > 0) {
+      migratedSkills.push(`${skillName} (${entry.cdir})`);
+      process.stderr.write(`[mcp konoha] Auto-migrated project skill '${skillName}' from ${entry.cdir} into konoha.db\n`);
+    }
   }
 }
 
@@ -190,6 +295,29 @@ function _pruneDeletedProjectSkillRows(conn: Database, ws: string): void {
       }
     }
   } catch (_) { /* best-effort */ }
+}
+
+function _runProjectSkillSyncTransaction(
+  conn: Database,
+  ws: string,
+  resolvedWs: string,
+  scan: { candidateDirs: DetectedCandidateDir[]; fingerprint: string },
+  migratedSkills: string[]
+): void {
+  const normWsPrefix = resolvedWs + path.sep;
+  const seenHashes = new Map<string, Set<string>>();
+  const migrateModule = scan.candidateDirs.length > 0 ? (require('./migrate.js') as MigrateMod) : null;
+
+  const runSyncTx = conn.transaction(() => {
+    if (migrateModule) {
+      for (const entry of scan.candidateDirs) {
+        _migrateSingleCandidateDir(entry, migratedSkills, conn, normWsPrefix, seenHashes, migrateModule);
+      }
+    }
+    _pruneDeletedProjectSkillRows(conn, ws);
+    _recordDbWorkspaceStamp(conn, resolvedWs, scan.fingerprint);
+  });
+  runSyncTx();
 }
 
 function autoMigrateProjectSkills(workspaceRoot: string | null = null): string[] {
@@ -229,14 +357,34 @@ function autoMigrateProjectSkills(workspaceRoot: string | null = null): string[]
   ];
 
   const migratedSkills: string[] = [];
-  const normWsPrefix = path.resolve(ws) + path.sep;
-  const seenHashes = new Map<string, Set<string>>();
+  const resolvedWs = path.resolve(ws);
+  const scan = _scanWorkspaceSkillFingerprint(candidateSubdirs, resolvedWs);
+  const dbFacade = getDb() as { DB_PATH?: string } | null;
+  const activeDbPath = dbFacade && typeof dbFacade.DB_PATH === 'string' ? dbFacade.DB_PATH : '';
+  const memKey = `${resolvedWs}::${activeDbPath}`;
+  const dbFileStamp = _getDbFileStamp(activeDbPath);
+  const cachedMemStamp = `${dbFileStamp}::${scan.fingerprint}`;
+
+  if (_WORKSPACE_SYNC_CACHE.get(memKey) === cachedMemStamp) {
+    return migratedSkills;
+  }
+
+  if (scan.skillCount === 0 && activeDbPath && activeDbPath !== ':memory:' && !fs.existsSync(activeDbPath)) {
+    return migratedSkills;
+  }
+
   const conn = _openProjectSkillsConn();
+  if (!conn) return migratedSkills;
+
   try {
-    for (const cdir of candidateSubdirs) _migrateSingleCandidateDir(cdir, migratedSkills, conn, normWsPrefix, seenHashes);
-    if (conn) _pruneDeletedProjectSkillRows(conn, ws);
-  } catch (_) { /* best-effort */ } finally {
-    try { if (conn) conn.close(); } catch (_) { /* ignore */ }
+    if (!_isDbWorkspaceStampCurrent(conn, resolvedWs, scan.fingerprint, scan.skillCount)) {
+      _runProjectSkillSyncTransaction(conn, ws, resolvedWs, scan, migratedSkills);
+    }
+    _WORKSPACE_SYNC_CACHE.set(memKey, `${_getDbFileStamp(activeDbPath)}::${scan.fingerprint}`);
+  } catch (err) {
+    process.stderr.write(`[mcp konoha] Error auto-migrating project skills: ${(err as Error).message}\n`);
+  } finally {
+    try { conn.close(); } catch (_) { /* ignore */ }
   }
 
   return migratedSkills;

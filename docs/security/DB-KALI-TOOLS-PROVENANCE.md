@@ -1,6 +1,6 @@
 # `kali_tools` — provenance audit and disposition
 
-> **Historical snapshot, paths reflect the tree at that date.** Pre-TypeScript migration (schema v7/v8): the `.js` file paths, line numbers, and table counts below preserve the original audit evidence verbatim. In the current v2.2.26 Pure TypeScript tree, those modules live at `packages/domain/src/workflow/akatsuki/{lab_db,lab,init}.ts` (with `src/workflow/akatsuki/` shims), `packages/kernel/src/db_schema.ts`, and `tests/test_*.ts` under schema v11 (`53` base / `37` declared tables).
+> **Historical snapshot, paths reflect the tree at that date.** Pre-TypeScript migration (schema v7/v8) — `.js` paths, line numbers, and table counts below stay verbatim. In `v2.2.28`, live code lives in `packages/domain/src/workflow/akatsuki/{lab_db,lab,init}.ts` (`src/workflow/akatsuki/` shims) and `packages/kernel/src/db_schema.ts` at schema v11 (`53` base / `37` declared tables).
 
 Plan reference: Section 7. Audit scope: the `kali_tools` table observed in the developer's
 live `~/.konoha/konoha.db`. **No live database was modified by this audit.**

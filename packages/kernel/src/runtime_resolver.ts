@@ -22,6 +22,7 @@ export interface NodeCandidateInfo {
 export interface ResolveNodeOptions {
   minMajor?: number;
   minMinor?: number;
+  preserveCallerPathOrder?: boolean;
 }
 
 const {
@@ -206,14 +207,65 @@ export function resolveCompatibleNode(options: ResolveNodeOptions = {}): string 
   );
 }
 
+function isRegularFile(p: string): boolean {
+  try {
+    return fs.statSync(p).isFile();
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false;
+    swallow(err, 'runtime_resolver.isRegularFile');
+    return false;
+  }
+}
+
+function isSamePathEntry(a: string, b: string): boolean {
+  if (process.platform === 'win32') {
+    return path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+  }
+  return a === b;
+}
+
+function preservePathWithNodeBin(
+  nodeBinDir: string,
+  existingPath: string | undefined,
+  options: ResolveNodeOptions = {}
+): string {
+  const parts = (existingPath || '').split(path.delimiter).filter(Boolean);
+  const minMajor = options.minMajor ?? 24;
+  const minMinor = options.minMinor ?? 0;
+  const nodeExeName = process.platform === 'win32' ? 'node.exe' : 'node';
+
+  for (let i = 0; i < parts.length; i += 1) {
+    const candidate = path.join(parts[i], nodeExeName);
+    if (!isRegularFile(candidate)) continue;
+    if (checkNodeCandidate(candidate, minMajor, minMinor)) {
+      return parts.join(path.delimiter);
+    }
+    const before = parts.slice(0, i).filter((p) => !isSamePathEntry(p, nodeBinDir));
+    const after = parts.slice(i).filter((p) => !isSamePathEntry(p, nodeBinDir));
+    return [...before, nodeBinDir, ...after].join(path.delimiter);
+  }
+
+  return parts.some((p) => isSamePathEntry(p, nodeBinDir))
+    ? parts.join(path.delimiter)
+    : [...parts, nodeBinDir].join(path.delimiter);
+}
+
 function prependPath(nodeBinDir: string, existingPath: string | undefined): string {
   const parts = (existingPath || '').split(path.delimiter).filter((p) => Boolean(p && p !== nodeBinDir));
   return [nodeBinDir, ...parts].join(path.delimiter);
 }
 
-function applyNodeBinToEnv(childEnv: NodeJS.ProcessEnv, nodeBinDir: string): void {
+function applyNodeBinToEnv(
+  childEnv: NodeJS.ProcessEnv,
+  nodeBinDir: string,
+  options: ResolveNodeOptions = {}
+): void {
   if (!nodeBinDir) return;
-  childEnv.PATH = prependPath(nodeBinDir, childEnv.PATH || childEnv.Path);
+  const existing = childEnv.PATH || childEnv.Path;
+  childEnv.PATH = options.preserveCallerPathOrder
+    ? preservePathWithNodeBin(nodeBinDir, existing, options)
+    : prependPath(nodeBinDir, existing);
   if (process.platform === 'win32') childEnv.Path = childEnv.PATH;
 }
 
@@ -224,7 +276,7 @@ export function resolveCompatibleNodeEnv(
   const childEnv: NodeJS.ProcessEnv = { ...baseEnv };
   const nodePath = resolveCompatibleNode(options);
   const nodeBinDir = path.dirname(nodePath);
-  applyNodeBinToEnv(childEnv, nodeBinDir);
+  applyNodeBinToEnv(childEnv, nodeBinDir, options);
   childEnv.KONOHA_NODE = nodePath;
   return { env: childEnv, nodePath, nodeBinDir };
 }

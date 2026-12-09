@@ -255,6 +255,69 @@ async function runTests(): Promise<void> {
     assert.ok(backendPlanContent.includes('`@genin`') && backendPlanContent.includes('`@anbu`') && backendPlanContent.includes('`@kage`'));
     console.log('  ✓ Non-frontend engineering prompt compiles structured backend Action Plan');
 
+    // SvelteKit ecommerce QRIS prompt with unset agent & stubbed task resolves Lead Specialist: @jonin and orders @jonin -> @anbu -> @akatsuki -> @kage
+    const { compileGate1ActionPlan, ensureCompiledGate1Plan } = require('../dist/src/mcp/gate1_plan_compiler');
+    const projSvelte = path.join(tmpRoot, 'svelte-qris-shop');
+    const taskSvelte = path.join(tmpRoot, 'tasks', 'task_svelte_qris_1');
+    fs.mkdirSync(projSvelte, { recursive: true });
+    fs.mkdirSync(taskSvelte, { recursive: true });
+    const sveltePrompt = '/konoha Build a SvelteKit ecommerce website with product images, smooth motion transitions, dummy QRIS payment, and production build';
+    const svelteStatus: Record<string, any> = {
+      task_id: 'task_svelte_qris_1',
+      project_path: projSvelte,
+      prompt: sveltePrompt,
+      tasks: [{ id: 'task_1', agent: 'sannin', task: sveltePrompt, status: 'pending' }]
+    };
+    const sveltePlan = ensureCompiledGate1Plan(svelteStatus, taskSvelte, projSvelte) as string;
+    assert.ok(sveltePlan && sveltePlan.includes('**Lead Specialist:** `@jonin`'), 'Unset agent on SvelteKit site must resolve Lead Specialist: @jonin');
+    const svelteAgents = (svelteStatus.tasks as Array<{ agent: string }>).map((t) => t.agent);
+    const akIdx = svelteAgents.indexOf('akatsuki');
+    const anbuIdx = svelteAgents.indexOf('anbu');
+    const kageIdx = svelteAgents.indexOf('kage');
+    assert.ok(anbuIdx > 0, 'Frontend pipeline must include @anbu CLI verification gate');
+    assert.ok(akIdx > anbuIdx, 'Frontend pipeline must schedule @akatsuki Blue Mode security gate after @anbu');
+    assert.ok(kageIdx > akIdx, 'Frontend pipeline must place @akatsuki before @kage final gate');
+
+    const backendApiSpec = compileGate1ActionPlan({
+      prompt: 'Build REST backend API webhook service with Postgres for ecommerce orders'
+    });
+    assert.ok(backendApiSpec.planMarkdown.includes('**Lead Specialist:** `@anbu`'), 'Backend API/webhook prompt without frontend tech must remain @anbu');
+
+    const arsyaPrompt = 'build me website ecommerce production grade mvp with Qris payment using svelte. Name site is Arsya Gaming Store';
+    const arsyaSpec = compileGate1ActionPlan({
+      prompt: arsyaPrompt,
+      routedSkills: ['jonin-skill', 'i-have-adhd', 'antislop', 'antislop-ui', 'antislop-human', 'antislop-layoutmobile', 'antislop-code']
+    });
+    assert.strictEqual(arsyaSpec.projectTitle, 'Arsya Gaming Store', 'Name site is ... must extract Arsya Gaming Store');
+    assert.strictEqual(arsyaSpec.framework, 'sveltekit');
+    assert.ok(arsyaSpec.planMarkdown.includes('arsya-gaming-store'), 'Scaffold slug must be arsya-gaming-store');
+    assert.strictEqual(arsyaSpec.planMarkdown.includes('me-website-ecommerce'), false, 'Slug must never leak leading me- prefix');
+    assert.ok(arsyaSpec.planMarkdown.includes('**Package Manager:** pnpm'), 'Frontend Gate 1 plan must specify pnpm');
+    assert.strictEqual(/\bnpm\s+(?:run|install|i|ci|create|exec|test)\b/i.test(arsyaSpec.planMarkdown), false, 'Frontend Gate 1 plan must not prescribe npm commands');
+    assert.strictEqual(arsyaSpec.planMarkdown.includes('<html data-scroll-behavior="smooth">'), false, 'SvelteKit Gate 1 plan must omit Next.js <html data-scroll-behavior="smooth">');
+    for (const refSkill of ['jonin-skill/svelte-ui-expert', 'jonin-skill/svelte-code-expert', 'jonin-skill/motion-svelte']) {
+      assert.ok(arsyaSpec.planMarkdown.includes(refSkill), `Matched Skills must include ${refSkill}`);
+    }
+    const matchedLine = arsyaSpec.planMarkdown.split('\n').find((l: string) => l.includes('**Matched Skills:**')) || '';
+    assert.strictEqual(matchedLine.includes('antislop'), false, 'Website Gate 1 Matched Skills must exclude generic antislop* skills');
+    assert.strictEqual(matchedLine.includes('i-have-adhd'), false, 'Website Gate 1 Matched Skills must exclude generic i-have-adhd');
+    assert.ok(arsyaSpec.planMarkdown.includes('Light/Dark/System') && arsyaSpec.planMarkdown.includes('data-theme-toggle'), 'SvelteKit Gate 1 PLAN must include 3-mode Light/Dark/System toggle');
+
+    const arsyaNext = compileGate1ActionPlan({
+      prompt: 'Build Next.js ecommerce store. Site name: Arsya Gaming Store'
+    });
+    assert.strictEqual(arsyaNext.projectTitle, 'Arsya Gaming Store');
+    assert.ok(arsyaNext.planMarkdown.includes('<html data-scroll-behavior="smooth">'), 'Next.js Gate 1 plan must keep <html data-scroll-behavior="smooth">');
+    assert.ok(arsyaNext.planMarkdown.includes('Light/Dark/System') && arsyaNext.planMarkdown.includes('data-theme-toggle'), 'Next.js Gate 1 PLAN must include 3-mode Light/Dark/System toggle');
+    for (const nextRef of ['jonin-skill/nextjs-ui-expert', 'jonin-skill/nextjs-code-expert', 'jonin-skill/motion-nextjs']) {
+      assert.ok(arsyaNext.planMarkdown.includes(nextRef), `Next.js Matched Skills must include ${nextRef}`);
+    }
+
+    const noNameSpec = compileGate1ActionPlan({ prompt: 'build me website ecommerce checking hostname is production' });
+    assert.strictEqual(/^me\b/i.test(noNameSpec.projectTitle), false, 'Fallback title must strip leading me');
+    assert.notStrictEqual(noNameSpec.projectTitle, 'production', 'Word suffix like hostname is must not falsely extract title');
+    console.log('  ✓ SvelteKit QRIS plan defaults Lead Specialist to @jonin with @anbu + @akatsuki gates before @kage');
+
     console.log('\nAll test_gate1_workspace_plan_md tests passed successfully!');
   } finally {
     for (const dir of cleanupDirs) {

@@ -4,7 +4,7 @@ import fs = require('fs');
 import path = require('path');
 import workflowCommon = require('../../workflow_common');
 import budget = require('../budget');
-import { swallow } from '@konoha/kernel';
+import { swallow, slicePreservingHeadMiddleTail } from '@konoha/kernel';
 
 /** Renders the brief as the executor-facing contract block. */
 export function formatBriefBlock(brief: unknown): string {
@@ -53,7 +53,7 @@ export function buildBriefObject(params: {
 
   return {
     objective,
-    plan_reference: planText.slice(0, 300),
+    plan_reference: slicePreservingHeadMiddleTail(planText, 300, { markerLabel: 'plan-ref' }),
     architecture_boundaries: {
       zero_slop: true,
       circuit_breaker_active: true,

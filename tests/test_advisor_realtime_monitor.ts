@@ -365,6 +365,52 @@ async function runTests() {
   assert.ok(advisorInstr.includes('STRICT READ-ONLY idle supervision'), 'Advisor must carry its read-only constraints without an agents-table row');
   assert.ok(advisorInstr.includes('ADVISOR_IDLE_TURN'), 'Advisor must still receive the task instructions');
 
+  // Advisor Drift Fidelity: 1-word echo on >=4-token goal triggers goal_drift; >=2 overlap passes.
+  const oneWordEchoDrift = checkPlanTodoGoalDrift({
+    agent: 'anbu',
+    status: 'in_progress',
+    delegatedTodo: 'Implement JWT authentication endpoints and login middleware',
+    goal: 'Implement JWT authentication endpoints and login middleware',
+    summary: 'Adjusted unrelated sidebar stylesheet padding and updated one authentication comment line'
+  });
+  assert.ok(oneWordEchoDrift.some((v) => v.type === 'goal_drift'), '1-word domain echo on >=4-token goal must trigger goal_drift');
+
+  const multiOverlapOk = checkPlanTodoGoalDrift({
+    agent: 'anbu',
+    status: 'in_progress',
+    delegatedTodo: 'Implement JWT authentication endpoints and login middleware',
+    goal: 'Implement JWT authentication endpoints and login middleware',
+    summary: 'Implemented JWT authentication validation and hardened login middleware error paths cleanly'
+  });
+  assert.strictEqual(multiOverlapOk.some((v) => v.type === 'goal_drift'), false, '>=2 goal domain tokens must not false-trigger goal_drift');
+
+  // Zero silent eviction: tasteSkillBlock / docDesignBlock never drop without core or explicit omission marker.
+  const tightJoninResp = JSON.parse(runMcpAgent('jonin', {
+    task: 'Build landing showcase header and card layout.',
+    context: 'Heavy context detail '.repeat(260),
+    project_path: budgetProjDir
+  }));
+  const tightJoninInstr = tightJoninResp.instructions || '';
+  assert.ok(
+    tightJoninInstr.includes('### Taste-Skill Design Engine')
+      || tightJoninInstr.includes('[taste-core]')
+      || tightJoninInstr.includes('[taste-block omitted: budget]'),
+    'jonin tight budget must preserve taste block, compact taste-core, or explicit omission marker'
+  );
+
+  const tightDocResp = JSON.parse(runMcpAgent('tokubetsu-jonin', {
+    task: 'Author architecture design doc.',
+    context: 'Overload context '.repeat(350),
+    project_path: budgetProjDir
+  }));
+  const tightDocInstr = tightDocResp.instructions || '';
+  assert.ok(
+    tightDocInstr.includes('### Tokubetsu-Jonin Document Engineering')
+      || tightDocInstr.includes('[doc-design-core]')
+      || tightDocInstr.includes('[doc-design-block omitted: budget]'),
+    'tokubetsu-jonin overloaded context must never silently evict docDesignBlock'
+  );
+
   fs.rmSync(tmpDir, { recursive: true, force: true });
   console.log('PASS test_advisor_realtime_monitor.js');
 }

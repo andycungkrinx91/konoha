@@ -339,6 +339,7 @@ function handleDocumentCompletion(status: WorkflowStatus, context: AnyRec, dispa
   status.phase = 'document';
   status.status = 'failed';
   status.error = gateResult.error ?? undefined;
+  (require('./worktree_cleanup') as typeof import('./worktree_cleanup')).cleanupWorkflowWorktrees({ status, taskDir: resolvedTaskDir });
   saveWorkflowStatus(resolvedTaskDir as string, status);
   return {
     response: JSON.stringify({
@@ -603,11 +604,10 @@ function handleDeliverySignoffOrFinish(options: AnyRec): AnyRec {
   status.phase = 'done';
   status.report = reportPath;
   status.confidence = confidenceVal;
-  cleanupTransientScratchFiles(resolvedTaskDir);
+  cleanupTransientScratchFiles(resolvedTaskDir, status);
 
   const uniqueFiles = extractModifiedFiles(status.tasks as import('./workflow_completion_helpers').WorkflowTaskLike[]);
   const taskSummaryText = formatTaskSummary(status.tasks as import('./workflow_completion_helpers').WorkflowTaskLike[]);
-
   sendTelegramCompletion({ rootId, confidenceVal, uniqueFiles, taskSummaryText });
 
   try {

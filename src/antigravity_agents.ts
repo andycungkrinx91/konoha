@@ -10,7 +10,7 @@ import { AntigravityAgentDef } from './antigravity_agent_types';
 
 type BackupMgrMod = typeof import('@konoha/kernel');
 
-const HOME = os.homedir();
+const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 const ANTIGRAVITY_CONFIG_GLOBAL = path.join(HOME, '.gemini', 'config');
 const ANTIGRAVITY_AGENTS_GLOBAL = path.join(ANTIGRAVITY_CONFIG_GLOBAL, 'agents');
 const ANTIGRAVITY_CLI_GLOBAL = path.join(HOME, '.gemini', 'antigravity-cli');

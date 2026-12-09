@@ -71,7 +71,7 @@ const COLOR_MAP: Array<{
   { match: /\b(white|pearl|ivory|snow)\b/i, hex: '#f8fafc', accent: '#e2e8f0', emissive: null, metalness: 0.1, roughness: 0.2 }
 ];
 
-function extractPalette(prompt: unknown, defaultHex = '#6366f1'): SynthesizedPalette {
+function extractPalette(prompt: unknown, defaultHex = '#64748b'): SynthesizedPalette {
   if (!prompt || typeof prompt !== 'string') {
     return { primary: defaultHex, accent: '#94a3b8', emissive: '#38bdf8', metalness: 0.5, roughness: 0.3 };
   }

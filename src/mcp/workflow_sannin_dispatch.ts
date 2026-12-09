@@ -64,6 +64,7 @@ export interface SanninPrepareResult {
   directSubagent?: string | null;
   dorResult?: { ready: boolean; score?: number; missing?: string[] };
   executionTrack?: string;
+  editDiscipline?: string;
   parallelWorkstreams?: Array<{ agent: string; domain: string; ready_to_dispatch: boolean; task?: string }>;
   route?: SanninRouterMod.RouteDecision;
   flowHash?: string;
@@ -216,6 +217,7 @@ export async function runSanninAsync(
 export interface InstructionContext {
   selectedAgent: string;
   executionTrack: string;
+  editDiscipline?: string;
   flowHash: string;
   routedSkills: string[];
   description: string;
@@ -239,7 +241,7 @@ export function buildSanninInstructionText(
   let advisoryText = '';
   if (!ctx.dorResult.ready && ctx.dorResult.missing && ctx.dorResult.missing.length > 0) {
     advisoryText = (
-      '\n\n### ⚠️ Definition-of-Readiness (DoR) Advisory Hints\n' +
+      '\n\n### Definition-of-Readiness (DoR) Advisory Hints:\n' +
       ctx.dorResult.missing.map((m) => `- ${m}`).join('\n')
     );
   }
@@ -247,8 +249,8 @@ export function buildSanninInstructionText(
   let buildGuidance = '';
   if (ctx.selectedAgent === 'jonin' || /\b(website|web\s*app|landing\s*page|frontend|storefront|portfolio|dashboard|scaffold.*ui)\b/i.test(ctx.effPrompt)) {
     buildGuidance = (
-      '\n\n### ⚡ Website Scaffolding\n' +
-      '- Run `konoha.build_from_text` (or `build_from_source`) FIRST, then delegate to `jonin`.'
+      '\n\n### Website Scaffolding\n' +
+      'Run `konoha.build_from_text` (or `build_from_source`) first.'
     );
   }
 
@@ -265,13 +267,16 @@ export function buildSanninInstructionText(
   const trackGuidance = ctx.executionTrack === 'fast_track'
     ? '\n\n### ⚡ Fast-Track: Execute directly without 8-phase DAG.'
     : '';
+  const editDisciplineGuidance = ctx.editDiscipline === 'surgical'
+    ? '\n- **Surgical bug-fix constraint**: keep changes minimal to the broken path; avoid broad rewrites or >45% deletion churn without explicit refactor scope.'
+    : '';
   const executionBlock = (
     '\n\n## Delegation Steps\n' +
     `1. Call \`${ctx.selectedAgent}\` (\`task_id="${ctx.taskId}"\`, \`flow_hash="${ctx.flowHash}"\`).\n` +
-    '2. Report via `konoha.report_from_agent`, then call `sannin(task_dir)`.'
+    '2. Report via `konoha.report_from_agent`, then `sannin(task_dir)`.'
   );
   const advisorLine = ctx.advisorStartup
-    ? `\n\n### Idle Supervision\n- Start \`@advisor\` from turn 0: \`advisor_spawn_directive.spawn_call\`; steer drift with \`${(ctx.advisorStartup.steer_protocol || {}).tool || 'the client steer call'}\`.`
+    ? `\n\n### Idle Supervision\nStart \`@advisor\` turn 0: \`advisor_spawn_directive.spawn_call\`; steer via \`${(ctx.advisorStartup.steer_protocol || {}).tool || 'the client steer call'}\`.`
     : '';
   const spawnBlock = ctx.parallelSpawnDirective
     ? `\n\n${ctx.parallelSpawnDirective}`
@@ -280,6 +285,7 @@ export function buildSanninInstructionText(
     `**Agent**: \`${ctx.selectedAgent}\`\n` +
     routeLine +
     `**Task**: ${ctx.effPrompt}` +
+    editDisciplineGuidance +
     advisorLine +
     spawnBlock +
     executionBlock +
@@ -294,6 +300,7 @@ export interface RecordTaskContext {
   sdlcConfig: { dor_mode?: string; hitl_mode?: string };
   dorResult: { ready: boolean; score?: number; missing?: string[] };
   executionTrack: string;
+  editDiscipline?: string;
   flowHash: string;
   routedSkills: string[];
   resolvedProjPath: string;
@@ -310,7 +317,7 @@ export interface RecordTaskContext {
 
 export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
   const {
-    sdlcManager, taskId, effPrompt, sdlcConfig, dorResult, executionTrack, flowHash,
+    sdlcManager, taskId, effPrompt, sdlcConfig, dorResult, executionTrack, editDiscipline, flowHash,
     routedSkills, resolvedProjPath, resolvedSessionId, actClient, resolvedTaskDir,
     route, invocationMode, directSubagent, loadStatus, saveStatus, initAdvisor
   } = ctx;
@@ -319,6 +326,7 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
     const nextEvidence = {
       ...(existingTask && existingTask.evidence && typeof existingTask.evidence === 'object' ? existingTask.evidence : {}),
       execution_track: executionTrack,
+      edit_discipline: editDiscipline || 'standard',
       flow_hash: flowHash,
       routed_skills: routedSkills,
       active_skills: routedSkills,
@@ -355,6 +363,7 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
     st.task_id = taskId;
     st.prompt = effPrompt;
     st.execution_track = executionTrack;
+    st.edit_discipline = editDiscipline || 'standard';
     st.invocation_mode = invocationMode || 'konoha_orchestrator';
     if (directSubagent) st.direct_subagent = directSubagent.replace(/_/g, '-');
     st.session_id = resolvedSessionId;

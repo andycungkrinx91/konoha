@@ -114,8 +114,40 @@ function main() {
   }
 
   checkStaleDistPruningBehavior();
+  checkRemovedCliCommandsAndLegacyAgents();
 
   console.log('✔ Zero legacy JS guard passed: 0 tracked .js/.cjs/.mjs source files across repository.');
+}
+
+function scanForPattern(dir: string, pattern: RegExp, allowlist: string[] = []): void {
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    const normalized = full.split(path.sep).join('/');
+    if (allowlist.some((al) => normalized.includes(al))) continue;
+    if (entry.isDirectory()) {
+      scanForPattern(full, pattern, allowlist);
+    } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.js') || entry.name.endsWith('.json')) {
+      const content = fs.readFileSync(full, 'utf8');
+      if (pattern.test(content)) {
+        throw new Error(`Legacy pattern ${pattern} found in ${path.relative(ROOT, full)}`);
+      }
+    }
+  }
+}
+
+function checkRemovedCliCommandsAndLegacyAgents(): void {
+  const cliContent = fs.readFileSync(path.join(ROOT, 'dist', 'bin', 'cli.js'), 'utf8');
+  assert.ok(!cliContent.includes("cmd === 'skilladd'"), 'Banned command "skilladd" must not exist in cli.js');
+  assert.ok(!cliContent.includes("case 'skilladd':"), 'Banned case "skilladd" must not exist in cli.js');
+
+  const srcDir = path.join(ROOT, 'src');
+  scanForPattern(srcDir, /deep-code-explorer/i, [
+    'test', 'agent_manager.ts', 'agent_storage.ts', 'mcp/skills.ts', 'mcp/skills_common.ts', 'migrate.ts', 'migrate_helpers.ts'
+  ]);
+  const agentStorageContent = fs.readFileSync(path.join(srcDir, 'agent_storage.ts'), 'utf8');
+  const occurrences = (agentStorageContent.match(/deep-code-explorer/g) || []).length;
+  assert.ok(occurrences <= 3, 'deep-code-explorer in agent_storage.ts must only exist in legacy normalizer');
 }
 
 function checkStaleDistPruningBehavior(): void {
@@ -146,7 +178,8 @@ function checkStaleDistPruningBehavior(): void {
     assert.strictEqual(fs.existsSync(path.join(tmpRoot, 'dist', 'src', 'ghost_dir')), false);
     assert.strictEqual(fs.existsSync(path.join(tmpRoot, 'dist', 'bin', 'old_cmd.js')), false);
   } finally {
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+    tryRmSyncWithRetry(tmpRoot, { label: 'prune_dist_check' });
   }
 }
 

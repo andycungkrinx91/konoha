@@ -198,13 +198,22 @@ function checkCommandGuardrails(command: unknown): GuardrailViolation | null {
   function parseStage(stage: string): { tokens: string[]; bin: string; rtk: boolean } {
     var tokens = stage.trim().split(/\s+/).filter(Boolean);
     var rtk = false;
+    var rtkValueFlags = ['-f', '--file', '-o', '--output', '-c', '--config'];
     while (tokens.length) {
       var t = tokens[0];
       if (t === 'sudo' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(t)) { tokens.shift(); continue; }
-      if (t === 'rtk' && !rtk) { rtk = true; tokens.shift(); continue; }
+      if ((t === 'rtk' || t.endsWith('/rtk') || t.endsWith('\\rtk')) && !rtk) {
+        rtk = true;
+        tokens.shift();
+        while (tokens.length && tokens[0].startsWith('-')) {
+          var fl = tokens.shift() as string;
+          if (rtkValueFlags.indexOf(fl) !== -1 && tokens.length) tokens.shift();
+        }
+        continue;
+      }
       break;
     }
-    var bin = tokens.length ? stripQuotes(tokens[0]).replace(/^.*\//, '') : '';
+    var bin = tokens.length ? stripQuotes(tokens[0]).replace(/^.*[/\\]/, '') : '';
     return { tokens: tokens, bin: bin, rtk: rtk };
   }
 

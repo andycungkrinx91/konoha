@@ -172,15 +172,15 @@ function testSkipReportingAndCiSummary(): void {
   assert.strictEqual(logNoise.status, 'pass', 'normal operational log text must not trigger false skip');
 
   const wholeSuiteSkip = analyzeSuiteOutput(
-    'SKIP test_runtime_mirror_links: ~/.konoha is absent\n',
-    'test_runtime_mirror_links.ts'
+    'SKIP test_runtime_surface: ~/.konoha is absent\n',
+    'test_runtime_surface.ts'
   );
   assert.strictEqual(wholeSuiteSkip.status, 'skipped');
   assert.match(wholeSuiteSkip.reasons[0], /~\/\.konoha is absent/);
 
   const headedSkip = analyzeSuiteOutput(
-    'Running test_qa_headed_smoke...\n  SKIP: headed Chromium needs a display; Linux-only (platform=win32)\n',
-    'test_qa_headed_smoke.ts'
+    'Running test_qa_surface...\n  SKIP: headed Chromium needs a display; Linux-only (platform=win32)\n',
+    'test_qa_surface.ts'
   );
   assert.strictEqual(headedSkip.status, 'skipped');
 

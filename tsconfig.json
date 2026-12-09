@@ -21,10 +21,13 @@
       "@konoha/motion": ["./packages/motion/src/index.ts"],
       "@konoha/primitives": ["./packages/primitives/src/index.ts"],
       "@konoha/kernel": ["./packages/kernel/src/index.ts"],
+      "@konoha/kernel/*": ["./packages/kernel/src/*.ts"],
       "@konoha/domain": ["./packages/domain/src/index.ts"],
+      "@konoha/domain/*": ["./packages/domain/src/*.ts"],
       "@konoha/adapters": ["./packages/adapters/src/index.ts"],
       "@konoha/cli": ["./apps/cli/src/index.ts"],
-      "@konoha/mcp-server": ["./apps/mcp-server/src/index.ts"]
+      "@konoha/mcp-server": ["./apps/mcp-server/src/index.ts"],
+      "@konoha/mcp-server/*": ["./apps/mcp-server/src/*.ts"]
     }
   },
   "include": [

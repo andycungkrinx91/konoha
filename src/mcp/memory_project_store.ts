@@ -52,7 +52,9 @@ function formatBoundedMemories(mems: unknown): BoundedMemoryItem[] {
       source_type: (typeof m.source_type === 'string' && m.source_type) ? m.source_type : 'agent',
       source_ref: (typeof m.source_ref === 'string') ? m.source_ref : '',
       title: m.title,
-      content: rawContent && rawContent.length > 300 ? rawContent.substring(0, 300) + '...' : m.content,
+      content: rawContent && rawContent.length > 300
+        ? runtimeState.slicePreservingHeadMiddleTail(rawContent, 300, { markerLabel: 'truncated' })
+        : m.content,
       updated_at: m.updated_at
     };
   });
@@ -72,7 +74,7 @@ function getProjectContext(projectPath: string | null = null, sessionId: string 
   const safeProfile = profile ? {
     ...profile,
     context_summary: profile.context_summary && profile.context_summary.length > 500
-      ? profile.context_summary.substring(0, 500) + '...'
+      ? runtimeState.slicePreservingHeadMiddleTail(profile.context_summary, 500, { markerLabel: 'truncated' })
       : profile.context_summary
   } : null;
   return JSON.stringify({

@@ -63,6 +63,8 @@ export interface YamanakaGraphState {
   blenderVersion?: string | null;
   dccMcpVersion?: string | null;
   previewPngPath?: string | null;
+  manifestPath?: string | null;
+  manifest?: Record<string, unknown> | null;
   assetId?: string | null;
   vertexCount?: number;
   triangleCount?: number;

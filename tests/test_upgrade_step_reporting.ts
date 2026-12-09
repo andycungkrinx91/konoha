@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
@@ -284,6 +285,170 @@ async function testForcedRuntimeSyncFailurePropagation(): Promise<void> {
   assert.match(String(thinTools.reason), /returned 12 tools \(expected at least 58\)/);
 }
 
+async function testWindowsLockRetriesAcrossHelpers(): Promise<void> {
+  const { copyFile } = require(path.join(REPO_ROOT, 'dist', 'bin', 'lib', 'prompt.js')) as typeof import('../bin/lib/prompt.js');
+  const { updateExistingShim } = require(path.join(REPO_ROOT, 'dist', 'bin', 'lib', 'runtime_shims.js')) as typeof import('../bin/lib/runtime_shims.js');
+  const { pruneRemovedMirrorFiles } = require(path.join(REPO_ROOT, 'dist', 'bin', 'lib', 'mirror_prune.js')) as typeof import('../bin/lib/mirror_prune.js');
+
+  const workDir = fs.mkdtempSync(path.join(TEMP_HOME, 'win-lock-'));
+  try {
+    // copyFile creates missing parent dirs and retries transient EBUSY/EPERM locks.
+    const srcFile = path.join(workDir, 'src.txt');
+    const destFile = path.join(workDir, 'nested', 'dir', 'dest.txt');
+    fs.writeFileSync(srcFile, 'updated-runtime-bytes', 'utf8');
+    fs.mkdirSync(path.dirname(destFile), { recursive: true });
+    fs.writeFileSync(destFile, 'old', 'utf8');
+
+    let copyAttempts = 0;
+    let chmodCopyCalls = 0;
+    copyFile(srcFile, destFile, {
+      platform: 'win32',
+      sleepFn: () => {},
+      fsOps: {
+        copyFileSync: (s: string, d: string) => {
+          copyAttempts += 1;
+          if (copyAttempts === 1) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+          if (copyAttempts === 2) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+          fs.copyFileSync(s, d);
+        },
+        chmodSync: (p: string, m: number) => {
+          chmodCopyCalls += 1;
+          fs.chmodSync(p, m);
+        }
+      }
+    });
+    assert.equal(copyAttempts, 3, 'copyFile must retry transient Windows EBUSY/EPERM locks');
+    assert.equal(chmodCopyCalls >= 1, true, 'copyFile must clear read-only attribute before retry');
+    assert.equal(fs.readFileSync(destFile, 'utf8'), 'updated-runtime-bytes');
+
+    // Missing source file still fails immediately with ENOENT (no spurious sleep/swallow).
+    let sleepsOnNonRetryable = 0;
+    assert.throws(
+      () => copyFile(path.join(workDir, 'nonexistent.txt'), destFile, { platform: 'win32', sleepFn: () => { sleepsOnNonRetryable += 1; } }),
+      /ENOENT/
+    );
+    assert.equal(sleepsOnNonRetryable, 0, 'non-retryable ENOENT must fail immediately');
+
+    // updateExistingShim retries Windows EBUSY/EPERM when refreshing konoha.cmd.
+    const shimPath = path.join(workDir, 'konoha.cmd');
+    fs.writeFileSync(shimPath, '@echo off\r\necho stale\r\n', 'utf8');
+    let shimWrites = 0;
+    const shimReport = { updated: [], created: [], ok: [], failed: [], sourceCli: null };
+    updateExistingShim(shimPath, '@echo off\r\necho fresh\r\n', {
+      isWin: true,
+      retryOpts: {
+        platform: 'win32',
+        sleepFn: () => {},
+        fsOps: {
+          writeFileSync: (p: string, content: string | Buffer, opts?: import('node:fs').WriteFileOptions) => {
+            shimWrites += 1;
+            if (shimWrites < 3) throw Object.assign(new Error('EBUSY shim lock'), { code: shimWrites === 1 ? 'EBUSY' : 'EACCES' });
+            fs.writeFileSync(p, content, opts);
+          }
+        }
+      }
+    }, shimReport);
+    assert.equal(shimWrites, 3, 'updateExistingShim must retry Windows EBUSY/EACCES locks');
+    assert.deepEqual(shimReport.updated, [shimPath]);
+    assert.match(fs.readFileSync(shimPath, 'utf8'), /echo fresh/);
+
+    // pruneRemovedMirrorFiles retries ENOTEMPTY/EBUSY/EPERM during stale mirror deletion.
+    const srcTree = path.join(workDir, 'src-tree');
+    const destTree = path.join(workDir, 'dest-tree');
+    fs.mkdirSync(path.join(srcTree, 'keep'), { recursive: true });
+    fs.writeFileSync(path.join(srcTree, 'keep', 'a.js'), 'ok', 'utf8');
+    fs.mkdirSync(path.join(destTree, 'keep'), { recursive: true });
+    fs.mkdirSync(path.join(destTree, 'stale-dir'), { recursive: true });
+    fs.writeFileSync(path.join(destTree, 'keep', 'a.js'), 'ok', 'utf8');
+    fs.writeFileSync(path.join(destTree, 'stale-dir', 'old.js'), 'stale', 'utf8');
+
+    let pruneRmCalls = 0;
+    const removedCount = pruneRemovedMirrorFiles(srcTree, destTree, {
+      platform: 'win32',
+      sleepFn: () => {},
+      fsOps: {
+        rmSync: (targetPath: string, opts?: import('node:fs').RmOptions) => {
+          pruneRmCalls += 1;
+          if (pruneRmCalls === 1) throw Object.assign(new Error('ENOTEMPTY'), { code: 'ENOTEMPTY' });
+          fs.rmSync(targetPath, opts);
+        }
+      }
+    });
+    assert.equal(removedCount, 1);
+    assert.equal(pruneRmCalls >= 2, true);
+    assert.equal(fs.existsSync(path.join(destTree, 'stale-dir')), false);
+    assert.equal(fs.existsSync(path.join(destTree, 'keep', 'a.js')), true);
+
+    // stopActiveKonohaDaemons never terminates self/parent PID or malformed PID files.
+    const { stopActiveKonohaDaemons } = require(path.join(REPO_ROOT, 'dist', 'bin', 'lib', 'runtime_lifecycle.js')) as {
+      stopActiveKonohaDaemons: (opts?: { konohaRoot?: string; allowInSandbox?: boolean }) => Promise<{ stopped: string[] }>;
+    };
+    const pidDir = path.join(workDir, 'pids');
+    fs.mkdirSync(pidDir, { recursive: true });
+    fs.writeFileSync(path.join(pidDir, 'ui.pid'), String(process.pid), 'utf8');
+    fs.writeFileSync(path.join(pidDir, 'ui-3099.pid'), String(process.ppid), 'utf8');
+    fs.writeFileSync(path.join(pidDir, 'bridge.pid'), 'not-a-pid', 'utf8');
+    const daemonStopRes = await stopActiveKonohaDaemons({ konohaRoot: pidDir, allowInSandbox: true });
+    assert.deepEqual(daemonStopRes.stopped, [], 'must skip self, parent, and malformed daemon PIDs');
+    assert.equal(fs.existsSync(path.join(pidDir, 'ui-3099.pid')), true);
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+async function testPreAndFinallyShimRepairAndCatchFallback(): Promise<void> {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-shim-order-'));
+  try {
+    const pkgRoot = path.join(workDir, 'global', 'konoha-mcp');
+    fs.mkdirSync(path.join(pkgRoot, 'dist', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(pkgRoot, 'dist', 'bin', 'cli.js'), '// v27\n', 'utf8');
+
+    writeUpgradePendingMarker('2.2.27');
+    const calls: string[] = [];
+    const pbar = makeFakeBar();
+    const res = await captureRun(() =>
+      runPostUpgradeInit(pbar, 'v2.2.27', { injectConfigs: false, migrateClientPaths: true }, false, {
+        ...baseSuccessDeps(),
+        locateGlobalPackageRoot: () => pkgRoot,
+        repairGlobalShims: (root?: string | null) => {
+          calls.push(`repair:${root}`);
+        },
+        runForcedRuntimeSync: async () => {
+          calls.push('sync:start');
+          throw new Error('mid-sync prune interrupted');
+        }
+      })
+    );
+    assert.equal(res.exitCode, 1, 'mid-sync failure must exit 1');
+    assert.deepEqual(
+      calls,
+      [`repair:${pkgRoot}`, 'sync:start', `repair:${pkgRoot}`],
+      'runPostUpgradeInit must repair shims BEFORE sync/prune and again in finally on mid-sync failure'
+    );
+
+    // installCliRuntime catch fallback must point to dist/bin/cli.js (never bin/cli.js).
+    const { installCliRuntime } = require(path.join(REPO_ROOT, 'dist', 'bin', 'lib', 'runtime_install.js')) as {
+      installCliRuntime: (opts?: Record<string, unknown>) => string;
+    };
+    const fakeKonoha = path.join(TEMP_HOME, '.konoha');
+    fs.mkdirSync(fakeKonoha, { recursive: true });
+    const blockerDist = path.join(fakeKonoha, 'dist');
+    tryRmSyncWithRetry(blockerDist, { label: 'cleanup-before-blocker' });
+    fs.writeFileSync(blockerDist, 'file-blocks-mkdir', 'utf8');
+    try {
+      const fallbackCli = installCliRuntime({ sourceRoot: REPO_ROOT });
+      assert.ok(
+        fallbackCli.endsWith(path.join('dist', 'bin', 'cli.js')),
+        `installCliRuntime catch fallback must resolve dist/bin/cli.js, got: ${fallbackCli}`
+      );
+    } finally {
+      tryRmSyncWithRetry(blockerDist, { label: 'cleanup-blocker-file' });
+    }
+  } finally {
+    tryRmSyncWithRetry(workDir, { label: 'shim-order-workdir' });
+  }
+}
+
 async function run(): Promise<void> {
   console.log('Running upgrade step reporting behavior tests...');
   try {
@@ -291,6 +456,8 @@ async function run(): Promise<void> {
     await testStepFailureInjection();
     await testSuccessPathClearsMarker();
     await testForcedRuntimeSyncFailurePropagation();
+    await testWindowsLockRetriesAcrossHelpers();
+    await testPreAndFinallyShimRepairAndCatchFallback();
     console.log('[PASS] test_upgrade_step_reporting');
   } finally {
     if (ORIG_HOME === undefined) delete process.env.HOME;

@@ -11,6 +11,10 @@
   // (Svelte state types, CommonJS section exports). Still reachable, not dead.
   "ignoreExportsUsedInFile": true,
 
+  // Allow opt-out via `@public` on workspace helpers loaded dynamically from
+  // compiled `dist/*.js` by root tests (invisible to workspace-scoped static analysis).
+  "tags": ["-public"],
+
   // Loaded with a runtime `require()` inside the function that needs them, so
   // static analysis cannot see the edge: document engines (docx, pptxgenjs,
   // xlsx-populate), embedding model runtime (@huggingface/transformers), CSG

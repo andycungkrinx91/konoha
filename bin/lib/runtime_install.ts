@@ -148,17 +148,18 @@ function _tryLinkRootModules(nodeModulesPath: string, sourceRoot: string = REPO_
 
 function copyIfDifferent(src: string, dest: string): boolean {
   if (path.resolve(src) === path.resolve(dest)) return false;
-  if (!fileExists(dest)) {
-    copyFile(src, dest);
-    return true;
-  }
   let filesEqual = false;
   try {
-    const srcContent = fs.readFileSync(src);
-    const destContent = fs.readFileSync(dest);
-    filesEqual = srcContent.equals(destContent);
-  } catch (readErr) {
-    warn(`copyIfDifferent compare fallback for ${dest}: ${messageOf(readErr)}`);
+    const destStat = fs.lstatSync(dest);
+    if (destStat.isFile() && destStat.size === fs.statSync(src).size) {
+      filesEqual = fs.readFileSync(src).equals(fs.readFileSync(dest));
+    } else if (destStat.isSymbolicLink()) {
+      fs.unlinkSync(dest);
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
+      warn(`copyIfDifferent compare fallback for ${dest}: ${messageOf(err)}`);
+    }
   }
   if (!filesEqual) {
     copyFile(src, dest);
@@ -271,25 +272,33 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
   const srcDist = path.join(sourceRoot, 'dist');
   const destDist = path.join(SKILLS_DB_DIR, 'dist');
   if (!fileExists(srcDist)) return cliDest;
+  const compiledSrcSource = path.join(srcDist, 'src');
+  const staticCopies = ['mcp_tool_manifest.json', 'file_tools_launcher.sh'].map((staticFile) => ({
+    staticFile,
+    srcStatic: fileExists(path.join(effectiveSrcDir, staticFile))
+      ? path.join(effectiveSrcDir, staticFile)
+      : path.join(compiledSrcSource, staticFile)
+  }));
+  const templatesSrc = fileExists(path.join(sourceRoot, 'src', 'templates'))
+    ? path.join(sourceRoot, 'src', 'templates')
+    : path.join(srcDist, 'templates');
+  const skipRelPaths = new Set<string>();
+  if (fileExists(templatesSrc)) skipRelPaths.add('templates');
+  for (const item of staticCopies) {
+    if (fileExists(item.srcStatic)) skipRelPaths.add(`src/${item.staticFile}`);
+  }
   const upgradeVerify = require('./upgrade_verify');
   if (path.resolve(srcDist) !== path.resolve(destDist)) {
     copyTree(srcDist, destDist);
     upgradeVerify.pruneStaleDistArtifacts(srcDist, destDist);
-    upgradeVerify.pruneRemovedMirrorFiles(srcDist, destDist);
+    upgradeVerify.pruneRemovedMirrorFiles(srcDist, destDist, { skipRelPaths });
     upgradeVerify.assertRuntimeImportsSelfContained(destDist);
   }
   const distSrcDest = path.join(destDist, 'src');
   ensureDir(distSrcDest);
-  const compiledSrcSource = path.join(srcDist, 'src');
-  for (const staticFile of ['mcp_tool_manifest.json', 'file_tools_launcher.sh']) {
-    const srcStatic = fileExists(path.join(effectiveSrcDir, staticFile))
-      ? path.join(effectiveSrcDir, staticFile)
-      : path.join(compiledSrcSource, staticFile);
-    if (fileExists(srcStatic)) copyIfDifferent(srcStatic, path.join(distSrcDest, staticFile));
+  for (const item of staticCopies) {
+    if (fileExists(item.srcStatic)) copyIfDifferent(item.srcStatic, path.join(distSrcDest, item.staticFile));
   }
-  const templatesSrc = fileExists(path.join(sourceRoot, 'src', 'templates'))
-    ? path.join(sourceRoot, 'src', 'templates')
-    : path.join(srcDist, 'templates');
   const templatesDest = path.join(destDist, 'templates');
   if (fileExists(templatesSrc) && path.resolve(templatesSrc) !== path.resolve(templatesDest)) {
     copyTree(templatesSrc, templatesDest);
@@ -310,7 +319,7 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     ? path.join(sourceRoot, 'dist', 'bin', 'cli.js')
     : path.join(sourceRoot, 'bin', 'cli.js');
   if (fileExists(sourceCliPath) && path.resolve(sourceCliPath) !== path.resolve(cliDest)) {
-    copyFile(sourceCliPath, cliDest);
+    copyIfDifferent(sourceCliPath, cliDest);
   }
 
   if (fileExists(pkgSrc) && path.resolve(pkgSrc) !== path.resolve(destPkgPath)) {
@@ -602,7 +611,7 @@ function copyTreeEntry(entry: DirEntry, src: string, dest: string, copyTree: (sr
       return copyFile(s, d);
     }
   }
-  if (entry.isFile()) copyFile(s, d);
+  if (entry.isFile()) copyIfDifferent(s, d);
 }
 
 function installCliRuntime(options: InstallStageOptions = {}): void {
@@ -620,11 +629,12 @@ function installCliRuntime(options: InstallStageOptions = {}): void {
     const cliDest = copyRuntimeFiles(copyTree, sourceRoot);
     installWebUiRuntime(copyTree, sourceRoot);
     ensureRuntimeDependencies(sourceRoot);
+    (require('../../src/deploy_installer') as { ensureWorkspaceLinksInRuntime: (dest: string, src: string) => void }).ensureWorkspaceLinksInRuntime(SKILLS_DB_DIR, sourceRoot);
     return cliDest;
   } catch (err) {
     if (options.throwOnError) throw err;
     require('@konoha/kernel').swallow(err, 'runtime_install:installCliRuntime');
-    return path.join(SKILLS_DB_DIR, 'bin', 'cli.js');
+    return path.join(SKILLS_DB_DIR, 'dist', 'bin', 'cli.js');
   }
 }
 
@@ -632,17 +642,18 @@ interface DirEntry { name: string; isDirectory: () => boolean; isFile: () => boo
 type ShimReport = import('./runtime_shims.js').ShimReport;
 const { getCandidateShimDirs, buildShimContents, updateExistingShim } = require('./runtime_shims') as typeof import('./runtime_shims.js');
 
-function reconcileGlobalCommand() {
+function reconcileGlobalCommand(preferredPkgRoot?: string) {
   const report: ShimReport = { updated: [], created: [], ok: [], failed: [], sourceCli: null };
   const isWin = process.platform === 'win32';
   const distSourceCli = path.join(SKILLS_DB_DIR, 'dist', 'bin', 'cli.js');
   const legacySourceCli = path.join(SKILLS_DB_DIR, 'bin', 'cli.js');
-  const sourceCli = fileExists(distSourceCli) || !fileExists(legacySourceCli) ? distSourceCli : legacySourceCli;
-  const distPackageCli = path.join(DIST_BIN_DIR, 'cli.js');
+  const prefDistCli = preferredPkgRoot ? path.join(preferredPkgRoot, 'dist', 'bin', 'cli.js') : '';
+  const distPackageCli = prefDistCli && fileExists(prefDistCli) ? prefDistCli : path.join(DIST_BIN_DIR, 'cli.js');
   const legacyPackageCli = path.join(BIN_DIR, 'cli.js');
+  const sourceCli = fileExists(distSourceCli) || fileExists(distPackageCli) || !fileExists(legacySourceCli) ? distSourceCli : legacySourceCli;
   const packageCli = fileExists(distPackageCli) || !fileExists(legacyPackageCli) ? distPackageCli : legacyPackageCli;
   report.sourceCli = sourceCli;
-  if (!fileExists(sourceCli)) {
+  if (!fileExists(sourceCli) && !preferredPkgRoot && !fileExists(packageCli)) {
     try { installCliRuntime(); } catch (_) { /* best-effort */ }
   }
   if (!fileExists(sourceCli) && !fileExists(packageCli)) return report;
@@ -664,10 +675,11 @@ function reconcileGlobalCommand() {
 
   for (const dir of candidateDirs) {
     if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) continue;
+    const hasShimOrLink = (p: string): boolean => fileExists(p) || Boolean(fs.lstatSync(p, { throwIfNoEntry: false }));
     const shimNames = [isWin ? 'konoha.cmd' : 'konoha'];
     if (isWin) {
-      if (fs.existsSync(path.join(dir, 'konoha.ps1'))) shimNames.push('konoha.ps1');
-      if (fs.existsSync(path.join(dir, 'konoha'))) shimNames.push('konoha');
+      if (hasShimOrLink(path.join(dir, 'konoha.ps1'))) shimNames.push('konoha.ps1');
+      if (hasShimOrLink(path.join(dir, 'konoha'))) shimNames.push('konoha');
     }
     for (const name of shimNames) {
       const shimPath = path.join(dir, name);

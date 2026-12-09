@@ -152,9 +152,26 @@ async function assertLiveCliExecution() {
   const binEntry = path.join(ROOT, 'dist', 'bin', 'cli.js');
   const distBinEntry = path.join(ROOT, 'dist', 'bin', 'cli.js');
 
-  const verRes = spawnSync(process.execPath, [binEntry, '--version'], { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
+  const verRes = spawnSync(process.execPath, [binEntry, '--version'], {
+    cwd: ROOT,
+    env: { ...process.env, KONOHA_NPM_REGISTRY_URL: 'http://127.0.0.1:1' },
+    encoding: 'utf8',
+    timeout: 30000
+  });
   assert.strictEqual(verRes.status, 0, `dist/bin/cli.js --version failed: ${verRes.stderr}`);
   assert.ok(verRes.stdout.includes(expectedVersion), `Expected version ${expectedVersion} in: ${verRes.stdout}`);
+  assert.ok(verRes.stdout.includes('Current Version:'), `Expected Current Version label on --version: ${verRes.stdout}`);
+  assert.ok(!verRes.stdout.includes('Failed to check for updates'), '--version must skip live npm registry lookup');
+
+  const shortVerRes = spawnSync(process.execPath, [binEntry, '-v'], {
+    cwd: ROOT,
+    env: { ...process.env, KONOHA_NPM_REGISTRY_URL: 'http://127.0.0.1:1' },
+    encoding: 'utf8',
+    timeout: 30000
+  });
+  assert.strictEqual(shortVerRes.status, 0, `dist/bin/cli.js -v failed: ${shortVerRes.stderr}`);
+  assert.ok(shortVerRes.stdout.includes(expectedVersion), `Expected version ${expectedVersion} in -v output`);
+  assert.ok(!shortVerRes.stdout.includes('Failed to check for updates'), '-v must skip live npm registry lookup');
 
   const distVerRes = spawnSync(process.execPath, [distBinEntry, '--version'], { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
   assert.strictEqual(distVerRes.status, 0, `dist/bin/cli.js --version failed: ${distVerRes.stderr}`);

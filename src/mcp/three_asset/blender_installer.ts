@@ -168,8 +168,8 @@ function readBlenderVersion(binPath: string): BlenderVersionInfo | null {
 
 function packageSearchRoots(): string[] {
   const roots = new Set<string>();
-  const home = os.homedir();
-  const konohaHome = process.env.KONOHA_HOME || path.join(home, '.konoha');
+  const home = process.env.HOME || process.env.USERPROFILE || os.homedir();
+  const konohaHome = process.env.KONOHA_HOME ? path.resolve(process.env.KONOHA_HOME) : path.join(home, '.konoha');
   const anchors = [__dirname, process.cwd(), konohaHome, path.resolve(__dirname, '..', '..', '..')];
   for (const anchor of anchors) {
     let dir = path.resolve(anchor);

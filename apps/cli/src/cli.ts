@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type * as KernelApi from '@konoha/kernel';
 import { runSplashScreen } from './splash.js';
-import { loadOptionalHostBinModule, requireHostBinModule } from './host_loader.js';
+import { loadOptionalHostBinModule, requireHostBinModule, resolveCliHostRepoRoot } from './host_loader.js';
 
 // Note: Node >= 24 guard stays BEFORE loading @konoha/kernel (node:sqlite) so
 // older runtimes see a clear upgrade diagnostic instead of an unknown builtin error.
@@ -28,25 +28,30 @@ function loadKernel(): typeof KernelApi {
   return require('@konoha/kernel') as typeof KernelApi;
 }
 
+function safeSwallow(err: unknown, context: string): void {
+  try {
+    loadKernel().swallow(err, context);
+  } catch {
+    // Kernel unavailable during partial install/upgrade; keep CLI operational.
+  }
+}
+
 // Seed process.env from ~/.konoha/config.json before any module captures a
 // value at load time. Explicit environment variables still win.
 (() => {
-  const kernel = loadKernel();
   try {
+    const configPath = path.join(resolveKonohaHomeDir(), 'config.json');
+    if (!fs.existsSync(configPath)) return;
     const cfgDefaults = loadOptionalHostBinModule<{
       applyConfigEnv: (options?: { decrypt?: (value: string) => string }) => unknown;
     }>('lib/config_defaults');
     if (cfgDefaults && typeof cfgDefaults.applyConfigEnv === 'function') {
-      let decrypt: ((value: string) => string) | undefined;
-      try {
-        decrypt = kernel.decryptSecret;
-      } catch (vaultErr) {
-        kernel.swallow(vaultErr, 'cli:seed_env_vault');
-      }
+      // Load @konoha/kernel only if applyConfigEnv encounters an encrypted value.
+      const decrypt = (value: string): string => loadKernel().decryptSecret(value);
       cfgDefaults.applyConfigEnv({ decrypt });
     }
   } catch (cfgErr) {
-    kernel.swallow(cfgErr, 'cli:seed_env_config');
+    safeSwallow(cfgErr, 'cli:seed_env_config');
   }
 })();
 
@@ -78,104 +83,114 @@ interface SynonymsHost {
 
 type CommandHandler = (args: string[]) => Promise<void> | void;
 
-const { C, log, error } = requireHostBinModule<FormatHost>('lib/format');
-const { closeReadline } = requireHostBinModule<PromptHost>('lib/prompt');
-const {
-  ensureAutoSetup,
-  installCliRuntime,
-  reconcileGlobalCommand,
-  syncTemplateSkills
-} = requireHostBinModule<RuntimeHost>('lib/runtime');
-const { cmdUi, cmdUiService } = requireHostBinModule<UiCommandsHost>('lib/ui_commands');
-const { removedSynonymMessage } = requireHostBinModule<SynonymsHost>('lib/canonical_synonyms');
+function createLazyHostLoader<T>(relFromBin: string): () => T {
+  let cached: T | undefined;
+  return (): T => {
+    if (cached === undefined) cached = requireHostBinModule<T>(relFromBin);
+    return cached;
+  };
+}
 
-const { cmdInit } = requireHostBinModule<{ cmdInit: CommandHandler }>('commands/init');
-const { cmdMigrate } = requireHostBinModule<{ cmdMigrate: CommandHandler }>('commands/migrate');
-const { cmdTest } = requireHostBinModule<{ cmdTest: CommandHandler }>('commands/test');
-const { cmdDev } = requireHostBinModule<{ cmdDev: CommandHandler }>('commands/dev');
-const { cmdStatus } = requireHostBinModule<{ cmdStatus: CommandHandler }>('commands/status');
-const { cmdDoctor } = requireHostBinModule<{ cmdDoctor: CommandHandler }>('commands/doctor');
-const { cmdUninstall } = requireHostBinModule<{ cmdUninstall: CommandHandler }>('commands/uninstall');
-const { cmdClean } = requireHostBinModule<{ cmdClean: CommandHandler }>('commands/clean');
-const { cmdSavings } = requireHostBinModule<{ cmdSavings: CommandHandler }>('commands/savings');
-const { cmdDetectAi, cmdDetectDocs } = requireHostBinModule<{
-  cmdDetectAi: CommandHandler;
-  cmdDetectDocs: CommandHandler;
-}>('commands/detect');
-const { cmdSkill } = requireHostBinModule<{ cmdSkill: CommandHandler }>('commands/skill');
-const { cmdAgent } = requireHostBinModule<{ cmdAgent: CommandHandler }>('commands/agent');
-const { cmdVersion } = requireHostBinModule<{ cmdVersion: CommandHandler }>('commands/version');
-const { cmdUpgrade } = requireHostBinModule<{ cmdUpgrade: CommandHandler }>('commands/upgrade');
-const { cmdProject } = requireHostBinModule<{ cmdProject: CommandHandler }>('commands/project');
-const { cmdTask } = requireHostBinModule<{ cmdTask: CommandHandler }>('commands/task');
-const { cmdData } = requireHostBinModule<{ cmdData: CommandHandler }>('commands/data');
-const { cmdSoul } = requireHostBinModule<{ cmdSoul: CommandHandler }>('commands/soul');
-const { cmdBridge } = requireHostBinModule<{ cmdBridge: CommandHandler }>('commands/bridge');
-const { cmdSearch } = requireHostBinModule<{ cmdSearch: CommandHandler }>('commands/search');
-const { cmdMode } = requireHostBinModule<{ cmdMode: CommandHandler }>('commands/mode');
-const { cmdConfig } = requireHostBinModule<{ cmdConfig: CommandHandler }>('commands/config');
-const { cmdTelegram } = requireHostBinModule<{ cmdTelegram: CommandHandler }>('commands/telegram');
-const { cmdQueue } = requireHostBinModule<{ cmdQueue: CommandHandler }>('commands/queue');
-const { cmdCode } = requireHostBinModule<{ cmdCode: CommandHandler }>('commands/code');
-const { cmdYamanaka } = requireHostBinModule<{ cmdYamanaka: CommandHandler }>('commands/yamanaka');
-const { cmdHelp } = requireHostBinModule<{ cmdHelp: () => Promise<void> | void }>('commands/help');
+const getFormatHost = createLazyHostLoader<FormatHost>('lib/format');
+const getPromptHost = createLazyHostLoader<PromptHost>('lib/prompt');
+const getRuntimeHost = createLazyHostLoader<RuntimeHost>('lib/runtime');
+const getUiCommandsHost = createLazyHostLoader<UiCommandsHost>('lib/ui_commands');
+const getSynonymsHost = createLazyHostLoader<SynonymsHost>('lib/canonical_synonyms');
+
+function runHostCommand(relFromBin: string, exportName: string, cmdArgs: string[]): Promise<void> | void {
+  const mod = requireHostBinModule<Record<string, CommandHandler>>(relFromBin);
+  return mod[exportName](cmdArgs);
+}
+
+function syncTemplateSkills(options?: Record<string, unknown>): unknown {
+  return getRuntimeHost().syncTemplateSkills(options);
+}
+
+function installCliRuntime(options?: Record<string, unknown>): unknown {
+  return getRuntimeHost().installCliRuntime(options);
+}
+
+function reconcileGlobalCommand(options?: Record<string, unknown>): unknown {
+  return getRuntimeHost().reconcileGlobalCommand(options);
+}
+
+function cmdHelp(): Promise<void> | void {
+  return requireHostBinModule<{ cmdHelp: () => Promise<void> | void }>('commands/help').cmdHelp();
+}
+
+let cachedCliRepoRoot: string | null = null;
+function closeReadlineIfLoaded(): void {
+  if (!cachedCliRepoRoot) cachedCliRepoRoot = resolveCliHostRepoRoot();
+  const candidates = [
+    path.join(cachedCliRepoRoot, 'dist', 'bin', 'lib', 'prompt.js'),
+    path.join(cachedCliRepoRoot, 'bin', 'lib', 'prompt.js'),
+    path.join(cachedCliRepoRoot, 'bin', 'lib', 'prompt.ts')
+  ];
+  if (candidates.some((candidate) => Boolean(require.cache[candidate]))) {
+    getPromptHost().closeReadline();
+  }
+}
 
 async function dispatchCoreCommand(cmd: string | undefined, cmdArgs: string[]): Promise<boolean> {
   switch (cmd) {
     case 'init':
     case 'reinstall':
       if (cmd === 'reinstall' && !cmdArgs.includes('--force')) cmdArgs.push('--force');
-      await cmdInit(cmdArgs);
+      await runHostCommand('commands/init', 'cmdInit', cmdArgs);
       return true;
     case 'migrate':
-      await cmdMigrate(cmdArgs);
+      await runHostCommand('commands/migrate', 'cmdMigrate', cmdArgs);
       return true;
     case 'embed':
       if (!cmdArgs.includes('--rebuild-embeddings')) cmdArgs.push('--rebuild-embeddings');
-      await cmdMigrate(cmdArgs);
+      await runHostCommand('commands/migrate', 'cmdMigrate', cmdArgs);
       return true;
     case 'test':
-      await cmdTest(cmdArgs);
+      await runHostCommand('commands/test', 'cmdTest', cmdArgs);
       return true;
     case 'dev':
-      await cmdDev(cmdArgs);
+      await runHostCommand('commands/dev', 'cmdDev', cmdArgs);
       return true;
     case 'run':
       if (cmdArgs[0] === 'dev') {
-        await cmdDev(cmdArgs.slice(1));
+        await runHostCommand('commands/dev', 'cmdDev', cmdArgs.slice(1));
         return true;
       }
       return false;
     case 'status':
-      await cmdStatus(cmdArgs);
+      await runHostCommand('commands/status', 'cmdStatus', cmdArgs);
       return true;
     case 'savings':
-      await cmdSavings(cmdArgs);
+      await runHostCommand('commands/savings', 'cmdSavings', cmdArgs);
       return true;
     case 'doctor':
-      await cmdDoctor(cmdArgs);
+      await runHostCommand('commands/doctor', 'cmdDoctor', cmdArgs);
       return true;
     case 'clean':
-      await cmdClean(cmdArgs);
+      await runHostCommand('commands/clean', 'cmdClean', cmdArgs);
       return true;
     case 'uninstall':
-      await cmdUninstall(cmdArgs);
+      await runHostCommand('commands/uninstall', 'cmdUninstall', cmdArgs);
       return true;
     case 'version':
+      await runHostCommand('commands/version', 'cmdVersion', cmdArgs);
+      return true;
     case '--version':
-    case '-v':
-      await cmdVersion(cmdArgs);
-      return true;
-    case 'upgrade':
-      await cmdUpgrade(cmdArgs);
-      return true;
-    case 'db': {
-      const { cmdDb } = requireHostBinModule<{ cmdDb: CommandHandler }>('commands/db');
-      await cmdDb(cmdArgs);
+    case '-v': {
+      const forwardArgs = cmdArgs.includes('--check') || cmdArgs.includes('--refresh')
+        ? cmdArgs
+        : ['--no-check', ...cmdArgs];
+      await runHostCommand('commands/version', 'cmdVersion', forwardArgs);
       return true;
     }
+    case 'upgrade':
+      await runHostCommand('commands/upgrade', 'cmdUpgrade', cmdArgs);
+      return true;
+    case 'db':
+      await runHostCommand('commands/db', 'cmdDb', cmdArgs);
+      return true;
     case 'tui':
-      await cmdAgent(['list', '--tui']);
+      await runHostCommand('commands/agent', 'cmdAgent', ['list', '--tui']);
       return true;
     case 'help':
     case '--help':
@@ -191,10 +206,10 @@ async function dispatchCoreCommand(cmd: string | undefined, cmdArgs: string[]): 
 async function dispatchServiceCommand(cmd: string | undefined, cmdArgs: string[]): Promise<boolean> {
   switch (cmd) {
     case 'ui':
-      await cmdUi(cmdArgs);
+      await getUiCommandsHost().cmdUi(cmdArgs);
       return true;
     case 'service':
-      await cmdUiService(cmdArgs);
+      await getUiCommandsHost().cmdUiService(cmdArgs);
       return true;
     case 'auth': {
       const sub = cmdArgs[0];
@@ -207,17 +222,15 @@ async function dispatchServiceCommand(cmd: string | undefined, cmdArgs: string[]
       return true;
     }
     case 'queue':
-      await cmdQueue(cmdArgs);
+      await runHostCommand('commands/queue', 'cmdQueue', cmdArgs);
       return true;
     case 'telegram':
-      await cmdTelegram(cmdArgs);
+      await runHostCommand('commands/telegram', 'cmdTelegram', cmdArgs);
       return true;
     case 'webhook':
-    case 'webhooks': {
-      const { cmdWebhook } = requireHostBinModule<{ cmdWebhook: CommandHandler }>('commands/webhook');
-      await cmdWebhook(cmdArgs);
+    case 'webhooks':
+      await runHostCommand('commands/webhook', 'cmdWebhook', cmdArgs);
       return true;
-    }
     default:
       return false;
   }
@@ -226,78 +239,104 @@ async function dispatchServiceCommand(cmd: string | undefined, cmdArgs: string[]
 async function dispatchAgentCommand(cmd: string | undefined, cmdArgs: string[]): Promise<boolean> {
   switch (cmd) {
     case 'detect-ai':
-      await cmdDetectAi(cmdArgs);
+      await runHostCommand('commands/detect', 'cmdDetectAi', cmdArgs);
       return true;
     case 'detect-docs':
-      await cmdDetectDocs(cmdArgs);
+      await runHostCommand('commands/detect', 'cmdDetectDocs', cmdArgs);
       return true;
     case 'skill':
-      await cmdSkill(cmdArgs);
+      await runHostCommand('commands/skill', 'cmdSkill', cmdArgs);
       return true;
-    case 'akatsuki': {
-      const { cmdAkatsuki } = requireHostBinModule<{ cmdAkatsuki: CommandHandler }>('commands/akatsuki');
-      await cmdAkatsuki(cmdArgs);
+    case 'akatsuki':
+      await runHostCommand('commands/akatsuki', 'cmdAkatsuki', cmdArgs);
       return true;
-    }
     case 'agent':
-      await cmdAgent(cmdArgs);
+      await runHostCommand('commands/agent', 'cmdAgent', cmdArgs);
       return true;
-    case 'run-agent': {
-      const { cmdRunAgent } = requireHostBinModule<{ cmdRunAgent: CommandHandler }>('commands/run_agent');
-      await cmdRunAgent(cmdArgs);
+    case 'run-agent':
+      await runHostCommand('commands/run_agent', 'cmdRunAgent', cmdArgs);
       return true;
-    }
     case 'data':
-      await cmdData(cmdArgs);
+      await runHostCommand('commands/data', 'cmdData', cmdArgs);
       return true;
     case 'soul':
-      await cmdSoul(cmdArgs);
+      await runHostCommand('commands/soul', 'cmdSoul', cmdArgs);
       return true;
     case 'project':
-      await cmdProject(cmdArgs);
+      await runHostCommand('commands/project', 'cmdProject', cmdArgs);
       return true;
     case 'task':
-      await cmdTask(cmdArgs);
+      await runHostCommand('commands/task', 'cmdTask', cmdArgs);
       return true;
     case 'bridge':
-      await cmdBridge(cmdArgs);
+      await runHostCommand('commands/bridge', 'cmdBridge', cmdArgs);
       return true;
     case 'search':
-      await cmdSearch(cmdArgs);
+      await runHostCommand('commands/search', 'cmdSearch', cmdArgs);
       return true;
     case 'mode':
-      await cmdMode(cmdArgs);
+      await runHostCommand('commands/mode', 'cmdMode', cmdArgs);
       return true;
     case 'config':
-      await cmdConfig(cmdArgs);
+      await runHostCommand('commands/config', 'cmdConfig', cmdArgs);
       return true;
     case 'code':
-      await cmdCode(cmdArgs);
+      await runHostCommand('commands/code', 'cmdCode', cmdArgs);
       return true;
     case 'yamanaka':
-      await cmdYamanaka(cmdArgs);
+      await runHostCommand('commands/yamanaka', 'cmdYamanaka', cmdArgs);
       return true;
     default:
       return false;
   }
 }
 
+function resolveKonohaHomeDir(): string {
+  const explicit = process.env.KONOHA_HOME || process.env.KONOHA_SKILLS_DB_DIR;
+  if (explicit && explicit.trim()) return path.resolve(explicit.trim());
+  const home = (process.env.HOME && process.env.HOME.trim())
+    || (process.env.USERPROFILE && process.env.USERPROFILE.trim())
+    || os.homedir();
+  return path.join(path.resolve(home), '.konoha');
+}
+
 function warnInterruptedUpgrade(): void {
   // Advisory notice when a previous global upgrade was killed mid-flight.
-  try {
-    const markerPath = path.join(
-      process.env.HOME || process.env.USERPROFILE || os.homedir(),
-      '.konoha',
-      '.upgrade_pending.json'
-    );
-    if (!fs.existsSync(markerPath)) return;
-    const marker = JSON.parse(fs.readFileSync(markerPath, 'utf8')) as { target?: string };
+  const markerPath = path.join(resolveKonohaHomeDir(), '.upgrade_pending.json');
+  const writeNotice = (headline: string): void => {
     process.stderr.write(
-      `Upgrade to ${marker.target || 'a newer version'} was interrupted. ` +
+      `${headline}. ` +
       `Re-run "konoha upgrade --yes" to finish, or delete ${markerPath} to dismiss this notice.\n`
     );
+  };
+  let raw: string;
+  try {
+    raw = fs.readFileSync(markerPath, 'utf8');
   } catch (err) {
-    loadKernel().swallow(err, 'cli:warn_interrupted_upgrade');
+    if ((err as NodeJS.ErrnoException | null)?.code === 'ENOENT') return;
+    const msg = err instanceof Error ? err.message : String(err);
+    writeNotice(`Upgrade was interrupted (unable to read ${markerPath}: ${msg})`);
+    safeSwallow(err, 'cli:warn_interrupted_upgrade');
+    return;
+  }
+
+  try {
+    const cleaned = raw.replace(/^\uFEFF/, '').trim();
+    if (!cleaned) {
+      writeNotice(`Upgrade was interrupted (recovery marker ${markerPath} is empty)`);
+      return;
+    }
+    const parsed: unknown = JSON.parse(cleaned);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      writeNotice(`Upgrade was interrupted (recovery marker ${markerPath} is malformed)`);
+      return;
+    }
+    const rawTarget = (parsed as { target?: unknown }).target;
+    const targetLabel = typeof rawTarget === 'string' && rawTarget.trim() ? rawTarget.trim() : 'a newer version';
+    writeNotice(`Upgrade to ${targetLabel} was interrupted`);
+  } catch (err) {
+    writeNotice(`Upgrade was interrupted (recovery marker ${markerPath} could not be parsed)`);
+    safeSwallow(err, 'cli:warn_interrupted_upgrade');
   }
 }
 
@@ -312,15 +351,24 @@ async function main(argv: readonly string[] = process.argv.slice(2)): Promise<vo
   warnInterruptedUpgrade();
 
   // Removed synonyms are rejected from argv alone, before any bootstrap.
-  const synonymError = removedSynonymMessage(command, args[0]);
-  if (synonymError) {
-    error(synonymError);
-    process.exit(1);
+  if (command && args[0]) {
+    const synonymError = getSynonymsHost().removedSynonymMessage(command, args[0]);
+    if (synonymError) {
+      getFormatHost().error(synonymError);
+      process.exit(1);
+    }
   }
 
-  // Run background auto-setup exclusively during explicit doctor checks.
+  // Skip legacy upgrade transition probe on fresh installs or fast version checks
+  // unless an explicit upgrade source env override is present.
   const wantsHelp = args.some((a) => a === 'help' || a === '--help' || a === '-h');
-  if (command !== 'help' && command !== '--help' && command !== '-h' && !wantsHelp) {
+  const konohaHome = resolveKonohaHomeDir();
+  const hasUpgradeSourceEnv = Boolean(
+    process.env.KONOHA_UPGRADE_SOURCE_ROOT || process.env.KONOHA_PACK_BRIDGE_SOURCE_ROOT
+  );
+  const skipTransitionProbe = !fs.existsSync(konohaHome)
+    || (!hasUpgradeSourceEnv && (!command || command === 'version' || command === '--version' || command === '-v'));
+  if (!skipTransitionProbe && command !== 'help' && command !== '--help' && command !== '-h' && !wantsHelp) {
     const upgradeVerify = loadOptionalHostBinModule<{
       ensureLegacyUpgradeRuntimeTransition?: (opts?: {
         command?: string;
@@ -338,9 +386,9 @@ async function main(argv: readonly string[] = process.argv.slice(2)): Promise<vo
   }
   if (command === 'doctor' && !wantsHelp) {
     try {
-      await ensureAutoSetup();
+      await getRuntimeHost().ensureAutoSetup();
     } catch (autoErr) {
-      loadKernel().swallow(autoErr, 'cli:doctor_auto_setup');
+      safeSwallow(autoErr, 'cli:doctor_auto_setup');
     }
   }
 
@@ -350,12 +398,13 @@ async function main(argv: readonly string[] = process.argv.slice(2)): Promise<vo
       || await dispatchAgentCommand(command, args);
 
     if (!handled) {
-      error(`Unknown command: ${command}`);
-      log(`Run ${C.cyan}konoha help${C.reset} for usage.`);
+      const fmt = getFormatHost();
+      fmt.error(`Unknown command: ${command}`);
+      fmt.log(`Run ${fmt.C.cyan}konoha help${fmt.C.reset} for usage.`);
       process.exit(1);
     }
   } finally {
-    closeReadline();
+    closeReadlineIfLoaded();
   }
 }
 
@@ -366,7 +415,7 @@ function flushStdStreamsAndExit(code: number): void {
       try {
         stream.write('', () => resolve());
       } catch (flushErr) {
-        loadKernel().swallow(flushErr, 'cli:flush_stream');
+        safeSwallow(flushErr, 'cli:flush_stream');
         resolve();
       }
     });
@@ -379,10 +428,7 @@ function isUninitializedRuntimeError(err: unknown): boolean {
   const message = (err as { message?: unknown } | null | undefined)?.message;
   if (typeof message !== 'string') return false;
   if (!/Cannot find module/.test(message)) return false;
-  const runtimeRoot = path.join(
-    process.env.HOME || process.env.USERPROFILE || os.homedir(),
-    '.konoha'
-  );
+  const runtimeRoot = resolveKonohaHomeDir();
   const normalize = (value: string): string => value.replace(/\\/g, '/');
   return normalize(message).includes(normalize(runtimeRoot));
 }
@@ -393,14 +439,15 @@ function runCliEntrypoint(argv: readonly string[] = process.argv.slice(2)): Prom
       flushStdStreamsAndExit(Number(process.exitCode ?? 0) || 0);
     })
     .catch((err: unknown) => {
-      closeReadline();
+      closeReadlineIfLoaded();
+      const fmt = getFormatHost();
       if (isUninitializedRuntimeError(err)) {
-        error('Runtime not initialized. Run "konoha init --yes" first.');
+        fmt.error('Runtime not initialized. Run "konoha init --yes" first.');
         flushStdStreamsAndExit(1);
         return;
       }
       const msg = err instanceof Error ? err.message : String(err);
-      error(`Execution error: ${msg}`);
+      fmt.error(`Execution error: ${msg}`);
       flushStdStreamsAndExit(1);
     });
 }
@@ -412,6 +459,7 @@ interface CliCompositionModule {
   cmdHelp: () => Promise<void> | void;
   readonly main: (argv?: readonly string[]) => Promise<void>;
   readonly runCliEntrypoint: (argv?: readonly string[]) => Promise<void>;
+  readonly warnInterruptedUpgrade: () => void;
 }
 
 const cliExports = {
@@ -425,7 +473,8 @@ const cliExports = {
 // while exposing typed composition entrypoints to @konoha/cli and bin/cli.ts.
 Object.defineProperties(cliExports, {
   main: { value: main, enumerable: false, configurable: true },
-  runCliEntrypoint: { value: runCliEntrypoint, enumerable: false, configurable: true }
+  runCliEntrypoint: { value: runCliEntrypoint, enumerable: false, configurable: true },
+  warnInterruptedUpgrade: { value: warnInterruptedUpgrade, enumerable: false, configurable: true }
 });
 
 if (require.main === module) {

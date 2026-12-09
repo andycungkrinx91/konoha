@@ -1,6 +1,6 @@
-# 🍃 Konoha QA Testing & Verification SOPs (v2.2.26)
+# 🍃 Konoha QA Testing & Verification SOPs (v2.2.28)
 
-Operational runbook and testing matrix for verifying Konoha `v2.2.26` TypeScript core & CLI (`src/`, `bin/`), `@konoha/contracts` port compliance, Svelte 5 / SvelteKit 3 Web Console (`apps/web/`), LangGraph/HITL pickers, code intelligence, Draw.io diagrams, and animated WebP assets.
+Operational runbook and testing matrix for verifying Konoha `v2.2.28` TypeScript core & CLI (`src/`, `bin/`), `@konoha/contracts` port compliance, Svelte 5 / SvelteKit 3 Web Console (`apps/web/`), LangGraph/HITL pickers, code intelligence, Draw.io diagrams, and animated WebP assets.
 
 ---
 
@@ -8,13 +8,13 @@ Operational runbook and testing matrix for verifying Konoha `v2.2.26` TypeScript
 
 | Check | Command | Scope |
 |---|---|---|
-| **TypeScript Typecheck** | `rtk pnpm typecheck` | Checks `packages/contracts/src/**/*.ts` and `packages/motion/src/**/*.ts` (`noEmit`). |
-| **TypeScript Build (`dist/src` + `dist/bin`)** | `rtk pnpm build:ts` | Compiles pure TypeScript `src/` (`dist/src/`) and `bin/` (`dist/bin/`) cleanly with zero legacy `.js` shims. |
-| **ADR-0001 Layer Boundaries** | `rtk pnpm check:layers` | Runs `node scripts/check_layers.ts --enforce` against `.ts` imports (`0` violating edges). |
-| **SvelteKit / Svelte 5 Typecheck** | `rtk pnpm --dir apps/web run check` | Runs `svelte-kit sync && svelte-check --threshold error` across `apps/web/src/`. |
-| **Static Lint & 700-Line Cap** | `rtk node scripts/lint.ts` | Validates `.ts`, `.js`, `.py`, and `.svelte` files in `bin/`, `src/`, `tests/`, `scripts/`, `apps/web/src/` (`0` errors, `0` warnings). |
-| **Zero-AI-Slop Scoped Scan** | `rtk npx aislop scan --changes` | Must score **100 / 100 Healthy** (`0` issues) on changed files. |
-| **Version Synchronization** | `rtk node scripts/bump_version.ts --check` | Verifies all **25** managed files and **30** discovered version claims match `package.json`. |
+| **Typecheck** | `rtk pnpm typecheck` | All TypeScript configs (`noEmit`). |
+| **Workspace & CLI Build** | `rtk pnpm build:ts` | Builds workspace packages, `src/` -> `dist/src/`, and `bin/` -> `dist/bin/`, then verifies runtime bundle import containment without leaving legacy `.js` shims. |
+| **Layer Boundaries** | `rtk pnpm check:layers` | Validates `.ts` package and domain imports (`scripts/check_layers.ts --enforce`). |
+| **Web UI Check** | `rtk pnpm --dir apps/web run check` | SvelteKit sync plus `svelte-check --threshold error`. |
+| **Static Lint** | `rtk node scripts/lint.ts` | Checks `.ts`/`.js`/`.py`/`.svelte` line limits (700 max). |
+| **Aislop** | `AISLOP_NO_HISTORY=1 rtk npx aislop scan --changes` | Target score 100/100 Healthy with 0 issues across changed files. |
+| **Version Sync** | `rtk node scripts/bump_version.ts --check` | Matches all 25 managed files and 33 discovered claims against `package.json`. |
 
 ---
 
@@ -30,11 +30,11 @@ Operational runbook and testing matrix for verifying Konoha `v2.2.26` TypeScript
 
 ---
 
-## 🧪 Core QA Verification Matrix (`v2.2.26`)
+## 🧪 Core QA Verification Matrix (`v2.2.28`)
 
 | Verification Target | Command | Expected Pass Criteria |
 |---|---|---|
-| **Version Consistency** | `rtk node tests/test_version_consistency.ts` | 25/25 managed repository targets + 30 discovered claims verified at `v2.2.26`. |
+| **Version Consistency** | `rtk node tests/test_version_consistency.ts` | 25/25 managed repository targets + 33 discovered claims verified at `v2.2.28`. |
 | **Contracts & Layer Rules** | `rtk node tests/test_contracts_ports.ts` & `test_check_layers.ts` | Zero-runtime `@konoha/contracts` ports satisfied; 0 ADR-0001 layer violations. |
 | **Pure TS Guard & Tarball CLI** | `rtk node tests/test_zero_legacy_js_guard.ts` & `test_tarball_package_cli.ts` | Zero legacy `.js` shims in `src/`/`bin/`/`scripts/`/`tests/`; unpacked tarball runs from unified `dist/bin/cli.js` + `dist/src/`; `pnpm` v11+ root discovery & stale manifest cleanup pass. |
 | **HITL Picker & Compaction** | `rtk node tests/test_hitl_picker_binding.ts`, `test_hitl_compaction_and_todos.ts`, `test_mcp_sannin_transport.ts` | OMP-style Antigravity `ask_question` preview, byte-exact `plan.md` preservation, signed Web Picker `:1405`, and strict byte-shrinking compaction pass. |
@@ -44,7 +44,7 @@ Operational runbook and testing matrix for verifying Konoha `v2.2.26` TypeScript
 | **Agent Deploy & OMP Isolation** | `rtk node tests/test_deploy_safety.ts` & `test_omp_manager.ts` | Contract-managed agents upgrade cleanly; temp `HOME` never touches repo `.omp/`. |
 | **Real-Time Idle `@advisor`** | `rtk node tests/test_advisor_realtime_monitor.ts` | `0 tokens` when idle (`IDLE_OK`), `<= 8,192 tokens` cap, `INTERRUPT_CORRECTION` on drift/breach. |
 | **Maintenance Skill & Parity** | `rtk node tests/test_maintenance_skill_contract.ts`, `test_dev_skill_routing.ts`, `test_skill_pointer_budget.ts`, `test_skill_tree_parity.ts` | `konoha-maintenance` resolves via repo root, excluded from `src/templates/skills` and `.agents/skills`, 36 numbered invariants intact, `.agents/skills` & `packages/skills` byte-identical to templates. |
-| **Docs, Manual, Diagrams & WebP** | `rtk node tests/test_docs_currency.ts`, `test_docs_index.ts`, `test_manual_book.ts`, `test_diagram_sync.ts`, `test_all_assets_webp.ts` | 58 canonical tools matched, zero broken links, `MANUAL.pdf` newer than `MANUAL.md`, 0 Draw.io collisions across 19+18 pages, 34 canonical animated `.webp` assets (+ `konoha_logo_kyubi.webp` = 35 `.webp` files on disk). |
+| **Docs, Manual, Diagrams & WebP** | `rtk node tests/test_docs_currency.ts`, `test_scope_doc_sync.ts`, `test_docs_index.ts`, `test_manual_book.ts`, `test_diagram_sync.ts`, `test_all_assets_webp.ts` | 58 canonical tools matched, `SCOPE.md` (`483`/`500` suites, `28` cross-domain edges), zero broken links, `MANUAL.pdf` newer than `MANUAL.md`, 0 Draw.io collisions across 19+18 pages, 34 canonical animated `.webp` assets (+ `konoha_logo_kyubi.webp` = 35 `.webp` files on disk). |
 | **Playwright Web UI E2E** | `rtk pnpm test:e2e` (excluding `yamanaka_3d_studio.spec.ts`) | All non-Yamanaka SvelteKit E2E specs pass against live `web_server.ts` / `apps/web/build`. |
 
 ---

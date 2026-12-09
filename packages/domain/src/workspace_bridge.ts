@@ -5,14 +5,16 @@ import { resolveDomainRepoRoot } from './repo_root.js';
 
 let cachedPrimitives: typeof PrimitivesNamespace | null = null;
 let cachedKernel: typeof KernelNamespace | null = null;
+let cachedKernelDb: KernelNamespace.KernelDbFacade | null = null;
 
-function loadWorkspaceDep<T>(pkgName: string, dirName: string): T {
+function loadWorkspaceDep<T>(pkgName: string, dirName: string, subpath?: string): T {
   try {
     return require(pkgName) as T;
   } catch (err: unknown) {
     const code = (err as NodeJS.ErrnoException | null)?.code;
     if (code === 'MODULE_NOT_FOUND') {
-      const distEntry = path.resolve(__dirname, '..', '..', dirName, 'dist', 'index.js');
+      const entry = subpath ? `${subpath}.js` : 'index.js';
+      const distEntry = path.resolve(__dirname, '..', '..', dirName, 'dist', entry);
       return require(distEntry) as T;
     }
     throw err;
@@ -31,6 +33,18 @@ export function loadKernel(): typeof KernelNamespace {
     cachedKernel = loadWorkspaceDep<typeof KernelNamespace>('@konoha/kernel', 'kernel');
   }
   return cachedKernel;
+}
+
+export function loadKernelDb(): KernelNamespace.KernelDbFacade {
+  if (!cachedKernelDb) {
+    cachedKernelDb = loadWorkspaceDep<KernelNamespace.KernelDbFacade>('@konoha/kernel/db', 'kernel', 'db');
+  }
+  return cachedKernelDb;
+}
+
+export function loadKernelSwallow(): typeof KernelNamespace.swallow {
+  const mod = loadWorkspaceDep<{ swallow: typeof KernelNamespace.swallow }>('@konoha/kernel/swallowed_error', 'kernel', 'swallowed_error');
+  return mod.swallow;
 }
 
 function buildHostCandidates(relFromRoot: string, preferSrc = false): string[] {

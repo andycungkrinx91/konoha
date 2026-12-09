@@ -11,6 +11,38 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./queue/inbox": {
+      "types": "./dist/queue/inbox.d.ts",
+      "default": "./dist/queue/inbox.js"
+    },
+    "./persona_memory_projects": {
+      "types": "./dist/persona_memory_projects.d.ts",
+      "default": "./dist/persona_memory_projects.js"
+    },
+    "./project_skill_indexer": {
+      "types": "./dist/project_skill_indexer.d.ts",
+      "default": "./dist/project_skill_indexer.js"
+    },
+    "./skill_authorization": {
+      "types": "./dist/skill_authorization.d.ts",
+      "default": "./dist/skill_authorization.js"
+    },
+    "./agent_contract": {
+      "types": "./dist/agent_contract.d.ts",
+      "default": "./dist/agent_contract.js"
+    },
+    "./code_intel/tools": {
+      "types": "./dist/code_intel/tools.d.ts",
+      "default": "./dist/code_intel/tools.js"
+    },
+    "./file_tools/common": {
+      "types": "./dist/file_tools/common.d.ts",
+      "default": "./dist/file_tools/common.js"
+    },
+    "./migrate_helpers": {
+      "types": "./dist/migrate_helpers.d.ts",
+      "default": "./dist/migrate_helpers.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

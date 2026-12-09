@@ -117,9 +117,24 @@ function detectParallelWorkstreams(prompt = ''): WorkstreamEntry[] {
 }
 
 function computeFlowHash(sessionId?: string | null, taskId?: string | null, prompt?: string | null): string {
-  const normPrompt = (prompt || '').trim().replace(/\s+/g, ' ').substring(0, 300);
+  const cleanPrompt = (prompt || '').trim().replace(/\s+/g, ' ');
+  const normPrompt = cleanPrompt.length > 300
+    ? `${cleanPrompt.slice(0, 180)}...${cleanPrompt.slice(-100)}`
+    : cleanPrompt;
   const raw = `${sessionId || 'default'}:${taskId || 'root'}:${normPrompt}`;
   return crypto.createHash('sha256').update(raw).digest('hex').substring(0, 12);
+}
+
+const SURGICAL_BUGFIX_INTENT_RE =
+  /\b(?:fix(?:es|ed|ing)?|bug(?:s|fix)?|issue|regression|patch(?:es|ed|ing)?|error|crash(?:es|ed|ing)?|exception|traceback|fail(?:s|ed|ing|ure)?|broken|incorrect(?:ly)?|wrong(?:ly)?|prevent|ensure|guard|handle|respect|preserve|instead\s+of|rather\s+than)\b|(?:Traceback\s+\(most\s+recent\s+call\s+last\)|AssertionError|TypeError|ValueError|AttributeError|KeyError|IndexError)/i;
+
+function classifyEditDiscipline(prompt?: string | null): 'surgical' | 'standard' {
+  if (!prompt || typeof prompt !== 'string') return 'standard';
+  const text = prompt.trim();
+  if (!text) return 'standard';
+  const { hasExplicitRefactorIntent } = require('../workflow/kage-reviewer/sdlc_readiness') as typeof import('../workflow/kage-reviewer/sdlc_readiness');
+  if (hasExplicitRefactorIntent(text)) return 'standard';
+  return SURGICAL_BUGFIX_INTENT_RE.test(text) ? 'surgical' : 'standard';
 }
 
 function isPendingGateStatus(status: Record<string, unknown> | null | undefined): { isGate1: boolean; isGate2: boolean } {
@@ -210,6 +225,7 @@ function mergeGate1WorkflowOutput(
 export {
   parseKonohaCommandInvocation,
   classifyExecutionTrack,
+  classifyEditDiscipline,
   detectParallelWorkstreams,
   computeFlowHash,
   isPendingGateStatus,

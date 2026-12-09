@@ -1690,13 +1690,13 @@
     },
     {
       "name": "anti_slop",
-      "description": "Perform final Zero-AI-Slop audit across changed files or target paths during Kage review, verifying zero AI slop findings and a perfect 100/100 score.",
+      "description": "Zero-AI-Slop audit of changed files or target paths for Kage review; requires 100/100 and zero findings.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "project_path": {
             "type": "string",
-            "description": "Base directory to inspect (defaults to workspace root)."
+            "description": "Base directory (defaults to workspace root)."
           },
           "files": {
             "description": "Specific files or comma-separated file paths to audit."
@@ -1706,7 +1706,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Array of changed file paths to audit."
+            "description": "Changed file paths to audit."
           },
           "task_id": {
             "type": "string",
@@ -1714,7 +1714,15 @@
           },
           "strict": {
             "type": "boolean",
-            "description": "Enforce strict zero tolerance for any slop pattern."
+            "description": "Enforce zero tolerance for any slop pattern."
+          },
+          "gate_stage": {
+            "type": "string",
+            "enum": [
+              "intermediate",
+              "final"
+            ],
+            "description": "intermediate = changed + 1-hop imports; final = full repo scan."
           }
         },
         "additionalProperties": false

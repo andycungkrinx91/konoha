@@ -17,7 +17,7 @@ NEVER run destructive commands (`rm -rf`, `DROP`, `git reset`) or view secrets (
 - **Tests**: `pnpm test:parallel` (host-isolated) or `pnpm test:sandbox` (container).
 
 <!-- KONOHA-CONTRACT-START -->
-## Konoha runtime contract (2.2.27)
+## Konoha runtime contract (2.2.28)
 main agent on Antigravity IDE/CLI.
 - **Scope**: activate on `/konoha` or `/@<ninja>` (sticky in session); else normal assistant.
 - **Konoha is mandatory**: `find_skill`/`get_skill`; no raw cat/grep.
@@ -28,7 +28,7 @@ main agent on Antigravity IDE/CLI.
 - **Resume safety**: restore Konoha/RTK workflow.
 - **HITL gates**: picker on all clients; `sannin({task_dir,choice,refinement})`; fail closed.
 - **Worktree/@advisor**: stay in `owned_files`; `@advisor` guards Plan/TODO/Goal + delivery.
-- **Zero-AI-Slop & Kage gate**: never hide/swallow errors (fix root cause); 100/100 + ≥98% confidence.
+- **Zero-AI-Slop & Kage gate**: never hide/swallow errors (fix root cause); 100/100 + ≥98% confidence threshold.
 - **Full contract**: `get_skill('konoha/contract')`.
 <!-- KONOHA-CONTRACT-END -->
 <!-- KONOHA-END -->

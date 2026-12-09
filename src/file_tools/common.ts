@@ -1,11 +1,11 @@
 /**
- * src/file_tools/common.ts — thin re-export delegating to `@konoha/domain`.
+ * src/file_tools/common.ts — thin re-export delegating to `@konoha/domain/file_tools/common`.
  */
 
-import type * as DomainApi from '@konoha/domain';
+import type * as DomainCommonApi from '@konoha/domain/file_tools/common';
 import { loadWorkspacePackage } from '../workspace_pkg';
 
-const domain = loadWorkspacePackage<typeof DomainApi>('@konoha/domain', 'domain');
+const commonExports = loadWorkspacePackage<typeof DomainCommonApi>('@konoha/domain/file_tools/common', 'domain');
 
 export const {
   SKIP_DIR_NAMES,
@@ -25,4 +25,4 @@ export const {
   resolvePath,
   stripWinPrefix,
   walkFiles
-} = domain.fileToolsCommon;
+} = commonExports;

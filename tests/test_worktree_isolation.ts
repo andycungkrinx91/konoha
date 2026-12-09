@@ -23,82 +23,33 @@ require('./helpers/isolate_db.ts');
  */
 
 const assert = require('assert');
-const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
 
 const worktree = require('../dist/src/mcp/worktree_isolation');
+const worktreeCleanup = require('../dist/src/mcp/worktree_cleanup');
+const workflowCommon = require('../dist/src/mcp/workflow_common');
 const {
   _dispatchExecutePhase,
   _dispatchParallelGroup,
   _applyWorktreePayload
 } = require('../dist/src/mcp/workflow_runner');
+const {
+  git,
+  makeRepo: createFixtureRepo,
+  commitInWorktree,
+  makeTaskRepo: createFixtureTaskRepo,
+  loadStatus,
+  saveStatus,
+  branchExists,
+  cleanupFixtures,
+  withWorktreeIsolationFlag
+} = require('./helpers/worktree_test_fixture.ts');
 
-const FIXTURES: unknown[] = [];
-
-function git(cwd, args) {
-  const res = spawnSync('git', args, { cwd, encoding: 'utf8', timeout: 30000 });
-  return {
-    code: res.status,
-    ok: res.status === 0,
-    out: (res.stdout || '').trim(),
-    err: (res.stderr || '').trim()
-  };
-}
-
-function makeRepo(label) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `konoha_wt_${label}_`));
-  FIXTURES.push(dir);
-  fs.writeFileSync(path.join(dir, 'lib.js'), 'module.exports = 1;\n');
-  fs.writeFileSync(path.join(dir, 'notes.txt'), 'a\nb\nc\n');
-  fs.writeFileSync(path.join(dir, 'other.txt'), 'untouched\n');
-  git(dir, ['init', '-q']);
-  git(dir, ['config', 'user.email', 'test@konoha.local']);
-  git(dir, ['config', 'user.name', 'Konoha Test']);
-  git(dir, ['config', 'commit.gpgsign', 'false']);
-  // Some sandboxes install a git wrapper via core.hooksPath. Disabling it for
-  // this throwaway repo keeps `git worktree add` runnable inside the suite.
-  const hooks = git(dir, ['config', '--get', 'core.hooksPath']);
-  if (hooks.code === 0 && hooks.out) git(dir, ['config', '--unset', 'core.hooksPath']);
-  git(dir, ['add', '-A']);
-  git(dir, ['commit', '-q', '-m', 'base']);
-  return dir;
-}
-
-function commitInWorktree(worktreePath, file, content, message) {
-  fs.writeFileSync(path.join(worktreePath, file), content);
-  assert.ok(git(worktreePath, ['add', '-A']).ok, 'git add in worktree failed');
-  const res = git(worktreePath, ['-c', 'user.name=Agent', '-c', 'user.email=a@k.local', 'commit', '-q', '-m', message || 'agent work']);
-  assert.ok(res.ok, `git commit in worktree failed: ${res.err}`);
-  return git(worktreePath, ['rev-parse', 'HEAD']).out;
-}
-
-function makeTaskRepo(label) {
-  const repo = makeRepo(label);
-  const taskDir = path.join(repo, '.konoha', 'workflow', 'tasks', label);
-  fs.mkdirSync(taskDir, { recursive: true });
-  fs.writeFileSync(path.join(taskDir, 'status.json'), JSON.stringify({
-    schema_version: 2,
-    phase: 'execute',
-    project_path: repo,
-    tasks: []
-  }, null, 2));
-  return { repo, taskDir };
-}
-
-function loadStatus(taskDir) {
-  return JSON.parse(fs.readFileSync(path.join(taskDir, 'status.json'), 'utf8'));
-}
-
-function saveStatus(taskDir, status) {
-  fs.writeFileSync(path.join(taskDir, 'status.json'), JSON.stringify(status, null, 2));
-}
-
-function branchExists(repo, branch) {
-  return git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).ok;
-}
+const FIXTURES: string[] = [];
+const makeRepo = (label: string) => createFixtureRepo(label, FIXTURES);
+const makeTaskRepo = (label: string) => createFixtureTaskRepo(label, FIXTURES);
 
 const ENV_ON = { ...process.env, KONOHA_WORKTREE_ISOLATION: '1' };
 
@@ -148,15 +99,7 @@ async function run() {
         { id: 'task-2', agent: 'jonin', task: 'frontend', parallel_group: 'g1', status: 'pending' }
       ];
       saveStatus(taskDir, status);
-      const prev = process.env.KONOHA_WORKTREE_ISOLATION;
-      process.env.KONOHA_WORKTREE_ISOLATION = '1';
-      let payloads;
-      try {
-        payloads = JSON.parse(_dispatchExecutePhase(loadStatus(taskDir), taskDir));
-      } finally {
-        if (prev === undefined) delete process.env.KONOHA_WORKTREE_ISOLATION;
-        else process.env.KONOHA_WORKTREE_ISOLATION = prev;
-      }
+      const payloads = JSON.parse(withWorktreeIsolationFlag(() => _dispatchExecutePhase(loadStatus(taskDir), taskDir)));
       assert.strictEqual(payloads.length, 2);
       for (const p of payloads) {
         assert.strictEqual(p.worktree_isolated, true, 'parallel member must be isolated');
@@ -200,15 +143,7 @@ async function run() {
       const status = loadStatus(taskDir);
       status.tasks = [{ id: 'task-1', agent: 'anbu', task: 'solo', status: 'pending' }];
       saveStatus(taskDir, status);
-      const prev = process.env.KONOHA_WORKTREE_ISOLATION;
-      process.env.KONOHA_WORKTREE_ISOLATION = '1';
-      let payload;
-      try {
-        payload = JSON.parse(_dispatchExecutePhase(loadStatus(taskDir), taskDir));
-      } finally {
-        if (prev === undefined) delete process.env.KONOHA_WORKTREE_ISOLATION;
-        else process.env.KONOHA_WORKTREE_ISOLATION = prev;
-      }
+      const payload = JSON.parse(withWorktreeIsolationFlag(() => _dispatchExecutePhase(loadStatus(taskDir), taskDir)));
       assert.strictEqual(payload.status, 'ready');
       assert.strictEqual(payload.worktree_isolated, true);
       assert.ok(fs.existsSync(payload.worktree_path));
@@ -224,15 +159,7 @@ async function run() {
       const status = loadStatus(taskDir);
       status.tasks = [{ id: 'task-1', agent: 'anbu', task: 'solo', status: 'pending' }];
       saveStatus(taskDir, status);
-      const prev = process.env.KONOHA_WORKTREE_ISOLATION;
-      process.env.KONOHA_WORKTREE_ISOLATION = '1';
-      let payload;
-      try {
-        payload = JSON.parse(_dispatchExecutePhase(loadStatus(taskDir), taskDir));
-      } finally {
-        if (prev === undefined) delete process.env.KONOHA_WORKTREE_ISOLATION;
-        else process.env.KONOHA_WORKTREE_ISOLATION = prev;
-      }
+      const payload = JSON.parse(withWorktreeIsolationFlag(() => _dispatchExecutePhase(loadStatus(taskDir), taskDir)));
       assert.ok(payload.worktree_path, 'payload must carry the worktree path');
       assert.ok(payload.worktree_directive.includes(payload.worktree_path), 'directive must name the worktree path');
       assert.ok(payload.worktree_directive.includes(payload.branch), 'directive must name the branch');
@@ -500,15 +427,7 @@ async function run() {
         { id: 'task-2', agent: 'jonin', task: 'two', parallel_group: 'gs', status: 'pending' }
       ];
       saveStatus(taskDir, seed);
-      const prev = process.env.KONOHA_WORKTREE_ISOLATION;
-      process.env.KONOHA_WORKTREE_ISOLATION = '1';
-      let payloads;
-      try {
-        payloads = JSON.parse(_dispatchExecutePhase(loadStatus(taskDir), taskDir));
-      } finally {
-        if (prev === undefined) delete process.env.KONOHA_WORKTREE_ISOLATION;
-        else process.env.KONOHA_WORKTREE_ISOLATION = prev;
-      }
+      const payloads = JSON.parse(withWorktreeIsolationFlag(() => _dispatchExecutePhase(loadStatus(taskDir), taskDir)));
       assert.strictEqual(payloads.length, 2, 'barrier fixture must dispatch the whole group');
       assert.ok(payloads.every(p => p.worktree_isolated), 'barrier fixture must run isolated');
       for (const p of payloads) commitInWorktree(p.worktree_path, `part-${p.task_id}.js`, `module.exports = "${p.task_id}";\n`, p.task_id);
@@ -545,15 +464,7 @@ async function run() {
         { id: 'task-2', agent: 'jonin', task: 'two', parallel_group: 'gx', status: 'pending' }
       ];
       saveStatus(taskDir, status);
-      const prev = process.env.KONOHA_WORKTREE_ISOLATION;
-      process.env.KONOHA_WORKTREE_ISOLATION = '1';
-      let payloads;
-      try {
-        payloads = JSON.parse(_dispatchExecutePhase(loadStatus(taskDir), taskDir));
-      } finally {
-        if (prev === undefined) delete process.env.KONOHA_WORKTREE_ISOLATION;
-        else process.env.KONOHA_WORKTREE_ISOLATION = prev;
-      }
+      const payloads = JSON.parse(withWorktreeIsolationFlag(() => _dispatchExecutePhase(loadStatus(taskDir), taskDir)));
       commitInWorktree(payloads[0].worktree_path, 'ok.js', 'module.exports=1;\n', 'ok');
       commitInWorktree(payloads[1].worktree_path, 'bad.js', 'function ( {\n', 'bad');
       status = loadStatus(taskDir);
@@ -604,13 +515,173 @@ async function run() {
       console.log('✓ (p) cleanup removes worktree and branch');
     }
 
+    // ------------------------------------------------------------------
+    // (q) integrateDispatchWorktree auto-cleans worktree + branch after merge
+    // ------------------------------------------------------------------
+    {
+      const repo = makeRepo('auto_clean_merge');
+      const base = worktree.captureBaseSha(repo);
+      const dispatch = { id: '1111111111111101', phase: 'execute', agent: 'anbu', task_id: 'task-1' };
+      const status: ReturnType<typeof JSON.parse> = { tasks: [{ id: 'task-1', agent: 'anbu', status: 'pending' }] };
+      const [prep] = worktree.prepareDispatchesWorktrees({
+        status, repoRoot: repo, groupBaseSha: base,
+        items: [{ dispatch, agent: 'anbu', taskId: 'task-1' }]
+      });
+      assert.strictEqual(prep.fallback, false);
+      commitInWorktree(prep.workspace.worktree_path, 'clean_feat.js', 'module.exports = 7;\n', 'feat');
+      const integrated = worktree.integrateDispatchWorktree({ status, dispatchId: dispatch.id });
+      assert.strictEqual(integrated.ok, true);
+      assert.strictEqual(integrated.merged, true);
+      assert.strictEqual(integrated.workspace.status, 'merged');
+      assert.ok(integrated.workspace.merge_commit, 'merge_commit must remain recorded');
+      assert.ok(integrated.workspace.cleaned_at, 'cleaned_at must be stamped');
+      assert.strictEqual(integrated.cleanup.removed_worktree, true);
+      assert.strictEqual(integrated.cleanup.deleted_branch, true);
+      assert.strictEqual(fs.existsSync(prep.workspace.worktree_path), false);
+      assert.strictEqual(branchExists(repo, prep.workspace.branch), false);
+      assert.ok(fs.existsSync(path.join(repo, 'clean_feat.js')));
+      console.log('✓ (q) integrateDispatchWorktree removes worktree + branch after successful merge');
+    }
+
+    // ------------------------------------------------------------------
+    // (r) failed integrateDispatchWorktree preserves worktree & branch
+    // ------------------------------------------------------------------
+    {
+      const repo = makeRepo('preserve_failed');
+      const cases = [
+        {
+          id: '2222222222222201', expectedReason: 'syntax_gate_failed',
+          setup: (wt: string) => commitInWorktree(wt, 'bad.js', 'function ( {\n', 'syntax err')
+        },
+        {
+          id: '2222222222222202', expectedReason: 'merge_conflict',
+          setup: (wt: string) => {
+            commitInWorktree(wt, 'lib.js', 'module.exports = "branch";\n', 'branch edit');
+            fs.writeFileSync(path.join(repo, 'lib.js'), 'module.exports = "main";\n');
+            git(repo, ['-c', 'user.name=M', '-c', 'user.email=m@k.local', 'commit', '-q', '-am', 'main edit']);
+          }
+        },
+        {
+          id: '2222222222222203', expectedReason: 'main_dirty',
+          setup: (wt: string) => {
+            commitInWorktree(wt, 'notes.txt', 'agent note\n', 'agent note');
+            fs.writeFileSync(path.join(repo, 'notes.txt'), 'local wip\n');
+          }
+        },
+        {
+          id: '2222222222222204', expectedReason: 'no_commits',
+          setup: () => {}
+        }
+      ];
+      for (const c of cases) {
+        const base = worktree.captureBaseSha(repo);
+        const status: ReturnType<typeof JSON.parse> = { tasks: [{ id: 'task-1', agent: 'anbu', status: 'pending' }] };
+        const dispatch = { id: c.id, phase: 'execute', agent: 'anbu', task_id: 'task-1' };
+        const [prep] = worktree.prepareDispatchesWorktrees({ status, repoRoot: repo, groupBaseSha: base, items: [{ dispatch, agent: 'anbu', taskId: 'task-1' }] });
+        c.setup(prep.workspace.worktree_path);
+        const res = worktree.integrateDispatchWorktree({ status, dispatchId: c.id });
+        assert.strictEqual(res.ok, false, `expected failure for ${c.expectedReason}`);
+        assert.strictEqual(res.reason, c.expectedReason);
+        assert.strictEqual(res.branch_preserved, true);
+        assert.strictEqual(res.worktree_preserved, true);
+        assert.strictEqual(res.workspace.status, 'failed');
+        assert.ok(fs.existsSync(prep.workspace.worktree_path), `worktree lost on ${c.expectedReason}`);
+        assert.ok(branchExists(repo, prep.workspace.branch), `branch lost on ${c.expectedReason}`);
+      }
+      console.log('✓ (r) failed merges preserve worktrees and branches for inspection/retry');
+    }
+
+    // ------------------------------------------------------------------
+    // (s) cleanupWorkflowWorktrees cleans merged/empty, guards dirty/unmerged on fail/abort
+    // ------------------------------------------------------------------
+    {
+      const { repo, taskDir } = makeTaskRepo('wf_cleanup_guards');
+      const base = worktree.captureBaseSha(repo);
+      const status = loadStatus(taskDir);
+      const cleanEmpty = worktree.createAgentWorktree({ repoRoot: repo, dispatchId: '3333333333333301', agent: 'anbu', baseSha: base.base_sha });
+      const dirtyFailed = worktree.createAgentWorktree({ repoRoot: repo, dispatchId: '3333333333333302', agent: 'anbu', baseSha: base.base_sha });
+      const unmergedFailed = worktree.createAgentWorktree({ repoRoot: repo, dispatchId: '3333333333333303', agent: 'jonin', baseSha: base.base_sha });
+      fs.writeFileSync(path.join(dirtyFailed.worktree_path, 'wip.txt'), 'uncommitted draft\n');
+      commitInWorktree(unmergedFailed.worktree_path, 'committed_wip.js', 'module.exports = 9;\n', 'unmerged');
+
+      status.phase = 'failed';
+      status.status = 'failed';
+      status.worktree_isolations = {
+        d1: { enabled: true, repo_root: repo, worktree_path: cleanEmpty.worktree_path, branch: cleanEmpty.branch, base_sha: base.base_sha, status: 'active' },
+        d2: { enabled: true, repo_root: repo, worktree_path: dirtyFailed.worktree_path, branch: dirtyFailed.branch, base_sha: base.base_sha, status: 'failed' },
+        d3: { enabled: true, repo_root: repo, worktree_path: unmergedFailed.worktree_path, branch: unmergedFailed.branch, base_sha: base.base_sha, status: 'failed' }
+      };
+      const abortRes = worktreeCleanup.cleanupWorkflowWorktrees({ status, taskDir });
+      assert.strictEqual(abortRes.cleaned.length, 1);
+      assert.strictEqual(fs.existsSync(cleanEmpty.worktree_path), false, 'clean zero-commit worktree should be removed');
+      assert.strictEqual(abortRes.preserved.length, 2, 'dirty and unmerged worktrees must stay preserved on failure');
+      assert.ok(fs.existsSync(dirtyFailed.worktree_path) && branchExists(repo, dirtyFailed.branch));
+      assert.ok(fs.existsSync(unmergedFailed.worktree_path) && branchExists(repo, unmergedFailed.branch));
+
+      // Completion hook cleans remaining worktrees when explicit force=true or merged
+      const forced = worktreeCleanup.cleanupWorkflowWorktrees({ status, force: true });
+      assert.strictEqual(forced.cleaned.length, 2);
+      assert.strictEqual(fs.existsSync(dirtyFailed.worktree_path), false);
+      assert.strictEqual(fs.existsSync(unmergedFailed.worktree_path), false);
+
+      const doneClean = worktree.createAgentWorktree({ repoRoot: repo, dispatchId: '3333333333333304', agent: 'anbu', baseSha: base.base_sha });
+      status.phase = 'done';
+      status.status = 'completed';
+      status.worktree_isolations = {
+        d4: { enabled: true, repo_root: repo, worktree_path: doneClean.worktree_path, branch: doneClean.branch, base_sha: base.base_sha, status: 'active' }
+      };
+      workflowCommon.cleanupTransientScratchFiles(taskDir, status);
+      assert.strictEqual(fs.existsSync(doneClean.worktree_path), false, 'completion hook must remove clean finished worktree');
+      console.log('✓ (s) cleanupWorkflowWorktrees + completion hook clean safely and guard failed edits');
+    }
+
+    // ------------------------------------------------------------------
+    // (t) pruneOrphanWorktrees protects active, grace-window, dirty, and unmerged
+    // ------------------------------------------------------------------
+    {
+      const { repo, taskDir } = makeTaskRepo('orphan_sweep');
+      const base = worktree.captureBaseSha(repo);
+      const activeWt = worktree.createAgentWorktree({ repoRoot: repo, dispatchId: '4444444444444401', agent: 'anbu', baseSha: base.base_sha });
+      const recentWt = worktree.createAgentWorktree({ repoRoot: repo, dispatchId: '4444444444444402', agent: 'anbu', baseSha: base.base_sha });
+      const dirtyOrphan = worktree.createAgentWorktree({ repoRoot: repo, dispatchId: '4444444444444403', agent: 'anbu', baseSha: base.base_sha });
+      const unmergedOrphan = worktree.createAgentWorktree({ repoRoot: repo, dispatchId: '4444444444444404', agent: 'jonin', baseSha: base.base_sha });
+      const staleClean = worktree.createAgentWorktree({ repoRoot: repo, dispatchId: '4444444444444405', agent: 'anbu', baseSha: base.base_sha });
+      git(repo, ['branch', 'konoha/agent/anbu/4444444444444499', base.base_sha]);
+
+      saveStatus(taskDir, {
+        schema_version: 2,
+        phase: 'execute',
+        worktree_isolations: {
+          active1: { enabled: true, repo_root: repo, worktree_path: activeWt.worktree_path, branch: activeWt.branch, status: 'active' }
+        }
+      });
+      fs.writeFileSync(path.join(dirtyOrphan.worktree_path, 'dirty.txt'), 'keep me\n');
+      commitInWorktree(unmergedOrphan.worktree_path, 'unmerged.js', 'module.exports=1;\n', 'unmerged');
+      const oldDate = new Date(Date.now() - 3600000);
+      for (const p of [activeWt.worktree_path, dirtyOrphan.worktree_path, unmergedOrphan.worktree_path, staleClean.worktree_path]) {
+        fs.utimesSync(p, oldDate, oldDate);
+      }
+
+      const sweep = worktreeCleanup.pruneOrphanWorktrees({ repoRoot: repo, minAgeMs: 600000 });
+      assert.strictEqual(fs.existsSync(staleClean.worktree_path), false, 'stale clean orphan must be removed');
+      assert.strictEqual(branchExists(repo, staleClean.branch), false);
+      assert.strictEqual(branchExists(repo, 'konoha/agent/anbu/4444444444444499'), false, 'merged standalone branch must be pruned');
+      assert.ok(fs.existsSync(activeWt.worktree_path), 'active task worktree must be protected');
+      assert.ok(fs.existsSync(recentWt.worktree_path), 'grace-window worktree must be protected');
+      assert.ok(fs.existsSync(dirtyOrphan.worktree_path), 'dirty orphan worktree must be protected');
+      assert.ok(fs.existsSync(unmergedOrphan.worktree_path), 'unmerged orphan worktree must be protected');
+      assert.ok(sweep.preserved.some((p: { reason: string }) => p.reason === 'within_grace_window'));
+      assert.ok(sweep.preserved.some((p: { reason: string }) => p.reason === 'dirty_worktree'));
+      assert.ok(sweep.preserved.some((p: { reason: string }) => p.reason === 'unmerged_commits'));
+      assert.ok(sweep.preserved.some((p: { reason: string }) => p.reason === 'active_task'));
+      console.log('✓ (t) pruneOrphanWorktrees cleans stale/merged orphans while guarding active/grace/dirty/unmerged');
+    }
+
     console.log('All test_worktree_isolation tests passed.');
   } finally {
     if (savedFlag === undefined) delete process.env.KONOHA_WORKTREE_ISOLATION;
     else process.env.KONOHA_WORKTREE_ISOLATION = savedFlag;
-    for (const dir of FIXTURES) {
-      try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* ignore */ }
-    }
+    cleanupFixtures(FIXTURES);
   }
 }
 

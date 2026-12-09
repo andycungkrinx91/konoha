@@ -86,7 +86,8 @@ customMaterial.colorNode = animatedColor();
 const mesh = new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.3, 128, 32), customMaterial);
 scene.add(mesh);
 
-// Render loop using setAnimationLoop (WebGPU & WebXR compatible)
+// Render loop using setAnimationLoop (WebGPU & WebXR compatible).
+// Never instantiate deprecated THREE.Clock; use THREE.Timer or requestAnimationFrame delta, and set touch-action: none on drag targets.
 renderer.setAnimationLoop(() => {
   mesh.rotation.y += 0.01;
   renderer.render(scene, camera);
@@ -165,9 +166,11 @@ app.on('update', (dt: number) => {
 
 ---
 
-### 4. React Three Fiber (R3F) with React 19
+### 4. React Three Fiber (R3F) & Pure Three.js (`0.187+`) Timing & Shadow Hygiene
 
 ```tsx
+// Prefer pure Three.js WebGPURenderer + THREE.Timer for zero R3F state.clock / PCFSoftShadowMap deprecation warnings on three@0.187+:
+import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Environment, useGLTF, Float } from '@react-three/drei';
 
@@ -184,8 +187,10 @@ export default function App() {
   return (
     <Canvas
       gl={(canvas) => new THREE.WebGPURenderer({ canvas, antialias: true })}
+      shadows={{ type: THREE.PCFShadowMap }}
       camera={{ position: [0, 1.5, 4], fov: 45 }}
       dpr={[1, 2]}
+      style={{ touchAction: 'none' }}
     >
       <ambientLight intensity={0.6} />
       <directionalLight position={[5, 10, 5]} castShadow intensity={1.5} />
@@ -195,6 +200,7 @@ export default function App() {
     </Canvas>
   );
 }
+// Note: never instantiate THREE.Clock, pass bare `<Canvas shadows>`, or use THREE.PCFSoftShadowMap (use THREE.Timer or RAF delta + THREE.PCFShadowMap; for R3F on three@0.187+, wrap procedural animation with requestAnimationFrame delta/THREE.Timer rather than reading R3F state.clock).
 
 // Preload critical assets outside component tree
 useGLTF.preload('/models/drone.glb');

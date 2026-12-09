@@ -38,6 +38,9 @@ ${C.bold}SUBCOMMANDS${C.reset}
   ${C.cyan}list${C.reset}                         Show all custom skills currently installed in your village.
   ${C.cyan}search <query>${C.reset}               Find new skills on the public registry (skills.sh) and install them.
   ${C.cyan}add <name|url> [name]${C.reset}        Install a skill from registry or directly from a Git repository URL.
+  ${C.cyan}import <path|url> [name]${C.reset}     Import a skill from an external repository or format (repository,
+                                         Claude, Hermes, or a single skill directory), normalized to
+                                         Konoha's layout and security-scanned before activation.
   ${C.cyan}remove <name>${C.reset}                Uninstall a skill from your local environment.
   ${C.cyan}<skillname> embed <agent>${C.reset}   Embed an installed skill into a specific subagent.
   ${C.cyan}embed <skill> <agent>${C.reset}        Alias: Embed a skill into a specific subagent.
@@ -58,6 +61,10 @@ ${C.bold}EXAMPLES FOR BEGINNERS${C.reset}
 
   ${C.dim}5. View all skills currently installed:${C.reset}
      konoha skill list
+
+  ${C.dim}6. Import a skill from a local checkout or a repository in another format:${C.reset}
+     konoha skill import ./vendor/some-skills some-skill
+     konoha skill import https://github.com/example/skills some-skill
 `);
 }
 
@@ -128,6 +135,27 @@ async function handleSkillAdd(subArgs: string[]): Promise<void> {
   }
 }
 
+async function handleSkillImport(subArgs: string[]): Promise<void> {
+  const source = subArgs[0];
+  const selectName = subArgs[1];
+  if (!source) {
+    error('Usage: konoha skill import <path|url> [skill-name]');
+    process.exit(1);
+  }
+  try {
+    const { importExternalSkill } = require('../../src/workflow/skill_import_installer');
+    const result = importExternalSkill(source, { selectName: selectName || null });
+    success(`Imported skill "${result.skillName}" (${result.layout}) into ${result.installedPath}`);
+    info(`Guardian: ${result.guardian.verdict} at ${result.guardian.score}/${result.guardian.threshold}`);
+    info(`Files: ${result.files.length}, bytes: ${result.bytes}`);
+    await cmdMigrate([]);
+  } catch (err) {
+    const code = (err && typeof err === 'object' && 'code' in err) ? String((err as { code: unknown }).code) : '';
+    error(`Failed to import skill${code ? ` (${code})` : ''}: ${errorMessage(err)}`);
+    process.exit(1);
+  }
+}
+
 async function handleSkillRemove(subArgs: string[]): Promise<void> {
   const name = subArgs[0];
   if (!name) {
@@ -166,6 +194,7 @@ async function cmdSkill(args: string[] = []): Promise<void> {
     case 'list': return handleSkillList();
     case 'search': return handleSkillSearch(subArgs);
     case 'add': return await handleSkillAdd(subArgs);
+    case 'import': return await handleSkillImport(subArgs);
     case 'remove': return await handleSkillRemove(subArgs);
     default:
       error(`Unknown skill subcommand: ${subcommand}`);

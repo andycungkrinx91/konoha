@@ -663,8 +663,8 @@ function applyGate2Choice(
     } catch (err) {
       _recordGateSyncWarning(status, 'gate2_approve', err);
     }
+    cleanupTransientScratchFiles(resolvedTaskDir, status);
     saveWorkflowStatus(resolvedTaskDir, status);
-    cleanupTransientScratchFiles(resolvedTaskDir);
     return { ok: true, status, nextPhase: 'done', signed_off: true };
   }
 

@@ -8,6 +8,7 @@ import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { loadPrimitives } from './primitives_bridge.js';
+import { swallow } from './swallowed_error.js';
 
 export interface SafeSymlinkResult {
   ok: boolean;
@@ -274,35 +275,52 @@ function getUvCommand(): string {
   return 'uv';
 }
 
+const commandAvailabilityCache = new Map<string, boolean>();
+
 function isCommandAvailable(cmd: string): boolean {
+  const cacheKey = `${process.env.PATH || ''}::${cmd}`;
+  const cached = commandAvailabilityCache.get(cacheKey);
+  if (cached !== undefined) return cached;
   const probe = IS_WIN ? 'where.exe' : 'which';
+  let available = false;
   try {
     const run = spawnSync(probe, [cmd], {
       encoding: 'utf-8',
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe']
     });
-    return run.status === 0 && Boolean((run.stdout || '').trim());
+    available = run.status === 0 && Boolean((run.stdout || '').trim());
   } catch {
-    return false;
+    available = false;
   }
+  if (commandAvailabilityCache.size > 256) {
+    commandAvailabilityCache.clear();
+  }
+  commandAvailabilityCache.set(cacheKey, available);
+  return available;
 }
 
 let _lastPreEnsurePath: string | null = null;
 let _lastPostEnsurePath: string | null = null;
 
-function ensureUserBinInPath(): void {
-  const currentPath = process.env.PATH || process.env.Path || '';
+/**
+ * Well-known per-user bin dirs that install CLI harnesses, in absolute form.
+ *
+ * Resolvers must consult these directly instead of trusting PATH order: PATH is
+ * mutated by `ensureUserBinInPath()`, so a lookup that ran before that mutation
+ * reported an installed binary as missing. One list, one home, so the harness
+ * gate and the Yamanaka client-target resolver cannot drift apart.
+ */
+function userBinDirs(): string[] {
   const home = os.homedir();
-  const extraPaths = IS_WIN
+  return IS_WIN
     ? [
-        path.join(home, '.local', 'bin'),
-        path.join(home, '.cargo', 'bin'),
-        path.join(home, '.opencode', 'bin'),
-        path.join(home, '.bun', 'bin'),
         path.join(process.env.APPDATA || '', 'npm'),
         path.join(process.env.LOCALAPPDATA || '', 'pnpm'),
-        path.join(process.env.LOCALAPPDATA || '', 'programs', 'rtk')
+        path.join(home, '.cargo', 'bin'),
+        path.join(home, '.bun', 'bin'),
+        path.join(home, '.opencode', 'bin'),
+        path.join(home, '.local', 'bin')
       ]
     : [
         path.join(home, '.local', 'bin'),
@@ -313,6 +331,14 @@ function ensureUserBinInPath(): void {
         '/usr/local/bin',
         '/opt/homebrew/bin'
       ];
+}
+
+function ensureUserBinInPath(): void {
+  const currentPath = process.env.PATH || process.env.Path || '';
+  // Same shared list as the resolvers, plus rtk's own install dir, which only the
+  // PATH bootstrap needs.
+  const rtkDir = IS_WIN ? path.join(process.env.LOCALAPPDATA || '', 'programs', 'rtk') : '';
+  const extraPaths = rtkDir ? [...userBinDirs(), rtkDir] : userBinDirs();
 
   const currentParts = currentPath.split(path.delimiter);
   const toAdd = extraPaths.filter((p) => fileExists(p) && !currentParts.includes(p));
@@ -513,6 +539,69 @@ function resolveRepoAsset(segments: string[], fromDir?: string): string | null {
   return null;
 }
 
+function _isRunnableCandidate(candidate: string): boolean {
+  try {
+    const st = fs.statSync(candidate);
+    return st.isFile() && (IS_WIN || (st.mode & 0o111) !== 0);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') swallow(err, 'platform_utils#findExecutableOnPath');
+    return false;
+  }
+}
+
+function findExecutableOnPath(bin: string, pathEnv?: string): string | null {
+  if (!bin) return null;
+  if (path.isAbsolute(bin)) return fileExists(bin) ? bin : null;
+  const dirs = (typeof pathEnv === 'string' ? pathEnv : (process.env.PATH || process.env.Path || '')).split(path.delimiter).filter(Boolean);
+  for (const d of userBinDirs()) {
+    if (d && !dirs.includes(d) && fileExists(d)) dirs.push(d);
+  }
+  const exts = IS_WIN ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const candidate = path.join(dir, bin + ext);
+      if (_isRunnableCandidate(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+/**
+ * Quote a single argument for `cmd.exe /d /s /c "..."` targeting `.cmd`/`.bat` shims.
+ * Splits `%` into `^%` outside quotes so `%VAR%` never expands in `cmd.exe`, keeps
+ * `&|<>()^` inside quotes without injecting literal carets, doubles embedded `"`
+ * cleanly so cmd.exe quote parity never breaks, and doubles trailing `\` before `"`.
+ */
+function quoteCmdArg(value: string): string {
+  const flat = value.replace(/[\r\n]+/g, ' ').replace(/\0/g, '');
+  const quoteSegment = (segment: string): string => {
+    const escaped = segment
+      .replace(/(\\*)"/g, '$1$1""')
+      .replace(/(\\+)$/, '$1$1');
+    return `"${escaped}"`;
+  };
+  return flat.split('%').map(quoteSegment).join('^%');
+}
+
+function spawnCommandSync(
+  bin: string,
+  args: string[] = [],
+  options: import('node:child_process').SpawnSyncOptionsWithStringEncoding = { encoding: 'utf-8' }
+): import('node:child_process').SpawnSyncReturns<string> {
+  const resolved = findExecutableOnPath(bin) || bin;
+  if (IS_WIN && /\.(cmd|bat)$/i.test(resolved)) {
+    const cmdLine = `"${[resolved, ...args].map(quoteCmdArg).join(' ')}"`;
+    return spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdLine], {
+      ...options,
+      shell: false,
+      windowsHide: true,
+      windowsVerbatimArguments: true
+    });
+  }
+  return spawnSync(resolved, args, { ...options, shell: false, windowsHide: true });
+}
+
 export {
   IS_WIN,
   fileExists,
@@ -533,8 +622,12 @@ export {
   isRtkInstalled,
   resolveRepoAsset,
   ensureUserBinInPath,
+  userBinDirs,
   getCallerPathEnv,
   isCommandAvailable,
   detectPythonOrDefault,
-  normalizeCommand
+  normalizeCommand,
+  findExecutableOnPath,
+  quoteCmdArg,
+  spawnCommandSync
 };

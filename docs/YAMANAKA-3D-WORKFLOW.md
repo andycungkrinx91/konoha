@@ -1,6 +1,6 @@
 # Yamanaka 3D Generative Asset & Live Blender Workflow
 
-**Konoha MCP Version:** v2.2.27  
+**Konoha MCP Version:** v2.2.28  
 **Scope:** Generative 3D asset synthesis (`text_to_3d`, `image_to_3d`, `dsl_direct`, `refine_mode`), Stage-1 Forma (`forma-3d` / `forma-mcp`, `wrong-nebula/forma`) watertight geometry and zero-GPU preview construction (with Three.js/Manifold-3D fallback), Stage-2 6-step live agentic Blender (`dcc-mcp-blender`) finisher refinement, and 3D storage promotion  
 **Editable Diagram Source:** [yamanaka-3d-workflow.drawio](diagrams/yamanaka-3d-workflow.drawio)  
 **Primary Modules:** `src/workflow/yamanaka/graph.ts`, `src/workflow/yamanaka/*_stage.ts`, `src/mcp/three_asset/*`  
@@ -171,6 +171,7 @@ flowchart LR
 - **Runtime discovery**: `model_router.ts` discovers models dynamically (`discoverAll3DModels`, `resolveInherited3DModel`), while `compute_selector.ts` probes CUDA, OPTIX, Metal, DirectX, Vulkan, or OpenCL and falls back to CPU via `blender_worker_gpu_failover.py`.
 - **No blocky rigs**: `style_profile.ts` and `geometry_quality.ts` require `MeshPhysicalMaterial`, micro-chamfer bevels, and curved primitives (`CapsuleGeometry`, `LatheGeometry`, `TubeGeometry`, `ExtrudeGeometry`, `RoundedBoxGeometry`).
 - **Threlte web viewports & previews**: Browser 3D previews and floating-island viewports (`ThreeViewportScene.svelte`, `ThrelteGlbPreviewScene.svelte`, `IslandPlatform.svelte`) render inside Threlte (`@threlte/core`) and load GLB assets via `@threlte/extras` `useGltf()`, replacing raw `GLTFLoader` and imperative Three.js renderers.
+- **Canonical handoff manifest (`asset_handoff.ts`)**: `src/mcp/three_asset/asset_handoff.ts` emits a versioned `manifest.json` (`1.0.0`) containing GLB scale, bounding box, vertex/triangle/manifold geometry metrics, and PBR materials alongside promoted assets.
 - **Recovery & telemetry**: On startup, `web_server.ts` calls `recoverOrphanedJobs` (`storage_manager.ts`); token usage logs to `llm_requests_3d` (`db_3d_schema.ts`).
 
 ---
@@ -232,7 +233,7 @@ Every `POST` call requires an authenticated Web UI session cookie plus `X-Konoha
 
 ### 3D Source Modules
 - `src/workflow/yamanaka/`: `graph.ts`, `graph_nodes.ts`, `state_annotation.ts`, `routing.ts`, `workflows.ts`, `brief_stage.ts`, `image_search_stage.ts`, `asset_reference_stage.ts`, `synthesize_stage.ts`, `refine_stage.ts`, `preview_stage.ts`, `inspect_stage.ts`
-- `src/mcp/three_asset/`: `index.ts`, `model_router.ts`, `model_router_chat.ts`, `dsl_parser.ts`, `spec_schema.ts`, `spec_brief.ts`, `prompt_synthesizer.ts`, `creature_synthesizer.ts`, `vision_spec.ts`, `vision_spec_helpers.ts`, `image_analysis.ts`, `image_relief.ts`, `svg_extruder.ts`, `part_library.ts`, `scene_builder.ts`, `scene_csg.ts`, `geometry_quality.ts`, `archetype_policy.ts`, `style_profile.ts`, `silhouette.ts`, `quality_levels.ts`, `output_size.ts`, `compute_selector.ts`, `blender_installer.ts`, `blender_refiner.ts`, `blender_worker_log.ts`, `blender_live_worker.py`, `blender_worker_compute.py`, `blender_worker_gpu_failover.py`, `blender_worker_materials.py`, `blender_worker_views.py`, `preview_renderer.ts`, `exporter.ts`, `storage_manager.ts`, `db_3d_schema.ts`, `db_3d_queries.ts`, `db_3d_promotion.ts`, `db_3d_quality_ladder.ts`, `refine_dsl.ts`, `profile_vocabulary_migration.ts`, `headless_shim.ts`, `dep_loader.ts`, `raster_decoder.ts`
+- `src/mcp/three_asset/`: `index.ts`, `asset_handoff.ts`, `model_router.ts`, `model_router_chat.ts`, `dsl_parser.ts`, `spec_schema.ts`, `spec_brief.ts`, `prompt_synthesizer.ts`, `creature_synthesizer.ts`, `vision_spec.ts`, `vision_spec_helpers.ts`, `image_analysis.ts`, `image_relief.ts`, `svg_extruder.ts`, `part_library.ts`, `scene_builder.ts`, `scene_csg.ts`, `geometry_quality.ts`, `archetype_policy.ts`, `style_profile.ts`, `silhouette.ts`, `quality_levels.ts`, `output_size.ts`, `compute_selector.ts`, `blender_installer.ts`, `blender_refiner.ts`, `blender_worker_log.ts`, `blender_live_worker.py`, `blender_worker_compute.py`, `blender_worker_gpu_failover.py`, `blender_worker_materials.py`, `blender_worker_views.py`, `preview_renderer.ts`, `exporter.ts`, `storage_manager.ts`, `db_3d_schema.ts`, `db_3d_queries.ts`, `db_3d_promotion.ts`, `db_3d_quality_ladder.ts`, `refine_dsl.ts`, `profile_vocabulary_migration.ts`, `headless_shim.ts`, `dep_loader.ts`, `raster_decoder.ts`
 - `packages/adapters/src/http/web/controllers/`: `model_3d_controller.ts`, `model3d_refine_controller.ts`, `model3d_image_intake.ts`, `model3d_assets.ts`
 
 ### Automated Test Suites
@@ -241,5 +242,6 @@ Every `POST` call requires an authenticated Web UI session cookie plus `X-Konoha
 - `tests/test_yamanaka_web_api.ts` — `/api/v1/3d/*` HTTP endpoints, upload validation, SSE streams, and asset downloads
 - `tests/test_yamanaka_compute_and_installer.ts` — GPU/CPU compute selector and Blender installer/session handling
 - `tests/test_yamanaka_image_search.ts` & `tests/test_yamanaka_asset_references.ts` — Reference image search and visual cue stages
+- `tests/test_yamanaka_asset_handoff.ts` & `tests/test_blender_materials_and_lighting.py` — Canonical `manifest.json` handoff extraction, geometry validation, and Blender worker PBR/lighting unit specs (`test_yamanaka_*.ts` withheld from `tests/run_all.ts` via `UNRELEASED_PREFIXES`; Python suite runs outside `run_all.ts`)
 - `tests/test_yamanaka_db_check_before_apply.ts` & `tests/test_agent_yamanaka_exposure.ts` — DB safety checks and agent exposure
 - `tests/e2e/yamanaka_3d_studio.spec.ts` — Playwright 3D Studio end-to-end suite (note: per Konoha Maintenance Rule 6 and [CI.md](CI.md), Yamanaka suites are held out of standard automated QA gates)

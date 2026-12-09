@@ -9,16 +9,15 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
 1. **Brief-Driven Dynamic Composition & Scoped Styling**:
    - Compose hero stages, sections, and routes dynamically from the 9-field design brief (`build_from_text` / `build_from_source`).
    - Author native Svelte `<style>` blocks backed by semantic CSS custom properties in `src/app.css` (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--text-primary`, `--text-muted`, `--border-hairline`, `--accent-primary`) with WCAG AA (`>= 4.5:1`) contrast. Skip Tailwind on greenfield scaffolded apps per `src/mcp/build_spec_common.ts`.
-2. **4-Gradient Color System & Full Glassmorphism**:
-   - Apply a seeded 4-stop / 4-color harmonious gradient (same project name, same palette) (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces — never flat single-color or 2-stop shells.
-   - Apply layered frosted glass (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface tokens, crisp `1px` luminous hairline borders, subtle specular `inset 0 1px 0` inner-glow, WCAG AA `>= 4.5:1` contrast) across cards, navigation, hero stages, and overlays.
-3. **Full Motion & Modern Scroll Interaction Effects**:
-   - Pair Svelte 5 reactive physics (`import { Spring, Tween } from 'svelte/motion'`) with `'motion'` (`animate`, `inView`, `scroll`, `stagger` — see `jonin-skill/motion-svelte`) using GPU-composited `transform` and `opacity` only.
-   - Include live reading scroll progress, sticky glass header scroll state, staggered `IntersectionObserver` section reveals, zero CLS, cleanup in `onDestroy`/effect return, and `@media (prefers-reduced-motion: reduce)` fallbacks.
-4. **Compact Frosted-Glass Navigation Menu**:
-   - Build a compact, refined frosted-glass navigation bar or compact popover/command pill (`14px-16px` / `0.9375rem` nav items, compact spacing, `>= 44x44px` tap targets without giant typography, `Escape`/keyboard Tab support, zero duplicate nav DOM trees). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0` menu overlays).
-5. **Interactive Hero Banner Carousel**:
-   - When the brief includes multi-slide hero highlights, use `aria-roledescription="carousel"`, real prev/next buttons, clickable dot indicators, `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe gestures, hover/focus autoplay pause, and smooth reduced-motion-safe transitions.
+2. **4-Gradient Color System, Uniform Glassmorphism & Scrolled-Header Contrast**:
+   - Apply seeded non-purple 4-stop / 4-color gradient (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`; strictly ban purple/violet/indigo/fuchsia colors) across ambient canvas, mesh, hero, and accent surfaces plus explicit `--header-scrolled-bg` / `--header-scrolled-fg` scrolled sticky header contrast (`>= 4.5:1` across `light`, `dark`, `system`).
+   - Enforce **uniform frosted glass** (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` hairline border, specular `inset 0 1px 0` glow) across ALL cards (`product`, `feature`, `bento`, `metric`, `content` **and nested/inner cards**), nav, and dock; ban plain white/opaque cards and ad-hoc corner tints.
+3. **Full Framer Motion / Svelte Motion Choreography, Drag Touch Safety & Runtime Hygiene**:
+   - Every hero stage, section, and card MUST animate via full Motion physics (`svelte/motion` `Spring`/`Tween` + `svelte/animate` `flip` + `'motion'` `animate`, `inView`, `scroll`, `stagger`, `spring` — see `jonin-skill/motion-svelte` — never CSS effects alone), with `touch-action: none` on `@use-gesture`/drag targets, sticky scrolled header contrast, `@media (prefers-reduced-motion: reduce)`, **ban on `THREE.Clock`** (`THREE.Timer` or RAF delta), and zero console/browser/build warnings.
+4. **Seeded Desktop Nav + Mobile-Only Bottom Dock (Zero Hamburger)**:
+   - Follow seeded `desktop_nav_pattern` (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, `editorial-popover-bar` — `14px-16px` / `0.9375rem`, `>= 44x44px`, `Escape`/Tab, zero duplicate nav DOM). On mobile (`< 768px`), render ONLY mobile-only `data-bottom-dock` (`@media (min-width: 768px) { display: none; }` so never visible on desktop); strictly ban hamburger toggles, mobile drawers, slide-out menus, and oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0`).
+5. **Full-Width Photographic Hero Banner Carousel & Frameless 3D**:
+   - Hero banner must be full-width edge-to-edge (`width: 100%`, `min-height: 78dvh`, no `max-width`/boxed/rounded card wrapper) and render a full-bleed photographic `<img>` banner (`object-cover`; strictly ban boxed SVG placeholder cards); hero 3D model renders frameless and transparent proportional to slides (no box, border, opaque bg, or white panel). Enforce `>= 4` slides, `aria-roledescription="carousel"`, prev/next, dots, `ArrowLeft`/`ArrowRight`, swipe, hover/focus pause, reduced-motion safe.
 6. **Konoha Signature, Real-Time Dev & Zero-Slop Gate**:
    - Include `<meta name="generator" content="Build by konoha">` in `<svelte:head>` / `app.html` and render visible `Build by konoha` in `<footer>`.
    - Use `@phosphor-icons/web` or hand-exported inline SVGs (never `lucide-svelte`, zero UI emojis).
@@ -43,8 +42,8 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
   --accent-primary: #38bdf8;
   /* Random 4-color gradient palette generated fresh per build */
   --grad-1: #f59e0b;
-  --grad-2: #ec4899;
-  --grad-3: #6366f1;
+  --grad-2: #f43f5e;
+  --grad-3: #0ea5e9;
   --grad-4: #14b8a6;
   --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
   --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
@@ -135,7 +134,6 @@ article,
 
   let scrolled = $state(false);
   let scrollProgress = $state(0);
-  let menuOpen = $state(false);
 
   function updateScrollState(): void {
     const doc = document.documentElement;
@@ -144,18 +142,12 @@ article,
     scrollProgress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
   }
 
-  function handleWindowKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && menuOpen) menuOpen = false;
-  }
-
   onMount(() => {
     updateScrollState();
     window.addEventListener('scroll', updateScrollState, { passive: true });
     return () => window.removeEventListener('scroll', updateScrollState);
   });
 </script>
-
-<svelte:window onkeydown={handleWindowKeydown} />
 
 <header class="nav-shell" class:is-scrolled={scrolled}>
   <div class="scroll-meter" style="transform: scaleX({scrollProgress});" aria-hidden="true"></div>
@@ -174,27 +166,7 @@ article,
         </a>
       {/each}
     </nav>
-
-    <button
-      type="button"
-      class="menu-trigger"
-      aria-expanded={menuOpen}
-      aria-controls="mobile-command-drawer"
-      onclick={() => { menuOpen = !menuOpen; }}
-    >
-      {menuOpen ? 'Close' : 'Menu'}
-    </button>
   </div>
-
-  {#if menuOpen}
-    <nav id="mobile-command-drawer" aria-label="Mobile menu" class="mobile-drawer">
-      {#each links as item (item.href)}
-        <a href={item.href} class="drawer-link" onclick={() => { menuOpen = false; }}>
-          {item.label}
-        </a>
-      {/each}
-    </nav>
-  {/if}
 </header>
 
 <style>
@@ -252,43 +224,8 @@ article,
     color: var(--text-primary);
     background: rgba(56, 189, 248, 0.16);
   }
-  .menu-trigger {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0 0.9rem;
-    font-size: 0.875rem;
-    border-radius: 12px;
-    border: 1px solid var(--border-hairline);
-    background: var(--bg-glass);
-    color: var(--text-primary);
-    cursor: pointer;
-  }
-  .mobile-drawer {
-    margin: 0.5rem 0 0 auto;
-    max-width: 20rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    padding: 0.65rem;
-    border-radius: 16px;
-    background: var(--bg-glass);
-    backdrop-filter: blur(18px) saturate(180%);
-    -webkit-backdrop-filter: blur(18px) saturate(180%);
-    border: 1px solid var(--border-hairline);
-    box-shadow: var(--glass-specular);
-  }
-  .drawer-link {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    padding: 0 0.85rem;
-    font-size: 0.9375rem;
-    color: var(--text-primary);
-    text-decoration: none;
-  }
-  @media (min-width: 900px) {
+  @media (min-width: 768px) {
     .desktop-links { display: flex; }
-    .menu-trigger, .mobile-drawer { display: none; }
   }
 </style>
 ```
@@ -298,12 +235,16 @@ article,
 ```svelte
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { Spring } from 'svelte/motion';
+  import { animate, inView, stagger, spring } from 'motion';
 
   export interface BannerSlide {
     id: string;
     eyebrow: string;
     headline: string;
     summary: string;
+    image: string;
+    imageAlt: string;
   }
 
   let { slides = [] as BannerSlide[], intervalMs = 3400 } = $props<{
@@ -314,7 +255,10 @@ article,
   let activeIndex = $state(0);
   let paused = $state(false);
   let touchStartX = $state<number | null>(null);
+  let stageEl: HTMLElement | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
+  let stopView: (() => void) | null = null;
+  const tilt = new Spring({ x: 0, y: 0 }, { stiffness: 0.16, damping: 0.78 });
 
   const activeSlide = $derived(slides[activeIndex] || null);
 
@@ -337,28 +281,43 @@ article,
     }
   }
 
-  function startAutoplay(): void {
-    if (typeof window === 'undefined' || slides.length <= 1) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (timer) clearInterval(timer);
+  onMount(() => {
+    if (typeof window === 'undefined') return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (stageEl && !reduced) {
+      stopView = inView(stageEl, () => {
+        const items = stageEl?.querySelectorAll<HTMLElement>('[data-hero-stagger]');
+        if (items && items.length > 0) {
+          animate(items, { opacity: [0, 1], transform: ['translateY(22px)', 'translateY(0px)'] }, { type: spring, stiffness: 260, damping: 24, delay: stagger(0.08) });
+        }
+      });
+    }
+    if (slides.length <= 1 || reduced) return;
     timer = setInterval(() => {
       if (!paused) step(1);
     }, intervalMs);
-  }
+  });
 
-  onMount(() => { startAutoplay(); });
-  onDestroy(() => { if (timer) clearInterval(timer); });
+  onDestroy(() => {
+    if (timer) clearInterval(timer);
+    if (stopView) stopView();
+  });
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
-  class="glass-panel hero-carousel-stage"
+  bind:this={stageEl}
+  class="hero-carousel-stage"
   aria-roledescription="carousel"
   aria-label="Featured showcase highlights"
   tabindex="0"
   onkeydown={handleKeydown}
+  onpointermove={(e) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    tilt.target = { x: ((e.clientY - r.top) / r.height - 0.5) * -4, y: ((e.clientX - r.left) / r.width - 0.5) * 4 };
+  }}
+  onpointerleave={() => { tilt.target = { x: 0, y: 0 }; paused = false; }}
   onmouseenter={() => { paused = true; }}
-  onmouseleave={() => { paused = false; }}
   onfocusin={() => { paused = true; }}
   onfocusout={() => { paused = false; }}
   ontouchstart={(e) => { touchStartX = e.touches[0]?.clientX ?? null; }}
@@ -371,10 +330,11 @@ article,
 >
   {#if activeSlide}
     {#key activeSlide.id}
-      <div class="slide-body slide-3d" aria-live="polite">
-        <span class="eyebrow">{activeSlide.eyebrow}</span>
-        <h1>{activeSlide.headline}</h1>
-        <p>{activeSlide.summary}</p>
+      <img class="hero-banner-img" src={activeSlide.image} alt={activeSlide.imageAlt || activeSlide.headline} />
+      <div class="slide-body slide-3d" style="transform: perspective(1200px) rotateX({tilt.current.x}deg) rotateY({tilt.current.y}deg);" aria-live="polite">
+        <span data-hero-stagger class="eyebrow">{activeSlide.eyebrow}</span>
+        <h1 data-hero-stagger>{activeSlide.headline}</h1>
+        <p data-hero-stagger>{activeSlide.summary}</p>
       </div>
     {/key}
   {/if}
@@ -401,9 +361,9 @@ article,
 </section>
 
 <style>
-  .hero-carousel-stage { padding: clamp(1.5rem, 4vw, 3rem); display: grid; gap: 1.5rem; perspective: 1200px; transform-style: preserve-3d; }
-  .slide-3d { transform: perspective(1200px) rotateY(0deg) translateZ(0); animation: svelteSlide3d 520ms var(--ease-expo); }
-  @keyframes svelteSlide3d { from { opacity: 0.45; transform: perspective(1200px) rotateY(7deg) translateZ(-28px); } to { opacity: 1; transform: perspective(1200px) rotateY(0deg) translateZ(0); } }
+  .hero-carousel-stage { position: relative; width: 100%; min-height: 78dvh; overflow: hidden; display: grid; align-content: end; gap: 1.5rem; padding: clamp(2rem, 5vw, 4rem); perspective: 1200px; transform-style: preserve-3d; }
+  .hero-banner-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+  .slide-body, .controls { position: relative; z-index: 1; }
   .eyebrow { color: var(--accent-primary); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
   h1 { color: var(--text-primary); font-size: clamp(2rem, 5vw, 3.5rem); margin: 0.35rem 0; line-height: 1.08; }
   p { color: var(--text-muted); max-width: 58ch; margin: 0; }
@@ -433,30 +393,44 @@ article,
 </style>
 ```
 
-### Blueprint 4: Dark/Light Theme Toggle, Frosted Bottom Menu Dock & Route Transition (Svelte 5 First-Pass Mandatory)
+### Blueprint 4: Light/Dark/System Theme Toggle, Mobile-Only Frosted Bottom Dock & Route Transition (Svelte 5 First-Pass Mandatory)
 ```svelte
 <!-- src/lib/components/ThemeToggleAndDock.svelte -->
 <script lang="ts">
   import { onMount } from 'svelte';
   interface DockItem { href: string; label: string; }
+  type ThemeMode = 'light' | 'dark' | 'system';
   let { items = [] }: { items: DockItem[] } = $props();
-  let theme = $state<'dark' | 'light'>('dark');
+  let theme = $state<ThemeMode>('system');
+
+  function applyTheme(mode: ThemeMode): void {
+    const resolved = mode === 'system'
+      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : mode;
+    document.documentElement.dataset.theme = resolved;
+  }
 
   onMount(() => {
-    const saved = localStorage.getItem('konoha-theme') === 'light' ? 'light' : 'dark';
+    const raw = localStorage.getItem('konoha-theme');
+    const saved: ThemeMode = raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'system';
     theme = saved;
-    document.documentElement.dataset.theme = saved;
+    applyTheme(saved);
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onSys = () => { if (theme === 'system') applyTheme('system'); };
+    mq.addEventListener('change', onSys);
+    return () => mq.removeEventListener('change', onSys);
   });
 
-  function toggleTheme(): void {
-    theme = theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = theme;
+  function cycleTheme(): void {
+    const order: ThemeMode[] = ['light', 'dark', 'system'];
+    theme = order[(order.indexOf(theme) + 1) % order.length];
     localStorage.setItem('konoha-theme', theme);
+    applyTheme(theme);
   }
 </script>
 
-<button type="button" data-theme-toggle aria-pressed={theme === 'light'} aria-label="Toggle dark or light theme" class="theme-pill glass-panel" onclick={toggleTheme}>
-  {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+<button type="button" data-theme-toggle aria-pressed={theme === 'light'} aria-label="Cycle light, dark, or system theme" class="theme-pill glass-panel" onclick={cycleTheme}>
+  Theme: {theme}
 </button>
 
 <nav data-bottom-dock aria-label="Bottom quick navigation" class="bottom-dock glass-panel">
@@ -473,10 +447,11 @@ article,
     display: flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; border-radius: 999px;
     backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%);
   }
+  @media (min-width: 768px) { .bottom-dock { display: none; } }
   .bottom-dock a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 0.85rem; font-size: 0.9375rem; color: var(--text-primary); text-decoration: none; border-radius: 999px; }
 </style>
 ```
-- **Clearance & First-Pass Gate**: Give `<main>` `padding-bottom: 5.5rem;` (`pb-20`) so bottom dock never overlaps content. Zero-FOUC inline `<head>` script in `src/app.html` initializes `data-theme` before paint.
+- **Clearance & First-Pass Gate**: Give `<main>` `padding-bottom: 5.5rem;` (`pb-20`) so bottom dock never overlaps content. Zero-FOUC inline `<head>` script in `src/app.html` initializes `data-theme` (and `<html data-scroll-behavior="smooth">` when CSS sets smooth scroll) before paint.
 - **Route Change Transition (`src/routes/+layout.svelte`)**:
 ```svelte
 <script lang="ts">
@@ -495,5 +470,5 @@ article,
 </style>
 ```
 - **Dynamic Artistic Error (`src/routes/+error.svelte`)**: Read `$page.status`; render distinct 404 vs 5xx artistic SVG/gradient layout variants inside `.glass-panel` (never one static fallback).
-- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Dynamic import `@threlte/core` / `GLTFLoader` only when intersecting viewport (`IntersectionObserver`), showing an immediate high-res `<img src={posterUrl} alt="3D showcase poster" />` fallback and calling `geometry.dispose()`, `material.dispose()`, and `renderer.dispose()` cleanly in `$effect` teardown.
+- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Dynamic import `@threlte/core` / `GLTFLoader` only when intersecting viewport (`IntersectionObserver`), using `THREE.Timer` + `THREE.PCFShadowMap` (never `THREE.Clock` or `PCFSoftShadowMap`), showing an immediate high-res `<img src={posterUrl} alt="3D showcase poster" />` fallback and calling `geometry.dispose()`, `material.dispose()`, and `renderer.dispose()` cleanly in `$effect` teardown.
 - **Standalone Project Hygiene**: Fresh independent `package.json` (`svelte@^5.60.2`, `@sveltejs/kit@^3.5.0`, `three@^0.187.0`, `motion@^15.0.1`, `gsap@^3.15.1`, `@phosphor-icons/svelte`), `@chunin` latest version check prior to scaffold, zero Lucide imports, `Build by konoha` signature.

@@ -163,9 +163,7 @@ function computeRepoCounts(rootDir: string = ROOT_DIR): ScopeRepoCounts {
     'test_motion_package.ts'
   ]);
   const cyberPackSet = new Set([
-    'test_cyber_pack_opt_in.ts',
-    'test_anthropic_cybersecurity_skills.ts',
-    'test_upgrade_cyber_pack_purge.ts'
+    'test_cyber_pack_surface.ts'
   ]);
 
   return {

@@ -1,10 +1,10 @@
-# 🍃 Konoha Token Economy & Benchmark Standards (v2.2.26)
+# 🍃 Konoha Token Economy & Benchmark Standards (v2.2.28)
 
 Technical reference on Konoha's token economy, compact multi-skill digests (`use_skills`), Real-Time Idle `@advisor` budget (`<= 8,192 tokens/turn`), dynamic baseline savings calculations, SQLite FTS5 benchmark metrics, and KV-cache prefix optimization.
 
 ---
 
-## 📉 Context Token Economy & Savings Architecture (`v2.2.26`)
+## 📉 Context Token Economy & Savings Architecture (`v2.2.28`)
 
 Konoha delivers an authentic **60%–90% token reduction** across all 8 supported AI coding clients:
 1. **Compact Multi-Skill Digest (`use_skills` <= 6,400 Bytes / <= 1,600 Tokens)**:
@@ -27,11 +27,11 @@ Every supported harness prepends a fixed block before the first user token. Kono
 | Lightweight contract (`buildLightweightContract`) | ~1.0 KB per foreign client file | version bump only; the body does not vary by client |
 | Tool schemas (`src/mcp_tool_manifest.json`) | 58 canonical tools | an API contract — JSON structure dominates token size; retired compatibility aliases are permanently removed |
 
-1. **One managed block, one version.** `buildManagedContract` (`src/agent_contract.ts`) removes *every* `KONOHA-CONTRACT-START`…`KONOHA-CONTRACT-END` span before writing the fresh block.
-2. **Only one user-level context file is injected.** OMP keeps one user context file (`~/.omp/agent/AGENTS.md`), shadowing `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.config/opencode/AGENTS.md`, and `~/.agents/AGENTS.md`.
-3. **`~/.omp/AGENTS.md` is not a context file.** The native user location is `~/.omp/agent/AGENTS.md`.
-4. **Duplicated procedure costs twice.** Framework scaffolding commands and scan-scoping procedure belong in skills loaded on demand, never in the per-turn addendum.
-5. **Byte-stability beats brevity.** Deploying the same contract twice must be byte-identical — `tests/test_lightweight_contracts.ts` asserts the second deploy reports `changed: false`.
+1. **One managed block, one version.** `buildManagedContract` (`src/agent_contract.ts`) strips every existing `KONOHA-CONTRACT-START`…`KONOHA-CONTRACT-END` span before inserting a new one.
+2. **Single user context file.** OMP loads `~/.omp/agent/AGENTS.md` and shadows `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.config/opencode/AGENTS.md`, and `~/.agents/AGENTS.md`.
+3. **Avoid `~/.omp/AGENTS.md`.** OMP expects `~/.omp/agent/AGENTS.md`.
+4. **Keep procedures out of the per-turn addendum.** Detailed framework scaffolding commands and scan-scoping rules belong inside on-demand skills retrieved when a task needs them, avoiding repeated token overhead on every prompt turn across long multi-agent runs.
+5. **Byte stability matters.** `tests/test_lightweight_contracts.ts` verifies that deploying the exact same contract twice reports `changed: false`.
 
 ### Honest Limit: Konoha Cannot Report Its Own Cache Hit Rate
 
@@ -41,24 +41,19 @@ Every supported harness prepends a fixed block before the first user token. Kono
 
 ## 🧮 Dynamic Token Savings Telemetry (`src/tools_savings_logger.ts` & `src/mcp/skills_common.ts`)
 
-Konoha computes authentic token savings on every MCP tool call, persisting records into `tool_calls` inside `~/.konoha/konoha.db`:
+Every MCP tool call logs byte savings to `tool_calls` in `~/.konoha/konoha.db`:
 
-### 1. Skill Discovery & Multi-Skill Retrieval (`find_skill`, `use_skills`, `get_skill`)
-- **`use_skills` Baseline Bytes**: Dynamically queries the exact `SUM(byte_size)` of all requested skills from the `skills` table in `konoha.db` (`_getUseSkillsBaselineBytes` in `src/mcp/skills_common.ts`).
-- **`find_skill` Baseline Bytes**: Dynamically computed from the actual `SUM(byte_size)` of matching skill candidates in SQLite FTS5.
-- **Invariant**: Baseline calculation logic in `src/tools_savings_logger.ts` and `packages/kernel/src/db_savings.ts` must never be fabricated or hardcoded; `konoha savings` always reports real, verifiable telemetry.
-
-### 2. Bounded File Inspection Tools (`read_file_head`, `read_file_range`, `token_efficient_grep`)
-- **Baseline Bytes**: Total byte size of the target file on disk (`fs.statSync(file).size`).
-- **Returned Bytes**: The bounded line window or matching snippet returned.
+- **Skill retrieval** (`find_skill`, `use_skills`, `get_skill`): `_getUseSkillsBaselineBytes` in `src/mcp/skills_common.ts` adds `byte_size` from the `skills` SQLite table for each requested skill. `find_skill` sums FTS5 candidate byte totals instead of estimating. Both `src/tools_savings_logger.ts` and `packages/kernel/src/db_savings.ts` store these exact counts so `konoha savings` reflects database telemetry.
+- **Bounded file reads** (`read_file_head`, `read_file_range`, `token_efficient_grep`): Baseline size uses `fs.statSync(file).size` on disk, compared directly against the bytes sent back in the bounded response.
 
 ---
 
 ## 🔍 Chunk Store vs Append-Only Log: Why Retrieval Beats Injection
 
-Konoha retrieves bounded chunks from SQLite FTS5 + vector embeddings (`skill_chunks`) rather than injecting raw logs (`guardrail-audit.jsonl`, `transcript.jsonl`):
-- **Measured chunk parameters** (`src/code_intel/config.ts`): `CHUNK_MAX_LINES=40`, `CHUNK_MAX_CHARS=1800`, `CHUNK_OVERLAP_LINES=8`, `CHUNK_TOKEN_TARGET=420`, `skill_top_k: 5`, `skill_candidate_k: 25` (`bin/lib/config_defaults.ts`).
-- `get_skill(name, {tokenBudget})` produces a whole-document digest with head/middle/tail anchors and lists remaining top-level sections (`tests/test_skill_budget_digest.ts`).
+Reading bounded entries from SQLite FTS5 and vector chunks (`skill_chunks`) keeps prompt overhead small compared to loading raw files (`guardrail-audit.jsonl`, `transcript.jsonl`).
+
+- **Chunk parameters** (`src/code_intel/config.ts`): `CHUNK_MAX_LINES=40`, `CHUNK_MAX_CHARS=1800`, `CHUNK_OVERLAP_LINES=8`, `CHUNK_TOKEN_TARGET=420`. Retrieval defaults in `bin/lib/config_defaults.ts` set `skill_top_k: 5` and `skill_candidate_k: 25`.
+- **Whole-document digest**: `get_skill(name, {tokenBudget})` retains head, middle, and tail anchor sections while listing omitted headings for follow-up (`tests/test_skill_budget_digest.ts`).
 
 ---
 

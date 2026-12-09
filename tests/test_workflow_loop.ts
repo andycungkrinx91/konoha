@@ -274,9 +274,39 @@ async function run() {
     assert.strictEqual(status2T13.assigned_agent, 'kage');
     console.log('✓ T13: Status.json persists passed');
 
+    // SDLC & workflow boundary regressions (isolated child process so @konoha/kernel binds temp HOME/KONOHA_HOME)
+    {
+      const { spawnSync } = require('child_process');
+      const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+      const tmpRegRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-sdlc-reg-'));
+      try {
+        const regRes = spawnSync(
+          process.execPath,
+          [path.join(__dirname, 'helpers', 'sdlc_workflow_regressions.ts')],
+          {
+            cwd: path.resolve(__dirname, '..'),
+            env: {
+              ...process.env,
+              HOME: tmpRegRoot,
+              USERPROFILE: tmpRegRoot,
+              KONOHA_HOME: path.join(tmpRegRoot, '.konoha'),
+              KONOHA_DB_PATH: path.join(tmpRegRoot, 'konoha.db'),
+              KONOHA_SEMANTIC_SEARCH: '0'
+            },
+            encoding: 'utf8'
+          }
+        );
+        if (regRes.stdout) process.stdout.write(regRes.stdout);
+        assert.strictEqual(regRes.status, 0, `sdlc_workflow_regressions failed: ${regRes.stderr || regRes.stdout}`);
+      } finally {
+        rmSyncWithRetry(tmpRegRoot, { recursive: true, force: true });
+      }
+    }
+
     console.log('\nAll 13 workflow loop tests passed cleanly!');
   } finally {
-    fs.rmSync(taskRoot, { recursive: true, force: true });
+    const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+    rmSyncWithRetry(taskRoot, { recursive: true, force: true });
   }
 }
 

@@ -3,6 +3,7 @@
 const { isReadOnlyAgent } = require('@konoha/domain');
 const { hasPiSubagentSupport } = require('../pi_manager');
 const { normalizeAgentName } = require('@konoha/kernel');
+const { canonicalClientKey, HARNESS_BINARIES } = require('./subagent_spawner_harness');
 
 type SpawnOptions = {
   piSubagentSupported?: boolean;
@@ -66,12 +67,13 @@ function isSpawnableAdvisor(agentName: unknown): boolean {
 // for (PROMPT_CEILING_BYTES in memory_subagent_runner.js), so the task text is
 // bounded here instead of being allowed to grow the directive without limit.
 const SPAWN_TASK_EXCERPT_BYTES = 1200;
+const CLI_FALLBACK_EXCERPT_BYTES = 240;
 
-function truncateSpawnTask(raw: string): string {
+function truncateSpawnTask(raw: string, maxBytes = SPAWN_TASK_EXCERPT_BYTES): string {
   const buf = Buffer.from(raw, 'utf8');
-  if (buf.length <= SPAWN_TASK_EXCERPT_BYTES) return raw;
-  const cut = buf.subarray(0, SPAWN_TASK_EXCERPT_BYTES).toString('utf8').replace(/�$/, '');
-  return `${cut}\n[task truncated at ${SPAWN_TASK_EXCERPT_BYTES} bytes; the full task is in the delegation envelope]`;
+  if (buf.length <= maxBytes) return raw;
+  const cut = buf.subarray(0, maxBytes).toString('utf8').replace(/\uFFFD$/, '');
+  return `${cut}\n[task truncated at ${maxBytes} bytes; the full task is in the delegation envelope]`;
 }
 
 /**
@@ -101,7 +103,7 @@ const CLIENT_SPAWN: Record<string, { tool: string; headlessBin: string; generic?
     // Konoha has already prepared the worktree named in the task text.
     // `context` is the shared envelope and must not repeat the per-task body, so it
     // names the delegation only; the slice and its worktree stay in `task`.
-    args: (d) => `task(context=${JSON.stringify(`Konoha delegation for @${d.agent}; slice body in tasks[0].task.`)}, tasks=[{name:"${d.agent}", agent:"${d.agent}", task:${d.taskArg}, solutionSpace:${JSON.stringify('scope fixed by the envelope')}}])`
+    args: (d) => `task(context="Konoha @${d.agent}", tasks=[{name:"${d.agent}", agent:"${d.agent}", task:${d.taskArg}, solutionSpace:"envelope"}])`
   },
   cursor: {
     tool: 'Task',
@@ -166,9 +168,7 @@ function resolveSpawnDescriptor(client: string | null | undefined, options: Spaw
       error: 'No client harness specified; native subagent spawning capability cannot be verified.'
     };
   }
-  const key = client.toLowerCase().trim();
-  // `agy` is the Antigravity CLI executable, not an identity: normalize it in.
-  const canonical = key === 'claudecode' ? 'claude' : (key === 'agy' ? 'antigravity' : key);
+  const canonical = canonicalClientKey(client);
   if (CLIENT_SPAWN[canonical]) {
     return { supported: true, client: canonical, ...CLIENT_SPAWN[canonical] };
   }
@@ -205,7 +205,7 @@ function resolveSpawnDescriptor(client: string | null | undefined, options: Spaw
   }
   return {
     supported: false,
-    client: key,
+    client: canonical,
     tool: null,
     generic: true,
     error_code: 'UNSUPPORTED_NATIVE_SPAWN',
@@ -224,9 +224,9 @@ function _shellQuotePosix(value: string | null | undefined): string {
  * to the child (the text is already inside POSIX single quotes), so they are
  * dropped rather than escaped — markdown offers no escape inside a code span.
  */
-function _cliTaskExcerpt(prompt: string | null | undefined): string {
+function _cliTaskExcerpt(prompt: string | null | undefined, maxBytes = SPAWN_TASK_EXCERPT_BYTES): string {
   const raw = typeof prompt === 'string' && prompt.trim() ? prompt.trim() : '(no task text supplied by the dispatcher)';
-  return _shellQuotePosix(truncateSpawnTask(raw).replace(/`/g, ''));
+  return _shellQuotePosix(truncateSpawnTask(raw, maxBytes).replace(/`/g, ''));
 }
 
 // Agent tokens must survive to the deployed profile name verbatim. The previous
@@ -235,17 +235,12 @@ function _cliTaskExcerpt(prompt: string | null | undefined): string {
 // spawn then named an agent no client could resolve and the CLI fallback failed
 // the same way. normalizeAgentName is the single canonical mapping (`_`/space ->
 // `-`, `@` stripped, lowercase), so every directive and the profile agree.
-const NON_ANTIGRAVITY_FALLBACK_CLIENTS = new Set([
-  'claude', 'codex', 'cursor', 'opencode', 'commandcode', 'pi', 'omp'
-]);
-
 function _cliFallbackClientFlag(client: string | null | undefined): string {
   if (!client || typeof client !== 'string') return '';
-  const raw = client.toLowerCase().trim();
-  const canonical = raw === 'claudecode'
-    ? 'claude'
-    : ((raw === 'pi-dev' || raw === 'pi.dev') ? 'pi' : (raw === 'agy' ? 'antigravity' : raw));
-  if (canonical === 'antigravity' || !NON_ANTIGRAVITY_FALLBACK_CLIENTS.has(canonical)) return '';
+  // One registry decides who has a harness binary: a client absent from it gets
+  // no flag, and no branch here names a particular client.
+  const canonical = canonicalClientKey(client);
+  if (!HARNESS_BINARIES[canonical]) return '';
   return ` --client ${canonical}`;
 }
 
@@ -282,13 +277,14 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
   const rawAgent = _safeAgentToken(agent);
   const targetAgent = rawAgent === 'sannin' ? 'kage' : rawAgent;
   const taskArg = spawnTaskArg(prompt, resolvedWt);
-  const clientFlag = desc.client === 'antigravity' ? '' : _cliFallbackClientFlag(desc.client);
+  const clientFlag = _cliFallbackClientFlag(desc.client);
   // `--execute` is what turns this into a real child process: without it the CLI
   // only prints another spawn directive, so a harness that cannot spawn natively
   // (the case this fallback exists for) would loop forever. `--task` is required
   // by the parser, and the raw text is POSIX-quoted instead of reusing the
   // JSON-encoded taskArg, whose `$` and backticks a shell would expand.
-  const cliBase = `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${targetAgent}${clientFlag} --task ${_cliTaskExcerpt(prompt)} --execute${resolvedWt ? ` --cwd ${_shellQuotePosix(resolvedWt)}` : ''}`;
+  const cliExcerptBytes = desc && desc.generic ? SPAWN_TASK_EXCERPT_BYTES : CLI_FALLBACK_EXCERPT_BYTES;
+  const cliBase = `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${targetAgent}${clientFlag} --task ${_cliTaskExcerpt(prompt, cliExcerptBytes)} --execute${resolvedWt ? ` --cwd ${_shellQuotePosix(resolvedWt)}` : ''}`;
 
   // Red skills are @akatsuki-only: a spawn for any other agent never carries them.
   const skillAuthz = require('@konoha/domain');
@@ -311,10 +307,16 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
   }
 
   if (desc && desc.supported && desc.tool && typeof desc.args === 'function') {
+    if (desc.generic) {
+      return [
+        '## Spawn (mandatory)',
+        `Spawn \`${targetAgent}\` via CLI fallback: \`${cliBase}\`.`
+      ].join('\n');
+    }
     const callStr = desc.args({ client, agent: targetAgent, skills: skillsForTarget, projectPath, prompt, taskArg, taskDir, worktreePath: resolvedWt });
     return [
       '## Spawn (mandatory)',
-      `Spawn \`${targetAgent}\` via \`${callStr}\` (CLI fallback: \`${cliBase}\`). Report via \`konoha.report_from_agent\`.`
+      `Spawn \`${targetAgent}\` via \`${callStr}\` (CLI fallback: \`${cliBase}\`).`
     ].join('\n');
   }
   return JSON.stringify(
@@ -386,7 +388,7 @@ function buildParallelSpawnDirective(input: {
 
   const agentNames = validDispatches.map((d) => _safeAgentToken(d.agent || d.name));
   const cliParallelTask = _shellQuotePosix(`Execute the ${agentNames.join(', ')} slice(s) of the current task as independent workstreams.`);
-  const clientFlag = desc.client === 'antigravity' ? '' : _cliFallbackClientFlag(desc.client);
+  const clientFlag = _cliFallbackClientFlag(desc.client);
   const cliParallel = `rtk node ~/.konoha/dist/bin/cli.js run-agent --parallel --agents ${agentNames.join(',')}${clientFlag} --task ${cliParallelTask} --execute${taskDir ? ` --task-dir ${_shellQuotePosix(taskDir)}` : ''}`;
 
   const lines = [
@@ -426,7 +428,7 @@ function buildAdvisorStartupDirective(input: {
   if (settingsPath) resolveOpts.settingsPath = settingsPath;
 
   const desc = resolveSpawnDescriptor(client, resolveOpts);
-  const advisorPrompt = 'Idle turn-0 @advisor: watch Plan/TODO/Goals; steer.';
+  const advisorPrompt = 'Idle @advisor: watch Plan/TODO/Goals.';
   const taskArg = spawnTaskArg(advisorPrompt, null);
   // `--execute` is load-bearing: without it `run-agent` only prints another
   // spawn directive, so the harnesses that fall back here (pi, gemini,

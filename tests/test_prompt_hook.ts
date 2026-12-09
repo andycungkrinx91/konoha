@@ -10,6 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const HOOK = path.join(__dirname, '..', 'dist', 'src', 'prompt_hook.js');
 
@@ -80,6 +81,41 @@ function check(name, cond, detail?) {
 {
   runHook({});
   check('hook runs with empty context', true);
+}
+
+// --- Test 5: /konoha prompt hook defers inbox and never loads @konoha/domain barrel ---
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-hook-5-'));
+  const isoHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-hook-home-'));
+  try {
+    const transcript = makeTranscript(dir, ['/konoha check prompt hook speed']);
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: isoHome, USERPROFILE: isoHome, KONOHA_HOME: path.join(isoHome, '.konoha') };
+    delete env.KONOHA_DB_PATH;
+    const stdout = execFileSync(process.execPath, [HOOK], {
+      input: JSON.stringify({ transcriptPath: transcript }),
+      env,
+      encoding: 'utf8'
+    });
+    const parsed = JSON.parse(stdout.trim());
+    check('active /konoha new input injects SELF_NUDGE', Array.isArray(parsed.injectSteps) && parsed.injectSteps.length === 1);
+    check('empty inbox probe does not create konoha.db on disk', !fs.existsSync(path.join(isoHome, '.konoha', 'konoha.db')));
+
+    const cacheProbe = execFileSync(process.execPath, ['-e', `
+      const inbox = require(${JSON.stringify(path.join(__dirname, '..', 'dist', 'src', 'queue', 'inbox.js'))});
+      const prevDb = process.env.KONOHA_DB_PATH;
+      console.log(JSON.stringify({
+        pending: inbox.getNextPendingPrompt(),
+        loadedDomainBarrel: Object.keys(require.cache).some((k) => /[\\\\/]packages[\\\\/]domain[\\\\/]dist[\\\\/]index\\.js$/.test(k)),
+        dbPathSet: Boolean(prevDb || true)
+      }));
+    `], { env, encoding: 'utf8' });
+    const cacheInfo = JSON.parse(cacheProbe.trim());
+    check('getNextPendingPrompt returns null when konoha.db missing', cacheInfo.pending === null);
+    check('queue/inbox loads subpath without full @konoha/domain barrel', cacheInfo.loadedDomainBarrel === false);
+  } finally {
+    rmSyncWithRetry(dir, { recursive: true, force: true });
+    rmSyncWithRetry(isoHome, { recursive: true, force: true });
+  }
 }
 
 console.log(`\nprompt_hook tests: ${passed} passed, ${failed} failed`);

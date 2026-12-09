@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
+const { rmSyncWithRetry } = require("./helpers/fs_cleanup.ts");
 
 const { readFileRange } = require("../dist/src/file_tools/read_file_range");
 const { readFileHead } = require("../dist/src/file_tools/read_file_head");
@@ -100,5 +101,30 @@ test("Bounded file tools completeness: metadata, 15,000-line fixture reading wit
     assert.match(tool.description, /never re-read overlapping ranges/i, name + " description must discourage overlapping reads");
   }
 
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  rmSyncWithRetry(tmpDir, { recursive: true, force: true });
+});
+
+test("Long-context 3,200-line beginning/middle/end sentinel preservation", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "konoha_longctx_"));
+  try {
+    const bigFile = path.join(tmpDir, "large_fixture.js");
+    const lines: string[] = [];
+    for (let i = 1; i <= 3200; i++) {
+      if (i === 5) lines.push("// BEGIN_SENTINEL_ALPHA_901");
+      else if (i === 1600) lines.push("// MIDDLE_SENTINEL_OMEGA_402");
+      else if (i === 3198) lines.push("// END_SENTINEL_ZETA_777");
+      else lines.push(`const line_${i} = ${i};`);
+    }
+    fs.writeFileSync(bigFile, lines.join("\n") + "\n", "utf8");
+
+    const headOut = readFileHead({ file_path: bigFile, max_lines: 20, workspace: tmpDir }).text;
+    const midOut = readFileRange({ file_path: bigFile, start_line: 1590, end_line: 1610, workspace: tmpDir }).text;
+    const endOut = readFileRange({ file_path: bigFile, start_line: 3185, end_line: 3200, workspace: tmpDir }).text;
+
+    assert.ok(headOut.includes("BEGIN_SENTINEL_ALPHA_901"), "Beginning sentinel must be preserved");
+    assert.ok(midOut.includes("MIDDLE_SENTINEL_OMEGA_402"), "Middle sentinel must be preserved");
+    assert.ok(endOut.includes("END_SENTINEL_ZETA_777"), "End sentinel must be preserved");
+  } finally {
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
+  }
 });

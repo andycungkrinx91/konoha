@@ -132,6 +132,28 @@ async function main() {
     const coreResponses = (await runMcpHandshake(symlinkLauncher, tmpRoot, { KONOHA_MCP_PROFILE: 'core' })) as ShimResponseItem[];
     const coreTools = coreResponses.find((r) => r.id === 2)?.result?.tools as Array<{ name?: string }> | undefined;
     assert(Array.isArray(coreTools) && coreTools.length === 4, `Expected 4 core tools under KONOHA_MCP_PROFILE=core, got ${coreTools?.length}`);
+    const expectedCodeToolNames = [
+      'code_impact',
+      'code_related',
+      'code_search',
+      'code_symbol',
+      'find_files_clean',
+      'get_file_structure',
+      'read_file_head',
+      'read_file_range',
+      'report_from_agent',
+      'sannin',
+      'token_efficient_grep'
+    ];
+    for (const extraEnv of [{ KONOHA_MCP_PROFILE: 'code' }, { OPENCODE_CLIENT: '1', KONOHA_MCP_PROFILE: 'code' }]) {
+      const codeResponses = (await runMcpHandshake(symlinkLauncher, tmpRoot, extraEnv)) as ShimResponseItem[];
+      const codeTools = codeResponses.find((r) => r.id === 2)?.result?.tools as Array<{ name?: string }> | undefined;
+      if (!Array.isArray(codeTools) || codeTools.length !== 11) {
+        throw new Error(`Expected 11 code-profile tools under ${JSON.stringify(extraEnv)}, got ${Array.isArray(codeTools) ? codeTools.length : typeof codeTools}`);
+      }
+      const actualNames = codeTools.map((t) => String(t?.name || '')).sort();
+      assert.deepStrictEqual(actualNames, expectedCodeToolNames, `Unexpected code-profile tool set under ${JSON.stringify(extraEnv)}`);
+    }
     const fullResponses = (await runMcpHandshake(symlinkLauncher, tmpRoot, { OPENCODE_CLIENT: '1', KONOHA_MCP_PROFILE: 'full' })) as ShimResponseItem[];
     const fullTools = fullResponses.find((r) => r.id === 2)?.result?.tools;
     assert(Array.isArray(fullTools) && fullTools.length === 58, `Expected 58 tools under KONOHA_MCP_PROFILE=full, got ${fullTools?.length}`);

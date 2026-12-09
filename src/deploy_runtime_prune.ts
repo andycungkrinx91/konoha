@@ -173,7 +173,7 @@ function tryRemoveDir(targetPath: string, label: string, destReal: string, error
   }
 
   try {
-    fs.rmSync(targetPath, { recursive: true, force: true });
+    fs.rmSync(targetPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     return true;
   } catch (err: unknown) {
     const code = (err as NodeJS.ErrnoException)?.code;

@@ -8,12 +8,13 @@ import db = require('../db');
 import contextBudget = require('@konoha/kernel');
 import runtimeState = require('@konoha/kernel');
 import clientDetection = require('./client_detection');
-import skillAuthz = require('@konoha/domain');
+import type SkillAuthzApi = require('@konoha/domain/skill_authorization');
+import { loadWorkspacePackage } from '../workspace_pkg';
+const skillAuthz = loadWorkspacePackage<typeof SkillAuthzApi>('@konoha/domain/skill_authorization', 'domain');
 import type KernelApi = require('@konoha/kernel');
 type Database = KernelApi.SqliteDatabase;
 
 type SdlcManagerMod = typeof import('../workflow/kage-reviewer/sdlc_manager');
-type BridgeUtilsMod = typeof import('../bridge/utils');
 
 export type ValidatedSkillPath =
   | { value: string; error: null }
@@ -642,7 +643,7 @@ export function logToolCall(
 ): void {
   let conn: Database | null = null;
   try {
-    conn = db.getDb();
+    conn = db.acquirePooledConnection(null, false);
     const returnedBytes = Buffer.byteLength(returnedContent || '', 'utf8');
     const currentTime = Date.now() / 1000;
     const agentKey = (agentName || 'direct').toLowerCase();
@@ -651,18 +652,19 @@ export function logToolCall(
     const baselineBytes = _calculateBaselineBytes(conn, toolName, queryStr, returnedBytes, baselineOverride);
     const bytesSaved = Math.max(baselineBytes - returnedBytes, 0);
     const tokensSaved = Math.floor(bytesSaved / 4);
-    const clientName = clientDetection.detectActiveClient();
+    const mcpCtxClient = typeof runtimeState.getMcpContext === 'function' ? runtimeState.getMcpContext()?.client : undefined;
+    const runtimeClient = typeof runtimeState.getActiveClient === 'function' ? runtimeState.getActiveClient() : undefined;
+    const explicitRuntime = runtimeClient && runtimeClient !== 'unattributed' && runtimeClient !== 'unknown' ? runtimeClient : '';
+    const clientName = mcpCtxClient || explicitRuntime || clientDetection.detectActiveClient() || 'unattributed';
     let safeQuery = String(queryStr || '');
-    try {
-      const { redactSecrets } = require('../bridge/utils') as BridgeUtilsMod;
-      safeQuery = redactSecrets(safeQuery);
-    } catch (_) { /* fallback */ }
+    const { redactSecrets } = require('@konoha/primitives') as typeof import('@konoha/primitives');
+    safeQuery = redactSecrets(safeQuery);
 
     const liveActivity = require('@konoha/kernel') as typeof import('@konoha/kernel');
     let candidateAgent = agentName;
     if (!candidateAgent || liveActivity.isUnattributedAgent(candidateAgent)) {
-      const clientDetection = require('./client_detection') as { detectActiveAgent?: () => string | null };
-      const detected = typeof clientDetection.detectActiveAgent === 'function' ? clientDetection.detectActiveAgent() : null;
+      const detectActiveAgent = (clientDetection as { detectActiveAgent?: () => string | null }).detectActiveAgent;
+      const detected = typeof detectActiveAgent === 'function' ? detectActiveAgent() : null;
       if (detected) candidateAgent = detected;
     }
     const resolvedAgent = liveActivity.resolveAttributedAgent(candidateAgent, toolName, safeQuery, 'sannin');

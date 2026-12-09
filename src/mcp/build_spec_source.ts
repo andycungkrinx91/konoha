@@ -157,7 +157,7 @@ function inspectSourceContent(fpath: string, filename: string, size: number): So
     meta.sha256 = crypto.createHash('sha256').update(rawContent).digest('hex');
     if (size <= 50000) {
       const content = rawContent.toString('utf8');
-      meta.content_excerpt = content.substring(0, 120);
+      meta.content_excerpt = content.substring(0, 48);
       meta.framework_hints = buildSpecCommon.frameworkSourceSignals(filename, content);
       meta.has_exports_or_imports = /\b(import|export)\b/.test(content);
       meta.signals = {
@@ -173,41 +173,8 @@ function inspectSourceContent(fpath: string, filename: string, size: number): So
   return meta;
 }
 
-function resolveSourceSkills(displayFramework: string, agentName: string | null): string[] {
-  const rawSkills = agentName ? skills.getAgentSkills(agentName) : null;
-  const resolved = rawSkills || skills.getAgentSkills('jonin') || ['jonin-skill'];
-  const agentSkills = resolved.map((s) => String(s));
-
-  const fwLower = displayFramework.toLowerCase();
-  const basePrefix = fwLower.includes('svelte')
-    ? 'svelte'
-    : (fwLower.includes('next') || fwLower.includes('react')
-      ? 'nextjs'
-      : (fwLower.includes('nuxt') ? 'nuxt' : (fwLower.includes('angular') ? 'angular' : null)));
-
-  const frameworkSkills = [
-    'jonin-skill/reference-style-design',
-    'jonin-skill/tailwind-design-system',
-    'jonin-skill/build-directives-manifest',
-    'jonin-skill/source-fidelity-directives',
-    'jonin-skill/framer-motion-animator',
-    'jonin-skill/svg-animation-motion-expert',
-    'jonin-skill/web-3d-graphics-expert',
-    'jonin-skill/glsl-shader-expert'
-  ];
-  if (basePrefix) {
-    frameworkSkills.push(
-      `jonin-skill/${basePrefix}-ui-expert`,
-      `jonin-skill/${basePrefix}-code-expert`,
-      `jonin-skill/motion-${basePrefix}`
-    );
-  }
-  frameworkSkills.push('jonin-skill/taste-skill-frontend-expert');
-
-  for (const s of frameworkSkills) {
-    if (!agentSkills.includes(s)) agentSkills.push(s);
-  }
-  return agentSkills;
+function resolveSourceSkills(displayFramework: string): string[] {
+  return buildSpecCommon.resolveScopedJoninSkills(displayFramework, 'build_from_source').required;
 }
 
 function assembleSourceDirectives(context: SourceDirectivesContext): string[] {
@@ -233,23 +200,8 @@ function assembleSourceDirectives(context: SourceDirectivesContext): string[] {
   directives.push("SDLC Gate: run 'rtk aislop scan --changes' for ai_slop_findings: 0.");
   directives.push(...buildSpecCommon.humanBuiltFingerprintDirectives('build_from_source'));
   directives.push(...buildSpecCommon.frameworkStylingDirectives(displayFramework));
-  directives.push(...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_source'));
+  directives.push(...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_source', name, validatedDials.design_variance));
   return Array.from(new Set(directives));
-}
-
-function getCriticalSkills(fwBase: string | null): string[] {
-  const list: Array<string | null> = [
-    fwBase ? `jonin-skill/${fwBase}-ui-expert` : null,
-    fwBase ? `jonin-skill/${fwBase}-code-expert` : null,
-    fwBase ? `jonin-skill/motion-${fwBase}` : null,
-    'jonin-skill/framer-motion-animator',
-    'jonin-skill/web-3d-graphics-expert',
-    'jonin-skill/glsl-shader-expert',
-    'jonin-skill/reference-style-design',
-    'jonin-skill/source-fidelity-directives',
-    'jonin-skill/taste-skill-frontend-expert'
-  ];
-  return list.filter((s): s is string => Boolean(s));
 }
 
 function safeCloseDb(conn: Database | null): void {
@@ -259,13 +211,7 @@ function safeCloseDb(conn: Database | null): void {
 
 function loadEmbeddedSourceSkills(displayFramework: string): ReturnType<typeof buildSpecCommon.loadSkillContentForBuild> {
   let skillBlocks: ReturnType<typeof buildSpecCommon.loadSkillContentForBuild> = [];
-  const fwLower = displayFramework.toLowerCase();
-  const fwBase = fwLower.includes('svelte')
-    ? 'svelte'
-    : (fwLower.includes('next') || fwLower.includes('react')
-      ? 'nextjs'
-      : (fwLower.includes('nuxt') ? 'nuxt' : (fwLower.includes('angular') ? 'angular' : null)));
-  const criticalSkills = getCriticalSkills(fwBase);
+  const criticalSkills = buildSpecCommon.resolveScopedJoninSkills(displayFramework, 'build_from_source').embedded;
   let specConn: Database | null = null;
   try {
     specConn = db.getDb();
@@ -366,7 +312,7 @@ function buildFromSource(
   const detectedSources = collectDetectedSources(allFiles, resolvedSourceDir);
   const layoutHints = collectLayoutHints(detectedImages);
   const displayFramework = frameworkSpec.display;
-  const agentSkills = resolveSourceSkills(displayFramework, agentName);
+  const agentSkills = resolveSourceSkills(displayFramework);
   const directives = assembleSourceDirectives({
     displayFramework, name, sourceDir, detectedImages, layoutHints, detectedSources, frameworkSpec, validatedDials
   });
@@ -399,23 +345,17 @@ function buildFromSource(
     source_directory: resolvedSourceDir,
     source_fidelity: true,
     premium_effects_policy: 'Only preserve or enhance source effects; do not inject generic themes, carousels, dialogs, or sections.',
-    design_tokens: {
-      perspective: '1200px',
-      tilt_max: '12deg',
-      transition: '300ms',
-      entrance: '500ms',
-      hero_content_entrance: '600ms',
-      ...buildSpecCommon.buildReferenceDesignTokens(name)
-    },
     taste_skill_source: process.env.KONOHA_TASTE_SKILL_DOCS || configAccess.getConfigValue('taste_skill_docs_url'),
     taste_skill_audits: ['em_dash', 'pre_flight', 'section_layout_repetition', 'hero_discipline', 'preservation', 'brand_fidelity', 'zero_ai_slop', 'sdlc_readiness'],
+    theme_contract: buildSpecCommon.buildThemeContract(displayFramework),
+    design_tokens: {
+      ...buildSpecCommon.buildReferenceDesignTokens(name, frameworkSpec.canonical, validatedDials.design_variance)
+    },
     detected_images: detectedImages,
     detected_sources: detectedSources,
     directives,
     image_to_code_required: detectedImages.length > 0,
     required_skills: agentSkills,
-    skill_load_sequence: agentSkills,
-    delegate_constraints: directives,
     absolute_image_paths: detectedImages.map((m) => path.resolve(path.join(resolvedSourceDir, m.filename || ''))),
     forbid_build_from_text: detectedImages.length > 0,
     taste_dials: validatedDials,

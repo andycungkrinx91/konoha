@@ -94,12 +94,12 @@ test('seed_guard detects missing, empty, and unpopulated DBs with exact standalo
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_seed_guard_unit_'));
   try {
     const missingDb = path.join(tmpDir, 'missing', 'konoha.db');
-    const missingRes = evaluateGoldenSeedRequirement('test_report_from_agent_validation.ts', {
+    const missingRes = evaluateGoldenSeedRequirement('test_report_surface.ts', {
       homeDir: tmpDir,
       dbPath: missingDb
     });
     assert.equal(missingRes.ok, false);
-    assert.ok(missingRes.reason?.includes(formatStandaloneSeedHint('test_report_from_agent_validation.ts')));
+    assert.ok(missingRes.reason?.includes(formatStandaloneSeedHint('test_report_surface.ts')));
 
     const emptyTableDb = path.join(tmpDir, 'empty_schema.db');
     const conn1 = new SqliteDatabase(emptyTableDb);
@@ -141,12 +141,12 @@ test('seed_guard detects missing, empty, and unpopulated DBs with exact standalo
 
 test('golden-seed-dependent tests fail fast standalone with run_all hint instead of ERR_SQLITE_ERROR', () => {
   const suites = [
-    'test_report_from_agent_validation.ts',
+    'test_report_surface.ts',
     'test_canonical_skills_and_embedded_refs.ts',
     'test_client_skills_sync.ts',
     'test_web_ui.ts',
     'test_flow_bounded_skills.ts',
-    'test_bridge_gateway.ts',
+    'test_bridge_gateway_surface.ts',
     'test_database_migration.ts',
     'test_use_skills_compact.ts'
   ];
@@ -214,20 +214,20 @@ test('playwright_preflight skips locally on missing Chromium and throws under CI
   assert.equal(probeMissing.available, false);
 
   const logs: string[] = [];
-  const skipped = handleMissingChromium('test_three_asset_single_image.ts', 'binary absent', {
+  const skipped = handleMissingChromium('test_three_asset_parts.ts', 'binary absent', {
     env: {},
     logFn: (line: string) => logs.push(line)
   });
   assert.equal(skipped, false);
-  assert.match(logs[0], /^SKIP test_three_asset_single_image\.ts: binary absent$/);
-  assert.equal(analyzeSuiteOutput(logs[0], 'test_three_asset_single_image.ts').status, 'skipped');
+  assert.match(logs[0], /^SKIP test_three_asset_parts\.ts: binary absent$/);
+  assert.equal(analyzeSuiteOutput(logs[0], 'test_three_asset_parts.ts').status, 'skipped');
 
   assert.throws(
-    () => handleMissingChromium('test_three_asset_single_image.ts', 'binary absent', { env: { CI: 'true' } }),
+    () => handleMissingChromium('test_three_asset_parts.ts', 'binary absent', { env: { CI: 'true' } }),
     /Chromium\/Playwright browser required under CI=true/
   );
 
-  const localRes = await ensureChromiumOrSkip('test_three_asset_single_image.ts', {
+  const localRes = await ensureChromiumOrSkip('test_three_asset_parts.ts', {
     env: {},
     existsSyncFn: () => false,
     requireFn: () => ({ chromium: { executablePath: () => '/nonexistent/chrome' } }),
@@ -236,7 +236,7 @@ test('playwright_preflight skips locally on missing Chromium and throws under CI
   assert.equal(localRes, false);
 
   await assert.rejects(
-    () => ensureChromiumOrSkip('test_three_asset_single_image.ts', {
+    () => ensureChromiumOrSkip('test_three_asset_parts.ts', {
       env: { CI: 'true' },
       existsSyncFn: () => false,
       requireFn: () => ({ chromium: { executablePath: () => '/nonexistent/chrome' } })
@@ -246,17 +246,17 @@ test('playwright_preflight skips locally on missing Chromium and throws under CI
 });
 
 test('Chromium-dependent suites SKIP cleanly locally, fail loudly under CI=true, and count as skipped in run_all.ts', () => {
-  const suites = [
-    'test_three_asset_single_image.ts',
-    'test_web_3d_viewport_regression.ts',
-    'test_document_animation_webp.ts',
-    'test_diagram_dual_output.ts',
-    'test_qa_local_browser.ts',
-    'test_document_tools.ts'
+  const suites: Array<{ name: string; expectedLocalStatus: 'skipped' | 'partial_skip' }> = [
+    { name: 'test_three_asset_parts.ts', expectedLocalStatus: 'partial_skip' },
+    { name: 'test_three_asset_core.ts', expectedLocalStatus: 'partial_skip' },
+    { name: 'test_document_animation_webp.ts', expectedLocalStatus: 'skipped' },
+    { name: 'test_diagram_dual_output.ts', expectedLocalStatus: 'skipped' },
+    { name: 'test_qa_local_browser.ts', expectedLocalStatus: 'skipped' },
+    { name: 'test_document_tools.ts', expectedLocalStatus: 'skipped' }
   ];
 
   const missingBrowserPath = path.join(os.tmpdir(), `konoha_missing_pw_${Date.now()}`);
-  for (const suite of suites) {
+  for (const { name: suite, expectedLocalStatus } of suites) {
     const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_pw_suite_'));
     try {
       const localEnv = {
@@ -277,8 +277,8 @@ test('Chromium-dependent suites SKIP cleanly locally, fail loudly under CI=true,
       const report = analyzeSuiteOutput(localRun.stdout || '', suite);
       assert.equal(
         report.status,
-        'skipped',
-        `${suite} must be classified as 'skipped' (got '${report.status}') when Chromium is missing locally:\n${localRun.stdout}`
+        expectedLocalStatus,
+        `${suite} must be classified as '${expectedLocalStatus}' (got '${report.status}') when Chromium is missing locally:\n${localRun.stdout}`
       );
 
       const ciRun = spawnSync(process.execPath, [path.join(REPO_ROOT, 'tests', suite)], {
@@ -307,7 +307,7 @@ test('Chromium-dependent suites SKIP cleanly locally, fail loudly under CI=true,
     };
     const runnerLocal = spawnSync(
       process.execPath,
-      [path.join(REPO_ROOT, 'tests', 'run_all.ts'), 'test_three_asset_single_image.ts'],
+      [path.join(REPO_ROOT, 'tests', 'run_all.ts'), 'test_qa_local_browser.ts'],
       { cwd: REPO_ROOT, env: runnerLocalEnv, encoding: 'utf8', timeout: 120000 }
     );
     const localOut = `${runnerLocal.stdout || ''}\n${runnerLocal.stderr || ''}`;
@@ -331,7 +331,7 @@ test('Chromium-dependent suites SKIP cleanly locally, fail loudly under CI=true,
 
     const runnerCi = spawnSync(
       process.execPath,
-      [path.join(REPO_ROOT, 'tests', 'run_all.ts'), 'test_three_asset_single_image.ts'],
+      [path.join(REPO_ROOT, 'tests', 'run_all.ts'), 'test_qa_local_browser.ts'],
       { cwd: REPO_ROOT, env: { ...runnerLocalEnv, CI: 'true' }, encoding: 'utf8', timeout: 120000 }
     );
     const ciOut = `${runnerCi.stdout || ''}\n${runnerCi.stderr || ''}`;

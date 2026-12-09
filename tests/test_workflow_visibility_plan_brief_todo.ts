@@ -12,6 +12,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const { startWebServer } = require('../dist/src/web_server');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 const { dispatchWorkflowGraphAsync } = require('../dist/src/mcp/workflow_graph_dispatch');
 const { loadWorkflowStatus } = require('../dist/src/mcp/workflow_common');
@@ -28,11 +29,11 @@ function requestJson(
   token: string,
   body: unknown = null
 ): Promise<HttpJsonResponse> {
-  const headers: Record<string, string> = { ...(options.headers as Record<string, string> || {}) };
+  const headers: Record<string, string> = { Connection: 'close', ...(options.headers as Record<string, string> || {}) };
   if (token) headers['X-Konoha-Web-Token'] = token;
   if (body !== null && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
   return new Promise((resolve, reject) => {
-    const req = http.request({ ...options, headers }, (res) => {
+    const req = http.request({ agent: false, ...options, headers }, (res) => {
       let raw = '';
       res.on('data', (chunk) => { raw += chunk; });
       res.on('end', () => {
@@ -240,7 +241,7 @@ async function runTests(): Promise<void> {
   } finally {
     await srv.instance.stop();
     for (const dir of dirs) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      tryRmSyncWithRetry(dir, { label: 'workflow_visibility' });
     }
   }
 }

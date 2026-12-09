@@ -345,7 +345,7 @@ function _prepareSpawnSpec(options: SpawnOptions): { ok: true; spec: PreparedSpa
       spec: {
         normalizedAgent, capability, projectPath, effectiveCwd, readOnly, timeoutMs, graceMs, useHarnessBinary: true,
         command: cmdSpec.command, args: cmdSpec.args, windowsVerbatimArguments: Boolean(cmdSpec.windowsVerbatimArguments),
-        stdinPayload: null, promptText, fullPromptText
+        stdinPayload: cmdSpec.stdinPayload ?? null, promptText, fullPromptText
       }
     };
   }
@@ -574,7 +574,13 @@ async function _executeSpawnSpec(spec: PreparedSpawnSpec, options: SpawnOptions,
   });
   if (!retryCmd) return first;
   return _spawnOnce(
-    { ...spec, command: retryCmd.command, args: retryCmd.args, windowsVerbatimArguments: Boolean(retryCmd.windowsVerbatimArguments) },
+    {
+      ...spec,
+      command: retryCmd.command,
+      args: retryCmd.args,
+      windowsVerbatimArguments: Boolean(retryCmd.windowsVerbatimArguments),
+      stdinPayload: retryCmd.stdinPayload ?? null
+    },
     options,
     childEnv,
     Date.now()

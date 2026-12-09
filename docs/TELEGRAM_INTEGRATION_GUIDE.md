@@ -1,6 +1,6 @@
 # Telegram Bot Integration Guide: Remote Notifications & Inbound Prompting
 
-**Konoha MCP Version:** v2.2.27  
+**Konoha MCP Version:** v2.2.28  
 **Module:** `packages/adapters/src/telegram/` (re-exported via `src/telegram/`)  
 **CLI Interface:** `konoha telegram <command>` (`bin/commands/telegram.ts`)  
 **Web UI Route:** `/remote` (`http://127.0.0.1:1404/remote`)
@@ -163,7 +163,7 @@ Remote Dashboard: https://konoha.yourdomain.com
 
 ## 7. Poller Lifecycle & Known Limitations (Verified Behavior)
 
-All inbound two-way commands — including `/run`, `/status`, `/approve`, `/reject`, and `/yamanaka <prompt>` (`packages/adapters/src/telegram/poller.ts`) — depend on an active `getUpdates` long-polling loop. In v2.2.26, that loop has four verified lifecycle limitations across the CLI and Web UI server:
+All inbound two-way commands — including `/run`, `/status`, `/approve`, `/reject`, and `/yamanaka <prompt>` (`packages/adapters/src/telegram/poller.ts`) — depend on an active `getUpdates` long-polling loop. Across `v2.2.26`–`v2.2.28`, that loop keeps four verified lifecycle limitations across the CLI and Web UI server:
 
 ### How Polling Runs Today
 - **Web UI server owns the active loop**: `packages/adapters/src/http/web/controllers/services_integrations.ts` calls `await poller.stopPoller(); poller.startPoller();` inside the live `konoha ui` process whenever you submit `POST /api/v1/telegram/config` (with `enabled`, `mode === 'two_way'`, and `bot_token`) or `POST /api/v1/telegram/enable`.
@@ -217,7 +217,7 @@ All inbound two-way commands — including `/run`, `/status`, `/approve`, `/reje
 ## 9. Proposed Fix Design (Not Yet Implemented)
 
 > [!NOTE]
-> **Status: Proposed — Not Yet Implemented.** None of the lifecycle hooks, lockfiles, or persistent CLI modes below exist in the current codebase yet. Do not run unimplemented CLI flags against v2.2.26.
+> **Status: Proposed — Not Yet Implemented.** None of the lifecycle hooks, lockfiles, or persistent CLI modes below exist in the current codebase yet. Do not run unimplemented CLI flags against v2.2.28.
 
 ### Proposed Server Lifecycle Hooks (`packages/adapters/src/http/web_server.ts`)
 - **Startup auto-resume**: Inside `instance.start()`, after `_startServer(...)` binds, load `tgConfig.getTelegramConfig()`. When `enabled === 1`, `mode === 'two_way'`, and `bot_token` is present, start the poller automatically unless an explicit test opt-out (such as `KONOHA_DISABLE_TELEGRAM_AUTOSTART=1`) is set. Catch and log startup failures without blocking the HTTP server.
@@ -233,7 +233,7 @@ All inbound two-way commands — including `/run`, `/status`, `/approve`, `/reje
    - Persistent CLI poller refuses invalid config with exit code `1`, stays alive, enqueues a mocked `/status` and `/yamanaka` update into `prompt_queue`, reports `Running` from a separate `konoha telegram status` process, rejects a duplicate second poller, and stops cleanly on `stop-poller` or `SIGTERM`.
 2. **Existing regression suites & static gates**:
    - `pnpm build:ts && pnpm typecheck` (`0` errors)
-   - `tests/test_telegram_integration.ts`, `tests/test_telegram_agent_parity.ts`, `tests/test_telegram_approval.ts`, `tests/test_telegram_no_sh.ts`, `tests/test_telegram_session_manager.ts`, and `tests/test_docs_currency.ts`
+   - `tests/test_telegram_integration.ts`, `tests/test_telegram_surface.ts`, `tests/test_telegram_approval.ts`, `tests/test_telegram_session_manager.ts`, and `tests/test_docs_currency_and_ai_detector.ts`
    - `npx aislop scan` on modified files (`0` errors, `0` warnings)
 3. **End-to-end restart check**:
    - Restart `konoha ui`, confirm `GET /api/v1/telegram/config` returns `poller_running: true` without touching `/remote`, and send `/status` from Telegram to verify immediate round-trip response.

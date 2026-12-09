@@ -1,17 +1,17 @@
-# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.26)
+# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.28)
 
 Read this before "fixing" the install, migrate, or upgrade path. Each row already shipped as a bug once.
 
 | Trap | Do not | Guard |
 |---|---|---|
-| Schema/version conflation | Derive `user_version` from the app version | `packages/kernel/src/db_schema.ts` is the only writer (`CURRENT_SCHEMA_VERSION = 11`); `konoha doctor` prints `schema 11, app 2.2.26` |
+| Schema/version conflation | Derive `user_version` from the app version | `packages/kernel/src/db_schema.ts` is the only writer (`CURRENT_SCHEMA_VERSION = 11`); `konoha doctor` prints `schema 11, app 2.2.28` |
 | Shelling out to migration | `spawnSync(process.execPath, [...migrate.js...])` and trust `status === 0` | in-process `runMigration()`, `tests/test_install_migrate_embed_functions.ts` |
 | Silent budget truncation | Cap the embedding pass below the caller's timeout | `migrate_time_budget_seconds` 900 / `install_build_migrate_timeout_ms` 900000 |
 | `konoha embed` as a recovery hint | Recommend it for partial coverage | it implies `--rebuild-embeddings` → `DELETE FROM skill_chunks` then re-embeds everything (`packages/kernel/src/vector_search.ts`). Recovery is `konoha migrate` |
 | Shorter cyber-pack dir list | Hardcode client skill dirs | deduped union of `DEFAULT_SKILLS_DIRS` + `getGlobalHarnessSkillTargets()` |
 | Flat runtime mirror | `require('../bin/lib/...')` from a `src/` module | `packages/kernel/src/config_access.ts` |
 | Transitive `image-size` CVE | Trust a patch to hold forever | retired with `pptxgenjs`; the native OOXML writers use no image parser (`tests/test_native_ooxml_writers.ts`) |
-| Patched dependency, unpatched consumer | Assume `pnpm-workspace.yaml#patchedDependencies` reaches users | `cfb` is in `bundleDependencies`; `tests/test_package_tarball_files.ts` asserts the patched copy ships |
+| Patched dependency, unpatched consumer | Assume `pnpm-workspace.yaml#patchedDependencies` reaches users | `bundleDependencies` is empty since `v2.2.27` (retired `cfb` consumer); `tests/test_package_tarball_files.ts` asserts `node_modules/` stays absent |
 | Install-script shim | Add `postinstall` back | no install scripts; `tests/test_global_install.ts` |
 | PATH-blind upgrade report | Compare the package root with itself | `bin/lib/upgrade_verify.ts` |
 | Doc-level pins | Let docs drift from code | `PROMPT_CEILING_BYTES` (`src/mcp/memory_subagent_runner.ts`), `tests/test_remediation_contract.ts` |
@@ -57,3 +57,14 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 | Web UI `/api/v1/system/metrics` stalled Playwright >5s | Synchronous `spawnSync('nvidia-smi')` froze Node's HTTP event loop during heavy WebGL rendering | Non-blocking `getGpuTelemetryAsync` (`execFile` + deduplication + SWR cache) pre-warmed in `src/web_server.ts`; `tests/test_gpu_telemetry_async.ts` |
 | Gate 1 re-render dropped `plan.md` / stripped newline | Re-renderers passed short `status.plan` stubs and `buildGate1Prompt` called `writePlanArtifact` with `.trim()`med text even when `source === 'plan.md'` | Pass `undefined` from re-renderers so `plan.md` outranks stubs; skip `writePlanArtifact` when `resolved.source === 'plan.md'`; `tests/test_hitl_picker_binding.ts`, `tests/test_hitl_compaction_and_todos.ts` |
 | `konoha-ui.service` crash-looped on `ui daemon` | Old systemd unit ran retired `ui daemon` and `ui_service.ts` resolved `cli.js` from `__dirname` (`dist/bin/cli.js`) | Resolve `BIN_DIR/cli.js` in `bin/lib/ui_service.ts` and repair broken existing units (`ui daemon` → `ui start`) in `bin/commands/doctor_services.ts`; `tests/test_ui_cross_platform_lifecycle.ts` |
+
+---
+
+## v2.2.27–v2.2.28 — Native OOXML, Open-Harness Spawning, Chunin Research & External Skill Import
+
+| Area | Constraint | Guard |
+|---|---|---|
+| Derived runtime mirrors & `dist/bin` isolation | Never hardcode the mirror list; never allow `dist/bin` requires outside `dist/` | `resolveWorkspaceMirrorTargets()` (`src/deploy_installer.ts`), `assertRuntimeImportsSelfContained()`, `tests/test_runtime_bundle_isolation.ts` |
+| Uniform 8-client open-harness spawn | Derive `OPEN_HARNESS_CLIENTS` from `HARNESS_BINARIES`; never reintroduce Antigravity vs non-Antigravity splits | `src/mcp/subagent_spawner_harness.ts`, `tests/test_uniform_harness_subagent_spawn.ts` |
+| Chunin deep research (`includeReport`) | Live MCP `chunin` still routes via `runNodeSkillTool`; do not claim MCP exposure until wired | `src/mcp/chunin_research_loop.ts`, `tests/test_chunin_deep_research_report.ts` |
+| External skill import & Yamanaka handoff | Normalize & Guardian-scan in staging before active install; keep `test_yamanaka_*` withheld via `UNRELEASED_PREFIXES` | `src/workflow/skill_import_installer.ts`, `tests/test_external_skill_install.ts`, `src/mcp/three_asset/asset_handoff.ts` |

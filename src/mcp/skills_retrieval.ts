@@ -3,7 +3,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import db = require('../db');
-import migrate = require('../migrate');
+import type MigrateHelpersApi = require('@konoha/domain/migrate_helpers');
+import { loadWorkspacePackage } from '../workspace_pkg';
+const { shieldPromptInjection } = loadWorkspacePackage<typeof MigrateHelpersApi>('@konoha/domain/migrate_helpers', 'domain');
 import {
   MAX_CONTENT_SIZE,
   MAX_MULTI_SKILL_TOTAL_BYTES,
@@ -125,7 +127,7 @@ export function truncateSkillContent(
   tokenBudget: number,
   requestedSection: string | null
 ): { finalContent: string; truncated: boolean; remainingSections: string[]; hash: string } {
-  const shielded = migrate.shieldPromptInjection(content);
+  const shielded = shieldPromptInjection(content);
   let finalContent = shielded;
   let truncated = false;
   let remainingSections: string[] = [];
@@ -314,7 +316,7 @@ export function getSkill(
   getServedSkillsSet(trackingKey).add(normName);
 
   let conn: Database | null = null;
-  try { conn = db.getDb(); } catch (_) { conn = null; }
+  try { conn = db.acquirePooledConnection(); } catch (_) { conn = null; }
   try {
     const row = resolveSkillRow(conn, normName);
     if (!row || !isSkillRowVisible(row)) {
@@ -477,7 +479,7 @@ function _computeMultiSkillBudgets(skillNames: string[], totalBudgetBytes = MAX_
 }
 
 function _buildDeduplicatedSkillItem(normName: string, loaded: LoadedSkillEntry, rawContent: string): LoadedSkillEntry {
-  const shielded = migrate.shieldPromptInjection(rawContent || '');
+  const shielded = shieldPromptInjection(rawContent || '');
   const rawSections = shielded.split(/\n(?=#{1,3}\s)/).filter(Boolean);
   const sectionTitles = rawSections.map(extractSectionTitle).filter(Boolean).slice(0, 8);
   const badgeText = `[Active in current session: '${normName}' rules are already bound and enforced. Call get_skill("${normName}", { section: "${sectionTitles[0] || 'Overview'}" }) if a specific section is needed.]`;
@@ -536,7 +538,7 @@ export function useSkills(
   const allWarnings: string[] = [];
   let totalRawBaselineBytes = 0;
   let conn: Database | null = null;
-  try { conn = db.getDb(); } catch (err) { allWarnings.push(`Database connection failed: ${(err as Error).message}. Falling back to mirror skills.`); }
+  try { conn = db.acquirePooledConnection(); } catch (err) { allWarnings.push(`Database connection failed: ${(err as Error).message}. Falling back to mirror skills.`); }
 
   try {
     for (let idx = 0; idx < skillNames.length; idx++) {
@@ -563,7 +565,7 @@ export function useSkills(
       let hash: string;
 
       if (skillNames.length > 1 && !forceFull && !requestedSection) {
-        const shielded = migrate.shieldPromptInjection(loaded.content);
+        const shielded = shieldPromptInjection(loaded.content);
         const digest = compileSkillDigest(shielded, normName, perSkillBudgets[idx]);
         finalContent = digest.text;
         truncated = digest.truncated;
@@ -623,22 +625,17 @@ function _extractHeadingsAndSummary(lines: string[]): { headings: string[]; summ
 
 export function optimizeReport(keyword: string | null = null, agentName: string | null = null): string {
   process.stderr.write(`[mcp konoha] tool_call: optimize_report(keyword='${keyword}')\n`);
-  const conn = db.getDb();
+  const conn = db.acquirePooledConnection();
   try {
-    const rows = (keyword ? querySkillsByKeyword(conn, keyword, 10) : conn.prepare(`
-      SELECT name, skill_name, type, tags,
-             content, byte_size, line_count, file_path,
-             0 AS rank
-      FROM skills
-      ORDER BY skill_name, type DESC
-      LIMIT 20
-    `).all()).map(_toRetrievalRow);
+    const rows = (keyword ? querySkillsByKeyword(conn, keyword, 10) : conn.prepare(
+      'SELECT name, skill_name, type, tags, content, byte_size, line_count, file_path, 0 AS rank FROM skills ORDER BY skill_name, type DESC LIMIT 20'
+    ).all()).map(_toRetrievalRow);
 
     const visibleRows = rows.filter((r) => isSkillRowVisible(r));
     const reports: Record<string, unknown>[] = [];
 
     for (const row of visibleRows) {
-      const content = migrate.shieldPromptInjection(row.content || '');
+      const content = shieldPromptInjection(row.content || '');
       const lines = content.split(/\r?\n/);
       const { headings, summary } = _extractHeadingsAndSummary(lines);
       const byteSize = Buffer.byteLength(content, 'utf8');
@@ -653,14 +650,46 @@ export function optimizeReport(keyword: string | null = null, agentName: string 
       });
     }
 
-    const res = JSON.stringify({
-      found: reports.length,
-      query: keyword || '(all)',
-      reports
-    });
+    const res = JSON.stringify({ found: reports.length, query: keyword || '(all)', reports });
     logToolCall('optimize_report', keyword || '', res, agentName);
     return res;
   } finally {
     conn.close();
   }
+}
+
+const AUTOLOAD_SKILL_STOPWORDS = new Set(
+  'with from this that have make into then more some when will also about your using need want only after before first last each every both between under over task build create setup update test help work code'.split(' ')
+);
+const YAMANAKA_MEDIA_SKILL_RE = /^(?:yamanaka-skill|threlte-|anime-|motion-production|cinema|rigging|live2d|blender)/i;
+const EXPLICIT_3D_ANIME_PROMPT_RE = /\b(?:three\.?js|threejs|webgl|threlte|blender|gltf|glb|3d\s+(?:model|scene|asset|mesh|avatar|mascot|world|island|render)|anime|cel[- ]?shad(?:ing|er)|shader|glsl|mascot|sakuga|rigging|live2d|sprite\s+rig|cinema(?:tic)?\s+(?:camera|film|render|video)|video\s+production|animation\s+film)\b/i;
+const HOST_META_SKILL_RE = /^(?:openbot-|openbot_|antigravity-cli-isolated-home$|conversations$|run-workflow$|swarm_)/i;
+const EXPLICIT_HOST_META_PROMPT_RE = /\b(?:openbot|swarm(?:_monitor|_pane)?|antigravity[- ]cli|run[-_ ]workflow|antigravity\s+conversations)\b/i;
+
+export function selectAutoloadSkills(
+  prompt: string | null | undefined,
+  conn: Pick<Database, 'prepare'>,
+  maxMatches = 3,
+  agentName?: string | null
+): string[] {
+  if (!prompt || !prompt.trim()) return [];
+  const lowerPrompt = prompt.toLowerCase();
+  const tokens = lowerPrompt.replace(/[^a-z0-9_-]/g, ' ').split(/\s+/).filter((t) => t.length > 3 && !AUTOLOAD_SKILL_STOPWORDS.has(t));
+  if (tokens.length === 0) return [];
+  const normAgent = String(agentName || '').trim().toLowerCase().replace(/^mcp_/, '');
+  const allowMediaSkills = normAgent === 'yamanaka' || EXPLICIT_3D_ANIME_PROMPT_RE.test(prompt);
+  const allowHostMeta = EXPLICIT_HOST_META_PROMPT_RE.test(prompt);
+  const rows = conn.prepare("SELECT skill_name, content FROM skills WHERE type = 'skill'").all() as Array<{ skill_name: string; content?: string }>;
+  const scored: Array<{ score: number; name: string }> = [];
+  for (const row of rows) {
+    const nameLower = row.skill_name.toLowerCase();
+    if (nameLower.startsWith('antislop') || nameLower === 'i-have-adhd') continue;
+    if (!allowMediaSkills && YAMANAKA_MEDIA_SKILL_RE.test(nameLower)) continue;
+    if (HOST_META_SKILL_RE.test(nameLower) && !allowHostMeta && (nameLower === 'conversations' || !lowerPrompt.includes(nameLower))) continue;
+    const haystack = `${nameLower} ${(row.content || '').substring(0, 300)}`.toLowerCase();
+    const score = tokens.reduce((s, t) => s + (nameLower.includes(t) ? 5 : (haystack.includes(t) ? 1 : 0)), 0);
+    if (score > 0) scored.push({ score, name: row.skill_name });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, maxMatches).map((x) => x.name);
 }

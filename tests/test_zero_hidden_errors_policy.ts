@@ -167,4 +167,143 @@ try {
   fs.rmSync(tmpWs, { recursive: true, force: true });
 }
 
+// Track Task 1: tightened VALIDATION_EVIDENCE_PATTERN & assessValidationEvidence
+const { VALIDATION_EVIDENCE_PATTERN } = require('@konoha/primitives');
+const { assessValidationEvidence } = require('../dist/src/mcp/memory_project_context');
+
+for (const prose of [
+  'looks OK to me',
+  'everything succeeded',
+  'build passed',
+  'I ran the tests and they passed',
+  '0 passed',
+  'Ran 0 tests in 0.01s OK',
+  'node --test exited 1'
+]) {
+  assert.strictEqual(VALIDATION_EVIDENCE_PATTERN.test(prose), false, `Must reject vague/non-passing validation prose: "${prose}"`);
+  assert.strictEqual(assessValidationEvidence([prose]).verified, false, `assessValidationEvidence must reject: "${prose}"`);
+}
+for (const valid of [
+  'npm run build exited 0',
+  'pnpm test: 12 passed, 0 failed',
+  'node tests/run_all.ts: 5 passed (exit 0)',
+  'Ran 12 tests in 0.04s — OK',
+  'Ran 1 test in 0.01s OK',
+  'npm run build passed'
+]) {
+  assert.strictEqual(VALIDATION_EVIDENCE_PATTERN.test(valid), true, `Must accept executable/metric validation: "${valid}"`);
+  assert.strictEqual(assessValidationEvidence([valid]).verified, true, `assessValidationEvidence must accept: "${valid}"`);
+}
+console.log('  ✓ Tightened VALIDATION_EVIDENCE_PATTERN rejects vague prose and accepts command/metric/unittest evidence');
+
+// Surgical bug-fix guard & SWE-bench discipline checks
+const osMod = require('node:os');
+const { spawnSync: runGitSync } = require('node:child_process');
+const { evaluateSurgicalBugFixGuard, hasExplicitRefactorIntent } = require('../dist/src/workflow/kage-reviewer/sdlc_readiness');
+const { classifyEditDiscipline } = require('../dist/src/mcp/workflow_sannin_routing');
+const { evaluateWorkerTurn } = require('../dist/src/workflow/kage-reviewer/advisor_monitor');
+const { reportFromAgent } = require('../dist/src/mcp/memory_project_context');
+
+assert.strictEqual(classifyEditDiscipline('Fix Django QuerySet regression when filter() receives empty list'), 'surgical');
+assert.strictEqual(classifyEditDiscipline('Refactor and rewrite legacy payment processor architecture'), 'standard');
+assert.strictEqual(hasExplicitRefactorIntent('Refactor legacy module to simplify API'), true);
+
+const gitRepoDir = fs.mkdtempSync(path.join(osMod.tmpdir(), 'konoha-surgical-guard-'));
+const surgicalTaskDir = fs.mkdtempSync(path.join(osMod.tmpdir(), 'konoha-surgical-task-'));
+try {
+  const git = (args: string[]) => runGitSync('git', ['-C', gitRepoDir, ...args], { encoding: 'utf8' });
+  git(['init']);
+  git(['config', 'user.email', 'test@konoha.local']);
+  git(['config', 'user.name', 'Konoha Test']);
+  const origLines = Array.from({ length: 50 }, (_, i) => `const line_${i + 1} = ${i + 1};`).join('\n') + '\n';
+  fs.writeFileSync(path.join(gitRepoDir, 'buggy.ts'), origLines, 'utf8');
+  git(['add', 'buggy.ts']);
+  git(['commit', '-m', 'Initial tracked fixture']);
+
+  // Scenario A: minimal 3-line bug fix allowed
+  const smallFix = origLines.replace('const line_5 = 5;', 'const line_5 = 500; // fix');
+  fs.writeFileSync(path.join(gitRepoDir, 'buggy.ts'), smallFix, 'utf8');
+  const smallGuard = evaluateSurgicalBugFixGuard({
+    editDiscipline: 'surgical',
+    projectPath: gitRepoDir,
+    filesModified: ['buggy.ts'],
+    explicitRefactorRequested: false
+  });
+  assert.strictEqual(smallGuard.ok, true, 'Minimal bug fix must pass surgical guard');
+
+  // Scenario B: 30/50 lines deleted (60% >= 45% and >= 25 lines) rejected across readiness, advisor, and report_from_agent
+  fs.writeFileSync(path.join(gitRepoDir, 'buggy.ts'), origLines.split('\n').slice(0, 20).join('\n') + '\n', 'utf8');
+  const heavyGuard = evaluateSurgicalBugFixGuard({
+    editDiscipline: 'surgical',
+    projectPath: gitRepoDir,
+    filesModified: ['buggy.ts'],
+    explicitRefactorRequested: false
+  });
+  assert.strictEqual(heavyGuard.ok, false, 'Heavy surgical churn must fail guard');
+  assert.ok(heavyGuard.reason && heavyGuard.reason.includes('buggy.ts'), 'Rejection reason must name offending file');
+
+  const advisorChurn = evaluateWorkerTurn(
+    {
+      agent: 'anbu',
+      status: 'in_progress',
+      summary: 'Updated buggy.ts handler',
+      goal: 'Fix regression in buggy.ts',
+      plan: 'Patch buggy.ts',
+      projectPath: gitRepoDir,
+      filesModified: ['buggy.ts'],
+      workflowStatus: { prompt: 'Fix regression in buggy.ts', edit_discipline: 'surgical' }
+    },
+    { advisor_mode: 'realtime-idle' }
+  ) as { interrupted?: boolean; violations?: Array<{ type: string }> };
+  assert.strictEqual(advisorChurn.interrupted, true, 'Advisor must interrupt on surgical_churn');
+  assert.ok(advisorChurn.violations?.some((v) => v.type === 'surgical_churn'));
+
+  fs.writeFileSync(path.join(surgicalTaskDir, 'status.json'), JSON.stringify({
+    task_id: 'surgical_test_1',
+    prompt: 'Fix regression in buggy.ts',
+    edit_discipline: 'surgical',
+    phase: 'execute',
+    current_dispatch: { id: 'd_1', agent: 'anbu', task_id: 'task_1' },
+    tasks: [{ id: 'task_1', agent: 'anbu', task: 'Fix buggy.ts', status: 'in_progress' }]
+  }));
+  const repRaw = reportFromAgent({
+    agent_name: 'anbu',
+    summary: 'Fixed regression in buggy.ts cleanly',
+    status: 'completed',
+    files_modified: ['buggy.ts'],
+    project_path: gitRepoDir,
+    task_dir: surgicalTaskDir,
+    dispatch_id: 'd_1',
+    validation: ['Ran 4 tests in 0.01s OK'],
+    task_id: 'task_1'
+  });
+  const rep = JSON.parse(repRaw) as { task_status?: string; reason?: string };
+  assert.strictEqual(rep.task_status, 'rejected', 'report_from_agent must reject >45% surgical churn');
+  assert.ok(rep.reason && rep.reason.includes('buggy.ts'));
+
+  // Scenario C: explicit refactor exempts guard
+  const refactorGuard = evaluateSurgicalBugFixGuard({
+    editDiscipline: 'surgical',
+    projectPath: gitRepoDir,
+    filesModified: ['buggy.ts'],
+    explicitRefactorRequested: hasExplicitRefactorIntent('Refactor legacy buggy.ts module')
+  });
+  assert.strictEqual(refactorGuard.ok, true, 'Explicit refactor request must bypass surgical guard');
+
+  // Scenario D: new untracked files & non-git directories skipped cleanly
+  fs.writeFileSync(path.join(gitRepoDir, 'brand_new.ts'), 'export const x = 1;\n', 'utf8');
+  assert.strictEqual(
+    evaluateSurgicalBugFixGuard({ editDiscipline: 'surgical', projectPath: gitRepoDir, filesModified: ['brand_new.ts'] }).ok,
+    true
+  );
+  assert.strictEqual(
+    evaluateSurgicalBugFixGuard({ editDiscipline: 'surgical', projectPath: surgicalTaskDir, filesModified: ['buggy.ts'] }).skipped,
+    true
+  );
+} finally {
+  fs.rmSync(gitRepoDir, { recursive: true, force: true });
+  fs.rmSync(surgicalTaskDir, { recursive: true, force: true });
+}
+console.log('  ✓ Surgical bug-fix guard validated (minimal fix, churn rejection, refactor exemption, non-git/new-file skip)');
+
 console.log('\n✅ ALL ZERO-HIDDEN-ERRORS POLICY TESTS PASSED CLEANLY!');

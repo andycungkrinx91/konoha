@@ -10,6 +10,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { resolveKernelRepoRoot } from "./host_module_loader.js";
 
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
@@ -46,42 +47,75 @@ function isIdeInstallationDir(dirPath: unknown): boolean {
   return false;
 }
 
+export interface McpRequestContext {
+  client?: string | null;
+  sessionId?: string | null;
+  workspaceRoot?: string | null;
+}
+
+const _mcpContextAls = new AsyncLocalStorage<McpRequestContext>();
+
+function runWithMcpContext<T>(ctx: McpRequestContext, fn: () => T): T {
+  return _mcpContextAls.run({
+    client: ctx.client !== undefined ? ctx.client : getActiveClient(),
+    sessionId: ctx.sessionId !== undefined ? ctx.sessionId : getActiveSessionId(),
+    workspaceRoot: ctx.workspaceRoot !== undefined ? ctx.workspaceRoot : getWorkspaceRoot()
+  }, fn);
+}
+
+function getMcpContext(): McpRequestContext | undefined {
+  return _mcpContextAls.getStore();
+}
+
 const _rawWs: string | null = process.env.WORKSPACE_ROOT || process.env.KONOHA_WORKSPACE || null;
 let _WORKSPACE_ROOT: string | null = (!_rawWs || isIdeInstallationDir(_rawWs))
   ? (!isIdeInstallationDir(process.cwd()) ? process.cwd() : null)
   : _rawWs;
-let _ACTIVE_CLIENT: string | null = process.env.ACTIVE_CLIENT || process.env.KONOHA_CLIENT || null;
-let _ACTIVE_SESSION_ID: string | null = process.env.ANTIGRAVITY_CONVERSATION_ID ||
-  process.env.CLAUDE_CONVERSATION_ID ||
-  process.env.KONOHA_PARENT_SESSION_ID ||
-  process.env.PI_SESSION_ID ||
-  process.env.CURSOR_SESSION_ID ||
-  process.env.OPENCODE_SESSION_ID ||
-  process.env.COMMANDCODE_SESSION_ID ||
-  process.env.SESSION_ID ||
-  null;
+let _ACTIVE_CLIENT: string | null = null;
+let _ACTIVE_SESSION_ID: string | null = null;
 
 function getWorkspaceRoot(): string | null {
+  const store = _mcpContextAls.getStore();
+  if (store && store.workspaceRoot !== undefined) return store.workspaceRoot;
   return _WORKSPACE_ROOT;
 }
 
 function setWorkspaceRoot(val: string | null): void {
+  const store = _mcpContextAls.getStore();
+  if (store) {
+    store.workspaceRoot = val;
+    return;
+  }
   _WORKSPACE_ROOT = val;
 }
 
 function getActiveClient(): string | null {
+  const store = _mcpContextAls.getStore();
+  if (store && store.client !== undefined) return store.client;
   return _ACTIVE_CLIENT;
 }
 
 function setActiveClient(val: string | null): void {
+  const store = _mcpContextAls.getStore();
+  if (store) {
+    store.client = val;
+    return;
+  }
   _ACTIVE_CLIENT = val;
 }
 
 function getActiveSessionId(): string | null {
+  const store = _mcpContextAls.getStore();
+  if (store && store.sessionId !== undefined) return store.sessionId;
   return _ACTIVE_SESSION_ID;
 }
 
 function setActiveSessionId(val: string | null): void {
+  const store = _mcpContextAls.getStore();
+  if (store) {
+    store.sessionId = val;
+    return;
+  }
   _ACTIVE_SESSION_ID = val;
 }
 
@@ -187,6 +221,8 @@ function isPathVisible(filePath: unknown, explicitWorkspace: string | null = nul
 }
 
 export {
+  runWithMcpContext,
+  getMcpContext,
   getWorkspaceRoot,
   setWorkspaceRoot,
   getActiveClient,

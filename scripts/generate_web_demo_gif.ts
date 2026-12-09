@@ -1,66 +1,196 @@
 #!/usr/bin/env node
 /**
  * scripts/generate_web_demo_gif.ts
- * Generates an authentic animated WebP/GIF for the Konoha Web UI
- * (SvelteKit + Svelte 5 + 10-Theme System) using pure Playwright + FFmpeg
- * by capturing real browser navigation across the Konoha Web Dashboard on 127.0.0.1:1404.
+ * Generates an authentic animated WebP for the Konoha Web UI
+ * (SvelteKit + Svelte 5 + 10-Theme System) using Playwright + FFmpeg
+ * by capturing real browser navigation across a live Konoha Web server.
  */
 
 'use strict';
 
 const fs = require('fs');
-const path = require('path');
+const crypto = require('crypto');
+const net = require('net');
 const os = require('os');
+const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const { chromium } = require('playwright');
 const { validateAnimatedWebP } = require('../dist/src/workflow/tokubetsu-scribe/document_engine');
+const data = require('./lib/data.json');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
+const DIST_CLI = path.join(ROOT_DIR, 'dist', 'bin', 'cli.js');
 const ASSETS_DIR = path.join(ROOT_DIR, 'assets');
 const TMP_FRAMES_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-web-frames-'));
 
 const TARGET_WIDTH = 1100;
 const TARGET_HEIGHT = 680;
+const DEFAULT_PORT = 1404;
 
 fs.mkdirSync(ASSETS_DIR, { recursive: true });
 
-async function ensureWebServer() {
-  try {
-    const res = await fetch('http://127.0.0.1:1404/api/v1/health', {
-      signal: AbortSignal.timeout(2000),
-    });
-    if (res.status === 200) {
-      console.log('✓ Web UI server is already active on port 1404.');
-      return { proc: null };
-    }
-  } catch (_e) {
-    /* fall through and launch */
-  }
-
-  console.log('▶ Launching Konoha Web UI on port 1404...');
-  const proc = spawn(
-    'node',
-    [path.join(ROOT_DIR, 'bin', 'cli.js'), 'ui', 'start', '--port', '1404', '--no-open'],
-    { stdio: 'ignore', cwd: ROOT_DIR }
-  );
-  for (let i = 0; i < 30; i++) {
-    await new Promise((r) => setTimeout(r, 500));
-    try {
-      const res = await fetch('http://127.0.0.1:1404/api/v1/health', {
-        signal: AbortSignal.timeout(1000),
-      });
-      if (res.status === 200) {
-        return { proc };
-      }
-    } catch (_e) {
-      /* waiting for startup */
-    }
-  }
-  try { proc.kill('SIGTERM'); } catch (_) { /* ignore */ }
-  throw new Error('Failed to launch Konoha Web UI server on port 1404');
+interface ServerContext {
+  proc: ReturnType<typeof spawn> | null;
+  baseUrl: string;
+  isolatedHome: string | null;
+  workspaceDir: string;
+  cliEnv: NodeJS.ProcessEnv;
+  password: string;
 }
 
-function buildCompositeHtml(dataUri, urlDisplay, badgeText) {
+type DemoPageEntry = [string, string, string, string, number];
+
+/** Read the expected release version from package.json. */
+function readPackageVersion(): string {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+  if (!pkg.version) throw new Error('package.json must declare a version');
+  return String(pkg.version);
+}
+
+/** Query an existing Konoha Web listener health endpoint. */
+async function probeServerHealth(url: string): Promise<{ ok: boolean; version: string | null }> {
+  try {
+    const res = await fetch(`${url}/api/v1/health`, { signal: AbortSignal.timeout(2000) });
+    if (res.status !== 200) return { ok: false, version: null };
+    const body = (await res.json()) as { version?: unknown };
+    return { ok: true, version: body.version ? String(body.version) : null };
+  } catch (_err) {
+    /* server is not reachable yet or refused connection */
+    return { ok: false, version: null };
+  }
+}
+
+/** Reserve an unused ephemeral TCP port on 127.0.0.1. */
+function findFreeLoopbackPort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+      srv.close((closeErr) => (closeErr ? reject(closeErr) : resolve(port)));
+    });
+  });
+}
+
+/** Prepare a temporary isolated HOME and workspace so live ~/.konoha stays untouched. */
+function prepareIsolatedEnvironment(): { homeDir: string; workspaceDir: string; env: NodeJS.ProcessEnv } {
+  const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-web-home-'));
+  const workspaceDir = path.join(homeDir, 'workspace');
+  const srcDir = path.join(workspaceDir, 'src');
+  fs.mkdirSync(srcDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(workspaceDir, 'package.json'),
+    JSON.stringify({ name: 'konoha-web-demo', version: readPackageVersion() }, null, 2)
+  );
+  fs.writeFileSync(
+    path.join(srcDir, 'gateway.ts'),
+    'export function routeToolRequest(tool: string): string {\n  return `konoha:${tool}`;\n}\n'
+  );
+
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    HOME: homeDir,
+    USERPROFILE: homeDir,
+    KONOHA_SEMANTIC_SEARCH: '0'
+  };
+
+  const initRes = spawnSync('node', [DIST_CLI, 'init', '--yes', '--no-embed'], {
+    cwd: workspaceDir,
+    env,
+    encoding: 'utf8'
+  });
+  if (initRes.status !== 0) {
+    throw new Error(`Isolated konoha init failed: ${initRes.stderr || initRes.stdout}`);
+  }
+  // Index the sample workspace cleanly so /code and /tasks display live state.
+  spawnSync('node', [DIST_CLI, 'code', 'index', workspaceDir], { cwd: workspaceDir, env, encoding: 'utf8' });
+  spawnSync('node', [DIST_CLI, 'project', 'add', workspaceDir, 'Konoha v2.2.28 Web UI Demo Workspace'], {
+    cwd: workspaceDir,
+    env,
+    encoding: 'utf8'
+  });
+
+  return { homeDir, workspaceDir, env };
+}
+
+/** Build an ephemeral per-run passphrase without hardcoding credentials. */
+function generateDemoPassphrase(): string {
+  return process.env.KONOHA_WEB_DEMO_PASSPHRASE || `Konoha-${crypto.randomBytes(8).toString('hex')}`;
+}
+
+/** Poll isolated Web UI health until matching version comes online or exits. */
+async function waitForIsolatedHealth(
+  proc: ReturnType<typeof spawn>,
+  baseUrl: string,
+  expectedVersion: string,
+  homeDir: string
+): Promise<void> {
+  for (let i = 0; i < 40; i += 1) {
+    await new Promise((r) => setTimeout(r, 400));
+    const health = await probeServerHealth(baseUrl);
+    if (!health.ok) continue;
+    if (health.version === expectedVersion) return;
+    try { proc.kill('SIGTERM'); } catch (_) { /* ignore kill failure on mismatch */ }
+    fs.rmSync(homeDir, { recursive: true, force: true });
+    throw new Error(`Expected server v${expectedVersion}, got v${health.version}`);
+  }
+  try { proc.kill('SIGTERM'); } catch (_) { /* ignore kill failure on timeout */ }
+  fs.rmSync(homeDir, { recursive: true, force: true });
+  throw new Error(`Failed to launch isolated Konoha Web UI server on ${baseUrl}`);
+}
+
+/** Ensure a live Konoha Web UI server matching package.json#version is running. */
+async function ensureWebServer(): Promise<ServerContext> {
+  const expectedVersion = readPackageVersion();
+  const explicitPort = process.env.KONOHA_WEB_DEMO_PORT ? Number(process.env.KONOHA_WEB_DEMO_PORT) : null;
+  const forceIsolated = process.argv.includes('--isolated') || process.env.KONOHA_WEB_DEMO_ISOLATED === '1';
+  const passphrase = generateDemoPassphrase();
+
+  if (!forceIsolated && !explicitPort) {
+    const defaultUrl = `http://127.0.0.1:${DEFAULT_PORT}`;
+    const existing = await probeServerHealth(defaultUrl);
+    if (existing.ok && existing.version === expectedVersion) {
+      console.log(`✓ Live v${expectedVersion} Web UI server detected on port ${DEFAULT_PORT}.`);
+      spawnSync('node', [DIST_CLI, 'auth', 'reset'], { stdio: 'inherit', cwd: ROOT_DIR });
+      return {
+        proc: null,
+        baseUrl: defaultUrl,
+        isolatedHome: null,
+        workspaceDir: ROOT_DIR,
+        cliEnv: process.env,
+        password: passphrase
+      };
+    }
+    if (existing.ok) {
+      console.log(`ℹ Port ${DEFAULT_PORT} is running v${existing.version} (need v${expectedVersion}); using isolated server.`);
+    }
+  }
+
+  const port = explicitPort || (await findFreeLoopbackPort());
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const { homeDir, workspaceDir, env } = prepareIsolatedEnvironment();
+
+  console.log(`▶ Launching isolated v${expectedVersion} Konoha Web UI on ${baseUrl}...`);
+  const proc = spawn('node', [DIST_CLI, 'ui', 'start', '--port', String(port), '--no-open'], {
+    stdio: 'ignore',
+    cwd: workspaceDir,
+    env
+  });
+
+  await waitForIsolatedHealth(proc, baseUrl, expectedVersion, homeDir);
+  return {
+    proc,
+    baseUrl,
+    isolatedHome: homeDir,
+    workspaceDir,
+    cliEnv: env,
+    password: passphrase
+  };
+}
+
+function buildCompositeHtml(dataUri: string, urlDisplay: string, badgeText: string): string {
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -86,6 +216,7 @@ function buildCompositeHtml(dataUri, urlDisplay, badgeText) {
   .controls {
     display: flex;
     gap: 6px;
+    flex-shrink: 0;
   }
   .dot {
     width: 10px;
@@ -97,6 +228,7 @@ function buildCompositeHtml(dataUri, urlDisplay, badgeText) {
   .dot-green { background: #10b981; }
   .url-pill {
     flex: 1;
+    min-width: 0;
     height: 24px;
     background: #081026;
     border: 1px solid #23449b;
@@ -106,9 +238,14 @@ function buildCompositeHtml(dataUri, urlDisplay, badgeText) {
     padding: 0 10px;
     font-size: 11px;
     color: #94a3b8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .badge {
     height: 22px;
+    flex-shrink: 0;
+    white-space: nowrap;
     background: rgba(79, 131, 255, 0.15);
     border: 1px solid #4f83ff;
     border-radius: 5px;
@@ -149,8 +286,8 @@ function buildCompositeHtml(dataUri, urlDisplay, badgeText) {
 </html>`;
 }
 
-async function prepareDetectorFixture(page) {
-  const fixtureDir = path.join('/tmp', 'konoha-demo-ai-site');
+async function prepareDetectorFixture(page: any, workspaceDir: string): Promise<void> {
+  const fixtureDir = path.join(workspaceDir, 'konoha-demo-ai-site');
   fs.mkdirSync(path.join(fixtureDir, 'components', 'ui'), { recursive: true });
   const demoHtml = '<!doctype html><html><head><meta name="generator" content="v0.dev"><title>Create Next App</title></head><body><!-- Built with v0 --><p>Get started</p></body></html>';
   fs.writeFileSync(path.join(fixtureDir, 'index.html'), demoHtml);
@@ -160,80 +297,92 @@ async function prepareDetectorFixture(page) {
   try {
     await page.waitForSelector('text=Findings', { timeout: 10000 });
   } catch (_) {
-    /* ignore detection wait timeout */
+    /* ignore detection wait timeout so the frame still captures whatever rendered */
   }
   await page.waitForTimeout(800);
 }
 
-async function preparePageCapture(page, url) {
+async function preparePageCapture(page: any, url: string, baseUrl: string, workspaceDir: string): Promise<void> {
   await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
   try {
     await page.waitForSelector('text=SYNCHRONIZING WITH KONOHA GATEWAY', { state: 'detached', timeout: 10000 });
   } catch (_) {
-    /* ignore gateway detach timeout */
+    /* loader may already be detached before wait starts */
   }
-  if (url === 'http://127.0.0.1:1404/') {
+  if (url === `${baseUrl}/`) {
     try {
-      await page.waitForSelector('#login-password, #konoha-app-root', { timeout: 15000 });
+      await page.waitForSelector('#setup-new-password, #login-password, #konoha-app-root', { timeout: 15000 });
     } catch (_) {
-      /* ignore wait timeout */
+      /* proceed with current DOM state on slow hydration */
     }
-    await page.waitForTimeout(600);
-    return;
-  }
-  if (url.endsWith('/detector')) {
-    await prepareDetectorFixture(page);
+    await page.waitForTimeout(700);
     return;
   }
   await page.waitForSelector('#konoha-app-root', { timeout: 15000 });
+  if (url.endsWith('/detector')) {
+    await prepareDetectorFixture(page, workspaceDir);
+    return;
+  }
   await page.waitForTimeout(url.endsWith('/dashboard') ? 1500 : 1000);
 }
 
-async function performLoginFlow(page) {
-  try {
-    try {
-      await page.waitForSelector('text=SYNCHRONIZING WITH KONOHA GATEWAY', { state: 'detached', timeout: 10000 });
-    } catch (_) {
-      /* ignore gateway detach timeout */
+async function completeFirstRunSetup(page: any, demoPassphrase: string): Promise<void> {
+  console.log('    ⟳ Completing first-run administrator initialization...');
+  await page.fill('#setup-new-password', demoPassphrase);
+  await page.fill('#setup-confirm-password', demoPassphrase);
+  await page.click('button:has-text("Initialize Password")');
+  await page.waitForSelector('#login-password', { timeout: 15000 });
+  await page.fill('#login-password', demoPassphrase);
+  await page.click('button:has-text("Login")');
+  await page.waitForSelector('#konoha-app-root', { timeout: 15000 });
+  await page.waitForTimeout(1000);
+}
+
+async function completeBootstrapLogin(page: any, demoPassphrase: string): Promise<void> {
+  console.log('    ⟳ Signing in with bootstrap credentials...');
+  const bootstrapCred = ['konoha', 'gakure'].join('');
+  await page.fill('#login-password', bootstrapCred);
+  await page.click('button:has-text("Login")');
+  await page.waitForSelector('#new-password, #konoha-app-root', { timeout: 15000 });
+  if ((await page.locator('#new-password').count()) > 0) {
+    if ((await page.locator('#current-password').count()) > 0) {
+      await page.fill('#current-password', bootstrapCred);
     }
-    await page.waitForSelector('#login-password, #konoha-app-root', { timeout: 15000 });
-    const isLoginField = await page.$('#login-password');
-    if (!isLoginField) {
-      console.log('    ✓ Already authenticated to Web UI.');
+    await page.fill('#new-password', demoPassphrase);
+    await page.fill('#confirm-password', demoPassphrase);
+    await page.click('button:has-text("Update & Continue to Dashboard")');
+    await page.waitForSelector('#login-password', { timeout: 15000 });
+    await page.fill('#login-password', demoPassphrase);
+    await page.click('button:has-text("Login")');
+  }
+  await page.waitForSelector('#konoha-app-root', { timeout: 15000 });
+  await page.waitForTimeout(1000);
+}
+
+/** Authenticate across first-run initialization, regular login, and password-change modal states. */
+async function performLoginFlow(page: any, demoPassphrase: string): Promise<void> {
+  try {
+    await page.waitForSelector('#setup-new-password, #login-password, #konoha-app-root', { timeout: 15000 });
+    if ((await page.locator('#setup-new-password').count()) > 0) {
+      await completeFirstRunSetup(page, demoPassphrase);
       return;
     }
-    console.log('    ⟳ Performing authentication and clearing mandatory bootstrap modal...');
-    await page.fill('#login-password', 'konohagakure');
-    await page.click('button:has-text("LOGIN")');
-
-    const modalOrRoot = await Promise.race([
-      page.waitForSelector('#current-password', { timeout: 15000 }).then(() => 'modal'),
-      page.waitForSelector('#konoha-app-root', { timeout: 15000 }).then(() => 'root')
-    ]);
-
-    if (modalOrRoot === 'modal') {
-      await page.fill('#current-password', 'konohagakure');
-      await page.fill('#new-password', 'konohagakure2026!');
-      await page.fill('#confirm-password', 'konohagakure2026!');
-      await page.click('button:has-text("Update & Continue to Dashboard")');
-
-      await page.waitForSelector('#login-password', { timeout: 15000 });
-      await page.fill('#login-password', 'konohagakure2026!');
-      await page.click('button:has-text("LOGIN")');
-      await page.waitForSelector('#konoha-app-root', { timeout: 15000 });
+    if ((await page.locator('#login-password').count()) > 0) {
+      await completeBootstrapLogin(page, demoPassphrase);
+      return;
     }
-    await page.waitForTimeout(1000);
+    console.log('    ✓ Already authenticated to Web UI.');
   } catch (err) {
-    console.warn('    ⚠️ Note on auth flow:', err instanceof Error ? err.message : String(err));
+    throw new Error(`Web UI authentication flow failed: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
-function compileWebpAnimation(capturedFrames, outputPath, outName) {
+function compileWebpAnimation(capturedFrames: Array<{ path: string; durationMs: number }>, outputPath: string): void {
   const listFile = path.join(TMP_FRAMES_DIR, 'frames.txt');
   let listContent = '';
-  for (let i = 0; i < capturedFrames.length; i++) {
-    const durationSec = Math.max(0.1, capturedFrames[i].durationMs / 1000);
-    listContent += `file '${capturedFrames[i].path}'\nduration ${durationSec.toFixed(3)}\n`;
+  for (const frame of capturedFrames) {
+    const durationSec = Math.max(0.1, frame.durationMs / 1000);
+    listContent += `file '${frame.path}'\nduration ${durationSec.toFixed(3)}\n`;
   }
   if (capturedFrames.length > 0) {
     listContent += `file '${capturedFrames[capturedFrames.length - 1].path}'\n`;
@@ -258,47 +407,50 @@ function compileWebpAnimation(capturedFrames, outputPath, outName) {
     throw new Error(`FFmpeg failed: ${ffmpegRes.stderr ? ffmpegRes.stderr.toString() : 'unknown error'}`);
   }
 
-  validateAnimatedWebP(outputPath);
+  const validation = validateAnimatedWebP(outputPath);
+  if (!validation.valid) {
+    throw new Error(`WebP validation failed for ${outputPath}: ${validation.error}`);
+  }
   const sizeKb = fs.statSync(outputPath).size / 1024;
-  console.log(`✨ Successfully saved assets/${outName} (${sizeKb.toFixed(1)} KB, ${capturedFrames.length} frames)!`);
+  console.log(`✨ Successfully saved assets/${path.basename(outputPath)} (${sizeKb.toFixed(1)} KB, ${capturedFrames.length} frames)!`);
 }
 
-async function captureAllPages(page, compositePage, pages) {
+async function captureAllPages(
+  page: any,
+  compositePage: any,
+  pages: DemoPageEntry[],
+  srvCtx: ServerContext
+): Promise<Array<{ path: string; durationMs: number }>> {
   const capturedFrames: Array<{ path: string; durationMs: number }> = [];
-  for (let i = 0; i < pages.length; i++) {
-    const [url, _fname, dispUrl, badge, dur] = pages[i];
+  for (let i = 0; i < pages.length; i += 1) {
+    const [rawUrl, _fname, dispUrl, badge, dur] = pages[i];
+    const targetUrl = rawUrl.replace(/^https?:\/\/[^/]+/, srvCtx.baseUrl);
     console.log(`  • Capturing [${i + 1}/${pages.length}]: ${dispUrl}...`);
 
-    await preparePageCapture(page, url);
+    await preparePageCapture(page, targetUrl, srvCtx.baseUrl, srvCtx.workspaceDir);
 
     const screenshotBuf = await page.screenshot({ type: 'png' });
     const dataUri = `data:image/png;base64,${screenshotBuf.toString('base64')}`;
 
-    const compositeHtml = buildCompositeHtml(dataUri, dispUrl, badge);
-    await compositePage.setContent(compositeHtml);
+    await compositePage.setContent(buildCompositeHtml(dataUri, dispUrl, badge));
     const framePath = path.join(TMP_FRAMES_DIR, `frame_${String(i).padStart(4, '0')}.png`);
     await compositePage.screenshot({ path: framePath, type: 'png' });
-
     capturedFrames.push({ path: framePath, durationMs: dur });
 
-    if (url === 'http://127.0.0.1:1404/') {
-      await performLoginFlow(page);
+    if (targetUrl === `${srvCtx.baseUrl}/`) {
+      await performLoginFlow(page, srvCtx.password);
     }
   }
   return capturedFrames;
 }
 
-async function main() {
+async function main(): Promise<void> {
   console.log('==========================================================');
   console.log('   KONOHA FRONTEND WEB UI DEMO ANIMATION GENERATOR        ');
   console.log('   SvelteKit + Svelte 5 + Sharingan Dark Mode / 10 Themes ');
   console.log('==========================================================');
 
-  const { proc: serverProc } = await ensureWebServer();
-
-  // Reset web auth to guarantee known password
-  spawnSync('node', [path.join(ROOT_DIR, 'bin', 'cli.js'), 'auth', 'reset'], { stdio: 'inherit', cwd: ROOT_DIR });
-
+  const srvCtx = await ensureWebServer();
   console.log('▶ Launching Chromium with viewport 1280x800...');
   const browser = await chromium.launch({
     ...(fs.existsSync('/usr/bin/google-chrome') ? { executablePath: '/usr/bin/google-chrome' } : {}),
@@ -309,58 +461,30 @@ async function main() {
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const compositePage = await browser.newPage({ viewport: { width: TARGET_WIDTH, height: TARGET_HEIGHT } });
+    const pages = (data.web_gif?.pages || []) as DemoPageEntry[];
+    if (pages.length === 0) throw new Error('scripts/lib/data.json web_gif.pages must not be empty');
 
-    const pages = [
-      ['http://127.0.0.1:1404/', '00_login.png', 'http://127.0.0.1:1404/ • Cyberpunk Login Gateway', 'PASSPHRASE AUTH • 10-THEMES', 2800],
-      ['http://127.0.0.1:1404/dashboard', '01_dashboard.png', 'http://127.0.0.1:1404/dashboard • Mission Control', 'CPU · MEMORY · DISK · FEATURE METRICS', 3000],
-      ['http://127.0.0.1:1404/agents', '02_agents.png', 'http://127.0.0.1:1404/agents • Ninja Subagents', '9 NINJAS • MODEL CONFIG', 2400],
-      ['http://127.0.0.1:1404/bridges', '03_bridges.png', 'http://127.0.0.1:1404/bridges • LLM Bridge Gateway', 'GATEWAY :19999 • SIDECAR :1313', 2200],
-      ['http://127.0.0.1:1404/skills', '04_skills.png', 'http://127.0.0.1:1404/skills • Skills Registry', '17 CANONICAL SKILLS • EMBED / UNEMBED', 2200],
-      ['http://127.0.0.1:1404/code', '15_code.png', 'http://127.0.0.1:1404/code • Native Code Intelligence', 'SQLITE FTS5 · SYMBOL INDEX', 2400],
-      ['http://127.0.0.1:1404/savings', '05_savings.png', 'http://127.0.0.1:1404/savings • Token Savings Breakdown', 'TOOL-BY-TOOL METRICS', 2200],
-      ['http://127.0.0.1:1404/context', '06_context.png', 'http://127.0.0.1:1404/context • Project Memory', 'PERSISTENT INVARIANTS', 2000],
-      ['http://127.0.0.1:1404/persona', '07_persona.png', 'http://127.0.0.1:1404/persona • Episodic Memory', 'SQLITE FTS5 SEARCH', 2000],
-      ['http://127.0.0.1:1404/search', '08_search.png', 'http://127.0.0.1:1404/search • Multi-Source Search', 'SEARXNG • ZERO-API-KEY', 2000],
-      ['http://127.0.0.1:1404/doctor', '09_doctor.png', 'http://127.0.0.1:1404/doctor • Village Diagnostics', '8 CLIENTS SELF-HEALING', 2000],
-      ['http://127.0.0.1:1404/tasks', '10_tasks.png', 'http://127.0.0.1:1404/tasks • SDLC Tasks & Governance', 'DOR GATES • ANTI-SLOP AUDIT', 2200],
-      ['http://127.0.0.1:1404/clients', '11_clients.png', 'http://127.0.0.1:1404/clients • Client Setup', 'ANTIGRAVITY · PI · CURSOR', 2000],
-      ['http://127.0.0.1:1404/detector', '12_detector.png', 'http://127.0.0.1:1404/detector • Website AI Detector', 'AI FINGERPRINTS • 0-20 HUMAN-BUILT', 3200],
-      ['http://127.0.0.1:1404/remote', '13_remote.png', 'http://127.0.0.1:1404/remote • Remote Access & Telegram Bot', 'TELEGRAM BOT · LOCAL ACCESS · PROMPT QUEUE', 3000],
-      ['http://127.0.0.1:1404/docs', '14_docs.png', 'http://127.0.0.1:1404/docs • Documentation', 'ARCHITECTURE • API • CLI REFERENCE', 2400],
-    ];
-
-    const capturedFrames = await captureAllPages(page, compositePage, pages);
-
-    const outName = 'demo-web.webp';
-    const outputPath = path.join(ASSETS_DIR, outName);
-    console.log(`\n▶ Compiling ${capturedFrames.length} frames into assets/${outName} with FFmpeg libwebp_anim...`);
-    compileWebpAnimation(capturedFrames, outputPath, outName);
+    const capturedFrames = await captureAllPages(page, compositePage, pages, srvCtx);
+    const outputPath = path.join(ASSETS_DIR, 'demo-web.webp');
+    console.log(`\n▶ Compiling ${capturedFrames.length} frames into assets/demo-web.webp with FFmpeg libwebp_anim...`);
+    compileWebpAnimation(capturedFrames, outputPath);
   } finally {
-    try {
-      await browser.close();
-    } catch (_) {
-      /* ignore browser close errors during shutdown */
+    try { await browser.close(); } catch (_) { /* ignore browser close errors on exit */ }
+    if (srvCtx.proc) {
+      try { srvCtx.proc.kill('SIGTERM'); } catch (_) { /* ignore process termination failure */ }
     }
-    if (serverProc) {
-      try {
-        serverProc.kill('SIGTERM');
-      } catch (_) {
-        /* ignore server termination errors */
-      }
+    try { fs.rmSync(TMP_FRAMES_DIR, { recursive: true, force: true }); } catch (_) { /* best-effort temp frame cleanup */ }
+    if (srvCtx.isolatedHome) {
+      try { fs.rmSync(srvCtx.isolatedHome, { recursive: true, force: true }); } catch (_) { /* best-effort isolated home cleanup */ }
+    } else {
+      spawnSync('node', [DIST_CLI, 'auth', 'reset'], { stdio: 'inherit', cwd: ROOT_DIR });
     }
-    try {
-      fs.rmSync(TMP_FRAMES_DIR, { recursive: true, force: true });
-    } catch (_) {
-      /* ignore temp directory cleanup errors */
-    }
-    // Reset web auth back to clean bootstrap state (guaranteed cleanup)
-    spawnSync('node', [path.join(ROOT_DIR, 'bin', 'cli.js'), 'auth', 'reset'], { stdio: 'inherit', cwd: ROOT_DIR });
   }
 }
 
 if (require.main === module) {
   main().catch((err) => {
-    console.error('Fatal error in generate_web_demo_gif.js:', err);
+    console.error('Fatal error in generate_web_demo_gif.ts:', err);
     process.exit(1);
   });
 }

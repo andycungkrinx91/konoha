@@ -213,6 +213,171 @@ check('vector_search tolerates partially initialized config_access during circul
   }
 });
 
+check('marker helpers tolerate BOM, missing dir, non-object JSON, KONOHA_HOME, and Windows locks', () => {
+  const { spawnSync } = require('child_process');
+  const mod = require('../dist/bin/commands/upgrade.js');
+  const markerMod = require('../dist/bin/commands/upgrade_marker.js');
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_marker_edge_'));
+  const savedEnv = {
+    HOME: process.env.HOME,
+    USERPROFILE: process.env.USERPROFILE,
+    KONOHA_HOME: process.env.KONOHA_HOME,
+    KONOHA_SKILLS_DB_DIR: process.env.KONOHA_SKILLS_DB_DIR
+  };
+  try {
+    const customKonohaHome = path.join(sandbox, 'custom-konoha-home');
+    process.env.KONOHA_HOME = customKonohaHome;
+    delete process.env.KONOHA_SKILLS_DB_DIR;
+
+    // Missing parent dir is created cleanly when writing marker.
+    mod.writeUpgradePendingMarker('2.2.28');
+    const customMarker = path.join(customKonohaHome, '.upgrade_pending.json');
+    assert.strictEqual(fs.existsSync(customMarker), true, 'writeUpgradePendingMarker must create missing parent dir under KONOHA_HOME');
+
+    // BOM-prefixed valid object parses cleanly.
+    fs.writeFileSync(customMarker, `\uFEFF${JSON.stringify({ target: '2.2.28' })}`, 'utf8');
+    assert.strictEqual(mod.readUpgradePendingMarker()?.target, '2.2.28');
+
+    // Empty and non-object JSON values return null instead of propagating primitives/arrays/null.
+    for (const rawBody of ['', '   ', '\uFEFF', 'null', '123', '"str"', '[1,2]', '{corrupt']) {
+      fs.writeFileSync(customMarker, rawBody, 'utf8');
+      assert.strictEqual(mod.readUpgradePendingMarker(), null, `expected null for marker body ${JSON.stringify(rawBody)}`);
+    }
+
+    // Transient Windows EBUSY/EPERM locks retry and recover cleanly on write and clear.
+    let renameCalls = 0;
+    let chmodWriteCalls = 0;
+    markerMod.writeUpgradePendingMarker('2.2.29', {
+      platform: 'win32',
+      sleepFn: () => {},
+      renameSync: (src: string, dest: string) => {
+        renameCalls++;
+        if (renameCalls < 3) {
+          const e = Object.assign(new Error('EBUSY: resource busy'), { code: renameCalls === 1 ? 'EBUSY' : 'EPERM' });
+          throw e;
+        }
+        fs.renameSync(src, dest);
+      },
+      chmodSync: (p: string, mode: number) => {
+        chmodWriteCalls++;
+        fs.chmodSync(p, mode);
+      }
+    });
+    assert.strictEqual(renameCalls, 3, 'writeUpgradePendingMarker must retry transient Windows locks');
+    assert.strictEqual(chmodWriteCalls >= 1, true, 'writeUpgradePendingMarker must clear read-only attribute on EPERM');
+    assert.strictEqual(mod.readUpgradePendingMarker()?.target, '2.2.29');
+
+    // Exhausted Windows lock cleans up sibling .tmp without crashing.
+    markerMod.writeUpgradePendingMarker('2.2.30', {
+      platform: 'win32',
+      sleepFn: () => {},
+      renameSync: () => { throw Object.assign(new Error('EBUSY persistent'), { code: 'EBUSY' }); },
+      chmodSync: () => {}
+    });
+    assert.strictEqual(fs.existsSync(`${customMarker}.tmp`), false, 'failed marker write must remove orphan .tmp');
+
+    let rmCalls = 0;
+    let chmodClearCalls = 0;
+    markerMod.clearUpgradePendingMarker({
+      platform: 'win32',
+      rmSync: (p: string, opts: { force?: boolean }) => {
+        rmCalls++;
+        if (rmCalls === 1) throw Object.assign(new Error('EPERM locked'), { code: 'EPERM' });
+        fs.rmSync(p, opts);
+      },
+      chmodSync: (p: string, mode: number) => {
+        chmodClearCalls++;
+        fs.chmodSync(p, mode);
+      }
+    });
+    assert.strictEqual(rmCalls, 2);
+    assert.strictEqual(chmodClearCalls, 1);
+    assert.strictEqual(fs.existsSync(customMarker), false);
+
+    // warnInterruptedUpgrade must never crash when kernel fails to load and must warn for BOM/null/array/corrupt/EBUSY.
+    const cliEntry = path.join(ROOT, 'dist', 'bin', 'cli.js');
+    const unitScript = `
+      const assert = require('node:assert/strict');
+      const fs = require('node:fs');
+      const path = require('node:path');
+      const Module = require('node:module');
+      const cli = require(${JSON.stringify(cliEntry)});
+      const markerPath = path.join(${JSON.stringify(customKonohaHome)}, '.upgrade_pending.json');
+      const origLoad = Module._load;
+      const origReadFileSync = fs.readFileSync;
+      const stderrLines = [];
+      const origStderrWrite = process.stderr.write.bind(process.stderr);
+      process.stderr.write = (chunk) => { stderrLines.push(String(chunk)); return true; };
+
+      // Break @konoha/kernel after CLI loads to simulate partially upgraded global node_modules.
+      Module._load = function (request, parent, isMain) {
+        if (request === '@konoha/kernel') throw new Error("Cannot find module '@konoha/kernel'");
+        return origLoad.call(this, request, parent, isMain);
+      };
+
+      const payloads = [
+        { name: 'BOM valid', body: '\\uFEFF{"target":"2.2.28"}', expect: /Upgrade to 2\\.2\\.28 was interrupted/ },
+        { name: 'JSON null', body: 'null', expect: /Upgrade was interrupted.*konoha upgrade --yes/ },
+        { name: 'JSON array', body: '[]', expect: /Upgrade was interrupted.*konoha upgrade --yes/ },
+        { name: 'corrupt JSON', body: '{bad-json', expect: /Upgrade was interrupted.*konoha upgrade --yes/ },
+        { name: 'empty BOM', body: '\\uFEFF  ', expect: /Upgrade was interrupted.*konoha upgrade --yes/ }
+      ];
+      for (const p of payloads) {
+        stderrLines.length = 0;
+        fs.writeFileSync(markerPath, p.body, 'utf8');
+        cli.warnInterruptedUpgrade();
+        const combined = stderrLines.join('');
+        assert.match(combined, p.expect, 'missing expected warning for ' + p.name + ': ' + combined);
+      }
+
+      // Locked marker (EBUSY) must also emit advisory stderr warning and never throw.
+      stderrLines.length = 0;
+      fs.readFileSync = function (file, ...rest) {
+        if (path.resolve(String(file)) === path.resolve(markerPath)) {
+          throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+        }
+        return origReadFileSync.call(this, file, ...rest);
+      };
+      cli.warnInterruptedUpgrade();
+      fs.readFileSync = origReadFileSync;
+      process.stderr.write = origStderrWrite;
+      assert.match(stderrLines.join(''), /Upgrade was interrupted.*unable to read.*konoha upgrade --yes/);
+    `;
+    const unitRes = spawnSync(process.execPath, ['-e', unitScript], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      timeout: 30000,
+      env: { ...process.env, KONOHA_HOME: customKonohaHome, KONOHA_SKILLS_DB_DIR: '' }
+    });
+    assert.strictEqual(unitRes.status, 0, `warnInterruptedUpgrade probe failed:\n${unitRes.stderr}\n${unitRes.stdout}`);
+
+    // Real CLI subprocesses (--help and upgrade --help) must succeed cleanly with malformed/BOM marker under KONOHA_HOME.
+    for (const [markerBody, expectedRe] of [
+      ['\uFEFF{"target":"2.2.28"}', /Upgrade to 2\.2\.28 was interrupted/],
+      ['null', /Upgrade was interrupted.*konoha upgrade --yes/],
+      ['{broken', /Upgrade was interrupted.*konoha upgrade --yes/]
+    ] as Array<[string, RegExp]>) {
+      fs.writeFileSync(customMarker, markerBody, 'utf8');
+      for (const cliArgs of [['--help'], ['upgrade', '--help']]) {
+        const res = spawnSync(process.execPath, [cliEntry, ...cliArgs], {
+          cwd: ROOT,
+          encoding: 'utf8',
+          timeout: 30000,
+          env: { ...process.env, HOME: sandbox, USERPROFILE: sandbox, KONOHA_HOME: customKonohaHome, KONOHA_SKILLS_DB_DIR: '' }
+        });
+        assert.strictEqual(res.status, 0, `CLI ${cliArgs.join(' ')} crashed with marker ${markerBody}:\n${res.stderr}`);
+        assert.match(res.stderr, expectedRe);
+      }
+    }
+  } finally {
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
 fs.rmSync(tempHome, { recursive: true, force: true });
 
 console.log(failures === 0 ? '\nupgrade failure reporting: OK' : `\nupgrade failure reporting: ${failures} failure(s)`);

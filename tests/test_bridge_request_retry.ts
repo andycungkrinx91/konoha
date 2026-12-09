@@ -546,6 +546,56 @@ function invokeChatCompletions(handler, activeBridges, payload): Promise<Capture
   });
 }
 
+async function caseAbortAndReadBodyCancel() {
+  const { EventEmitter: RetryEventEmitter } = require('events');
+  const { Readable: RetryReadable } = require('stream');
+  const retryUtils = require('../dist/src/bridge/utils');
+  const retryMod = require('../dist/src/bridge/request_retry');
+
+  const abortedReq = Object.assign(new RetryEventEmitter(), { destroy: () => {} });
+  const abortedPromise = retryUtils.readBody(abortedReq, 1024);
+  abortedReq.emit('aborted');
+  await assert.rejects(abortedPromise, /aborted/i);
+
+  const errEnvelope = retryMod.buildExhaustedError({ attempts: 1, maxAttempts: 1, statusCode: 400 });
+  assert.strictEqual(errEnvelope.error.max_attempts, 1);
+
+  const preAc = new AbortController();
+  preAc.abort();
+  let dispatches = 0;
+  const abortedRetry = await retryMod.forwardWithRetry({
+    url: 'http://127.0.0.1:1/v1/chat/completions',
+    headers: {},
+    body: '{}',
+    signal: preAc.signal,
+    dispatch: async () => {
+      dispatches += 1;
+      return { kind: 'error', attempt: 1, error: new Error('fail') };
+    }
+  });
+  assert.strictEqual(abortedRetry.delivered, false);
+  assert.strictEqual(abortedRetry.error.retry_suppressed_reason, 'client_aborted');
+  assert.strictEqual(dispatches, 0, 'H9: pre-aborted signal must suppress dispatch');
+
+  const fakeRes = new RetryReadable({ read() {} });
+  let bodyDestroyed = false;
+  fakeRes.destroy = function () { bodyDestroyed = true; return this; };
+  const inFlightAc = new AbortController();
+  const retried = await retryMod.forwardWithRetry({
+    url: 'http://127.0.0.1:9999/v1/chat/completions',
+    headers: {},
+    body: '{}',
+    signal: inFlightAc.signal,
+    dispatch: async () => {
+      inFlightAc.abort();
+      return { kind: 'response', attempt: 1, statusCode: 503, retryAfter: undefined, body: fakeRes };
+    }
+  });
+  assert.strictEqual(retried.delivered, false);
+  assert.strictEqual(bodyDestroyed, true);
+  console.log('  pass readBody abort, pre-aborted suppress, & in-flight response body destroy');
+}
+
 async function run() {
   console.log('Running test_bridge_request_retry.js...');
   await caseA_connectionRefused();
@@ -563,6 +613,7 @@ async function run() {
   await hasFlushedNegativeControl();
   await readBodyVerbatim();
   await wiringGatewayRetriesBeforeFlush();
+  await caseAbortAndReadBodyCancel();
   console.log('All tests in test_bridge_request_retry.js passed.');
 }
 

@@ -12,21 +12,22 @@ import * as readline from 'node:readline';
 import {
   applyConfigEnv,
   dbFacade,
+  detectClientFromEnv,
   getConfigValue,
   isCanonicalAgent,
   liveActivityState,
   mcpOrphanGuard,
   normalizeAgentName,
+  resolveClientIdentity,
+  resolveSessionIdForClientEnv,
   runtimeState,
   resolveMcpToolNameBySuffix,
-  swallow
+  swallow,
+  WORKFLOW_GRAPH_TOOLS
 } from '@konoha/kernel';
-import { personaMemory } from '@konoha/domain';
-import { bridge as adaptersBridge } from '@konoha/adapters';
-import { createBridgeDaemonManager, type DaemonHandles } from './file_tools_mcp_bridges.js';
+import type { DaemonHandles } from './file_tools_mcp_bridges.js';
 import {
   loadOptionalHostBinLib,
-  loadOptionalHostSrcModule,
   requireHostSrcModule,
   resolveKonohaPackageVersion,
   resolveMcpServerRepoRoot,
@@ -87,10 +88,16 @@ interface ToolDispatchHost {
 }
 
 const { createRequestScheduler } = requireHostSrcModule<RequestSchedulerHost>('mcp/request_scheduler');
-const { WORKFLOW_GRAPH_TOOLS } = requireHostSrcModule<{ WORKFLOW_GRAPH_TOOLS: readonly string[] }>('mcp/workflow_graph_dispatch');
-const { getBaselineBytesForTool } = requireHostSrcModule<{
-  getBaselineBytesForTool: (tool: string, args: Record<string, unknown>) => number;
-}>('file_tools_savings_baseline');
+
+let cachedGetBaselineBytesForTool: ((tool: string, args: Record<string, unknown>) => number) | null = null;
+function getBaselineBytes(tool: string, args: Record<string, unknown>): number {
+  if (!cachedGetBaselineBytesForTool) {
+    cachedGetBaselineBytesForTool = requireHostSrcModule<{
+      getBaselineBytesForTool: (tool: string, args: Record<string, unknown>) => number;
+    }>('file_tools_savings_baseline').getBaselineBytesForTool;
+  }
+  return cachedGetBaselineBytesForTool(tool, args);
+}
 
 try {
   applyConfigEnv();
@@ -151,22 +158,19 @@ if (installErrors.length) {
   process.exit(1);
 }
 
-let activeClient: string | null = null;
-let _cachedActiveClient: string | null = null;
+interface McpConnectionState {
+  activeClient: string | null;
+  activeSessionId: string | null;
+  workspaceRoot: string | null;
+  initialized: boolean;
+  negotiatedProtocol: string;
+  lastSessionTouchMs: number;
+}
 
-function detect_active_client_from_env(): string {
-  if (_cachedActiveClient) return _cachedActiveClient;
-  try {
-    const cd = loadOptionalHostSrcModule<ClientDetectionHost>('mcp/client_detection');
-    if (cd && typeof cd.detectActiveClient === 'function') {
-      _cachedActiveClient = cd.detectActiveClient();
-      return _cachedActiveClient;
-    }
-    return 'unattributed';
-  } catch (err) {
-    swallow(err, 'file_tools_mcp:detect_active_client');
-    return 'unattributed';
-  }
+let _sessionSeq = 0;
+
+function _detectCliFallbackClient(): string {
+  return detectClientFromEnv(process.env);
 }
 
 let _savingsLogger: SavingsLoggerHost | null = null;
@@ -176,8 +180,6 @@ function getSavingsLogger(): SavingsLoggerHost {
   }
   return _savingsLogger;
 }
-
-let _lastSessionTouchMs = 0;
 
 function resolveCallAgent(toolName: string, args: Record<string, unknown>): string {
   const clientDetection = requireHostSrcModule<ClientDetectionHost>('mcp/client_detection');
@@ -249,18 +251,21 @@ function resolveCallAgent(toolName: string, args: Record<string, unknown>): stri
   return liveActivityState.inferAgentFromTool(toolName, args, 'sannin');
 }
 
-function resolveEffectiveSessionId(client: string): string {
+function resolveEffectiveSessionId(client: string, connState?: McpConnectionState): string {
+  if (connState?.activeSessionId) return connState.activeSessionId;
   return (typeof runtimeState.getActiveSessionId === 'function' ? runtimeState.getActiveSessionId() : null)
     || resolveSessionIdForClient(client);
 }
 
-function touchActiveSessionHeartbeat(client: string): void {
+function touchActiveSessionHeartbeat(client: string, connState?: McpConnectionState): void {
   const now = Date.now();
-  if (now - _lastSessionTouchMs < 5000) return;
-  _lastSessionTouchMs = now;
+  const prevTouch = connState ? connState.lastSessionTouchMs : 0;
+  if (now - prevTouch < 5000) return;
+  if (connState) connState.lastSessionTouchMs = now;
   try {
-    const sessionId = resolveEffectiveSessionId(client);
-    const conn = dbFacade.getConnection();
+    const sessionId = resolveEffectiveSessionId(client, connState);
+    if (!sessionId) return;
+    const conn = dbFacade.acquirePooledConnection(null, false);
     try {
       conn.prepare("UPDATE active_sessions SET last_active_at = datetime('now') WHERE session_id = ?").run(sessionId);
     } finally {
@@ -275,13 +280,14 @@ function logToolCallSavings(
   toolName: string,
   args: Record<string, unknown>,
   returnedBytes: number,
-  agent?: string
+  agent?: string,
+  explicitClient?: string
 ): void {
   try {
     if (liveActivityState.isSelfLoggingTool(toolName)) return;
     const queryStr = JSON.stringify(args || {}).slice(0, 500);
-    const baselineBytes = getBaselineBytesForTool(toolName, args || {});
-    const client = activeClient || detect_active_client_from_env() || '';
+    const baselineBytes = getBaselineBytes(toolName, args || {});
+    const client = explicitClient || runtimeState.getMcpContext()?.client || _detectCliFallbackClient() || 'unattributed';
     const resolvedAgent = agent || resolveCallAgent(toolName, args || {});
     getSavingsLogger().log(toolName, queryStr, returnedBytes, { client, agent: resolvedAgent }, baselineBytes);
   } catch (err) {
@@ -289,45 +295,14 @@ function logToolCallSavings(
   }
 }
 
-let initialized = false;
-let negotiatedProtocol = '2024-11-05';
 const SUPPORTED_PROTOCOL_VERSIONS = ['2024-11-05', '2024-10-07', '2025-03-26', '2025-11-25', '2025-06-18', '0.1.0', '1.0.0'];
 
 function detectClientFromInfoOrEnv(params: Record<string, unknown>): string {
-  const envClient = (process.env.ACTIVE_CLIENT || process.env.KONOHA_CLIENT || '').toLowerCase().trim();
-  if (envClient) {
-    if (envClient.includes('pi')) return 'pi';
-    if (envClient.includes('claude')) return 'claudecode';
-    if (envClient.includes('cursor')) return 'cursor';
-    if (envClient.includes('opencode')) return 'opencode';
-    if (envClient.includes('commandcode') || envClient.includes('command-code')) return 'commandcode';
-    if (envClient.includes('codex') || envClient.includes('openai')) return 'codex';
-    if (envClient.includes('omp')) return 'omp';
-    if (envClient.includes('agy') || envClient.includes('antigravity-cli')) return 'antigravity';
-    if (envClient.includes('antigravity') || envClient.includes('ide')) return 'antigravity';
-  }
-
-  const client_info = (params.clientInfo || {}) as { name?: string };
-  const client_name = (client_info.name || '').toLowerCase();
-  if (
-    client_name === 'pi' ||
-    client_name.startsWith('pi-mcp') ||
-    client_name.includes('pi-mcp') ||
-    client_name.includes('pi.dev') ||
-    client_name.includes('pi-coding-agent')
-  ) {
-    return 'pi';
-  }
-  if (client_name.includes('cursor')) return 'cursor';
-  if (client_name.includes('claude')) return 'claudecode';
-  if (client_name.includes('opencode')) return 'opencode';
-  if (client_name.includes('commandcode') || client_name.includes('command-code')) return 'commandcode';
-  if (client_name.includes('codex') || client_name.includes('openai')) return 'codex';
-  if (client_name.includes('omp')) return 'omp';
-  if (client_name.includes('antigravity-cli') || client_name.includes('agy')) return 'antigravity';
-  if (client_name.includes('antigravity') || client_name.includes('ide')) return 'antigravity';
-
-  return detect_active_client_from_env();
+  return resolveClientIdentity({
+    clientInfo: params.clientInfo as { name?: unknown } | undefined,
+    env: process.env,
+    allowEnvFallback: true
+  });
 }
 
 function resolveWorkspaceRootFromParams(params: Record<string, unknown>): string | null {
@@ -342,46 +317,35 @@ function resolveWorkspaceRootFromParams(params: Record<string, unknown>): string
 }
 
 function resolveSessionIdForClient(client: string): string {
-  if (client === 'antigravity') return process.env.ANTIGRAVITY_CONVERSATION_ID || '';
-  if (client === 'claudecode') return process.env.CLAUDE_CONVERSATION_ID || process.env.CLAUDE_CODE_SESSION_ID || '';
-  if (client === 'pi') {
-    let sessId = process.env.PI_SESSION_ID || '';
-    if (!sessId && process.env.PI_SESSION_FILE) {
-      try {
-        sessId = path.basename(process.env.PI_SESSION_FILE, path.extname(process.env.PI_SESSION_FILE));
-      } catch (err) {
-        swallow(err, 'file_tools_mcp:resolve_pi_session');
-      }
-    }
-    return sessId;
-  }
-  if (client === 'cursor') return process.env.CURSOR_SESSION_ID || '';
-  if (client === 'opencode') return process.env.OPENCODE_SESSION_ID || '';
-  if (client === 'commandcode') return process.env.COMMANDCODE_SESSION_ID || '';
-  if (client === 'codex') return process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION || '';
-  if (client === 'omp') return process.env.OMP_SESSION_ID || process.env.OMP_AGENT_ID || '';
-  return '';
+  return resolveSessionIdForClientEnv(client, process.env);
 }
 
-function recordActiveSession(client: string, root: string | null): void {
+function recordActiveSession(client: string, root: string | null, connState: McpConnectionState, syncGlobals: boolean): void {
   try {
-    const mcpRuntimeState = requireHostSrcModule<McpRuntimeStateHost>('mcp/runtime_state');
-    mcpRuntimeState.setWorkspaceRoot(root);
-    mcpRuntimeState.setActiveClient(client);
-
     let sessId = resolveSessionIdForClient(client);
-    if (!sessId) sessId = `sess_${client || 'unknown'}_${Date.now().toString(36)}_${process.pid}`;
-    mcpRuntimeState.setActiveSessionId(sessId);
+    if (!sessId) {
+      _sessionSeq += 1;
+      const slug = String(client || 'unattributed').toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+      sessId = `sess_${slug}_${Date.now().toString(36)}_${process.pid}_${_sessionSeq}`;
+    }
+    connState.activeSessionId = sessId;
+    if (syncGlobals) {
+      const mcpRuntimeState = requireHostSrcModule<McpRuntimeStateHost>('mcp/runtime_state');
+      mcpRuntimeState.setWorkspaceRoot(root);
+      mcpRuntimeState.setActiveClient(client);
+      mcpRuntimeState.setActiveSessionId(sessId);
+    }
 
     const effectiveRoot = root || process.cwd();
-    const pHash = personaMemory.computeProjectHash(effectiveRoot);
+    const personaMemoryProjects = require('@konoha/domain/persona_memory_projects') as typeof import('@konoha/domain/persona_memory_projects');
+    const pHash = personaMemoryProjects.computeProjectHash(effectiveRoot);
     try {
-      personaMemory.saveOrUpdateProject(effectiveRoot);
+      personaMemoryProjects.saveOrUpdateProject(effectiveRoot);
     } catch (projErr) {
       swallow(projErr, 'file_tools_mcp:save_or_update_project');
     }
 
-    const conn = dbFacade.getConnection();
+    const conn = dbFacade.acquirePooledConnection(null, false);
     try {
       conn.prepare(`
         INSERT INTO active_sessions (client, workspace_root, session_id, project_hash, last_active_at)
@@ -389,7 +353,7 @@ function recordActiveSession(client: string, root: string | null): void {
         ON CONFLICT(client, workspace_root, session_id) DO UPDATE SET
           last_active_at = excluded.last_active_at,
           project_hash = COALESCE(excluded.project_hash, active_sessions.project_hash)
-      `).run(client || 'unknown', effectiveRoot, sessId, pHash);
+      `).run(client || 'unattributed', effectiveRoot, sessId, pHash);
     } finally {
       conn.close();
     }
@@ -398,31 +362,155 @@ function recordActiveSession(client: string, root: string | null): void {
   }
 }
 
-function handleInitialize(id: unknown, params: Record<string, unknown>): Record<string, unknown> {
-  const requestedProtocol = (params.protocolVersion as string | undefined) || SUPPORTED_PROTOCOL_VERSIONS[0];
-  if (!SUPPORTED_PROTOCOL_VERSIONS.includes(requestedProtocol)) {
-    return { jsonrpc: '2.0', id, error: { code: -32602, message: `Unsupported protocol version: ${requestedProtocol}` } };
+function _scheduleStartupPrewarm(workspaceRoot: string | null | undefined): void {
+  if (!workspaceRoot) return;
+  try {
+    const mod = require('@konoha/domain/code_intel/tools') as { startBackgroundPrewarm?: (r: string) => boolean };
+    mod.startBackgroundPrewarm?.(workspaceRoot);
+  } catch (err) { swallow(err, 'file_tools_mcp:startup_prewarm'); }
+}
+
+function createMcpSession(opts: { syncGlobals?: boolean } = {}) {
+  const syncGlobals = opts.syncGlobals === true;
+  const connState: McpConnectionState = {
+    activeClient: null,
+    activeSessionId: null,
+    workspaceRoot: null,
+    initialized: false,
+    negotiatedProtocol: '2024-11-05',
+    lastSessionTouchMs: 0
+  };
+
+  function handleInitialize(id: unknown, params: Record<string, unknown>): Record<string, unknown> {
+    const requestedProtocol = (params.protocolVersion as string | undefined) || SUPPORTED_PROTOCOL_VERSIONS[0];
+    if (!SUPPORTED_PROTOCOL_VERSIONS.includes(requestedProtocol)) {
+      return { jsonrpc: '2.0', id, error: { code: -32602, message: `Unsupported protocol version: ${requestedProtocol}` } };
+    }
+    connState.negotiatedProtocol = requestedProtocol;
+    connState.activeClient = detectClientFromInfoOrEnv(params);
+
+    const root = resolveWorkspaceRootFromParams(params);
+    connState.workspaceRoot = root;
+    if (syncGlobals) router.setWorkspaceRoot(root);
+    recordActiveSession(connState.activeClient, root, connState, syncGlobals);
+
+    connState.initialized = true;
+    const effectiveWs = connState.workspaceRoot || router.getWorkspaceRoot();
+    _scheduleStartupPrewarm(effectiveWs);
+    process.stderr.write(`[mcp ${SERVER_NAME}] Initialized workspace: ${effectiveWs} (client: ${connState.activeClient})\n`);
+
+    return {
+      jsonrpc: '2.0',
+      id,
+      result: {
+        protocolVersion: connState.negotiatedProtocol,
+        capabilities: { tools: {}, resources: {}, prompts: {} },
+        serverInfo: { name: SERVER_NAME, version: SERVER_VERSION }
+      }
+    };
   }
-  negotiatedProtocol = requestedProtocol;
-  activeClient = detectClientFromInfoOrEnv(params);
 
-  const root = resolveWorkspaceRootFromParams(params);
-  router.setWorkspaceRoot(root);
-  recordActiveSession(activeClient, root);
+  async function handleToolCall(id: unknown, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const toolName = String(params.name || '');
+    const { args, error: argsError } = parseToolArguments(toolName, params.arguments);
 
-  initialized = true;
-  process.stderr.write(`[mcp ${SERVER_NAME}] Initialized workspace: ${router.getWorkspaceRoot()} (client: ${activeClient})\n`);
+    if (argsError) {
+      process.stderr.write(`[mcp ${SERVER_NAME}] invalid arguments for ${toolName}: ${argsError}\n`);
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          content: [{ type: 'text', text: JSON.stringify({ error: 'invalid_arguments', message: argsError, tool: toolName }) }],
+          isError: true
+        }
+      };
+    }
+
+    process.stderr.write(`[mcp ${SERVER_NAME}] tool_call: ${toolName}(${JSON.stringify(args)})\n`);
+
+    const client = connState.activeClient || _detectCliFallbackClient() || 'unattributed';
+    const sessionId = resolveEffectiveSessionId(client, connState);
+    const workspaceRoot = connState.workspaceRoot ?? router.getWorkspaceRoot();
+
+    return await runtimeState.runWithMcpContext(
+      { client, sessionId, workspaceRoot },
+      async () => {
+        const resolvedAgent = resolveCallAgent(toolName, args);
+        touchActiveSessionHeartbeat(client, connState);
+        const liveToken = liveActivityState.beginLiveToolExecution({
+          agent: resolvedAgent,
+          client,
+          sessionId,
+          workspaceRoot,
+          tool: toolName,
+          source: 'mcp_stdio'
+        });
+
+        let outcome: { text: string; isError?: boolean };
+        let toolErrored = false;
+        try {
+          outcome = await _dispatchToolText(toolName, args);
+          toolErrored = Boolean(outcome.isError) || _toolErrorFlag(outcome.text);
+        } catch (err) {
+          toolErrored = true;
+          outcome = { text: JSON.stringify({ error: `Tool execution failed: ${(err as Error).message}` }), isError: true };
+        } finally {
+          liveActivityState.endLiveToolExecution(liveToken, true, toolErrored ? { needsLook: true, detail: `${toolName} failed` } : undefined);
+        }
+        const { text } = outcome;
+        const isError = outcome.isError;
+        const retBytes = Buffer.byteLength(text, 'utf8');
+        logToolCallSavings(toolName, args, retBytes, resolvedAgent, client);
+        return {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            content: [{ type: 'text', text }],
+            isError: Boolean(isError)
+          }
+        };
+      }
+    );
+  }
+
+  async function handleRequest(req: JsonRpcRequestShape): Promise<Record<string, unknown> | null> {
+    const { method, id, params = {} } = req;
+
+    if (id === undefined && method?.startsWith('notifications/')) {
+      if (method === 'notifications/initialized') connState.initialized = true;
+      return null;
+    }
+
+    if (method === 'initialize') return handleInitialize(id, params);
+    if (method === 'notifications/initialized') { connState.initialized = true; return null; }
+
+    if ((method === 'tools/list' || method === 'tools/call') && !connState.initialized) {
+      return { jsonrpc: '2.0', id, error: { code: -32002, message: 'Server is not initialized' } };
+    }
+
+    if (method === 'ping') return { jsonrpc: '2.0', id, result: {} };
+    if (method === 'resources/list') return { jsonrpc: '2.0', id, result: { resources: [] } };
+    if (method === 'resources/templates/list') return { jsonrpc: '2.0', id, result: { resourceTemplates: [] } };
+    if (method === 'prompts/list') return { jsonrpc: '2.0', id, result: { prompts: [] } };
+    if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: selectAdvertisedTools(router.listToolSchemas()) } };
+    if (method === 'tools/call') return await handleToolCall(id, params);
+
+    if (id !== undefined) {
+      return { jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } };
+    }
+    return null;
+  }
 
   return {
-    jsonrpc: '2.0',
-    id,
-    result: {
-      protocolVersion: negotiatedProtocol,
-      capabilities: { tools: {}, resources: {}, prompts: {} },
-      serverInfo: { name: SERVER_NAME, version: SERVER_VERSION }
-    }
+    handleRequest,
+    handleToolCall,
+    getConnectionState: (): Readonly<McpConnectionState> => ({ ...connState })
   };
 }
+
+const defaultSession = createMcpSession({ syncGlobals: true });
+const handleRequest = defaultSession.handleRequest;
+const handleToolCall = defaultSession.handleToolCall;
 
 const AGENT_DELEGATION_TOOLS = ['genin', 'kage', 'jonin', 'anbu', 'chunin', 'tokubetsu_jonin', 'sannin', 'akatsuki', 'yamanaka'];
 
@@ -460,69 +548,14 @@ function _toolErrorFlag(text: string): boolean {
 }
 
 async function _dispatchToolText(toolName: string, args: Record<string, unknown>): Promise<{ text: string; isError?: boolean }> {
-  const dispatcher = requireHostSrcModule<ToolDispatchHost>('mcp/tool_dispatch');
-  if (!dispatcher.WORKFLOW_GRAPH_TOOLS.includes(toolName)) {
+  if (!WORKFLOW_GRAPH_TOOLS.includes(toolName)) {
     return await router.dispatchToolAsync(toolName, args);
   }
+  const dispatcher = requireHostSrcModule<ToolDispatchHost>('mcp/tool_dispatch');
   const prepared = router.prepareToolCall(toolName, args);
   if (prepared.error) return { text: JSON.stringify({ error: prepared.error }), isError: true };
   const text = await dispatcher.executeTool(toolName, prepared.args);
   return { text, isError: _toolErrorFlag(text) };
-}
-
-async function handleToolCall(id: unknown, params: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const toolName = String(params.name || '');
-  const { args, error: argsError } = parseToolArguments(toolName, params.arguments);
-
-  if (argsError) {
-    process.stderr.write(`[mcp ${SERVER_NAME}] invalid arguments for ${toolName}: ${argsError}\n`);
-    return {
-      jsonrpc: '2.0',
-      id,
-      result: {
-        content: [{ type: 'text', text: JSON.stringify({ error: 'invalid_arguments', message: argsError, tool: toolName }) }],
-        isError: true
-      }
-    };
-  }
-
-  process.stderr.write(`[mcp ${SERVER_NAME}] tool_call: ${toolName}(${JSON.stringify(args)})\n`);
-
-  const client = activeClient || detect_active_client_from_env() || 'antigravity';
-  const resolvedAgent = resolveCallAgent(toolName, args);
-  touchActiveSessionHeartbeat(client);
-  const liveToken = liveActivityState.beginLiveToolExecution({
-    agent: resolvedAgent,
-    client,
-    sessionId: resolveEffectiveSessionId(client),
-    workspaceRoot: router.getWorkspaceRoot(),
-    tool: toolName,
-    source: 'mcp_stdio'
-  });
-
-  let outcome: { text: string; isError?: boolean };
-  let toolErrored = false;
-  try {
-    outcome = await _dispatchToolText(toolName, args);
-    toolErrored = Boolean(outcome.isError) || _toolErrorFlag(outcome.text);
-  } catch (err) {
-    toolErrored = true;
-    outcome = { text: JSON.stringify({ error: `Tool execution failed: ${(err as Error).message}` }), isError: true };
-  } finally {
-    liveActivityState.endLiveToolExecution(liveToken, true, toolErrored ? { needsLook: true, detail: `${toolName} failed` } : undefined);
-  }
-  const { text } = outcome;
-  const isError = outcome.isError;
-  const retBytes = Buffer.byteLength(text, 'utf8');
-  logToolCallSavings(toolName, args, retBytes, resolvedAgent);
-  return {
-    jsonrpc: '2.0',
-    id,
-    result: {
-      content: [{ type: 'text', text }],
-      isError: Boolean(isError)
-    }
-  };
 }
 
 // Minimal always-advertised surface for restricted MCP profiles (tool names, not provider IDs).
@@ -535,53 +568,48 @@ const CORE_MCP_TOOL_NAMES: ReadonlySet<string> = new Set<string>([
   'report_from_agent'
 ]);
 
+// Code-task profile: expands the core surface with AST/graph code-intel and bounded
+// structural discovery while keeping orchestration/doc/red-team schemas out of context.
+const CODE_MCP_TOOL_NAMES: ReadonlySet<string> = new Set<string>([
+  ...CORE_MCP_TOOL_NAMES,
+  'code_symbol',
+  'code_impact',
+  'code_search',
+  'code_related',
+  'get_file_structure',
+  'find_files_clean',
+  'read_file_head'
+]);
+
 function selectAdvertisedTools(allTools: unknown[]): unknown[] {
   const explicitProfile = (process.env.KONOHA_MCP_PROFILE || '').trim().toLowerCase();
   if (explicitProfile === 'full') return allTools;
-  const useCore = explicitProfile === 'core' || process.env.OPENCODE_CLIENT === '1';
-  if (!useCore) return allTools;
+  const allowed: ReadonlySet<string> | null =
+    explicitProfile === 'code'
+      ? CODE_MCP_TOOL_NAMES
+      : (explicitProfile === 'core' || process.env.OPENCODE_CLIENT === '1' ? CORE_MCP_TOOL_NAMES : null);
+  if (!allowed) return allTools;
   return allTools.filter((t) => {
     const name = t && typeof t === 'object' ? String((t as { name?: unknown }).name || '') : '';
-    return CORE_MCP_TOOL_NAMES.has(name);
+    return allowed.has(name);
   });
 }
 
-async function handleRequest(req: JsonRpcRequestShape): Promise<Record<string, unknown> | null> {
-  const { method, id, params = {} } = req;
-
-  if (id === undefined && method?.startsWith('notifications/')) {
-    if (method === 'notifications/initialized') initialized = true;
-    return null;
+function stopGatewayIfNeeded(handles: DaemonHandles): void {
+  if (process.env.KONOHA_DAEMON !== 'true' && !handles.pollInterval && !handles.watcher) return;
+  try {
+    const { bridge: adaptersBridge } = require('@konoha/adapters') as typeof import('@konoha/adapters');
+    adaptersBridge.gateway.stopGateway().catch((err: unknown) => {
+      swallow(err, 'file_tools_mcp:stop_gateway');
+    });
+  } catch (err) {
+    swallow(err, 'file_tools_mcp:stop_gateway_require');
   }
-
-  if (method === 'initialize') return handleInitialize(id, params);
-  if (method === 'notifications/initialized') { initialized = true; return null; }
-
-  if ((method === 'tools/list' || method === 'tools/call') && !initialized) {
-    return { jsonrpc: '2.0', id, error: { code: -32002, message: 'Server is not initialized' } };
-  }
-
-  if (method === 'ping') return { jsonrpc: '2.0', id, result: {} };
-  if (method === 'resources/list') return { jsonrpc: '2.0', id, result: { resources: [] } };
-  if (method === 'resources/templates/list') return { jsonrpc: '2.0', id, result: { resourceTemplates: [] } };
-  if (method === 'prompts/list') return { jsonrpc: '2.0', id, result: { prompts: [] } };
-  if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: selectAdvertisedTools(router.listToolSchemas()) } };
-  if (method === 'tools/call') return await handleToolCall(id, params);
-
-  if (id !== undefined) {
-    return { jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } };
-  }
-  return null;
 }
 
-const bridgeDaemon = createBridgeDaemonManager({
-  serverName: SERVER_NAME,
-  dbPath: DB_PATH,
-  bridgePort,
-  gatewayPort
-});
-
 function setupStdioMcpListener(handles: DaemonHandles): void {
+  dbFacade.setPoolIdleMs(5000);
+  const stdioSession = createMcpSession({ syncGlobals: true });
   const rl = readline.createInterface({
     input: process.stdin,
     crlfDelay: Infinity
@@ -590,40 +618,42 @@ function setupStdioMcpListener(handles: DaemonHandles): void {
 
   const scheduler = createRequestScheduler({
     serializedTools: [...WORKFLOW_GRAPH_TOOLS],
-    handleRequest,
+    handleRequest: stdioSession.handleRequest,
     writeLine: (obj: unknown) => process.stdout.write(`${JSON.stringify(obj)}\n`),
-    onIdleClose: () => process.exit(0)
+    onIdleClose: () => {
+      dbFacade.closePooledConnections();
+      process.exit(0);
+    }
   });
 
-  const clearOwnLiveHeartbeats = (): void => {
+  const cleanupRuntimeResources = (): void => {
     try {
       liveActivityState.clearLiveAgentPid(process.pid);
     } catch (err) {
       swallow(err, 'file_tools_mcp:clear_live_pid');
     }
+    try {
+      dbFacade.closePooledConnections();
+    } catch (err) {
+      swallow(err, 'file_tools_mcp:close_pooled_connections');
+    }
   };
 
-  process.once('exit', clearOwnLiveHeartbeats);
+  process.once('exit', cleanupRuntimeResources);
   for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     const onSignal = (): void => {
-      clearOwnLiveHeartbeats();
+      cleanupRuntimeResources();
       process.kill(process.pid, sig);
     };
     process.once(sig, onSignal);
   }
 
   rl.on('close', () => {
-    clearOwnLiveHeartbeats();
+    cleanupRuntimeResources();
     orphanGuard.stop();
     if (handles.pollInterval) clearInterval(handles.pollInterval);
     if (handles.watcher) handles.watcher.close();
-    try {
-      adaptersBridge.gateway.stopGateway().catch((err: unknown) => {
-        swallow(err, 'file_tools_mcp:stop_gateway');
-      });
-    } catch (err) {
-      swallow(err, 'file_tools_mcp:stop_gateway_require');
-    }
+    stopGatewayIfNeeded(handles);
     scheduler.markClosing();
   });
 
@@ -636,6 +666,13 @@ function setupStdioMcpListener(handles: DaemonHandles): void {
 function main(): void {
   let handles: DaemonHandles = { pollInterval: null, watcher: null };
   if (process.env.KONOHA_DAEMON === 'true') {
+    const { createBridgeDaemonManager } = require('./file_tools_mcp_bridges.js') as typeof import('./file_tools_mcp_bridges.js');
+    const bridgeDaemon = createBridgeDaemonManager({
+      serverName: SERVER_NAME,
+      dbPath: DB_PATH,
+      bridgePort,
+      gatewayPort
+    });
     handles = bridgeDaemon.startDaemonBackgroundServices();
     mcpOrphanGuard.startDaemonOrphanGuard();
   } else {
@@ -652,4 +689,4 @@ if (require.main === module) {
   main();
 }
 
-export { handleRequest, parseToolArguments, handleToolCall, setupStdioMcpListener, SERVER_NAME, SERVER_VERSION, main };
+export { createMcpSession, handleRequest, parseToolArguments, handleToolCall, setupStdioMcpListener, SERVER_NAME, SERVER_VERSION, main };

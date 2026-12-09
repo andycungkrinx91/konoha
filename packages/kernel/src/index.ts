@@ -42,7 +42,7 @@ export {
   configAccessModule as configAccess
 };
 
-export { getCanonicalMcpToolNames, resolveMcpToolNameBySuffix } from './mcp_tool_names.js';
+export { getCanonicalMcpToolNames, resolveMcpToolNameBySuffix, WORKFLOW_GRAPH_TOOLS } from './mcp_tool_names.js';
 
 export {
   CircuitState,
@@ -82,10 +82,14 @@ export {
   isRtkInstalled,
   resolveRepoAsset,
   ensureUserBinInPath,
+  userBinDirs,
   getCallerPathEnv,
   isCommandAvailable,
   detectPythonOrDefault,
-  normalizeCommand
+  normalizeCommand,
+  findExecutableOnPath,
+  quoteCmdArg,
+  spawnCommandSync
 } from './platform_utils.js';
 export type { SafeSymlinkResult, CommandSpecObject, NormalizedCommand } from './platform_utils.js';
 
@@ -286,6 +290,9 @@ export interface KernelRebuildFtsResult {
 export interface KernelDbFacade {
   DB_PATH: string;
   getConnection(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
+  acquirePooledConnection(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
+  closePooledConnections(dbPath?: string | null): void;
+  setPoolIdleMs(ms: number): void;
   getDb(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
   openRawConnection(dbPath: string, options?: KernelOpenRawConnectionOptions): SqliteDatabase;
   hasFts5Support(conn: Partial<dbSchemaModule.DbSchemaConnection> | null | undefined): boolean;
@@ -545,7 +552,9 @@ export { MAX_HTTP_RESPONSE_BYTES, MAX_SSRF_REDIRECT_HOPS, classifyIpAddress, cre
 export { PROBE_TIMEOUT_MS, findCredentialLeaks, parseModelsPayload, probeOpenAiCompatibleEndpoint } from './provider_sources.js';
 export { PROVIDER_USAGE_SOURCES, recordProviderUsage } from './provider_usage_logger.js';
 export { checkNodeCandidate, isNodeVersionCompatible, parseNodeVersion, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from './runtime_resolver.js';
-export { AGENTS_DIR, CLAUDE_DIR, CURSOR_DIR, GEMINI_DIR, HOME, KONOHA_DIR, getActiveClient, getActiveSessionId, getWorkspaceRoot, isIdeInstallationDir, isPathVisible, konohaTmp, normCase, setActiveClient, setActiveSessionId, setWorkspaceRoot } from './runtime_state.js';
+export { AGENTS_DIR, CLAUDE_DIR, CURSOR_DIR, GEMINI_DIR, HOME, KONOHA_DIR, getActiveClient, getActiveSessionId, getMcpContext, getWorkspaceRoot, isIdeInstallationDir, isPathVisible, konohaTmp, normCase, runWithMcpContext, setActiveClient, setActiveSessionId, setWorkspaceRoot } from './runtime_state.js';
+export type { McpRequestContext } from './runtime_state.js';
+export { CANONICAL_MCP_CLIENTS, detectClientFromEnv, envPointsAtOmpStateDir, mapClientName, resolveClientIdentity, resolveSessionIdForClientEnv } from './client_identity.js';
 export { TOKEN_FILE_NAME, getTokenFilePath, readPersistedTokenAgeMs, readSessionToken } from './session_token.js';
 export { AISLOP_PACKAGE, resolveUvxExecutablePath } from './uvx_runtime.js';
 export { backfillAllEmbeddings, indexSingleSkillChunks } from './vector_backfill.js';

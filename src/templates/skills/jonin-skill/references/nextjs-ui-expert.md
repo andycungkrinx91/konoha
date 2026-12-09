@@ -9,15 +9,16 @@ Canonical design system directives and production blueprints for **Next.js 16.3 
 ### 1. Dynamic Context-Driven Composition & Compact Navigation
 - Compose hero stages, sections, and interactive surfaces dynamically around the product domain and prompt.
 - Composition, section order, theme count, and compact navigation pattern come from the 9-field design brief; never reuse a house template. Place the brand identity cleanly on the left of a horizontal header (`flex items-center justify-between`).
-- **Compact Frosted-Glass Navigation Rule**: Use a compact frosted-glass navigation bar or compact popover/command pill (`14px-16px` / `text-sm`–`text-base` nav items, compact spacing, `min-h-[44px]` touch target height without giant typography). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` / `text-2xl+` serif nav links or `inset-0` / `h-screen` menu overlays).
+- **Compact Desktop Nav, Mobile-Only Dock & Zero Hamburger**: Select seeded `desktop_nav_pattern` (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, `editorial-popover-bar`; `14px-16px` items, `min-h-[44px]`). Mobile (`<768px`) uses ONLY a mobile-only `data-bottom-dock` (`md:hidden` so hidden/non-interactive on desktop); strictly ban hamburger toggles, mobile drawers, slide-out menus, and oversized full-screen display-font menu overlays (`>=24px` nav links or `inset-0` overlays).
+- **Full-Width Photographic Hero Banner & Frameless 3D**: Hero (`>= 4` slides) must span full width edge-to-edge (`w-full`, zero `max-width`/boxed/rounded wrapper) and render a real full-bleed photographic `<img>` / `<Image>` banner (`object-cover`) across slides — strictly ban narrow boxed hero cards or `<svg>` icon placeholder graphics; hero 3D canvas/object must be transparent and frameless (no card box, border, opaque bg, or white panel).
+- **Strict Zero-Purple Palette**: Never emit purple, violet, indigo, fuchsia, or magenta CSS tokens, hex values (`#6366f1`, `#8b5cf6`, `#a855f7`, `#ec4899`), or Tailwind classes (`bg-purple-*`, `bg-indigo-*`, `from-violet-*`).
 
-### 2. Adaptive Dark & Light Mode, 4-Gradient Palette & Full Glassmorphism
-- Choose the theme strategy from the design brief (defaulting to dark-first Ink `#0c0a0a` / Bone `#f4efec` + 3-theme `light | dark | system` mode) and define semantic color tokens (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--border-hairline`, `--glass-specular`, `--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--text-primary`, `--text-muted`, `--accent-primary`) with WCAG AA contrast (`>= 4.5:1`).
-- Apply the 4-stop / 4-color harmonious gradient across ambient canvas, mesh, hero, and accent surfaces (zero flat single-color or 2-stop stock shells), and enforce full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface tokens, `1px` luminous hairline borders, subtle specular `inset 0 1px 0` inner-glow).
-- Use a strict `useMounted()` guard before accessing `localStorage` or rendering client-only theme state to guarantee **0 hydration mismatch errors**.
+### 2. Adaptive Dark/Light/System Contrast, Uniform Glass & Runtime Hygiene
+- Define ink/bone tokens (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--border-hairline`, `--glass-specular`, `--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--header-scrolled-bg`, `--header-scrolled-fg`) with `>= 4.5:1` contrast across `light`, `dark`, and `system` (including scrolled sticky headers).
+- Apply **uniform glassmorphism** (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` border, `inset 0 1px 0` glow) across ALL cards (`product`, `feature`, `bento`, `metric`, `content` **and nested/inner cards**); ban plain white cards and ad-hoc corner tints. Guard `localStorage` via `useMounted()`.
 
-### 3. Motion Choreography (`motion/react`)
-- Use `import { motion, AnimatePresence, LayoutGroup, useScroll, useTransform, useSpring, useReducedMotion } from 'motion/react'` (`jonin-skill/motion-nextjs`) inside `'use client'` leaf components for spring-physics card elevation, shared `layoutId` pills, dock magnification, and staggered hero storytelling.
+### 3. Full Framer Motion Choreography (`motion/react`), Gesture Touch Safety & Zero Clock Deprecations
+- Never rely on CSS `@keyframes` or hover effects alone: every hero stage, card, and section MUST use full Framer Motion (`motion/react` `motion.*`, `AnimatePresence`, `LayoutGroup`/`layoutId`, `variants` + `staggerChildren`, `useScroll`/`useTransform`, `whileHover`/`whileInView` spring physics + `useReducedMotion` in `'use client'` leaves). Apply `touch-action: none` on `@use-gesture`/drag targets; ban deprecated `THREE.Clock` (use `THREE.Timer` or RAF delta); enforce zero console errors, browser/build warnings, or deprecations.
 
 ### 4. Konoha Signature & Zero Errors Quality Gate
 - Include `<meta name="generator" content="Build by konoha">` in `app/layout.tsx` metadata (`other: { generator: 'Build by konoha' }` or `generator: 'Build by konoha'`) and render the visible text `Build by konoha` in `<footer>`.
@@ -44,8 +45,8 @@ Canonical design system directives and production blueprints for **Next.js 16.3 
     --border-hairline: rgba(244, 239, 236, 0.18);
     --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
     --grad-1: #f59e0b;
-    --grad-2: #ec4899;
-    --grad-3: #6366f1;
+    --grad-2: #f43f5e;
+    --grad-3: #0ea5e9;
     --grad-4: #14b8a6;
     --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
     --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
@@ -93,8 +94,6 @@ article,
 }
 
 .hero-3d-stage { perspective: 1200px; transform-style: preserve-3d; }
-.hero-3d-slide { transform: perspective(1200px) rotateY(0deg) translateZ(0); animation: slideIn3d 520ms cubic-bezier(0.16, 1, 0.3, 1); }
-@keyframes slideIn3d { from { opacity: 0.45; transform: perspective(1200px) rotateY(7deg) translateZ(-28px); } to { opacity: 1; transform: perspective(1200px) rotateY(0deg) translateZ(0); } }
 .bottom-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(0.75rem + env(safe-area-inset-bottom)); z-index: 910; backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -314,34 +313,42 @@ export interface Project {
   githubUrl: string;
 }
 
-export function PortfolioHero({ name, role, bio }: { name: string; role: string; bio: string }) {
+export function PortfolioHero({ name, bio, bannerUrl }: { name: string; bio: string; bannerUrl: string }) {
   return (
-    <section className="py-16 md:py-24 text-center max-w-4xl mx-auto px-4">
-      <div className="inline-flex items-center gap-2 rounded-full border border-[var(--theme-border)] bg-[var(--theme-secondary)] px-4 py-1.5 text-xs font-semibold text-[var(--theme-primary)] mb-6">
-        <Sparkle className="h-3.5 w-3.5" />
-        <span>Available for Strategic Projects & Architecture</span>
-      </div>
-      <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-[var(--text-primary)] leading-tight">
-        Building high-performance software with <span className="bg-[image:var(--grad-mesh)] bg-clip-text text-transparent">{name}</span>
-      </h1>
-      <p className="mt-6 text-lg sm:text-xl text-[var(--text-muted)] max-w-2xl mx-auto leading-relaxed">
-        {bio}
-      </p>
-      <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-        <Link
-          href="#projects"
-          className="inline-flex items-center gap-2 rounded-xl bg-[image:var(--grad-mesh)] px-6 py-3 text-sm font-semibold text-white shadow-md transition-all cursor-pointer"
-        >
-          View Case Studies
-          <ArrowRight className="h-4 w-4" />
-        </Link>
-        <Link
-          href="#contact"
-          className="inline-flex items-center gap-2 rounded-xl glass-surface px-6 py-3 text-sm font-semibold text-[var(--text-primary)] transition-all cursor-pointer"
-        >
-          Get in Touch
-        </Link>
-      </div>
+    <section className="relative w-full min-h-[75dvh] overflow-hidden flex items-end py-16 md:py-24 px-6 md:px-14">
+      <img src={bannerUrl} alt={`${name} showcase banner`} className="absolute inset-0 h-full w-full object-cover -z-10" />
+      <motion.div
+        initial={{ opacity: 0, y: 24 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+        className="w-full"
+      >
+        <div className="inline-flex items-center gap-2 rounded-full border border-[var(--theme-border)] bg-[var(--theme-secondary)] px-4 py-1.5 text-xs font-semibold text-[var(--theme-primary)] mb-6">
+          <Sparkle className="h-3.5 w-3.5" />
+          <span>Available for Strategic Projects & Architecture</span>
+        </div>
+        <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-[var(--text-primary)] leading-tight max-w-4xl">
+          Building high-performance software with <span className="bg-[image:var(--grad-mesh)] bg-clip-text text-transparent">{name}</span>
+        </h1>
+        <p className="mt-6 text-lg sm:text-xl text-[var(--text-muted)] max-w-2xl leading-relaxed">
+          {bio}
+        </p>
+        <div className="mt-8 flex flex-wrap items-center gap-4">
+          <Link
+            href="#projects"
+            className="inline-flex items-center gap-2 rounded-xl bg-[image:var(--grad-mesh)] px-6 py-3 text-sm font-semibold text-white shadow-md cursor-pointer"
+          >
+            View Case Studies
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link
+            href="#contact"
+            className="inline-flex items-center gap-2 rounded-xl glass-surface px-6 py-3 text-sm font-semibold text-[var(--text-primary)] cursor-pointer"
+          >
+            Get in Touch
+          </Link>
+        </div>
+      </motion.div>
     </section>
   );
 }
@@ -430,7 +437,7 @@ export function ProjectsBento({ projects }: { projects: Project[] }) {
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CaretLeft, CaretRight, List, X } from '@phosphor-icons/react/dist/ssr';
+import { CaretLeft, CaretRight } from '@phosphor-icons/react/dist/ssr';
 
 export interface BannerSlide {
   id: string;
@@ -448,7 +455,6 @@ export function SignatureGlassNav({
 }) {
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
     const sync = () => {
@@ -456,16 +462,9 @@ export function SignatureGlassNav({
       setScrolled(window.scrollY > 18);
       setProgress(Math.min(1, Math.max(0, window.scrollY / maxY)));
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrawerOpen(false);
-    };
     sync();
     window.addEventListener('scroll', sync, { passive: true });
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('scroll', sync);
-      window.removeEventListener('keydown', onKey);
-    };
+    return () => window.removeEventListener('scroll', sync);
   }, []);
 
   return (
@@ -496,33 +495,21 @@ export function SignatureGlassNav({
             </Link>
           ))}
         </nav>
-        <button
-          type="button"
-          aria-expanded={drawerOpen}
-          aria-controls="next-mobile-drawer"
-          onClick={() => setDrawerOpen((v) => !v)}
-          className="md:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl glass-surface"
-        >
-          {drawerOpen ? <X className="h-5 w-5" /> : <List className="h-5 w-5" />}
-        </button>
       </div>
-      {drawerOpen && (
-        <nav id="next-mobile-drawer" aria-label="Mobile menu" className="ml-auto mt-2 max-w-xs rounded-2xl p-2.5 glass-surface md:hidden">
-          {links.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setDrawerOpen(false)}
-              className="flex min-h-[44px] items-center rounded-xl px-3 text-[15px] font-medium text-[var(--theme-text)]"
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-      )}
     </header>
   );
 }
+
+export interface BannerSlide {
+  id: string;
+  tag: string;
+  headline: string;
+  summary: string;
+  image: string;
+  imageAlt: string;
+}
+
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 
 export function InteractiveHeroBannerCarousel({
   slides,
@@ -534,6 +521,10 @@ export function InteractiveHeroBannerCarousel({
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
+  const stageRef = useRef<HTMLElement | null>(null);
+  const reduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll({ target: stageRef, offset: ['start start', 'end start'] });
+  const bannerY = useTransform(scrollYProgress, [0, 1], ['0%', '14%']);
 
   const step = (delta: number) => {
     if (slides.length === 0) return;
@@ -541,103 +532,144 @@ export function InteractiveHeroBannerCarousel({
   };
 
   useEffect(() => {
-    if (slides.length <= 1 || typeof window === 'undefined') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (slides.length <= 1 || typeof window === 'undefined' || reduceMotion) return;
     const id = setInterval(() => {
       if (!paused) step(1);
     }, intervalMs);
     return () => clearInterval(id);
-  }, [paused, slides.length, intervalMs]);
+  }, [paused, slides.length, intervalMs, reduceMotion]);
 
   const current = slides[activeIndex];
   return (
-    <section
-      aria-roledescription="carousel"
-      aria-label="Featured showcase highlights"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
-        else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
-      }}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocusCapture={() => setPaused(true)}
-      onBlurCapture={() => setPaused(false)}
-      onTouchStart={(e) => { touchStartX.current = e.touches[0]?.clientX ?? null; }}
-      onTouchEnd={(e) => {
-        if (touchStartX.current === null) return;
-        const dx = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
-        if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
-        touchStartX.current = null;
-      }}
-      className="glass-surface hero-3d-stage rounded-3xl p-8 md:p-12 shadow-xl space-y-6"
-    >
-      {current && (
-        <div key={current.id} aria-live="polite" className="hero-3d-slide space-y-3">
-          <span className="text-xs font-bold uppercase tracking-widest text-[var(--theme-primary)]">{current.tag}</span>
-          <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight text-[var(--theme-text)]">{current.headline}</h1>
-          <p className="max-w-2xl text-base md:text-lg text-[var(--theme-muted)]">{current.summary}</p>
+    <LayoutGroup>
+      <section
+        ref={stageRef}
+        aria-roledescription="carousel"
+        aria-label="Featured showcase highlights"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+          else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+        }}
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onFocusCapture={() => setPaused(true)}
+        onBlurCapture={() => setPaused(false)}
+        onTouchStart={(e) => { touchStartX.current = e.touches[0]?.clientX ?? null; }}
+        onTouchEnd={(e) => {
+          if (touchStartX.current === null) return;
+          const dx = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+          if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+          touchStartX.current = null;
+        }}
+        className="hero-3d-stage relative w-full min-h-[78dvh] overflow-hidden flex flex-col justify-end px-6 md:px-14 py-12"
+      >
+        <AnimatePresence mode="wait">
+          {current && (
+            <motion.div
+              key={current.id}
+              aria-live="polite"
+              initial={reduceMotion ? false : { opacity: 0, scale: 1.03 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reduceMotion ? undefined : { opacity: 0, scale: 0.985 }}
+              transition={{ type: 'spring', stiffness: 220, damping: 26 }}
+              className="w-full"
+            >
+              <motion.div style={reduceMotion ? undefined : { y: bannerY }} className="absolute inset-0 -z-10">
+                <img src={current.image} alt={current.imageAlt || current.headline} className="h-full w-full object-cover" />
+              </motion.div>
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ type: 'spring', stiffness: 280, damping: 24, staggerChildren: 0.08 }}
+                className="relative z-10 max-w-3xl space-y-3"
+              >
+                <span className="text-xs font-bold uppercase tracking-widest text-[var(--theme-primary)]">{current.tag}</span>
+                <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight text-[var(--theme-text)]">{current.headline}</h1>
+                <p className="max-w-2xl text-base md:text-lg text-[var(--theme-muted)]">{current.summary}</p>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <div className="relative z-10 mt-8 flex flex-wrap items-center justify-between gap-4">
+          <div role="tablist" aria-label="Slide selector" className="flex items-center gap-2">
+            {slides.map((s, idx) => (
+              <motion.button
+                key={s.id}
+                type="button"
+                role="tab"
+                whileHover={reduceMotion ? undefined : { scale: 1.15 }}
+                whileTap={reduceMotion ? undefined : { scale: 0.94 }}
+                aria-selected={idx === activeIndex}
+                aria-label={`Slide ${idx + 1}: ${s.headline}`}
+                onClick={() => setActiveIndex(idx)}
+                className="relative h-3 w-8 rounded-full border border-[var(--theme-border)] cursor-pointer overflow-hidden"
+              >
+                {idx === activeIndex && (
+                  <motion.span layoutId="hero-active-dot" transition={{ type: 'spring', stiffness: 360, damping: 28 }} className="absolute inset-0 bg-[var(--theme-primary)]" />
+                )}
+              </motion.button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <motion.button type="button" whileHover={reduceMotion ? undefined : { scale: 1.05 }} whileTap={reduceMotion ? undefined : { scale: 0.96 }} aria-label="Previous slide" onClick={() => step(-1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl glass-surface text-[var(--text-primary)] px-3 cursor-pointer">
+              <CaretLeft className="h-4 w-4" />
+            </motion.button>
+            <motion.button type="button" whileHover={reduceMotion ? undefined : { scale: 1.05 }} whileTap={reduceMotion ? undefined : { scale: 0.96 }} aria-label="Next slide" onClick={() => step(1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl glass-surface text-[var(--text-primary)] px-3 cursor-pointer">
+              <CaretRight className="h-4 w-4" />
+            </motion.button>
+          </div>
         </div>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div role="tablist" aria-label="Slide selector" className="flex items-center gap-2">
-          {slides.map((s, idx) => (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              aria-selected={idx === activeIndex}
-              aria-label={`Slide ${idx + 1}: ${s.headline}`}
-              onClick={() => setActiveIndex(idx)}
-              className={`h-3 w-3 rounded-full transition-transform cursor-pointer ${
-                idx === activeIndex ? 'bg-[var(--theme-primary)] scale-125' : 'border border-[var(--theme-border)] bg-transparent'
-              }`}
-            />
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <button type="button" aria-label="Previous slide" onClick={() => step(-1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl glass-surface text-[var(--text-primary)] px-3 cursor-pointer">
-            <CaretLeft className="h-4 w-4" />
-          </button>
-          <button type="button" aria-label="Next slide" onClick={() => step(1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl glass-surface text-[var(--text-primary)] px-3 cursor-pointer">
-            <CaretRight className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-    </section>
+      </section>
+    </LayoutGroup>
   );
 }
 ```
 
-### Blueprint 6: Rendered Dark/Light Toggle & Frosted Bottom Menu Dock (Next.js 16.5 First-Pass Mandatory)
+### Blueprint 6: Rendered Light/Dark/System Toggle & Mobile-Only Frosted Bottom Dock (Next.js 16.5 First-Pass Mandatory)
 ```tsx
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
+type ThemeMode = 'light' | 'dark' | 'system';
+
+function applyThemeMode(mode: ThemeMode): void {
+  const resolved = mode === 'system'
+    ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : mode;
+  document.documentElement.setAttribute('data-theme', resolved);
+}
+
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<ThemeMode>('system');
   useEffect(() => {
-    const saved = localStorage.getItem('konoha-theme') === 'light' ? 'light' : 'dark';
+    const raw = localStorage.getItem('konoha-theme');
+    const saved: ThemeMode = raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'system';
     setTheme(saved);
-    document.documentElement.setAttribute('data-theme', saved);
+    applyThemeMode(saved);
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onSystemChange = () => { if (saved === 'system') applyThemeMode('system'); };
+    mq.addEventListener('change', onSystemChange);
+    return () => mq.removeEventListener('change', onSystemChange);
   }, []);
-  const toggleTheme = () => {
-    const next = theme === 'dark' ? 'light' : 'dark';
+  const cycleTheme = () => {
+    const order: ThemeMode[] = ['light', 'dark', 'system'];
+    const next = order[(order.indexOf(theme) + 1) % order.length];
     setTheme(next);
-    document.documentElement.setAttribute('data-theme', next);
     localStorage.setItem('konoha-theme', next);
+    applyThemeMode(next);
   };
   return (
-    <button type="button" data-theme-toggle aria-pressed={theme === 'light'} aria-label="Toggle dark or light theme" onClick={toggleTheme} className="glass-surface inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-medium">
-      {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+    <button type="button" data-theme-toggle aria-pressed={theme === 'light'} aria-label="Cycle light, dark, or system theme" onClick={cycleTheme} className="glass-surface inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-medium">
+      Theme: {theme}
     </button>
   );
 }
 
 export function BottomDockNav({ items }: { items: Array<{ href: string; label: string }> }) {
   return (
-    <nav data-bottom-dock aria-label="Bottom quick navigation" className="bottom-dock glass-surface flex items-center gap-2 rounded-full px-3 py-1.5">
+    <nav data-bottom-dock aria-label="Bottom quick navigation" className="bottom-dock glass-surface fixed inset-x-4 bottom-3 z-50 mx-auto flex max-w-md items-center justify-around gap-2 rounded-full px-3 py-1.5 md:hidden">
       {items.map((item) => (
         <Link key={item.href} href={item.href} className="inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-medium">
           {item.label}
@@ -647,8 +679,8 @@ export function BottomDockNav({ items }: { items: Array<{ href: string; label: s
   );
 }
 ```
-- **First-Pass Hard Gate**: Root CSS emits `--grad-1..--grad-4` + `--grad-mesh`/`--grad-ambient` (`[data-theme="dark"]` & `[data-theme="light"]`, supporting `light | dark | system`), `1300px` max-width `333x303` / `665x635` bento layout, every card using `.glass-card`/`.glass-surface`, `InteractiveHeroBannerCarousel` (`>= 3` items, `perspective: 1200px`), `app/template.tsx` (`1000ms`), custom `app/not-found.tsx` (`404`) & `error.tsx` (`5xx`), `<main className="pb-20">`, lazy `@react-three/fiber` `primary_glb_path` `.glb` + poster fallback, Phosphor icons only, and `Build by konoha` signature.
+- **First-Pass Hard Gate**: Root CSS emits `--grad-1..--grad-4` + `--grad-mesh`/`--grad-ambient` (explicit `[data-theme="dark"]` and `[data-theme="light"]` tokens, supporting `light | dark | system`; never wash out ambient gradients with `background-blend-mode: screen`), `1300px` max-width `333x303` / `665x635` bento layout, every card using `.glass-card`/`.glass-surface`, `InteractiveHeroBannerCarousel` (`>= 4` items, `perspective: 1200px`), `app/template.tsx` (`1000ms`), custom `app/not-found.tsx` (`404`) & `error.tsx` (`5xx`), `<html data-scroll-behavior="smooth">` when CSS enables smooth scroll, `<main className="pb-20">`, lazy `@react-three/fiber` `primary_glb_path` `.glb` + poster fallback using `THREE.Timer` + `shadows={{ type: THREE.PCFShadowMap }}` (never `THREE.Clock` or `PCFSoftShadowMap`), Phosphor icons only, and `Build by konoha` signature.
 
 ### Real-Time Verification & Vulnerability Gate (Next.js 16.5)
-- Author a standalone independent `package.json` (`next@^16.5.0`, `three@^0.187.0`, `motion@^15.0.1`, `gsap@^3.15.1`, `tailwindcss@^4.3.5`, `@phosphor-icons/react`), verify versions via `@chunin` first, preview with `konoha dev` or `rtk pnpm dev` across `375`, `768`, `1440`, and run `pnpm audit --audit-level=high`, `rtk npx aislop scan --changes`, and `pnpm run lint && pnpm run build` with `Build by konoha` preserved.
+- Author a standalone independent `package.json` (`next@^16.5.0`, `three@^0.187.0`, `motion@^15.0.1`, `gsap@^3.15.1`, `tailwindcss@^4.3.5`, `@phosphor-icons/react`), verify versions via `@chunin` first, preview with `konoha dev` or `rtk pnpm dev` across `375`, `768`, `1440`, and run `pnpm audit --audit-level=high`, `rtk npx aislop scan --changes`, and `pnpm run lint && pnpm run build` (`0` errors, `0` warnings) with `Build by konoha` preserved.
 

@@ -51,6 +51,7 @@ export interface AdvisorSupervisorState {
 export interface WorkflowStatusLike {
   prompt?: string;
   plan?: string;
+  edit_discipline?: string;
   tasks?: unknown[];
   advisor_supervisor?: Partial<AdvisorSupervisorState>;
   advisor_audit_log?: AdvisorAuditEntry[];
@@ -266,10 +267,16 @@ function _evaluateGoalDrift(
     return { type: 'goal_drift', detail: `@${normAgent} violated goal constraint prohibiting "${brokenConstraint}".` };
   }
   if (isExploratory) return null;
-  const goalTokens = extractDomainTokens(goal);
+  const goalTokens = Array.from(new Set(extractDomainTokens(goal)));
   const sumTokens = extractDomainTokens(sumText);
-  if (goalTokens.length >= 4 && sumTokens.length >= 5 && !goalTokens.some((t) => combinedLower.includes(t))) {
-    return { type: 'goal_drift', detail: `@${normAgent} output shares zero domain terms with user goal ("${goal.slice(0, 100)}").` };
+  if (goalTokens.length >= 4 && sumTokens.length >= 5) {
+    const overlapCount = goalTokens.filter((t) => combinedLower.includes(t)).length;
+    if (overlapCount < 2) {
+      const reason = overlapCount === 0
+        ? 'shares zero domain terms'
+        : `shares insufficient domain overlap (${overlapCount}/${goalTokens.length}, need >= 2)`;
+      return { type: 'goal_drift', detail: `@${normAgent} output ${reason} with user goal ("${goal.slice(0, 100)}").` };
+    }
   }
   return null;
 }

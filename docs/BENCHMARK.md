@@ -93,7 +93,7 @@ Architectural comparison, which does not depend on a machine:
 
 | Architecture | Process model | Inter-agent communication |
 |:---|:---|:---|
-| **Konoha MCP Village (v2.2.27)** | One in-process daemon hosting every specialist | In-process calls, no IPC serialization |
+| **Konoha MCP Village (v2.2.28)** | One in-process daemon hosting every specialist | In-process calls, no IPC serialization |
 | Multi-process microservices | One runtime per agent | HTTP or gRPC over loopback |
 | Containerized agent swarms | One container per agent | Bridge network and overlay filesystem |
 
@@ -211,7 +211,7 @@ Almost the entire effect came from hiding 54 of 58 advertised schemas, which era
 
 Two identical controls differing by fifteen percent, plus repeat-level swings reaching tens of points, leave the middle variants statistically indistinguishable at this sample size even though none of them matched the control arm.
 
-Payload math from the served `tools/list`: 58 names cost 31715 bytes, the core subset of 4 costs 2753.
+Payload math from the served `tools/list`: 58 names cost 31785 bytes, the core subset of 4 costs 2753.
 
 Endpoint trouble shaped the run: OpenCode's usual `-free` route returned 402 for want of credit, rotating upstream accounts turned several aliases into 404 responses, and one free alias stalled mid-stream, so a dated alias on the local gateway carried the workload — a switch made after section 6B was recorded, which is why arithmetic across those two tables would be wrong.
 
@@ -249,7 +249,7 @@ The same prompts under `--agent konoha-workflow` cost 387560 and scored 1/12 exa
 
 Gate behaviour, observed: a file lookup answers immediately; a routed request returns `awaiting_human` plus the plan path and picker link, and replying with `choice: "Compact and approve"` resumes and finishes it. The button itself stays unverified here — no terminal harness exists in this session — though the resume call hits the same verdict handler.
 
-Gate precedence has its own regression: `tests/test_yolo_gate2_auto_signoff.ts` isolates `HOME` and `KONOHA_DB_PATH` and drives real gates. An explicit `konoha mode yolo` skips Gate 1 and Gate 2; plain HITL pauses at Gate 1 with a client picker; `KONOHA_HITL_MODE=enabled` outranks YOLO and restores the gate.
+Gate precedence has its own regression: `tests/test_yolo_surface.ts` isolates `HOME` and `KONOHA_DB_PATH` and drives real gates. An explicit `konoha mode yolo` skips Gate 1 and Gate 2; plain HITL pauses at Gate 1 with a client picker; `KONOHA_HITL_MODE=enabled` outranks YOLO and restores the gate.
 
 Honest limits: one workstation, one alias, two repeats, short prompts. Field-exact grading proves the answers, not the absence of invented prose; `12/12` is not a hallucination certificate.
 
@@ -285,10 +285,10 @@ This section compares three operating modes using verified repository invariants
 
 ### 7.1 Capability and Engineering Matrix
 
-| Dimension | Without Konoha (Raw Harness) | With Konoha Legacy (Pre-v2.2.26 JS / Hybrid) | With Konoha Canonical TypeScript (v2.2.27) |
+| Dimension | Without Konoha (Raw Harness) | With Konoha Legacy (Pre-v2.2.26 JS / Hybrid) | With Konoha Canonical TypeScript (v2.2.28) |
 |---|---|---|---|
 | **Core language and type safety** | Host harness only; no shared runtime contract | 355 JavaScript files in `src/`, 0 TypeScript files (`08a40c23`); JSDoc-only types | Strict TypeScript in `src/`, `bin/`, and `apps/web/` (`tsc --noEmit`, `noEmitOnError`), 0 handwritten legacy CJS exceptions, `packages/contracts/` and `packages/primitives/` workspace packages |
-| **Layer boundary enforcement** | None | Provisional warn-only rules; 10 violating cross-domain edges (112 requires) | `pnpm check:layers` (`scripts/check_layers.ts --enforce`); 27 cross-domain edges and 19 workspace edges, 0 violating edges |
+| **Layer boundary enforcement** | None | Provisional warn-only rules; 10 violating cross-domain edges (112 requires) | `pnpm check:layers` (`scripts/check_layers.ts --enforce`); 28 cross-domain edges and 19 workspace edges, 0 violating edges |
 | **MCP tool surface** | Unbounded host file and shell calls | 57 tools plus 2 deprecated aliases and legacy fallbacks | 58 canonical tools in `src/mcp_tool_manifest.json`, zero deprecated aliases |
 | **Context and file retrieval** | Full-file reads (`cat`, raw `grep`); unbounded prompt growth | Bounded `read_file_head` / `read_file_range` and SQLite FTS5 skill search | Same bounded reads plus hard-capped native code intel (`40 lines / 2,000 chars` per hit, max 20 hits) and deterministic `< 8 KB` prompts |
 | **Code intelligence** | Whole-file scans or external grep | External search or early schema index without strict TS contracts | In-process Tree-sitter WASM (10 grammars) + SQLite FTS5 + Granite 97M / MiniLM rerank + LSP provenance (DB schema v11) |
@@ -301,17 +301,18 @@ This section compares three operating modes using verified repository invariants
 
 | Metric / Surface | Without Konoha | With Konoha Legacy (`08a40c23`) | With Konoha Canonical TypeScript (`v2.2.26` baseline) | Source / Reproduction |
 |---|---|---|---|---|
-| **Cold-start instruction footprint** | Monolithic 45 KB+ workspace prompt files loaded every turn | Reduced via skill DB, partial legacy templates | Pointer contract `< 1.2 KB` (`1,097–1,211 bytes`); full rules loaded on demand via `get_skill` | `docs/ARCHITECTURE.md`, `tests/test_skill_pointer_budget.ts` |
+| **Cold-start instruction footprint** | Monolithic 45 KB+ workspace prompt files loaded every turn | Reduced via skill DB, partial legacy templates | Pointer contract `< 1.2 KB` (`1,097–1,211 bytes`); full rules loaded on demand via `get_skill` | `docs/ARCHITECTURE.md`, `tests/test_skill_retrieval.ts` |
 | **Context payload byte reduction** | 0% baseline (raw files and full command logs) | Bounded retrieval active on file and skill tools | 60–90% tool-payload corpus byte reduction (`tool_calls`); end-to-end provider tokens depend on task length vs. `+9,797` tok/turn schema cost (see Section 6B) | `docs/benchmarks/trust-benchmark.json`, `node scripts/generate_benchmark.ts --measure` |
 | **Router cold require (median, 7 runs)** | N/A (no MCP router) | `29.7 ms` | `44.11 ms` (shim `40.08 ms` vs direct `dist/` `40.29 ms`; zero measurable shim penalty) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.ts .` |
 | **Warm `read_file_head` dispatch** | Unbounded full-file read | `0.40 ms` per call (200 warm iterations) | `0.46 ms` per call (200 warm iterations) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.ts .` |
 | **Code search snippet ceiling** | Unbounded (full file per match) | Early index bounds | Hard-capped at `40 lines / 2,000 chars`, `20` hits, `1 MiB` max file | `src/code_intel/config.ts`, `node scripts/bench_code_intel.ts` |
 | **Database schema & tables** | None | Earlier SQLite schema (v8/v9) | Schema v11 on built-in `node:sqlite` (53 base tables, 37 declared, WAL mode) | `packages/kernel/src/db_schema.ts`, `docs/DATABASE-ERD.md` |
-| **Architecture boundary violations** | N/A | 10 violating edges (`112` requires) | 0 violating edges across 27 cross-domain and 19 workspace edges | `pnpm check:layers`, `docs/adr/ADR-0001-v3-layer-rules.md` |
+| **Architecture boundary violations** | N/A | 10 violating edges (`112` requires) | 0 violating edges across 28 cross-domain and 19 workspace edges | `pnpm check:layers`, `docs/adr/ADR-0001-v3-layer-rules.md` |
 
 ### 7.3 Key Trade-Offs and Interpretation
 
 1. **Cold-start delta versus compile-time safety:** Moving from the `08a40c23` JavaScript tree to the `v2.2.26` TypeScript tree increased cold router require time from `29.7 ms` to `44.11 ms` on the reference Linux Node v24.22.2 run (`+14.41 ms`). The shim-isolation measurement (`40.08 ms` via `src/` shim versus `40.29 ms` direct `dist/` require) confirms the `.js` compatibility shim adds no measurable overhead. Extra runtime features and tool modules account for that delta rather than TypeScript compilation itself.
 2. **Steady-state dispatch parity:** Warm tool dispatch (`0.46 ms` vs `0.40 ms`) remains sub-millisecond, far below LLM inference latency.
-3. **Eliminating silent drift:** Compared with both raw harnesses and the legacy JS build, `v2.2.27` closes silent failure modes through enforced layer rules, forced clean-slate upgrades, zero deprecated aliases, native OOXML writers, self-contained `dist/` bundles, and deterministic HITL approval gates.
+3. **Eliminating silent drift:** Compared with both raw harnesses and the legacy JS build, `v2.2.28` closes silent failure modes through enforced layer rules, forced clean-slate upgrades, zero deprecated aliases, native OOXML writers, self-contained `dist/` bundles, and deterministic HITL approval gates.
+
 

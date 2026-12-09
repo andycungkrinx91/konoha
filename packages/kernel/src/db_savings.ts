@@ -287,7 +287,7 @@ function computeNetSavings(savedUsd: number | undefined, outputCostUsd: number |
 function _populateClientBuckets(conn: Database, whereClause: string, byClient: Record<string, ClientSavingsBucket>): void {
   try {
     const rowsClient = conn.prepare(`
-      SELECT COALESCE(client, 'antigravity') as c_name, COUNT(*) as calls,
+      SELECT COALESCE(NULLIF(TRIM(client), ''), 'unattributed') as c_name, COUNT(*) as calls,
              COALESCE(SUM(CASE WHEN ${inflatedLegacyRowSql()} THEN 0 ELSE bytes_saved END), 0) as bytes,
              COALESCE(SUM(CASE WHEN ${inflatedLegacyRowSql()} THEN 0 ELSE tokens_saved END), 0) as tokens
       FROM tool_calls ${whereClause} GROUP BY c_name

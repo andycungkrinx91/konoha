@@ -155,7 +155,7 @@
         <div class="flex items-center justify-between gap-2">
           <span style="color: var(--color-text-muted);">Agent / Client:</span>
           <span class="font-bold" style="color: var(--color-text);">
-            {selectedNode.type === 'agent' ? selectedNode.label : `@${correlatedTask?.agent || 'sannin'}`} · {selectedNode.client || correlatedTask?.client || 'antigravity'}
+            {selectedNode.type === 'agent' ? selectedNode.label : `@${correlatedTask?.agent || 'sannin'}`} · {selectedNode.client || correlatedTask?.client || 'unattributed'}
           </span>
         </div>
         <div class="flex items-center justify-between gap-2">

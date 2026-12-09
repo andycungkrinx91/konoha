@@ -1,0 +1,274 @@
+'use strict';
+
+/**
+ * Merged Cluster 7 suite: CLI canonical subcommand errors, `konoha config`
+ * get/set/list/unset lifecycle, `--help`/README implied flags, and `konoha test`
+ * plus web build preflight checks.
+ */
+
+const assert = require('assert');
+const { execFileSync, spawnSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const { isolateHome } = require('./helpers/isolate_home.ts');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { ensureWebBuildPresent } = require('./helpers/web_build_preflight.ts');
+const { printTestDetails, resolveSelfTestPaths } = require('../dist/bin/commands/test');
+
+const ROOT = path.resolve(__dirname, '..');
+const CLI_PATH = path.join(ROOT, 'dist', 'bin', 'cli.js');
+
+function testCanonicalSubcommands(): void {
+  console.log('\n=== 1. Canonical Subcommand Synonyms ===');
+  const cases: Array<[string[], string]> = [
+    [['task', 'rm'], "canonical subcommand 'konoha task delete'"],
+    [['project', 'show'], "canonical subcommand 'konoha project context'"],
+    [['telegram', 'edit'], "canonical subcommand 'konoha telegram config'"],
+    [['data', 'rm'], "canonical subcommand 'konoha data delete'"]
+  ];
+  for (const [args, expected] of cases) {
+    const res = spawnSync(process.execPath, [CLI_PATH, ...args], {
+      encoding: 'utf8',
+      timeout: 120000
+    });
+    assert.notStrictEqual(res.status, 0, `${args.join(' ')} must exit non-zero`);
+    const out = (res.stdout || '') + (res.stderr || '');
+    assert.ok(out.includes(expected), `${args.join(' ')} must name '${expected}', got: ${out}`);
+  }
+  console.log('  ✓ Removed subcommand synonyms exit non-zero and name canonical forms');
+}
+
+function testConfigCli(): void {
+  console.log('\n=== 2. konoha config CLI ===');
+  const home = isolateHome();
+  try {
+    fs.mkdirSync(home.konohaDir, { recursive: true });
+    const runCli = (args: string[] = []) =>
+      spawnSync(process.execPath, [CLI_PATH, 'config', ...args], {
+        encoding: 'utf8',
+        env: { ...home.env(), KONOHA_HOME: home.konohaDir, NODE_ENV: 'test' }
+      });
+
+    const helpRes = runCli(['--help']);
+    assert.strictEqual(helpRes.status, 0);
+    assert.ok(helpRes.stdout.includes('konoha config'));
+
+    const setRes = runCli(['set', 'turn_budget', '16384', '--json']);
+    assert.strictEqual(setRes.status, 0);
+    const setJson = JSON.parse(setRes.stdout.trim());
+    assert.strictEqual(setJson.status, 'ok');
+    assert.strictEqual(setJson.key, 'turn_budget');
+    assert.strictEqual(setJson.value, 16384);
+
+    const getRes = runCli(['get', 'turn_budget', '--json']);
+    assert.strictEqual(getRes.status, 0);
+    const getJson = JSON.parse(getRes.stdout.trim());
+    assert.strictEqual(getJson.key, 'turn_budget');
+    assert.strictEqual(getJson.value, 16384);
+
+    const listRes = runCli(['list', '--json']);
+    assert.strictEqual(listRes.status, 0);
+    assert.strictEqual(JSON.parse(listRes.stdout.trim()).config.turn_budget, 16384);
+
+    const badKeyRes = runCli(['set', 'non_existent_key_123', 'foo']);
+    assert.strictEqual(badKeyRes.status, 1);
+
+    const unsetRes = runCli(['unset', 'turn_budget', '--json']);
+    assert.strictEqual(unsetRes.status, 0);
+    const unsetJson = JSON.parse(unsetRes.stdout.trim());
+    assert.strictEqual(unsetJson.status, 'ok');
+    assert.strictEqual(unsetJson.unset, 'turn_budget');
+
+    const checkUnsetRes = runCli(['get', 'turn_budget', '--json']);
+    assert.strictEqual(JSON.parse(checkUnsetRes.stdout.trim()).value, null);
+    console.log('  ✓ konoha config help/set/get/list/reject/unset verified');
+  } finally {
+    home.cleanup();
+  }
+}
+
+function testImpliedFlagsDocs(): void {
+  console.log('\n=== 3. CLI Help & README Implied Flags ===');
+  const helpOut = execFileSync(process.execPath, [CLI_PATH, '--help'], { encoding: 'utf8' });
+  const migrateHelpOut = execFileSync(process.execPath, [CLI_PATH, 'migrate', '--help'], { encoding: 'utf8' });
+  const initHelpOut = execFileSync(process.execPath, [CLI_PATH, 'init', '--help'], { encoding: 'utf8' });
+  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+
+  assert.match(helpOut + migrateHelpOut, /embed.*implies.*--rebuild-embeddings/i,
+    'help must document that embed implies --rebuild-embeddings');
+  assert.match(helpOut + initHelpOut, /reinstall.*implies.*--force/i,
+    'help must document that reinstall implies --force');
+  assert.match(readme, /embed.*implies.*--rebuild-embeddings/i,
+    'README must document that embed implies --rebuild-embeddings');
+  assert.match(readme, /reinstall.*implies.*--force/i,
+    'README must document that reinstall implies --force');
+  console.log('  ✓ CLI help & README implied flags verified');
+}
+
+function testCliTestAndWebPreflight(): void {
+  console.log('\n=== 4. konoha test & Web Build Preflight ===');
+  const captured: string[] = [];
+  const origWrite = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((chunk: unknown, ...rest: unknown[]) => {
+    captured.push(String(chunk));
+    return (origWrite as (...args: unknown[]) => boolean)(chunk, ...rest);
+  }) as typeof process.stdout.write;
+  try {
+    printTestDetails('List Skills', {
+      result: { content: [{ text: JSON.stringify({ count: 42, skills: [] }) }] }
+    });
+  } finally {
+    process.stdout.write = origWrite;
+  }
+  const plain = captured.join('').replace(/\x1b\[[0-9;]*m/g, '');
+  assert.ok(plain.includes('Total indexed: 42 entries'), `Expected "Total indexed: 42 entries", got: ${plain}`);
+  assert.ok(!plain.includes('undefined'), `Output must not contain undefined: ${plain}`);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-web-preflight-'));
+  try {
+    const targetIndex = path.join(tmpDir, 'apps', 'web', 'build', 'index.js');
+    let buildCalls = 0;
+    const okResult = ensureWebBuildPresent({
+      webBuildIndex: targetIndex,
+      repoRoot: tmpDir,
+      runBuild: () => {
+        buildCalls += 1;
+        fs.mkdirSync(path.dirname(targetIndex), { recursive: true });
+        fs.writeFileSync(targetIndex, 'export default {};\n', 'utf8');
+        return { status: 0 } as ReturnType<typeof spawnSync>;
+      }
+    });
+    assert.strictEqual(okResult, true);
+    assert.strictEqual(buildCalls, 1, 'must invoke web build once when index.js is missing');
+    assert.strictEqual(
+      ensureWebBuildPresent({
+        webBuildIndex: targetIndex,
+        repoRoot: tmpDir,
+        runBuild: () => { throw new Error('must not rebuild when index.js already exists'); }
+      }),
+      true
+    );
+
+    const missingIndex = path.join(tmpDir, 'missing', 'index.js');
+    assert.throws(
+      () => ensureWebBuildPresent({
+        webBuildIndex: missingIndex,
+        repoRoot: tmpDir,
+        runBuild: () => ({ status: 2 } as ReturnType<typeof spawnSync>)
+      }),
+      /exited with 2/i,
+      'must surface build failure loudly instead of masking it'
+    );
+
+    const repoMock = path.join(tmpDir, 'repo-mock');
+    fs.mkdirSync(path.join(repoMock, 'src', 'file_tools'), { recursive: true });
+    fs.writeFileSync(path.join(repoMock, 'src', 'server.ts'), '// repo server\n', 'utf8');
+    fs.writeFileSync(path.join(repoMock, 'src', 'file_tools_router.ts'), '// router\n', 'utf8');
+    fs.mkdirSync(path.join(repoMock, 'packages', 'primitives', 'src'), { recursive: true });
+    fs.writeFileSync(path.join(repoMock, 'packages', 'primitives', 'src', 'search_policy.ts'), '// policy\n', 'utf8');
+    const repoPaths = resolveSelfTestPaths(repoMock, path.join(tmpDir, 'unused'));
+    assert.strictEqual(repoPaths.buildSourceDir, 'src');
+    assert.strictEqual(repoPaths.routerPath, 'src/file_tools_router.ts');
+    assert.strictEqual(repoPaths.toolsPattern, '*.ts');
+
+    const mirrorMock = path.join(tmpDir, 'mirror-mock');
+    fs.mkdirSync(path.join(mirrorMock, 'dist', 'src', 'file_tools'), { recursive: true });
+    fs.mkdirSync(path.join(mirrorMock, 'packages', 'primitives', 'dist'), { recursive: true });
+    fs.writeFileSync(path.join(mirrorMock, 'packages', 'primitives', 'dist', 'search_policy.js'), '// js\n', 'utf8');
+    const mirrorPaths = resolveSelfTestPaths(mirrorMock, path.join(mirrorMock, 'dist', 'src'));
+    assert.strictEqual(mirrorPaths.buildSourceDir, 'dist/src');
+    assert.strictEqual(mirrorPaths.sampleFile, 'packages/primitives/dist/search_policy.js');
+    assert.strictEqual(mirrorPaths.routerPath, 'dist/src/file_tools_router.js');
+    assert.strictEqual(mirrorPaths.toolsDir, 'dist/src/file_tools');
+    assert.strictEqual(mirrorPaths.toolsPattern, '*.js');
+
+    const fakeHome = path.join(tmpDir, 'installed-home');
+    const fakeKonoha = path.join(fakeHome, '.konoha');
+    fs.mkdirSync(fakeKonoha, { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(fakeKonoha, 'package.json'));
+    fs.cpSync(path.join(ROOT, 'dist'), path.join(fakeKonoha, 'dist'), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'src', 'mcp_tool_manifest.json'), path.join(fakeKonoha, 'dist', 'src', 'mcp_tool_manifest.json'));
+    for (const pkgName of fs.readdirSync(path.join(ROOT, 'packages'))) {
+      const pkgSrc = path.join(ROOT, 'packages', pkgName);
+      if (!fs.existsSync(path.join(pkgSrc, 'dist'))) continue;
+      fs.mkdirSync(path.join(fakeKonoha, 'packages', pkgName), { recursive: true });
+      fs.copyFileSync(path.join(pkgSrc, 'package.json'), path.join(fakeKonoha, 'packages', pkgName, 'package.json'));
+      fs.cpSync(path.join(pkgSrc, 'dist'), path.join(fakeKonoha, 'packages', pkgName, 'dist'), { recursive: true });
+    }
+    for (const appName of ['cli', 'mcp-server']) {
+      const appSrc = path.join(ROOT, 'apps', appName);
+      fs.mkdirSync(path.join(fakeKonoha, 'apps', appName), { recursive: true });
+      fs.copyFileSync(path.join(appSrc, 'package.json'), path.join(fakeKonoha, 'apps', appName, 'package.json'));
+      fs.cpSync(path.join(appSrc, 'dist'), path.join(fakeKonoha, 'apps', appName, 'dist'), { recursive: true });
+    }
+    const fakeNm = path.join(fakeKonoha, 'node_modules');
+    const fakeScope = path.join(fakeNm, '@konoha');
+    fs.mkdirSync(fakeScope, { recursive: true });
+    for (const entry of fs.readdirSync(path.join(ROOT, 'node_modules'))) {
+      if (entry === '@konoha' || entry === '.pnpm') continue;
+      fs.symlinkSync(path.join(ROOT, 'node_modules', entry), path.join(fakeNm, entry), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    if (fs.existsSync(path.join(ROOT, 'node_modules', '.pnpm'))) {
+      fs.symlinkSync(path.join(ROOT, 'node_modules', '.pnpm'), path.join(fakeNm, '.pnpm'), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    for (const pkgName of fs.readdirSync(path.join(fakeKonoha, 'packages'))) {
+      fs.symlinkSync(path.join(fakeKonoha, 'packages', pkgName), path.join(fakeScope, pkgName), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    for (const appName of fs.readdirSync(path.join(fakeKonoha, 'apps'))) {
+      fs.symlinkSync(path.join(fakeKonoha, 'apps', appName), path.join(fakeScope, appName === 'mcp-server' ? 'mcp-server' : appName), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+
+    const fakeDbPath = path.join(fakeKonoha, 'konoha.db');
+    const { CORE_SCHEMA_DDL } = require('@konoha/kernel');
+    const { getDb } = require('../dist/src/db');
+    const fakeConn = getDb(fakeDbPath);
+    try {
+      fakeConn.exec(CORE_SCHEMA_DDL);
+      const insSkill = fakeConn.prepare(
+        "INSERT OR REPLACE INTO skills (name, skill_name, type, tags, content, byte_size, line_count, file_path) VALUES (?, ?, 'skill', ?, ?, 80, 2, ?)"
+      );
+      for (const s of ['jonin-skill', 'konoha', 'genin-skill', 'kage-skill']) {
+        insSkill.run(s, s, s === 'kage-skill' ? 'security' : s, `# ${s}\nsecurity skill helper`, `/tmp/mock/${s}/SKILL.md`);
+      }
+    } finally {
+      fakeConn.close();
+    }
+
+    assert.strictEqual(fs.existsSync(path.join(fakeKonoha, 'src')), false, 'Mirror fixture must omit top-level src/');
+    assert.strictEqual(fs.existsSync(path.join(fakeKonoha, 'tests', 'run_all.ts')), false, 'Mirror fixture must omit tests/run_all.ts');
+    const mirrorEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: fakeHome,
+      USERPROFILE: fakeHome,
+      KONOHA_HOME: fakeKonoha,
+      KONOHA_DB_PATH: fakeDbPath
+    };
+    delete mirrorEnv.WORKSPACE_ROOT;
+    delete mirrorEnv.KONOHA_WORKSPACE;
+    delete mirrorEnv.PROJECT_DIR;
+    const cliBin = path.join(fakeKonoha, 'dist', 'bin', 'cli.js');
+    const okRun = spawnSync(process.execPath, [cliBin, 'test'], { cwd: fakeHome, env: mirrorEnv, encoding: 'utf8', timeout: 60000 });
+    assert.strictEqual(okRun.status, 0, `konoha test must exit 0 on installed mirror without tests/run_all.ts or src/:\n${okRun.stdout}\n${okRun.stderr}`);
+    assert.ok(okRun.stdout.includes('Build from Source: OK'), `Must verify Build from Source on mirror:\n${okRun.stdout}`);
+    assert.ok(/skipped/i.test(okRun.stdout), `Must log skipped full suite on installed mirror:\n${okRun.stdout}`);
+
+    const strictRun = spawnSync(process.execPath, [cliBin, 'test', '--suite'], { cwd: fakeHome, env: mirrorEnv, encoding: 'utf8', timeout: 60000 });
+    assert.notStrictEqual(strictRun.status, 0, 'konoha test --suite must still fail closed when tests/run_all.ts is missing');
+    console.log('  ✓ Issue #55: konoha test resolves dist/src & passes on installed mirror without tests/run_all.ts or src/');
+  } finally {
+    rmSyncWithRetry(tmpDir, { maxRetries: 10, retryDelayMs: 100 });
+  }
+}
+
+function run(): void {
+  console.log('Running test_cli_surface merged suite...');
+  testCanonicalSubcommands();
+  testConfigCli();
+  testImpliedFlagsDocs();
+  testCliTestAndWebPreflight();
+  console.log('\nAll test_cli_surface assertions passed cleanly!');
+}
+
+run();

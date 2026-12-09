@@ -290,7 +290,7 @@ try {
 
   // --- ESM / browser packaging ---------------------------------------------
   // Without `type: module`, TypeScript's node16 resolution emits CJS and a browser cannot
-  // import the package directly; without `exports` a consumer cannot resolve the entry at
+  // load the module directly; without `exports` a consumer cannot resolve the entry at
   // all. Both are what made the package unusable outside this repo's own test.
   assert.strictEqual(manifest.type, 'module', 'the package is ESM, or tsc emits CJS for it');
   assert.strictEqual(manifest.main, 'dist/index.js', 'the compiled entry point is declared');

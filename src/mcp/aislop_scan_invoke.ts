@@ -48,12 +48,97 @@ function _toRelativeTargetFiles(projectPath: string, targetFiles: string[]): str
   if (!Array.isArray(targetFiles) || targetFiles.length === 0) return [];
   const resolvedRoot = path.resolve(projectPath);
   const out: string[] = [];
+  const seen = new Set<string>();
   for (const f of targetFiles) {
     if (!f) continue;
     const abs = path.isAbsolute(f) ? path.resolve(f) : path.resolve(resolvedRoot, f);
     const rel = path.relative(resolvedRoot, abs);
     if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
-    out.push(rel.split(path.sep).join('/'));
+    const norm = rel.split(path.sep).join('/');
+    if (!seen.has(norm)) {
+      seen.add(norm);
+      out.push(norm);
+    }
+  }
+  return out;
+}
+
+const IMPORT_EXTS = ['', '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.svelte', '.vue', '.css', '.scss', '.json'];
+
+function _resolveRelativeImportTarget(resolvedRoot: string, fromDir: string, spec: string): string | null {
+  if (!spec || (!spec.startsWith('./') && !spec.startsWith('../'))) return null;
+  const rawBase = path.resolve(fromDir, spec);
+  const candidates: string[] = [];
+  if (/\.(?:js|jsx|mjs|cjs)$/i.test(rawBase)) {
+    const stem = rawBase.replace(/\.(?:js|jsx|mjs|cjs)$/i, '');
+    candidates.push(`${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, `${stem}.cts`);
+  }
+  for (const ext of IMPORT_EXTS) candidates.push(`${rawBase}${ext}`);
+  for (const ext of IMPORT_EXTS.slice(1)) candidates.push(path.join(rawBase, `index${ext}`));
+  for (const candidate of candidates) {
+    try {
+      const rel = path.relative(resolvedRoot, candidate);
+      if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return rel.split(path.sep).join('/');
+      }
+    } catch { /* ignore unreadable candidate */ }
+  }
+  return null;
+}
+
+function _collectFileImportSpecs(content: string, patterns: readonly RegExp[]): string[] {
+  const specs: string[] = [];
+  for (const re of patterns) {
+    re.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(content)) !== null) {
+      specs.push(match[1]);
+    }
+  }
+  return specs;
+}
+
+function _collectDirectImportsFromFile(
+  resolvedRoot: string,
+  rel: string,
+  patterns: readonly RegExp[]
+): string[] {
+  const abs = path.resolve(resolvedRoot, rel);
+  try {
+    const st = fs.statSync(abs);
+    if (!st.isFile() || st.size > 512 * 1024) return [];
+    const content = fs.readFileSync(abs, 'utf8');
+    const fromDir = path.dirname(abs);
+    const results: string[] = [];
+    for (const spec of _collectFileImportSpecs(content, patterns)) {
+      const resolvedImp = _resolveRelativeImportTarget(resolvedRoot, fromDir, spec);
+      if (resolvedImp) results.push(resolvedImp);
+    }
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+export function resolveChangedWithDirectImports(projectPath: string, seedFiles: readonly string[]): string[] {
+  const resolvedRoot = path.resolve(projectPath);
+  const seedRel = _toRelativeTargetFiles(resolvedRoot, [...seedFiles]);
+  const out: string[] = [...seedRel];
+  const seen = new Set<string>(seedRel);
+  const patterns = [
+    /\b(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"](\.[^'"]+)['"]/g,
+    /\b(?:import|require)\s*\(\s*['"](\.[^'"]+)['"]\s*\)/g,
+    /@import\s+['"](\.[^'"]+)['"]/g
+  ];
+
+  for (const rel of seedRel) {
+    for (const resolvedImp of _collectDirectImportsFromFile(resolvedRoot, rel, patterns)) {
+      if (!seen.has(resolvedImp)) {
+        seen.add(resolvedImp);
+        out.push(resolvedImp);
+      }
+    }
   }
   return out;
 }
@@ -76,7 +161,22 @@ function _failScan(rule: string, message: string, resolvedCfg: AislopResolvedCon
   }, resolvedCfg);
 }
 
+function _buildParsedScanResult(parsed: { findings?: SlopFinding[]; diagnostics?: SlopFinding[]; score?: unknown }): AislopScanResult {
+  const findings = Array.isArray(parsed.findings)
+    ? parsed.findings
+    : (Array.isArray(parsed.diagnostics) ? parsed.diagnostics : []);
+  const score = typeof parsed.score === 'number' ? parsed.score : 100;
+  const errors = findings.filter((f) => f.severity === 'error' || f.level === 'error').length;
+  const warnings = findings.filter((f) => f.severity === 'warning' || f.level === 'warning').length;
+  const totalIssues = findings.length;
+  const pass = totalIssues === 0 && score === 100;
+  return { ok: pass, pass, available: true, score, findings, errors, warnings, total_issues: totalIssues, error: null };
+}
+
 function parseScannerJsonOutput(raw: unknown, defaultErrorMsg: string): AislopScanResult {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return _buildParsedScanResult(raw as { findings?: SlopFinding[]; diagnostics?: SlopFinding[]; score?: unknown });
+  }
   const rawStr = String(raw || '').trim();
   const jsonStart = rawStr.indexOf('{');
   const jsonEnd = rawStr.lastIndexOf('}');
@@ -90,15 +190,7 @@ function parseScannerJsonOutput(raw: unknown, defaultErrorMsg: string): AislopSc
   try {
     const jsonStr = rawStr.slice(jsonStart, jsonEnd + 1);
     const parsed = JSON.parse(jsonStr) as { findings?: SlopFinding[]; diagnostics?: SlopFinding[]; score?: unknown };
-    const findings = Array.isArray(parsed.findings)
-      ? parsed.findings
-      : (Array.isArray(parsed.diagnostics) ? parsed.diagnostics : []);
-    const score = typeof parsed.score === 'number' ? parsed.score : 100;
-    const errors = findings.filter((f) => f.severity === 'error' || f.level === 'error').length;
-    const warnings = findings.filter((f) => f.severity === 'warning' || f.level === 'warning').length;
-    const totalIssues = findings.length;
-    const pass = totalIssues === 0 && score === 100;
-    return { ok: pass, pass, available: true, score, findings, errors, warnings, total_issues: totalIssues, error: null };
+    return _buildParsedScanResult(parsed);
   } catch (e) {
     const msg = (e as Error).message;
     return {
@@ -273,7 +365,7 @@ function _buildRunnerInvocation(
   return {
     args: [_resolveAislopScanRunnerPath()],
     env: buildAislopEnv(resolvedCfg),
-    timeout: options.timeoutMs || (process.platform === 'win32' ? 60000 : 30000),
+    timeout: options.timeoutMs || (process.platform === 'win32' ? 60000 : 120000),
     stdinPayload: JSON.stringify(payload)
   };
 }
@@ -383,7 +475,7 @@ function _buildCliInvocation(args: {
   else if (targetFiles.length === 1 && options.customCmd) scanArgs.push(targetFiles[0]);
   else if (options.changes !== false) scanArgs.push('--changes');
 
-  const baseTimeout = options.timeoutMs || (isWin ? 60000 : 30000);
+  const baseTimeout = options.timeoutMs || (isWin ? 60000 : 120000);
   const needsNpxWindow = !options.timeoutMs && (Boolean(isolatedCacheDir) || (!options.customCmd && _isNpxInvocation(scanCmd, scanArgs)));
   const timeout = needsNpxWindow
     ? Math.max(baseTimeout, isWin ? ISOLATED_RETRY_WIN_MS : ISOLATED_RETRY_POSIX_MS)
@@ -455,6 +547,16 @@ interface ScanExecutionPlan {
   aislopIndexPath: string | null;
   runnerExists: boolean;
   cliArgs: CliExecutionArgs;
+  gateStage?: 'intermediate' | 'final';
+  scanMode: 'incremental' | 'full';
+  scannedFiles?: string[];
+}
+
+function _attachScanScope(result: AislopScanResult, plan: ScanExecutionPlan): AislopScanResult {
+  const out: AislopScanResult = { ...result, scan_mode: plan.scanMode };
+  if (plan.gateStage) out.gate_stage = plan.gateStage;
+  if (plan.scannedFiles) out.scanned_files = plan.scannedFiles;
+  return out;
 }
 
 function _createScanExecutionPlan(projectPath: string, options: AislopScanOptions): ScanExecutionPlan {
@@ -464,31 +566,61 @@ function _createScanExecutionPlan(projectPath: string, options: AislopScanOption
     home: options.home,
     konohaHome: options.konohaHome,
     configPath: options.configPath,
-    ignorePath: options.ignorePath
-  });
-  const targetFiles = Array.isArray(options.targetFiles)
-    ? options.targetFiles
-    : (Array.isArray(options.changedFiles) ? options.changedFiles : []);
-  const relFiles = _toRelativeTargetFiles(projectPath, targetFiles);
+    ignorePath: options.ignorePath,
+    ...(options.configPath ? {} : { projectPath })
+  } as Parameters<typeof resolveClientAislopConfig>[0]);
+  const gateStage = options.gateStage === 'final'
+    ? 'final'
+    : (options.gateStage === 'intermediate' || options.incremental === true ? 'intermediate' : undefined);
+  const rawTargets = [
+    ...(Array.isArray(options.targetFiles) ? options.targetFiles : []),
+    ...(Array.isArray(options.changedFiles) ? options.changedFiles : []),
+    ...(Array.isArray(options.createdFiles) ? options.createdFiles : [])
+  ];
+  // Final delivery gate must never narrow to incremental/changed files.
+  const relFiles = gateStage === 'final'
+    ? []
+    : (gateStage === 'intermediate'
+        ? resolveChangedWithDirectImports(projectPath, rawTargets)
+        : _toRelativeTargetFiles(projectPath, Array.isArray(options.targetFiles) ? options.targetFiles : (Array.isArray(options.changedFiles) ? options.changedFiles : [])));
+  const effectiveOptions: AislopScanOptions = gateStage === 'final'
+    ? { ...options, targetFiles: undefined, changedFiles: undefined, createdFiles: undefined, changes: false, staged: false, incremental: false }
+    : (gateStage === 'intermediate'
+        ? { ...options, changes: relFiles.length === 0 ? (options.changes ?? true) : false }
+        : options);
+  const scanMode: 'incremental' | 'full' = gateStage === 'final'
+    ? 'full'
+    : ((gateStage === 'intermediate' || relFiles.length > 0 || effectiveOptions.changes === true) ? 'incremental' : 'full');
   const isWin = process.platform === 'win32';
-  const cliArgs: CliExecutionArgs = { projectPath, resolvedCfg, relFiles, targetFiles, isWin, options };
+  const cliArgs: CliExecutionArgs = {
+    projectPath,
+    resolvedCfg,
+    relFiles,
+    targetFiles: gateStage === 'final' ? [] : rawTargets,
+    isWin,
+    options: effectiveOptions
+  };
+  const scannedFiles = relFiles.length > 0 ? [...relFiles] : undefined;
   if (options.mockOutput !== undefined) {
     return {
       resolvedCfg,
-      mockResult: _attachConfigSource(
+      mockResult: _attachScanScope(_attachConfigSource(
         parseScannerJsonOutput(options.mockOutput, 'Corrupt or non-JSON scanner output'),
         resolvedCfg
-      ),
+      ), { resolvedCfg, aislopIndexPath: null, runnerExists: false, cliArgs, gateStage, scanMode, scannedFiles }),
       aislopIndexPath: null,
       runnerExists: false,
-      cliArgs
+      cliArgs,
+      gateStage,
+      scanMode,
+      scannedFiles
     };
   }
   const aislopIndexPath = options.customCmd
     ? null
     : resolveAislopIndexEntry(isWin, projectPath, { home: options.home });
   const runnerExists = Boolean(aislopIndexPath && fs.existsSync(_resolveAislopScanRunnerPath()));
-  return { resolvedCfg, aislopIndexPath, runnerExists, cliArgs };
+  return { resolvedCfg, aislopIndexPath, runnerExists, cliArgs, gateStage, scanMode, scannedFiles };
 }
 
 function _shouldRetryBrokenCache(options: AislopScanOptions, res: SpawnSyncReturns<string>): boolean {
@@ -516,7 +648,7 @@ export async function executeAislopScanAsync(projectPath: string, options: Aislo
   if (plan.mockResult) return plan.mockResult;
   try {
     let res = plan.runnerExists && plan.aislopIndexPath
-      ? await _executeViaRunnerAsync(projectPath, plan.aislopIndexPath, plan.resolvedCfg, plan.cliArgs.relFiles, options)
+      ? await _executeViaRunnerAsync(projectPath, plan.aislopIndexPath, plan.resolvedCfg, plan.cliArgs.relFiles, plan.cliArgs.options)
       : await _executeViaCliFallbackAsync(plan.cliArgs);
     if (_shouldRetryBrokenCache(options, res)) {
       const isolatedCacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-npx-cache-'));
@@ -526,9 +658,9 @@ export async function executeAislopScanAsync(projectPath: string, options: Aislo
         _removeTempDirBestEffort(isolatedCacheDir);
       }
     }
-    return _finalizeScanOutput(res, plan.resolvedCfg);
+    return _attachScanScope(_finalizeScanOutput(res, plan.resolvedCfg), plan);
   } catch (err) {
-    return _failScan('scanner_failure', (err as Error).message, plan.resolvedCfg);
+    return _attachScanScope(_failScan('scanner_failure', (err as Error).message, plan.resolvedCfg), plan);
   }
 }
 
@@ -537,7 +669,7 @@ export function executeAislopScan(projectPath: string, options: AislopScanOption
   if (plan.mockResult) return plan.mockResult;
   try {
     let res = plan.runnerExists && plan.aislopIndexPath
-      ? _executeViaRunner(projectPath, plan.aislopIndexPath, plan.resolvedCfg, plan.cliArgs.relFiles, options)
+      ? _executeViaRunner(projectPath, plan.aislopIndexPath, plan.resolvedCfg, plan.cliArgs.relFiles, plan.cliArgs.options)
       : _executeViaCliFallback(plan.cliArgs);
     if (_shouldRetryBrokenCache(options, res)) {
       const isolatedCacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-npx-cache-'));
@@ -547,9 +679,9 @@ export function executeAislopScan(projectPath: string, options: AislopScanOption
         _removeTempDirBestEffort(isolatedCacheDir);
       }
     }
-    return _finalizeScanOutput(res, plan.resolvedCfg);
+    return _attachScanScope(_finalizeScanOutput(res, plan.resolvedCfg), plan);
   } catch (err) {
-    return _failScan('scanner_failure', (err as Error).message, plan.resolvedCfg);
+    return _attachScanScope(_failScan('scanner_failure', (err as Error).message, plan.resolvedCfg), plan);
   }
 }
 

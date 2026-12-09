@@ -241,6 +241,37 @@ if (-not [string]::IsNullOrWhiteSpace($effectiveShard)) {
   $env:KONOHA_SHARD_TIMEOUT = '3600000'
 }
 $testLabel = if (-not [string]::IsNullOrWhiteSpace($effectiveShard)) { "Test (shard $effectiveShard)" } else { 'Test (full suite)' }
+# Clear a half-built or legacy-layout seed (and any orphaned build lock) before pnpm test so
+# run_all.ts can rebuild cleanly instead of failing closed on a stale persistent C:\konoha-seed.
+if (-not [string]::IsNullOrWhiteSpace($env:KONOHA_SEED_DIR)) {
+  $seedCheckScript = "const { seedIsComplete, describeMissingSentinels } = require('./tests/helpers/seed_sentinels.ts'); const dir = process.env.KONOHA_SEED_DIR; if (seedIsComplete(dir)) process.exit(0); console.log(describeMissingSentinels(dir).join(', ')); process.exit(2);"
+  $seedCleanupScript = "const fs = require('node:fs'); const { rmSyncWithRetry } = require('./tests/helpers/fs_cleanup.ts'); const { getBuildLockPath } = require('./tests/helpers/seed_lifecycle.ts'); const dir = process.env.KONOHA_SEED_DIR; rmSyncWithRetry(dir, { recursive: true, force: true }); const lock = getBuildLockPath(dir); if (fs.existsSync(lock)) rmSyncWithRetry(lock, { recursive: false, force: true });"
+  $seedLock = "$($env:KONOHA_SEED_DIR.TrimEnd('\', '/')).build.lock"
+  if (Test-Path -LiteralPath $env:KONOHA_SEED_DIR) {
+    $missingSentinels = & node -e $seedCheckScript
+    $seedCheckExit = $LASTEXITCODE
+    $global:LASTEXITCODE = 0
+    if ($seedCheckExit -eq 2) {
+      Write-Host "Removing incomplete/stale golden seed at $($env:KONOHA_SEED_DIR) (missing: $missingSentinels)" -ForegroundColor Yellow
+      & node -e $seedCleanupScript
+      $seedCleanExit = $LASTEXITCODE
+      $global:LASTEXITCODE = 0
+      if ($seedCleanExit -ne 0) {
+        $failures.Add("Preflight cleanup of incomplete seed $($env:KONOHA_SEED_DIR) (exit $seedCleanExit)")
+      }
+      if (Test-Path -LiteralPath $seedLock) {
+        Write-Host "Removing stale seed build lock at $seedLock" -ForegroundColor Yellow
+        Remove-Item -LiteralPath $seedLock -Force
+      }
+    } elseif ($seedCheckExit -ne 0) {
+      Write-Host "Seed completeness check for $($env:KONOHA_SEED_DIR) failed unexpectedly (exit $seedCheckExit)" -ForegroundColor Red
+      $failures.Add("Seed completeness preflight (exit $seedCheckExit)")
+    }
+  } elseif (Test-Path -LiteralPath $seedLock) {
+    Write-Host "Removing stale seed build lock at $seedLock" -ForegroundColor Yellow
+    Remove-Item -LiteralPath $seedLock -Force
+  }
+}
 Invoke-Step $testLabel { pnpm test }
 
 Invoke-Step 'Fresh-install smoke test' {

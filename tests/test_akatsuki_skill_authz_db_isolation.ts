@@ -17,6 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const assert = require('assert');
+const { writeAkatsukiFixture, runAkatsukiBlueModeGateChecks } = require('./helpers/akatsuki_blue_gate_and_matrix.ts');
 
 const TMP_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-labdb-'));
 const LAB_ROOT = path.join(TMP_ROOT, 'akatsuki-lab');
@@ -29,6 +30,8 @@ process.env.KONOHA_DB_PATH = MAIN_DB;
 process.env.HOME = TMP_ROOT;
 process.env.USERPROFILE = TMP_ROOT;
 process.env.KONOHA_HOME = path.join(TMP_ROOT, '.konoha');
+delete process.env.ANTIGRAVITY_CONVERSATION_ID;
+delete process.env.ANTIGRAVITY_SESSION;
 
 let testsPassed = 0;
 
@@ -49,27 +52,7 @@ function cleanup() {
   try { fs.rmSync(TMP_ROOT, { recursive: true, force: true }); } catch (_) { /* best effort */ }
 }
 
-function writeFixture() {
-  const dir = path.join(SKILLS_ROOT, 'pentest-fixture');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'SKILL.md'), [
-    '---',
-    'name: pentest-fixture',
-    'description: fixture red skill for authorization tests',
-    'tags:',
-    '  - akatsuki',
-    '  - red-team',
-    'mode: red',
-    'requires_lab: true',
-    '---',
-    '',
-    '# Fixture',
-    '',
-    SECRET_MARKER
-  ].join('\n'), 'utf8');
-}
-
-writeFixture();
+writeAkatsukiFixture(SKILLS_ROOT, SECRET_MARKER);
 
 const authz = require('@konoha/domain');
 const labDb = require('../dist/src/workflow/akatsuki/lab_db');
@@ -685,5 +668,16 @@ runTest('G38 a dangling symlink inside the lab root is rejected, not treated as 
   }
 });
 
-cleanup();
-console.log(`\n${testsPassed} test cases passed.`);
+(async () => {
+  try {
+    await runAkatsukiBlueModeGateChecks();
+    testsPassed++;
+    console.log('  ✓ Akatsuki Blue Mode before Kage gate & fail-closed skip verified');
+  } finally {
+    cleanup();
+  }
+  console.log(`\n${testsPassed} test cases passed.`);
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

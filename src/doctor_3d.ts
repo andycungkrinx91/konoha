@@ -116,7 +116,9 @@ function get3DStatus(): Doctor3DStatus {
     // dcc_mcp unavailable
   }
 
-  let outputRoot = path.join(os.homedir(), '.konoha', '3d-output');
+  const home = process.env.HOME || process.env.USERPROFILE || os.homedir();
+  const konohaHome = process.env.KONOHA_HOME ? path.resolve(process.env.KONOHA_HOME) : path.join(home, '.konoha');
+  let outputRoot = path.join(konohaHome, '3d-output');
   try {
     const storage = require('./mcp/three_asset/storage_manager') as StorageManagerModule;
     if (storage.getOutputRoot) {

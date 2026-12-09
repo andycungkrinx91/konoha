@@ -90,7 +90,7 @@ function getTempDirs(isWin: boolean): string[] {
 
 function purgePackageCaches({ _ = false } = {}) {
   const isWin = process.platform === 'win32';
-  const { env: childEnv } = deployUtils.resolveCompatibleNodeEnv(process.env);
+  const { env: childEnv } = deployUtils.resolveCompatibleNodeEnv(process.env, { preserveCallerPathOrder: true });
   const spawnOpts: SpawnOptionsLike = { stdio: 'ignore', timeout: 60000, env: childEnv, windowsHide: true };
   if (isWin) spawnOpts.shell = true;
 

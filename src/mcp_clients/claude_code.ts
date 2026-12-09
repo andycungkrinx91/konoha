@@ -480,12 +480,48 @@ function _filterClaudePermissions(config: Record<string, unknown>): boolean {
   return filtered.length !== initialLength;
 }
 
+function _cleanClaudeSettingsHooks(config: Record<string, unknown>): boolean {
+  const hooks = config.hooks as Record<string, unknown> | undefined;
+  if (!hooks || typeof hooks !== 'object' || Array.isArray(hooks)) return false;
+  const konohaHookNeedles = ['konoha-native-blocker', 'konoha-bash-guard', 'workflow_reminder', 'rtk hook claude'];
+  let changed = false;
+  for (const eventKey of ['PreToolUse', 'UserPromptSubmit', 'SessionStart']) {
+    const list = hooks[eventKey];
+    if (!Array.isArray(list)) continue;
+    const before = list.length;
+    const nextGroups: unknown[] = [];
+    for (const group of list as Array<{ hooks?: Array<{ command?: string }> }>) {
+      if (group && Array.isArray(group.hooks)) {
+        const filteredInner = group.hooks.filter(
+          (entry) => !(entry?.command && konohaHookNeedles.some((needle) => entry.command!.includes(needle)))
+        );
+        if (filteredInner.length !== group.hooks.length) changed = true;
+        if (filteredInner.length > 0) nextGroups.push({ ...group, hooks: filteredInner });
+      } else {
+        nextGroups.push(group);
+      }
+    }
+    if (nextGroups.length !== before) changed = true;
+    hooks[eventKey] = nextGroups;
+  }
+  return changed;
+}
+
 function _cleanClaudeSettingsPermissions(silent: boolean, options: ClaudeCodeOptions = {}): void {
   const settingsPath = options.settingsPath ||
     (options.home ? path.join(options.home, '.claude', 'settings.json') : CLAUDE_SETTINGS);
   if (!fileExists(settingsPath)) return;
   try {
-    mergeJsonFile(settingsPath, _filterClaudePermissions, silent, { client: 'claude', ...options });
+    mergeJsonFile(
+      settingsPath,
+      (config) => {
+        const permChanged = _filterClaudePermissions(config);
+        const hookChanged = _cleanClaudeSettingsHooks(config);
+        return permChanged || hookChanged;
+      },
+      silent,
+      { client: 'claude', ...options }
+    );
   } catch (err) {
     require('@konoha/kernel').swallow(err, 'claude_code#cleanSettingsPermissions');
   }
@@ -543,6 +579,18 @@ function _restoreClaudeAgents(silent: boolean, options: ClaudeCodeOptions = {}):
   }
 }
 
+function _unlinkClaudeScriptIfPresent(scriptPath: string, isSilent: boolean): void {
+  if (!fileExists(scriptPath)) return;
+  try {
+    fs.unlinkSync(scriptPath);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code === 'ENOENT') return;
+    swallowedError.swallow(err, 'claude_code#removeClaudeCodeConfig');
+    if (!isSilent) process.stderr.write(`! Failed to remove ${scriptPath}: ${err instanceof Error ? err.message : String(err)}\n`);
+  }
+}
+
 function removeClaudeCodeConfig(silent = true, options: ClaudeCodeOptions = {}): boolean {
   const { opts, isSilent } = resolveOpts(silent, options);
   const claudeJsonPath = opts.configPath || (opts.home ? path.join(opts.home, '.claude.json') : CLAUDE_JSON);
@@ -562,6 +610,11 @@ function removeClaudeCodeConfig(silent = true, options: ClaudeCodeOptions = {}):
   _cleanClaudeSettingsPermissions(isSilent, opts);
   _removeClaudeInstructions(isSilent, opts);
   _restoreClaudeAgents(isSilent, opts);
+
+  const targetHome = opts.home || HOME;
+  for (const scriptName of ['konoha-native-blocker.js', 'konoha-bash-guard.js']) {
+    _unlinkClaudeScriptIfPresent(path.join(targetHome, '.local', 'bin', scriptName), isSilent);
+  }
 
   return true;
 }

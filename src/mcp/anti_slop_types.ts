@@ -24,6 +24,9 @@ export interface AislopScanResult {
   warnings: number;
   total_issues?: number;
   error: string | null;
+  gate_stage?: 'intermediate' | 'final';
+  scan_mode?: 'incremental' | 'full';
+  scanned_files?: string[];
   configSource?: {
     client: string | null;
     source: string;
@@ -41,9 +44,12 @@ export interface AislopScanOptions {
   mockOutput?: unknown;
   targetFiles?: string[];
   changedFiles?: string[];
+  createdFiles?: string[];
   customCmd?: string;
   timeoutMs?: number;
   changes?: boolean;
   staged?: boolean;
   verbose?: boolean;
+  gateStage?: 'intermediate' | 'final';
+  incremental?: boolean;
 }

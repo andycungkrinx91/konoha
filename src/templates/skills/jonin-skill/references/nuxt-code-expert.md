@@ -32,23 +32,23 @@ All generated Nuxt code must follow dynamic, domain-driven composition rather th
 
 :root {
   --bg-canvas: #0c0a0a;
-  --grad-1: #4f46e5;
-  --grad-2: #8b5cf6;
-  --grad-3: #ec4899;
-  --grad-4: #06b6d4;
+  --grad-1: #0284c7;
+  --grad-2: #0ea5e9;
+  --grad-3: #f43f5e;
+  --grad-4: #14b8a6;
   --theme-primary: var(--grad-1);
   --theme-accent: var(--grad-4);
   --theme-gradient: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
   --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
-  --theme-glow: rgba(79, 70, 229, 0.35);
+  --theme-glow: rgba(14, 165, 233, 0.35);
   --theme-surface: rgba(18, 15, 16, 0.68);
   --theme-border: rgba(244, 239, 236, 0.18);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
 }
 
-[data-theme="nebula"] {
-  --grad-1: #4f46e5; --grad-2: #7c3aed; --grad-3: #ec4899; --grad-4: #06b6d4;
-  --theme-glow: rgba(79, 70, 229, 0.35);
+[data-theme="obsidian"] {
+  --grad-1: #0284c7; --grad-2: #0ea5e9; --grad-3: #f43f5e; --grad-4: #14b8a6;
+  --theme-glow: rgba(14, 165, 233, 0.35);
 }
 [data-theme="aurora"] {
   --grad-1: #059669; --grad-2: #10b981; --grad-3: #06b6d4; --grad-4: #3b82f6;
@@ -71,15 +71,15 @@ All generated Nuxt code must follow dynamic, domain-driven composition rather th
   --theme-glow: rgba(220, 38, 38, 0.35);
 }
 [data-theme="sakura"] {
-  --grad-1: #db2777; --grad-2: #f472b6; --grad-3: #a855f7; --grad-4: #fb7185;
-  --theme-glow: rgba(219, 39, 119, 0.35);
+  --grad-1: #e11d48; --grad-2: #fb7185; --grad-3: #f59e0b; --grad-4: #0ea5e9;
+  --theme-glow: rgba(225, 29, 72, 0.35);
 }
 [data-theme="cyberpunk"] {
-  --grad-1: #7c3aed; --grad-2: #d946ef; --grad-3: #06b6d4; --grad-4: #22d3ee;
-  --theme-glow: rgba(124, 58, 237, 0.35);
+  --grad-1: #0ea5e9; --grad-2: #22d3ee; --grad-3: #14b8a6; --grad-4: #f59e0b;
+  --theme-glow: rgba(14, 165, 233, 0.35);
 }
 [data-theme="midnight"] {
-  --grad-1: #1e293b; --grad-2: #334155; --grad-3: #6366f1; --grad-4: #38bdf8;
+  --grad-1: #1e293b; --grad-2: #334155; --grad-3: #0ea5e9; --grad-4: #38bdf8;
   --theme-glow: rgba(30, 41, 59, 0.35);
 }
 [data-theme="gold"] {
@@ -100,19 +100,7 @@ body {
   box-shadow: var(--glass-specular);
 }
 
-@keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 8px 0 var(--theme-glow); }
-  50% { box-shadow: 0 0 20px 4px var(--theme-glow); }
-}
-
-.glow-card {
-  position: relative;
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
-  will-change: transform;
-}
-.glow-card:hover {
-  animation: pulse-glow 2s ease-in-out infinite;
-}
+/* Animate cards and glow accents using motion-v (<Motion>, <AnimatePresence>) or 'motion' JS API — never CSS @keyframes alone. */
 ```
 
 ### 2. `theme-switcher.component.ts` (Optional — only when the brief has multiple themes)
@@ -128,6 +116,7 @@ body {
 ```vue
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue';
+import { Motion, AnimatePresence } from 'motion-v';
 import { PhCaretLeft, PhCaretRight, PhPlay, PhPause, PhSparkle } from '@phosphor-icons/vue';
 
 interface Slide {
@@ -143,12 +132,14 @@ const props = defineProps<{ slides: Slide[] }>();
 
 const current = ref(0);
 const isPlaying = ref(true);
+const reduceMotion = ref(false);
 const tilt = ref({ x: 0, y: 0 });
 const containerRef = ref<HTMLElement | null>(null);
 
-let intervalId: any = null;
+let intervalId: ReturnType<typeof setInterval> | null = null;
 
 onMounted(() => {
+  reduceMotion.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   startAutoplay();
 });
 
@@ -158,7 +149,7 @@ onUnmounted(() => {
 
 function startAutoplay() {
   stopAutoplay();
-  if (props.slides.length <= 1) return;
+  if (props.slides.length <= 1 || reduceMotion.value) return;
   intervalId = setInterval(() => {
     if (isPlaying.value) {
       current.value = (current.value + 1) % props.slides.length;
@@ -171,7 +162,7 @@ function stopAutoplay() {
 }
 
 function handleMouseMove(e: MouseEvent) {
-  if (!containerRef.value) return;
+  if (!containerRef.value || reduceMotion.value) return;
   const rect = containerRef.value.getBoundingClientRect();
   const x = ((e.clientX - rect.left) / rect.width - 0.5) * 16;
   const y = ((e.clientY - rect.top) / rect.height - 0.5) * -16;
@@ -184,29 +175,36 @@ function handleMouseLeave() {
 </script>
 
 <template>
-  <div
+  <section
     v-if="slides && slides.length > 0"
     ref="containerRef"
+    aria-roledescription="carousel"
+    aria-label="Featured showcase banner"
     @mousemove="handleMouseMove"
     @mouseleave="handleMouseLeave"
-    class="relative w-full overflow-hidden rounded-3xl bg-zinc-950 text-white min-h-[460px] md:min-h-[560px] flex items-center shadow-2xl"
+    class="relative w-full overflow-hidden bg-zinc-950 text-white min-h-[75dvh] flex items-center"
     style="perspective: 1200px"
   >
-    <div
-      class="absolute inset-0 transition-transform duration-500 ease-out"
-      :style="{
-        transform: `scale(1.05) rotateX(${tilt.y}deg) rotateY(${tilt.x}deg) translateZ(10px)`
-      }"
-    >
-      <img
-        :src="slides[current].image"
-        :alt="slides[current].title"
-        class="w-full h-full object-cover opacity-40 brightness-75"
-      />
-      <div class="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent" />
-    </div>
+    <AnimatePresence mode="wait">
+      <Motion
+        :key="slides[current].id"
+        as="div"
+        :initial="reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 1.04 }"
+        :animate="{ opacity: 1, scale: 1.02, rotateX: tilt.y, rotateY: tilt.x }"
+        :exit="reduceMotion ? { opacity: 1 } : { opacity: 0 }"
+        :transition="{ type: 'spring', stiffness: 220, damping: 26 }"
+        class="absolute inset-0"
+      >
+        <img
+          :src="slides[current].image"
+          :alt="slides[current].title"
+          class="w-full h-full object-cover opacity-55 brightness-90"
+        />
+        <div class="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent" />
+      </Motion>
+    </AnimatePresence>
 
-    <div class="relative z-10 max-w-5xl mx-auto px-8 py-16 w-full flex flex-col justify-between min-h-[460px] md:min-h-[560px]">
+    <div class="relative z-10 w-full px-6 md:px-14 py-16 flex flex-col justify-between min-h-[75dvh]">
       <div>
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wider uppercase bg-white/10 backdrop-blur-lg backdrop-saturate-150 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] text-white mb-6">
           <PhSparkle class="w-3.5 h-3.5" style="color: var(--theme-accent)" />
@@ -267,7 +265,7 @@ function handleMouseLeave() {
         </div>
       </div>
     </div>
-  </div>
+  </section>
 </template>
 ```
 

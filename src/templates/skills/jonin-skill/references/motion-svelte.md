@@ -266,7 +266,7 @@ export function motionReveal(
     pointer.target = { x: ((e.clientX - r.left) / r.width - 0.5) * 2, y: -(((e.clientY - r.top) / r.height - 0.5) * 2) };
   }}
   onpointerleave={() => { pointer.target = { x: 0, y: 0 }; }}
-  class="relative w-full h-[400px] rounded-2xl overflow-hidden border border-[var(--border-subtle)] bg-slate-950"
+  class="relative w-full h-[400px] overflow-hidden"
 >
   <canvas bind:this={canvasEl} data-3d-stage="true" class="w-full h-full block"></canvas>
 </div>
@@ -328,6 +328,8 @@ export function mountScrollEffects(progressEl: HTMLElement | null, gridEl: HTMLE
     id: string;
     headline: string;
     summary: string;
+    image: string;
+    imageAlt?: string;
   }
 
   let { slides = [] as SlideItem[] } = $props<{ slides?: SlideItem[] }>();
@@ -364,6 +366,7 @@ export function mountScrollEffects(progressEl: HTMLElement | null, gridEl: HTMLE
   aria-roledescription="carousel"
   aria-label="Featured showcase highlights"
   tabindex="0"
+  style="position: relative; width: 100%; min-height: 75dvh; overflow: hidden;"
   onkeydown={(e) => {
     if (e.key === 'ArrowRight') { e.preventDefault(); selectSlide(activeIndex + 1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); selectSlide(activeIndex - 1); }
@@ -381,7 +384,8 @@ export function mountScrollEffects(progressEl: HTMLElement | null, gridEl: HTMLE
   }}
 >
   {#if slides[activeIndex]}
-    <div style="opacity: {0.75 + 0.25 * slideOffset.current}; transform: translateY({(1 - slideOffset.current) * 8}px);">
+    <img src={slides[activeIndex].image} alt={slides[activeIndex].imageAlt || slides[activeIndex].headline} style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0;" />
+    <div style="position: relative; z-index: 1; opacity: {0.75 + 0.25 * slideOffset.current}; transform: translateY({(1 - slideOffset.current) * 8}px);">
       <h2>{slides[activeIndex].headline}</h2>
       <p>{slides[activeIndex].summary}</p>
     </div>

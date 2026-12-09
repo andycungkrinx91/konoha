@@ -1,8 +1,8 @@
 # Konoha Canonical API Snapshot
 
-**Document Version:** 2.2.27  
+**Document Version:** 2.2.28  
 **Date:** 2026-11-17  
-**Status:** Machine-Readable & Authoritative Architecture Snapshot (v2.2.27)
+**Status:** Machine-Readable & Authoritative Architecture Snapshot (v2.2.28)
 
 ---
 
@@ -52,7 +52,7 @@ All tools (58 active) are served through the `konoha` MCP server over stdio JSON
 | `check_readiness` | `task: string, project_path?: string` | Check task prompt readiness before dispatch. | Gate approval status JSON |
 | `get_task_evidence` | `task_id: string` | Retrieve validation evidence for a task. | Evidence log JSON |
 | `get_slop_findings` | `task_id: string` | Retrieve anti-slop scan findings and report for a task. | Anti-slop scanner report JSON |
-| `anti_slop` | `project_path?: string, files?: any, changed_files?: array, task_id?: string, strict?: boolean` | Perform final Zero-AI-Slop audit across changed files or target paths during Kage review, verifying zero AI slop findings and a perfect 100/100 score. | Audit report or structured result JSON |
+| `anti_slop` | `project_path?: string, files?: any, changed_files?: array, task_id?: string, strict?: boolean, gate_stage?: string` | Zero-AI-Slop audit of changed files or target paths for Kage review; requires 100/100 and zero findings. | Audit report or structured result JSON |
 | `qa_codify` | `flow_path: string, out_path: string, name: string, lang?: string, skip_verification?: boolean` | Deterministically compiles a flow JSON file into a Playwright test specification after verifying it with the project's Playwright runner. | Playwright spec compilation confirmation JSON |
 | `qa_e2e_run` | `project_path: string, grep?: string, last_failed?: boolean, max_failures?: integer, headed?: boolean, timeout_ms?: integer` | Runs Playwright end-to-end regression suites in a target project with JSON reporting and returns a compact, capped execution summary under 2,000 characters with a verifiable run_id. | Structured E2E execution summary JSON |
 | `get_soul` | `agent_name?: string, project_path?: string, raw?: boolean` | Retrieve the Soul of Konoha (Ninja's Soul), universal shinobi tenets, and archetype persona voice for agents. | Soul document or structured data JSON |

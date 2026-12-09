@@ -154,7 +154,7 @@ if __name__ == "__main__":
 5. **Idempotency**: All destructive or state-mutating tools must require an `idempotency_key` argument.
 
 ### Agent MCP Client Consumption & Tool Discovery
-When acting as an AI Agent consuming external MCP servers:
+When operating as an agent consuming external MCP servers:
 1. **Dynamic Tool Discovery**: Check `list_resources` or `mcp_config.json` before assuming external capabilities do not exist.
 2. **Defensive Schema Querying**: Never guess database schema or table names. Always execute `list_tables` or `get_schema` before generating SQL queries (`execute_sql`).
 3. **Cross-System Workflow Loop**: Dynamically chain tools across domains: GitHub MCP (find issue) -> `grep_search` (locate file) -> `autonomous-tdd-debugger` (test & fix) -> GitHub MCP (create PR).

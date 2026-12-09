@@ -5,7 +5,10 @@ import {
   BUILD_FRAMEWORKS,
   DESIGN_BRIEF_FIELDS,
   inferDomainHints,
-  type FrameworkSpec
+  pickHeroLayoutPattern,
+  resolveFrameworkRoutingRefs,
+  type FrameworkSpec,
+  type HeroLayoutPatternSpec
 } from './build_spec_common';
 import { readPlanArtifact } from './gate_payload';
 import { WORKSPACE_PLAN_MARKER, readWorkspacePlanFile } from './workspace_plan';
@@ -50,12 +53,25 @@ export function cleanGoalPrompt(rawPrompt: unknown): string {
 }
 
 export function extractProjectTitle(goal: string): string {
-  const quoted = /(?:with\s+name|named|called|title)\s+[`"']([^`"']{2,80})[`"']/i.exec(goal);
+  const nameLabel = '\\b(?:with\\s+name|named|called|title(?:\\s*(?:is|:))?|(?:(?:site|web(?:site)?|app|project|store|brand)\\s+)?name(?:\\s+(?:of\\s+)?(?:site|web(?:site)?|app|project|store|brand))?\\s*(?:is|:))';
+  const quoted = new RegExp(`${nameLabel}\\s+[\`"']([^\`"']{2,80})[\`"']`, 'i').exec(goal);
   if (quoted && quoted[1]) return quoted[1].trim();
-  const unquoted = /(?:with\s+name|named|called)\s+([A-Z][A-Za-z0-9 &_-]{1,60}?)(?=\s+(?:with|using|for|that|which|and|in|on)\b|[.,;!?]|$)/i.exec(goal);
+  const unquoted = new RegExp(`${nameLabel}\\s+([A-Z0-9][A-Za-z0-9 &_-]{1,60}?)(?=\\s+(?:with|using|for|that|which|and|in|on)\\b|[.,;!?]|$)`, 'i').exec(goal);
   if (unquoted && unquoted[1]) return unquoted[1].trim();
-  const clean = goal.replace(/^(?:please\s+)?(?:build|create|make|develop|implement|fix|refactor|audit|write)\s+(?:a\s+|an\s+|new\s+)?/i, '').trim();
+  const clean = goal.replace(/^(?:please\s+)?(?:build|create|make|develop|implement|fix|refactor|audit|write)\s+(?:(?:me|us)\s+)?(?:a\s+|an\s+|the\s+|new\s+)?/i, '').trim();
   return clean.length > 72 ? `${clean.slice(0, 69)}...` : (clean || 'Konoha Task');
+}
+
+export function resolveFrontendRoutedRefs(goal: string, agent: string): string[] {
+  const fw = _hasBackendOnlyOverride(goal) ? null : detectFrameworkSpec(goal, agent);
+  return fw ? resolveFrameworkRoutingRefs(fw.canonical) : [];
+}
+
+const BACKEND_OVERRIDE_RE = /\b(?:backend|rest\s+api|graphql|grpc|microservice|database|postgres|sqlite|webhook|cron|cli\s+tool|daemon|worker\s+queue)\b/i;
+const EXPLICIT_FRONTEND_TECH_RE = /\b(?:next\.?js|nextjs|sveltekit|svelte\s*5?|nuxt\.?js|nuxt|vue\s*3?|vuejs|angular|react|frontend|ui|landing\s*page|website|web\s*app)\b/i;
+
+function _hasBackendOnlyOverride(goal: string): boolean {
+  return BACKEND_OVERRIDE_RE.test(goal) && !EXPLICIT_FRONTEND_TECH_RE.test(goal);
 }
 
 export function detectFrameworkSpec(goal: string, agent: string): FrameworkSpec | null {
@@ -137,14 +153,15 @@ function _finalizeTasks(tasks: GatePlanTask[], agent: string, refinement: string
       priority: 'high'
     });
   }
-  return tasks.map((t) => ({ ...t, content: t.task }));
+  return tasks;
 }
 
 function _buildFrontendTasks(
   title: string,
   fw: FrameworkSpec,
   requirements: string[],
-  refinement: string
+  refinement: string,
+  heroLayout: HeroLayoutPatternSpec
 ): GatePlanTask[] {
   const slug = _buildSlug(title);
   const reqSummary = requirements.length > 0
@@ -154,7 +171,7 @@ function _buildFrontendTasks(
     {
       id: 'task_1',
       agent: 'jonin',
-      task: `Scaffold ${fw.display} workspace (${slug}), author the Design Brief (${DESIGN_BRIEF_FIELDS.slice(0, 4).join(', ')}), and configure semantic design tokens & Tailwind/CSS theme.`,
+      task: `Scaffold ${fw.display} workspace (${slug}), author the Design Brief (${DESIGN_BRIEF_FIELDS.slice(0, 4).join(', ')}), configure 4-gradient tokens, and wire Light/Dark/System [data-theme-toggle] (localStorage + matchMedia prefers-color-scheme, 0-FOUC <head> script).`,
       status: 'pending',
       priority: 'high'
     },
@@ -168,21 +185,35 @@ function _buildFrontendTasks(
     {
       id: 'task_3',
       agent: 'jonin',
-      task: `Build 4-gradient color system (4-stop harmonious gradient palette across ambient canvas, mesh, hero, and accent surfaces — no flat single-color or 2-stop stock shells), Full Glassmorphism surfaces (backdrop-filter: blur(18px) saturate(180%), translucent rgba tokens, 1px luminous hairline borders, specular inner-glow), Unique Navigation Menu, Interactive Hero Banner Carousel, Full Motion & Modern Scroll Interaction Effects (prefers-reduced-motion safe, zero CLS), WCAG AA contrast (>= 4.5:1), zero emojis, and Konoha branding footer/meta.`,
+      task: `Call konoha.build_from_text first; ship hero layout [${heroLayout.id}] (carousel optional if multi-slide), Light/Dark/System data-theme-toggle, 4-gradient-system, full-glassmorphism, motion-choreography, mobile-only data-bottom-dock, THREE.Timer+PCFShadowMap, Phosphor icons, and report via konoha.report_from_agent.`,
       status: 'pending',
       priority: 'high'
     },
     {
       id: 'task_4',
       agent: 'jonin',
-      task: `Add automated smoke & Playwright UI tests (375/768/1440 viewports), verify real-time live builder via \`konoha dev --once\`, and pass ${fw.validation.join(' + ')} with 0 errors and 0 warnings.`,
+      task: 'Add automated smoke & Playwright responsive UI tests (375/768/1440 viewports) and verify real-time live builder via `konoha dev --once`.',
       status: 'pending',
       priority: 'medium'
     },
     {
       id: 'task_5',
+      agent: 'anbu',
+      task: `Run framework CLI validation (${fw.validation.join(' + ')}) exiting with code 0 (0 errors and 0 warnings).`,
+      status: 'pending',
+      priority: 'medium'
+    },
+    {
+      id: 'task_6',
+      agent: 'akatsuki',
+      task: 'Run `konoha.akatsuki` Blue Mode security audit (CSP, XSS/script-injection hardening, auth/payment validation, `auditErrorSuppression`, 0 High/Critical CVEs).',
+      status: 'pending',
+      priority: 'high'
+    },
+    {
+      id: 'task_7',
       agent: 'kage',
-      task: 'Run Zero-AI-Slop scan (`aislop scan --changes`), security & dependency audit, and Kage final delivery gate (>= 98% confidence).',
+      task: 'Run Zero-AI-Slop two-step gate (`aislop scan --changes` 100/100, `antislop` 0 findings) and `@advisor` / Kage final delivery gate (>= 98% confidence).',
       status: 'pending',
       priority: 'medium'
     }
@@ -257,31 +288,47 @@ function _buildEngineeringTasks(
 export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGate1Plan {
   const goal = cleanGoalPrompt(input.prompt);
   const rawLead = String(input.selectedAgent || '').trim().toLowerCase();
-  const leadAgent = (!rawLead || rawLead === 'sannin' || rawLead === 'auto') ? 'anbu' : rawLead;
+  const hasExplicitSpecialist = Boolean(rawLead && rawLead !== 'sannin' && rawLead !== 'auto');
+  const backendOnly = _hasBackendOnlyOverride(goal);
+  const defaultSpecialist = !backendOnly && detectFrameworkSpec(goal, 'jonin') ? 'jonin' : 'anbu';
+  const candidateLead = hasExplicitSpecialist ? rawLead : defaultSpecialist;
   const track = String(input.executionTrack || 'full_sdlc').trim();
   const title = extractProjectTitle(goal);
-  const fw = detectFrameworkSpec(goal, leadAgent);
+  const fw = backendOnly ? null : detectFrameworkSpec(goal, candidateLead);
   const requirements = _extractExplicitRequirements(goal);
   const domainHints = inferDomainHints(goal);
   const refinement = String(input.refinement || '').trim();
-  const skillsList = Array.isArray(input.routedSkills)
-    ? input.routedSkills.filter((s) => typeof s === 'string' && s.trim()).slice(0, 8)
+  const rawSkills = Array.isArray(input.routedSkills)
+    ? input.routedSkills.filter((s) => typeof s === 'string' && s.trim())
     : [];
+  const fwRefs = fw ? resolveFrameworkRoutingRefs(fw.canonical) : [];
+  const heroLayout = fw ? pickHeroLayoutPattern(title) : null;
+  const isGenericSkill = (s: string) => s === 'i-have-adhd' || s.startsWith('antislop');
+  const filteredRaw = rawSkills.filter((x) => !(fw && isGenericSkill(x)));
+  const orderedRaw = fw
+    ? filteredRaw
+    : [...filteredRaw.filter((x) => !isGenericSkill(x)), ...filteredRaw.filter(isGenericSkill)];
+  const mergedSkills: string[] = [];
+  for (const s of [...orderedRaw, ...fwRefs]) {
+    if (!mergedSkills.includes(s)) mergedSkills.push(s);
+  }
+  const skillsList = mergedSkills.slice(0, 8);
 
   const preserveExisting = Array.isArray(input.existingTasks)
     && input.existingTasks.length > 1
     && !refinement;
+  const useFrontendTasks = !preserveExisting && Boolean(fw);
+  const leadAgent = useFrontendTasks ? 'jonin' : candidateLead;
   const tasks: GatePlanTask[] = preserveExisting
     ? (input.existingTasks as GatePlanTask[]).map((t, i) => ({
       id: String(t.id || `task_${i + 1}`),
       agent: String(t.agent || leadAgent),
       task: cleanGoalPrompt(t.task || t.content || '') || `Execute step ${i + 1}`,
-      content: cleanGoalPrompt(t.task || t.content || '') || `Execute step ${i + 1}`,
       status: String(t.status || 'pending'),
       ...(t.parallel_group ? { parallel_group: t.parallel_group } : {})
     }))
-    : (fw
-      ? _buildFrontendTasks(title, fw, requirements, refinement)
+    : (fw && heroLayout
+      ? _buildFrontendTasks(title, fw, requirements, refinement, heroLayout)
       : _buildEngineeringTasks(goal, leadAgent, input.parallelWorkstreams, refinement));
 
   const sections: string[] = [];
@@ -298,25 +345,26 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
   ];
   sections.push(overviewLines.join('\n'));
 
-  if (fw) {
+  if (fw && heroLayout) {
     const slug = _buildSlug(title);
     const scaffoldCmd = fw.scaffold_command.replace('<project-name>', slug);
     sections.push([
       `## Architecture & Tech Stack`,
       `- **Framework:** ${fw.display} (\`${fw.canonical}\`)`,
+      `- **Package Manager:** pnpm (use \`pnpm\` exclusively; never \`npm\` or \`yarn\`)`,
       `- **Scaffolding:** \`${scaffoldCmd}\``,
       `- **Routing:** ${fw.routing}`,
       `- **Required Scripts:** ${fw.required_scripts.map((s) => `\`${s}\``).join(', ')}`,
-      `- **Modern UI/UX & Motion Standard:** 4-gradient color system (4-stop / 4-color harmonious gradient palette for ambient canvas, mesh, hero, and accent surfaces — no flat single-color or 2-stop stock shells), Full Glassmorphism surfaces (\`backdrop-filter: blur(18px) saturate(180%)\`, translucent rgba surface tokens, 1px luminous hairline borders, subtle specular highlight/inner-glow, WCAG AA >= 4.5:1 contrast), Unique Navigation Menu, Interactive Hero Banner Carousel (prev/next, dots, keyboard/touch, pause on hover/focus), Full Motion & Modern Scroll Interaction Effects (scroll-reveal/stagger, scroll progress, sticky header response, subtle parallax depth — \`prefers-reduced-motion\` safe, zero CLS), zero emojis, and Konoha branding (\`Build by konoha\` footer + \`<meta name="generator" content="Build by konoha">\`).`,
-      `- **Live Preview:** Launch real-time builder with \`konoha dev\` (\`konoha run dev\` / \`pnpm dev\`) with automatic browser guards in headless/CI/Docker environments.`
+      `- **UI/Motion/3D Contract:** Call \`konoha.build_from_text\` (or \`build_from_source\`) first and \`konoha.report_from_agent\` with all UI files. Apply non-purple 4-gradient color system (\`--grad-1..--grad-4\`, \`--grad-mesh\`, \`--grad-ambient\`), Full Glassmorphism (\`backdrop-filter: blur(18px) saturate(180%)\`, 1px hairline border, inset 0 1px 0, WCAG AA >= 4.5:1), full Framer Motion choreography (\`motion/react\`, \`motion-v\`, \`svelte/motion\`, \`motion\`), Light/Dark/System \`data-theme-toggle\` (\`light|dark|system\`, \`localStorage\`, \`matchMedia\`, 0-FOUC \`<head>\`, \`--header-scrolled-bg\`/\`--header-scrolled-fg\`), compact desktop nav + mobile-only \`data-bottom-dock\` (\`md:hidden\`, \`pb-20\`, zero drawer), creative full-width \`w-full\` hero \`${heroLayout.id}\` (${heroLayout.structure}; multi-slide carousel optional), \`THREE.Timer\` + \`PCFShadowMap\`,${fw.canonical === 'nextjs' ? ' `<html data-scroll-behavior="smooth">`,' : ''} Phosphor icons (no \`lucide-*\`, 0 emojis), and \`Build by konoha\` footer + meta.`,
+      `- **Live Preview:** Launch real-time builder with \`konoha dev\` (\`konoha run dev\` / \`pnpm dev\`).`
     ].join('\n'));
 
     sections.push([
       `## Implementation Phases`,
-      `1. **Phase 1 — Architecture & Design System:** Author the Design Brief, scaffold the ${fw.display} app, configure semantic 4-gradient palette tokens (\`--grad-1..--grad-4\`, \`--grad-mesh\`), full glassmorphism tokens (translucent rgba, blur+saturate, 1px luminous hairline border, specular inner-glow), typography, WCAG AA color contrast (>= 4.5:1), and layout shell.`,
-      `2. **Phase 2 — Domain Data & Core Features:** Implement typed data modules and interactive user flows requested in the goal${requirements.length > 0 ? ' (catalog/data seeding, filtering, and payment/checkout flows as specified)' : ''}.`,
-      `3. **Phase 3 — Interactive UI, Motion & Scroll Choreography:** Build 4-gradient ambient/mesh/hero/accent layers, full glassmorphism cards and overlays, unique navigation, interactive hero banner carousel, scroll-triggered reveals/progress/parallax, and responsive 375/768/1440 layouts.`,
-      `4. **Phase 4 — Verification & Delivery Gate:** Run automated tests, Playwright browser checks, \`konoha dev --once\`, \`${fw.validation.join('`, `')}\`, \`aislop scan --changes\`, and Kage review.`
+      `1. **Phase 1 — Architecture & Tokens:** Author Design Brief, call \`konoha.build_from_text\`, scaffold ${fw.display}, wire 4-gradient tokens, glassmorphism surfaces, typography, Light/Dark/System \`data-theme-toggle\` (0-FOUC + scrolled header tokens), and ${fw.canonical === 'nextjs' ? '`<html data-scroll-behavior="smooth">` shell' : 'semantic root layout shell'}.`,
+      `2. **Phase 2 — Domain Data & Core Features:** Implement typed data modules and interactive flows${requirements.length > 0 ? ' (catalog/data seeding, filtering, and payment/checkout flows)' : ''}.`,
+      `3. **Phase 3 — Hero, Nav, Motion & 3D:** Build creative \`${heroLayout.id}\` full-width \`w-full\` hero, motion choreography across cards/scroll, compact desktop nav + mobile-only \`data-bottom-dock\`, frameless \`THREE.Timer\`/\`PCFShadowMap\` 3D stage, and 375/768/1440 responsive layouts.`,
+      `4. **Phase 4 — Verification Gate:** Run tests, Playwright browser checks across light/dark/system, \`konoha dev --once\`, \`${fw.validation.join('`, `')}\`, \`aislop scan --changes\`, and Kage review.`
     ].join('\n'));
   } else {
     sections.push([
@@ -339,11 +387,11 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
     ...tasks.map((t) => `- [ ] **${t.id}** (\`@${t.agent}\`): ${t.task}`)
   ].join('\n'));
 
-  if (fw) {
+  if (fw && heroLayout) {
     sections.push([
       `## Target Deliverables`,
       `- Production-ready ${fw.display} application with \`package.json\` scripts (${fw.required_scripts.map((s) => `\`${s}\``).join(', ')}, \`pnpm test\`).`,
-      `- Typed domain data modules, responsive pages, 4-gradient ambient/mesh/hero/accent color system, full glassmorphism UI, unique navigation, interactive hero carousel, and scroll interaction effects.`,
+      `- Typed domain data modules, responsive pages matching the Architecture contract above (hero \`${heroLayout.id}\`, Light/Dark/System \`data-theme-toggle\`, 4-gradient + glass UI, mobile \`data-bottom-dock\`).`,
       `- Automated smoke/Playwright verification script wired into the project test runner.`
     ].join('\n'));
 
@@ -405,10 +453,17 @@ export function ensureCompiledGate1Plan(
   const rawPrompt = String(options.prompt || status.prompt || '').trim();
   if (!rawPrompt) return null;
 
-  const selectedAgent = String(status.selected_agent || status.assigned_agent || '').trim()
-    || (Array.isArray(status.tasks) && status.tasks[0] && typeof (status.tasks[0] as Record<string, unknown>).agent === 'string'
-      ? String((status.tasks[0] as Record<string, unknown>).agent)
-      : 'anbu');
+  const explicitAgent = String(status.selected_agent || status.assigned_agent || '').trim();
+  const nonStubTaskAgent = (!isRawPromptTaskStub(status.tasks, rawPrompt)
+    && Array.isArray(status.tasks)
+    && status.tasks[0]
+    && typeof (status.tasks[0] as Record<string, unknown>).agent === 'string')
+    ? String((status.tasks[0] as Record<string, unknown>).agent).trim()
+    : '';
+  const selectedAgent = (explicitAgent && !['sannin', 'auto'].includes(explicitAgent.toLowerCase()))
+    ? explicitAgent
+    : (nonStubTaskAgent
+      || (!_hasBackendOnlyOverride(rawPrompt) && detectFrameworkSpec(rawPrompt, 'jonin') ? 'jonin' : 'anbu'));
 
   const compiled = compileGate1ActionPlan({
     prompt: rawPrompt,

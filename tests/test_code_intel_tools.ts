@@ -408,6 +408,204 @@ async function run() {
   }
   assert.strictEqual(passes, 1, 'Concurrent first-use queries must share one index pass');
 
+  // --- Track 2B: auto-index cap, .mo exclusion, omitted-root prewarm ----
+  const autoIndexMod = require('../dist/src/code_intel/auto_index');
+  const codeConfigMod = require('../dist/src/code_intel/config');
+  assert.strictEqual(autoIndexMod.AUTO_INDEX_MAX_FILES, 10000, 'AUTO_INDEX_MAX_FILES must support large repos such as Django (10000)');
+  assert.strictEqual(codeConfigMod.isExcludedFile('django/conf/locale/es/LC_MESSAGES/django.mo'), true, 'Compiled .mo locale binaries must be excluded');
+
+  const OMIT_SYM_ROOT = path.join(tmpRoot, 'omit-sym-repo');
+  const OMIT_SEARCH_ROOT = path.join(tmpRoot, 'omit-search-repo');
+  fs.mkdirSync(OMIT_SYM_ROOT, { recursive: true });
+  fs.mkdirSync(OMIT_SEARCH_ROOT, { recursive: true });
+  fs.writeFileSync(path.join(OMIT_SYM_ROOT, 'sample_sym.js'), 'function omittedRootSymbolProbe(v) { return v + 7; }\n', 'utf8');
+  fs.writeFileSync(path.join(OMIT_SEARCH_ROOT, 'sample_search.js'), 'function omittedRootSearchProbe(v) { return v + 9; }\n', 'utf8');
+  const prevWsRoot = router.getWorkspaceRoot();
+  try {
+    router.setWorkspaceRoot(OMIT_SYM_ROOT);
+    assert.deepStrictEqual(tools.code_status({ root: OMIT_SYM_ROOT }).roots, []);
+    const omitSymRes = await tools.code_symbol_async({ name: 'omittedRootSymbolProbe' });
+    assert.ok(!omitSymRes.error, `Omitted-root code_symbol_async must not error: ${omitSymRes.error}`);
+    assert.ok(omitSymRes.symbols.some((s: { path: string }) => s.path === 'sample_sym.js'), 'Omitted-root code_symbol_async must prewarm active workspace root');
+    assert.strictEqual(tools.code_status({ root: OMIT_SYM_ROOT }).roots.length, 1);
+
+    router.setWorkspaceRoot(OMIT_SEARCH_ROOT);
+    assert.deepStrictEqual(tools.code_status({ root: OMIT_SEARCH_ROOT }).roots, []);
+    const omitSearchRes = await tools.code_search_async({ query: 'omittedRootSearchProbe', semantic: false, rerank: false });
+    assert.ok(!omitSearchRes.error, `Omitted-root code_search_async must not error: ${omitSearchRes.error}`);
+    assert.ok(omitSearchRes.hits.some((h: { path: string }) => h.path === 'sample_search.js'), 'Omitted-root code_search_async must prewarm active workspace root');
+
+    router.setWorkspaceRoot(path.join(tmpRoot, 'nonexistent-workspace-root'));
+    const missingWsRes = await tools.code_symbol_async({ name: 'omittedRootSymbolProbe' });
+    assert.ok(!missingWsRes.error, `Nonexistent fallback workspace root must prewarm-skip gracefully: ${missingWsRes.error}`);
+
+    // Unsafe fallback roots ($HOME, os.homedir(), filesystem root) must never auto-index on omitted root
+    const domainAutoIndexMod = require('../packages/domain/dist/code_intel/auto_index');
+    const SPY_POS_ROOT = path.join(tmpRoot, 'omit-spy-pos-repo');
+    fs.mkdirSync(SPY_POS_ROOT, { recursive: true });
+    fs.writeFileSync(path.join(SPY_POS_ROOT, 'spy_pos.js'), 'function spyPositiveProbe(v) { return v + 11; }\n', 'utf8');
+    const fsRoot = path.parse(tmpRoot).root;
+    let prewarmCalls = 0;
+    const origEnsureAsync = domainAutoIndexMod.ensureRootIndexedAsync;
+    domainAutoIndexMod.ensureRootIndexedAsync = async (...args: unknown[]) => {
+      prewarmCalls += 1;
+      return origEnsureAsync(...args);
+    };
+    try {
+      router.setWorkspaceRoot(SPY_POS_ROOT);
+      const posSymRes = await tools.code_symbol_async({ name: 'spyPositiveProbe' });
+      assert.ok(!posSymRes.error && posSymRes.symbols.some((s: { path: string }) => s.path === 'spy_pos.js'), 'Genuine unindexed project subdirectory must prewarm via domain auto_index');
+      assert.ok(prewarmCalls > 0, `Expected prewarmCalls > 0 on genuine unindexed subdirectory, got ${prewarmCalls}`);
+
+      prewarmCalls = 0;
+      for (const unsafeRoot of [tmpRoot, os.homedir(), fsRoot]) {
+        router.setWorkspaceRoot(unsafeRoot);
+        await tools.code_symbol_async({ name: 'omittedRootSymbolProbe' });
+        await tools.code_search_async({ query: 'omittedRootSearchProbe', semantic: false, rerank: false });
+      }
+      assert.strictEqual(prewarmCalls, 0, 'Omitted-root queries must skip prewarming HOME, os.homedir(), or filesystem root');
+      assert.deepStrictEqual(tools.code_status({ root: tmpRoot }).roots, [], 'HOME workspace root must remain unindexed');
+      assert.deepStrictEqual(tools.code_status({ root: fsRoot }).roots, [], 'Filesystem root must remain unindexed');
+    } finally {
+      domainAutoIndexMod.ensureRootIndexedAsync = origEnsureAsync;
+    }
+
+    // Symlinked-parent + nonexistent workspace root must match canonical realpath (e.g. macOS /var -> /private/var)
+    const REAL_SYM_BASE = path.join(tmpRoot, 'real-ws-parent');
+    const LINK_SYM_BASE = path.join(tmpRoot, 'link-ws-parent');
+    fs.mkdirSync(REAL_SYM_BASE, { recursive: true });
+    let symlinkCreated = false;
+    try {
+      fs.symlinkSync(REAL_SYM_BASE, LINK_SYM_BASE, process.platform === 'win32' ? 'junction' : 'dir');
+      symlinkCreated = true;
+    } catch (symErr) {
+      if (process.platform !== 'win32') throw symErr;
+    }
+    if (symlinkCreated) {
+      const linkNonexistentWs = path.join(LINK_SYM_BASE, 'nonexistent-child');
+      const realNonexistentWs = path.join(fs.realpathSync(REAL_SYM_BASE), 'nonexistent-child');
+      const siblingOutside = path.join(tmpRoot, 'sibling-outside-ws');
+      const commonMod = require('../packages/domain/dist/index.js').fileToolsCommon;
+      router.setWorkspaceRoot(linkNonexistentWs);
+      router.assertWithinAllowed(realNonexistentWs);
+      commonMod.assertWithinAllowed(realNonexistentWs, linkNonexistentWs, path.join(tmpRoot, 'unused-dev-root'));
+      assert.throws(() => router.assertWithinAllowed(siblingOutside), /Path outside workspace/);
+      assert.throws(() => commonMod.assertWithinAllowed(siblingOutside, linkNonexistentWs, path.join(tmpRoot, 'unused-dev-root')), /Path outside workspace/);
+      const symLinkOmitRes = await tools.code_symbol_async({ name: 'omittedRootSymbolProbe' });
+      assert.ok(!symLinkOmitRes.error, `Symlinked nonexistent workspace root must not error on omitted-root symbol lookup: ${symLinkOmitRes.error}`);
+    }
+  } finally {
+    router.setWorkspaceRoot(prevWsRoot);
+  }
+
+  // Credential dirs & config subpaths never enter walker or search index
+  for (const dirName of ['.ssh', '.gnupg', '.aws', '.kube', '.docker']) {
+    assert.strictEqual(codeConfigMod.isExcludedDir(dirName), true, `${dirName} dir must be excluded`);
+  }
+  assert.strictEqual(codeConfigMod.isExcludedDir('gh', '.config/gh'), true, '.config/gh dir must be excluded');
+  for (const [baseName, relPath] of [
+    ['.git-credentials', '.git-credentials'],
+    ['hosts.yml', '.config/gh/hosts.yml'],
+    ['config.json', '.docker/config.json'],
+    ['config', '.kube/config'],
+    ['credentials', '.aws/credentials'],
+    ['config', '.aws/config']
+  ]) {
+    assert.strictEqual(codeConfigMod.isExcludedFile(baseName, relPath), true, `${relPath} must be excluded`);
+  }
+  assert.strictEqual(codeConfigMod.isExcludedFile('config.json', 'project/config.json'), false, 'Ordinary config.json must stay indexable');
+
+  const CRED_REPO = path.join(tmpRoot, 'cred-exclusion-repo');
+  const walkerMod = require('../dist/src/code_intel/walker');
+  fs.mkdirSync(path.join(CRED_REPO, '.config', 'gh'), { recursive: true });
+  fs.mkdirSync(path.join(CRED_REPO, '.docker'), { recursive: true });
+  fs.mkdirSync(path.join(CRED_REPO, '.kube'), { recursive: true });
+  fs.mkdirSync(path.join(CRED_REPO, '.aws'), { recursive: true });
+  fs.writeFileSync(path.join(CRED_REPO, '.git-credentials'), 'https://user:secretToken@example.com\n', 'utf8');
+  fs.writeFileSync(path.join(CRED_REPO, '.config', 'gh', 'hosts.yml'), 'github.com:\n  oauth_token: secretToken\n', 'utf8');
+  fs.writeFileSync(path.join(CRED_REPO, '.docker', 'config.json'), '{"auths":{"reg":{"auth":"secretToken"}}}\n', 'utf8');
+  fs.writeFileSync(path.join(CRED_REPO, '.kube', 'config'), 'users:\n- user:\n    token: secretToken\n', 'utf8');
+  fs.writeFileSync(path.join(CRED_REPO, '.aws', 'credentials'), '[default]\naws_secret_access_key = secretToken\n', 'utf8');
+  fs.writeFileSync(path.join(CRED_REPO, 'safe_module.js'), 'function safePublicFn() { return 1; }\n', 'utf8');
+
+  assert.deepStrictEqual(
+    walkerMod.walk(CRED_REPO).files.map((f: { relPath: string }) => f.relPath),
+    ['safe_module.js'],
+    'Walker must skip .git-credentials, .config/gh/hosts.yml, .docker/config.json, .kube/config, and .aws/credentials'
+  );
+  await tools.code_index_async({ root: CRED_REPO, embed: false });
+  const credHits = tools.code_search({ root: CRED_REPO, query: 'secretToken' });
+  assert.strictEqual(credHits.total, 0, 'Credential files must yield 0 code_search hits');
+
+  // --- Track D: code_symbol impact_summary, startup prewarm, two-phase large repo ---
+  const domainToolsMod = require('../packages/domain/dist/code_intel/tools');
+  const domainAutoIdxMod = require('../packages/domain/dist/code_intel/auto_index');
+
+  const symWithCallers = tools.code_symbol({ root: REPO, name: 'add' });
+  assert.ok(symWithCallers.impact_summary && symWithCallers.impact_summary.total_refs >= 1, 'code_symbol must attach impact_summary when callers exist');
+  assert.ok(symWithCallers.impact_summary.sample_callers.some((c: { path: string }) => c.path === 'lib/math.js'), 'impact_summary.sample_callers must include caller file');
+  const prevDisableImpact = process.env.KONOHA_DISABLE_IMPACT_SUMMARY;
+  try {
+    process.env.KONOHA_DISABLE_IMPACT_SUMMARY = '1';
+    assert.strictEqual(tools.code_symbol({ root: REPO, name: 'add' }).impact_summary, undefined, 'KONOHA_DISABLE_IMPACT_SUMMARY=1 must omit impact_summary for ablation');
+  } finally {
+    if (prevDisableImpact === undefined) delete process.env.KONOHA_DISABLE_IMPACT_SUMMARY;
+    else process.env.KONOHA_DISABLE_IMPACT_SUMMARY = prevDisableImpact;
+  }
+  assert.strictEqual(tools.code_symbol({ root: CRED_REPO, name: 'safePublicFn' }).impact_summary, undefined, 'code_symbol must omit impact_summary when no callers exist');
+  const asyncSymImpact = await tools.code_symbol_async({ root: REPO, name: 'add', lsp: false });
+  assert.ok(asyncSymImpact.impact_summary && asyncSymImpact.impact_summary.total_refs >= 1, 'code_symbol_async must inherit impact_summary');
+
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(null), false);
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(tmpRoot), false, 'startBackgroundPrewarm must reject HOME root');
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(path.parse(tmpRoot).root), false, 'startBackgroundPrewarm must reject filesystem root');
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(path.join(tmpRoot, 'antigravity-ide')), false, 'startBackgroundPrewarm must reject IDE install dir');
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(REPO), false, 'startBackgroundPrewarm must skip already usable root');
+
+  const BG_REPO = path.join(tmpRoot, 'bg-prewarm-repo');
+  fs.mkdirSync(BG_REPO, { recursive: true });
+  fs.writeFileSync(path.join(BG_REPO, 'bg_mod.js'), 'function bgPrewarmFn() { return 1; }\n', 'utf8');
+  const prevRoEnv = process.env.KONOHA_READONLY;
+  try {
+    process.env.KONOHA_READONLY = '1';
+    assert.strictEqual(domainToolsMod.startBackgroundPrewarm(BG_REPO), false, 'startBackgroundPrewarm must skip read-only session');
+  } finally {
+    if (prevRoEnv === undefined) delete process.env.KONOHA_READONLY;
+    else process.env.KONOHA_READONLY = prevRoEnv;
+  }
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(BG_REPO), true, 'startBackgroundPrewarm must schedule unindexed project dir');
+  assert.strictEqual(domainToolsMod.startBackgroundPrewarm(BG_REPO), false, 'duplicate startup prewarm must coalesce');
+  for (let tick = 0; tick < 80 && tools.code_status({ root: BG_REPO }).roots.length === 0; tick += 1) {
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  assert.strictEqual(tools.code_status({ root: BG_REPO }).roots.length, 1, 'Background setImmediate prewarm must index BG_REPO');
+  const closedNull = await domainAutoIdxMod.ensureRootIndexedAsync({ open: false }, path.join(tmpRoot, 'closed-db-repo'));
+  assert.strictEqual(closedNull, null, 'Closed DB connection must return null gracefully during teardown');
+
+  const LARGE_REPO = path.join(tmpRoot, 'large-two-phase-repo');
+  fs.mkdirSync(path.join(LARGE_REPO, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(LARGE_REPO, 'tests'), { recursive: true });
+  for (let i = 0; i < 390; i += 1) {
+    fs.writeFileSync(path.join(LARGE_REPO, 'src', `m_${i}.js`), `function largeSrcFn_${i}() { return ${i}; }\n`, 'utf8');
+  }
+  for (let i = 0; i < 30; i += 1) {
+    fs.writeFileSync(path.join(LARGE_REPO, 'tests', `test_${i}.js`), `function largeTestFn_${i}() { return ${i}; }\n`, 'utf8');
+  }
+  const p1Row = await domainAutoIdxMod.ensureRootIndexedAsync(codeStore.openConnection(), LARGE_REPO);
+  assert.ok(p1Row && p1Row.status === 'stale' && Boolean(p1Row.indexed_at) && domainAutoIdxMod.isUsableRoot(p1Row), 'Phase 1 large repo must commit as usable stale snapshot');
+  assert.strictEqual(Number(p1Row.file_count), 390, 'Phase 1 must commit non-test files while deferring test files');
+  assert.strictEqual(tools.code_symbol({ root: LARGE_REPO, name: 'largeSrcFn_0' }).symbols[0].path, 'src/m_0.js');
+  assert.strictEqual(tools.code_symbol({ root: LARGE_REPO, name: 'largeSrcFn_0' }).index_incomplete, true);
+  assert.strictEqual(tools.code_search({ root: LARGE_REPO, query: 'largeSrcFn_0' }).index_incomplete, true);
+  assert.strictEqual(tools.code_symbol({ root: LARGE_REPO, name: 'largeTestFn_0' }).symbols.length, 0, 'Test files stay deferred before Phase 2 finishes');
+
+  await domainAutoIdxMod.waitForBackgroundPhase2(LARGE_REPO);
+  const p2Row = codeStore.getRoot(codeStore.openConnection(), LARGE_REPO);
+  assert.ok(p2Row && p2Row.status === 'fresh' && Number(p2Row.file_count) === 420, 'Phase 2 backfill must index all 420 files and flip root to fresh');
+  assert.strictEqual(tools.code_symbol({ root: LARGE_REPO, name: 'largeTestFn_0' }).symbols[0].path, 'tests/test_0.js');
+  assert.strictEqual(tools.code_symbol({ root: LARGE_REPO, name: 'largeSrcFn_0' }).index_incomplete, undefined);
+  assert.strictEqual(tools.code_search({ root: LARGE_REPO, query: 'largeSrcFn_0' }).index_incomplete, undefined);
+
   // --- removal -----------------------------------------------------------
   // Dispatched last: removal is the one case with an order dependency.
   const rawRemove = dispatchTool('code_remove', { root: REPO });

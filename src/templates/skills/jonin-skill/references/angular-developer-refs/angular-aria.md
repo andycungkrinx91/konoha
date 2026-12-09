@@ -2,7 +2,7 @@
 
 Angular Aria (`@angular/aria`) is a collection of headless, accessible directives that implement common WAI-ARIA patterns. These directives handle keyboard interactions, ARIA attributes, focus management, and screen reader support.
 
-**As an AI Agent, your role is to provide the HTML structure and CSS styling**, while the directives handle the complex accessibility logic.
+**As the implementing agent, your role is to provide the HTML structure and CSS styling**, while the directives handle the complex accessibility logic.
 
 ## Styling Headless Components
 

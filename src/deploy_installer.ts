@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
-import { loadBinLib, IS_WIN, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from '@konoha/kernel';
+import { loadBinLib, IS_WIN, swallow, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from '@konoha/kernel';
 import { pruneStaleRuntimeMirrors, applyPruneToCleanResult } from './deploy_runtime_prune';
 
 interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; TEMPLATES_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; }
@@ -85,6 +85,18 @@ function ensureDir(p: string): void {
   }
 }
 
+function writeFileBufferWithWinRetry(dest: string, buf: Buffer): void {
+  try {
+    fs.writeFileSync(dest, buf);
+  } catch (writeErr: unknown) {
+    const code = (writeErr as NodeJS.ErrnoException | null)?.code;
+    if (!IS_WIN || (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES')) throw writeErr;
+    try { fs.chmodSync(dest, 0o666); } catch { /* ignore */ }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    fs.writeFileSync(dest, buf);
+  }
+}
+
 function copyIfDifferent(src: string, dest: string): boolean {
   if (!fileExists(src) || path.resolve(src) === path.resolve(dest)) return false;
   try {
@@ -94,7 +106,7 @@ function copyIfDifferent(src: string, dest: string): boolean {
       if (srcBuf.equals(destBuf)) return false;
     }
     ensureDir(path.dirname(dest));
-    fs.writeFileSync(dest, srcBuf);
+    writeFileBufferWithWinRetry(dest, srcBuf);
     return true;
   } catch (err: unknown) {
     // Returning false silently used to hide a missing runtime file behind an
@@ -376,7 +388,7 @@ function cleanSingleTmpEntry(tmpDir: string, entryName: string, result: CleanRes
   try {
     let size = 0;
     try { size = fs.statSync(entryPath).size || 0; } catch { /* non-fatal */ }
-    fs.rmSync(entryPath, { recursive: true, force: true });
+    fs.rmSync(entryPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     result.purgedFiles++;
     result.reclaimedBytes += size;
     result.details.push(`tmp/${entryName}`);
@@ -412,11 +424,22 @@ function evaluatePurgeReason(name: string, _src: string): string | null {
   return null;
 }
 
+function unlinkWithWinRetry(itemPath: string): void {
+  try {
+    fs.unlinkSync(itemPath);
+  } catch (firstErr: unknown) {
+    const code = (firstErr as NodeJS.ErrnoException | null)?.code;
+    if (!IS_WIN || (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES')) throw firstErr;
+    try { fs.chmodSync(itemPath, 0o666); } catch { /* ignore */ }
+    fs.rmSync(itemPath, { force: true, maxRetries: 5, retryDelay: 50 });
+  }
+}
+
 function purgeRuntimeFile(itemPath: string, name: string, purgeReason: string, result: CleanResult): void {
   try {
     let size = 0;
     try { size = fs.statSync(itemPath).size; } catch { /* non-fatal */ }
-    fs.unlinkSync(itemPath);
+    unlinkWithWinRetry(itemPath);
     result.purgedFiles++;
     result.reclaimedBytes += size;
     result.details.push(`${name} (${purgeReason})`);
@@ -447,7 +470,7 @@ function vacuumActiveDatabase(target: string, result: CleanResult, silent: boole
 function handleRuntimeDirectoryItem(itemPath: string, name: string, result: CleanResult): void {
   if (!['__pycache__', '.pytest_cache', '.ruff_cache'].includes(name)) return;
   try {
-    fs.rmSync(itemPath, { recursive: true, force: true });
+    fs.rmSync(itemPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     result.purgedFiles++;
     result.details.push(`${name}/`);
   } catch (dirErr: unknown) {
@@ -541,11 +564,32 @@ function cleanKonohaRuntimeDir(options: { targetDir?: string; srcDir?: string; s
   return result;
 }
 
+function ensureWorkspaceLinksInRuntime(destDir: string, sourceRoot: string): void {
+  if (path.resolve(sourceRoot) === path.resolve(destDir)) return;
+  const nodeModulesDir = path.join(destDir, 'node_modules');
+  if (fs.lstatSync(nodeModulesDir, { throwIfNoEntry: false })?.isSymbolicLink()) return;
+  const scopeDir = path.join(nodeModulesDir, '@konoha');
+  ensureDir(scopeDir);
+  for (const [relWs] of resolveWorkspaceMirrorTargets(sourceRoot)) {
+    const pkgName = path.basename(relWs);
+    const targetPkgDir = path.join(destDir, relWs);
+    const linkDest = path.join(scopeDir, pkgName);
+    if (!fileExists(path.join(targetPkgDir, 'package.json')) || fileExists(linkDest)) continue;
+    try {
+      fs.symlinkSync(targetPkgDir, linkDest, process.platform === 'win32' ? 'junction' : 'dir');
+    } catch (symErr) {
+      swallow(symErr, 'deploy_installer#ensureWorkspaceLinksInRuntime:symlink');
+      fs.cpSync(targetPkgDir, linkDest, { recursive: true, dereference: true });
+    }
+  }
+}
+
 export {
   KONOHA_CANONICAL_TOOLS,
   buildKonohaFilesMcpEntry,
   installFileTools,
   syncRuntimeSubdirectories,
   resolveWorkspaceMirrorTargets,
+  ensureWorkspaceLinksInRuntime,
   cleanKonohaRuntimeDir
 };

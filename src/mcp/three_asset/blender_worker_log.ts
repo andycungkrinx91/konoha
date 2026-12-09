@@ -32,8 +32,14 @@ export function redactCredentials(text: unknown): string {
   return out;
 }
 
+function _konohaRoot(): string {
+  if (process.env.KONOHA_HOME) return path.resolve(process.env.KONOHA_HOME);
+  const home = process.env.HOME || process.env.USERPROFILE || os.homedir();
+  return path.join(home, '.konoha');
+}
+
 export function liveQueueDir(): string {
-  return path.join(os.homedir(), '.konoha', 'blender_queue');
+  return path.join(_konohaRoot(), 'blender_queue');
 }
 
 /**
@@ -43,7 +49,7 @@ export function liveQueueDir(): string {
  * the process that spawned it.
  */
 export function liveWorkerLogPath(): string {
-  return path.join(os.homedir(), '.konoha', 'blender_worker.log');
+  return path.join(_konohaRoot(), 'blender_worker.log');
 }
 
 const WORKER_LOG_TAIL_LINES = 20;

@@ -77,7 +77,7 @@ Any design must satisfy all of the following. Each is enforced by a test or by a
 5. **Every declared table must be documented.** `assertEveryTableIsDocumented()` at `tests/test_schema_traceability.ts:68-81` filters out `_fts_(data|idx|config|docsize|content)` shadows and requires every remaining fresh table name to appear in `docs/security/DATABASE-SCHEMA-AUDIT-2026-11-09.md`. That document's own counts are "Fresh: 33 user tables, 58 indexes, 31 named indexes, 6 triggers" (`docs/security/DATABASE-SCHEMA-AUDIT-2026-11-09.md:31-36`) — 33 because it counts `_sqliteai_vector`.
 6. **FTS5 is capability-probed, not assumed.** `hasFts5Support(conn)` creates and drops a temp probe table (`packages/kernel/src/db_schema.ts:30-38`); the two existing virtual tables are only created when it returns true (`:375-431`).
 7. **External-content FTS5 pattern is fixed.** `skills_fts` uses `content=skills, content_rowid=rowid` with `ai`/`ad`/`au` triggers, the delete rows using the `'delete'` command form (`packages/kernel/src/db_schema.ts:378-403`). New tables must mirror this shape.
-8. **Tool registration is a triple that must move together.** `src/mcp_tool_manifest.json` (50 tools), `TOOL_HANDLERS` in `src/file_tools_router.ts:443`, and dispatch in `src/mcp/tool_dispatch.ts:475`. `tests/test_docs_currency.ts:140-145` asserts the manifest length is exactly 50 **and** that the manifest set equals the router set.
+8. **Tool registration is a triple that must move together.** `src/mcp_tool_manifest.json` (50 tools), `TOOL_HANDLERS` in `src/file_tools_router.ts:443`, and dispatch in `src/mcp/tool_dispatch.ts:475`. `tests/test_docs_currency_and_ai_detector.ts:140-145` asserts the manifest length is exactly 50 **and** that the manifest set equals the router set.
 9. **The manifest drives the protocol.** `MCP_MANIFEST` is loaded from JSON at `src/mcp/protocol.ts:48-56`; `tools/list` filters it at `:203` and unknown tool names are rejected against it at `:145`.
 10. **Subagent prompts are manifest-derived with a hard ceiling.** `_loadManifestToolCatalog()` at `src/mcp/memory_subagent_runner.ts:107`, injection at `:129-137`, ceiling `PROMPT_CEILING_BYTES = 8000` at `:160`, enforced at `:637-650`.
 11. **CI is 3 OSes × 8 shards.** `.github/workflows/cross-platform.yml:43` (checks job matrix) and `:104-105` (test matrix `os: [ubuntu-latest, windows-latest, macos-latest]` × `shard: [1..8]`). Shard discovery is `tests/test_*.js` via `tests/run_all.ts:311-352`; an empty shard is a hard failure (`:346-350`).
@@ -101,7 +101,7 @@ All findings below were confirmed by reading the cited lines in this working tre
 | F-07 | The schema audit document is the canonical inventory and every declared table must appear in it. | `docs/security/DATABASE-SCHEMA-AUDIT-2026-11-09.md:31-36`, `:80-82`, `:200-202`; `tests/test_schema_traceability.ts:68-81` |
 | F-08 | FTS5 support is probed via a temp table; existing virtual tables use `content=` plus `ai`/`ad`/`au` triggers with `'delete'`-command rows. | `packages/kernel/src/db_schema.ts:30-38`, `:378-431` |
 | F-09 | No parser library is installed: no `tree-sitter`, `web-tree-sitter`, `acorn`, `typescript`, `@babel/parser`, `swc`, or `esprima` in `node_modules`; `vendor/` contains only `sqlite-vector/linux-x64`. | `node_modules`, `vendor/` |
-| F-10 | Tool registration is a three-part contract; the docs test pins the manifest at exactly 50 and requires manifest set == router set. | `src/mcp_tool_manifest.json`; `src/file_tools_router.ts:443`; `src/mcp/tool_dispatch.ts:475`; `tests/test_docs_currency.ts:140-145` |
+| F-10 | Tool registration is a three-part contract; the docs test pins the manifest at exactly 50 and requires manifest set == router set. | `src/mcp_tool_manifest.json`; `src/file_tools_router.ts:443`; `src/mcp/tool_dispatch.ts:475`; `tests/test_docs_currency_and_ai_detector.ts:140-145` |
 | F-11 | `MCP_MANIFEST` drives `tools/list` and rejects unknown tool calls. | `src/mcp/protocol.ts:48-56`, `:145`, `:203` |
 | F-12 | Subagent prompts are generated from the manifest under an 8000-byte ceiling, so a new tool auto-exposes to every archetype. | `src/mcp/memory_subagent_runner.ts:107`, `:129-137`, `:160`, `:637-650` |
 | F-13 | Semble package constant, status, savings cache, and search implementation. | retired Semble wrapper (removed in Gate 5; Aislop uvx helpers live in `packages/kernel/src/uvx_runtime.ts`) |
@@ -120,7 +120,7 @@ All findings below were confirmed by reading the cited lines in this working tre
 | F-26 | DB path honors `KONOHA_DB_PATH`; connections use WAL, `foreign_keys = ON`, `busy_timeout = 5000`, `synchronous = NORMAL`. | `src/db.ts:17-18`, `:51-54` |
 | F-27 | Build output is present in the working tree and is git-ignored: `.svelte-kit/`, `build/`, `dist/`. The 12 largest `.js` files in the tree are all generated SvelteKit artifacts. | `.gitignore:70-71`, `:126`; measured below in §8 |
 | F-28 | `schema_migrations` is listed in `requiredTables` but is not created by `setupSchema`; creating it during the v6 migration would change the fresh-table count and break F-06. | `packages/kernel/src/db_schema.ts:600-606`, `:604` |
-| F-29 | The docs-currency link checker walks `README.md` plus every `.md` under `docs/` and fails on any unresolvable relative link. | `tests/test_docs_currency.ts:73-109` |
+| F-29 | The docs-currency link checker walks `README.md` plus every `.md` under `docs/` and fails on any unresolvable relative link. | `tests/test_docs_currency_and_ai_detector.ts:73-109` |
 | F-30 | `docs/DATABASE-ERD.md` is the human-facing ERD referenced by the audit document's traceability matrix; it is not machine-checked. | `docs/security/DATABASE-SCHEMA-AUDIT-2026-11-09.md:200-202` |
 
 ## 5. Unverified Assumptions
@@ -429,7 +429,7 @@ All 7 tools are read-only with respect to the analyzed repository. `code_index` 
 - `GENIN_BLOCKED_MUTATION_TOOLS` at `src/mcp/tool_dispatch.ts:518-521` does not gain any `code_*` entry.
 - Genin's prompt mandate at `src/mcp/memory_subagent_runner.ts:151` and `:512` is unchanged.
 
-Lab isolation is structural, not a path check. `store.openConnection()` goes through `db.getConnection()`, which throws `LAB_DB_ISOLATION_VIOLATION` for any lab path, and the lab schema has no `code_*` tables at all — so there is nothing for the index to write into even if a lab path were reached. `tests/test_code_intel_isolation.ts` asserts both the throw and the absence of the tables before and after indexing.
+Lab isolation is structural, not a path check. `store.openConnection()` goes through `db.getConnection()`, which throws `LAB_DB_ISOLATION_VIOLATION` for any lab path, and the lab schema has no `code_*` tables at all — so there is nothing for the index to write into even if a lab path were reached. `tests/test_code_intel_indexing.ts` asserts both the throw and the absence of the tables before and after indexing.
 
 Indexing is not restricted to the working directory. A root is resolved with `path.resolve()` and walked read-only; refusing other checkouts would make the tool useless for the common case of indexing a sibling repository. The walker skips symlinks and never writes to the root.
 
@@ -447,7 +447,7 @@ Indexing is not restricted to the working directory. A root is resolved with `pa
 
 `root` defaults to the process working directory. Omitting it from `code_search` / `code_symbol` / `code_impact` searches every indexed root.
 
-Manifest went 50 → 57; `tests/test_docs_currency.ts` asserts the manifest set equals the router set, so both change in the same commit.
+Manifest went 50 → 57; `tests/test_docs_currency_and_ai_detector.ts` asserts the manifest set equals the router set, so both change in the same commit.
 
 ## 11. Security and Isolation Model
 
@@ -461,7 +461,7 @@ Manifest went 50 → 57; `tests/test_docs_currency.ts` asserts the manifest set 
 | Binary and generated exclusion | `EXCLUDED_DIRS` (`.git`, `node_modules`, `vendor`, `dist`, `build`, `target`, `.next`, `.svelte-kit`, `__pycache__`, `.venv`, …) plus `EXCLUDED_EXTENSIONS` (media, archives, office, binaries, fonts, `*.min.js`, `*.map`, `*.snap`) |
 | Caps | ≤ 1 MiB per file, ≤ 20,000 files per root, ≤ 2000 symbols and 5000 refs per file, ≤ 40 lines and 2000 chars per chunk, ≤ 20 search hits, ≤ 3 impact depth, ≤ 200 impact nodes |
 | Symlinks | Skipped outright during the walk (`isSymbolicLink()`), so a symlink cannot pull a file from outside the root into the index |
-| Query hardening | Input is reduced to `[a-z0-9_]` terms before it reaches FTS5 `MATCH`, capped at 12; the degraded `LIKE` path binds the pattern as a parameter. `tests/test_code_intel_isolation.ts` feeds 8 hostile inputs and asserts they neither throw nor match |
+| Query hardening | Input is reduced to `[a-z0-9_]` terms before it reaches FTS5 `MATCH`, capped at 12; the degraded `LIKE` path binds the pattern as a parameter. `tests/test_code_intel_indexing.ts` feeds 8 hostile inputs and asserts they neither throw nor match |
 | Embeddings | `store.attachEmbeddings()` throws unless a model label is supplied, so hash-derived vectors cannot be written as semantic embeddings |
 | Agent surface | Genin stays read-only (§10.5); Kage ownership and HITL gates untouched |
 
@@ -501,10 +501,10 @@ Both fixes shipped in Gate 2, before any re-deploy, because they are the only th
 
 | Gate | Deliverable | Exit criterion |
 |---|---|---|
-| 2 | Schema v6 + `store.js` + `parser.js` + `indexer.js` + `config.js`; deployment-safety fixes D-1/D-2; count and doc updates from §9.5 | `node tests/test_schema_migrations_and_lifecycle.ts`, `tests/test_schema_traceability.ts`, `tests/test_docs_currency.ts`, `tests/test_code_intel_migration.ts`, `tests/test_deploy_safety.ts` all pass; fixture precision suite matches exactly |
+| 2 | Schema v6 + `store.js` + `parser.js` + `indexer.js` + `config.js`; deployment-safety fixes D-1/D-2; count and doc updates from §9.5 | `node tests/test_schema_migrations_and_lifecycle.ts`, `tests/test_schema_traceability.ts`, `tests/test_docs_currency_and_ai_detector.ts`, `tests/test_code_intel_migration.ts`, `tests/test_deploy_safety.ts` all pass; fixture precision suite matches exactly |
 | 3 | `query.js` + `tools.js` + 7 tools wired into manifest/router/dispatch; prompt-budget check | Manifest set == router set at 57; `tests/test_code_intel_search.ts`, `tests/test_code_intel_tools.ts` pass; subagent prompt stays under 8000 bytes |
-| 4 | Genin contract, subagent grants, lab exclusion, impact graph | `tests/test_code_intel_isolation.ts` (lab path rejection, symlink escape, secret skip), `tests/test_code_intel_graph.ts` pass |
-| 5 | Semble removal: keep `AISLOP_PACKAGE` + uvx helpers, delete Semble-only exports and the 8 registration sites, update 37 test files, `src/templates/AGENTS.md`, and `tests/test_mcp_tools_table_parity.ts:20` | `grep -r "mcp__semble__\|SEMBLE_PACKAGE" src bin` returns only Aislop-adjacent uses; parity test passes with the new wording and stays under 1600 bytes |
+| 4 | Genin contract, subagent grants, lab exclusion, impact graph | `tests/test_code_intel_indexing.ts` (lab path rejection, symlink escape, secret skip), `tests/test_code_intel_graph.ts` pass |
+| 5 | Semble removal: keep `AISLOP_PACKAGE` + uvx helpers, delete Semble-only exports and the 8 registration sites, update 37 test files, `src/templates/AGENTS.md`, and `tests/test_mcp_surface.ts` | `grep -r "mcp__semble__\|SEMBLE_PACKAGE" src bin` returns only Aislop-adjacent uses; parity test passes with the new wording and stays under 1600 bytes |
 | 6 | Cross-OS validation | 3 OSes × 8 shards green on `.github/workflows/cross-platform.yml` |
 
 ### 13.2 Acceptance mapping
@@ -512,9 +512,9 @@ Both fixes shipped in Gate 2, before any re-deploy, because they are the only th
 | Issue requirement | Proof | Gate |
 |---|---|---|
 | Uses the main Konoha DB, honors `KONOHA_DB_PATH` | `tests/test_code_intel_migration.ts` opens via `src/db.ts` with `KONOHA_DB_PATH` set to a temp file | 2 |
-| No separate DB, no vector DB, no external service | `tests/test_code_intel_isolation.ts` scans every file in `src/code_intel/` and asserts none contains `new DatabaseSync(`, `child_process`, or `generateDeterministicVector` | 2 |
-| Akatsuki lab isolation preserved | `tests/test_code_intel_isolation.ts` asserts the lab DB carries zero `code_*` tables before and after indexing, and that `db.getConnection(labPath)` throws `LAB_DB_ISOLATION_VIOLATION` | 4 |
-| Hash vectors never used as embeddings | `tests/test_code_intel_isolation.ts` asserts no `code_intel` module mentions `generateDeterministicVector`, that `attachEmbeddings` throws without a model label, and that the `embedding` column stays empty | 2 |
+| No separate DB, no vector DB, no external service | `tests/test_code_intel_indexing.ts` scans every file in `src/code_intel/` and asserts none contains `new DatabaseSync(`, `child_process`, or `generateDeterministicVector` | 2 |
+| Akatsuki lab isolation preserved | `tests/test_code_intel_indexing.ts` asserts the lab DB carries zero `code_*` tables before and after indexing, and that `db.getConnection(labPath)` throws `LAB_DB_ISOLATION_VIOLATION` | 4 |
+| Hash vectors never used as embeddings | `tests/test_code_intel_indexing.ts` asserts no `code_intel` module mentions `generateDeterministicVector`, that `attachEmbeddings` throws without a model label, and that the `embedding` column stays empty | 2 |
 | Genin stays read-only | `GENIN_BLOCKED_MUTATION_TOOLS` gains no `code_*` entry; `tests/test_code_intel_tools.ts` snapshots a fixture repository before and after indexing and asserts byte equality | 4 |
 | Kage ownership, HITL, governance unchanged | `git diff --stat` on `src/mcp/workflow_sannin.ts`, `src/mcp/workflow_kage*`, gate modules is empty at Gate 5 | 5 |
 | Semble not deleted before parity | Gate 5 is the only gate that removes Semble | 5 |
@@ -537,8 +537,8 @@ Both fixes shipped in Gate 2, before any re-deploy, because they are the only th
 What shipped, against the three non-negotiables:
 
 1. **Schema v6 lands with backup, a `SAVEPOINT` transaction, rollback-and-rethrow on failure, `PRAGMA foreign_key_check` returning zero rows, and an enforced `PRAGMA integrity_check`.** `SAVEPOINT` replaced the planned `BEGIN IMMEDIATE`: `setupSchema` is called from several entry points and at least one may already hold a transaction, and a savepoint nests where a second `BEGIN` fails. `setupSchema` is still not transactional overall (F-04, F-24), so the migration supplies the guarantees the surrounding code does not, and `verifyIntegrity` is now a hard gate rather than a discarded result (F-03).
-2. **Semble is retired.** Gate 5 deleted the retired Semble wrapper outright and moved Aislop's `uvx` resolution into `packages/kernel/src/uvx_runtime.ts`, which exports only `AISLOP_PACKAGE` and `resolveUvxExecutablePath` (F-18 named 9 importers; all were repointed). Producer registrations are gone from every client manager and both prompt-policy builders. The cleanup entries that strip a stale `semble` server from an existing user config are deliberately retained, so upgrading from an older Konoha still purges it — `tests/test_fresh_install_mcp.ts` and `tests/test_mcp_subagent_contract.ts` pin both halves.
-3. **No new runtime dependency.** The parser is pure JS. Nothing in `src/code_intel/` spawns a process or writes to an analyzed repository, and `tests/test_code_intel_isolation.ts` asserts both by scanning the module directory.
+2. **Semble is retired.** Gate 5 deleted the retired Semble wrapper outright and moved Aislop's `uvx` resolution into `packages/kernel/src/uvx_runtime.ts`, which exports only `AISLOP_PACKAGE` and `resolveUvxExecutablePath` (F-18 named 9 importers; all were repointed). Producer registrations are gone from every client manager and both prompt-policy builders. The cleanup entries that strip a stale `semble` server from an existing user config are deliberately retained, so upgrading from an older Konoha still purges it — `tests/test_fresh_install_mcp.ts` and `tests/test_mcp_surface.ts` pin both halves.
+3. **No new runtime dependency.** The parser is pure JS. Nothing in `src/code_intel/` spawns a process or writes to an analyzed repository, and `tests/test_code_intel_indexing.ts` asserts both by scanning the module directory.
 
 Two deployment-safety defects (D-1, D-2) were pre-existing and independent of Issue #13; they were fixed first in Gate 2 because the same `konoha init` path that re-deploys after this change is the one that destroyed user files.
 

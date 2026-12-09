@@ -180,7 +180,7 @@ Every QA claim in Konoha must be backed by concrete tool execution output:
 - Fix app bugs in app code. No workarounds.
 
 ### Anti-Slop & Persona Prompt Invariants
-- **Placeholder Detection Boundary (G-07):** The placeholder comment regex strictly matches standalone stubs (`// placeholder`, `// placeholder.`, `// placeholder - stub`, `/* placeholder */`) while preserving descriptive English comments (`// Placeholder regex markers...`).
+- **Placeholder Detection Boundary (G-07):** The placeholder comment regex strictly matches standalone stubs (for example `// placeholder`, trailing `.`, `!`, or `- stub` variants, and single-token `placeholder` block comments) while preserving descriptive English comments (`// Placeholder regex markers...`).
 - **Compact Persona Budget (G-03):** Compact mode system prompts mathematically enforce a strict 1,400-byte cap for the agent persona block (including headers, Instructions, Constraints, and the 16-character truncation suffix margin), guaranteeing that Constraints are permanently preserved and never pushed out of context.
 - **Direct Specialist Delegation & Reporting (G-18):** `report_from_agent` strictly rejects callers with `delegate_to_*` prefixes, requiring direct specialist names (`anbu`, `jonin`, etc.).
 
@@ -293,7 +293,7 @@ Three different things in this repo are called a sandbox. They do not nest, and 
      - `KONOHA_DB_PATH`: points to `$HOME/.konoha/konoha.db`.
      - `PYTHONUSERBASE`: points to a read-only scratch directory under `/tmp`.
      - `KONOHA_TEST_SANDBOX`: set to `'1'`.
-     - `KONOHA_TEST_SKILL_PARITY_HOME`: set to `'1'`, which tells `tests/test_skill_tree_parity.ts` that `$HOME` is this snapshot rather than the developer's own install, so it compares `src/templates/skills` against `~/.agents/skills`. The seed it copies is rebuilt from those templates whenever `src/` changes, so the comparison is meaningful; without the flag the test reports the skip, because an ambient install that is one release behind would fail the gate for reasons outside the diff.
+     - `KONOHA_TEST_SKILL_PARITY_HOME`: set to `'1'`, which tells `tests/test_skill_governance.ts` that `$HOME` is this snapshot rather than the developer's own install, so it compares `src/templates/skills` against `~/.agents/skills`. The seed it copies is rebuilt from those templates whenever `src/` changes, so the comparison is meaningful; without the flag the test reports the skip, because an ambient install that is one release behind would fail the gate for reasons outside the diff.
    - Upon suite completion, the ephemeral snapshot directory is purged, ensuring zero cross-suite mutations and zero writes to the user's real `$HOME`.
    - The suite list can be split across machines with `--shard=I/N` or `KONOHA_TEST_SHARD=I/N`. Assignment is round-robin over the discovered order (`tests/helpers/shard.ts`), so the shards partition the list exactly once and need no duration data; a selector that does not parse or whose index is out of range exits 2 instead of silently running everything, and a shard that selects no suite exits 2 instead of reporting an empty run as passing.
 
@@ -323,7 +323,7 @@ Headed QA uses the project's own Playwright and Chromium on the host. `qa_e2e_ru
 - **Frontend preview**: `packages/domain/src/workflow/jonin-builder/live_browser_monitor.ts` (`src/workflow/jonin-builder/live_browser_monitor.ts` shim) serves the built page, opens it in the system browser through `openSystemBrowser`, and runs the interactive checks with the project's Playwright. Under `CI=1` or `KONOHA_HEADLESS_TEST=1` it skips opening and stays headless.
 - **WebGL**: `verifyInteractiveExperienceWithPlaywright` launches Chromium with `--use-gl=angle --use-angle=swiftshader --enable-webgl --ignore-gpu-blocklist`, so a machine with no working GPU driver still passes the WebGL checks, only slower.
 - **Binding**: a dev server on `127.0.0.1` is enough — nothing leaves the machine. `--host 0.0.0.0` is only needed for external devices.
-- **Proof**: `tests/test_qa_headed_smoke.ts` runs `qa_e2e_run({ headed: true })` against a throwaway project and asserts the CDP `Browser.getVersion` product starts with `Chrome/` — a headless shell reports `HeadlessChrome/` — plus a click that updates the DOM. On Linux it starts `Xvfb`; macOS and Windows report `SKIP`, because headed Chromium needs a display.
+- **Proof**: `tests/test_qa_surface.ts` runs `qa_e2e_run({ headed: true })` against a throwaway project and asserts the CDP `Browser.getVersion` product starts with `Chrome/` — a headless shell reports `HeadlessChrome/` — plus a click that updates the DOM. On Linux it starts `Xvfb`; macOS and Windows report `SKIP`, because headed Chromium needs a display.
 
 ---
 
@@ -348,5 +348,5 @@ CLI flag:
 
 A run against a project with no `playwright.config.ts` still produces a trace on failure, and `qa_e2e_run` reports it as `trace` on the failing entry. Screenshot and video stay `null` — the report says so rather than faking a placeholder, and adding one `use:` block in the project's config enables them. Forcing screenshots or video from the CLI is impossible because Playwright accepts `--trace` only. Trace only.
 
-`tests/test_qa_playwright_only.ts` locks this contract: no live code, skill or
+`tests/test_qa_surface.ts` locks this contract: no live code, skill or
 doc may name a browser CLI, and every run builder must carry the trace flag.

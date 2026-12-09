@@ -247,7 +247,7 @@ onBeforeUnmount(() => {
 
 <template>
   <ClientOnly>
-    <div class="relative w-full h-[400px] rounded-2xl overflow-hidden border border-[var(--border-subtle)] bg-slate-950">
+    <div class="relative w-full h-[400px] overflow-hidden">
       <canvas ref="canvasRef" data-3d-stage="true" class="w-full h-full block" />
     </div>
   </ClientOnly>
@@ -320,6 +320,8 @@ export interface CarouselSlide {
   id: string;
   headline: string;
   summary: string;
+  image: string;
+  imageAlt?: string;
 }
 
 const props = defineProps<{ slides: CarouselSlide[] }>();
@@ -364,6 +366,7 @@ onBeforeUnmount(() => {
     aria-roledescription="carousel"
     aria-label="Featured showcase highlights"
     tabindex="0"
+    class="relative w-full min-h-[75dvh] overflow-hidden"
     @keydown="onKeydown"
     @mouseenter="paused = true"
     @mouseleave="paused = false"
@@ -382,11 +385,13 @@ onBeforeUnmount(() => {
         v-if="activeSlide"
         :key="activeSlide.id"
         as="div"
+        class="w-full"
         :initial="reducedMotion ? { opacity: 1 } : { opacity: 0, x: 24 }"
         :animate="{ opacity: 1, x: 0 }"
         :exit="reducedMotion ? { opacity: 1 } : { opacity: 0, x: -24 }"
         :transition="{ type: 'spring', stiffness: 300, damping: 28 }"
       >
+        <img :src="activeSlide.image" :alt="activeSlide.imageAlt || activeSlide.headline" class="absolute inset-0 -z-10 w-full h-full object-cover" />
         <h2>{{ activeSlide.headline }}</h2>
         <p>{{ activeSlide.summary }}</p>
       </Motion>
