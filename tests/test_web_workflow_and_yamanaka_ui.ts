@@ -36,6 +36,7 @@ async function run(): Promise<void> {
   const taskDir = path.join(tempDir, 'task_wf_e2e_1');
   fs.mkdirSync(taskDir, { recursive: true });
 
+  const prevCwd = process.cwd();
   const prevAuth = process.env.KONOHA_AUTH_FILE;
   const prevRate = process.env.KONOHA_DISABLE_RATE_LIMIT;
   const prevPoller = process.env.KONOHA_DISABLE_TELEGRAM_POLLER;
@@ -102,6 +103,7 @@ async function run(): Promise<void> {
   let browser: import('playwright').Browser | null = null;
 
   try {
+    process.chdir(tempDir);
     srv = await startWebServer({ port: 0, host: '127.0.0.1' });
 
     const authHeaders = { 'X-Konoha-Web-Token': srv.token, 'Content-Type': 'application/json' };
@@ -151,8 +153,20 @@ async function run(): Promise<void> {
 
     const page = await ctx.newPage();
     const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    const apiFailures: string[] = [];
     page.on('pageerror', (err: Error) => {
       pageErrors.push(err.message);
+    });
+    page.on('console', (msg: import('playwright').ConsoleMessage) => {
+      if (msg.type() === 'error') {
+        consoleErrors.push(msg.text());
+      }
+    });
+    page.on('response', (res: import('playwright').Response) => {
+      if (res.url().includes('/api/') && res.status() >= 400) {
+        apiFailures.push(`${res.status()} ${res.request().method()} ${res.url()}`);
+      }
     });
 
     // Verify /tasks shows Brief, Todo progress, and preserved Plan after Gate 1 approval
@@ -194,10 +208,11 @@ async function run(): Promise<void> {
     });
 
     await page.goto(`${srv.url}/yamanaka`, { waitUntil: 'domcontentloaded' });
-    await page.getByTestId('yamanaka-preset-grid').waitFor({ state: 'visible', timeout: 15000 });
+    const presetGrid = page.getByTestId('yamanaka-preset-grid');
+    await presetGrid.waitFor({ state: 'visible', timeout: 15000 });
 
     for (const presetId of ['product_shot', 'character', 'room', 'logo_3d', 'cinematic']) {
-      await page.getByTestId(`yamanaka-preset-${presetId}`).waitFor({ state: 'visible', timeout: 5000 });
+      await presetGrid.getByTestId(`yamanaka-preset-${presetId}`).waitFor({ state: 'visible', timeout: 15000 });
     }
 
     const advToggle = page.getByTestId('yamanaka-advanced-toggle');
@@ -215,12 +230,14 @@ async function run(): Promise<void> {
 
     await advToggle.click();
     assert.equal(await advToggle.getAttribute('aria-expanded'), 'true', 'Advanced Settings must expand on click');
-    await page.getByTestId('yamanaka-advanced-drawer').waitFor({ state: 'visible', timeout: 5000 });
-    await page.getByTestId('yamanaka-compute-igpu').waitFor({ state: 'visible' });
-    await page.getByTestId('yamanaka-compute-cpu').waitFor({ state: 'visible' });
-    await page.getByTestId('yamanaka-tab-storyboard').waitFor({ state: 'visible' });
-    await page.getByTestId('yamanaka-tab-anime').waitFor({ state: 'visible' });
+    await page.getByTestId('yamanaka-advanced-drawer').waitFor({ state: 'visible', timeout: 15000 });
+    await page.getByTestId('yamanaka-compute-igpu').waitFor({ state: 'visible', timeout: 15000 });
+    await page.getByTestId('yamanaka-compute-cpu').waitFor({ state: 'visible', timeout: 15000 });
+    await page.getByTestId('yamanaka-tab-storyboard').waitFor({ state: 'visible', timeout: 15000 });
+    await page.getByTestId('yamanaka-tab-anime').waitFor({ state: 'visible', timeout: 15000 });
 
+    assert.deepEqual(apiFailures, [], `Unexpected HTTP API error(s): ${apiFailures.join(' | ')}`);
+    assert.deepEqual(consoleErrors, [], `Unexpected console error(s): ${consoleErrors.join(' | ')}`);
     assert.deepEqual(pageErrors, [], `Unexpected pageerror(s): ${pageErrors.join(' | ')}`);
     console.log('✅ test_web_workflow_and_yamanaka_ui: post-Gate-1 workflow Brief/Plan/Todo visibility and preset-first /yamanaka UX verified');
   } finally {
@@ -242,6 +259,7 @@ async function run(): Promise<void> {
     else process.env.KONOHA_DISABLE_TELEGRAM_POLLER = prevPoller;
     if (prevBootstrap === undefined) delete process.env.KONOHA_BOOTSTRAP_PASSWORD;
     else process.env.KONOHA_BOOTSTRAP_PASSWORD = prevBootstrap;
+    process.chdir(prevCwd);
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 }

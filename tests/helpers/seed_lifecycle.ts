@@ -82,7 +82,7 @@ function sourceFingerprint(root) {
     }
   };
 
-  for (const sub of ['src', 'bin', 'scripts', 'assets']) {
+  for (const sub of ['src', 'bin', 'scripts', 'assets', path.join('dist', 'src'), path.join('dist', 'bin')]) {
     walk(path.join(root, sub));
   }
 
@@ -99,14 +99,6 @@ function sourceFingerprint(root) {
     hash.update('\0');
     hash.update(String(buildMeta.version));
     hash.update('\0');
-  }
-
-  // When checksumming `.konoha` itself, include compiled runtime entrypoints (dist/src/server.js).
-  if (path.basename(root) === '.konoha') {
-    for (const rel of [path.join('dist', 'src', 'server.js')]) {
-      const full = path.join(root, rel);
-      if (fs.existsSync(full)) _updateFileHash(hash, rel, full);
-    }
   }
 
   return hash.digest('hex');

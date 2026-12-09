@@ -109,8 +109,8 @@ async function testLiveWebServerAndSdlcContainment(): Promise<void> {
       tryRmSyncWithRetry(outOfHomeGateDir, { label: 'outside_gate' });
     }
   } finally {
-    tryRmSyncWithRetry(tmpHomeDir, { label: 'v3_web_home' });
     await srv.instance.stop();
+    tryRmSyncWithRetry(tmpHomeDir, { label: 'v3_web_home' });
   }
 }
 
@@ -167,11 +167,12 @@ async function testPhase3ControllersTelegramAndActivity(ctx: AuditEnvContext): P
     const port = started.port;
     const logoutNoCsrf = await new Promise<{ status: number | undefined; body: string }>((resolve, reject) => {
       const r = http.request({
+        agent: false,
         hostname: '127.0.0.1',
         port,
         path: '/api/v1/auth/logout',
         method: 'POST',
-        headers: { Host: '[::1]:' + port }
+        headers: { Connection: 'close', Host: '[::1]:' + port }
       }, (resp) => {
         const chunks: Buffer[] = [];
         resp.on('data', (c: Buffer) => chunks.push(c));
@@ -184,6 +185,7 @@ async function testPhase3ControllersTelegramAndActivity(ctx: AuditEnvContext): P
 
     const eventsRes = await new Promise<{ status: number | undefined; headers: Record<string, unknown> }>((resolve, reject) => {
       const r = http.get({
+        agent: false,
         hostname: '127.0.0.1',
         port,
         path: '/api/v1/events',

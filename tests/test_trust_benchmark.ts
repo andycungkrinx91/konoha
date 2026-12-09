@@ -335,6 +335,8 @@ try {
   assert.strictEqual(cleanedEnv.HOME, isoHome);
   assert.strictEqual(cleanedEnv.PATH, sweLib.buildPinnedPath());
   assert.strictEqual(cleanedEnv.PATH.includes('/usr/local/bin'), false, 'buildPinnedPath must exclude /usr/local/bin');
+  assert.strictEqual(sweDocker.buildPinnedPath('/usr/local/bin/node').split(path.delimiter).includes('/usr/local/bin'), false, 'buildPinnedPath must exclude /usr/local/bin even when node lives there');
+  assert.strictEqual(sweDocker.buildPinnedPath('/opt/hostedtoolcache/node/24.22.2/x64/bin/node').split(path.delimiter).includes('/opt/hostedtoolcache/node/24.22.2/x64/bin'), true, 'buildPinnedPath must keep non-/usr/local node dirs');
   assert.strictEqual(cleanedEnv.PATH.includes('/tmp/untrusted-bin'), false, 'buildCleanBaseEnv must strip untrusted PATH entries');
   for (const forbidden of [
     'SSH_AUTH_SOCK', 'ANTIGRAVITY_CSRF_TOKEN', 'OPENAI_API_KEY', 'AWS_SECRET_ACCESS_KEY',
@@ -535,13 +537,12 @@ function collectAllowedRootSegs(bounds: readonly string[], prefix: '/home' | '/o
   const rx = prefix === '/home' ? /^\/home\/([^/]+)/ : /^\/opt\/([^/]+)/;
   for (const bound of bounds) {
     if (!bound) continue;
-    let resolved = path.resolve(bound);
+    const isPosix = bound.startsWith('/');
+    let resolved = isPosix ? path.posix.normalize(bound) : path.resolve(bound);
     try {
-      if (fs.existsSync(resolved)) resolved = fs.realpathSync(resolved);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException | null)?.code !== 'ENOENT') throw err;
-    }
-    const match = resolved.match(rx);
+      if ((!isPosix || process.platform !== 'win32') && fs.existsSync(resolved)) resolved = fs.realpathSync(resolved);
+    } catch (err) { if ((err as NodeJS.ErrnoException | null)?.code !== 'ENOENT') throw err; }
+    const match = resolved.replace(/\\/g, '/').match(rx);
     if (match) segs.add(match[1]);
   }
   return [...segs];

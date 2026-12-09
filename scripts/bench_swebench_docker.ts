@@ -219,11 +219,12 @@ const ALLOWED_BASE_ENV_KEYS = [
   'TMP', 'USER', 'LOGNAME'
 ] as const;
 
-function buildPinnedPath(): string {
+function buildPinnedPath(execPath: string = process.execPath): string {
   const homeDir = os.homedir();
+  const execDir = execPath.startsWith('/') ? path.posix.dirname(execPath) : path.dirname(execPath);
   const entries = [
     path.join(homeDir, '.local', 'bin'),
-    path.dirname(process.execPath),
+    ...(execDir && !isPathWithin(execDir, '/usr/local') ? [execDir] : []),
     '/usr/bin',
     '/bin'
   ];

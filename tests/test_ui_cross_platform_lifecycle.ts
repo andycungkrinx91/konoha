@@ -143,8 +143,10 @@ async function runTests() {
     const os = require('os');
     const uiService = require('../dist/bin/lib/ui_service');
     const cliEntry = path.resolve(__dirname, '..', 'dist', 'bin', 'cli.js');
-    const staleUnit = `[Unit]\nDescription=Konoha\n[Service]\nExecStart=${process.execPath} ${cliEntry} ui daemon --port=1404 --host=127.0.0.1\n`;
-    const validUnit = `[Unit]\nDescription=Konoha\n[Service]\nExecStart=${process.execPath} ${cliEntry} ui start --port=1404 --host=127.0.0.1 --no-open\n`;
+    const quotedExec = uiService.quoteSystemdToken(process.execPath);
+    const quotedCli = uiService.quoteSystemdToken(cliEntry);
+    const staleUnit = `[Unit]\nDescription=Konoha\n[Service]\nExecStart=${quotedExec} ${quotedCli} ui daemon --port=1404 --host=127.0.0.1\n`;
+    const validUnit = `[Unit]\nDescription=Konoha\n[Service]\nExecStart=${quotedExec} ${quotedCli} ui start --port=1404 --host=127.0.0.1 --no-open\n`;
     ok(
       'detectStaleServiceUnitReason flags obsolete ui daemon ExecStart',
       /obsolete command/.test(String(uiService.detectStaleServiceUnitReason(staleUnit, 'linux')))
@@ -166,8 +168,22 @@ async function runTests() {
       ok(
         'repairInstalledServiceIfStale rewrites stale ui daemon unit to valid ui start',
         rep.repaired === true &&
-        repairedText.includes(`${process.execPath} ${cliEntry} ui start --port=1404 --host=127.0.0.1 --no-open`) &&
+        repairedText.includes(`${quotedExec} ${quotedCli} ui start --port=1404 --host=127.0.0.1 --no-open`) &&
         !repairedText.includes('ui daemon')
+      );
+      const spacedBinDir = path.join(tmpUnitDir, 'Program Files', 'nodejs');
+      fs.mkdirSync(spacedBinDir, { recursive: true });
+      const spacedNode = path.join(spacedBinDir, 'node.exe');
+      const spacedCli = path.join(spacedBinDir, 'cli.js');
+      fs.writeFileSync(spacedNode, '', 'utf8');
+      fs.writeFileSync(spacedCli, '', 'utf8');
+      const spacedValidUnit = uiService.buildSystemdServiceUnit(spacedNode, spacedCli);
+      const spacedStaleUnit = spacedValidUnit.replace(' ui start ', ' ui daemon ');
+      ok(
+        'buildSystemdServiceUnit quotes paths with spaces and detectStaleServiceUnitReason parses them',
+        spacedValidUnit.includes(`ExecStart="${spacedNode}" "${spacedCli}" ui start`) &&
+        uiService.detectStaleServiceUnitReason(spacedValidUnit, 'linux') === null &&
+        /obsolete command/.test(String(uiService.detectStaleServiceUnitReason(spacedStaleUnit, 'linux')))
       );
     } finally {
       fs.rmSync(tmpUnitDir, { recursive: true, force: true });

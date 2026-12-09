@@ -109,8 +109,16 @@ async function run(): Promise<void> {
     await testTelegramNoSh();
     console.log('\nAll test_telegram_surface assertions passed cleanly!');
   } finally {
-    tgConn.close();
-    home.cleanup();
+    try {
+      inboxModule.closeInboxConnection();
+    } finally {
+      try {
+        dbModule.closePooledConnections?.(testDbPath);
+      } finally {
+        tgConn.close();
+        home.cleanup();
+      }
+    }
   }
 }
 

@@ -268,6 +268,64 @@ function testUpgradeSkipsPrematureTransitionDuringInterruptedRecovery() {
   }
 }
 
+function testPurgePackageCachesPreservesCallerPathOrder() {
+  const os = require('node:os');
+  const { spawnSync } = require('node:child_process');
+  const { resolveCompatibleNodeEnv } = require('@konoha/kernel');
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-purge-path-'));
+  try {
+    const konohaDir = path.join(tmpHome, '.konoha');
+    const stubBin = path.join(tmpHome, 'stub-bin');
+    const callLogPath = path.join(tmpHome, 'pm-calls.log');
+    fs.mkdirSync(konohaDir, { recursive: true });
+    for (const cmd of ['npm', 'pnpm', 'yarn']) {
+      writeFakeCli(stubBin, cmd, { exitCode: 1, callLogPath, callLogLine: cmd });
+    }
+
+    const execBinDir = path.dirname(process.execPath);
+    const preserved = resolveCompatibleNodeEnv(
+      { PATH: `${stubBin}${path.delimiter}${execBinDir}${path.delimiter}${process.env.PATH || ''}` },
+      { preserveCallerPathOrder: true }
+    );
+    assert.ok(preserved.env.PATH.startsWith(stubBin), 'preserveCallerPathOrder must keep leading caller bin ahead of nodeBinDir');
+
+    if (process.platform !== 'win32') {
+      const oldNodeDir = path.join(tmpHome, 'old-node-bin');
+      writeFakeCli(oldNodeDir, 'node', { stdout: 'v18.0.0' });
+      const inserted = resolveCompatibleNodeEnv(
+        { PATH: `${stubBin}${path.delimiter}${oldNodeDir}${path.delimiter}/usr/bin` },
+        { preserveCallerPathOrder: true }
+      );
+      const parts = inserted.env.PATH.split(path.delimiter);
+      assert.strictEqual(parts[0], stubBin, 'stubBin must stay ahead of nodeBinDir when inserting before incompatible node');
+      assert.ok(parts.indexOf(inserted.nodeBinDir) > 0 && parts.indexOf(inserted.nodeBinDir) < parts.indexOf(oldNodeDir), 'nodeBinDir must precede incompatible node on PATH');
+    }
+
+    const run = spawnSync(
+      process.execPath,
+      ['-e', `require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_mcp.js'))}).purgePackageCaches({ silent: true });`],
+      {
+        cwd: ROOT,
+        encoding: 'utf8',
+        timeout: 15000,
+        env: {
+          ...process.env,
+          HOME: tmpHome,
+          USERPROFILE: tmpHome,
+          KONOHA_HOME: konohaDir,
+          KONOHA_SKILLS_DB_DIR: '',
+          PATH: `${stubBin}${path.delimiter}${execBinDir}${path.delimiter}${process.env.PATH || ''}`
+        }
+      }
+    );
+    assert.strictEqual(run.status, 0, `purgePackageCaches failed:\n${run.stderr}\n${run.stdout}`);
+    const calls = fs.readFileSync(callLogPath, 'utf8').trim().split(/\r?\n/);
+    assert.deepStrictEqual(calls, ['pnpm', 'npm', 'yarn'], 'purgePackageCaches must invoke caller PATH shims instead of shadowing them with nodeBinDir');
+  } finally {
+    rmSyncWithRetry(tmpHome, { recursive: true, force: true });
+  }
+}
+
 testInitForcedNoLegacyInstall();
 testUpgradeForcedSyncAndPmFlags();
 testUpgradeFailsClosedWhenRuntimeSyncFails();
@@ -275,4 +333,5 @@ testRunForcedRuntimeSyncAggregatesInstallError();
 testRuntimeLifecycleForcedRefresh();
 testDynamicVersionWithoutLegacyFallbacks();
 testUpgradeSkipsPrematureTransitionDuringInterruptedRecovery();
-console.log('[PASS] test_forced_no_legacy_upgrade (7 checks passed)');
+testPurgePackageCachesPreservesCallerPathOrder();
+console.log('[PASS] test_forced_no_legacy_upgrade (8 checks passed)');

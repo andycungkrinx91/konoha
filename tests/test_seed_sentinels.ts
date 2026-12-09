@@ -68,6 +68,15 @@ function verifySentinelsAndFingerprintContract(): void {
     const fpAfter = sourceFingerprint(dotKonoha);
     assert.notEqual(fpBefore, fpAfter, 'sourceFingerprint(.konoha) must change when dist/src/server.js changes');
 
+    // sourceFingerprint on repo roots must also hash compiled dist/src so post-build:ts updates invalidate stale seeds.
+    const repoStub = path.join(tmp, 'repo');
+    touch(repoStub, 'src/mcp/build_spec.ts', 'export const v = 1;\n');
+    touch(repoStub, 'dist/src/mcp/build_spec.js', 'exports.v = 1;\n');
+    const repoFpBefore = sourceFingerprint(repoStub);
+    touch(repoStub, 'dist/src/mcp/build_spec.js', 'exports.v = 2;\n');
+    const repoFpAfter = sourceFingerprint(repoStub);
+    assert.notEqual(repoFpBefore, repoFpAfter, 'sourceFingerprint(repo) must change when dist/src/mcp/*.js is rebuilt');
+
     // Failure diagnostics in tests/run_all.ts must surface step=seed-init, OS/arch, and resolved seed path.
     const runnerSrc = fs.readFileSync(RUNNER, 'utf8');
     assert.ok(runnerSrc.includes('step=seed-init'), 'run_all.ts seed failure diagnostic must name step=seed-init');

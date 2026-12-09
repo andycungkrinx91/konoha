@@ -401,4 +401,4 @@ function repairInstalledServiceIfStale(options: { servicePath?: string; platform
   return { repaired: false };
 }
 
-export { getSystemdUserServicePath, getLaunchdPlistPath, isSystemdAvailable, isLaunchdAvailable, getServiceStatus, cmdUiServiceHelp, cmdUiService, detectStaleServiceUnitReason, repairInstalledServiceIfStale, buildSystemdServiceUnit };
+export { getSystemdUserServicePath, getLaunchdPlistPath, isSystemdAvailable, isLaunchdAvailable, getServiceStatus, cmdUiServiceHelp, cmdUiService, detectStaleServiceUnitReason, repairInstalledServiceIfStale, buildSystemdServiceUnit, quoteSystemdToken };

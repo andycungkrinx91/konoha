@@ -2,7 +2,7 @@
 
 const { EventEmitter } = require('events');
 const assert = require('assert');
-const { execFileSync } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const http2 = require('http2');
@@ -379,6 +379,70 @@ async function testOpenAiDirectAndRouterChecks(tmpRoot: string): Promise<void> {
   assert.strictEqual(loaded.apiKey, 'plain-api-secret');
 }
 
+function derLen(length: number): Buffer {
+  if (length < 0x80) return Buffer.from([length]);
+  const bytes: number[] = [];
+  let n = length;
+  while (n > 0) {
+    bytes.unshift(n & 0xff);
+    n >>>= 8;
+  }
+  return Buffer.from([0x80 | bytes.length, ...bytes]);
+}
+
+function derTlv(tag: number, content: Buffer): Buffer {
+  return Buffer.concat([Buffer.from([tag]), derLen(content.length), content]);
+}
+
+function derSeq(...items: Buffer[]): Buffer {
+  return derTlv(0x30, Buffer.concat(items));
+}
+
+function derInt(bytes: Buffer): Buffer {
+  let start = 0;
+  while (start < bytes.length - 1 && bytes[start] === 0 && (bytes[start + 1] & 0x80) === 0) start += 1;
+  const trimmed = bytes.subarray(start);
+  const body = (trimmed[0] & 0x80) !== 0 ? Buffer.concat([Buffer.from([0]), trimmed]) : trimmed;
+  return derTlv(0x02, body);
+}
+
+function derUtcTime(date: Date): Buffer {
+  const pad = (v: number): string => String(v).padStart(2, '0');
+  const s = `${String(date.getUTCFullYear()).slice(-2)}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}`
+    + `${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`;
+  return derTlv(0x17, Buffer.from(s, 'ascii'));
+}
+
+function generateSelfSignedLocalhostCert(): { keyPem: string; certPem: string } {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const spkiDer = publicKey.export({ type: 'spki', format: 'der' }) as Buffer;
+  const sha256Rsa = derSeq(derTlv(0x06, Buffer.from([0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b])), Buffer.from([0x05, 0x00]));
+  const dn = derSeq(derTlv(0x31, derSeq(derTlv(0x06, Buffer.from([0x55, 0x04, 0x03])), derTlv(0x0c, Buffer.from('localhost', 'utf8')))));
+  const now = Date.now();
+  const serial = crypto.randomBytes(8);
+  serial[0] &= 0x7f;
+  if (serial[0] === 0) serial[0] = 1;
+  const extBasicConstraints = derSeq(derTlv(0x06, Buffer.from([0x55, 0x1d, 0x13])), derTlv(0x01, Buffer.from([0xff])), derTlv(0x04, derSeq(derTlv(0x01, Buffer.from([0xff])))));
+  const extSan = derSeq(derTlv(0x06, Buffer.from([0x55, 0x1d, 0x11])), derTlv(0x04, derSeq(derTlv(0x82, Buffer.from('localhost', 'ascii')), derTlv(0x87, Buffer.from([127, 0, 0, 1])))));
+  const tbs = derSeq(
+    derTlv(0xa0, derInt(Buffer.from([2]))),
+    derInt(serial),
+    sha256Rsa,
+    dn,
+    derSeq(derUtcTime(new Date(now - 60_000)), derUtcTime(new Date(now + 86_400_000))),
+    dn,
+    spkiDer,
+    derTlv(0xa3, derSeq(extBasicConstraints, extSan))
+  );
+  const sig = crypto.sign('sha256', tbs, privateKey) as Buffer;
+  const certDer = derSeq(tbs, sha256Rsa, derTlv(0x03, Buffer.concat([Buffer.from([0]), sig])));
+  const b64Lines = certDer.toString('base64').match(/.{1,64}/g) || [];
+  return {
+    keyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }) as string,
+    certPem: `-----BEGIN CERTIFICATE-----\n${b64Lines.join('\n')}\n-----END CERTIFICATE-----\n`
+  };
+}
+
 async function testImagesGatewayAnthropicBreakerAndRpc(): Promise<void> {
   const bridgeImages = require('../../dist/src/bridge/images');
   const prevLocal = process.env.KONOHA_ALLOW_LOCAL_IMAGE_FILES;
@@ -485,12 +549,9 @@ async function testImagesGatewayAnthropicBreakerAndRpc(): Promise<void> {
   try {
     const keyPath = path.join(certDir, 'key.pem');
     const certPath = path.join(certDir, 'cert.pem');
-    execFileSync('openssl', [
-      'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
-      '-keyout', keyPath, '-out', certPath, '-days', '1',
-      '-subj', '/CN=localhost',
-      '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'
-    ], { stdio: 'ignore' });
+    const { keyPem, certPem } = generateSelfSignedLocalhostCert();
+    fs.writeFileSync(keyPath, keyPem, 'utf8');
+    fs.writeFileSync(certPath, certPem, 'utf8');
     const secureSrv = http2.createSecureServer({
       key: fs.readFileSync(keyPath),
       cert: fs.readFileSync(certPath)

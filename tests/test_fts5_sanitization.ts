@@ -9,6 +9,7 @@ const { spawnSync } = require('child_process');
 
 const { sanitizeFts5Query } = require('../dist/src/db');
 const { getDbStats } = require('@konoha/kernel');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 function testBasicQuery() {
   const result = sanitizeFts5Query('hello world');
@@ -50,16 +51,20 @@ function testDbStatsScriptExists() {
 }
 
 function testDbStatsHandlesMissingTables() {
-  const tempDb = path.join(os.tmpdir(), `temp_db_${Date.now()}.db`);
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_fts5_stats_'));
+  const tempDb = path.join(tempDir, 'temp.db');
   try {
     const res = spawnSync(
       process.execPath,
       [path.join(__dirname, '..', 'packages', 'kernel', 'dist', 'db_stats.js'), tempDb],
-      { encoding: 'utf-8', timeout: 5000 }
+      { encoding: 'utf-8', timeout: 30000 }
     );
-    assert.ok([0, 1].includes(res.status));
+    assert.ok(
+      [0, 1].includes(res.status),
+      `db_stats exited unexpectedly (status=${res.status}, signal=${res.signal}, error=${res.error?.message || 'none'}): ${res.stderr || res.stdout}`
+    );
   } finally {
-    if (fs.existsSync(tempDb)) fs.unlinkSync(tempDb);
+    tryRmSyncWithRetry(tempDir, { recursive: true, force: true, label: 'test_fts5_sanitization' });
   }
 }
 

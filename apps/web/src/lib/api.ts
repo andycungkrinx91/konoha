@@ -7,6 +7,7 @@ const TOKEN_REFRESH_SKEW_MS = 60 * 1000;
 let memoryToken = '';
 let tokenExpiresAt = 0;
 let isOnlineListenerAttached = false;
+let inflightTokenPromise: Promise<string> | null = null;
 
 function attachOnlineRecoveryListener() {
   if (typeof window === 'undefined' || isOnlineListenerAttached) return;
@@ -20,22 +21,33 @@ function getToken() {
   return memoryToken;
 }
 
-export async function initToken() {
+export async function initToken(forceRefresh = false) {
   if (typeof window === 'undefined') return '';
-  try {
-    const csrfRes = await fetch('/api/v1/csrf');
-    if (!csrfRes.ok) return getToken();
-    const csrfData = await csrfRes.json();
-    if (csrfData?.token) {
-      memoryToken = csrfData.token;
-      const ttlMs = Number.parseInt(csrfData.ttl_ms, 10) || DEFAULT_TOKEN_TTL_MS;
-      tokenExpiresAt = Date.now() + ttlMs;
-      return memoryToken;
+  if (!forceRefresh && inflightTokenPromise) return inflightTokenPromise;
+  const fetchPromise = (async () => {
+    try {
+      const csrfRes = await fetch('/api/v1/csrf');
+      if (!csrfRes.ok) return getToken();
+      const csrfData = await csrfRes.json();
+      if (csrfData?.token) {
+        memoryToken = csrfData.token;
+        const ttlMs = Number.parseInt(csrfData.ttl_ms, 10) || DEFAULT_TOKEN_TTL_MS;
+        tokenExpiresAt = Date.now() + ttlMs;
+        return memoryToken;
+      }
+    } catch {
+      // CSRF fetch failed — leave token empty; request will fail with 403 and retry
     }
-  } catch {
-    // CSRF fetch failed — leave token empty; request will fail with 403 and retry
+    return getToken();
+  })();
+  inflightTokenPromise = fetchPromise;
+  try {
+    return await fetchPromise;
+  } finally {
+    if (inflightTokenPromise === fetchPromise) {
+      inflightTokenPromise = null;
+    }
   }
-  return getToken();
 }
 
 export async function ensureValidToken() {
@@ -76,7 +88,7 @@ export class ApiError extends Error {
 async function retryWithFreshToken(endpoint: string, options: ApiRequestOptions): Promise<Response | null> {
   memoryToken = '';
   tokenExpiresAt = 0;
-  const freshToken = await initToken();
+  const freshToken = await initToken(true);
   if (!freshToken) return null;
   const retryHeaders = {
     'Content-Type': 'application/json',

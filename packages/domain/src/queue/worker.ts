@@ -73,9 +73,11 @@ function sanitizeExecutionEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.
   const sensitivePattern = /(token|secret|password|passwd|auth|api_?key|credential|private_?key|webhook|master_?key|vault_?key)/i;
   const sanitized: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(baseEnv || {})) {
-    if (allowedExact.has(key)) {
+    const upperKey = key.toUpperCase();
+    const lowerKey = key.toLowerCase();
+    if (allowedExact.has(upperKey)) {
       sanitized[key] = value;
-    } else if (!sensitivePattern.test(key) && !key.startsWith('npm_') && !key.startsWith('npm_config_')) {
+    } else if (!sensitivePattern.test(key) && !lowerKey.startsWith('npm_')) {
       sanitized[key] = value;
     }
   }

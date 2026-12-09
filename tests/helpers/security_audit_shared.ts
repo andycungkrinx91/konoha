@@ -105,7 +105,8 @@ function auditHttpRequest(
   body: unknown = null
 ): Promise<AuditHttpResp> {
   return new Promise<AuditHttpResp>((resolve, reject) => {
-    const req = http.request({ hostname: '127.0.0.1', port, ...options }, (res) => {
+    const reqHeaders = { Connection: 'close', ...(options.headers as Record<string, string> || {}) };
+    const req = http.request({ agent: false, hostname: '127.0.0.1', port, ...options, headers: reqHeaders }, (res) => {
       const chunks: Buffer[] = [];
       res.on('data', (c: Buffer) => chunks.push(c));
       res.on('end', () => {
@@ -159,6 +160,10 @@ async function withIsolatedAuditEnv(
     initConn.close();
     await fn({ tmpRoot, konohaDir, testDbPath, testVaultKey });
   } finally {
+    const domainPkg = require('@konoha/domain');
+    try { domainPkg.queueInbox?.closeInboxConnection?.(); } catch { /* best-effort close */ }
+    try { domainPkg.codeIntelStore?.closeConnection?.(); } catch { /* best-effort close */ }
+    try { db.closePooledConnections?.(testDbPath); } catch { /* best-effort close */ }
     db.DB_PATH = origDbPath;
     personaMemory.DB_PATH = origPersonaDbPath;
     for (const key of SAVED_ENV_KEYS) {
@@ -167,6 +172,8 @@ async function withIsolatedAuditEnv(
       else process.env[key] = prevVal;
     }
     vault.resetVaultKeyCache();
+    // Allow closed fs.FSWatcher handles (uv_fs_event_t) to drain on Windows before rmSync.
+    await new Promise((r) => setTimeout(r, 25));
     tryRmSyncWithRetry(tmpRoot, { label: prefix });
   }
 }

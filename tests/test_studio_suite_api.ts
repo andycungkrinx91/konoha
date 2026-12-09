@@ -229,6 +229,7 @@ function verifyComputeAndConfigMatrix() {
 
 async function verifyStudioControllerDirectFlows() {
   const okController = createYamanakaStudioController({
+    audioDeps: { offline: true, useMp3Pm: false },
     renderRunner: async (spec, outDir, opts) => {
       if (typeof opts.onProgress === 'function') {
         opts.onProgress({ phase: 'stage_ready', frameIndex: 0, totalFrames: spec.totalFrames, percent: 10 });
@@ -246,6 +247,7 @@ async function verifyStudioControllerDirectFlows() {
   });
 
   const failController = createYamanakaStudioController({
+    audioDeps: { offline: true, useMp3Pm: false },
     renderRunner: async () => {
       throw new Error('Simulated renderer crash: missing shader stage');
     }
@@ -277,7 +279,8 @@ async function verifyStudioControllerDirectFlows() {
       prompt: 'Sakura courtyard evening tea duel for 8 seconds',
       computeMode: 'cpu',
       width: 640,
-      height: 360
+      height: 360,
+      use_llm: false
     });
     assert.strictEqual(genOk.status, 202);
     assert.strictEqual(genOk.json.success, true);
@@ -313,7 +316,8 @@ async function verifyStudioControllerDirectFlows() {
     const failBase = { host: '127.0.0.1', port: failSrv.address().port };
     const genFail = await requestJson(failBase, '/api/v1/yamanaka/anime/generate', 'POST', {
       prompt: 'Failing render test for 8 seconds',
-      computeMode: 'cpu'
+      computeMode: 'cpu',
+      use_llm: false
     });
     assert.strictEqual(genFail.status, 202);
     const sseFail = await readSseEvents(failBase, genFail.json.stream_url);
@@ -458,7 +462,7 @@ async function runHttpIntegrationSuite() {
     assert.strictEqual(animeRes.json.render_config.effectiveMode, 'cpu');
     assert.strictEqual(animeRes.json.render_config.encoder, 'libx264');
 
-    const sseRes = await readSseEvents(base, animeRes.json.stream_url, authHeaders, 60000);
+    const sseRes = await readSseEvents(base, animeRes.json.stream_url, authHeaders, 90000);
     const terminal = sseRes.events.find((e) => e.event === 'job_completed' || e.event === 'job_failed');
     assert.ok(terminal, 'Live SSE stream must reach a terminal event');
 

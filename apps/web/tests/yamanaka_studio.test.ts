@@ -309,6 +309,8 @@ assert.equal(highPayload.fps, 30);
 assert.ok(studioSrc.includes('<YamanakaPresetDeck'), 'YamanakaStudio must render top-level preset deck');
 assert.ok(studioSrc.includes('let advancedOpen = $state(false)'), 'Advanced Settings drawer must be collapsed by default');
 assert.ok(studioSrc.includes('data-testid="yamanaka-advanced-toggle"'), 'Must expose accessible Advanced Settings toggle');
+assert.ok(studioSrc.includes('function isValidPresetEntry(') && studioSrc.includes('res.presets.filter(isValidPresetEntry)'), 'YamanakaStudio must validate live preset items and retain fallbacks otherwise');
+assert.ok(studioSrc.includes('function setAdvancedOpen(next: boolean)') && !studioSrc.includes('void loadCapabilities();\n  });'), 'YamanakaStudio must defer capability probe until Advanced Settings opens');
 const deckSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/yamanaka/YamanakaPresetDeck.svelte'), 'utf8');
 assert.ok(deckSrc.includes('data-testid="yamanaka-preset-grid"'), 'Preset deck must expose 5-preset grid');
 assert.ok(deckSrc.includes('data-testid="yamanaka-scenes-toggle"'), 'Preset deck must expose multi-scene count selector');

@@ -116,14 +116,14 @@ function enqueuePrompt({
     throw new Error('Prompt cannot be empty');
   }
 
-  const conn = _db();
-  const id = generateTaskId();
-  const now = new Date().toISOString();
   const cleanPrompt = prompt.trim();
   const cleanSession = (typeof session_id === 'string' && session_id.trim()) ? session_id.trim() : 'default';
   if (!SAFE_SESSION_ID_RE.test(cleanSession)) {
     throw new Error('Invalid session_id: must match ^[A-Za-z0-9_-]{1,64}$');
   }
+  const conn = _db();
+  const id = generateTaskId();
+  const now = new Date().toISOString();
   const inboxDir = getInboxDir();
   const sessionMirrorPath = _resolveInboxMirrorPath(inboxDir, cleanSession);
   const cleanWs = workspace_root || '';

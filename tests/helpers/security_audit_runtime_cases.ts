@@ -79,17 +79,19 @@ async function testRouterProtocolInboxWorkerAndVault(ctx: AuditEnvContext): Prom
     // H6 worker env scrubbing + non-zero exit status via pollAndExecute
     process.env.KONOHA_MASTER_KEY = 'secret-master-v3-only';
     process.env.KONOHA_VAULT_KEY_PATH = '/tmp/secret-vault-key-path';
+    const envPrompt = process.platform === 'win32' ? '/sh set' : '/sh env';
     const queuedEnv = inbox.enqueuePrompt({
-      prompt: '/sh env',
+      prompt: envPrompt,
       session_id: 'worker_env_test',
       workspace_root: os.tmpdir()
     });
     await worker.pollAndExecute();
     const fetchedEnv = inbox.getPromptById(queuedEnv.id);
     assert.strictEqual(fetchedEnv.status, 'completed');
-    assert.ok(String(fetchedEnv.result_summary || '').includes('PATH='));
-    assert.ok(!String(fetchedEnv.result_summary || '').includes('KONOHA_MASTER_KEY='));
-    assert.ok(!String(fetchedEnv.result_summary || '').includes('KONOHA_VAULT_KEY_PATH='));
+    const envSummary = String(fetchedEnv.result_summary || '');
+    assert.ok(/^PATH=/im.test(envSummary), 'worker env output must include PATH');
+    assert.ok(!envSummary.includes('KONOHA_MASTER_KEY=') && !/^KONOHA_MASTER_KEY=/im.test(envSummary));
+    assert.ok(!envSummary.includes('KONOHA_VAULT_KEY_PATH=') && !/^KONOHA_VAULT_KEY_PATH=/im.test(envSummary));
 
     const queuedFail = inbox.enqueuePrompt({ prompt: '/sh exit 7', session_id: 'worker_fail_test', workspace_root: os.tmpdir() });
     await worker.pollAndExecute();
@@ -113,6 +115,7 @@ async function testRouterProtocolInboxWorkerAndVault(ctx: AuditEnvContext): Prom
 
     assert.strictEqual(detectExecutingAgent('fix 3d glb mesh topology'), '3D Specialist Yamanaka');
   } finally {
+    inbox.closeInboxConnection();
     if (prevRoot && router.setWorkspaceRoot) router.setWorkspaceRoot(prevRoot);
   }
 }
@@ -145,6 +148,11 @@ async function testSavingsKnowledgeModelsAndLsp(ctx: AuditEnvContext): Promise<v
           if (msg.method === 'initialize') {
             const payload = JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { capabilities: {} } });
             process.stdout.write('Content-Length: ' + Buffer.byteLength(payload) + '\\r\\n\\r\\n' + payload);
+          } else if (msg.method === 'shutdown') {
+            const payload = JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: null });
+            process.stdout.write('Content-Length: ' + Buffer.byteLength(payload) + '\\r\\n\\r\\n' + payload);
+          } else if (msg.method === 'exit') {
+            process.exit(0);
           }
         }
       }
