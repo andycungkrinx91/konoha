@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **This file is a versioned verification log, not a live test plan.** Only the sections for the current release are instructions; every other section records what was run at the time, against the code as it was then. A row that cites `agent-browser` or the Docker browser workspace is history — both were retired in 2.2.23 and headed QA now runs the host's own Playwright. Read a `PASS` from an older section as evidence about that release, never as validation of the current tree.
 
-Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.28). This checklist defines the mandatory QA verification sections:
+Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.29). This checklist defines the mandatory QA verification sections:
 1. **Section 1: TUI & CLI Subsystem Verification** (Terminal UI, subcommands, flags, edge cases, symlink safety, and runtime error parity).
 2. **Section 2: Web UI & Browser Automation QA** (Playwright test suite, Playwright flow verification, SvelteKit application tabs, responsive layout, theme toggle, and token-safe execution).
 
@@ -18,7 +18,7 @@ Every command must execute with clean output, valid exit codes (0 for success, n
 | Command | Subcommands / Flags | Expected Behavior | Verification Status |
 | :--- | :--- | :--- | :--- |
 | `konoha` | (bare invocation) | Renders Kyubi ASCII art splash screen, version banner, and interactive main menu. | `PASS` (verified) |
-| `konoha version` | `-v`, `--version` | Displays `2.2.28`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
+| `konoha version` | `-v`, `--version` | Displays `2.2.29`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
 | `konoha akatsuki status` | - | Displays Akatsuki security controls, engine, mode (blue/red), env (docker/lxc), lab status, and tools inventory. | `PASS` (verified) |
 | `konoha akatsuki mode` | `[blue|red]` | Switch between defensive Blue-Team and offensive Red-Team mode (automates lab setup in red mode). | `PASS` (verified) |
 | `konoha akatsuki env` | `[docker|lxc]` | View or set container execution engine environment (`docker` / `lxc`). | `PASS` (verified) |
@@ -1166,3 +1166,14 @@ Verification ledger for the `v2.2.28` feature additions on `feat/v2.2.28`, disti
 | **3. Chunin gap-driven deep research & cited reports** | `tests/test_chunin_deep_research_report.ts` (9 checks) | `runDeepResearchLoop` (`breadth` 1..5, `depth` 1..3, `nextBreadth = ceil(breadth / 2)`), `identifyGaps` (`>= 60%` `contentWords` coverage filter), `buildGapQueries`, `renderResearchReport` / `citedIndices` over collected `learnings`, honest empty-run report, and surfaced `errors`. **Caller boundary**: `chunin_knowledge.ts` only re-exports it while live MCP `chunin` routes through `runNodeSkillTool` in `src/file_tools_router.ts`, so `includeReport` has no MCP caller yet | Covered in CI (`tests/run_all.ts`) |
 | **4. External skill format normalization & Guardian gate** | `tests/test_external_skill_install.ts` | `src/workflow/skill_import_layouts.ts` detects `repo-skills`, `claude-skills`, `hermes-skills` (`~/.hermes/skills/<name>`), and `single-skill` trees under allowlist/symlink/size bounds; `src/workflow/skill_import_installer.ts` + `konoha skill import` run `skill_guardian` before writing to the active skill root | Covered in CI (`tests/run_all.ts`) |
 | **5. Yamanaka asset handoff & Blender PBR/material specs** | `tests/test_yamanaka_asset_handoff.ts`, `tests/test_blender_materials_and_lighting.py` | `src/mcp/three_asset/asset_handoff.ts` (`manifest.json` 1.0.0), geometry/CSG/relief/extrusion/Blender worker and `studio3d/` updates verified offline. **QA policy boundary**: `test_yamanaka_asset_handoff.ts` is withheld from `tests/run_all.ts` by `UNRELEASED_PREFIXES = ['test_yamanaka_']` under `/^2\.2\./`, and `test_blender_materials_and_lighting.py` runs outside `run_all.ts`; Yamanaka stays excluded from automated QA | Withheld from CI (`UNRELEASED_PREFIXES`) |
+
+## Section 47: 6-Harness Interactive Enforcement, Stop/Settle Gate & Jonin Skill Preview Recovery (v2.2.29)
+
+Verification ledger for the Issue `#57` fixes on `feat/v2.2.29` across interactive `/konoha` hooks, parent `spawn_pending` write locking, `Stop`/`session_stop`/`agent_before_settle` Gate 2 guards, and Jonin skill preview length.
+
+| # | Test Case / Feature | Verification Method | Expected Result | Status |
+|---|---|---|---|---|
+| **1. Interactive Claude & Command Code session + Stop gate** | `tests/test_ownership_and_hook_scoping.ts` | Non-`/konoha` transcripts exit `0` untouched; `/konoha` active workflows (`~/.konoha/runtime/active_sessions.json`) enforce native/bash guardrails, deny parent inline `Edit`/`Write`/`write_file` during `spawn_pending`, allow in-flight `Agent`/`Task` child writes (`PreToolUse`/`PostToolUse`), block `Stop` before Gate 2 (`stop_hook_active` loop-guarded), and allow `awaiting_human` + `complete` | Covered in CI (`tests/run_all.ts`) |
+| **2. Pi `/konoha` command & OMP `konoha-blocker.ts` deployment** | `tests/test_ownership_and_hook_scoping.ts`, `tests/test_omp_manager.ts` | `src/pi_blocker_template.ts` registers `/konoha`, `konohaEvaluateWriteGuard`, and `agent_before_settle`; `src/omp_manager.ts` deploys `~/.omp/agent/extensions/konoha-blocker.ts` (`src/omp_blocker_template.ts`) with `session_stop`, `konohaEvaluateWriteGuard`, and `code_search` (zero retired `semble`) | Covered in CI (`tests/run_all.ts`) |
+| **3. OpenCode `plugins/konoha.ts` enforcement plugin** | `tests/test_opencode_lazy_tool_surface.ts` | `ensureOpenCodeSetup` writes `~/.config/opencode/plugins/konoha.ts` (`src/opencode_plugin_template.ts`) enforcing `tool.execute.before`, `chat.message`, `command.execute.before`, and `konohaEvaluateWriteGuard` | Covered in CI (`tests/run_all.ts`) |
+| **4. Jonin skill preview & `full_sdlc` routing recovery** | `tests/test_build_spec_framework_parity.ts`, `tests/test_command_routing_and_spawning.ts` | `fetchSkillPreview` (`260` chars, stripped frontmatter) embeds `jonin-skill/reference-style-design` (`>= 180` chars) inside `< 12000 B` `buildFromText` payloads; `_loadSkillsContent` strips frontmatter and loads `320`-char previews within `8,000` B; website nouns & expanded `/konoha` template stay on `full_sdlc` | Covered in CI (`tests/run_all.ts`) |

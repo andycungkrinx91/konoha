@@ -6,10 +6,10 @@ import aislopConfig = require('@konoha/kernel');
 import platformUtils = require('@konoha/kernel');
 import agentContract = require('../agent_contract');
 import agentFileSafety = require('@konoha/domain');
-import guardrails = require('@konoha/primitives');
 import searchPolicy = require('@konoha/primitives');
 import canonicalAgents = require('@konoha/kernel');
 import common = require('./common');
+import { buildCommandCodeBlockerSource } from './command_code_hooks';
 
 export interface CommandCodeOptions {
   home?: string;
@@ -207,106 +207,38 @@ function registerCommandCodePermissions(
   );
 }
 
-function buildCommandCodeBlockerSource(): string {
-  const checkerLiteral = guardrails.buildGuardrailCheckerSource();
-  return `#!/usr/bin/env node
-const fs = require('fs');
-const checkCommandGuardrails = ${checkerLiteral};
-let raw = '';
-try { raw = fs.readFileSync(0, 'utf-8'); } catch (e) { process.exit(0); }
-let input = null;
-try { input = JSON.parse(raw); } catch (e) { process.exit(0); }
-const isKonohaManaged = process.env.KONOHA_MANAGED_CONTEXT === '1' ||
-  Boolean(process.env.KONOHA_TASK_ID) ||
-  Boolean(input && input.konoha_managed);
-if (!isKonohaManaged) {
-  process.exit(0);
-}
-const toolName = input && (input.tool_name || input.tool_display_name);
-const NATIVE_READ_TOOLS = ['read_file', 'READ', 'Read', 'View', 'ReadFile'];
-const NATIVE_DISCOVERY_TOOLS = ['Glob', 'Grep', 'list_dir', 'find_files', 'find_by_name'];
-if (NATIVE_READ_TOOLS.indexOf(toolName) !== -1 || NATIVE_DISCOVERY_TOOLS.indexOf(toolName) !== -1) {
-  if (NATIVE_READ_TOOLS.indexOf(toolName) !== -1) {
-    const path = require('path');
-    const os = require('os');
-    const ti = (input && (input.tool_input || input.input)) || {};
-    const targetPath = ti.path || ti.file_path || input.path || '';
-    const TRUSTED_RE = /(?:^|\\/)(?:\\.konoha\\/tmp|konoha-tmp)\\/([a-zA-Z0-9_-]{1,32})\\/([a-zA-Z0-9._-]{1,64})\\/([a-zA-Z0-9._-]{1,96})\\/scratch\\/tasks\\/([a-zA-Z0-9._-]{1,96})\\/(walkthrough_todos\\.json|status\\.json|walkthrough\\.md|compact_checkpoint\\.json|plan\\.md|final_report\\.md)$/;
-    if (typeof targetPath === 'string' && !targetPath.includes('\\0') && !/(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$)/.test(targetPath)) {
-      const exp = targetPath.startsWith('~/') ? path.join(process.env.HOME || os.homedir(), targetPath.slice(2)) : targetPath;
-      if (TRUSTED_RE.test(path.resolve(exp).replace(/\\\\/g, '/'))) {
-        process.stdout.write(JSON.stringify({
-          suppressOutput: false,
-          hookSpecificOutput: {
-            hookEventName: 'PreToolUse',
-            permissionDecision: 'allow'
-          }
-        }) + '\\n');
-        process.exit(0);
-      }
-    }
-  }
-  const reason = "⚠️ MANDATORY RULE VIOLATION: Using built-in/native file tools (read_file, Read, Glob, Grep, list_dir, cat, find — even with rtk) is STRICTLY FORBIDDEN inside Konoha-managed workflows! Call konoha MCP find_files_clean on the workspace root when a path is missing/unknown, or use read_file_head, read_file_range, file_info, get_file_structure, token_efficient_grep, or code_* tools! Retry using ONLY konoha MCP tools.";
-  process.stdout.write(JSON.stringify({
-    suppressOutput: false,
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecision: 'deny',
-      permissionDecisionReason: reason
-    }
-  }) + '\\n');
-  process.exit(0);
-}
-const SHELL_TOOL_NAMES = ['shell_command', 'ShellCommand', 'bash', 'Bash', 'shell', 'Shell'];
-if (SHELL_TOOL_NAMES.indexOf(toolName) !== -1) {
-  const ti = (input && (input.tool_input || input.input)) || {};
-  const command = [ti.command, ti.cmd, input.command, input.cmd]
-    .find(function (v) { return typeof v === 'string' && v.length > 0; }) || '';
-  if (command) {
-    const violation = checkCommandGuardrails(command);
-    if (violation) {
-      process.stdout.write(JSON.stringify({
-        suppressOutput: false,
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: 'deny',
-          permissionDecisionReason: violation.reason
-        }
-      }) + '\\n');
-    }
-  }
-}
-`;
-}
-
 interface HookEntryLike {
   type?: string;
   command?: string;
 }
 
 interface HookGroupLike {
+  matcher?: string;
   hooks?: HookEntryLike[];
 }
 
 function _attachCommandCodeBlockerHook(config: Record<string, unknown>, blockerCommand: string): boolean {
   if (!config.hooks || typeof config.hooks !== 'object') config.hooks = {};
-  const hooks = config.hooks as { PreToolUse?: HookGroupLike[] };
-  if (!Array.isArray(hooks.PreToolUse)) hooks.PreToolUse = [];
-  const existing = hooks.PreToolUse.find(
-    (h) => h.hooks && h.hooks.some((e) => e.command && e.command.includes('konoha-native-blocker-cc'))
-  );
-  if (existing) {
-    const entry = (existing.hooks || []).find((e) => e.command && e.command.includes('konoha-native-blocker-cc'));
-    if (entry && entry.command !== blockerCommand) {
-      entry.command = blockerCommand;
-      return true;
+  const hooks = config.hooks as Record<string, HookGroupLike[]>;
+  let changed = false;
+  for (const eventKey of ['PreToolUse', 'PostToolUse', 'Stop']) {
+    if (!Array.isArray(hooks[eventKey])) hooks[eventKey] = [];
+    const list = hooks[eventKey];
+    const existing = list.find(
+      (h) => h.hooks && h.hooks.some((e) => e.command && e.command.includes('konoha-native-blocker-cc'))
+    );
+    if (existing) {
+      const entry = (existing.hooks || []).find((e) => e.command && e.command.includes('konoha-native-blocker-cc'));
+      if (entry && entry.command !== blockerCommand) {
+        entry.command = blockerCommand;
+        changed = true;
+      }
+      continue;
     }
-    return false;
+    list.push({ hooks: [{ type: 'command', command: blockerCommand }] });
+    changed = true;
   }
-  hooks.PreToolUse.push({
-    hooks: [{ type: 'command', command: blockerCommand }]
-  });
-  return true;
+  return changed;
 }
 
 function registerCommandCodeNativeBlocker(
@@ -542,8 +474,8 @@ function _cleanCommandCodeSettings(config: Record<string, unknown>): boolean {
     perms.allow = filtered;
     if (filtered.length !== initial) updated = true;
   }
-  const hooks = config.hooks as { PreToolUse?: HookGroupLike[]; SessionStart?: HookGroupLike[] } | undefined;
-  const filterHookKey = (key: 'PreToolUse' | 'SessionStart', needle: string): void => {
+  const hooks = config.hooks as Record<string, HookGroupLike[]> | undefined;
+  const filterHookKey = (key: 'PreToolUse' | 'PostToolUse' | 'SessionStart' | 'Stop', needle: string): void => {
     const list = hooks?.[key];
     if (!Array.isArray(list)) return;
     const filtered = list.filter((h) => !(h.hooks && h.hooks.some((e) => e.command && e.command.includes(needle))));
@@ -553,6 +485,8 @@ function _cleanCommandCodeSettings(config: Record<string, unknown>): boolean {
     }
   };
   filterHookKey('PreToolUse', 'konoha-native-blocker-cc');
+  filterHookKey('PostToolUse', 'konoha-native-blocker-cc');
+  filterHookKey('Stop', 'konoha-native-blocker-cc');
   filterHookKey('SessionStart', 'workflow_reminder');
   return updated;
 }

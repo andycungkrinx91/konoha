@@ -1,6 +1,6 @@
 {
   "name": "konoha-mcp",
-  "version": "2.2.28",
+  "version": "2.2.29",
   "description": "Autonomous multi-agent MCP orchestration platform powered by LangGraph state machines, 9 specialist ninja agents, SQLite FTS5 skill indexing, and per-turn token governors saving 60–90% context across 8 AI coding clients",
   "homepage": "https://github.com/andycungkrinx91/konoha#readme",
   "bugs": "https://github.com/andycungkrinx91/konoha/issues",

@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as crypto from 'crypto';
 import clientDetection = require('./client_detection');
 import { getConfigValue, swallow } from '@konoha/kernel';
+import { syncActiveSessionFromWorkflowStatus } from '@konoha/domain';
 import {
   WORKFLOW_PHASES,
   HITL_GATES,
@@ -188,6 +189,11 @@ export function saveWorkflowStatus(taskDir: string, status: unknown): void {
   try {
     fs.writeFileSync(tmpPath, JSON.stringify(status, null, 2), { encoding: 'utf8', flag: 'wx' });
     fs.renameSync(tmpPath, statusPath);
+    try {
+      syncActiveSessionFromWorkflowStatus(path.resolve(taskDir), status);
+    } catch (syncErr) {
+      swallow(syncErr, 'workflow_common.syncActiveSessionFromWorkflowStatus');
+    }
   } catch (err) {
     try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch (_) { /* ignore */ }
     throw err;

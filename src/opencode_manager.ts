@@ -9,6 +9,7 @@ import platformUtils = require('@konoha/kernel');
 import agentContract = require('./agent_contract');
 import agentManager = require('./agent_manager');
 import agentFileSafety = require('@konoha/domain');
+import { buildOpenCodePluginSource } from './opencode_plugin_template';
 
 const { ensureClientAislopConfig, buildClientAislopEnv } = aislopConfig;
 const { resolveAislopMcpBinary } = common;
@@ -557,6 +558,23 @@ function deployOpenCodeRtkRule(silent: boolean | OpenCodeOptions = true, options
   return { ok: deployed > 0 };
 }
 
+function deployOpenCodePlugin(silent: boolean | OpenCodeOptions = true, options: OpenCodeOptions = {}): { ok: boolean; path?: string } {
+  const opts = typeof silent === 'object' && silent !== null ? silent : options;
+  const isSilent = typeof silent === 'boolean' ? silent : (opts.silent !== false);
+  const home = opts.home || process.env.HOME || process.env.USERPROFILE;
+  const openCodeDir = opts.home ? path.join(opts.home, '.config', 'opencode') : (home && home !== HOME ? path.join(home, '.config', 'opencode') : OPENCODE_DIR);
+  const pluginPath = path.join(openCodeDir, 'plugins', 'konoha.ts');
+  try {
+    ensureDir(path.dirname(pluginPath));
+    fs.writeFileSync(pluginPath, buildOpenCodePluginSource(), 'utf8');
+    if (!isSilent) process.stderr.write(`  ✓ Deployed Konoha enforcement plugin to OpenCode: ${pluginPath}\n`);
+    return { ok: true, path: pluginPath };
+  } catch (err) {
+    if (!isSilent) console.warn(`⚠ Failed to deploy OpenCode plugin: ${err instanceof Error ? err.message : String(err)}`);
+    return { ok: false };
+  }
+}
+
 // Status Checking
 
 function getOpenCodeStatus(): Record<string, unknown> {
@@ -597,6 +615,8 @@ function removeOpenCodeConfig(silent = true): void {
     }
 
     // OpenCode has no RTK hook integration — nothing to remove there
+    const pluginFile = path.join(OPENCODE_DIR, 'plugins', 'konoha.ts');
+    if (fileExists(pluginFile)) fs.unlinkSync(pluginFile);
 
     writeOpenCodeConfig(config);
 
@@ -642,9 +662,10 @@ function ensureOpenCodeSetup(options: OpenCodeOptions = {}): Record<string, unkn
   // Deploy the shared contract and RTK rule (OpenCode has no RTK hook).
   const contractRule = deployOpenCodeRules(silent, options);
   const rtkRule = deployOpenCodeRtkRule(silent, options);
+  const plugin = deployOpenCodePlugin(silent, options);
   ensureClientAislopConfig('opencode', { home: options.home, konohaHome: options.konohaHome, force, silent });
 
-  return { ok: true, contractRule, rtkRule };
+  return { ok: true, contractRule, rtkRule, plugin };
 }
 
 export {
@@ -656,5 +677,6 @@ export {
   removeOpenCodeConfig,
   deployOpenCodeRules,
   deployOpenCodeRtkRule,
+  deployOpenCodePlugin,
   generateOpenCodeSubagentMd
 };

@@ -71,7 +71,11 @@ try {
   const again = JSON.parse(fs.readFileSync(configPath, 'utf8'));
   assert.strictEqual(again.agent?.['konoha-workflow']?.tools?.['konoha_*'], true, 'second setup must stay gated/idempotent');
   assert.strictEqual(again.agent?.build?.tools?.['konoha_*'], false, 'second setup must keep build gated');
-  console.log('  ok   setup is idempotent');
+  const pluginPath = path.join(home, '.config', 'opencode', 'plugins', 'konoha.ts');
+  assert.ok(fs.existsSync(pluginPath), 'OpenCode setup must deploy ~/.config/opencode/plugins/konoha.ts');
+  const pluginSrc = fs.readFileSync(pluginPath, 'utf8');
+  assert.ok(pluginSrc.includes('tool.execute.before') && pluginSrc.includes('konohaEvaluateWriteGuard'), 'OpenCode plugin must enforce tool.execute.before and spawn_pending write guard');
+  console.log('  ok   setup is idempotent and plugin deployed');
 
   console.log('\nLazy Konoha tool surface tests passed.\n');
 } finally {

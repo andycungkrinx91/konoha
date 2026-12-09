@@ -24,6 +24,7 @@ import {
   generateOmpSubagentMd,
   type OmpAgentSpec
 } from './omp_templates';
+import { buildOmpBlockerExtensionSource } from './omp_blocker_template';
 
 interface OmpPathsLib {
   HOME: string;
@@ -327,6 +328,23 @@ function deployOmpAgents(options: OmpOptions = {}): { ok: true; targetDir: strin
   return { ok: true, targetDir: targetAgentsDir, deployed, conflicts };
 }
 
+function deployOmpBlockerExtension(options: OmpOptions = {}): { ok: true; targetFile: string; changed: boolean } | { ok: false; reason: string; error: string } {
+  const targetAgentDir = options.home ? path.join(options.home, '.omp', 'agent') : OMP_AGENT_DIR;
+  const targetFile = path.join(targetAgentDir, 'extensions', 'konoha-blocker.ts');
+  const content = buildOmpBlockerExtensionSource();
+  try {
+    ensureDir(path.dirname(targetFile));
+    if (fileExists(targetFile) && fs.readFileSync(targetFile, 'utf-8') === content) {
+      return { ok: true, targetFile, changed: false };
+    }
+    fs.writeFileSync(targetFile, content, 'utf-8');
+    if (options.silent === false) process.stderr.write(`  ✓ Deployed Konoha blocker extension to OMP: ${targetFile}\n`);
+    return { ok: true, targetFile, changed: true };
+  } catch (err) {
+    return { ok: false, reason: 'omp-blocker-deploy-failed', error: errMessage(err) };
+  }
+}
+
 function ensureOmpSetup(options: OmpOptions = {}) {
   const silent = options.silent !== false;
   const targetAgentDir = options.home ? path.join(options.home, '.omp', 'agent') : OMP_AGENT_DIR;
@@ -349,6 +367,7 @@ function ensureOmpSetup(options: OmpOptions = {}) {
   const contractResult = deployOmpContract({ ...options, silent });
   const rtkResult = deployOmpRtkRule({ ...options, silent });
   const agentsResult = deployOmpAgents({ ...options, targetAgentDir, silent });
+  const blockerResult = deployOmpBlockerExtension({ ...options, silent });
   ensureClientAislopConfig('omp', { home: options.home, konohaHome: options.konohaHome, force: options.force, silent });
 
   return {
@@ -356,7 +375,8 @@ function ensureOmpSetup(options: OmpOptions = {}) {
     mcp: mcpResult,
     contract: contractResult,
     rtk: rtkResult,
-    agents: agentsResult
+    agents: agentsResult,
+    blocker: blockerResult
   };
 }
 
@@ -435,6 +455,7 @@ function getOmpStatus(options: OmpOptions = {}) {
 
   const rtkRuleFile = path.join(OMP_DIR, 'rules', 'rtk.md');
   const rtkRuleDeployed = fileExists(rtkRuleFile) || contractDeployed;
+  const blockerDeployed = fileExists(path.join(OMP_AGENT_DIR, 'extensions', 'konoha-blocker.ts'));
   const advisorConfig = {
     enabled: true,
     startedFromBeginning: true,
@@ -456,6 +477,7 @@ function getOmpStatus(options: OmpOptions = {}) {
     mcpAislop,
     contractDeployed,
     rtkRuleDeployed,
+    blockerDeployed,
     advisorConfigured: true,
     advisorConfig,
     configPath
@@ -477,6 +499,7 @@ export {
   registerOmpMcp,
   deployOmpContract,
   deployOmpRtkRule,
+  deployOmpBlockerExtension,
   buildOmpSubagentTools,
   generateOmpSubagentMd,
   deployOmpAgents,

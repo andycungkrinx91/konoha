@@ -1,6 +1,6 @@
 # Konoha Architectural Gap Analysis
 
-**Document Version:** 1.1.0 (Konoha v2.2.28)  
+**Document Version:** 1.1.0 (Konoha v2.2.29)  
 **Date:** 2026-11-08  
 **Status:** Canonical Analysis
 

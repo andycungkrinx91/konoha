@@ -7,7 +7,7 @@
                 <mxCell id="p1-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Konoha System Architecture" vertex="1">
                     <mxGeometry height="40" width="700" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence · v2.2.28 monorepo (packages/* · apps/*)" vertex="1">
+                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence · v2.2.29 monorepo (packages/* · apps/*)" vertex="1">
                     <mxGeometry height="30" width="900" x="40" y="60" as="geometry" />
                 </mxCell>
                 <mxCell id="p1-l1" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#eff6ff;strokeColor=#93c5fd;fontColor=#1e3a8a;fontStyle=1;" value="Presentation and client surfaces" vertex="1">
@@ -725,7 +725,7 @@
             <root>
                 <mxCell id="0" />
                 <mxCell id="1" parent="0" />
-                <mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.28)" vertex="1">
+                <mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.29)" vertex="1">
                     <mxGeometry height="40" width="900" x="40" y="20" as="geometry" />
                 </mxCell>
                 <mxCell id="p8-input" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dbeafe;strokeColor=#2563eb;fontStyle=1;;overflow=visible;" value="User Prompt / Resume" vertex="1">
@@ -1733,10 +1733,10 @@
                 <mxCell id="p19-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="19 Guardrail Denial &amp; Human-in-the-Loop Resolution" vertex="1">
                     <mxGeometry height="34" width="900" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="p19-sub" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;" value="Hooks stay fail-closed and never prompt. The prompt reads the controlling terminal, because the denial payload owns stdin. A denial is a decision point: route the call through Konoha, or accept the risk with a written, expiring, audited exception." vertex="1">
+                <mxCell id="p19-sub" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;" value="Hooks stay fail-closed and track interactive /konoha state in active_sessions.json, blocking parent inline writes during spawn_pending and premature Stop/session_stop exits before Gate 2." vertex="1">
                     <mxGeometry height="18" width="1120" x="40" y="58" as="geometry" />
                 </mxCell>
-                <mxCell id="p19-hook" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;agent=kage;" value="PreToolUse hook across 8 harnesses&#10;non-interactive, one JSON answer" vertex="1">
+                <mxCell id="p19-hook" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;agent=kage;" value="PreToolUse + Stop + Extension hooks (8 harnesses)&#10;interactive session &amp; spawn_pending guard" vertex="1">
                     <mxGeometry height="70" width="330" x="60" y="120" as="geometry" />
                 </mxCell>
                 <mxCell id="p19-eval" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f8fafc;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;" value="evaluateProjectMcpGuardrail()&#10;exceptions consulted before denying" vertex="1">

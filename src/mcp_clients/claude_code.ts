@@ -483,9 +483,9 @@ function _filterClaudePermissions(config: Record<string, unknown>): boolean {
 function _cleanClaudeSettingsHooks(config: Record<string, unknown>): boolean {
   const hooks = config.hooks as Record<string, unknown> | undefined;
   if (!hooks || typeof hooks !== 'object' || Array.isArray(hooks)) return false;
-  const konohaHookNeedles = ['konoha-native-blocker', 'konoha-bash-guard', 'workflow_reminder', 'rtk hook claude'];
+  const konohaHookNeedles = ['konoha-native-blocker', 'konoha-bash-guard', 'konoha-stop-gate', 'workflow_reminder', 'rtk hook claude'];
   let changed = false;
-  for (const eventKey of ['PreToolUse', 'UserPromptSubmit', 'SessionStart']) {
+  for (const eventKey of ['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'SessionStart', 'Stop']) {
     const list = hooks[eventKey];
     if (!Array.isArray(list)) continue;
     const before = list.length;
@@ -612,7 +612,7 @@ function removeClaudeCodeConfig(silent = true, options: ClaudeCodeOptions = {}):
   _restoreClaudeAgents(isSilent, opts);
 
   const targetHome = opts.home || HOME;
-  for (const scriptName of ['konoha-native-blocker.js', 'konoha-bash-guard.js']) {
+  for (const scriptName of ['konoha-native-blocker.js', 'konoha-bash-guard.js', 'konoha-stop-gate.js']) {
     _unlinkClaudeScriptIfPresent(path.join(targetHome, '.local', 'bin', scriptName), isSilent);
   }
 

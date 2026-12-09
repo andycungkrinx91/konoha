@@ -274,7 +274,7 @@ function _resolveJoninSkills(resolvedProjPath: string, instructions: string, con
     else if (combined.includes('angular') || combined.includes('ng')) targetFw = 'angular';
     else targetFw = 'nextjs';
   }
-  return ['jonin-skill', 'jonin-skill/reference-style-design', `jonin-skill/${targetFw}-code-expert`, `jonin-skill/${targetFw}-ui-expert`, 'jonin-skill/taste-skill-frontend-expert'];
+  return ['jonin-skill/reference-style-design', `jonin-skill/${targetFw}-ui-expert`, `jonin-skill/motion-${targetFw}`, `jonin-skill/${targetFw}-code-expert`, 'jonin-skill/taste-skill-frontend-expert', 'jonin-skill'];
 }
 
 function _buildTasteSkillBlock(tasteDials: Record<string, number | undefined> | null): string {
@@ -284,11 +284,11 @@ function _buildTasteSkillBlock(tasteDials: Record<string, number | undefined> | 
   const densDial = dials.visual_density !== undefined ? dials.visual_density : 6;
   return (
     '### Taste-Skill Design Engine: Design Brief & Anti-Template Directives (First-Pass 6-Gate + Runtime Hygiene):\n' +
-    '- 1) Theme Toggle FIRST: Light/Dark/System `[data-theme-toggle]` (`light|dark|system`, `localStorage`, `matchMedia(\'(prefers-color-scheme: dark)\')`, 0-FOUC `<head>` script) + `--header-scrolled-bg`/`--header-scrolled-fg` across all 4 frameworks.\n' +
-    '- Anti-Template Gate: 9-field design brief + konoha.build_from_text first; 375/768/1440; zero emojis; Phosphor icons.\n' +
+    '- 1) Theme Toggle: Light/Dark/System `[data-theme-toggle]` (`localStorage`, `matchMedia`, 0-FOUC `<head>`) + `--header-scrolled-bg`/`--header-scrolled-fg`.\n' +
+    '- Anti-Template Gate: 9-field design brief + `konoha.build_from_text` first; 375/768/1440; zero emojis; Phosphor icons.\n' +
     `- Dials: DESIGN_VARIANCE=${varDial}/10 | MOTION_INTENSITY=${motDial}/10 | VISUAL_DENSITY=${densDial}/10\n` +
-    '- 4-gradient color system & full glassmorphism: 2) `:root` `--grad-1..--grad-4` (non-purple; ban purple/violet/indigo/fuchsia) + `--grad-mesh`/`--grad-ambient` (no screen washout). 3) ALL cards full glass (`blur(18px) saturate(180%)`, rgba, 1px border, `inset 0 1px 0`). 4) Full Framer Motion (`motion/react`, `motion-v`, `svelte/motion`, `motion` springs+stagger+scroll; no CSS-only effects). 5) Creative full-width `w-full` hero from `hero_layout_pattern` (`asymmetric-editorial-split|spatial-stage-spotlight|kinetic-type-curtain|bento-mosaic-showcase|cinematic-3d-carousel`; photographic `<img>` or frameless 3D; interactive `>=4`-slide carousel optional). 6) Compact frosted nav + mobile-only `data-bottom-dock` (`md:hidden`, zero drawer).\n' +
-    '- Hygiene: `THREE.Timer` + `PCFShadowMap` (no `THREE.Clock`), Next.js `<html data-scroll-behavior="smooth">`, `Build by konoha` meta+footer, pnpm, `rtk npx aislop scan --changes`.\n'
+    '- 4-gradient color system & full glassmorphism: 2) `--grad-1..--grad-4` (non-purple) + `--grad-mesh`/`--grad-ambient`. 3) ALL cards glass (`blur(18px) saturate(180%)`, 1px border, `inset 0 1px 0`). 4) Framer Motion (`motion/react`, `motion-v`, `svelte/motion`, `motion`; no CSS-only). 5) Full-width `w-full` `hero_layout_pattern` (`<img>`/frameless 3D; `>=4`-slide carousel optional). 6) Compact nav + mobile `data-bottom-dock` (`md:hidden`, no drawer).\n' +
+    '- Hygiene: `THREE.Timer`+`PCFShadowMap`, `<html data-scroll-behavior="smooth">` (Next.js), `Build by konoha` meta+footer, `rtk npx aislop scan --changes`.\n'
   );
 }
 
@@ -319,7 +319,8 @@ function _loadSkillsContent(skillsList: string[], agentName: string): string[] {
       if (!authorizeSkillAccess({ skillName: resolved, tags: lookupSkillTags(skillConn, resolved), agentName }).authorized) continue;
       const row = queryStmt.get(resolved) as { content?: string; type?: string } | undefined;
       if (!row?.content) continue;
-      const preview = row.content.substring(0, 45).trim() + (row.content.length > 45 ? '... (Call konoha.get_skill)' : '');
+      const body = row.content.trim().replace(/^---[\s\S]*?---\s*/, '').trim() || row.content.trim();
+      const preview = body.substring(0, 320).trim() + (body.length > 320 ? '... (Call konoha.get_skill)' : '');
       skillsContent.push(`### ${row.type === 'skill' ? 'Skill' : 'Reference'}: ${resolved}\n\n${preview}`);
     }
   } catch (e) {

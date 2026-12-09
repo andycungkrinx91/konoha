@@ -189,12 +189,37 @@ function testDesktopNavSeededVarietyAndDeterminism(srcDir: string): void {
   assert.ok(sourcePatterns.size >= 3, `Expected >= 3 distinct desktop nav patterns across seeds in buildFromSource, got ${sourcePatterns.size}`);
   assert.ok(heroPatterns.size >= 4, `Expected >= 4 distinct creative hero patterns across seeds/dials, got ${heroPatterns.size}`);
 
+  const dbMod = require(path.join(ROOT, 'dist', 'src', 'db'));
+  const conn = dbMod.getDb();
+  try {
+    const sampleBody = '---\nname: reference-style-design\n---\n# Reference Style Design\n' + 'Enforce 4-gradient non-purple palette, full glassmorphism cards, responsive 375/768/1440 grid, and kinetic motion choreography. '.repeat(4);
+    conn.prepare("INSERT OR REPLACE INTO skills (name, skill_name, type, content) VALUES (?, ?, 'reference', ?)").run(
+      'jonin-skill/reference-style-design',
+      'jonin-skill',
+      sampleBody
+    );
+    for (const prefix of ['nextjs', 'svelte', 'nuxt', 'angular']) {
+      for (const sName of [`jonin-skill/${prefix}-ui-expert`, `jonin-skill/motion-${prefix}`]) {
+        conn.prepare("INSERT OR IGNORE INTO skills (name, skill_name, type, content) VALUES (?, ?, 'reference', ?)").run(
+          sName,
+          'jonin-skill',
+          `# ${sName}\n` + 'Framework UI and spring motion rules for responsive glassmorphism sections and reduced-motion discipline. '.repeat(3)
+        );
+      }
+    }
+  } finally {
+    conn.close();
+  }
   for (const fw of FRAMEWORK_EXPECTATIONS) {
     const standardRaw = buildFromText(`lean-${fw.id}`, 'Online ceramics shop with product catalog and checkout', fw.id);
     const byteSize = Buffer.byteLength(standardRaw, 'utf8');
     assert.ok(byteSize < 12000, `buildFromText(${fw.id}) standard payload must stay < 12000 B (got ${byteSize})`);
     const standardSpec = JSON.parse(standardRaw);
     assert.strictEqual(standardSpec.required_skills.length, 4, `buildFromText(${fw.id}) standard website must scope required_skills to 4 core skills, got ${standardSpec.required_skills.join(',')}`);
+    const refSkill = Array.isArray(standardSpec.embedded_skill_content)
+      ? standardSpec.embedded_skill_content.find((s: { skill_name?: string; content?: string }) => s?.skill_name === 'jonin-skill/reference-style-design')
+      : null;
+    assert.ok(refSkill && String(refSkill.content || '').length >= 180, `buildFromText(${fw.id}) must embed >=180-char jonin-skill/reference-style-design preview`);
   }
 }
 

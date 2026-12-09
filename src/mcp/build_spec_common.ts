@@ -208,13 +208,13 @@ const UNIFIED_MODERN_UI_TOKENS = Object.freeze({
   glass_border: '1px solid rgba(244, 239, 236, 0.18)',
   glass_specular_highlight: 'inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28)',
   glass_contrast_min: '4.5:1',
-  glass_card_uniformity: 'uniform backdrop-blur + glass bg + 1px border + inner-glow on all & nested/inner cards; no plain white or ad-hoc tints',
+  glass_card_uniformity: 'uniform blur(18px) + glass bg + 1px border + inner-glow on all & nested/inner cards',
   scrolled_header_contrast: '>=4.5:1 in light, dark, system via --header-scrolled-bg + --header-scrolled-fg',
-  nav_menu_policy: 'seeded >=3 compact desktop nav patterns (14px-16px, >=44px; no overlay >=24px); mobile-only bottom dock (md:hidden / display:none >=768px); ban hamburger/drawer',
+  nav_menu_policy: 'seeded >=3 desktop nav patterns (14-16px); mobile bottom dock (md:hidden / >=768px); ban hamburger/drawer',
   desktop_nav_patterns: DESKTOP_NAV_PATTERNS.map((p) => p.id),
-  hero_layout_policy: 'full-width edge-to-edge w-full photographic <img> banner (no max-width/boxed/rounded card or SVG-only placeholder); frameless transparent 3D (no box/border/white/opaque panel)',
+  hero_layout_policy: 'w-full <img> hero (no boxed/SVG card); frameless transparent 3D (no box/border/opaque panel)',
   purple_ban_policy: 'strictly block purple, violet, indigo, fuchsia, and magenta colors/classes/hexes across all 4 frameworks',
-  runtime_hygiene_policy: 'ban THREE.Clock and PCFSoftShadowMap (use THREE.Timer or RAF delta + THREE.PCFShadowMap); set data-scroll-behavior="smooth" on Next.js <html>; touch-action: none on @use-gesture/drag targets; zero console/build warnings/errors',
+  runtime_hygiene_policy: 'ban THREE.Clock/PCFSoftShadowMap (THREE.Timer+PCFShadowMap); data-scroll-behavior="smooth"; touch-action: none; 0 warnings',
   gradient_system: '4-stop harmonious gradient palette across ambient canvas, mesh, hero, and accent surfaces (no flat single-color or 2-stop stock shells)',
   scroll_reveal: 'IntersectionObserver + prefers-reduced-motion',
   carousel_role: 'aria-roledescription="carousel"',
@@ -354,9 +354,9 @@ function unifiedModernUiUxDirectives(
     `Style (${fw}): jonin-skill/reference-style-design (1300px, 333x303/665x635, #0c0a0a, #f4efec).`,
     `4-Gradient Color System (${fw}): harmonious 4-stop / 4-color gradient (--grad-1..--grad-4, --grad-ambient, --grad-mesh) across ambient canvas, mesh, hero, and accent surfaces (ban purple/violet/indigo/fuchsia, screen washout).`,
     `Full Glassmorphism (${fw}): uniform glass on ALL cards (inc. nested/inner cards), nav, hero, dock (backdrop-filter: blur(18px) saturate(180%), translucent rgba surface tokens, consistent 1px luminous hairline borders, specular highlight inset 0 1px 0, >=4.5:1; ban plain white/opaque cards, ad-hoc corner tints, picsum.photos).`,
-    `Full Framer Motion (${fw}): ${cardMotion ? cardMotion.library : 'motion/react|motion-v|svelte/motion|motion'} (springs, stagger/AnimatePresence/layoutId, useScroll/inView, scale(1.07), IntersectionObserver, touch-action: none on @use-gesture/drag targets, prefers-reduced-motion; no CSS-only effects).`,
+    `Full Framer Motion (${fw}): ${cardMotion ? cardMotion.library : 'motion/react|motion-v|svelte/motion|motion'} (scale(1.07), IntersectionObserver, touch-action: none on @use-gesture/drag targets).`,
     cardMotionDirective,
-    `Hero [${heroLayout.id}] (${fw}): full-width edge-to-edge w-full (no max-width/inset/boxed/rounded card wrapper), photographic <img> or frameless transparent 3D (no box, border, opaque canvas bg, or white panel); select ${heroLayout.id} (${heroLayout.structure}) or Interactive Hero Banner Carousel if multi-slide (${isSource ? 'source >=4 slides, ' : ''}>=4 slides, aria-roledescription="carousel", perspective: 1200px, ArrowLeft/ArrowRight, 3400ms, reduced-motion).`,
+    `Hero [${heroLayout.id}] (${fw}): full-width edge-to-edge w-full (no max-width/inset/boxed/rounded card wrapper), photographic <img> or frameless transparent 3D (no box, border, opaque canvas bg, or white panel); select ${heroLayout.id} or Interactive Hero Banner Carousel if multi-slide (${isSource ? 'source >=4 slides, ' : ''}>=4 slides, aria-roledescription="carousel", perspective: 1200px, ArrowLeft/ArrowRight, 3400ms, reduced-motion).`,
     `Nav & Mobile (${fw}): [${desktopNav.id}] compact frosted-glass navigation bar or compact popover/command pill (14px-16px nav items, >=44px); ban oversized full-screen display-font menu overlays; zero duplicate nav DOM; mobile-only docking bottom navigation (data-bottom-dock, md:hidden, display:none >=768px, never desktop-visible, position: fixed, pb-20, safe-area, >=44px); ban hamburger toggle, mobile drawer, slide-out menu.`,
     `Themes & Routes (${fw}): data-theme-toggle light, dark, and system (localStorage+matchMedia 0-FOUC), 20+ font pool, scrolled sticky header token pair (--header-scrolled-bg/--header-scrolled-fg >=4.5:1 in light, dark, system; never inherit unchecked), 1000ms cubic-bezier(.63,0,.22,1), 4xx/5xx error pages.`,
     `Skills & Runtime (${prefix}): load ONLY listed required_skills via get_skill (never bulk-load antislop* refs); @jonin/@chunin/@yamanaka (1 .glb+poster primary_glb_path, independent package.json); ban THREE.Clock & PCFSoftShadowMap (THREE.Timer or RAF delta + PCFShadowMap), <html data-scroll-behavior="smooth"> (Next.js), zero console errors, browser/build warnings, deprecations, CVEs.`
@@ -483,7 +483,7 @@ function resolveScopedJoninSkills(
       'jonin-skill/taste-skill-frontend-expert',
       'jonin-skill/source-fidelity-directives'
     ].filter((s): s is string => Boolean(s));
-    const embedded = [fwUi, fwMotion].filter((s): s is string => Boolean(s));
+    const embedded = [fwUi, fwMotion, 'jonin-skill/reference-style-design'].filter((s): s is string => Boolean(s));
     return { required, embedded };
   }
   const lowerDesc = String(description || '').toLowerCase();
@@ -501,7 +501,7 @@ function resolveScopedJoninSkills(
     has3dFocus ? 'jonin-skill/web-3d-graphics-expert' : null,
     has3dFocus || hasShaderFocus ? 'jonin-skill/glsl-shader-expert' : null
   ].filter((s): s is string => Boolean(s));
-  const embedded = [fwUi, fwMotion].filter((s): s is string => Boolean(s));
+  const embedded = [fwUi, fwMotion, 'jonin-skill/reference-style-design'].filter((s): s is string => Boolean(s));
   return { required, embedded };
 }
 
@@ -522,7 +522,7 @@ function fetchSkillPreview(conn: Database, name: string): SkillPreviewBlock | nu
     if (!row || !row.content) return null;
     const raw = row.content.trim();
     const bodyOnly = raw.replace(/^---[\s\S]*?---\s*/, '').trim() || raw;
-    const maxPreviewChars = 40;
+    const maxPreviewChars = 200;
     let preview = bodyOnly.substring(0, maxPreviewChars).trim();
     if (bodyOnly.length > maxPreviewChars) {
       preview += `\n...(konoha.get_skill('${resolved}'))`;

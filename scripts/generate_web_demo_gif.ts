@@ -106,7 +106,7 @@ function prepareIsolatedEnvironment(): { homeDir: string; workspaceDir: string; 
   }
   // Index the sample workspace cleanly so /code and /tasks display live state.
   spawnSync('node', [DIST_CLI, 'code', 'index', workspaceDir], { cwd: workspaceDir, env, encoding: 'utf8' });
-  spawnSync('node', [DIST_CLI, 'project', 'add', workspaceDir, 'Konoha v2.2.28 Web UI Demo Workspace'], {
+  spawnSync('node', [DIST_CLI, 'project', 'add', workspaceDir, 'Konoha v2.2.29 Web UI Demo Workspace'], {
     cwd: workspaceDir,
     env,
     encoding: 'utf8'

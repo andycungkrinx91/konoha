@@ -31,6 +31,7 @@ export { classifySemanticStatus, mergeSemanticStatuses } from './semantic_status
 export type { SemanticStatusInput } from './semantic_status.js';
 export { WORKFLOW_PHASES, HITL_GATES, VALIDATION_EVIDENCE_PATTERN } from './workflow_constants.js';
 export { checkCommandGuardrails, buildGuardrailCheckerSource } from './guardrails.js';
+export { buildWorkflowHookHelperSource } from './workflow_hook_snippet.js';
 export type { GuardrailViolation } from './guardrails.js';
 export { createTar, readTar } from './ustar.js';
 export type { TarFileEntry } from './ustar.js';

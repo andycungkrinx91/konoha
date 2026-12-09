@@ -1,6 +1,6 @@
 # Yamanaka 3D Generative Asset & Live Blender Workflow
 
-**Konoha MCP Version:** v2.2.28  
+**Konoha MCP Version:** v2.2.29  
 **Scope:** Generative 3D asset synthesis (`text_to_3d`, `image_to_3d`, `dsl_direct`, `refine_mode`), Stage-1 Forma (`forma-3d` / `forma-mcp`, `wrong-nebula/forma`) watertight geometry and zero-GPU preview construction (with Three.js/Manifold-3D fallback), Stage-2 6-step live agentic Blender (`dcc-mcp-blender`) finisher refinement, and 3D storage promotion  
 **Editable Diagram Source:** [yamanaka-3d-workflow.drawio](diagrams/yamanaka-3d-workflow.drawio)  
 **Primary Modules:** `src/workflow/yamanaka/graph.ts`, `src/workflow/yamanaka/*_stage.ts`, `src/mcp/three_asset/*`  

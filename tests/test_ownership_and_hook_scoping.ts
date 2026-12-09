@@ -11,7 +11,9 @@ const { _pruneStaleAgentDirs } = require('../dist/src/antigravity_agents');
 const { cleanStaleSessionAgents } = require('../dist/src/antigravity_subagent_hook');
 const { pruneWorkspacePollution } = require('../dist/src/deploy_utils');
 const { isKonohaInvocationPrompt, isKonohaSessionActive } = require('../dist/src/hook-base');
-const { buildClaudeCodeBashGuardSource } = require('../dist/src/mcp_clients/claude_code_hooks');
+const { buildClaudeCodeBashGuardSource, buildClaudeCodeNativeBlockerSource, buildClaudeCodeStopGateSource } = require('../dist/src/mcp_clients/claude_code_hooks');
+const { buildCommandCodeBlockerSource } = require('../dist/src/mcp_clients/command_code_hooks');
+const { saveWorkflowStatus } = require('../dist/src/mcp/workflow_common');
 const { buildPiBlockerExtensionSource } = require('../dist/src/pi_blocker_template');
 
 function runTests() {
@@ -318,6 +320,75 @@ function runTests() {
       piBlockerCode.includes('before_agent_start') && piBlockerCode.includes('KONOHA_ACTIVATION_RE'),
       'M2: Pi blocker must activate on /konoha prompt even when env vars are unset'
     );
+    assert.ok(
+      piBlockerCode.includes('registerCommand("konoha"') && piBlockerCode.includes('agent_before_settle'),
+      'Pi blocker must register /konoha command and agent_before_settle guard'
+    );
+
+    // Issue #57 regression: interactive Claude & CommandCode hooks enforce active /konoha sessions,
+    // block parent inline Edit/Write while spawn_pending, exempt in-flight Agent/Task children,
+    // and enforce Stop gate until Gate 2 completes (allowing awaiting_human HITL pauses).
+    const hookBinDir = path.join(tmpBase, 'hook_scripts');
+    fs.mkdirSync(hookBinDir, { recursive: true });
+    const claudeNativeScript = path.join(hookBinDir, 'claude_native.js');
+    const claudeBashScript = path.join(hookBinDir, 'claude_bash.js');
+    const claudeStopScript = path.join(hookBinDir, 'claude_stop.js');
+    const ccBlockerScript = path.join(hookBinDir, 'cc_blocker.js');
+    fs.writeFileSync(claudeNativeScript, buildClaudeCodeNativeBlockerSource(), 'utf8');
+    fs.writeFileSync(claudeBashScript, claudeBlockerCode, 'utf8');
+    fs.writeFileSync(claudeStopScript, buildClaudeCodeStopGateSource(), 'utf8');
+    fs.writeFileSync(ccBlockerScript, buildCommandCodeBlockerSource(), 'utf8');
+
+    const projDir = path.join(tmpBase, 'proj_issue57');
+    const taskDir57 = path.join(tmpBase, 'task_issue57');
+    fs.mkdirSync(projDir, { recursive: true });
+    fs.mkdirSync(taskDir57, { recursive: true });
+    const runHook = (script: string, payloadObj: Record<string, unknown>, extraEnv: Record<string, string> = {}) =>
+      spawnSync(process.execPath, [script], {
+        input: JSON.stringify(payloadObj),
+        encoding: 'utf8',
+        env: { ...cleanHookEnv, ...extraEnv }
+      });
+
+    // Non-Konoha baseline must remain unblocked
+    assert.strictEqual(runHook(claudeNativeScript, { tool_name: 'Edit', tool_input: { file_path: path.join(projDir, 'a.ts') }, cwd: projDir, session_id: 'normal-s1', transcript_path: normalTranscript }).stdout.trim(), '');
+    assert.strictEqual(runHook(claudeBashScript, { tool_name: 'Bash', tool_input: { command: 'cat package.json' }, cwd: projDir, session_id: 'normal-s1', transcript_path: normalTranscript }).stdout.trim(), '');
+    assert.strictEqual(runHook(claudeStopScript, { cwd: projDir, session_id: 'normal-s1', transcript_path: normalTranscript }).stdout.trim(), '');
+
+    // Save active spawn_pending workflow status
+    saveWorkflowStatus(taskDir57, {
+      project_path: projDir,
+      session_id: 'konoha-s1',
+      phase: 'execute',
+      status: 'spawn_pending',
+      tasks: [{ id: 't1', agent: 'jonin', status: 'spawn_pending' }]
+    });
+
+    // Parent inline Edit and raw Bash blocked; Stop hook blocks
+    const editDeny = JSON.parse(runHook(claudeNativeScript, { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: path.join(projDir, 'page.tsx') }, cwd: projDir, session_id: 'konoha-s1' }).stdout.trim());
+    assert.strictEqual(editDeny.hookSpecificOutput.permissionDecision, 'deny', 'Claude parent Edit must be denied during spawn_pending');
+    const bashDeny = JSON.parse(runHook(claudeBashScript, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'cat package.json' }, cwd: projDir, session_id: 'konoha-s1' }).stdout.trim());
+    assert.strictEqual(bashDeny.hookSpecificOutput.permissionDecision, 'deny', 'Claude interactive /konoha session must enforce bash guardrail');
+    const stopDeny = JSON.parse(runHook(claudeStopScript, { cwd: projDir, session_id: 'konoha-s1' }).stdout.trim());
+    assert.strictEqual(stopDeny.decision, 'block', 'Claude Stop hook must block premature stop during spawn_pending');
+    assert.strictEqual(runHook(claudeStopScript, { cwd: projDir, session_id: 'konoha-s1', stop_hook_active: true }).stdout.trim(), '', 'Stop hook must honor stop_hook_active loop guard');
+
+    // Command Code write_file + Stop blocked during spawn_pending
+    const ccWriteDeny = JSON.parse(runHook(ccBlockerScript, { hook_event_name: 'PreToolUse', tool_name: 'write_file', tool_input: { file_path: path.join(projDir, 'page.tsx') }, cwd: projDir, session_id: 'konoha-s1' }).stdout.trim());
+    assert.strictEqual(ccWriteDeny.hookSpecificOutput.permissionDecision, 'deny', 'Command Code parent write_file must be denied during spawn_pending');
+    const ccStopDeny = JSON.parse(runHook(ccBlockerScript, { hook_event_name: 'Stop', cwd: projDir, session_id: 'konoha-s1' }).stdout.trim());
+    assert.strictEqual(ccStopDeny.decision, 'block', 'Command Code Stop hook must block during spawn_pending');
+
+    // In-flight Agent dispatch allows child writes, PostToolUse restores parent lock
+    runHook(claudeNativeScript, { hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { subagent_type: 'jonin' }, cwd: projDir, session_id: 'konoha-s1' });
+    assert.strictEqual(runHook(claudeNativeScript, { hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: path.join(projDir, 'page.tsx') }, cwd: projDir, session_id: 'konoha-s1' }).stdout.trim(), '', 'In-flight Agent child must be allowed to Write');
+    runHook(claudeNativeScript, { hook_event_name: 'PostToolUse', tool_name: 'Agent', cwd: projDir, session_id: 'konoha-s1' });
+
+    // awaiting_human (Gate 1/2) & completed allow Stop cleanly
+    saveWorkflowStatus(taskDir57, { project_path: projDir, session_id: 'konoha-s1', phase: 'delivery_signoff', status: 'awaiting_human', hitl_pending: true, tasks: [] });
+    assert.strictEqual(runHook(claudeStopScript, { cwd: projDir, session_id: 'konoha-s1' }).stdout.trim(), '', 'awaiting_human Gate 1/2 must allow Stop');
+    saveWorkflowStatus(taskDir57, { project_path: projDir, session_id: 'konoha-s1', phase: 'complete', status: 'completed', gate2_signed_off: true, tasks: [] });
+    assert.strictEqual(runHook(claudeStopScript, { cwd: projDir, session_id: 'konoha-s1' }).stdout.trim(), '', 'Completed workflow must allow Stop');
 
     console.log('PASS: test_ownership_and_hook_scoping.js');
   } finally {

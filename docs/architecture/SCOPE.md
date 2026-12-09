@@ -1,4 +1,4 @@
-# Subsystem Scope and Support Matrix (v2.2.28)
+# Subsystem Scope and Support Matrix (v2.2.29)
 
 Not every module in this repository carries the same release guarantee. Some capabilities run on every install and block CI merges; others wait on opt-in config or external binaries; one stays behind a `Beta` UI badge and `2.2.*` suite skips. This document records the active tier, default gating, exact verifying commands, and real CI coverage for all eight subsystems.
 

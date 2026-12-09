@@ -7,7 +7,7 @@
                 <mxCell id="y2d-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Yamanaka 2D Anime &amp; Motion Production Workflow" vertex="1">
                     <mxGeometry height="40" width="840" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="y2d-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Dedicated 2D pipeline: Anime Story StateGraph (11 nodes, 5 routers), 4-stem FFmpeg audio, Threlte WebGL2 renderer &amp; /api/v1/yamanaka/* · v2.2.28" vertex="1">
+                <mxCell id="y2d-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Dedicated 2D pipeline: Anime Story StateGraph (11 nodes, 5 routers), 4-stem FFmpeg audio, Threlte WebGL2 renderer &amp; /api/v1/yamanaka/* · v2.2.29" vertex="1">
                     <mxGeometry height="28" width="1120" x="40" y="62" as="geometry" />
                 </mxCell>
 

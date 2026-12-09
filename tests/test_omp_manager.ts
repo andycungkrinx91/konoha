@@ -171,6 +171,14 @@ try {
   assert.strictEqual(afterH1Remove.mcpServers.konoha, undefined, 'H1: removeOmpConfig strips konoha under options.home');
   assert.strictEqual(afterH1Remove.mcpServers.aislop, undefined, 'H1: removeOmpConfig strips aislop under options.home');
 
+  // Issue #57 regression: OMP setup must deploy/refresh konoha-blocker.ts with session_stop & code_search (zero retired semble)
+  const ompBlockerPath = path.join(h1Home, '.omp', 'agent', 'extensions', 'konoha-blocker.ts');
+  ompManager.ensureOmpSetup({ home: h1Home, silent: true });
+  assert.ok(fs.existsSync(ompBlockerPath), 'ensureOmpSetup must deploy ~/.omp/agent/extensions/konoha-blocker.ts');
+  const ompBlockerSrc = fs.readFileSync(ompBlockerPath, 'utf8');
+  assert.ok(ompBlockerSrc.includes('session_stop') && ompBlockerSrc.includes('konohaEvaluateWriteGuard'), 'OMP blocker must enforce session_stop and spawn_pending write guard');
+  assert.ok(ompBlockerSrc.includes('code_search') && !ompBlockerSrc.includes('semble'), 'OMP blocker must reference konoha code_search and never retired semble');
+
   // Clean removal
   const rmResult = ompManager.removeOmpConfig(true);
   assert.strictEqual(typeof rmResult, 'boolean');

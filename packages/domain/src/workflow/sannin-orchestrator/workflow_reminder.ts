@@ -16,6 +16,7 @@
 
 import * as fs from 'node:fs';
 import { loadHookBaseOptional, type HookBaseHost } from '../../host_bridges.js';
+import { upsertActiveWorkflowSession } from './active_sessions.js';
 
 interface HookStdinPayload extends Record<string, unknown> {
   prompt?: unknown;
@@ -71,6 +72,25 @@ function shouldSkipHookReminder(env: NodeJS.ProcessEnv): boolean {
   const userPrompt = parsed.prompt || parsed.user_prompt || parsed.userPrompt || parsed.message || parsed.content || parsed.lastUserInput;
   const isCmd = typeof userPrompt === 'string' && hb.isKonohaInvocationPrompt(userPrompt);
   const isSession = hb.isKonohaSessionActive(parsed);
+  if (isCmd || isSession) {
+    try {
+      const sessionId = typeof parsed.session_id === 'string'
+        ? parsed.session_id
+        : (typeof parsed.sessionId === 'string' ? parsed.sessionId : '');
+      const projectPath = typeof parsed.cwd === 'string'
+        ? parsed.cwd
+        : (typeof parsed.project_path === 'string' ? parsed.project_path : '');
+      if (sessionId || projectPath) {
+        upsertActiveWorkflowSession({
+          projectPath,
+          sessionId,
+          phase: 'active',
+          status: 'active',
+          preserveWorkflowFieldsIfPresent: true
+        });
+      }
+    } catch { /* best-effort session marker */ }
+  }
   return !isCmd && !isSession;
 }
 

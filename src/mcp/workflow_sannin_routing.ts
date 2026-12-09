@@ -26,7 +26,7 @@ const DIRECT_SUBAGENTS = new Set([
 function isExplicitKonohaOrchestratorPrompt(prompt = ''): boolean {
   if (!prompt || typeof prompt !== 'string') return false;
   const trimmed = prompt.trim().replace(/^@sannin\b:?\s*/i, '');
-  return /^(?:\/konoha|@konoha)(?::\s*|\s+|$)/i.test(trimmed);
+  return /^(?:\/konoha|@konoha)(?::\s*|\s+|$)/i.test(trimmed) || /^Run the Konoha workflow for:/i.test(trimmed);
 }
 
 function parseKonohaCommandInvocation(prompt = ''): ParsedInvocation {
@@ -68,7 +68,7 @@ function classifyExecutionTrack(prompt = ''): string {
   if (p.startsWith('full_sdlc:') || p.startsWith('[full_sdlc]') || p.startsWith('SDLC:')) return 'full_sdlc';
   if (/^\/[a-zA-Z_-]+(?:\s+|$)/.test(p)) return 'fast_track';
 
-  const isFullSdlcSignal = /\b(build|create|design|refactor|architect|implement|microservice|fullstack|marketplace|subsystem|greenfield|pipeline|system|lifecycle|architecture)\b/i.test(p);
+  const isFullSdlcSignal = /\b(build|create|design|refactor|architect|implement|microservice|fullstack|marketplace|subsystem|greenfield|pipeline|system|lifecycle|architecture|website|web\s*app|landing\s*page|storefront|frontend|portfolio|dashboard|e-?commerce)\b/i.test(p);
   if (isFullSdlcSignal) return 'full_sdlc';
 
   const wordCount = p.split(/\s+/).filter(Boolean).length;

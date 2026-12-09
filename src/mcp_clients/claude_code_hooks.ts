@@ -6,6 +6,20 @@ import platformUtils = require('@konoha/kernel');
 import guardrails = require('@konoha/primitives');
 import common = require('./common');
 
+function _buildClaudeHookPreamble(extraPrelude = ''): string {
+  const workflowHelpers = guardrails.buildWorkflowHookHelperSource();
+  const extraLine = extraPrelude ? `\n${extraPrelude}` : '';
+  return `#!/usr/bin/env node
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+${workflowHelpers}${extraLine}
+let raw = '';
+try { raw = fs.readFileSync(0, 'utf-8'); } catch (_) { process.exit(0); }
+let input = null;
+try { input = JSON.parse(raw); } catch (_) { process.exit(0); }`;
+}
+
 export interface ClaudeHookOptions {
   home?: string;
   settingsPath?: string;
@@ -26,102 +40,127 @@ interface HookGroup {
 interface ClaudeSettingsConfig {
   hooks?: {
     PreToolUse?: HookGroup[];
+    PostToolUse?: HookGroup[];
     UserPromptSubmit?: HookGroup[];
     SessionStart?: HookGroup[];
+    Stop?: HookGroup[];
     [key: string]: unknown;
   };
   [key: string]: unknown;
 }
 
-function _writeBlockerScript(binDir: string, blockerJs: string): void {
-  try {
-    fs.mkdirSync(binDir, { recursive: true });
-    const payload = `#!/usr/bin/env node
-const fs = require('fs');
-const path = require('path');
-const os = require('os');
-const TRUSTED_KONOHA_TASK_FILE_RE = /(?:^|\\/)(?:\\.konoha\\/tmp|konoha-tmp)\\/([a-zA-Z0-9_-]{1,32})\\/([a-zA-Z0-9._-]{1,64})\\/([a-zA-Z0-9._-]{1,96})\\/scratch\\/tasks\\/([a-zA-Z0-9._-]{1,96})\\/(walkthrough_todos\\.json|status\\.json|walkthrough\\.md|compact_checkpoint\\.json|plan\\.md|final_report\\.md)$/;
-function isTrustedKonohaTaskReadPath(rawPath) {
-  if (!rawPath || typeof rawPath !== 'string' || rawPath.includes('\\0')) return false;
-  const trimmed = rawPath.trim().replace(/^file:\\/\\//i, '');
-  if (!trimmed || /(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$)/.test(trimmed)) return false;
-  let expanded = trimmed;
-  if (expanded.startsWith('~/') || expanded.startsWith('~\\\\')) {
-    expanded = path.join(process.env.HOME || os.homedir(), expanded.slice(2));
+function buildClaudeCodeNativeBlockerSource(): string {
+  return `${_buildClaudeHookPreamble()}
+const eventName = String((input && input.hook_event_name) || process.env.CLAUDE_HOOK_EVENT || '');
+const toolName = String((input && (input.tool_name || input.tool)) || '');
+const toolInput = (input && (input.tool_input || input.input)) || {};
+const cwd = (input && (input.cwd || input.project_path)) || process.cwd();
+const sessionId = (input && (input.session_id || input.sessionId)) || '';
+const transcriptPath = (input && (input.transcript_path || input.transcriptPath)) || '';
+const isChildDispatcher = toolName === 'Agent' || toolName === 'Task';
+if (isChildDispatcher) {
+  if (konohaIsSessionEnforced(input)) {
+    konohaAdjustChildDispatch(cwd, sessionId, eventName === 'PostToolUse' ? -1 : 1);
   }
-  const normFwd = path.resolve(expanded).replace(/\\\\/g, '/');
-  if (!TRUSTED_KONOHA_TASK_FILE_RE.test(normFwd)) return false;
-  try {
-    if (fs.existsSync(expanded)) {
-      if (fs.lstatSync(expanded).isSymbolicLink()) return false;
-      if (!TRUSTED_KONOHA_TASK_FILE_RE.test(fs.realpathSync(expanded).replace(/\\\\/g, '/'))) return false;
-    }
-  } catch (_) { return false; }
-  return true;
+  process.exit(0);
 }
-let raw = '';
-try { raw = fs.readFileSync(0, 'utf-8'); } catch (_) { process.exit(0); }
-let input = null;
-try { input = JSON.parse(raw); } catch (_) { process.exit(0); }
-const isKonohaManaged = process.env.KONOHA_MANAGED_CONTEXT === '1' ||
-  Boolean(process.env.KONOHA_TASK_ID) ||
-  Boolean(input && input.konoha_managed);
+if (eventName === 'PostToolUse') {
+  process.exit(0);
+}
+const isKonohaManaged = konohaIsSessionEnforced(input);
 if (!isKonohaManaged) {
   process.exit(0);
 }
-const toolName = input && (input.tool_name || input.tool || '');
-const toolInput = (input && (input.tool_input || input.input)) || {};
+const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Replace']);
 const targetPath = toolInput.file_path || toolInput.path || toolInput.target || '';
-if ((toolName === 'Read' || toolName === 'View' || toolName === 'ReadFile' || !toolName) && isTrustedKonohaTaskReadPath(targetPath)) {
+if (WRITE_TOOLS.has(toolName)) {
+  const writeCheck = konohaEvaluateWriteGuard({
+    cwd,
+    sessionId,
+    transcriptPath,
+    agentId: input && input.agent_id,
+    agentType: input && input.agent_type,
+    subagentType: input && input.subagent_type,
+    targetPath
+  });
+  if (writeCheck && writeCheck.block) {
+    process.stdout.write(JSON.stringify({
+      decision: 'block',
+      reason: writeCheck.reason,
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: writeCheck.reason
+      }
+    }) + '\\n');
+  }
+  process.exit(0);
+}
+if ((toolName === 'Read' || toolName === 'View' || toolName === 'ReadFile' || !toolName) && konohaIsTrustedTaskFile(targetPath)) {
   process.stdout.write(JSON.stringify({
     decision: 'allow',
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'allow'
     }
-  }) + "\\n");
+  }) + '\\n');
   process.exit(0);
 }
 const reason = "⚠️ MANDATORY RULE VIOLATION: Using built-in/native file tools (Read, Glob, Grep, View, ReadFile, ls, cat, find — even with rtk) is STRICTLY FORBIDDEN inside Konoha-managed workflows! Call konoha MCP find_files_clean on the workspace root when a path is missing/unknown, or use read_file_head, read_file_range, token_efficient_grep, get_file_structure, or code_search. Retry using ONLY konoha MCP tools.";
-const decision = {
-  "decision": "block",
-  "reason": reason,
-  "hookSpecificOutput": {
-    "hookEventName": "PreToolUse",
-    "permissionDecision": "deny",
-    "permissionDecisionReason": reason
+process.stdout.write(JSON.stringify({
+  decision: 'block',
+  reason,
+  hookSpecificOutput: {
+    hookEventName: 'PreToolUse',
+    permissionDecision: 'deny',
+    permissionDecisionReason: reason
   }
-};
-process.stdout.write(JSON.stringify(decision) + "\\n");
+}) + '\\n');
 `;
-    fs.writeFileSync(blockerJs, payload, { mode: 0o755 });
+}
+
+function buildClaudeCodeStopGateSource(): string {
+  return `${_buildClaudeHookPreamble()}
+const verdict = konohaEvaluateStopGuard({
+  cwd: (input && (input.cwd || input.project_path)) || process.cwd(),
+  sessionId: (input && (input.session_id || input.sessionId)) || '',
+  transcriptPath: (input && (input.transcript_path || input.transcriptPath)) || '',
+  stopHookActive: Boolean(input && input.stop_hook_active)
+});
+if (verdict && verdict.block) {
+  process.stdout.write(JSON.stringify({ decision: 'block', reason: verdict.reason }) + '\\n');
+}
+`;
+}
+
+function _writeBlockerScript(binDir: string, blockerJs: string): void {
+  try {
+    fs.mkdirSync(binDir, { recursive: true });
+    fs.writeFileSync(blockerJs, buildClaudeCodeNativeBlockerSource(), { mode: 0o755 });
+    fs.writeFileSync(path.join(binDir, 'konoha-stop-gate.js'), buildClaudeCodeStopGateSource(), { mode: 0o755 });
   } catch (err) { platformUtils.swallow(err, 'claude_code_hooks.write_blocker'); }
 }
 
-function _matchBlockerHook(hook: HookGroup, blockerRegex: string): HookEntry | null {
-  if (hook.matcher !== blockerRegex) return null;
-  const firstHook = hook.hooks && hook.hooks[0];
-  if (firstHook && firstHook.command && firstHook.command.includes('konoha-native-blocker')) {
-    return firstHook;
-  }
-  return null;
-}
-
-function _updateBlockerHook(
-  config: ClaudeSettingsConfig,
-  blockerRegex: string,
-  blockerCommand: string
-): { found: boolean; changed: boolean } {
-  const preToolUse = config.hooks?.PreToolUse || [];
-  for (const hook of preToolUse) {
-    const targetHook = _matchBlockerHook(hook, blockerRegex);
-    if (targetHook) {
-      const changed = targetHook.command !== blockerCommand;
-      targetHook.command = blockerCommand;
-      return { found: true, changed };
-    }
-  }
-  return { found: false, changed: false };
+function _upsertHookGroup(
+  list: HookGroup[],
+  needle: string,
+  matcher: string | undefined,
+  command: string
+): boolean {
+  let changed = false;
+  const filtered = list.filter(
+    (h) => !((h.hooks || []).some((e) => e.command && e.command.includes(needle)))
+  );
+  const existingExact = list.length === filtered.length + 1 && list.some(
+    (h) => h.matcher === matcher && (h.hooks || []).some((e) => e.command === command)
+  );
+  if (existingExact) return false;
+  list.splice(0, list.length, ...filtered);
+  const entry: HookGroup = { hooks: [{ type: 'command', command }] };
+  if (matcher) entry.matcher = matcher;
+  list.push(entry);
+  changed = true;
+  return changed;
 }
 
 function registerClaudeCodeNativeBlocker(options: ClaudeHookOptions = {}): void {
@@ -129,6 +168,7 @@ function registerClaudeCodeNativeBlocker(options: ClaudeHookOptions = {}): void 
   const settingsPath = (options && options.settingsPath) || (options && options.home ? path.join(options.home, '.claude', 'settings.json') : common.CLAUDE_SETTINGS);
   const binDir = path.join(home, '.local', 'bin');
   const blockerJs = path.join(binDir, 'konoha-native-blocker.js');
+  const stopGateJs = path.join(binDir, 'konoha-stop-gate.js');
   _writeBlockerScript(binDir, blockerJs);
   platformUtils.ensureDir(path.dirname(settingsPath));
   common.mergeJsonFile(
@@ -136,26 +176,29 @@ function registerClaudeCodeNativeBlocker(options: ClaudeHookOptions = {}): void 
     (rawConfig) => {
       const config = rawConfig as ClaudeSettingsConfig;
       if (!config.hooks) config.hooks = {};
-      if (!config.hooks.PreToolUse) config.hooks.PreToolUse = [];
+      if (!Array.isArray(config.hooks.PreToolUse)) config.hooks.PreToolUse = [];
+      if (!Array.isArray(config.hooks.PostToolUse)) config.hooks.PostToolUse = [];
+      if (!Array.isArray(config.hooks.Stop)) config.hooks.Stop = [];
       let changed = false;
       const beforeCount = config.hooks.PreToolUse.length;
       config.hooks.PreToolUse = config.hooks.PreToolUse.filter(
         (h) => !((h.hooks || []).some((e) => e.command && e.command.includes('konoha-hook-wrapper')))
       );
       if (config.hooks.PreToolUse.length !== beforeCount) changed = true;
-      const blockerRegex = '^(Read|Glob|Grep|View|ReadFile|Replace)$';
+      const blockerRegex = '^(Read|Glob|Grep|View|ReadFile|Replace|Edit|Write|MultiEdit|NotebookEdit|Agent|Task)$';
       const blockerCommand = `"${process.execPath}" "${blockerJs}"`;
+      const stopCommand = `"${process.execPath}" "${stopGateJs}"`;
 
-      const matchRes = _updateBlockerHook(config, blockerRegex, blockerCommand);
-      if (matchRes.found) {
-        return changed || matchRes.changed;
+      if (_upsertHookGroup(config.hooks.PreToolUse, 'konoha-native-blocker', blockerRegex, blockerCommand)) {
+        changed = true;
       }
-
-      config.hooks.PreToolUse.push({
-        matcher: blockerRegex,
-        hooks: [{ type: 'command', command: blockerCommand }]
-      });
-      return true;
+      if (_upsertHookGroup(config.hooks.PostToolUse, 'konoha-native-blocker', '^(Agent|Task)$', blockerCommand)) {
+        changed = true;
+      }
+      if (_upsertHookGroup(config.hooks.Stop, 'konoha-stop-gate', undefined, stopCommand)) {
+        changed = true;
+      }
+      return changed;
     },
     true,
     { client: 'claude', ...options }
@@ -164,16 +207,8 @@ function registerClaudeCodeNativeBlocker(options: ClaudeHookOptions = {}): void 
 
 function buildClaudeCodeBashGuardSource(): string {
   const checkerLiteral = guardrails.buildGuardrailCheckerSource();
-  return `#!/usr/bin/env node
-const fs = require('fs');
-const checkCommandGuardrails = ${checkerLiteral};
-let raw = '';
-try { raw = fs.readFileSync(0, 'utf-8'); } catch (e) { process.exit(0); }
-let input = null;
-try { input = JSON.parse(raw); } catch (e) { process.exit(0); }
-const isKonohaManaged = process.env.KONOHA_MANAGED_CONTEXT === '1' ||
-  Boolean(process.env.KONOHA_TASK_ID) ||
-  Boolean(input && input.konoha_managed);
+  return `${_buildClaudeHookPreamble(`const checkCommandGuardrails = ${checkerLiteral};`)}
+const isKonohaManaged = konohaIsSessionEnforced(input);
 if (!isKonohaManaged) {
   process.exit(0);
 }
@@ -368,6 +403,8 @@ function registerClaudeCodeRtkHook(silent: boolean | ClaudeHookOptions = true, o
 }
 
 export {
+  buildClaudeCodeNativeBlockerSource,
+  buildClaudeCodeStopGateSource,
   registerClaudeCodeNativeBlocker,
   buildClaudeCodeBashGuardSource,
   registerClaudeCodeBashGuard,

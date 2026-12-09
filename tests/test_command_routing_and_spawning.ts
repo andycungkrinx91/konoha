@@ -26,6 +26,8 @@ function runTests() {
     assert.strictEqual(kCmd.targetAgent, null);
     assert.strictEqual(kCmd.cleanPrompt, 'build a fullstack billing service and React dashboard');
     assert.strictEqual(classifyExecutionTrack('/konoha build a fullstack billing service and React dashboard'), 'full_sdlc', '/konoha must preserve full_sdlc track for complex prompts');
+    assert.strictEqual(classifyExecutionTrack('landing page for bakery'), 'full_sdlc', 'website build nouns without verb must still route to full_sdlc');
+    assert.strictEqual(classifyExecutionTrack('Run the Konoha workflow for: landing page'), 'full_sdlc', 'expanded /konoha prompt header must preserve full_sdlc');
 
     const subCmd = parseKonohaCommandInvocation('/anbu fix race condition in webhook handler');
     assert.strictEqual(subCmd.invocationMode, 'direct_subagent');
