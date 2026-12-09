@@ -11,7 +11,7 @@ tags:
 
 # Motion for Next.js 16 & React 19 (`motion/react`)
 
-Use this reference for all **Next.js 16 App Router + React 19** builds. In Motion v12+, the canonical React entry point is `motion/react`.
+Use this reference for all **Next.js 16 App Router + React 19** builds. In Motion v12+, the canonical React entry point is `motion/react`. Every animation and visual effect MUST be JS-driven (never CSS-only; pair `motion/react`, Web Animations API, `requestAnimationFrame`, Canvas, SVG scripting, or first-class Three.js/WebGL with CSS as supporting only).
 
 ## 1. Installation & Client Boundary Rules
 
@@ -19,7 +19,8 @@ Use this reference for all **Next.js 16 App Router + React 19** builds. In Motio
 rtk pnpm add motion three @types/three @react-three/fiber @react-three/drei gsap --silent
 ```
 
-- **Server Component Boundary**: Next.js 16 defaults to React Server Components (RSC). Any component importing from `'motion/react'` MUST declare `'use client'` at line 1.
+- **First-Class Three.js / WebGL / Canvas**: `three`, `@react-three/fiber`, WebGL, and Canvas are FIRST-CLASS supported in Next.js (`'use client'` + `useEffect` mount/cleanup, `THREE.Timer` + `THREE.PCFShadowMap`, banning `THREE.Clock` and `PCFSoftShadowMap`, and reading palette colors dynamically via `getComputedStyle(...)` — never hardcode colors in JS).
+- **Server Component Boundary**: Next.js 16 defaults to React Server Components (RSC). Any component importing from `'motion/react'` or `three` MUST declare `'use client'` at line 1.
 - **Leaf Wrapper Strategy**: Keep route `page.tsx` and `layout.tsx` as Server Components for SEO/metadata (`<meta name="generator" content="Build by konoha">`), and extract animated sections into client leaf components (`HeroStage.tsx`, `InteractiveBento.tsx`, `MotionDock.tsx`).
 
 ---
@@ -143,7 +144,7 @@ export function InteractiveMetricCard({
       whileTap={{ scale: 0.99 }}
       style={{ rotateX, rotateY, transformPerspective: 1200 }}
       transition={{ type: 'spring', stiffness: 300, damping: 24 }}
-      className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-6"
+      className="glass-surface rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)] p-6"
     >
       <div className="flex items-center justify-between text-xs uppercase tracking-wider text-[var(--text-muted)]">
         <span>{label}</span>
@@ -152,7 +153,7 @@ export function InteractiveMetricCard({
       <div className="mt-3 text-3xl font-semibold tracking-tight text-[var(--text-primary)] font-mono">
         {value}
       </div>
-      {children && <div className="mt-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] p-3">{children}</div>}
+      {children && <div className="mt-4 rounded-xl border border-[var(--glass-border)] bg-[color-mix(in_oklch,var(--bg)_90%,var(--g1)_10%)] p-3">{children}</div>}
     </motion.article>
   );
 }
@@ -189,7 +190,7 @@ export function MotionBottomDock({
     <nav
       data-bottom-dock
       aria-label="Primary dock navigation"
-      className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 md:hidden flex items-center gap-1.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] px-3 py-2"
+      className="glass-surface fixed bottom-5 left-1/2 -translate-x-1/2 z-50 md:hidden flex items-center gap-1.5 rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)] px-3 py-2"
     >
       {items.map((item) => {
         const isActive = item.id === activeId;
@@ -211,7 +212,7 @@ export function MotionBottomDock({
                 layoutId="dock-active-pill"
                 transition={{ type: 'spring', stiffness: 380, damping: 28 }}
                 style={{ backgroundImage: 'var(--grad-mesh)' }}
-                className="absolute inset-0 -z-10 rounded-xl opacity-30 border border-[var(--border-hairline)]"
+                className="absolute inset-0 -z-10 rounded-xl opacity-30 border border-[var(--glass-border)]"
               />
             )}
             <span className="relative z-10">{item.label}</span>
@@ -222,7 +223,7 @@ export function MotionBottomDock({
                   animate={{ opacity: 1, y: -34, scale: 1 }}
                   exit={{ opacity: 0, y: 4, scale: 0.92 }}
                   transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-                  className="pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-md bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] px-2 py-0.5 text-[10px] whitespace-nowrap border border-[var(--border-hairline)] shadow-[var(--glass-specular)]"
+                  className="pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-md bg-[color-mix(in_oklch,var(--bg)_94%,var(--g1)_6%)] px-2 py-0.5 text-[10px] whitespace-nowrap border border-[var(--glass-border)] shadow-[var(--glass-highlight)]"
                 >
                   {item.label}
                 </motion.span>
@@ -257,18 +258,38 @@ export function InteractiveOrbital3DStage() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
+    const readCssColor = (token: string): THREE.Color => {
+      const probe = document.createElement('span');
+      probe.style.color = `var(${token})`;
+      document.body.appendChild(probe);
+      const resolved = getComputedStyle(probe).color;
+      probe.remove();
+      const ctx = document.createElement('canvas').getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = resolved;
+        return new THREE.Color(ctx.fillStyle);
+      }
+      return new THREE.Color().setStyle(resolved);
+    };
+
+    const g1Col = readCssColor('--g1');
+    const g3Col = readCssColor('--g3');
+    const textCol = readCssColor('--text');
+
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(canvas.clientWidth || 640, canvas.clientHeight || 420, false);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(50, (canvas.clientWidth || 640) / (canvas.clientHeight || 420), 0.1, 100);
     camera.position.set(0, 0.4, 4.2);
 
-    const ambient = new THREE.AmbientLight(0x38bdf8, 0.65);
-    const keyLight = new THREE.DirectionalLight(0xf8fafc, 1.8);
+    const ambient = new THREE.AmbientLight(g3Col, 0.65);
+    const keyLight = new THREE.DirectionalLight(textCol, 1.8);
     keyLight.position.set(3, 4, 5);
-    const rimLight = new THREE.PointLight(0x38bdf8, 2.4, 14);
+    const rimLight = new THREE.PointLight(g1Col, 2.4, 14);
     rimLight.position.set(-3, -2, 3);
     scene.add(ambient, keyLight, rimLight);
 
@@ -276,7 +297,9 @@ export function InteractiveOrbital3DStage() {
     const shaderMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
-        uPointer: { value: new THREE.Vector2(0, 0) }
+        uPointer: { value: new THREE.Vector2(0, 0) },
+        uColorA: { value: g3Col },
+        uColorB: { value: g1Col }
       },
       vertexShader: `
         uniform float uTime;
@@ -289,10 +312,12 @@ export function InteractiveOrbital3DStage() {
         }
       `,
       fragmentShader: `
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
         varying vec3 vNormal;
         void main() {
           float fresnel = pow(1.0 - abs(dot(normalize(vNormal), vec3(0.0, 0.0, 1.0))), 2.2);
-          vec3 col = mix(vec3(0.05, 0.45, 0.78), vec3(0.45, 0.85, 1.0), fresnel);
+          vec3 col = mix(uColorA, uColorB, fresnel);
           gl_FragColor = vec4(col, 0.92);
         }
       `,
@@ -308,7 +333,7 @@ export function InteractiveOrbital3DStage() {
     }
     const particleGeo = new THREE.BufferGeometry();
     particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const particleMat = new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.035, transparent: true, opacity: 0.75 });
+    const particleMat = new THREE.PointsMaterial({ color: g3Col, size: 0.035, transparent: true, opacity: 0.75 });
     const particles = new THREE.Points(particleGeo, particleMat);
     scene.add(particles);
 
@@ -321,13 +346,16 @@ export function InteractiveOrbital3DStage() {
     };
     canvas.addEventListener('pointermove', onMove);
 
+    const timer = new THREE.Timer();
     let rafId = 0;
-    const renderFrame = (t: number) => {
-      shaderMat.uniforms.uTime.value = t * 0.001;
+    const renderFrame = () => {
+      timer.update();
+      const dt = Math.min(timer.getDelta(), 0.05);
+      shaderMat.uniforms.uTime.value = timer.getElapsed();
       if (!reduceMotion) {
-        coreMesh.rotation.y += 0.005 + pointer.x * 0.01;
-        coreMesh.rotation.x += 0.003 + pointer.y * 0.01;
-        particles.rotation.y -= 0.0015;
+        coreMesh.rotation.y += (0.35 + pointer.x * 0.6) * dt;
+        coreMesh.rotation.x += (0.2 + pointer.y * 0.6) * dt;
+        particles.rotation.y -= 0.1 * dt;
         camera.position.x += (pointer.x * 0.45 - camera.position.x) * 0.06;
         camera.position.y += (pointer.y * 0.35 - camera.position.y) * 0.06;
         camera.lookAt(0, 0, 0);
@@ -339,6 +367,7 @@ export function InteractiveOrbital3DStage() {
 
     return () => {
       cancelAnimationFrame(rafId);
+      timer.dispose();
       canvas.removeEventListener('pointermove', onMove);
       coreGeo.dispose();
       shaderMat.dispose();
@@ -403,7 +432,7 @@ export function ScrollChoreographyChrome({ brand }: { brand: string }) {
         }
         className={`sticky top-3 z-40 mx-auto max-w-6xl rounded-2xl px-4 py-2.5 ${
           elevated
-            ? 'border border-[var(--border-hairline)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)]'
+            ? 'glass-surface border border-[var(--glass-border)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)]'
             : 'bg-transparent'
         }`}
       >
@@ -482,7 +511,7 @@ export function HeroBannerCarouselMotion({ slides }: { slides: CarouselMotionSli
             exit={reduceMotion ? undefined : { opacity: 0, x: -24 }}
             style={reduceMotion ? { transformPerspective: 1200 } : { y: bannerParallax, transformPerspective: 1200 }}
             transition={{ type: 'spring', stiffness: 300, damping: 28 }}
-            className="w-full touch-none rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-6"
+            className="glass-surface w-full touch-none rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)] p-6"
           >
             <img
               src={current.image}
@@ -495,14 +524,14 @@ export function HeroBannerCarouselMotion({ slides }: { slides: CarouselMotionSli
         )}
       </AnimatePresence>
       <div className="mt-6 flex items-center justify-between">
-        <div role="tablist" aria-label="Slide indicators" className="flex gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] px-3 py-2">
+        <div role="tablist" aria-label="Slide indicators" className="glass-surface flex gap-2 rounded-full border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)] px-3 py-2">
           {slides.map((s, idx) => (
-            <motion.button key={s.id} type="button" role="tab" aria-selected={idx === index} aria-label={`Slide ${idx + 1}`} whileTap={{ scale: 0.9 }} onClick={() => setIndex(idx)} style={idx === index ? { backgroundImage: 'var(--grad-mesh)' } : undefined} className="h-3 w-3 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-glass)]" />
+            <motion.button key={s.id} type="button" role="tab" aria-selected={idx === index} aria-label={`Slide ${idx + 1}`} whileTap={{ scale: 0.9 }} onClick={() => setIndex(idx)} style={idx === index ? { backgroundImage: 'var(--grad-mesh)' } : undefined} className="h-3 w-3 rounded-full border border-[var(--glass-border)] bg-[color-mix(in_oklch,var(--bg)_90%,var(--g1)_10%)]" />
           ))}
         </div>
         <div className="flex gap-2">
-          <motion.button type="button" whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.95 }} transition={{ type: 'spring', stiffness: 360, damping: 24 }} aria-label="Previous slide" onClick={() => step(-1)} className="min-h-[44px] px-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)]">Prev</motion.button>
-          <motion.button type="button" whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.95 }} transition={{ type: 'spring', stiffness: 360, damping: 24 }} aria-label="Next slide" onClick={() => step(1)} className="min-h-[44px] px-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)]">Next</motion.button>
+          <motion.button type="button" whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.95 }} transition={{ type: 'spring', stiffness: 360, damping: 24 }} aria-label="Previous slide" onClick={() => step(-1)} className="glass-surface min-h-[44px] px-3 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)]">Prev</motion.button>
+          <motion.button type="button" whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.95 }} transition={{ type: 'spring', stiffness: 360, damping: 24 }} aria-label="Next slide" onClick={() => step(1)} className="glass-surface min-h-[44px] px-3 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)]">Next</motion.button>
         </div>
       </div>
     </section>
@@ -511,17 +540,47 @@ export function HeroBannerCarouselMotion({ slides }: { slides: CarouselMotionSli
 ```
 
 ```css
-/* Global 4-gradient tokens (no background-blend-mode: screen) & reduced-motion guard */
-:root {
-  --grad-1: #0ea5e9;
-  --grad-2: #14b8a6;
-  --grad-3: #f59e0b;
-  --grad-4: #f43f5e;
+/* Global 4-stop analogous OKLCH tokens & single-layer glass (no background-blend-mode: screen, no glass on glass, no colored glow) */
+:root,
+[data-theme="light"] {
+  --bg: oklch(0.96 0.012 72);
+  --text: oklch(0.18 0.018 48);
+  --g1: oklch(0.76 0.11 76);
+  --g2: oklch(0.64 0.12 62);
+  --g3: oklch(0.52 0.12 48);
+  --g4: oklch(0.40 0.10 38);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 86%, var(--g1)) 76%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 14%, transparent);
+  --glass-blur: 20px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--bg) 72%, transparent), 0 14px 36px color-mix(in oklch, var(--text) 10%, transparent);
+
+  /* Canonical aliases */
+  --bg-canvas: var(--bg);
+  --text-primary: var(--text);
+  --bg-glass: var(--glass-bg);
+  --border-hairline: var(--glass-border);
+  --glass-specular: var(--glass-highlight);
+  --grad-1: var(--g1);
+  --grad-2: var(--g2);
+  --grad-3: var(--g3);
+  --grad-4: var(--g4);
   --grad-mesh: linear-gradient(135deg, var(--grad-1), var(--grad-2), var(--grad-3), var(--grad-4));
-  --grad-ambient: radial-gradient(circle at 15% 20%, rgba(14, 165, 233, 0.22), transparent 48%), radial-gradient(circle at 84% 78%, rgba(245, 158, 11, 0.18), transparent 52%);
-  --bg-glass: rgba(18, 15, 16, 0.68);
-  --border-hairline: rgba(244, 239, 236, 0.18);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+  --grad-ambient: radial-gradient(circle at 15% 20%, color-mix(in oklch, var(--grad-1) 20%, transparent), transparent 48%), radial-gradient(circle at 84% 78%, color-mix(in oklch, var(--grad-4) 18%, transparent), transparent 52%);
+}
+[data-theme="dark"] {
+  --bg: oklch(0.14 0.014 45);
+  --text: oklch(0.94 0.012 72);
+  --g1: oklch(0.32 0.08 40);
+  --g2: oklch(0.45 0.09 52);
+  --g3: oklch(0.58 0.095 64);
+  --g4: oklch(0.71 0.09 76);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+  --glass-blur: 24px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-surface { background: color-mix(in oklch, var(--bg) 92%, var(--g1)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

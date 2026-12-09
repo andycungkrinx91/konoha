@@ -32,23 +32,40 @@ Expert guide for building and maintaining scalable UI design systems. Covers des
 @import "tailwindcss";
 
 @theme {
-  /* --- Color System (OKLCH wide-gamut non-purple sky/cobalt palette) --- */
-  /* Brand */
-  --color-brand-50:  oklch(97% 0.015 225);
-  --color-brand-100: oklch(93% 0.04  225);
-  --color-brand-500: oklch(55% 0.19  225);
-  --color-brand-700: oklch(40% 0.16  225);
-  --color-brand-900: oklch(20% 0.09  225);
+  /* --- Color System (4-stop analogous OKLCH warm amber/terracotta/ochre palette) --- */
+  --bg: oklch(0.96 0.012 72);
+  --text: oklch(0.18 0.018 48);
+  --g1: oklch(0.76 0.11 76);
+  --g2: oklch(0.64 0.12 62);
+  --g3: oklch(0.52 0.12 48);
+  --g4: oklch(0.40 0.10 38);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 86%, var(--g1)) 76%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 14%, transparent);
+  --glass-blur: 20px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--bg) 72%, transparent), 0 14px 36px color-mix(in oklch, var(--text) 10%, transparent);
 
-  /* Semantic (maps to brand in light/dark automatically) */
-  --color-primary:     var(--color-brand-500);
-  --color-primary-fg:  oklch(100% 0 0);        /* White */
-  --color-surface:     oklch(100% 0 0);        /* White */
-  --color-surface-2:   oklch(97% 0.005 225);
-  --color-border:      oklch(90% 0.01  225);
-  --color-text:        oklch(15% 0.02  225);
-  --color-text-muted:  oklch(50% 0.015 225);
-  --color-destructive: oklch(55% 0.22  25);    /* Red */
+  /* Canonical aliases */
+  --bg-canvas: var(--bg);
+  --text-primary: var(--text);
+  --bg-glass: var(--glass-bg);
+  --border-hairline: var(--glass-border);
+  --glass-specular: var(--glass-highlight);
+  --grad-1: var(--g1);
+  --grad-2: var(--g2);
+  --grad-3: var(--g3);
+  --grad-4: var(--g4);
+  --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in oklch, var(--grad-1) 20%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in oklch, var(--grad-2) 18%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in oklch, var(--grad-3) 16%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in oklch, var(--grad-4) 18%, transparent) 0%, transparent 50%);
+
+  /* Semantic roles */
+  --color-primary:     var(--g3);
+  --color-primary-fg:  var(--bg);
+  --color-surface:     var(--bg);
+  --color-surface-2:   color-mix(in oklch, var(--bg) 90%, var(--g1));
+  --color-border:      var(--glass-border);
+  --color-text:        var(--text);
+  --color-text-muted:  color-mix(in oklch, var(--text) 68%, var(--bg));
+  --color-destructive: oklch(0.54 0.14 28);
 
   /* --- Fluid Typography (clamp) --- */
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
@@ -74,14 +91,19 @@ Expert guide for building and maintaining scalable UI design systems. Covers des
   --motion-curtain:   cubic-bezier(0.63, 0, 0.22, 1);
 }
 
-/* Dark mode tokens */
+/* Dark mode tokens (same analogous warm hue family, chroma <= 0.10, monotonic L steps >= 0.12) */
 @variant dark {
   :root {
-    --color-surface:    oklch(10% 0.015 225);
-    --color-surface-2:  oklch(15% 0.015 225);
-    --color-border:     oklch(25% 0.02  225);
-    --color-text:       oklch(95% 0.005 225);
-    --color-text-muted: oklch(60% 0.01  225);
+    --bg: oklch(0.14 0.014 45);
+    --text: oklch(0.94 0.012 72);
+    --g1: oklch(0.32 0.08 40);
+    --g2: oklch(0.45 0.09 52);
+    --g3: oklch(0.58 0.095 64);
+    --g4: oklch(0.71 0.09 76);
+    --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+    --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+    --glass-blur: 24px;
+    --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
   }
 }
 ```
@@ -237,7 +259,7 @@ import { Dialog, Button, Select } from '@base-ui-components/react';
 #### 4. Containers & Layout (Cards, Modals, Sheets)
 - **Modals & Dialogs**: Radix UI / Base UI Dialog with automatic focus trapping and background scroll lock.
 - **Sheets / Drawers**: Bottom sheet for mobile secondary actions; side sheet on desktop.
-- **Cards**: Uniform frosted glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` luminous hairline border, specular `inset 0 1px 0` glow) across all & nested/inner cards; ban plain opaque cards and ad-hoc corner tints.
+- **Cards**: Uniform single-layer glassmorphism (`backdrop-filter: blur(var(--glass-blur)) saturate(180%)` with `20px` light / `24px` dark, translucent `color-mix(in oklch, ...)` `--glass-bg`, consistent `1px` `--glass-border`, `inset 0 1px 0` `--glass-highlight`, `@supports not (backdrop-filter: blur(1px))` fallback, real tonal variation behind glass, zero colored glow / neon outline, **NO glass stacked on glass**); ban plain opaque cards and ad-hoc corner tints.
 
 ### WCAG 2.2 Accessibility Checklist
 - [ ] All interactive elements have visible focus indicators (`ring-2`).
@@ -309,9 +331,9 @@ Base UI (dari tim MUI) adalah alternatif Radix UI untuk 2026 dengan dukungan nat
 - Integrates with frontend orchestrators, Tailwind v4, Base UI, and shadcn/ui.
 
 ### Unified 4-Framework Modern UI/UX Token & Motion Architecture
-- **4-Gradient Color System & Global Purple Ban**: Define a non-purple 4-stop / 4-color harmonious gradient palette (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces — strictly ban ALL purple, violet, indigo, fuchsia, and magenta colors/hexes/classes across all 4 frameworks and never wash out ambient gradients with `background-blend-mode: screen`.
-- **Full Glassmorphism Tokens**: Define translucent layered tokens (`--bg-glass` `rgba`, `--border-hairline` `1px` luminous border, `--glass-specular` `inset 0 1px 0` inner-glow) using `backdrop-filter: blur(18px) saturate(180%)` (`-webkit-backdrop-filter` included) across all cards (including nested/inner cards), nav, and overlay surfaces with verified WCAG AA (`>= 4.5:1`) text contrast and explicit `--header-scrolled-bg` / `--header-scrolled-fg` scrolled tokens.
-- **Full Framer Motion Choreography (NOT CSS Effects Alone)**: Animate hero stages, cards, and scroll reveals using genuine framework Motion engines (`motion/react` `motion.*` + `AnimatePresence` + `LayoutGroup` + `useScroll`, `svelte/motion` `Spring`/`Tween` + `motion`, `motion-v` `<Motion>`/`<AnimatePresence>` + `motion`, `motion` JS API `animate`/`stagger`/`spring`/`inView`/`scroll`) combining spring physics, stagger, layout morphing, and scroll timelines with strict `@media (prefers-reduced-motion: reduce)` fallbacks.
+- **Creative Direction & 4-Stop Analogous OKLCH Palette**: Be bold and unexpected in layout, motion, and visual effects tailored to the brief (zero SaaS/AI template defaults). Define a 4-stop analogous OKLCH palette (`--g1..--g4` aliased to `--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) sharing one hue family across light and dark modes (chroma `<= 0.13` light / `<= 0.10` dark, lightness step gap `>= 0.12`, tinted non-`#fff`/`#000` `--bg`). Strictly ban hues `255°–355°` and `234°–255°` (purple, violet, indigo, fuchsia, magenta, hot pink, lavender, lilac, orchid, periwinkle, royal blue), neon cyan (`185°–215°`, chroma `> 0.14`), electric lime, default SaaS blue (`#3B82F6` & neighbors), banned combos (`orange->pink`, `teal->purple`, `cyan->magenta`, complementary pairs), and `background-blend-mode: screen` washout.
+- **Single-Layer Glassmorphism Tokens**: Define `--glass-bg` (`color-mix(in oklch, ...)` derived from `--bg`/`--g1`), `--glass-border` (`1px`), `--glass-blur` (`20px` light / `24px` dark — one blur radius system-wide), and `--glass-highlight` (`inset 0 1px 0`) ONCE per mode (aliased cleanly to `--bg-glass`, `--border-hairline`, `--glass-specular`). Pair `backdrop-filter: blur(var(--glass-blur)) saturate(180%)` with `@supports not (backdrop-filter: blur(1px))` solid fallback, real tonal variation behind glass, zero colored glow / neon outline, **NO glass stacked on glass**, verified WCAG AA (`>= 4.5:1` / `>= 3:1` large) contrast against the worst-case gradient stop in both modes, and explicit `--header-scrolled-bg` / `--header-scrolled-fg`.
+- **JS-Driven Choreography & First-Class Three.js (NEVER CSS-Only)**: Every animation and visual effect must be driven by JS (`motion/react`, `svelte/motion` + `motion`, `motion-v` + `motion`, `motion` JS API + Signals, WAAPI, RAF, Canvas, SVG scripting, plus first-class Three.js/WebGL via `three`, `@react-three/fiber`, `@threlte/core`, `@tresjs/core`, `angular-three`) using framework mount/cleanup lifecycles, `THREE.Timer` + `THREE.PCFShadowMap` (ban `THREE.Clock` / `PCFSoftShadowMap`), `getComputedStyle(...)` CSS token color reads (never hardcode colors in JS), and `@media (prefers-reduced-motion: reduce)` fallbacks.
 - **Compact Frosted-Glass Navigation Menu & Mobile-Only Dock**: Provide domain-tailored compact frosted navigation primitives (`14px-16px` nav items, `>= 44x44px` tap targets; ban `>= 24px` / full-screen overlays) PLUS mobile-only `data-bottom-dock` (`md:hidden`, zero hamburger drawers).
 - **Full-Width Photographic Hero Banner Carousel & Frameless 3D**: Hero banners MUST span full width edge-to-edge (`w-full`, zero `max-width` box or rounded card frame) with real photographic `<img>` banners (`object-cover`; zero small boxed SVG hero cards) and frameless transparent 3D, `aria-roledescription="carousel"`, prev/next controls, clickable slide dots, `ArrowLeft`/`ArrowRight` navigation, touch swipe support, pause on hover/focus, and reduced-motion static state.
 - **Zero-Slop, Zero-Error & Zero-Vulnerability Gate**: Verify live previews via `konoha dev` / `pnpm dev`, run `pnpm audit --audit-level=high` (`0` CVEs), `rtk npx aislop scan --changes` (`100/100`), and clean framework `lint`/`check`/`build`.

@@ -11,7 +11,7 @@ tags:
 
 # Motion for Angular 19/20+ (`motion` JS API + Signals & `afterNextRender`)
 
-Use this reference for all **Angular 19/20+** builds. Angular standalone components integrate directly with the official `'motion'` package (`animate`, `inView`, `scroll`, `stagger`, `spring`) using `afterNextRender()`, `ElementRef`, Angular `signal()`/`effect()`, and `DestroyRef` for SSR-safe hydration and deterministic teardown.
+Use this reference for all **Angular 19/20+** builds. Angular standalone components integrate directly with the official `'motion'` package (`animate`, `inView`, `scroll`, `stagger`, `spring`) using `afterNextRender()`, `ElementRef`, Angular `signal()`/`effect()`, and `DestroyRef` for SSR-safe hydration and deterministic teardown. Every animation and visual effect MUST be JS-driven (never CSS-only; CSS is supporting only), and Three.js (`three`, `angular-three`) + WebGL + Canvas are FIRST-CLASS supported (`afterNextRender()` + `NgZone.runOutsideAngular()` + `DestroyRef.onDestroy()`, `THREE.Timer` + `THREE.PCFShadowMap`, banning `THREE.Clock`/`PCFSoftShadowMap`, reading palette colors via `getComputedStyle(...)`).
 
 ## 1. Installation & Imports
 
@@ -79,7 +79,7 @@ export interface MetricItem {
             (pointerenter)="onCardHover($event, true)"
             (pointerleave)="onCardHover($event, false)"
             (click)="selectedId.set(item.id)"
-            class="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-6 cursor-pointer"
+            class="glass-surface rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)] p-6 cursor-pointer"
           >
             <div class="flex items-center justify-between text-xs uppercase tracking-wider text-[var(--text-muted)]">
               <span>{{ item.label }}</span>
@@ -197,22 +197,42 @@ export class Orbital3dStageComponent {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
       this.zone.runOutsideAngular(() => {
+        const readCssColor = (token: string): THREE.Color => {
+          const probe = document.createElement('span');
+          probe.style.color = `var(${token})`;
+          document.body.appendChild(probe);
+          const resolved = getComputedStyle(probe).color;
+          probe.remove();
+          const ctx = document.createElement('canvas').getContext('2d');
+          if (ctx) {
+            ctx.fillStyle = resolved;
+            return new THREE.Color(ctx.fillStyle);
+          }
+          return new THREE.Color().setStyle(resolved);
+        };
+
+        const g1Col = readCssColor('--g1');
+        const g3Col = readCssColor('--g3');
+        const textCol = readCssColor('--text');
+
         const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(canvas.clientWidth || 640, canvas.clientHeight || 400, false);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFShadowMap;
 
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(50, (canvas.clientWidth || 640) / (canvas.clientHeight || 400), 0.1, 100);
         camera.position.set(0, 0.3, 4.2);
 
-        scene.add(new THREE.AmbientLight(0x38bdf8, 0.7));
-        const keyLight = new THREE.DirectionalLight(0xffffff, 1.8);
+        scene.add(new THREE.AmbientLight(g3Col, 0.7));
+        const keyLight = new THREE.DirectionalLight(textCol, 1.8);
         keyLight.position.set(3, 4, 5);
         scene.add(keyLight);
 
         const geo = new THREE.IcosahedronGeometry(1.0, 3);
         const mat = new THREE.ShaderMaterial({
-          uniforms: { uTime: { value: 0 } },
+          uniforms: { uTime: { value: 0 }, uColorA: { value: g3Col }, uColorB: { value: g1Col } },
           vertexShader: `
             uniform float uTime;
             varying vec3 vN;
@@ -223,10 +243,12 @@ export class Orbital3dStageComponent {
             }
           `,
           fragmentShader: `
+            uniform vec3 uColorA;
+            uniform vec3 uColorB;
             varying vec3 vN;
             void main() {
               float rim = pow(1.0 - abs(dot(normalize(vN), vec3(0.0, 0.0, 1.0))), 2.0);
-              gl_FragColor = vec4(mix(vec3(0.06, 0.46, 0.8), vec3(0.5, 0.9, 1.0), rim), 0.92);
+              gl_FragColor = vec4(mix(uColorA, uColorB, rim), 0.92);
             }
           `,
           transparent: true
@@ -238,16 +260,19 @@ export class Orbital3dStageComponent {
         for (let i = 0; i < pts.length; i++) pts[i] = (Math.random() - 0.5) * 7;
         const ptGeo = new THREE.BufferGeometry();
         ptGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
-        const ptMat = new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.035 });
+        const ptMat = new THREE.PointsMaterial({ color: g3Col, size: 0.035 });
         scene.add(new THREE.Points(ptGeo, ptMat));
 
+        const timer = new THREE.Timer();
         let raf = 0;
-        const tick = (t: number) => {
-          mat.uniforms.uTime.value = t * 0.001;
+        const tick = () => {
+          timer.update();
+          const dt = Math.min(timer.getDelta(), 0.05);
+          mat.uniforms.uTime.value = timer.getElapsed();
           if (!reduced) {
             const p = this.pointer();
-            mesh.rotation.y += 0.005 + p.x * 0.01;
-            mesh.rotation.x += 0.003 + p.y * 0.01;
+            mesh.rotation.y += (0.35 + p.x * 0.6) * dt;
+            mesh.rotation.x += (0.2 + p.y * 0.6) * dt;
             camera.position.x = p.x * 0.45;
             camera.position.y = p.y * 0.35;
             camera.lookAt(0, 0, 0);
@@ -259,6 +284,7 @@ export class Orbital3dStageComponent {
 
         this.destroyRef.onDestroy(() => {
           cancelAnimationFrame(raf);
+          timer.dispose();
           geo.dispose();
           mat.dispose();
           ptGeo.dispose();
@@ -374,20 +400,20 @@ export interface BannerSlideItem {
       (touchstart)="touchStart($event)"
       (touchend)="touchEnd($event)"
     >
-      <div #slideStage aria-live="polite" class="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-6">
+      <div #slideStage aria-live="polite" class="glass-surface rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)] p-6">
         @if (activeSlide(); as slide) {
           <img [src]="slide.image" [alt]="slide.imageAlt || slide.headline" class="absolute inset-0 -z-10 w-full h-full object-cover" />
           <h2>{{ slide.headline }}</h2>
           <p>{{ slide.summary }}</p>
         }
       </div>
-      <div role="tablist" aria-label="Slide indicators" class="flex gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] px-3 py-2">
+      <div role="tablist" aria-label="Slide indicators" class="glass-surface flex gap-2 rounded-full border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)] px-3 py-2">
         @for (s of slides(); track s.id; let i = $index) {
           <button type="button" role="tab" [attr.aria-selected]="i === index()" [attr.aria-label]="'Slide ' + (i + 1)" [style.background-image]="i === index() ? 'var(--grad-mesh)' : null" (click)="goTo(i)"></button>
         }
       </div>
-      <button type="button" aria-label="Previous slide" style="min-height: 44px; background: var(--bg-glass); backdrop-filter: blur(18px) saturate(180%); border: 1px solid var(--border-hairline); box-shadow: var(--glass-specular);" (click)="step(-1)">Prev</button>
-      <button type="button" aria-label="Next slide" style="min-height: 44px; background: var(--bg-glass); backdrop-filter: blur(18px) saturate(180%); border: 1px solid var(--border-hairline); box-shadow: var(--glass-specular);" (click)="step(1)">Next</button>
+      <button type="button" aria-label="Previous slide" class="glass-surface" style="min-height: 44px; background: var(--glass-bg); backdrop-filter: blur(var(--glass-blur)) saturate(180%); border: 1px solid var(--glass-border); box-shadow: var(--glass-highlight);" (click)="step(-1)">Prev</button>
+      <button type="button" aria-label="Next slide" class="glass-surface" style="min-height: 44px; background: var(--glass-bg); backdrop-filter: blur(var(--glass-blur)) saturate(180%); border: 1px solid var(--glass-border); box-shadow: var(--glass-highlight);" (click)="step(1)">Next</button>
     </section>
   `
 })
@@ -441,5 +467,5 @@ export class MotionHeroCarouselComponent {
 ## 6. Motion Menu, Dock & 4-Gradient Glass Tokens
 
 - Apply `animate(navPillEl, { transform: 'scale(1.06)' }, { type: spring, stiffness: 360, damping: 24 })` on desktop/popover links and mobile `[data-bottom-dock]` (`md:hidden`, `display: none` at `>= 768px`, `min-height: 44px`).
-- Never use CSS-only `:hover` transitions or `background-blend-mode: screen` washout; bind `--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--bg-glass`, `--border-hairline`, `--glass-specular`, `--header-scrolled-bg`, and `--header-scrolled-fg`.
+- Never use CSS-only `:hover` transitions or `background-blend-mode: screen` washout; bind canonical tokens `--g1..--g4`, `--bg`, `--text`, `--glass-bg`, `--glass-border`, `--glass-blur` (`20px` light / `24px` dark), `--glass-highlight` ONCE per mode + aliases (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--bg-glass`, `--border-hairline`, `--glass-specular`, `--header-scrolled-bg`, `--header-scrolled-fg`), include `@supports not (backdrop-filter: blur(1px))` solid fallback, enforce NO glass stacked on glass, and zero colored glow / neon outline.
 

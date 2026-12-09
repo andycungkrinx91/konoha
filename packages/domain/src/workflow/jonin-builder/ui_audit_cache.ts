@@ -284,11 +284,11 @@ export function buildUiRejectionDetails(
   if (isBlocking('no_purple') && ctx.noPurple && !ctx.noPurple.ok) {
     const loc = ctx.noPurple.file && ctx.noPurple.line
       ? { file: ctx.noPurple.file, line: ctx.noPurple.line }
-      : findPreferredLocation(files, CSS_EXTS, /purple|violet|indigo|fuchsia|--grad-/i);
+      : findPreferredLocation(files, CSS_EXTS, /purple|violet|indigo|fuchsia|--grad-|--g1/i);
     pushDetail(
       'no_purple',
-      ctx.noPurple.pattern || 'purple/violet/indigo',
-      ctx.noPurple.reason || 'Purple/violet/indigo/fuchsia colors are strictly prohibited across all 4 frameworks; use curated non-purple tokens',
+      ctx.noPurple.pattern || 'banned-color-or-hardcoded-js-color',
+      ctx.noPurple.reason || 'Banned 234-355deg purple/indigo/violet/magenta/pink, neon cyan (C>0.14), electric lime, #3B82F6/blue-*, banned gradient combos, or hardcoded JS color literal; use token-driven analogous OKLCH colors',
       loc
     );
   }
@@ -304,11 +304,11 @@ export function buildUiRejectionDetails(
       const loc = match ? { file: match.file, line: match.line } : findPreferredLocation(files, CSS_EXTS, /background-blend-mode|bg-blend-screen/i);
       pushDetail('grad_tokens', match ? match.snippet : 'background-blend-mode: screen', 'Remove background-blend-mode: screen / bg-blend-screen washout on ambient/canvas gradient surfaces', loc);
     } else {
-      const loc = findPreferredLocation(files, CSS_EXTS, /--grad-[1-4]\s*:|:root/i);
+      const loc = findPreferredLocation(files, CSS_EXTS, /--(?:grad-1|g1)\s*:|:root/i);
       const pattern = !ctx.grad.hasAllFourVars
         ? ctx.grad.missingVars.join(', ')
-        : (ctx.grad.distinctCount < 4 ? '--grad-1..--grad-4 (4 distinct colors)' : (!ctx.grad.hasAppliedGradient ? 'var(--grad-mesh) / var(--grad-ambient)' : '--grad-mesh / --grad-ambient'));
-      pushDetail('grad_tokens', pattern, 'Declare 4 distinct --grad-1..--grad-4 tokens + --grad-mesh/--grad-ambient and apply var(--grad-*) on ambient/hero/card surfaces', loc);
+        : (ctx.grad.distinctCount < 4 ? '--g1..--g4 / --grad-1..--grad-4 (4 distinct stops)' : (!ctx.grad.hasAppliedGradient ? 'var(--grad-mesh) / var(--grad-ambient)' : '--grad-mesh / --grad-ambient'));
+      pushDetail('grad_tokens', pattern, 'Declare 4 distinct analogous OKLCH --g1..--g4 / --grad-1..--grad-4 tokens (C<=0.13 light / <=0.10 dark, monotonic L gap>=0.12, tinted --bg) + --grad-mesh/--grad-ambient and apply var(--grad-*)', loc);
     }
   }
 
@@ -317,10 +317,10 @@ export function buildUiRejectionDetails(
     const loc = match
       ? { file: match.file, line: match.line }
       : findPreferredLocation(files, CSS_EXTS, ctx.missingNavGlass ? /<nav\b|\.glass-nav|\.nav-capsule/i : /\.(?:card|glass-card|bento-tile|product-card)\b/i);
-    const pattern = match ? match.snippet : (ctx.missingNavGlass ? '<nav> missing glassmorphism' : 'backdrop-filter: blur(...) saturate(...) + rgba + 1px hairline border + inset 0 1px 0');
+    const pattern = match ? match.snippet : (ctx.missingNavGlass ? '<nav> missing glassmorphism' : 'backdrop-filter: blur(var(--glass-blur)) saturate(180%) + token tint + 1px border + inset 0 1px 0 + @supports fallback');
     const expected = ctx.missingNavGlass
-      ? 'Desktop nav, popovers, and mobile bottom dock must apply frosted-glass backdrop-filter: blur(18px) saturate(180%), translucent rgba, 1px hairline border, and inset 0 1px 0 specular glow'
-      : 'All cards (including nested/inner), banners, carousels, and menus must use backdrop-filter: blur(...) saturate(...), translucent rgba surface, 1px hairline border, and inset 0 1px 0 specular glow (no bg-white/bg-[var(--bg-surface)])';
+      ? 'Desktop nav, popovers, and mobile bottom dock must apply single-blur frosted-glass (20px light / 24px dark via --glass-blur, saturate(180%)), token-tinted --glass-bg, 1px hairline border, inset 0 1px 0 highlight, and @supports fallback'
+      : 'All cards, banners, carousels, and menus must use single-blur glass (20px light / 24px dark via --glass-blur), token-tinted --glass-bg, 1px --glass-border, inset 0 1px 0 highlight, @supports not (backdrop-filter: blur(1px)) fallback, >=4.5:1 worst-case stop contrast, and NO glass-on-glass stacking or neon glow';
     pushDetail('glassmorphism', pattern, expected, loc);
   }
 
@@ -328,8 +328,8 @@ export function buildUiRejectionDetails(
     const loc = findPreferredLocation(files, MARKUP_EXTS, /:hover\s*\{[^}]*transform|nav-pill|bottom-dock|data-bottom-dock|motion\/react|motion-v|svelte\/motion|@keyframes|data-reveal/i);
     pushDetail(
       'framer_motion',
-      'motion/react | motion-v | svelte/motion | motion (spring + stagger/AnimatePresence/layoutId + scroll)',
-      ctx.motionReason || 'Implement full Framer Motion / Motion choreography across cards, banners, carousels, scroll timelines, and menu/dock effects (CSS transitions/@keyframes alone are rejected)',
+      'JS-driven Motion / Three.js / WebGL / Canvas / WAAPI / RAF / GSAP / SVG script',
+      ctx.motionReason || 'Implement JS-driven motion/effects (Motion, Three.js/WebGL, Canvas 2D, WAAPI, RAF, GSAP, or SVG script) with framework lifecycle cleanup and token-driven JS colors (CSS-only transitions/@keyframes rejected)',
       loc
     );
   }
@@ -362,4 +362,174 @@ export function buildUiRejectionDetails(
   }
 
   return details;
+}
+
+export interface RgbaColor01 {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+export function stripCssAndJsComments(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/(^|[\s;{}()])\/\/[^\n]*/gm, '$1');
+}
+
+export function wrapHue(h: number): number {
+  return ((h % 360) + 360) % 360;
+}
+
+export function hexToRgb01(hexRaw: string): [number, number, number] | null {
+  const hex = hexRaw.replace(/^#/, '').trim();
+  if (hex.length === 3 || hex.length === 4) {
+    return [parseInt(hex[0] + hex[0], 16) / 255, parseInt(hex[1] + hex[1], 16) / 255, parseInt(hex[2] + hex[2], 16) / 255];
+  }
+  if (hex.length === 6 || hex.length === 8) {
+    return [parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255];
+  }
+  return null;
+}
+
+export function rgb01ToHsl(r: number, g: number, b: number): { hue: number; saturation: number; lightness: number; delta: number } {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  const lightness = (max + min) / 2;
+  if (delta === 0) return { hue: 0, saturation: 0, lightness, delta: 0 };
+  const saturation = delta / Math.max(0.0001, 1 - Math.abs(2 * lightness - 1));
+  const hue = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  return { hue: wrapHue(hue * 60), saturation, lightness, delta };
+}
+
+export function rgb01ToOklch(r: number, g: number, b: number): { l: number; c: number; h: number } {
+  const toLin = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const lr = toLin(r), lg = toLin(g), lb = toLin(b);
+  const l_ = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+  const m_ = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+  const s_ = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+  const l = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_;
+  const a = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_;
+  const bVal = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_;
+  const c = Math.hypot(a, bVal);
+  return { l, c, h: c < 1e-5 ? 0 : wrapHue((Math.atan2(bVal, a) * 180) / Math.PI) };
+}
+
+export function relativeLuminanceRgb01(r: number, g: number, b: number): number {
+  const lin = (c: number): number => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+export function wcagContrastRatio(l1: number, l2: number): number {
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+function oklchToRgb01(l: number, c: number, hDeg: number): [number, number, number] {
+  const rad = (hDeg * Math.PI) / 180;
+  const a = c * Math.cos(rad), b = c * Math.sin(rad);
+  const lms = [(l + 0.3963377774 * a + 0.2158037573 * b) ** 3, (l - 0.1055613458 * a - 0.0638541728 * b) ** 3, (l - 0.0894841775 * a - 1.291485548 * b) ** 3];
+  const lin = [
+    4.0767416621 * lms[0] - 3.3077115913 * lms[1] + 0.2309699292 * lms[2],
+    -1.2684380046 * lms[0] + 2.6097574011 * lms[1] - 0.3413193965 * lms[2],
+    -0.0041960863 * lms[0] - 0.7034186147 * lms[1] + 1.707614701 * lms[2]
+  ];
+  return [
+    Math.min(1, Math.max(0, lin[0] <= 0.0031308 ? 12.92 * lin[0] : 1.055 * lin[0] ** (1 / 2.4) - 0.055)),
+    Math.min(1, Math.max(0, lin[1] <= 0.0031308 ? 12.92 * lin[1] : 1.055 * lin[1] ** (1 / 2.4) - 0.055)),
+    Math.min(1, Math.max(0, lin[2] <= 0.0031308 ? 12.92 * lin[2] : 1.055 * lin[2] ** (1 / 2.4) - 0.055))
+  ];
+}
+
+function hslToRgb01(hDeg: number, sPct: number, lPct: number): [number, number, number] {
+  const h = wrapHue(hDeg) / 360, s = Math.max(0, Math.min(1, sPct / 100)), l = Math.max(0, Math.min(1, lPct / 100));
+  if (s === 0) return [l, l, l];
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const hue2rgb = (t: number): number => {
+    const tt = ((t % 1) + 1) % 1;
+    return tt < 1 / 6 ? p + (q - p) * 6 * tt : tt < 1 / 2 ? q : tt < 2 / 3 ? p + (q - p) * (2 / 3 - tt) * 6 : p;
+  };
+  return [hue2rgb(h + 1 / 3), hue2rgb(h), hue2rgb(h - 1 / 3)];
+}
+
+export function parseCssColorToRgba01(raw: string): RgbaColor01 | null {
+  const val = raw.trim();
+  const hexM = /^#([0-9a-f]{3,8})$/i.exec(val);
+  if (hexM) {
+    const rgb = hexToRgb01(hexM[1]);
+    if (!rgb) return null;
+    const h = hexM[1];
+    const a = h.length === 4 ? parseInt(h[3] + h[3], 16) / 255 : h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1;
+    return { r: rgb[0], g: rgb[1], b: rgb[2], a };
+  }
+  const rgbM = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i.exec(val);
+  if (rgbM) {
+    const ar = rgbM[4];
+    const a = ar === undefined ? 1 : (ar.endsWith('%') ? parseFloat(ar) / 100 : parseFloat(ar));
+    return { r: Number(rgbM[1]) / 255, g: Number(rgbM[2]) / 255, b: Number(rgbM[3]) / 255, a: Math.max(0, Math.min(1, a)) };
+  }
+  const hslM = /^hsla?\(\s*([\d.]+)(?:deg)?[,\s]+([\d.]+)%[,\s]+([\d.]+)%(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i.exec(val);
+  if (hslM) {
+    const [r, g, b] = hslToRgb01(Number(hslM[1]), Number(hslM[2]), Number(hslM[3]));
+    const ar = hslM[4];
+    const a = ar === undefined ? 1 : (ar.endsWith('%') ? parseFloat(ar) / 100 : parseFloat(ar));
+    return { r, g, b, a: Math.max(0, Math.min(1, a)) };
+  }
+  const okM = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?(?:\s*\/\s*([\d.]+%?))?\s*\)$/i.exec(val);
+  if (okM) {
+    const l = okM[2] === '%' ? Number(okM[1]) / 100 : Number(okM[1]);
+    const [r, g, b] = oklchToRgb01(l, Number(okM[3]), Number(okM[4]));
+    const ar = okM[5];
+    const a = ar === undefined ? 1 : (ar.endsWith('%') ? parseFloat(ar) / 100 : parseFloat(ar));
+    return { r, g, b, a: Math.max(0, Math.min(1, a)) };
+  }
+  return null;
+}
+
+export function isBannedPaletteRgb01(r: number, g: number, b: number): string | null {
+  const hsl = rgb01ToHsl(r, g, b);
+  const ok = rgb01ToOklch(r, g, b);
+  if (hsl.delta < 0.055 || ok.c < 0.035 || hsl.lightness < 0.06 || hsl.lightness > 0.96) return null;
+  if (ok.h >= 234 && ok.h <= 355 && ok.c >= 0.04) return `banned 234-355deg hue (oklch h=${ok.h.toFixed(1)}deg)`;
+  if (hsl.hue >= 234 && hsl.hue <= 355 && hsl.saturation >= 0.2 && hsl.delta >= 0.06) return `banned 234-355deg hue (hsl=${hsl.hue.toFixed(1)}deg)`;
+  if (hsl.hue >= 210 && hsl.hue < 234 && hsl.saturation >= 0.45 && hsl.delta >= 0.15) return `banned SaaS blue / blue-* neighbor (hsl=${hsl.hue.toFixed(1)}deg)`;
+  if (ok.h >= 185 && ok.h <= 215 && ok.c > 0.14) return `banned neon cyan (h=${ok.h.toFixed(1)}deg, C=${ok.c.toFixed(3)} > 0.14)`;
+  if (ok.h >= 115 && ok.h <= 145 && ok.c > 0.14) return `banned electric lime (h=${ok.h.toFixed(1)}deg, C=${ok.c.toFixed(3)} > 0.14)`;
+  return null;
+}
+
+export function angularHueDistance(h1: number, h2: number): number {
+  const d = Math.abs(wrapHue(h1) - wrapHue(h2));
+  return d > 180 ? 360 - d : d;
+}
+
+export function minimalHueSpan(hues: readonly number[]): number {
+  if (hues.length <= 1) return 0;
+  const sorted = [...hues].map(wrapHue).sort((a, b) => a - b);
+  let maxGap = 0;
+  for (let i = 0; i < sorted.length; i += 1) {
+    maxGap = Math.max(maxGap, (i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + 360) - sorted[i]);
+  }
+  return 360 - maxGap;
+}
+
+export function inspectGradientCombos(stops: ReadonlyArray<{ r: number; g: number; b: number; raw: string }>): string | null {
+  const chromatic = stops.map((s) => ({ ...s, ok: rgb01ToOklch(s.r, s.g, s.b), hsl: rgb01ToHsl(s.r, s.g, s.b) })).filter((s) => s.ok.c >= 0.04);
+  for (let i = 0; i < chromatic.length; i += 1) {
+    for (let j = i + 1; j < chromatic.length; j += 1) {
+      const a = chromatic[i], b = chromatic[j];
+      const isOrange = (x: typeof a): boolean => x.ok.h >= 22 && x.ok.h <= 70;
+      const isPink = (x: typeof a): boolean => x.hsl.hue >= 320 || x.hsl.hue <= 12;
+      if ((isOrange(a) && isPink(b)) || (isOrange(b) && isPink(a))) return `banned orange->pink sunset combo (${a.raw} + ${b.raw})`;
+      const isTeal = (x: typeof a): boolean => x.ok.h >= 155 && x.ok.h <= 205;
+      const isPurple = (x: typeof a): boolean => x.ok.h >= 234 && x.ok.h <= 335;
+      if ((isTeal(a) && isPurple(b)) || (isTeal(b) && isPurple(a))) return `banned teal->purple combo (${a.raw} + ${b.raw})`;
+      const isCyan = (x: typeof a): boolean => x.ok.h >= 180 && x.ok.h <= 220;
+      const isMagenta = (x: typeof a): boolean => x.ok.h >= 290 && x.ok.h <= 355;
+      if ((isCyan(a) && isMagenta(b)) || (isCyan(b) && isMagenta(a))) return `banned cyan->magenta combo (${a.raw} + ${b.raw})`;
+      if (angularHueDistance(a.ok.h, b.ok.h) >= 135) return `complementary gradient jump (${a.raw} ${a.ok.h.toFixed(0)}deg vs ${b.raw} ${b.ok.h.toFixed(0)}deg)`;
+    }
+  }
+  return null;
 }

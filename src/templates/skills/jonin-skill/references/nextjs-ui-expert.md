@@ -6,19 +6,18 @@ Canonical design system directives and production blueprints for **Next.js 16.3 
 
 ## 🎨 Universal UI/UX & Storytelling Invariants (Next.js 16 App Router)
 
-### 1. Dynamic Context-Driven Composition & Compact Navigation
-- Compose hero stages, sections, and interactive surfaces dynamically around the product domain and prompt.
-- Composition, section order, theme count, and compact navigation pattern come from the 9-field design brief; never reuse a house template. Place the brand identity cleanly on the left of a horizontal header (`flex items-center justify-between`).
+### 1. Creative Direction, Compact Navigation & Color Guardrails
+- **Creative Direction**: Be as creative, bold, and unexpected as possible in layout, motion, interaction, and visual effects tailored to the 9-field design brief; reject SaaS/AI template defaults, with no restrictions on effect types, choreography, or composition beyond the technical, color, and glass guardrails. Place the brand identity cleanly on the left of a horizontal header (`flex items-center justify-between`).
 - **Compact Desktop Nav, Mobile-Only Dock & Zero Hamburger**: Select seeded `desktop_nav_pattern` (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, `editorial-popover-bar`; `14px-16px` items, `min-h-[44px]`). Mobile (`<768px`) uses ONLY a mobile-only `data-bottom-dock` (`md:hidden` so hidden/non-interactive on desktop); strictly ban hamburger toggles, mobile drawers, slide-out menus, and oversized full-screen display-font menu overlays (`>=24px` nav links or `inset-0` overlays).
-- **Full-Width Photographic Hero Banner & Frameless 3D**: Hero (`>= 4` slides) must span full width edge-to-edge (`w-full`, zero `max-width`/boxed/rounded wrapper) and render a real full-bleed photographic `<img>` / `<Image>` banner (`object-cover`) across slides — strictly ban narrow boxed hero cards or `<svg>` icon placeholder graphics; hero 3D canvas/object must be transparent and frameless (no card box, border, opaque bg, or white panel).
-- **Strict Zero-Purple Palette**: Never emit purple, violet, indigo, fuchsia, or magenta CSS tokens, hex values (`#6366f1`, `#8b5cf6`, `#a855f7`, `#ec4899`), or Tailwind classes (`bg-purple-*`, `bg-indigo-*`, `from-violet-*`).
+- **Full-Width Photographic Hero Banner & First-Class Three.js**: Hero (`>= 4` slides when carousel fits) spans full width edge-to-edge (`w-full`, zero `max-width`/boxed/rounded wrapper) with real full-bleed photographic `<img>` / `<Image>` media (`object-cover`) or frameless transparent 3D (no card box, border, opaque bg, or white panel; ban boxed `<svg>` placeholders). Three.js (`three`, `@react-three/fiber`) + WebGL + Canvas are FIRST-CLASS supported in Next.js (`'use client'` + `useEffect` mount/cleanup, `THREE.Timer` or RAF delta + `THREE.PCFShadowMap`, CSS token colors via `getComputedStyle(...)`).
+- **4-Stop Analogous OKLCH Palette & Banned Hues**: Use one analogous OKLCH hue family across light and dark modes (chroma `<= 0.13` light / `<= 0.10` dark, monotonic lightness steps `>= 0.12`, tinted non-`#fff`/`#000` `--bg`). Strictly ban hues `255°–355°` and `234°–255°` (`purple`, `violet`, `indigo`, `magenta`, `fuchsia`, `orchid`, `hot pink`, `lavender`, `lilac`, `periwinkle`, `royal blue`), neon cyan (`185°–215°`, chroma `> 0.14`), electric lime, default SaaS blue (`#3B82F6` & neighbors), and banned combos (`orange->pink`, `teal->purple`, `cyan->magenta`, complementary pairs).
 
-### 2. Adaptive Dark/Light/System Contrast, Uniform Glass & Runtime Hygiene
-- Define ink/bone tokens (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--border-hairline`, `--glass-specular`, `--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--header-scrolled-bg`, `--header-scrolled-fg`) with `>= 4.5:1` contrast across `light`, `dark`, and `system`; apply `var(--grad-*)` on ambient/mesh/hero/card/pill surfaces and ban `background-blend-mode: screen` washout.
-- Apply **uniform glassmorphism** (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` border, `inset 0 1px 0` glow) across ALL cards (`product`, `feature`, `bento`, `metric`, `content`, **and nested/inner cards**), banners, carousels, nav/popovers/menus, and mobile dock; ban plain white/opaque cards (`bg-[var(--bg-surface)]`) and ad-hoc corner tints. Guard `localStorage` via `useMounted()`.
+### 2. Adaptive Contrast, Single-Layer Glassmorphism & Runtime Hygiene
+- Emit canonical tokens ONCE per mode (`--g1..--g4`, `--bg`, `--text`, `--glass-bg`, `--glass-border`, `--glass-blur` `20px` light / `24px` dark, `--glass-highlight`) with clean aliases (`--grad-1: var(--g1)`..`--grad-4: var(--g4)`, `--grad-mesh`, `--grad-ambient`, `--bg-canvas: var(--bg)`, `--text-primary: var(--text)`, `--bg-glass: var(--glass-bg)`, `--border-hairline: var(--glass-border)`, `--header-scrolled-bg`, `--header-scrolled-fg`). Ban `background-blend-mode: screen` washout.
+- Apply **single-layer glassmorphism** (`backdrop-filter: blur(var(--glass-blur)) saturate(180%)`, translucent `color-mix(in oklch, ...)` `--glass-bg`, `1px` `--glass-border`, `inset 0 1px 0` `--glass-highlight`, `@supports not (backdrop-filter: blur(1px))` solid fallback, real tonal variation behind glass) across top-level cards, banners, carousels, nav/popovers/menus, and mobile dock. Strictly enforce **NO glass stacked on glass**, **no colored glow / no neon outline**, and `>= 4.5:1` (`>= 3:1` large) WCAG AA contrast against the worst-case gradient stop behind every card in both modes. Guard `localStorage` via `useMounted()`.
 
-### 3. Full Framer Motion Choreography (`motion/react`), Gesture Touch Safety & Zero Clock Deprecations
-- Never rely on CSS `@keyframes` or CSS `:hover`/nav transitions alone: all 5 surfaces (**cards, banners, carousels, scroll effects, and menu/dock effects**) MUST use `motion/react` (`motion.*`, `AnimatePresence`, `LayoutGroup`/`layoutId`, `variants` + `staggerChildren`, `useScroll`/`useTransform`, `whileHover`/`whileInView` spring physics + `useReducedMotion`). Apply `touch-action: none` on `@use-gesture`/drag targets; ban deprecated `THREE.Clock` (use `THREE.Timer` or RAF delta); enforce zero console errors, browser/build warnings, or deprecations.
+### 3. JS-Driven Choreography (`motion/react`), Touch Safety & Zero Clock Deprecations
+- Every animation and visual effect MUST be JS-driven (never CSS-only `:hover` or `transition:` alone): `motion/react` (`motion.*`, `AnimatePresence`, `LayoutGroup`/`layoutId`, `variants` + `staggerChildren`, `useScroll`/`useTransform`, `whileHover`/`whileInView` spring physics + `useReducedMotion`), Web Animations API, `requestAnimationFrame`, Canvas, WebGL/Three.js, or SVG scripting (CSS is supporting only). Read palette values from CSS variable tokens (`getComputedStyle` or `var(--...)`) — NEVER hardcode colors in JS. Apply `touch-action: none` on `@use-gesture`/drag targets; ban deprecated `THREE.Clock` and `PCFSoftShadowMap` (use `THREE.Timer` or RAF delta + `THREE.PCFShadowMap`); enforce zero console/build warnings.
 
 ### 4. Konoha Signature & Zero Errors Quality Gate
 - Include `<meta name="generator" content="Build by konoha">` in `app/layout.tsx` metadata (`other: { generator: 'Build by konoha' }` or `generator: 'Build by konoha'`) and render the visible text `Build by konoha` in `<footer>`.
@@ -36,66 +35,98 @@ Canonical design system directives and production blueprints for **Next.js 16.3 
 
 @layer base {
   :root,
-  [data-theme="dark"] {
-    --bg-canvas: #0c0a0a;
-    --bg-surface: #151212;
-    --bg-glass: rgba(18, 15, 16, 0.68);
-    --text-primary: #f4efec;
-    --text-muted: #c2b9b4;
-    --header-scrolled-bg: rgba(12, 10, 10, 0.92);
-    --header-scrolled-fg: #f4efec;
-    --border-hairline: rgba(244, 239, 236, 0.18);
-    --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
-    --grad-1: #f59e0b;
-    --grad-2: #f43f5e;
-    --grad-3: #0ea5e9;
-    --grad-4: #14b8a6;
+  [data-theme="light"] {
+    --bg: oklch(0.96 0.012 72);
+    --text: oklch(0.18 0.018 48);
+    --g1: oklch(0.76 0.11 76);
+    --g2: oklch(0.64 0.12 62);
+    --g3: oklch(0.52 0.12 48);
+    --g4: oklch(0.40 0.10 38);
+    --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 86%, var(--g1)) 76%, transparent);
+    --glass-border: color-mix(in oklch, var(--text) 14%, transparent);
+    --glass-blur: 20px;
+    --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--bg) 72%, transparent), 0 14px 36px color-mix(in oklch, var(--text) 10%, transparent);
+    --header-scrolled-bg: color-mix(in oklch, var(--bg) 92%, var(--g1));
+    --header-scrolled-fg: var(--text);
+
+    /* Canonical aliases (defined once) */
+    --bg-canvas: var(--bg);
+    --text-primary: var(--text);
+    --text-muted: color-mix(in oklch, var(--text) 68%, var(--bg));
+    --bg-glass: var(--glass-bg);
+    --border-hairline: var(--glass-border);
+    --glass-specular: var(--glass-highlight);
+    --grad-1: var(--g1);
+    --grad-2: var(--g2);
+    --grad-3: var(--g3);
+    --grad-4: var(--g4);
     --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
-    --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
+    --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in oklch, var(--grad-1) 20%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in oklch, var(--grad-2) 18%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in oklch, var(--grad-3) 16%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in oklch, var(--grad-4) 18%, transparent) 0%, transparent 50%);
     --theme-primary: var(--grad-3);
     --theme-primary-hover: var(--grad-2);
-    --theme-secondary: color-mix(in srgb, var(--grad-3) 18%, transparent);
+    --theme-secondary: color-mix(in oklch, var(--grad-3) 18%, transparent);
     --theme-accent: var(--grad-4);
-    --theme-bg: var(--bg-canvas);
-    --theme-card: var(--bg-glass);
-    --theme-text: var(--text-primary);
+    --theme-bg: var(--bg);
+    --theme-card: var(--glass-bg);
+    --theme-text: var(--text);
     --theme-muted: var(--text-muted);
-    --theme-border: var(--border-hairline);
+    --theme-border: var(--glass-border);
   }
-  [data-theme="light"] {
-    --bg-canvas: #f4efec;
-    --bg-surface: #ffffff;
-    --bg-glass: rgba(255, 255, 255, 0.72);
-    --text-primary: #0c0a0a;
-    --text-muted: #524b47;
-    --header-scrolled-bg: rgba(244, 239, 236, 0.92);
-    --header-scrolled-fg: #0c0a0a;
-    --border-hairline: rgba(12, 10, 10, 0.14);
-    --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
+  [data-theme="dark"] {
+    --bg: oklch(0.14 0.014 45);
+    --text: oklch(0.94 0.012 72);
+    --g1: oklch(0.32 0.08 40);
+    --g2: oklch(0.45 0.09 52);
+    --g3: oklch(0.58 0.095 64);
+    --g4: oklch(0.71 0.09 76);
+    --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+    --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+    --glass-blur: 24px;
+    --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
+    --header-scrolled-bg: color-mix(in oklch, var(--bg) 92%, var(--g1));
+    --header-scrolled-fg: var(--text);
   }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg-glass: rgba(18, 15, 16, 0.68); --text-primary: #f4efec; --header-scrolled-bg: rgba(12, 10, 10, 0.92); --header-scrolled-fg: #f4efec; }
+    :root:not([data-theme="light"]) {
+      --bg: oklch(0.14 0.014 45);
+      --text: oklch(0.94 0.012 72);
+      --g1: oklch(0.32 0.08 40);
+      --g2: oklch(0.45 0.09 52);
+      --g3: oklch(0.58 0.095 64);
+      --g4: oklch(0.71 0.09 76);
+      --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+      --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+      --glass-blur: 24px;
+      --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
+      --header-scrolled-bg: color-mix(in oklch, var(--bg) 92%, var(--g1));
+      --header-scrolled-fg: var(--text);
+    }
   }
 }
 
 body {
-  background-color: var(--bg-canvas);
+  background-color: var(--bg);
   background-image: var(--grad-ambient);
-  color: var(--text-primary);
+  color: var(--text);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overflow-x: hidden;
 }
 
 .glass-surface, .glass-card, article, .card, .bento-tile, .product-card, .feature-card, .metric-card, .content-card, .banner, .popover, .nav-capsule {
-  background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid var(--border-hairline);
-  box-shadow: var(--glass-specular);
+  background: linear-gradient(145deg, var(--glass-bg), color-mix(in oklch, var(--bg) 62%, transparent));
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-surface, .glass-card, article, .card, .bento-tile, .product-card, .feature-card, .metric-card, .content-card, .banner, .popover, .nav-capsule {
+    background: color-mix(in oklch, var(--bg) 92%, var(--g1));
+  }
 }
 
 .hero-3d-stage { perspective: 1200px; transform-style: preserve-3d; }
-.bottom-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(0.75rem + env(safe-area-inset-bottom)); z-index: 910; backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); }
+.bottom-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(0.75rem + env(safe-area-inset-bottom)); z-index: 910; backdrop-filter: blur(var(--glass-blur)) saturate(180%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -158,8 +189,8 @@ export function DashboardSidebar({ brandName, items }: { brandName: string; item
           );
         })}
       </nav>
-      <div className="p-4 border-t border-[var(--border-hairline)]">
-        <div className="flex items-center gap-3 p-2 rounded-xl glass-surface">
+      <div className="p-4 border-t border-[var(--glass-border)]">
+        <div className="flex items-center gap-3 p-2 rounded-xl border border-[var(--glass-border)] bg-[color-mix(in_oklch,var(--bg)_90%,var(--g1)_10%)]">
           <div className="h-8 w-8 rounded-full bg-[var(--theme-primary)]/20 text-[var(--theme-primary)] flex items-center justify-center font-bold text-xs">OP</div>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-semibold text-[var(--text-primary)] truncate">Admin Operator</p>
@@ -187,7 +218,7 @@ export function DashboardHeader({ title }: { title: string }) {
             className="h-9 w-64 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] pl-9 pr-4 text-xs focus:outline-hidden focus:ring-2 focus:ring-[var(--theme-primary)]"
           />
         </div>
-        <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.94 }} transition={{ type: 'spring', stiffness: 380, damping: 24 }} className="relative rounded-xl glass-surface p-2 text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+        <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.94 }} transition={{ type: 'spring', stiffness: 380, damping: 24 }} className="relative rounded-xl border border-[var(--glass-border)] bg-[color-mix(in_oklch,var(--bg)_90%,var(--g1)_10%)] p-2 text-[var(--text-muted)] hover:text-[var(--text-primary)]">
           <Bell className="h-5 w-5" />
           <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-red-500" />
         </motion.button>
@@ -401,9 +432,9 @@ export function ProjectsBento({ projects }: { projects: Project[] }) {
               </p>
             </div>
 
-            <div className="mt-6 pt-4 border-t border-[var(--border-hairline)] flex flex-wrap gap-1.5">
+            <div className="mt-6 pt-4 border-t border-[var(--glass-border)] flex flex-wrap gap-1.5">
               {proj.tags.map((t) => (
-                <span key={t} className="glass-surface rounded-md px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
+                <span key={t} className="rounded-md border border-[var(--glass-border)] bg-[color-mix(in_oklch,var(--bg)_90%,var(--g1)_10%)] px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
                   {t}
                 </span>
               ))}
@@ -642,7 +673,7 @@ export function BottomDockNav({ items }: { items: Array<{ href: string; label: s
   );
 }
 ```
-- **First-Pass Hard Gate**: Root CSS emits `--grad-1..--grad-4` + `--grad-mesh`/`--grad-ambient` (explicit `[data-theme="dark"]` and `[data-theme="light"]` tokens, supporting `light | dark | system`; never wash out ambient gradients with `background-blend-mode: screen`), `1300px` max-width `333x303` / `665x635` bento layout, every card using `.glass-card`/`.glass-surface`, `InteractiveHeroBannerCarousel` (`>= 4` items, `perspective: 1200px`), `app/template.tsx` (`1000ms`), custom `app/not-found.tsx` (`404`) & `error.tsx` (`5xx`), `<html data-scroll-behavior="smooth">` when CSS enables smooth scroll, `<main className="pb-20">`, lazy `@react-three/fiber` `primary_glb_path` `.glb` + poster fallback using `THREE.Timer` + `shadows={{ type: THREE.PCFShadowMap }}` (never `THREE.Clock` or `PCFSoftShadowMap`), Phosphor icons only, and `Build by konoha` signature.
+- **First-Pass Hard Gate**: Root CSS emits canonical `--g1..--g4`, `--bg`, `--text`, `--glass-bg`, `--glass-border`, `--glass-blur` (`20px` light / `24px` dark), `--glass-highlight` ONCE per mode + aliases (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--bg-canvas`, `--text-primary`, `--bg-glass`, `--border-hairline`; never wash out ambient gradients with `background-blend-mode: screen`), `1300px` max-width `333x303` / `665x635` bento layout, single-layer `.glass-card`/`.glass-surface` with `@supports not (backdrop-filter: blur(1px))` fallback (NO glass stacked on glass, no colored glow / neon outline, `>= 4.5:1` contrast against worst-case stop), `InteractiveHeroBannerCarousel` (`>= 4` slides when carousel fits, `perspective: 1200px`), `app/template.tsx` (`1000ms`), custom `app/not-found.tsx` (`404`) & `error.tsx` (`5xx`), `<html data-scroll-behavior="smooth">` when CSS enables smooth scroll, `<main className="pb-20">`, lazy `@react-three/fiber` / `three` `primary_glb_path` `.glb` + poster fallback using `THREE.Timer` + `shadows={{ type: THREE.PCFShadowMap }}` + `getComputedStyle(...)` token colors (never `THREE.Clock`, `PCFSoftShadowMap`, or hardcoded JS colors), Phosphor icons only, and `Build by konoha` signature.
 
 ### Real-Time Verification & Vulnerability Gate (Next.js 16.5)
 - Author a standalone independent `package.json` (`next@^16.5.0`, `three@^0.187.0`, `motion@^15.0.1`, `gsap@^3.15.1`, `tailwindcss@^4.3.5`, `@phosphor-icons/react`), verify versions via `@chunin` first, preview with `konoha dev` or `rtk pnpm dev` across `375`, `768`, `1440`, and run `pnpm audit --audit-level=high`, `rtk npx aislop scan --changes`, and `pnpm run lint && pnpm run build` (`0` errors, `0` warnings) with `Build by konoha` preserved.

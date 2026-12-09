@@ -638,23 +638,51 @@ const rateLimitHook: Handle = async ({ event, resolve }) => {
 
 For production, use Redis-backed rate limiting or Cloudflare/Vercel edge rate limits.
 
-For Tailwind v4 conventions, see `tailwind-design-system.md`. For scoped SvelteKit 4-gradient (`--grad-1..--grad-4`, `--grad-ambient`) & full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface tokens, `1px` luminous hairline borders, specular `inset 0 1px 0` inner-glow, `>= 4.5:1` contrast) layout tokens, see `svelte-ui-expert.md`:
+For Tailwind v4 conventions, see `tailwind-design-system.md`. For scoped SvelteKit 4-stop analogous OKLCH (`--g1..--g4` / `--grad-1..--grad-4`, `--grad-ambient`), single-layer glassmorphism (`backdrop-filter: blur(var(--glass-blur)) saturate(180%)` with `20px` light / `24px` dark, `color-mix(in oklch, ...)` `--glass-bg`, `1px` `--glass-border`, `inset 0 1px 0` `--glass-highlight`, `@supports not (backdrop-filter: blur(1px))` fallback, NO glass stacked on glass, no colored glow / neon outline, `>= 4.5:1` worst-case contrast), JS-driven motion, and first-class Three.js (`three`, `@threlte/core`, `getComputedStyle(...)` token reads, `THREE.Timer` + `THREE.PCFShadowMap`), see `svelte-ui-expert.md`:
 
 ```css
-/* src/app.css (4-Gradient + Full Glassmorphism Baseline) */
-:root, [data-theme="dark"] {
-  --bg-canvas: #0c0a0a;
-  --bg-glass: rgba(18, 15, 16, 0.68);
-  --border-hairline: rgba(244, 239, 236, 0.18);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
-  --grad-1: var(--theme-grad-1, #f59e0b);
-  --grad-2: var(--theme-grad-2, #f43f5e);
-  --grad-3: var(--theme-grad-3, #0ea5e9);
-  --grad-4: var(--theme-grad-4, #14b8a6);
-  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
+/* src/app.css (4-Stop Analogous OKLCH + Single-Layer Glassmorphism Baseline) */
+:root, [data-theme="light"] {
+  --bg: oklch(0.96 0.012 72);
+  --text: oklch(0.18 0.018 48);
+  --g1: oklch(0.76 0.11 76);
+  --g2: oklch(0.64 0.12 62);
+  --g3: oklch(0.52 0.12 48);
+  --g4: oklch(0.40 0.10 38);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 86%, var(--g1)) 76%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 14%, transparent);
+  --glass-blur: 20px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--bg) 72%, transparent), 0 14px 36px color-mix(in oklch, var(--text) 10%, transparent);
+
+  /* Canonical aliases */
+  --bg-canvas: var(--bg);
+  --text-primary: var(--text);
+  --bg-glass: var(--glass-bg);
+  --border-hairline: var(--glass-border);
+  --glass-specular: var(--glass-highlight);
+  --grad-1: var(--g1);
+  --grad-2: var(--g2);
+  --grad-3: var(--g3);
+  --grad-4: var(--g4);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in oklch, var(--grad-1) 20%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in oklch, var(--grad-2) 18%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in oklch, var(--grad-3) 16%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in oklch, var(--grad-4) 18%, transparent) 0%, transparent 50%);
 }
-body { background-color: var(--bg-canvas); background-image: var(--grad-ambient); }
-.glass-surface { background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent)); backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); border: 1px solid var(--border-hairline); box-shadow: var(--glass-specular); }
+[data-theme="dark"] {
+  --bg: oklch(0.14 0.014 45);
+  --text: oklch(0.94 0.012 72);
+  --g1: oklch(0.32 0.08 40);
+  --g2: oklch(0.45 0.09 52);
+  --g3: oklch(0.58 0.095 64);
+  --g4: oklch(0.71 0.09 76);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+  --glass-blur: 24px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
+}
+body { background-color: var(--bg); background-image: var(--grad-ambient); color: var(--text); }
+.glass-surface { background: linear-gradient(145deg, var(--glass-bg), color-mix(in oklch, var(--bg) 62%, transparent)); backdrop-filter: blur(var(--glass-blur)) saturate(180%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%); border: 1px solid var(--glass-border); box-shadow: var(--glass-highlight); }
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-surface { background: color-mix(in oklch, var(--bg) 92%, var(--g1)); }
+}
 ```
 
 - **Footer Watermark**: Mandatory `Build by konoha` signature in `<footer>` and `<meta name="generator" content="Build by konoha">`.

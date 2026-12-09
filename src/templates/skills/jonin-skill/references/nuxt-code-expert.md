@@ -7,7 +7,7 @@ Comprehensive implementation standards for **Nuxt 4.3** (Vue 3 Composition API +
 - **Reactivity & State**: Vue 3 `<script setup lang="ts">`, `ref()`, `computed()`, and Pinia stores.
 - **Routing**: Nuxt 4 file-based routing in `app/pages/` with layout inheritance in `app/layouts/`.
 - **Theme Engine**: Adaptive Dark & Light Mode semantic CSS custom properties (`--bg-canvas`, `--bg-surface`, `--text-primary`, `--accent-primary`) with optional palette switcher.
-- **Motion Engine**: `motion-v` (`<Motion>`, `<AnimatePresence>`) + `motion` JS API (`animate`, `inView`, `scroll`, `stagger`, `spring`) — see `jonin-skill/motion-nuxt`.
+- **Motion & 3D Engine**: `motion-v` (`<Motion>`, `<AnimatePresence>`) + `motion` JS API (`animate`, `inView`, `scroll`, `stagger`, `spring`) plus FIRST-CLASS Three.js (`three`, `@tresjs/core`, `THREE.Timer` + `THREE.PCFShadowMap`, CSS token reads via `getComputedStyle(...)`) inside `<ClientOnly>` + `onMounted()`/`onBeforeUnmount()` — see `jonin-skill/motion-nuxt`.
 - **Signature**: `<meta name="generator" content="Build by konoha">` in `<head>` and visible `Build by konoha` signature in `<footer>`.
 
 ---
@@ -15,9 +15,9 @@ Comprehensive implementation standards for **Nuxt 4.3** (Vue 3 Composition API +
 ## 🎨 Dynamic Storytelling & Visual Standards (Astra/Fable Direction)
 
 All generated Nuxt code must follow dynamic, domain-driven composition rather than a rigid boilerplate template:
-1. **Theme Strategy From The Brief**: Choose single or dual theme from the design brief; define semantic CSS variables and persist any user choice under a project-specific key.
+1. **Creative Direction & Analogous OKLCH Palette**: Be bold and unexpected per the 9-field brief (no SaaS/AI defaults). Emit canonical tokens ONCE per mode (`--g1..--g4`, `--bg`, `--text`, `--glass-bg`, `--glass-border`, `--glass-blur`, `--glass-highlight`) with clean aliases, same analogous OKLCH hue family across light/dark, chroma `<= 0.13` light / `<= 0.10` dark, lightness steps `>= 0.12`, tinted non-`#fff`/`#000` `--bg`, and zero banned hues (`234°–355°`, neon cyan, electric lime, `#3B82F6`).
 2. **Bespoke Hero Storytelling**: Compose the hero around the product domain (interactive workbench, kinetic typography stage, editorial split showcase, or 3D preview). Do not force a 4-slide hero carousel or 5 carousels per site unless requested.
-3. **Motion & 3D Spring Choreography**: Use `motion-v` and `motion` spring physics for card elevation, shared layout pills, dock magnification, and reduced-motion-safe scroll reveals.
+3. **JS-Driven Motion & 3D Spring Choreography**: Every animation/effect must be JS-driven (never CSS-only); use `motion-v` and `motion` spring physics plus first-class Three.js (`three` / `@tresjs/core`) with CSS token colors (`getComputedStyle`) and `prefers-reduced-motion` support.
 4. **Domain-Scoped Data & Filters**: When building e-commerce or catalog apps, provide rich reactive datasets with search, category filters, and sorting; for SaaS, dashboards, or portfolios, scope data structures to that specific domain.
 5. **Zero-Emoji Policy in UI**: Clean vector SVG icons strictly from `@phosphor-icons/vue` or hand-exported inline SVGs. Emojis in buttons, navigation, and badges are strictly forbidden.
 6. **Konoha Generator Signature**: Mandatory `<meta name="generator" content="Build by konoha">` and footer signature `Build by konoha`.
@@ -26,81 +26,89 @@ All generated Nuxt code must follow dynamic, domain-driven composition rather th
 
 ## 💻 Production-Ready Nuxt 3 Component Templates
 
-### 1. `assets/css/main.css` (Tailwind v4, 4-Gradient & Full Glassmorphism Directives)
+### 1. `assets/css/main.css` (Tailwind v4, 4-Stop Analogous OKLCH & Single-Layer Glassmorphism)
 ```css
 @import "tailwindcss";
 
-:root {
-  --bg-canvas: #0c0a0a;
-  --grad-1: #0284c7;
-  --grad-2: #0ea5e9;
-  --grad-3: #f43f5e;
-  --grad-4: #14b8a6;
-  --theme-primary: var(--grad-1);
+:root,
+[data-theme="light"] {
+  --bg: oklch(0.96 0.012 72);
+  --text: oklch(0.18 0.018 48);
+  --g1: oklch(0.76 0.11 76);
+  --g2: oklch(0.64 0.12 62);
+  --g3: oklch(0.52 0.12 48);
+  --g4: oklch(0.40 0.10 38);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 86%, var(--g1)) 76%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 14%, transparent);
+  --glass-blur: 20px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--bg) 72%, transparent), 0 14px 36px color-mix(in oklch, var(--text) 10%, transparent);
+
+  /* Canonical aliases */
+  --bg-canvas: var(--bg);
+  --text-primary: var(--text);
+  --text-muted: color-mix(in oklch, var(--text) 68%, var(--bg));
+  --bg-glass: var(--glass-bg);
+  --border-hairline: var(--glass-border);
+  --glass-specular: var(--glass-highlight);
+  --grad-1: var(--g1);
+  --grad-2: var(--g2);
+  --grad-3: var(--g3);
+  --grad-4: var(--g4);
+  --theme-primary: var(--grad-3);
   --theme-accent: var(--grad-4);
   --theme-gradient: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
-  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
-  --theme-glow: rgba(14, 165, 233, 0.35);
-  --theme-surface: rgba(18, 15, 16, 0.68);
-  --theme-border: rgba(244, 239, 236, 0.18);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in oklch, var(--grad-1) 20%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in oklch, var(--grad-2) 18%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in oklch, var(--grad-3) 16%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in oklch, var(--grad-4) 18%, transparent) 0%, transparent 50%);
+  --theme-surface: var(--glass-bg);
+  --theme-border: var(--glass-border);
 }
 
-[data-theme="obsidian"] {
-  --grad-1: #0284c7; --grad-2: #0ea5e9; --grad-3: #f43f5e; --grad-4: #14b8a6;
-  --theme-glow: rgba(14, 165, 233, 0.35);
+[data-theme="dark"] {
+  --bg: oklch(0.14 0.014 45);
+  --text: oklch(0.94 0.012 72);
+  --g1: oklch(0.32 0.08 40);
+  --g2: oklch(0.45 0.09 52);
+  --g3: oklch(0.58 0.095 64);
+  --g4: oklch(0.71 0.09 76);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+  --glass-blur: 24px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
 }
-[data-theme="aurora"] {
-  --grad-1: #059669; --grad-2: #10b981; --grad-3: #06b6d4; --grad-4: #3b82f6;
-  --theme-glow: rgba(5, 150, 105, 0.35);
-}
-[data-theme="sunset"] {
-  --grad-1: #e11d48; --grad-2: #f43f5e; --grad-3: #f97316; --grad-4: #f59e0b;
-  --theme-glow: rgba(225, 29, 72, 0.35);
-}
-[data-theme="ocean"] {
-  --grad-1: #0284c7; --grad-2: #06b6d4; --grad-3: #3b82f6; --grad-4: #14b8a6;
-  --theme-glow: rgba(2, 132, 199, 0.35);
-}
-[data-theme="forest"] {
-  --grad-1: #15803d; --grad-2: #16a34a; --grad-3: #10b981; --grad-4: #84cc16;
-  --theme-glow: rgba(21, 128, 61, 0.35);
-}
-[data-theme="volcano"] {
-  --grad-1: #dc2626; --grad-2: #ea580c; --grad-3: #f59e0b; --grad-4: #e11d48;
-  --theme-glow: rgba(220, 38, 38, 0.35);
-}
-[data-theme="sakura"] {
-  --grad-1: #e11d48; --grad-2: #fb7185; --grad-3: #f59e0b; --grad-4: #0ea5e9;
-  --theme-glow: rgba(225, 29, 72, 0.35);
-}
-[data-theme="cyberpunk"] {
-  --grad-1: #0ea5e9; --grad-2: #22d3ee; --grad-3: #14b8a6; --grad-4: #f59e0b;
-  --theme-glow: rgba(14, 165, 233, 0.35);
-}
-[data-theme="midnight"] {
-  --grad-1: #1e293b; --grad-2: #334155; --grad-3: #0ea5e9; --grad-4: #38bdf8;
-  --theme-glow: rgba(30, 41, 59, 0.35);
-}
-[data-theme="gold"] {
-  --grad-1: #d97706; --grad-2: #f59e0b; --grad-3: #fbbf24; --grad-4: #ea580c;
-  --theme-glow: rgba(217, 119, 6, 0.35);
+
+/* Optional brief-derived sage/emerald analogous OKLCH alternate */
+[data-theme="botanical-dark"] {
+  --bg: oklch(0.15 0.015 158);
+  --text: oklch(0.94 0.012 152);
+  --g1: oklch(0.32 0.075 148);
+  --g2: oklch(0.45 0.085 156);
+  --g3: oklch(0.58 0.095 164);
+  --g4: oklch(0.71 0.085 174);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+  --glass-blur: 24px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
 }
 
 body {
-  background-color: var(--bg-canvas);
+  background-color: var(--bg);
   background-image: var(--grad-ambient);
+  color: var(--text);
 }
 
 .glass-surface {
-  background: linear-gradient(145deg, var(--theme-surface), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid var(--theme-border);
-  box-shadow: var(--glass-specular);
+  background: linear-gradient(145deg, var(--glass-bg), color-mix(in oklch, var(--bg) 62%, transparent));
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-surface {
+    background: color-mix(in oklch, var(--bg) 92%, var(--g1));
+  }
 }
 
-/* Animate cards and glow accents using motion-v (<Motion>, <AnimatePresence>) or 'motion' JS API — never CSS @keyframes alone. */
+/* Animate cards and accents using motion-v (<Motion>, <AnimatePresence>) or 'motion' JS API — never CSS-only transitions. */
 ```
 
 ### 2. `theme-switcher.component.ts` (Optional — only when the brief has multiple themes)
@@ -182,8 +190,8 @@ function handleMouseLeave() {
     aria-label="Featured showcase banner"
     @mousemove="handleMouseMove"
     @mouseleave="handleMouseLeave"
-    class="relative w-full overflow-hidden bg-zinc-950 text-white min-h-[75dvh] flex items-center"
-    style="perspective: 1200px"
+    class="relative w-full overflow-hidden bg-[var(--bg)] text-[var(--text)] min-h-[75dvh] flex items-center"
+    style="perspective: 1200px; background-image: var(--grad-ambient)"
   >
     <AnimatePresence mode="wait">
       <Motion
@@ -200,20 +208,20 @@ function handleMouseLeave() {
           :alt="slides[current].title"
           class="w-full h-full object-cover opacity-55 brightness-90"
         />
-        <div class="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent" />
+        <div class="absolute inset-0 bg-[linear-gradient(to_top,var(--bg),color-mix(in_oklch,var(--bg)_40%,transparent),transparent)]" />
       </Motion>
     </AnimatePresence>
 
     <div class="relative z-10 w-full px-6 md:px-14 py-16 flex flex-col justify-between min-h-[75dvh]">
       <div>
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wider uppercase bg-white/10 backdrop-blur-lg backdrop-saturate-150 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] text-white mb-6">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wider uppercase glass-surface text-[var(--text)] mb-6">
           <PhSparkle class="w-3.5 h-3.5" style="color: var(--theme-accent)" />
           <span>{{ slides[current].tag }}</span>
         </div>
         <h1 class="text-4xl md:text-6xl font-bold tracking-tight max-w-3xl leading-[1.1] mb-4">
           {{ slides[current].title }}
         </h1>
-        <p class="text-base md:text-lg text-zinc-300 max-w-xl mb-8">
+        <p class="text-base md:text-lg text-[var(--text-muted)] max-w-xl mb-8">
           {{ slides[current].subtitle }}
         </p>
 
@@ -221,47 +229,65 @@ function handleMouseLeave() {
           <div
             v-for="(spec, i) in slides[current].specs"
             :key="i"
-            class="px-4 py-2 rounded-xl bg-black/60 backdrop-blur-lg backdrop-saturate-150 border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] flex flex-col"
+            class="px-4 py-2 rounded-xl glass-surface flex flex-col"
           >
-            <span class="text-[11px] uppercase tracking-wider text-zinc-400 font-medium">{{ spec.label }}</span>
-            <span class="text-sm font-bold text-white">{{ spec.value }}</span>
+            <span class="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-medium">{{ spec.label }}</span>
+            <span class="text-sm font-bold text-[var(--text)]">{{ spec.value }}</span>
           </div>
         </div>
       </div>
 
-      <div class="flex items-center justify-between pt-6 border-t border-white/10">
+      <div class="flex items-center justify-between pt-6 border-t border-[var(--glass-border)]">
         <div class="flex items-center gap-2">
-          <button
+          <Motion
             v-for="(_, idx) in slides"
             :key="idx"
+            as="button"
+            type="button"
+            :while-tap="{ scale: 0.9 }"
             @click="current = idx"
             :class="[
-              'h-2 rounded-full transition-all',
-              current === idx ? 'w-8 bg-white' : 'w-2 bg-white/30 hover:bg-white/60'
+              'h-2 rounded-full',
+              current === idx ? 'w-8 bg-[var(--text)]' : 'w-2 bg-[color-mix(in_oklch,var(--text)_35%,transparent)]'
             ]"
           />
         </div>
 
         <div class="flex items-center gap-2">
-          <button
+          <Motion
+            as="button"
+            type="button"
+            :while-hover="{ scale: 1.06 }"
+            :while-tap="{ scale: 0.94 }"
+            :transition="{ type: 'spring', stiffness: 360, damping: 24 }"
             @click="isPlaying = !isPlaying"
-            class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md flex items-center justify-center text-white transition-all"
+            class="w-11 h-11 rounded-full glass-surface flex items-center justify-center text-[var(--text)]"
           >
             <PhPause v-if="isPlaying" class="w-4 h-4" />
             <PhPlay v-else class="w-4 h-4" />
-          </button>
-          <button
+          </Motion>
+          <Motion
+            as="button"
+            type="button"
+            :while-hover="{ scale: 1.06 }"
+            :while-tap="{ scale: 0.94 }"
+            :transition="{ type: 'spring', stiffness: 360, damping: 24 }"
             @click="current = (current - 1 + slides.length) % slides.length"
-            class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md flex items-center justify-center text-white transition-all"
+            class="w-11 h-11 rounded-full glass-surface flex items-center justify-center text-[var(--text)]"
           >
             <PhCaretLeft class="w-5 h-5" />
-          </button>
-          <button
+          </Motion>
+          <Motion
+            as="button"
+            type="button"
+            :while-hover="{ scale: 1.06 }"
+            :while-tap="{ scale: 0.94 }"
+            :transition="{ type: 'spring', stiffness: 360, damping: 24 }"
             @click="current = (current + 1) % slides.length"
-            class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md flex items-center justify-center text-white transition-all"
+            class="w-11 h-11 rounded-full glass-surface flex items-center justify-center text-[var(--text)]"
           >
             <PhCaretRight class="w-5 h-5" />
-          </button>
+          </Motion>
         </div>
       </div>
     </div>

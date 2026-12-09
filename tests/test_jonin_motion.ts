@@ -251,9 +251,10 @@ function buildRepresentativeFrameworkAppHtml(fw: typeof FRAMEWORKS[number]): str
           gl.clearColor(0.03, pulse, 0.24, 1.0);
           gl.clear(gl.COLOR_BUFFER_BIT);
         } else if (ctx2d) {
-          ctx2d.fillStyle = '#09152b';
+          const cs = getComputedStyle(document.documentElement);
+          ctx2d.fillStyle = cs.getPropertyValue('--bg-canvas').trim() || 'Canvas';
           ctx2d.fillRect(0, 0, canvas.width, canvas.height);
-          ctx2d.fillStyle = '#38bdf8';
+          ctx2d.fillStyle = cs.getPropertyValue('--accent-primary').trim() || 'Highlight';
           ctx2d.beginPath();
           ctx2d.arc(320 + pointerX * 60, 180 - pointerY * 40, 48, 0, Math.PI * 2);
           ctx2d.fill();
@@ -401,7 +402,13 @@ async function runMotion3dBenchmarkChecks(): Promise<void> {
       }
     }
 
-    const { inspectFullMotionChoreography, inspectFullWidthHeroBanner, inspectSurfaceMotionCoverage } = require(
+    const {
+      inspectFullMotionChoreography,
+      inspectFullWidthHeroBanner,
+      inspectSurfaceMotionCoverage,
+      inspectFrameworkLifecycleCleanup,
+      inspectTokenDrivenJsColors
+    } = require(
       path.join(__dirname, '..', 'packages', 'domain', 'dist', 'workflow', 'jonin-builder', 'ui_design_guards.js')
     );
     const dummyImportTsx = `import 'motion/react';\nimport { motion, useScroll } from 'motion/react';\n/* spring stagger */\nexport default function Hero(){ return <div data-spring-physics="stiffness:280" data-choreography="stagger:60ms" data-scroll-story="hero" style={{animation:'fade 1s'}}>Flip</div>; }`;
@@ -415,7 +422,20 @@ async function runMotion3dBenchmarkChecks(): Promise<void> {
     assert.strictEqual(cssMenu.ok, false, 'CSS-only nav/dock transition must fail inspectSurfaceMotionCoverage');
     assert.ok(cssMenu.cssOnlySurfaces.includes('menus'), 'CSS-only nav/dock transition must report menus in cssOnlySurfaces');
     assert.strictEqual(inspectFullWidthHeroBanner('<section aria-roledescription="carousel"><img src="/photo.webp"/></section><div class="w-full">unrelated</div>').ok, false, 'Unrelated w-full outside carousel/hero CSS must fail hasFullWidthMarker');
-    console.log('  ✓ Adversarial static guard spoofs & missing-scroll / CSS-only card+menu regressions rejected');
+
+    // Three.js / WebGL / WAAPI / RAF / GSAP allowed with lifecycle cleanup & token-driven JS colors
+    const validThreeNext = `import { useEffect } from 'react';\nimport * as THREE from 'three';\nexport function Stage(){ useEffect(() => { const r = new THREE.WebGLRenderer(); const c = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--g1').trim()); let raf = requestAnimationFrame(() => r.render(new THREE.Scene(), new THREE.PerspectiveCamera())); return () => { cancelAnimationFrame(raf); r.dispose(); }; }, []); return <canvas className="w-full" />; }`;
+    assert.strictEqual(inspectFullMotionChoreography(validThreeNext, [{ relPath: 'app/Stage.tsx', content: validThreeNext, sha256: 'a' }]).ok, true, 'Three.js + RAF in Next.js must be allowed');
+    assert.strictEqual(inspectFrameworkLifecycleCleanup(validThreeNext, [{ relPath: 'app/Stage.tsx', content: validThreeNext, sha256: 'a' }]).ok, true, 'Next.js useEffect + cleanup must pass');
+    assert.strictEqual(inspectTokenDrivenJsColors(validThreeNext, [{ relPath: 'app/Stage.tsx', content: validThreeNext, sha256: 'a' }]).ok, true, 'getComputedStyle token color must pass');
+
+    const badThreeNoCleanup = `import * as THREE from 'three';\nexport function Stage(){ const r = new THREE.WebGLRenderer(); requestAnimationFrame(() => {}); return <canvas />; }`;
+    assert.strictEqual(inspectFrameworkLifecycleCleanup(badThreeNoCleanup, [{ relPath: 'app/Stage.tsx', content: badThreeNoCleanup, sha256: 'b' }]).ok, false, 'Missing useEffect cleanup must fail');
+    const badHardcodedJsColor = `import * as THREE from 'three';\nconst c = new THREE.Color('#e8c6a6');`;
+    assert.strictEqual(inspectTokenDrivenJsColors(badHardcodedJsColor, [{ relPath: 'app/Stage.tsx', content: badHardcodedJsColor, sha256: 'c' }]).ok, false, 'Hardcoded hex in THREE.Color must fail');
+    assert.strictEqual(inspectTokenDrivenJsColors(`ctx.fillStyle = '#e8c6a6';`, [{ relPath: 'app/Stage.tsx', content: `ctx.fillStyle = '#e8c6a6';`, sha256: 'd' }]).ok, false, 'Hardcoded hex in canvas fillStyle must fail');
+    assert.strictEqual(inspectTokenDrivenJsColors(`el.animate([{ backgroundColor: '#e8c6a6' }], 300);`, [{ relPath: 'app/Stage.tsx', content: `el.animate([{ backgroundColor: '#e8c6a6' }], 300);`, sha256: 'e' }]).ok, false, 'Hardcoded hex in WAAPI animate must fail');
+    console.log('  ✓ Adversarial static guard spoofs, Three.js allowed, lifecycle cleanup & token-driven JS color regressions verified');
   } finally {
     rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }

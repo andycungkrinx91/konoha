@@ -11,7 +11,7 @@ tags:
 
 # Motion for Nuxt 4 & Vue 3.5 (`motion-v` & `motion` JS API)
 
-Use this reference for all **Nuxt 4 / Vue 3.5** builds. Vue and Nuxt projects combine the declarative `motion-v` component suite (`<Motion>`, `<AnimatePresence>`) with the official `motion` JS engine (`animate`, `inView`, `scroll`, `stagger`, `spring`) for zero-overhead DOM and SVG choreography.
+Use this reference for all **Nuxt 4 / Vue 3.5** builds. Vue and Nuxt projects combine the declarative `motion-v` component suite (`<Motion>`, `<AnimatePresence>`) with the official `motion` JS engine (`animate`, `inView`, `scroll`, `stagger`, `spring`) for zero-overhead DOM and SVG choreography. Every animation and visual effect MUST be JS-driven (never CSS-only; CSS is supporting only), and Three.js (`three`, `@tresjs/core`) + WebGL + Canvas are FIRST-CLASS supported (`<ClientOnly>` + `onMounted()`/`onBeforeUnmount()`, `THREE.Timer` + `THREE.PCFShadowMap`, banning `THREE.Clock`/`PCFSoftShadowMap`, reading palette colors via `getComputedStyle(...)`).
 
 ## 1. Installation & SSR Safety
 
@@ -89,7 +89,7 @@ const activeId = ref<string | null>(null);
         :while-hover="{ y: -5, scale: 1.015 }"
         :while-tap="{ scale: 0.985 }"
         :transition="{ type: 'spring', stiffness: 320, damping: 25, delay: 0.2 + idx * 0.07 }"
-        class="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-6 cursor-pointer"
+        class="glass-surface rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)] p-6 cursor-pointer"
         @click="activeId = activeId === item.id ? null : item.id"
       >
         <div class="flex items-center justify-between text-xs uppercase tracking-wider text-[var(--text-muted)]">
@@ -106,7 +106,7 @@ const activeId = ref<string | null>(null);
             :initial="{ opacity: 0, height: 0 }"
             :animate="{ opacity: 1, height: 'auto' }"
             :exit="{ opacity: 0, height: 0 }"
-            class="mt-3 pt-3 border-t border-[var(--border-hairline)] bg-[var(--bg-glass)] rounded-xl p-2 text-xs text-[var(--text-muted)]"
+            class="mt-3 pt-3 border-t border-[var(--glass-border)] bg-[color-mix(in_oklch,var(--bg)_90%,var(--g1)_10%)] rounded-xl p-2 text-xs text-[var(--text-muted)]"
           >
             Live telemetry synchronized.
           </Motion>
@@ -171,23 +171,42 @@ onMounted(() => {
   const canvas = canvasRef.value;
   if (!canvas || typeof window === 'undefined') return;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const readCssColor = (token: string): THREE.Color => {
+    const probe = document.createElement('span');
+    probe.style.color = `var(${token})`;
+    document.body.appendChild(probe);
+    const resolved = getComputedStyle(probe).color;
+    probe.remove();
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = resolved;
+      return new THREE.Color(ctx.fillStyle);
+    }
+    return new THREE.Color().setStyle(resolved);
+  };
+
+  const g1Col = readCssColor('--g1');
+  const g3Col = readCssColor('--g3');
+  const textCol = readCssColor('--text');
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(canvas.clientWidth || 640, canvas.clientHeight || 400, false);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, (canvas.clientWidth || 640) / (canvas.clientHeight || 400), 0.1, 100);
   camera.position.set(0, 0.3, 4.2);
 
-  const ambient = new THREE.AmbientLight(0x38bdf8, 0.7);
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.8);
+  const ambient = new THREE.AmbientLight(g3Col, 0.7);
+  const keyLight = new THREE.DirectionalLight(textCol, 1.8);
   keyLight.position.set(3, 4, 5);
   scene.add(ambient, keyLight);
 
   const torusGeo = new THREE.TorusKnotGeometry(0.85, 0.26, 128, 32);
   const shaderMat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uPointer: { value: new THREE.Vector2(0, 0) } },
+    uniforms: { uTime: { value: 0 }, uPointer: { value: new THREE.Vector2(0, 0) }, uColorA: { value: g3Col }, uColorB: { value: g1Col } },
     vertexShader: `
       uniform float uTime;
       varying vec3 vNormal;
@@ -198,10 +217,12 @@ onMounted(() => {
       }
     `,
     fragmentShader: `
+      uniform vec3 uColorA;
+      uniform vec3 uColorB;
       varying vec3 vNormal;
       void main() {
         float rim = pow(1.0 - abs(dot(normalize(vNormal), vec3(0.0, 0.0, 1.0))), 2.0);
-        gl_FragColor = vec4(mix(vec3(0.06, 0.52, 0.84), vec3(0.56, 0.9, 1.0), rim), 0.94);
+        gl_FragColor = vec4(mix(uColorA, uColorB, rim), 0.94);
       }
     `,
     transparent: true
@@ -213,17 +234,20 @@ onMounted(() => {
   for (let i = 0; i < pts.length; i++) pts[i] = (Math.random() - 0.5) * 7;
   const ptGeo = new THREE.BufferGeometry();
   ptGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
-  const ptMat = new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.035 });
+  const ptMat = new THREE.PointsMaterial({ color: g3Col, size: 0.035 });
   const cloud = new THREE.Points(ptGeo, ptMat);
   scene.add(cloud);
 
+  const timer = new THREE.Timer();
   let raf = 0;
-  const tick = (t: number) => {
-    shaderMat.uniforms.uTime.value = t * 0.001;
+  const tick = () => {
+    timer.update();
+    const dt = Math.min(timer.getDelta(), 0.05);
+    shaderMat.uniforms.uTime.value = timer.getElapsed();
     if (!reduced) {
-      mesh.rotation.y += 0.006;
-      mesh.rotation.x += 0.003;
-      cloud.rotation.y -= 0.0015;
+      mesh.rotation.y += 0.42 * dt;
+      mesh.rotation.x += 0.22 * dt;
+      cloud.rotation.y -= 0.1 * dt;
     }
     renderer.render(scene, camera);
     if (!reduced) raf = requestAnimationFrame(tick);
@@ -232,6 +256,7 @@ onMounted(() => {
 
   cleanupFn = () => {
     cancelAnimationFrame(raf);
+    timer.dispose();
     torusGeo.dispose();
     shaderMat.dispose();
     ptGeo.dispose();
@@ -397,7 +422,7 @@ onBeforeUnmount(() => {
         v-if="activeSlide"
         :key="activeSlide.id"
         as="div"
-        class="w-full rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-6"
+        class="glass-surface w-full rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)] p-6"
         :initial="reducedMotion ? { opacity: 1 } : { opacity: 0, x: 24 }"
         :animate="{ opacity: 1, x: 0 }"
         :exit="reducedMotion ? { opacity: 1 } : { opacity: 0, x: -24 }"
@@ -408,20 +433,20 @@ onBeforeUnmount(() => {
         <p>{{ activeSlide.summary }}</p>
       </Motion>
     </AnimatePresence>
-    <div role="tablist" aria-label="Slide selector" class="flex gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] px-3 py-2">
+    <div role="tablist" aria-label="Slide selector" class="glass-surface flex gap-2 rounded-full border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)] px-3 py-2">
       <button v-for="(s, idx) in slides" :key="s.id" type="button" role="tab" :aria-selected="idx === index" :aria-label="`Slide ${idx + 1}`" :style="idx === index ? { backgroundImage: 'var(--grad-mesh)' } : undefined" @click="index = idx" />
     </div>
-    <button type="button" aria-label="Previous slide" class="min-h-[44px] px-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)]" @click="step(-1)">Prev</button>
-    <button type="button" aria-label="Next slide" class="min-h-[44px] px-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)]" @click="step(1)">Next</button>
+    <button type="button" aria-label="Previous slide" class="glass-surface min-h-[44px] px-3 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)]" @click="step(-1)">Prev</button>
+    <button type="button" aria-label="Next slide" class="glass-surface min-h-[44px] px-3 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)]" @click="step(1)">Next</button>
   </section>
 </template>
 ```
 
-## 7. Motion Menu, Dock & 4-Gradient Glass Tokens
+## 7. Motion Menu, Dock & 4-Stop Analogous OKLCH Glass Tokens
 
 ```vue
 <template>
-  <nav data-bottom-dock aria-label="Mobile navigation" class="fixed bottom-4 inset-x-4 z-50 md:hidden flex justify-around rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-1.5">
+  <nav data-bottom-dock aria-label="Mobile navigation" class="glass-surface fixed bottom-4 inset-x-4 z-50 md:hidden flex justify-around rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%] shadow-[var(--glass-highlight)] p-1.5">
     <Motion v-for="item in items" :key="item.href" as="div" :while-hover="{ scale: 1.05 }" :while-tap="{ scale: 0.94 }" :transition="{ type: 'spring', stiffness: 360, damping: 24 }">
       <NuxtLink :to="item.href" class="relative min-h-[44px] px-3 inline-flex items-center rounded-xl text-xs font-medium">
         <Motion v-if="route.path === item.href" layout-id="dock-pill" as="span" style="background-image: var(--grad-mesh)" class="absolute inset-0 -z-10 rounded-xl opacity-30" />
@@ -432,15 +457,47 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
-:root {
-  --grad-1: #0ea5e9; --grad-2: #14b8a6; --grad-3: #f59e0b; --grad-4: #f43f5e;
+:root,
+[data-theme="light"] {
+  --bg: oklch(0.96 0.012 72);
+  --text: oklch(0.18 0.018 48);
+  --g1: oklch(0.76 0.11 76);
+  --g2: oklch(0.64 0.12 62);
+  --g3: oklch(0.52 0.12 48);
+  --g4: oklch(0.40 0.10 38);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 86%, var(--g1)) 76%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 14%, transparent);
+  --glass-blur: 20px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--bg) 72%, transparent), 0 14px 36px color-mix(in oklch, var(--text) 10%, transparent);
+  --header-scrolled-bg: color-mix(in oklch, var(--bg) 92%, var(--g1));
+  --header-scrolled-fg: var(--text);
+
+  /* Canonical aliases */
+  --bg-canvas: var(--bg);
+  --text-primary: var(--text);
+  --bg-glass: var(--glass-bg);
+  --border-hairline: var(--glass-border);
+  --glass-specular: var(--glass-highlight);
+  --grad-1: var(--g1); --grad-2: var(--g2); --grad-3: var(--g3); --grad-4: var(--g4);
   --grad-mesh: linear-gradient(135deg, var(--grad-1), var(--grad-2), var(--grad-3), var(--grad-4));
-  --grad-ambient: radial-gradient(circle at 14% 20%, rgba(14, 165, 233, 0.2), transparent 50%);
-  --bg-glass: rgba(18, 15, 16, 0.68);
-  --border-hairline: rgba(244, 239, 236, 0.18);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
-  --header-scrolled-bg: rgba(12, 10, 10, 0.92);
-  --header-scrolled-fg: #f4efec;
+  --grad-ambient: radial-gradient(circle at 14% 20%, color-mix(in oklch, var(--grad-1) 20%, transparent), transparent 50%);
+}
+[data-theme="dark"] {
+  --bg: oklch(0.14 0.014 45);
+  --text: oklch(0.94 0.012 72);
+  --g1: oklch(0.32 0.08 40);
+  --g2: oklch(0.45 0.09 52);
+  --g3: oklch(0.58 0.095 64);
+  --g4: oklch(0.71 0.09 76);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+  --glass-blur: 24px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
+  --header-scrolled-bg: color-mix(in oklch, var(--bg) 92%, var(--g1));
+  --header-scrolled-fg: var(--text);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-surface { background: color-mix(in oklch, var(--bg) 92%, var(--g1)); }
 }
 </style>
 ```

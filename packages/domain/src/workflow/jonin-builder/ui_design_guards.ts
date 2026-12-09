@@ -1,4 +1,11 @@
 import type { CollectedUiFile } from './ui_audit_cache.js';
+import {
+  hexToRgb01,
+  inspectGradientCombos,
+  isBannedPaletteRgb01,
+  parseCssColorToRgba01,
+  type RgbaColor01
+} from './ui_surface_guards.js';
 
 export interface PurpleViolation {
   pattern: string;
@@ -37,11 +44,11 @@ export interface SurfaceMotionCoverageResult {
 }
 
 const TW_PURPLE_CLASS_RE =
-  /\b(?:bg|text|border|from|via|to|ring|stroke|fill|accent|decoration|shadow|outline)-(?:purple|violet|indigo|fuchsia)(?:-\d+|\/\d+|(?![a-z-]))/i;
+  /\b(?:bg|text|border|from|via|to|ring|stroke|fill|accent|decoration|shadow|outline)-(?:purple|violet|indigo|fuchsia|pink|blue|lime)(?:-\d+|\/\d+|(?![a-z-]))|\b(?:bg|text|border|from|via|to|ring|stroke|fill|accent|decoration|shadow|outline)-cyan-(?:300|400|500|600)(?:\/\d+)?\b/i;
 const TW_ARB_COLOR_RE =
   /(?:bg|text|border|from|via|to|ring|fill|stroke|shadow)-\[#([0-9a-f]{3,8})\]/gi;
 const NAMED_PURPLE_RE =
-  /\b(?:purple|rebeccapurple|mediumpurple|indigo|violet|blueviolet|darkviolet|fuchsia|magenta|darkmagenta|orchid|mediumorchid|darkorchid|plum|lavender|thistle)\b/i;
+  /\b(?:purple|rebeccapurple|mediumpurple|indigo|violet|blueviolet|darkviolet|fuchsia|magenta|darkmagenta|orchid|mediumorchid|darkorchid|plum|lavender|thistle|lilac|periwinkle|hotpink|deeppink|royalblue|lime|chartreuse|greenyellow|lawngreen|springgreen)\b/i;
 const CSS_COLOR_DECL_RE =
   /(?:--[a-z0-9-]+|color|background(?:-color|-image)?|border(?:-[a-z-]+)?|outline(?:-color)?|fill|stroke|stop-color|box-shadow|text-shadow)\s*:\s*([^;}\n`]+)/gi;
 const ATTR_COLOR_DECL_RE =
@@ -57,82 +64,28 @@ function stripComments(source: string): string {
     .replace(/(^|[\s;{}()])\/\/[^\n]*/gm, '$1');
 }
 
-function wrapHue(h: number): number {
-  return ((h % 360) + 360) % 360;
-}
-
-export function hexToRgb01(hexRaw: string): [number, number, number] | null {
-  const hex = hexRaw.replace(/^#/, '').trim();
-  if (hex.length === 3 || hex.length === 4) {
-    return [
-      parseInt(hex[0] + hex[0], 16) / 255,
-      parseInt(hex[1] + hex[1], 16) / 255,
-      parseInt(hex[2] + hex[2], 16) / 255
-    ];
-  }
-  if (hex.length === 6 || hex.length === 8) {
-    return [
-      parseInt(hex.slice(0, 2), 16) / 255,
-      parseInt(hex.slice(2, 4), 16) / 255,
-      parseInt(hex.slice(4, 6), 16) / 255
-    ];
-  }
-  return null;
-}
+export { hexToRgb01 };
 
 export function isPurpleRgb01(r: number, g: number, b: number): boolean {
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const delta = max - min;
-  if (delta < 0.06) return false;
-  const lightness = (max + min) / 2;
-  if (lightness < 0.08 || lightness > 0.96) return false;
-  const sat = delta / Math.max(0.0001, 1 - Math.abs(2 * lightness - 1));
-  if (sat < 0.2) return false;
-  let hue: number;
-  if (max === r) hue = ((g - b) / delta) % 6;
-  else if (max === g) hue = (b - r) / delta + 2;
-  else hue = (r - g) / delta + 4;
-  const deg = wrapHue(hue * 60);
-  if (deg >= 241 && deg <= 338) return true;
-  return deg >= 236 && deg < 241 && r >= 0.3 && b >= 0.7;
+  return isBannedPaletteRgb01(r, g, b) !== null;
 }
 
 function inspectColorValueString(raw: string): string | null {
   const named = NAMED_PURPLE_RE.exec(raw);
   if (named) return named[0];
 
-  const hexRe = /#([0-9a-f]{3,8})\b/gi;
-  let hm: RegExpExecArray | null;
-  while ((hm = hexRe.exec(raw)) !== null) {
-    const rgb = hexToRgb01(hm[1]);
-    if (rgb && isPurpleRgb01(rgb[0], rgb[1], rgb[2])) return `#${hm[1]}`;
+  const tokenRe = /(#[0-9a-f]{3,8}\b|rgba?\([^)]+\)|hsla?\([^)]+\)|oklch\([^)]+\))/gi;
+  const parsedStops: Array<{ r: number; g: number; b: number; raw: string }> = [];
+  let tm: RegExpExecArray | null;
+  while ((tm = tokenRe.exec(raw)) !== null) {
+    const parsed: RgbaColor01 | null = parseCssColorToRgba01(tm[1]);
+    if (!parsed) continue;
+    if (isBannedPaletteRgb01(parsed.r, parsed.g, parsed.b)) return tm[1];
+    parsedStops.push({ r: parsed.r, g: parsed.g, b: parsed.b, raw: tm[1] });
   }
-
-  const rgbRe = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/gi;
-  let rm: RegExpExecArray | null;
-  while ((rm = rgbRe.exec(raw)) !== null) {
-    const r = Number(rm[1]) / 255;
-    const g = Number(rm[2]) / 255;
-    const b = Number(rm[3]) / 255;
-    if (isPurpleRgb01(r, g, b)) return rm[0];
-  }
-
-  const hslRe = /hsla?\(\s*([\d.]+)(?:deg)?[,\s]+([\d.]+)%[,\s]+([\d.]+)%/gi;
-  let sm: RegExpExecArray | null;
-  while ((sm = hslRe.exec(raw)) !== null) {
-    const h = wrapHue(Number(sm[1]));
-    const s = Number(sm[2]);
-    const l = Number(sm[3]);
-    if (h >= 235 && h <= 338 && s >= 20 && l >= 8 && l <= 96) return sm[0];
-  }
-
-  const oklchRe = /oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)/gi;
-  let om: RegExpExecArray | null;
-  while ((om = oklchRe.exec(raw)) !== null) {
-    const c = Number(om[2]);
-    const h = wrapHue(Number(om[3]));
-    if (c >= 0.04 && h >= 268 && h <= 342) return om[0];
+  if (/(?:linear|radial|conic)-gradient\(/i.test(raw) && parsedStops.length >= 2) {
+    const combo = inspectGradientCombos(parsedStops);
+    if (combo) return combo;
   }
   return null;
 }
@@ -527,6 +480,21 @@ export function inspectFullMotionChoreography(
     /(?:@keyframes|transition\s*:|animate-|prefers-reduced-motion)/i.test(cleaned) &&
     pillarCount < 3;
 
+  const hasThreeOrWebGlEngine =
+    (/from\s+['"](?:three|@react-three\/fiber|@tresjs\/core|@threlte\/core|angular-three)['"]/i.test(cleaned) &&
+      /(?:WebGLRenderer|PerspectiveCamera|useFrame|useTask|TresCanvas|NgtCanvas|<Canvas\b|THREE\.|requestAnimationFrame)/i.test(
+        usageCode
+      )) ||
+    (/\bTHREE\.WebGLRenderer\b|\buseFrame\s*\(|\buseTask\s*\(/i.test(usageCode));
+  const hasAlternativeJsEngine =
+    hasThreeOrWebGlEngine ||
+    (/from\s+['"]gsap['"]/i.test(cleaned) && /\bgsap\.(?:to|from|fromTo|timeline)\s*\(/i.test(usageCode)) ||
+    (/\.getContext\s*\(\s*['"]2d['"]\s*\)/i.test(usageCode) && /\brequestAnimationFrame\s*\(/i.test(usageCode)) ||
+    (/\b[a-zA-Z0-9_$.]+\.animate\s*\(\s*\[/i.test(usageCode)) ||
+    (/\brequestAnimationFrame\s*\(/i.test(usageCode) && !usageCode.startsWith('//')) ||
+    /\b(?:getTotalLength|getPointAtLength|SVGPathElement)\b/i.test(usageCode);
+  const hasAnyJsEngine = hasMotionLibrary || hasAlternativeJsEngine;
+
   if (hasCssOnlyCardHover && !hasCardMotionBinding) {
     return {
       ok: false,
@@ -549,7 +517,7 @@ export function inspectFullMotionChoreography(
   }
 
   if (isFrameworkSource) {
-    if (!hasMotionLibrary) {
+    if (!hasAnyJsEngine) {
       return {
         ok: false,
         hasMotionLibrary: false,
@@ -557,39 +525,42 @@ export function inspectFullMotionChoreography(
         cssOnlyDetected: hasCssOnlyEffect,
         missingScrollChoreography: !hasScrollChoreography,
         reason:
-          'missing active Framer Motion / Motion engine usage (motion/react, motion-v, svelte/motion, or motion JS API) — CSS effects or dummy imports alone are rejected'
+          'missing JS-driven Motion, Three.js/WebGL, Canvas 2D, WAAPI, RAF, GSAP, or SVG script engine — CSS-only effects or dummy imports alone are rejected'
       };
     }
-    if (!hasScrollChoreography) {
-      return {
-        ok: false,
-        hasMotionLibrary: true,
-        pillarCount,
-        cssOnlyDetected: false,
-        missingScrollChoreography: true,
-        reason:
-          'missing mandatory scroll/inView choreography (useScroll, useTransform, whileInView, scroll(), inView(), or IntersectionObserver alongside spring + sequence/layout)'
-      };
+    if (hasMotionLibrary && !hasAlternativeJsEngine) {
+      if (!hasScrollChoreography) {
+        return {
+          ok: false,
+          hasMotionLibrary: true,
+          pillarCount,
+          cssOnlyDetected: false,
+          missingScrollChoreography: true,
+          reason:
+            'missing mandatory scroll/inView choreography (useScroll, useTransform, whileInView, scroll(), inView(), or IntersectionObserver alongside spring + sequence/layout)'
+        };
+      }
+      if (pillarCount < 3) {
+        return {
+          ok: false,
+          hasMotionLibrary: true,
+          pillarCount,
+          cssOnlyDetected: false,
+          missingScrollChoreography: false,
+          reason:
+            'incomplete Motion choreography detected — require all 3 pillars (spring physics, stagger/AnimatePresence/layoutId, and scroll/inView choreography)'
+        };
+      }
     }
-    if (pillarCount < 3) {
-      return {
-        ok: false,
-        hasMotionLibrary: true,
-        pillarCount,
-        cssOnlyDetected: false,
-        missingScrollChoreography: false,
-        reason:
-          'incomplete Motion choreography detected — require all 3 pillars (spring physics, stagger/AnimatePresence/layoutId, and scroll/inView choreography)'
-      };
-    }
-    return { ok: true, hasMotionLibrary: true, pillarCount, cssOnlyDetected: false, missingScrollChoreography: false };
+    return { ok: true, hasMotionLibrary: hasAnyJsEngine, pillarCount, cssOnlyDetected: false, missingScrollChoreography: false };
   }
 
   const hasRuntimeChoreography =
-    pillarCount === 3 &&
-    (/(?:requestAnimationFrame|IntersectionObserver)/i.test(usageCode) ||
-      (hasHtmlSpringSpec && hasHtmlChoreoSpec && hasHtmlScrollSpec) ||
-      hasMotionLibrary);
+    hasAlternativeJsEngine ||
+    (pillarCount === 3 &&
+      (/(?:requestAnimationFrame|IntersectionObserver)/i.test(usageCode) ||
+        (hasHtmlSpringSpec && hasHtmlChoreoSpec && hasHtmlScrollSpec) ||
+        hasMotionLibrary));
   if (!hasRuntimeChoreography) {
     return {
       ok: false,
@@ -599,10 +570,84 @@ export function inspectFullMotionChoreography(
       missingScrollChoreography: !hasScrollChoreography,
       reason: !hasScrollChoreography
         ? 'missing mandatory scroll/inView choreography (useScroll, useTransform, whileInView, scroll(), inView(), or IntersectionObserver)'
-        : 'CSS-only animation effect detected — must implement full Framer Motion / Motion choreography (spring physics, stagger/AnimatePresence/layoutId, and scroll/inView timelines)'
+        : 'CSS-only animation effect detected — must implement JS-driven Motion, Three.js/WebGL, Canvas, WAAPI, RAF, or GSAP choreography'
     };
   }
-  return { ok: true, hasMotionLibrary, pillarCount, cssOnlyDetected: false, missingScrollChoreography: false };
+  return { ok: true, hasMotionLibrary: hasAnyJsEngine, pillarCount, cssOnlyDetected: false, missingScrollChoreography: false };
+}
+
+const IMPERATIVE_EFFECT_RE =
+  /\b(?:requestAnimationFrame|cancelAnimationFrame|WebGLRenderer|new\s+(?:IntersectionObserver|ResizeObserver)|gsap\.(?:to|from|fromTo|timeline|context))\s*\(|\.getContext\s*\(\s*['"](?:2d|webgl2?|experimental-webgl)['"]\s*\)|\b[a-zA-Z0-9_$]+\.animate\s*\(\s*\[/i;
+
+export function inspectFrameworkLifecycleCleanup(
+  combined: string,
+  files?: readonly CollectedUiFile[]
+): { ok: boolean; reason?: string; file?: string } {
+  const candidates = files && files.length > 0
+    ? files.filter((f) => /\.(?:tsx|jsx|vue|svelte|ts)$/i.test(f.relPath))
+    : [{ relPath: 'source', content: combined }];
+
+  for (const f of candidates) {
+    const cleaned = stripComments(f.content);
+    const usage = cleaned.replace(/import\s+(?:type\s+)?(?:[\s\S]*?\bfrom\s+)?['"][^'"]+['"]\s*;?/g, '');
+    if (!IMPERATIVE_EFFECT_RE.test(usage)) continue;
+    const isReact = /\.(?:tsx|jsx)$/i.test(f.relPath) || /from\s+['"]react['"]|from\s+['"]motion\/react['"]/i.test(cleaned);
+    const isVue = /\.vue$/i.test(f.relPath) || /from\s+['"]vue['"]|<script\s+setup/i.test(cleaned);
+    const isSvelte = /\.svelte$/i.test(f.relPath) || /from\s+['"]svelte/i.test(cleaned);
+    const isAngular = /@Component\s*\(|from\s+['"]@angular\/core['"]/i.test(cleaned);
+
+    if (isReact) {
+      if (!/\b(?:useEffect|useLayoutEffect)\s*\(/i.test(usage) || !/return\s*\(\s*\)\s*=>|return\s+function|\b(?:cancelAnimationFrame|dispose|disconnect|revert|cancel)\s*\(/i.test(usage)) {
+        return { ok: false, file: f.relPath, reason: 'Next.js/React imperative JS/Three.js/RAF effect requires useEffect mount + cleanup return' };
+      }
+    } else if (isVue) {
+      if (!/\bonMounted\s*\(/i.test(usage) || !/\b(?:onBeforeUnmount|onUnmounted|onScopeDispose)\s*\(/i.test(usage)) {
+        return { ok: false, file: f.relPath, reason: 'Nuxt/Vue imperative JS/Three.js/RAF effect requires onMounted + onBeforeUnmount cleanup' };
+      }
+    } else if (isSvelte) {
+      if (!/\b(?:onMount|\$effect)\s*\(/i.test(usage) || !/return\s*\(\s*\)\s*=>|return\s+function|\bonDestroy\s*\(|\b(?:cancelAnimationFrame|dispose|disconnect)\s*\(/i.test(usage)) {
+        return { ok: false, file: f.relPath, reason: 'SvelteKit imperative JS/Three.js/RAF effect requires onMount + cleanup return/onDestroy' };
+      }
+    } else if (isAngular) {
+      if (!/\b(?:afterNextRender|afterRender|ngAfterViewInit)\b/i.test(usage) || !/\b(?:DestroyRef|onDestroy|ngOnDestroy)\b/i.test(usage)) {
+        return { ok: false, file: f.relPath, reason: 'Angular imperative JS/Three.js/RAF effect requires afterNextRender + DestroyRef cleanup' };
+      }
+    }
+  }
+  return { ok: true };
+}
+
+const HARDCODED_JS_COLOR_CALL_RE =
+  /(?:\.(?:fillStyle|strokeStyle|shadowColor)\s*=\s*['"`]\s*(?:#[0-9a-f]{3,8}|rgba?\(|hsla?\(|oklch\()|\b(?:new\s+)?(?:THREE\.)?Color\s*\(\s*(?:['"`](?:#[0-9a-f]{3,8}|rgba?\(|hsla?\(|oklch\()|0x[0-9a-f]{6}\b)|(?:\.animate\s*\(\s*\[|\b(?:animate|gsap\.(?:to|from|fromTo))\s*\([^)]*,\s*\{)[\s\S]{0,240}?\b(?:color|background|backgroundColor|borderColor|fill|stroke|outlineColor|boxShadow)\s*:\s*(?:\[\s*)?['"`]\s*(?:#[0-9a-f]{3,8}|rgba?\(|hsla?\(|oklch\()|(?::?(?:animate|initial|whileHover|whileTap|whileInView|style)\s*=\s*(?:\{\s*\{|["']\s*\{))[\s\S]{0,240}?\b(?:color|background|backgroundColor|borderColor|fill|stroke|outlineColor|boxShadow)\s*:\s*['"`]\s*(?:#[0-9a-f]{3,8}|rgba?\(|hsla?\(|oklch\())/i;
+
+function extractJsScriptScope(content: string, relPath: string): string {
+  if (/\.(?:css|scss)$/i.test(relPath)) return '';
+  let text = stripComments(content).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ').replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, ' ');
+  if (/\.(?:html?|htm)$/i.test(relPath)) {
+    text = (text.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) || []).join('\n');
+  }
+  return text;
+}
+
+export function inspectTokenDrivenJsColors(
+  combined: string,
+  files?: readonly CollectedUiFile[]
+): { ok: boolean; pattern?: string; reason?: string; file?: string } {
+  const targets = files && files.length > 0 ? files : [{ relPath: 'rendered.html', content: combined }];
+  for (const t of targets) {
+    const scope = extractJsScriptScope(t.content, t.relPath);
+    if (!scope) continue;
+    const match = HARDCODED_JS_COLOR_CALL_RE.exec(scope);
+    if (match) {
+      return {
+        ok: false,
+        file: t.relPath,
+        pattern: match[0].replace(/\s+/g, ' ').trim().slice(0, 72),
+        reason: 'Hardcoded hex/rgb literal in JS animation/canvas/WAAPI/Motion/THREE.Color call — read palette values from CSS tokens via getComputedStyle / var(--...)'
+      };
+    }
+  }
+  return { ok: true };
 }
 
 export function inspectSurfaceMotionCoverage(
@@ -616,12 +661,13 @@ export function inspectSurfaceMotionCoverage(
   const hasBanners = /<(?:section|header)\b[^>]*(?:hero|banner|data-hero-layout)/i.test(cleaned);
   const hasCarousels = /aria-roledescription\s*=\s*["']carousel["']/i.test(cleaned);
   const hasMenus = /<nav\b|data-bottom-dock/i.test(cleaned);
+  const hasAltJs = /(?:\bWebGLRenderer\b|\buseFrame\s*\(|\buseTask\s*\(|<TresCanvas|<NgtCanvas|\bgsap\.(?:to|from|fromTo)|\.animate\s*\(\s*\[|\brequestAnimationFrame\s*\()/i.test(usageCode);
 
-  const cardsCovered = !hasCards || /(?:<motion\.article|<Motion\b[^>]*article|\bwhileHover\b|\bwhileInView\b|tilt\.current|animate\s*\([^)]*(?:card|tile|metric)|data-spring-physics)/i.test(usageCode);
-  const bannersCovered = !hasBanners || /(?:<motion\.|<Motion\b|AnimatePresence|useScroll|useTransform|animate\s*\([^)]*hero|inView\s*\([^)]*hero|data-spring-physics|data-scroll-story)/i.test(usageCode);
-  const carouselsCovered = !hasCarousels || /(?:AnimatePresence|<motion\.|<Motion\b|animate\s*\(|Spring|Tween|data-spring-physics)/i.test(usageCode);
-  const scrollCovered = !motion.missingScrollChoreography;
-  const menusCovered = !hasMenus || /(?:<motion\.(?:nav|a|button)|<Motion\b[^>]*(?:nav|pill|dock)|\blayoutId\b|hoverScale|animate\s*\([^)]*(?:nav|pill|dock|menu)|data-spring-physics)/i.test(usageCode);
+  const cardsCovered = !hasCards || hasAltJs || /(?:<motion\.article|<Motion\b[^>]*article|\bwhileHover\b|\bwhileInView\b|tilt\.current|animate\s*\([^)]*(?:card|tile|metric)|data-spring-physics)/i.test(usageCode);
+  const bannersCovered = !hasBanners || hasAltJs || /(?:<motion\.|<Motion\b|AnimatePresence|useScroll|useTransform|animate\s*\([^)]*hero|inView\s*\([^)]*hero|data-spring-physics|data-scroll-story)/i.test(usageCode);
+  const carouselsCovered = !hasCarousels || hasAltJs || /(?:AnimatePresence|<motion\.|<Motion\b|animate\s*\(|Spring|Tween|data-spring-physics)/i.test(usageCode);
+  const scrollCovered = hasAltJs || !motion.missingScrollChoreography;
+  const menusCovered = !hasMenus || hasAltJs || /(?:<motion\.(?:nav|a|button)|<Motion\b[^>]*(?:nav|pill|dock)|\blayoutId\b|hoverScale|animate\s*\([^)]*(?:nav|pill|dock|menu)|data-spring-physics)/i.test(usageCode);
 
   const missingSurfaces: string[] = [];
   if (!cardsCovered) missingSurfaces.push('cards');
@@ -637,14 +683,5 @@ export function inspectSurfaceMotionCoverage(
     else cssOnlySurfaces.push('choreography');
   }
 
-  return {
-    ok: motion.ok && missingSurfaces.length === 0,
-    cardsCovered,
-    bannersCovered,
-    carouselsCovered,
-    scrollCovered,
-    menusCovered,
-    missingSurfaces,
-    cssOnlySurfaces
-  };
+  return { ok: motion.ok && missingSurfaces.length === 0, cardsCovered, bannersCovered, carouselsCovered, scrollCovered, menusCovered, missingSurfaces, cssOnlySurfaces };
 }
