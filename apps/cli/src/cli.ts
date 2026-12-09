@@ -424,13 +424,56 @@ function flushStdStreamsAndExit(code: number): void {
     .catch(() => process.exit(code));
 }
 
+function normalizeRuntimeMatchPath(value: string): string {
+  const slashed = value.replace(/\\/g, '/');
+  return process.platform === 'win32' ? slashed.toLowerCase() : slashed;
+}
+
+function resolveRuntimeRootCandidates(): string[] {
+  const raw = path.resolve(resolveKonohaHomeDir());
+  const candidates = [normalizeRuntimeMatchPath(raw)];
+  let cursor = raw;
+  const tail: string[] = [];
+  while (cursor && cursor !== path.dirname(cursor)) {
+    try {
+      const realBase = fs.realpathSync(cursor);
+      candidates.push(normalizeRuntimeMatchPath(tail.length > 0 ? path.join(realBase, ...tail) : realBase));
+      break;
+    } catch {
+      tail.unshift(path.basename(cursor));
+      cursor = path.dirname(cursor);
+    }
+  }
+  return Array.from(new Set(candidates));
+}
+
+function isBrokenRuntimeDependencyError(err: unknown): boolean {
+  const message = (err as { message?: unknown } | null | undefined)?.message;
+  if (typeof message !== 'string' || !/Cannot find module/.test(message)) return false;
+  const normMsg = normalizeRuntimeMatchPath(message);
+  const matchedRoot = resolveRuntimeRootCandidates().find((root) => normMsg.includes(root));
+  if (!matchedRoot) return false;
+  const firstLine = (message.split('\n')[0] || '').replace(/\\/g, '/');
+  const stackPart = normMsg.slice(firstLine.length);
+  const missingMatch = firstLine.match(/Cannot find module '([^']+)'/);
+  const missingSpec = missingMatch ? missingMatch[1] : '';
+  const normSpec = process.platform === 'win32' ? missingSpec.toLowerCase() : missingSpec;
+  const isLocalOrKonoha = normSpec.startsWith('@konoha/')
+    || normSpec.startsWith('.')
+    || ((normSpec.startsWith(`${matchedRoot}/`) || normSpec === matchedRoot) && !normSpec.includes('/node_modules/'));
+  if (isLocalOrKonoha) return false;
+  return stackPart.includes('/node_modules/')
+    || normSpec.includes('/node_modules/')
+    || (Boolean(normSpec) && !normSpec.startsWith('/') && !/^[a-z]:\//i.test(normSpec));
+}
+
 function isUninitializedRuntimeError(err: unknown): boolean {
   const message = (err as { message?: unknown } | null | undefined)?.message;
   if (typeof message !== 'string') return false;
   if (!/Cannot find module/.test(message)) return false;
-  const runtimeRoot = resolveKonohaHomeDir();
-  const normalize = (value: string): string => value.replace(/\\/g, '/');
-  return normalize(message).includes(normalize(runtimeRoot));
+  if (isBrokenRuntimeDependencyError(err)) return false;
+  const normMsg = normalizeRuntimeMatchPath(message);
+  return resolveRuntimeRootCandidates().some((root) => normMsg.includes(root));
 }
 
 function runCliEntrypoint(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
@@ -448,6 +491,9 @@ function runCliEntrypoint(argv: readonly string[] = process.argv.slice(2)): Prom
       }
       const msg = err instanceof Error ? err.message : String(err);
       fmt.error(`Execution error: ${msg}`);
+      if (isBrokenRuntimeDependencyError(err)) {
+        fmt.error('Runtime dependencies in ~/.konoha/node_modules are incomplete. Run "konoha init --yes" or reinstall konoha-mcp to repair them.');
+      }
       flushStdStreamsAndExit(1);
     });
 }

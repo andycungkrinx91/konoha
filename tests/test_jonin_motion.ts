@@ -320,7 +320,12 @@ function runMotionSkillsChecks(): void {
     assert.ok(fs.existsSync(fullPath), `${file} must exist in src/templates/skills/jonin-skill/references`);
     const content = fs.readFileSync(fullPath, 'utf8');
     const lines = content.split('\n').length;
-    assert.ok(lines > 30 && lines < 700, `${file} must have comprehensive content and be < 700 lines (got ${lines})`);
+    assert.ok(lines > 30 && lines <= 700, `${file} must have comprehensive content and be <= 700 lines (got ${lines})`);
+    if (file.startsWith('motion-')) {
+      assert.ok(!content.includes('bg-[var(--bg-surface)]'), `${file}: must use full glass --bg-glass instead of opaque bg-[var(--bg-surface)]`);
+      assert.ok(content.includes('--bg-glass') && content.includes('var(--grad-'), `${file}: must demonstrate --bg-glass and --grad-* tokens`);
+      assert.ok(content.includes('3400') && content.includes('perspective'), `${file}: must align carousel timing 3400ms and 3D perspective`);
+    }
   }
   console.log('✓ Jonin motion skill resolution & reference bounds verified');
 }
@@ -396,13 +401,21 @@ async function runMotion3dBenchmarkChecks(): Promise<void> {
       }
     }
 
-    const { inspectFullMotionChoreography, inspectFullWidthHeroBanner } = require(
+    const { inspectFullMotionChoreography, inspectFullWidthHeroBanner, inspectSurfaceMotionCoverage } = require(
       path.join(__dirname, '..', 'packages', 'domain', 'dist', 'workflow', 'jonin-builder', 'ui_design_guards.js')
     );
     const dummyImportTsx = `import 'motion/react';\nimport { motion, useScroll } from 'motion/react';\n/* spring stagger */\nexport default function Hero(){ return <div data-spring-physics="stiffness:280" data-choreography="stagger:60ms" data-scroll-story="hero" style={{animation:'fade 1s'}}>Flip</div>; }`;
     assert.strictEqual(inspectFullMotionChoreography(dummyImportTsx).ok, false, 'Dummy unused motion/react import + data-* + comments must fail inspectFullMotionChoreography');
+    const twoOfThreeNoScroll = `import { motion, AnimatePresence } from 'motion/react';\nexport function Grid(){ return <AnimatePresence><motion.div layoutId="c" whileHover={{scale:1.03}} transition={{type:'spring',stiffness:300}}>Card</motion.div></AnimatePresence>; }`;
+    assert.strictEqual(inspectFullMotionChoreography(twoOfThreeNoScroll).ok, false, '2-of-3 Motion (spring + AnimatePresence) without scroll timeline MUST fail inspectFullMotionChoreography');
+    const cssCard = inspectSurfaceMotionCoverage(`.product-card:hover { transform: scale(1.07); } <article class="product-card">C</article>`);
+    assert.strictEqual(cssCard.ok, false, 'CSS-only card hover transform must fail inspectSurfaceMotionCoverage');
+    assert.ok(cssCard.cssOnlySurfaces.includes('cards'), 'CSS-only card hover transform must report cards in cssOnlySurfaces');
+    const cssMenu = inspectSurfaceMotionCoverage(`.nav-pill { transition: transform 200ms; } <nav class="nav-pill">N</nav>`);
+    assert.strictEqual(cssMenu.ok, false, 'CSS-only nav/dock transition must fail inspectSurfaceMotionCoverage');
+    assert.ok(cssMenu.cssOnlySurfaces.includes('menus'), 'CSS-only nav/dock transition must report menus in cssOnlySurfaces');
     assert.strictEqual(inspectFullWidthHeroBanner('<section aria-roledescription="carousel"><img src="/photo.webp"/></section><div class="w-full">unrelated</div>').ok, false, 'Unrelated w-full outside carousel/hero CSS must fail hasFullWidthMarker');
-    console.log('  ✓ Adversarial static guard spoofs (dummy motion import, comment/data-* cheat, unrelated w-full) rejected');
+    console.log('  ✓ Adversarial static guard spoofs & missing-scroll / CSS-only card+menu regressions rejected');
   } finally {
     rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }

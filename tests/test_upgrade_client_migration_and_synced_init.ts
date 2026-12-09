@@ -463,15 +463,91 @@ function testUpgradeBootsRuntimeMcpServerAndFailsClosed(): void {
   console.log('  ok   (3) upgrade boot probe boots the synced MCP server and fails closed on a missing workspace package');
 }
 
+async function testPnpmSiblingMaterializationAndAutoSetupMarkerUpdate(): Promise<void> {
+  const { copyDependencyFrom, listBrokenOrStaleDependencies } = require(path.join(ROOT, 'dist', 'src', 'deploy_installer.js'));
+  const { probeRuntimeMcpBoot } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_boot_probe.js'));
+  const { runForcedRuntimeSync } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_verify.js'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-issue58-'));
+  try {
+    // Materialize pnpm virtual store sibling dependencies and verify resolution
+    const storeCoreNm = path.join(tmpDir, 'src_nm', '.pnpm', '@langchain+core@1.5.1', 'node_modules');
+    fs.mkdirSync(path.join(storeCoreNm, '@langchain', 'core'), { recursive: true });
+    fs.mkdirSync(path.join(storeCoreNm, 'langsmith'), { recursive: true });
+    fs.writeFileSync(path.join(storeCoreNm, '@langchain', 'core', 'package.json'), JSON.stringify({ name: '@langchain/core', version: '1.5.1' }));
+    fs.writeFileSync(path.join(storeCoreNm, 'langsmith', 'package.json'), JSON.stringify({ name: 'langsmith', version: '0.3.0' }));
+    fs.writeFileSync(path.join(storeCoreNm, 'langsmith', 'run_trees.js'), 'module.exports = {};\n');
+    fs.mkdirSync(path.join(tmpDir, 'src_nm', '@langchain'), { recursive: true });
+    fs.symlinkSync(path.join(storeCoreNm, '@langchain', 'core'), path.join(tmpDir, 'src_nm', '@langchain', 'core'), process.platform === 'win32' ? 'junction' : 'dir');
+
+    const destMirror = path.join(tmpDir, 'mirror');
+    const destNm = path.join(destMirror, 'node_modules');
+    const pkgPath = path.join(destMirror, 'package.json');
+    fs.mkdirSync(destNm, { recursive: true });
+    fs.writeFileSync(pkgPath, JSON.stringify({ dependencies: { '@langchain/core': '1.5.1' } }));
+
+    assert.strictEqual(copyDependencyFrom(path.join(tmpDir, 'src_nm'), destNm, '@langchain/core'), true);
+    assert.ok(fs.existsSync(path.join(destNm, '@langchain', 'core', 'node_modules', 'langsmith', 'run_trees.js')),
+      'copyDependencyFrom must materialize .pnpm sibling langsmith/run_trees.js');
+    assert.deepStrictEqual(listBrokenOrStaleDependencies(destMirror, pkgPath, ['@langchain/core']), []);
+
+    rmSyncWithRetry(path.join(destNm, '@langchain', 'core', 'node_modules', 'langsmith'), { recursive: true, force: true });
+    assert.deepStrictEqual(listBrokenOrStaleDependencies(destMirror, pkgPath, ['@langchain/core']), ['@langchain/core'],
+      'listBrokenOrStaleDependencies must detect missing langsmith/run_trees inside mirror');
+
+    // Verify probeRuntimeMcpBoot fails when server.js crashes even if file_tools_mcp.js passes
+    const probeDir = path.join(tmpDir, 'probe_mirror');
+    for (const rel of ['dist', 'packages', 'apps', 'package.json']) {
+      fs.cpSync(path.join(ROOT, rel), path.join(probeDir, rel), { recursive: true, dereference: true });
+    }
+    fs.copyFileSync(path.join(ROOT, 'src', 'mcp_tool_manifest.json'), path.join(probeDir, 'dist', 'src', 'mcp_tool_manifest.json'));
+    const probeNm = path.join(probeDir, 'node_modules');
+    fs.mkdirSync(probeNm, { recursive: true });
+    for (const entry of fs.readdirSync(path.join(ROOT, 'node_modules'))) {
+      if (entry === '@konoha') continue;
+      fs.symlinkSync(path.join(ROOT, 'node_modules', entry), path.join(probeNm, entry), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    fs.writeFileSync(path.join(probeDir, 'dist', 'src', 'server.js'), "throw new Error(\"Cannot find module 'langsmith/run_trees'\");\n");
+    const srvFail = probeRuntimeMcpBoot(probeDir);
+    assert.strictEqual(srvFail.ok, false, 'probeRuntimeMcpBoot must fail when server.js crashes');
+    assert.match(String(srvFail.error), /server\.js boot failed: .*langsmith\/run_trees/);
+
+    // Verify runForcedRuntimeSync updates .auto_setup_state.json on success
+    const fakePkg = path.join(tmpDir, 'fake_pkg');
+    fs.mkdirSync(fakePkg, { recursive: true });
+    fs.writeFileSync(path.join(fakePkg, 'package.json'), JSON.stringify({ version: '2.2.29' }));
+    let writtenVer = '';
+    const syncRes = await runForcedRuntimeSync(fakePkg, undefined, {
+      migrateClientPaths: false,
+      skipEmbeddings: true,
+      deps: {
+        cleanKonohaRuntimeDir: () => ({ errors: [] }),
+        installFileTools: () => true,
+        installCliRuntime: () => {},
+        runMigration: async () => ({ ok: true, missingRequired: [] }),
+        syncTemplateSkillsOrThrow: () => {},
+        deployKonohaCommands: () => ({ deployed: [], skipped: [] }),
+        probeRuntimeMcpBoot: () => ({ ok: true, toolCount: 58 }),
+        writeAutoSetupMarkers: (v?: string) => { writtenVer = String(v || ''); }
+      }
+    });
+    assert.strictEqual(syncRes.ok, true, `expected syncRes.ok=true, got ${JSON.stringify(syncRes)}`);
+    assert.strictEqual(writtenVer, '2.2.29', 'runForcedRuntimeSync must update auto-setup marker version on success');
+  } finally {
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
+  }
+  console.log('  ok   (4) Issue #58: pnpm sibling copy, langsmith probe, and auto-setup marker update verified');
+}
+
 const { runUpgradeMigrationRemediationCases } = require('./helpers/upgrade_migration_remediation_cases.ts');
 
-function main(): void {
+async function main(): Promise<void> {
   console.log('Running test_upgrade_client_migration_and_synced_init...');
   testUpgradeHealsAllClientPathsWithBackups();
   testInitYesFromSyncedKonohaRuntimeWithoutRepo();
   testUpgradeBootsRuntimeMcpServerAndFailsClosed();
+  await testPnpmSiblingMaterializationAndAutoSetupMarkerUpdate();
   runUpgradeMigrationRemediationCases();
   console.log('\nAll test_upgrade_client_migration_and_synced_init checks passed!');
 }
 
-main();
+main().catch((err) => { console.error(err); process.exit(1); });

@@ -16,7 +16,7 @@ const {
   FILE_TOOLS_LAUNCHER_PATH
 } = require('../lib/paths');
 const deployUtils = require('../../src/deploy_utils');
-const { installFileTools, syncRuntimeSubdirectories } = require('../../src/deploy_installer');
+const { installFileTools, installRuntimePackageDependencies, listBrokenOrStaleDependencies, syncRuntimeSubdirectories } = require('../../src/deploy_installer');
 const { copyRuntimeAssets, copyRecursive } = require('../lib/runtime_install');
 const { smokeTestKonohaFilesMcp } = require('../lib/runtime_mcp');
 const { checkPython } = require('../lib/runtime_lifecycle');
@@ -266,10 +266,70 @@ function testAndRepairFileToolsSmoke(context: DoctorContext): void {
   context.markError();
 }
 
+function resolveDependencyRepairSourceRoot(): string {
+  const localRoot = fileExists(path.join(path.resolve(SRC_DIR, '..'), 'package.json'))
+    ? path.resolve(SRC_DIR, '..')
+    : path.resolve(DIST_SRC_DIR, '..', '..');
+  if (path.resolve(localRoot) !== path.resolve(SKILLS_DB_DIR)) return localRoot;
+  const markerPath = path.join(SKILLS_DB_DIR, '.package_root');
+  if (!fileExists(markerPath)) return localRoot;
+  try {
+    const recorded = fs.readFileSync(markerPath, 'utf-8').trim();
+    if (
+      recorded &&
+      path.resolve(recorded) !== path.resolve(SKILLS_DB_DIR) &&
+      fileExists(path.join(recorded, 'package.json')) &&
+      fileExists(path.join(recorded, 'node_modules'))
+    ) {
+      return path.resolve(recorded);
+    }
+  } catch { /* fall back to localRoot */ }
+  return localRoot;
+}
+
+function checkAndRepairRuntimeDependencies(context: DoctorContext): void {
+  const pkgPath = path.join(SKILLS_DB_DIR, 'package.json');
+  if (!fileExists(pkgPath)) return;
+  let declaredDeps: string[] = [];
+  try {
+    declaredDeps = Object.keys((JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as { dependencies?: Record<string, string> }).dependencies || {});
+  } catch {
+    declaredDeps = [];
+  }
+  if (declaredDeps.length === 0) return;
+  const brokenBefore = listBrokenOrStaleDependencies(SKILLS_DB_DIR, pkgPath, declaredDeps);
+  if (brokenBefore.length === 0) {
+    context.record('Runtime Dependencies (node_modules)', 'HEALTHY', 'All runtime and transitive dependencies verified');
+    return;
+  }
+  const sourceRoot = resolveDependencyRepairSourceRoot();
+  installRuntimePackageDependencies(SKILLS_DB_DIR, false, sourceRoot);
+  const brokenAfter = listBrokenOrStaleDependencies(SKILLS_DB_DIR, pkgPath, declaredDeps);
+  if (brokenAfter.length === 0) {
+    context.record('Runtime Dependencies (node_modules)', 'REPAIRED', `Repaired broken/missing dependencies: ${brokenBefore.join(', ')}`);
+    context.incrementRepairs();
+    return;
+  }
+  context.record('Runtime Dependencies (node_modules)', 'FAILED', `Unresolved dependencies: ${brokenAfter.join(', ')}`);
+  context.markError();
+}
+
+function testServerMcpSmoke(context: DoctorContext): void {
+  const serverSmoke = smokeTestKonohaFilesMcp(false, { serverPath: path.join(SKILLS_DB_DIR, 'dist', 'src', 'server.js') });
+  if (serverSmoke.ok) {
+    context.record('konoha server MCP smoke test', 'HEALTHY', `${serverSmoke.toolCount} tools via server.js`);
+    return;
+  }
+  context.record('konoha server MCP smoke test', 'FAILED', serverSmoke.error || 'server.js failed to boot');
+  context.markError();
+}
+
 function checkAndRepairRuntimeFiles(context: DoctorContext): void {
   repairCoreModules(context);
   repairFileToolsSubsystem(context);
+  checkAndRepairRuntimeDependencies(context);
   testAndRepairFileToolsSmoke(context);
+  testServerMcpSmoke(context);
 }
 
 /**

@@ -14,11 +14,11 @@ Canonical design system directives and production blueprints for **Next.js 16.3 
 - **Strict Zero-Purple Palette**: Never emit purple, violet, indigo, fuchsia, or magenta CSS tokens, hex values (`#6366f1`, `#8b5cf6`, `#a855f7`, `#ec4899`), or Tailwind classes (`bg-purple-*`, `bg-indigo-*`, `from-violet-*`).
 
 ### 2. Adaptive Dark/Light/System Contrast, Uniform Glass & Runtime Hygiene
-- Define ink/bone tokens (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--border-hairline`, `--glass-specular`, `--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--header-scrolled-bg`, `--header-scrolled-fg`) with `>= 4.5:1` contrast across `light`, `dark`, and `system` (including scrolled sticky headers).
-- Apply **uniform glassmorphism** (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` border, `inset 0 1px 0` glow) across ALL cards (`product`, `feature`, `bento`, `metric`, `content` **and nested/inner cards**); ban plain white cards and ad-hoc corner tints. Guard `localStorage` via `useMounted()`.
+- Define ink/bone tokens (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--border-hairline`, `--glass-specular`, `--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--header-scrolled-bg`, `--header-scrolled-fg`) with `>= 4.5:1` contrast across `light`, `dark`, and `system`; apply `var(--grad-*)` on ambient/mesh/hero/card/pill surfaces and ban `background-blend-mode: screen` washout.
+- Apply **uniform glassmorphism** (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` border, `inset 0 1px 0` glow) across ALL cards (`product`, `feature`, `bento`, `metric`, `content`, **and nested/inner cards**), banners, carousels, nav/popovers/menus, and mobile dock; ban plain white/opaque cards (`bg-[var(--bg-surface)]`) and ad-hoc corner tints. Guard `localStorage` via `useMounted()`.
 
 ### 3. Full Framer Motion Choreography (`motion/react`), Gesture Touch Safety & Zero Clock Deprecations
-- Never rely on CSS `@keyframes` or hover effects alone: every hero stage, card, and section MUST use full Framer Motion (`motion/react` `motion.*`, `AnimatePresence`, `LayoutGroup`/`layoutId`, `variants` + `staggerChildren`, `useScroll`/`useTransform`, `whileHover`/`whileInView` spring physics + `useReducedMotion` in `'use client'` leaves). Apply `touch-action: none` on `@use-gesture`/drag targets; ban deprecated `THREE.Clock` (use `THREE.Timer` or RAF delta); enforce zero console errors, browser/build warnings, or deprecations.
+- Never rely on CSS `@keyframes` or CSS `:hover`/nav transitions alone: all 5 surfaces (**cards, banners, carousels, scroll effects, and menu/dock effects**) MUST use `motion/react` (`motion.*`, `AnimatePresence`, `LayoutGroup`/`layoutId`, `variants` + `staggerChildren`, `useScroll`/`useTransform`, `whileHover`/`whileInView` spring physics + `useReducedMotion`). Apply `touch-action: none` on `@use-gesture`/drag targets; ban deprecated `THREE.Clock` (use `THREE.Timer` or RAF delta); enforce zero console errors, browser/build warnings, or deprecations.
 
 ### 4. Konoha Signature & Zero Errors Quality Gate
 - Include `<meta name="generator" content="Build by konoha">` in `app/layout.tsx` metadata (`other: { generator: 'Build by konoha' }` or `generator: 'Build by konoha'`) and render the visible text `Build by konoha` in `<footer>`.
@@ -42,6 +42,8 @@ Canonical design system directives and production blueprints for **Next.js 16.3 
     --bg-glass: rgba(18, 15, 16, 0.68);
     --text-primary: #f4efec;
     --text-muted: #c2b9b4;
+    --header-scrolled-bg: rgba(12, 10, 10, 0.92);
+    --header-scrolled-fg: #f4efec;
     --border-hairline: rgba(244, 239, 236, 0.18);
     --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
     --grad-1: #f59e0b;
@@ -66,8 +68,13 @@ Canonical design system directives and production blueprints for **Next.js 16.3 
     --bg-glass: rgba(255, 255, 255, 0.72);
     --text-primary: #0c0a0a;
     --text-muted: #524b47;
+    --header-scrolled-bg: rgba(244, 239, 236, 0.92);
+    --header-scrolled-fg: #0c0a0a;
     --border-hairline: rgba(12, 10, 10, 0.14);
     --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg-glass: rgba(18, 15, 16, 0.68); --text-primary: #f4efec; --header-scrolled-bg: rgba(12, 10, 10, 0.92); --header-scrolled-fg: #f4efec; }
   }
 }
 
@@ -79,13 +86,7 @@ body {
   overflow-x: hidden;
 }
 
-.glass-surface,
-.glass-card,
-article,
-.card,
-.bento-tile,
-.product-card,
-.feature-card {
+.glass-surface, .glass-card, article, .card, .bento-tile, .product-card, .feature-card, .metric-card, .content-card, .banner, .popover, .nav-capsule {
   background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
   backdrop-filter: blur(18px) saturate(180%);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
@@ -115,6 +116,7 @@ article,
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { motion } from 'motion/react';
 import { SquaresFour, HardDrives, ChartBar, Users, Gear, Bell, MagnifyingGlass, ShieldCheck } from '@phosphor-icons/react/dist/ssr';
 
 export interface SidebarItem {
@@ -142,43 +144,26 @@ export function DashboardSidebar({ brandName, items }: { brandName: string; item
         {items.map((item) => {
           const Icon = item.icon;
           const isActive = pathname === item.href;
-
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                isActive
-                  ? 'bg-[var(--theme-secondary)] text-[var(--theme-primary)] font-semibold shadow-xs'
-                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-glass)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <Icon className={`h-5 w-5 ${isActive ? 'text-[var(--theme-primary)]' : 'text-[var(--text-muted)]'}`} />
-                <span>{item.label}</span>
-              </div>
-              {item.badge && (
-                <span className="rounded-full bg-[var(--theme-primary)]/15 px-2 py-0.5 text-xs font-semibold text-[var(--theme-primary)]">
-                  {item.badge}
-                </span>
-              )}
-            </Link>
+            <motion.div key={item.href} whileHover={{ x: 3 }} whileTap={{ scale: 0.98 }} transition={{ type: 'spring', stiffness: 360, damping: 24 }} className="relative">
+              {isActive && <motion.span layoutId="sidebar-active-pill" transition={{ type: 'spring', stiffness: 380, damping: 28 }} style={{ backgroundImage: 'var(--grad-mesh)' }} className="absolute inset-0 -z-10 rounded-xl opacity-25 border border-[var(--border-hairline)]" />}
+              <Link href={item.href} className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium ${isActive ? 'text-[var(--theme-primary)] font-semibold' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}>
+                <div className="flex items-center gap-3">
+                  <Icon className={`h-5 w-5 ${isActive ? 'text-[var(--theme-primary)]' : 'text-[var(--text-muted)]'}`} />
+                  <span>{item.label}</span>
+                </div>
+                {item.badge && <span className="rounded-full bg-[var(--theme-primary)]/15 px-2 py-0.5 text-xs font-semibold text-[var(--theme-primary)]">{item.badge}</span>}
+              </Link>
+            </motion.div>
           );
         })}
       </nav>
-
-      {/* User Profile Footer */}
       <div className="p-4 border-t border-[var(--border-hairline)]">
         <div className="flex items-center gap-3 p-2 rounded-xl glass-surface">
-          <div className="h-8 w-8 rounded-full bg-[var(--theme-primary)]/20 text-[var(--theme-primary)] flex items-center justify-center font-bold text-xs">
-            OP
-          </div>
+          <div className="h-8 w-8 rounded-full bg-[var(--theme-primary)]/20 text-[var(--theme-primary)] flex items-center justify-center font-bold text-xs">OP</div>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-semibold text-[var(--text-primary)] truncate">Admin Operator</p>
-            <p className="text-[10px] text-[var(--text-muted)] truncate flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" />
-              Connected
-            </p>
+            <p className="text-[10px] text-[var(--text-muted)] truncate flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" />Connected</p>
           </div>
         </div>
       </div>
@@ -202,10 +187,10 @@ export function DashboardHeader({ title }: { title: string }) {
             className="h-9 w-64 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] pl-9 pr-4 text-xs focus:outline-hidden focus:ring-2 focus:ring-[var(--theme-primary)]"
           />
         </div>
-        <button className="relative rounded-xl p-2 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-glass)] transition-colors">
+        <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.94 }} transition={{ type: 'spring', stiffness: 380, damping: 24 }} className="relative rounded-xl glass-surface p-2 text-[var(--text-muted)] hover:text-[var(--text-primary)]">
           <Bell className="h-5 w-5" />
           <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-red-500" />
-        </button>
+        </motion.button>
       </div>
     </header>
   );
@@ -220,6 +205,7 @@ export function DashboardHeader({ title }: { title: string }) {
 'use client';
 
 import React from 'react';
+import { motion } from 'motion/react';
 import { TrendUp, TrendDown, ArrowUpRight } from '@phosphor-icons/react/dist/ssr';
 
 export interface MetricCardProps {
@@ -232,23 +218,17 @@ export interface MetricCardProps {
 
 export function MetricCard({ label, value, trend, isPositive, subtext }: MetricCardProps) {
   return (
-    <div className="rounded-2xl glass-surface p-5 transition-shadow">
+    <motion.article initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} whileHover={{ y: -3, scale: 1.01 }} whileTap={{ scale: 0.99 }} transition={{ type: 'spring', stiffness: 320, damping: 24 }} className="metric-card rounded-2xl glass-surface p-5">
       <div className="flex items-center justify-between text-xs text-[var(--text-muted)] font-medium">
         <span>{label}</span>
-        <span
-          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
-            isPositive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'
-          }`}
-        >
+        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${isPositive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}`}>
           {isPositive ? <TrendUp className="h-3 w-3" /> : <TrendDown className="h-3 w-3" />}
           {trend}
         </span>
       </div>
-      <div className="mt-3">
-        <span className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">{value}</span>
-      </div>
+      <div className="mt-3"><span className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">{value}</span></div>
       <p className="mt-1 text-[11px] text-[var(--text-muted)]">{subtext}</p>
-    </div>
+    </motion.article>
   );
 }
 
@@ -257,15 +237,11 @@ export function SvgAreaChart({ title, points }: { title: string; points: number[
   const width = 600;
   const height = 180;
   const step = width / (points.length - 1);
-
-  const pathD = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${i * step} ${height - (p / max) * (height - 20) - 10}`)
-    .join(' ');
-
+  const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${i * step} ${height - (p / max) * (height - 20) - 10}`).join(' ');
   const areaD = `${pathD} L ${width} ${height} L 0 ${height} Z`;
 
   return (
-    <div className="rounded-2xl glass-surface p-6">
+    <motion.article initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ type: 'spring', stiffness: 280, damping: 24 }} className="rounded-2xl glass-surface p-6">
       <div className="flex items-center justify-between pb-4 border-b border-[var(--border-hairline)]">
         <div>
           <h3 className="font-semibold text-[var(--text-primary)] text-sm">{title}</h3>
@@ -287,7 +263,7 @@ export function SvgAreaChart({ title, points }: { title: string; points: number[
           <path d={pathD} fill="none" stroke="var(--theme-primary)" strokeWidth="3" strokeLinecap="round" />
         </svg>
       </div>
-    </div>
+    </motion.article>
   );
 }
 ```
@@ -300,6 +276,7 @@ export function SvgAreaChart({ title, points }: { title: string; points: number[
 'use client';
 
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { ExternalLink, GithubLogo, ArrowRight, Code, Sparkle } from '@phosphor-icons/react/dist/ssr';
 import Link from 'next/link';
 
@@ -370,26 +347,37 @@ export function ProjectsBento({ projects }: { projects: Project[] }) {
         {/* Filter Tabs */}
         <div className="flex flex-wrap gap-2">
           {categories.map((cat) => (
-            <button
+            <motion.button
               key={cat}
               onClick={() => setActiveTab(cat)}
-              className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                activeTab === cat
-                  ? 'bg-[image:var(--grad-mesh)] text-white shadow-sm'
-                  : 'glass-surface text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+              className={`relative rounded-xl px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                activeTab === cat ? 'text-white' : 'glass-surface text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
+              {activeTab === cat && (
+                <motion.span layoutId="bento-filter-pill" style={{ backgroundImage: 'var(--grad-mesh)' }} className="absolute inset-0 -z-10 rounded-xl" />
+              )}
               {cat}
-            </button>
+            </motion.button>
           ))}
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filtered.map((proj) => (
-          <div
+          <motion.article
             key={proj.id}
-            className="group rounded-2xl glass-surface p-6 transition-all duration-300 flex flex-col justify-between"
+            layout
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            whileHover={{ y: -4, scale: 1.01 }}
+            whileTap={{ scale: 0.99 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+            className="bento-tile group rounded-2xl glass-surface p-6 flex flex-col justify-between"
           >
             <div>
               <div className="flex items-center justify-between mb-3">
@@ -405,7 +393,7 @@ export function ProjectsBento({ projects }: { projects: Project[] }) {
                   </a>
                 </div>
               </div>
-              <h3 className="font-bold text-[var(--text-primary)] text-lg group-hover:text-[var(--theme-primary)] transition-colors">
+              <h3 className="font-bold text-[var(--text-primary)] text-lg group-hover:text-[var(--theme-primary)]">
                 {proj.title}
               </h3>
               <p className="mt-2 text-xs sm:text-sm text-[var(--text-muted)] line-clamp-3">
@@ -415,12 +403,12 @@ export function ProjectsBento({ projects }: { projects: Project[] }) {
 
             <div className="mt-6 pt-4 border-t border-[var(--border-hairline)] flex flex-wrap gap-1.5">
               {proj.tags.map((t) => (
-                <span key={t} className="rounded-md bg-[var(--bg-glass)] border border-[var(--border-hairline)] px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
+                <span key={t} className="glass-surface rounded-md px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
                   {t}
                 </span>
               ))}
             </div>
-          </div>
+          </motion.article>
         ))}
       </div>
     </section>
@@ -438,64 +426,38 @@ export function ProjectsBento({ projects }: { projects: Project[] }) {
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CaretLeft, CaretRight } from '@phosphor-icons/react/dist/ssr';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react';
 
-export interface BannerSlide {
-  id: string;
-  tag: string;
-  headline: string;
-  summary: string;
-}
-
-export function SignatureGlassNav({
-  brandName,
-  links
-}: {
-  brandName: string;
-  links: Array<{ label: string; href: string }>;
-}) {
+export function SignatureGlassNav({ brandName, links }: { brandName: string; links: Array<{ label: string; href: string }> }) {
   const [scrolled, setScrolled] = useState(false);
-  const [progress, setProgress] = useState(0);
-
+  const [active, setActive] = useState(links[0]?.href ?? '/');
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 260, damping: 28 });
   useEffect(() => {
-    const sync = () => {
-      const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      setScrolled(window.scrollY > 18);
-      setProgress(Math.min(1, Math.max(0, window.scrollY / maxY)));
-    };
+    const sync = () => setScrolled(window.scrollY > 18);
     sync();
     window.addEventListener('scroll', sync, { passive: true });
     return () => window.removeEventListener('scroll', sync);
   }, []);
-
   return (
     <header className="sticky top-0 z-40 w-full px-4 py-3">
-      <div
-        aria-hidden="true"
-        className="fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-[image:var(--grad-mesh)]"
-        style={{ transform: `scaleX(${progress})` }}
-      />
-      <div
-        className={`mx-auto flex max-w-6xl items-center justify-between gap-4 rounded-2xl px-4 py-2.5 transition-all ${
-          scrolled
-            ? 'glass-surface border border-[var(--border-hairline)] shadow-lg'
-            : 'border border-transparent bg-transparent'
-        }`}
+      <motion.div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-[image:var(--grad-mesh)]" style={{ scaleX }} />
+      <motion.div
+        animate={{ y: scrolled ? 0 : -2 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+        style={scrolled ? { background: 'var(--header-scrolled-bg)', color: 'var(--header-scrolled-fg)' } : undefined}
+        className={`nav-capsule mx-auto flex max-w-6xl items-center justify-between gap-4 rounded-2xl px-4 py-2.5 ${scrolled ? 'glass-surface border border-[var(--border-hairline)] shadow-lg' : 'border border-transparent bg-transparent'}`}
       >
-        <Link href="/" className="font-bold tracking-tight text-[var(--theme-text)]">
-          {brandName}
-        </Link>
+        <Link href="/" className="font-bold tracking-tight">{brandName}</Link>
         <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-2">
           {links.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm font-medium text-[var(--theme-text)] hover:bg-[var(--theme-secondary)]"
-            >
+            <Link key={item.href} href={item.href} onClick={() => setActive(item.href)} className="relative inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm font-medium">
+              {active === item.href && <motion.span layoutId="header-nav-pill" transition={{ type: 'spring', stiffness: 360, damping: 26 }} style={{ backgroundImage: 'var(--grad-mesh)' }} className="absolute inset-0 -z-10 rounded-full opacity-25" />}
               {item.label}
             </Link>
           ))}
         </nav>
-      </div>
+      </motion.div>
     </header>
   );
 }
@@ -508,8 +470,6 @@ export interface BannerSlide {
   image: string;
   imageAlt: string;
 }
-
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 
 export function InteractiveHeroBannerCarousel({
   slides,
@@ -670,10 +630,13 @@ export function ThemeToggle() {
 export function BottomDockNav({ items }: { items: Array<{ href: string; label: string }> }) {
   return (
     <nav data-bottom-dock aria-label="Bottom quick navigation" className="bottom-dock glass-surface fixed inset-x-4 bottom-3 z-50 mx-auto flex max-w-md items-center justify-around gap-2 rounded-full px-3 py-1.5 md:hidden">
-      {items.map((item) => (
-        <Link key={item.href} href={item.href} className="inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-medium">
-          {item.label}
-        </Link>
+      {items.map((item, idx) => (
+        <motion.div key={item.href} whileHover={{ scale: 1.06, y: -2 }} whileTap={{ scale: 0.94 }} transition={{ type: 'spring', stiffness: 380, damping: 24 }} className="relative">
+          {idx === 0 && <motion.span layoutId="dock-active" style={{ backgroundImage: 'var(--grad-mesh)' }} className="absolute inset-0 -z-10 rounded-full opacity-25" />}
+          <Link href={item.href} className="inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-medium">
+            {item.label}
+          </Link>
+        </motion.div>
       ))}
     </nav>
   );

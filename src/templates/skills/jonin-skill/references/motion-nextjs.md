@@ -143,7 +143,7 @@ export function InteractiveMetricCard({
       whileTap={{ scale: 0.99 }}
       style={{ rotateX, rotateY, transformPerspective: 1200 }}
       transition={{ type: 'spring', stiffness: 300, damping: 24 }}
-      className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-sm"
+      className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-6"
     >
       <div className="flex items-center justify-between text-xs uppercase tracking-wider text-[var(--text-muted)]">
         <span>{label}</span>
@@ -152,7 +152,7 @@ export function InteractiveMetricCard({
       <div className="mt-3 text-3xl font-semibold tracking-tight text-[var(--text-primary)] font-mono">
         {value}
       </div>
-      {children && <div className="mt-4">{children}</div>}
+      {children && <div className="mt-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] p-3">{children}</div>}
     </motion.article>
   );
 }
@@ -187,8 +187,9 @@ export function MotionBottomDock({
 
   return (
     <nav
+      data-bottom-dock
       aria-label="Primary dock navigation"
-      className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-xl px-3 py-2 shadow-2xl"
+      className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 md:hidden flex items-center gap-1.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] px-3 py-2"
     >
       {items.map((item) => {
         const isActive = item.id === activeId;
@@ -203,13 +204,14 @@ export function MotionBottomDock({
             animate={{ scale: isHovered ? 1.14 : 1, y: isHovered ? -4 : 0 }}
             whileTap={{ scale: 0.94 }}
             transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-            className="relative px-3.5 py-2 rounded-xl text-xs font-medium text-[var(--text-primary)]"
+            className="relative min-h-[44px] px-3.5 py-2 rounded-xl text-sm font-medium text-[var(--text-primary)]"
           >
             {isActive && (
               <motion.span
                 layoutId="dock-active-pill"
                 transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                className="absolute inset-0 rounded-xl bg-[var(--accent-primary)]/15 border border-[var(--accent-primary)]/40"
+                style={{ backgroundImage: 'var(--grad-mesh)' }}
+                className="absolute inset-0 -z-10 rounded-xl opacity-30 border border-[var(--border-hairline)]"
               />
             )}
             <span className="relative z-10">{item.label}</span>
@@ -220,7 +222,7 @@ export function MotionBottomDock({
                   animate={{ opacity: 1, y: -34, scale: 1 }}
                   exit={{ opacity: 0, y: 4, scale: 0.92 }}
                   transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-                  className="pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-md bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] whitespace-nowrap border border-[var(--border-subtle)] shadow-md"
+                  className="pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-md bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] px-2 py-0.5 text-[10px] whitespace-nowrap border border-[var(--border-hairline)] shadow-[var(--glass-specular)]"
                 >
                   {item.label}
                 </motion.span>
@@ -350,8 +352,8 @@ export function InteractiveOrbital3DStage() {
     <motion.div
       drag="x"
       dragConstraints={{ left: -24, right: 24 }}
-      style={reduceMotion ? undefined : { y: yParallax }}
-      className="relative w-full h-[420px] overflow-hidden"
+      style={reduceMotion ? { touchAction: 'none' } : { y: yParallax, touchAction: 'none' }}
+      className="relative w-full h-[420px] overflow-hidden touch-none"
     >
       <canvas ref={canvasRef} data-3d-stage="true" className="w-full h-full block" />
     </motion.div>
@@ -387,17 +389,26 @@ export function ScrollChoreographyChrome({ brand }: { brand: string }) {
     <>
       <motion.div
         aria-hidden="true"
-        style={{ scaleX: reduceMotion ? scrollYProgress : scaleX }}
-        className="fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-[var(--accent-primary)]"
+        style={{ scaleX: reduceMotion ? scrollYProgress : scaleX, backgroundImage: 'var(--grad-mesh)' }}
+        className="fixed inset-x-0 top-0 z-50 h-0.5 origin-left"
       />
-      <motion.div
-        style={reduceMotion ? undefined : { y: parallaxY }}
-        className={`sticky top-3 z-40 mx-auto max-w-6xl rounded-2xl px-4 py-2.5 transition-all ${
-          elevated ? 'border border-white/20 bg-[var(--bg-surface)]/80 backdrop-blur-md shadow-lg' : 'bg-transparent'
+      <motion.header
+        style={
+          reduceMotion
+            ? undefined
+            : {
+                y: parallaxY,
+                ...(elevated ? { background: 'var(--header-scrolled-bg)', color: 'var(--header-scrolled-fg)' } : {})
+              }
+        }
+        className={`sticky top-3 z-40 mx-auto max-w-6xl rounded-2xl px-4 py-2.5 ${
+          elevated
+            ? 'border border-[var(--border-hairline)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)]'
+            : 'bg-transparent'
         }`}
       >
-        <span className="font-semibold text-[var(--text-primary)]">{brand}</span>
-      </motion.div>
+        <span className="font-semibold">{brand}</span>
+      </motion.header>
     </>
   );
 }
@@ -408,7 +419,7 @@ export function ScrollChoreographyChrome({ brand }: { brand: string }) {
 ```tsx
 'use client';
 
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { useEffect, useState } from 'react';
 
 export interface CarouselMotionSlide {
@@ -423,6 +434,8 @@ export function HeroBannerCarouselMotion({ slides }: { slides: CarouselMotionSli
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const reduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const bannerParallax = useTransform(scrollYProgress, [0, 0.5], [0, -24]);
 
   const step = (delta: number) => {
     if (!slides.length) return;
@@ -433,7 +446,7 @@ export function HeroBannerCarouselMotion({ slides }: { slides: CarouselMotionSli
     if (slides.length <= 1 || reduceMotion) return;
     const timer = setInterval(() => {
       if (!paused) step(1);
-    }, 5200);
+    }, 3400);
     return () => clearInterval(timer);
   }, [paused, reduceMotion, slides.length]);
 
@@ -443,6 +456,7 @@ export function HeroBannerCarouselMotion({ slides }: { slides: CarouselMotionSli
       aria-roledescription="carousel"
       aria-label="Featured showcase highlights"
       tabIndex={0}
+      style={{ perspective: 1200, backgroundImage: 'var(--grad-ambient)' }}
       onKeyDown={(e) => {
         if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
         else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
@@ -466,8 +480,9 @@ export function HeroBannerCarouselMotion({ slides }: { slides: CarouselMotionSli
             initial={reduceMotion ? false : { opacity: 0, x: 24 }}
             animate={{ opacity: 1, x: 0 }}
             exit={reduceMotion ? undefined : { opacity: 0, x: -24 }}
+            style={reduceMotion ? { transformPerspective: 1200 } : { y: bannerParallax, transformPerspective: 1200 }}
             transition={{ type: 'spring', stiffness: 300, damping: 28 }}
-            className="w-full"
+            className="w-full touch-none rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-6"
           >
             <img
               src={current.image}
@@ -480,14 +495,14 @@ export function HeroBannerCarouselMotion({ slides }: { slides: CarouselMotionSli
         )}
       </AnimatePresence>
       <div className="mt-6 flex items-center justify-between">
-        <div role="tablist" aria-label="Slide indicators" className="flex gap-2">
+        <div role="tablist" aria-label="Slide indicators" className="flex gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] px-3 py-2">
           {slides.map((s, idx) => (
-            <button key={s.id} type="button" role="tab" aria-selected={idx === index} aria-label={`Slide ${idx + 1}`} onClick={() => setIndex(idx)} className="h-3 w-3 rounded-full bg-[var(--accent-primary)]/40 aria-selected:bg-[var(--accent-primary)]" />
+            <motion.button key={s.id} type="button" role="tab" aria-selected={idx === index} aria-label={`Slide ${idx + 1}`} whileTap={{ scale: 0.9 }} onClick={() => setIndex(idx)} style={idx === index ? { backgroundImage: 'var(--grad-mesh)' } : undefined} className="h-3 w-3 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-glass)]" />
           ))}
         </div>
         <div className="flex gap-2">
-          <button type="button" aria-label="Previous slide" onClick={() => step(-1)} className="min-h-[44px] px-3 rounded-xl border">Prev</button>
-          <button type="button" aria-label="Next slide" onClick={() => step(1)} className="min-h-[44px] px-3 rounded-xl border">Next</button>
+          <motion.button type="button" whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.95 }} transition={{ type: 'spring', stiffness: 360, damping: 24 }} aria-label="Previous slide" onClick={() => step(-1)} className="min-h-[44px] px-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)]">Prev</motion.button>
+          <motion.button type="button" whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.95 }} transition={{ type: 'spring', stiffness: 360, damping: 24 }} aria-label="Next slide" onClick={() => step(1)} className="min-h-[44px] px-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)]">Next</motion.button>
         </div>
       </div>
     </section>
@@ -496,7 +511,19 @@ export function HeroBannerCarouselMotion({ slides }: { slides: CarouselMotionSli
 ```
 
 ```css
-/* Global CSS reduced-motion safety pair for useReducedMotion() */
+/* Global 4-gradient tokens (no background-blend-mode: screen) & reduced-motion guard */
+:root {
+  --grad-1: #0ea5e9;
+  --grad-2: #14b8a6;
+  --grad-3: #f59e0b;
+  --grad-4: #f43f5e;
+  --grad-mesh: linear-gradient(135deg, var(--grad-1), var(--grad-2), var(--grad-3), var(--grad-4));
+  --grad-ambient: radial-gradient(circle at 15% 20%, rgba(14, 165, 233, 0.22), transparent 48%), radial-gradient(circle at 84% 78%, rgba(245, 158, 11, 0.18), transparent 52%);
+  --bg-glass: rgba(18, 15, 16, 0.68);
+  --border-hairline: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

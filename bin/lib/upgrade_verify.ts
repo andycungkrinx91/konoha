@@ -181,6 +181,7 @@ interface ForcedRuntimeSyncDeps {
   deployKonohaCommands?: (() => unknown) | null;
   syncMigratedClientPaths?: (logFn?: (msg: string) => void, upgradeRoot?: string) => { migrated: string[]; skipped: string[]; errors: string[] };
   probeRuntimeMcpBoot?: typeof import('./runtime_boot_probe.js').probeRuntimeMcpBoot;
+  writeAutoSetupMarkers?: (cliVer?: string) => void;
 }
 
 interface PostUpgradeDeps {
@@ -314,9 +315,22 @@ async function runForcedRuntimeSync(
       failures.push(`Client config path migration failed: ${reason}`);
     }
   }
+  const ok = migrationResult.ok && failures.length === 0;
+  if (ok) {
+    try {
+      const writeMarkers = deps.writeAutoSetupMarkers || require('./runtime_lifecycle').writeAutoSetupMarkers;
+      let syncedVer: string | undefined;
+      try {
+        syncedVer = (JSON.parse(fs.readFileSync(path.join(globalPkgRoot, 'package.json'), 'utf8')) as { version?: string }).version || undefined;
+      } catch { /* fall back to CLI version */ }
+      writeMarkers(syncedVer);
+    } catch (err) {
+      swallow(err, 'upgrade_verify.writeAutoSetupMarkers');
+    }
+  }
   return {
     ...migrationResult,
-    ok: migrationResult.ok && failures.length === 0,
+    ok,
     reason: failures.length > 0 ? failures.join('; ') : migrationResult.reason
   };
 }

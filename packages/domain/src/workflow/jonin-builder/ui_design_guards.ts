@@ -21,7 +21,19 @@ export interface MotionChoreographyCheckResult {
   hasMotionLibrary: boolean;
   pillarCount: number;
   cssOnlyDetected: boolean;
+  missingScrollChoreography?: boolean;
   reason?: string;
+}
+
+export interface SurfaceMotionCoverageResult {
+  ok: boolean;
+  cardsCovered: boolean;
+  bannersCovered: boolean;
+  carouselsCovered: boolean;
+  scrollCovered: boolean;
+  menusCovered: boolean;
+  missingSurfaces: string[];
+  cssOnlySurfaces: string[];
 }
 
 const TW_PURPLE_CLASS_RE =
@@ -477,18 +489,64 @@ export function inspectFullMotionChoreography(
     /(?:(?<![.\w])scroll\s*\(\s*(?:\(|animate|[a-zA-Z_$][\w$]*\s*=>|\{[^}]*(?:target|offset|container))|(?<![.\w])inView\s*\()/i.test(
       usageCode
     );
-  const hasScrollOrGesture =
-    /(?:\buseScroll\b|\buseTransform\b|\bwhileHover\b|\bwhileTap\b|\bwhileInView\b|\bScrollTrigger\b)/i.test(
+  const hasScrollChoreography =
+    /(?:\buseScroll\b|\buseTransform\b|\bwhileInView\b|\bScrollTrigger\b|\bnew\s+IntersectionObserver\b)/i.test(
       usageCode
     ) ||
     hasMotionScrollCall ||
     hasHtmlScrollSpec;
 
-  const pillarCount = [hasSpringPhysics, hasSequenceOrLayout, hasScrollOrGesture].filter(Boolean).length;
+  const hasCardMotionBinding =
+    /(?:<motion\.article|<motion\.div[^>]*\b(?:card|bento|tile|metric|product|feature)|<Motion\b[^>]*article|<Motion\b[^>]*\b(?:card|bento|tile|metric|product|feature)|data-spring-physics|animate\s*\([^)]*(?:card|tile|metric|bento)|tilt\.current|onCardHover|use:motionReveal)/i.test(
+      usageCode
+    );
+  const hasCssOnlyCardHover =
+    /\.(?:card|inner-card|nested-card|bento-card|bento-tile|product-card|feature-card|metric-card|content-card|glass-card|glass-surface|spring-card)\s*:hover\b[^}]*(?:transform|scale|translate)/i.test(
+      cleaned
+    ) ||
+    /\barticle\s*:hover\b[^}]*(?:transform|scale|translate)/i.test(cleaned);
+
+  const hasMenuMotionBinding =
+    /(?:<motion\.(?:nav|a|button|span)[^>]*\b(?:nav|pill|dock|menu)|<Motion\b[^>]*(?:nav|pill|dock|menu)|layoutId\s*=\s*["'][^"']*(?:nav|pill|dock|menu|sidebar)|animate\s*\([^)]*(?:nav|pill|dock|menu)|hoverScale\b|data-spring-physics[^>]*(?:nav|dock))/i.test(
+      usageCode
+    );
+  const hasCssOnlyMenuHover =
+    /\.(?:nav-pill|nav-item|nav-link|dock-link|bottom-dock|mobile-dock|menu-item|nav-capsule|popover|menu-popover|glass-nav)\b(?:\s+a|\s+button)?\s*\{[^}]*(?:transition\s*:\s*[^;}]*(?:transform|all)|@keyframes)/i.test(
+      cleaned
+    ) ||
+    /\.(?:nav-pill|nav-item|nav-link|dock-link|bottom-dock|mobile-dock|menu-item|nav-capsule|popover|menu-popover|glass-nav)\b(?:\s+a|\s+button)?\s*:hover\b[^}]*(?:transform|scale|translate)/i.test(
+      cleaned
+    ) ||
+    /(?:<(?:nav|div)\b[^>]*(?:data-bottom-dock|glass-nav|nav-capsule|desktop-links|desktop-nav)[^>]*>[\s\S]{0,1200}?\b(?:transition-(?:all|transform)|hover:(?:scale-|[-]?translate-y-)))/i.test(
+      cleaned
+    );
+
+  const pillarCount = [hasSpringPhysics, hasSequenceOrLayout, hasScrollChoreography].filter(Boolean).length;
   const hasCssOnlyEffect =
     !hasMotionLibrary &&
     /(?:@keyframes|transition\s*:|animate-|prefers-reduced-motion)/i.test(cleaned) &&
-    pillarCount < 2;
+    pillarCount < 3;
+
+  if (hasCssOnlyCardHover && !hasCardMotionBinding) {
+    return {
+      ok: false,
+      hasMotionLibrary,
+      pillarCount,
+      cssOnlyDetected: true,
+      missingScrollChoreography: !hasScrollChoreography,
+      reason: 'CSS-only card hover transition detected — replace CSS :hover transforms with Motion spring hover/tilt choreography'
+    };
+  }
+  if (hasCssOnlyMenuHover && !hasMenuMotionBinding) {
+    return {
+      ok: false,
+      hasMotionLibrary,
+      pillarCount,
+      cssOnlyDetected: true,
+      missingScrollChoreography: !hasScrollChoreography,
+      reason: 'CSS-only menu or bottom-dock transition detected — use Motion active-pill/spring choreography (layoutId, Spring, or animate)'
+    };
+  }
 
   if (isFrameworkSource) {
     if (!hasMotionLibrary) {
@@ -497,27 +555,40 @@ export function inspectFullMotionChoreography(
         hasMotionLibrary: false,
         pillarCount,
         cssOnlyDetected: hasCssOnlyEffect,
+        missingScrollChoreography: !hasScrollChoreography,
         reason:
           'missing active Framer Motion / Motion engine usage (motion/react, motion-v, svelte/motion, or motion JS API) — CSS effects or dummy imports alone are rejected'
       };
     }
-    if (pillarCount < 2) {
+    if (!hasScrollChoreography) {
       return {
         ok: false,
         hasMotionLibrary: true,
         pillarCount,
         cssOnlyDetected: false,
+        missingScrollChoreography: true,
         reason:
-          'shallow single-effect motion detected — require full Motion choreography combining >=2 pillars (spring physics, stagger/AnimatePresence/layoutId, and scroll/gesture choreography)'
+          'missing mandatory scroll/inView choreography (useScroll, useTransform, whileInView, scroll(), inView(), or IntersectionObserver alongside spring + sequence/layout)'
       };
     }
-    return { ok: true, hasMotionLibrary: true, pillarCount, cssOnlyDetected: false };
+    if (pillarCount < 3) {
+      return {
+        ok: false,
+        hasMotionLibrary: true,
+        pillarCount,
+        cssOnlyDetected: false,
+        missingScrollChoreography: false,
+        reason:
+          'incomplete Motion choreography detected — require all 3 pillars (spring physics, stagger/AnimatePresence/layoutId, and scroll/inView choreography)'
+      };
+    }
+    return { ok: true, hasMotionLibrary: true, pillarCount, cssOnlyDetected: false, missingScrollChoreography: false };
   }
 
   const hasRuntimeChoreography =
-    pillarCount >= 2 &&
+    pillarCount === 3 &&
     (/(?:requestAnimationFrame|IntersectionObserver)/i.test(usageCode) ||
-      (hasHtmlSpringSpec && hasHtmlChoreoSpec) ||
+      (hasHtmlSpringSpec && hasHtmlChoreoSpec && hasHtmlScrollSpec) ||
       hasMotionLibrary);
   if (!hasRuntimeChoreography) {
     return {
@@ -525,9 +596,55 @@ export function inspectFullMotionChoreography(
       hasMotionLibrary,
       pillarCount,
       cssOnlyDetected: !hasRuntimeChoreography,
-      reason:
-        'CSS-only animation effect detected — must implement full Framer Motion / Motion choreography (spring physics, stagger/AnimatePresence/layoutId, and scroll/gesture timelines)'
+      missingScrollChoreography: !hasScrollChoreography,
+      reason: !hasScrollChoreography
+        ? 'missing mandatory scroll/inView choreography (useScroll, useTransform, whileInView, scroll(), inView(), or IntersectionObserver)'
+        : 'CSS-only animation effect detected — must implement full Framer Motion / Motion choreography (spring physics, stagger/AnimatePresence/layoutId, and scroll/inView timelines)'
     };
   }
-  return { ok: true, hasMotionLibrary, pillarCount, cssOnlyDetected: false };
+  return { ok: true, hasMotionLibrary, pillarCount, cssOnlyDetected: false, missingScrollChoreography: false };
+}
+
+export function inspectSurfaceMotionCoverage(
+  combined: string,
+  files?: readonly CollectedUiFile[]
+): SurfaceMotionCoverageResult {
+  const cleaned = stripComments(combined);
+  const usageCode = cleaned.replace(/import\s+(?:type\s+)?(?:[\s\S]*?\bfrom\s+)?['"][^'"]+['"]\s*;?/g, '');
+  const motion = inspectFullMotionChoreography(combined, files);
+  const hasCards = /<(?:article|motion\.article)\b|\b(?:product-card|feature-card|bento-tile|metric-card|content-card|glass-card)\b/i.test(cleaned);
+  const hasBanners = /<(?:section|header)\b[^>]*(?:hero|banner|data-hero-layout)/i.test(cleaned);
+  const hasCarousels = /aria-roledescription\s*=\s*["']carousel["']/i.test(cleaned);
+  const hasMenus = /<nav\b|data-bottom-dock/i.test(cleaned);
+
+  const cardsCovered = !hasCards || /(?:<motion\.article|<Motion\b[^>]*article|\bwhileHover\b|\bwhileInView\b|tilt\.current|animate\s*\([^)]*(?:card|tile|metric)|data-spring-physics)/i.test(usageCode);
+  const bannersCovered = !hasBanners || /(?:<motion\.|<Motion\b|AnimatePresence|useScroll|useTransform|animate\s*\([^)]*hero|inView\s*\([^)]*hero|data-spring-physics|data-scroll-story)/i.test(usageCode);
+  const carouselsCovered = !hasCarousels || /(?:AnimatePresence|<motion\.|<Motion\b|animate\s*\(|Spring|Tween|data-spring-physics)/i.test(usageCode);
+  const scrollCovered = !motion.missingScrollChoreography;
+  const menusCovered = !hasMenus || /(?:<motion\.(?:nav|a|button)|<Motion\b[^>]*(?:nav|pill|dock)|\blayoutId\b|hoverScale|animate\s*\([^)]*(?:nav|pill|dock|menu)|data-spring-physics)/i.test(usageCode);
+
+  const missingSurfaces: string[] = [];
+  if (!cardsCovered) missingSurfaces.push('cards');
+  if (!bannersCovered) missingSurfaces.push('banners');
+  if (!carouselsCovered) missingSurfaces.push('carousels');
+  if (!scrollCovered) missingSurfaces.push('scroll');
+  if (!menusCovered) missingSurfaces.push('menus');
+
+  const cssOnlySurfaces: string[] = [];
+  if (motion.cssOnlyDetected) {
+    if (/card|tile|article/i.test(motion.reason || '')) cssOnlySurfaces.push('cards');
+    else if (/menu|dock/i.test(motion.reason || '')) cssOnlySurfaces.push('menus');
+    else cssOnlySurfaces.push('choreography');
+  }
+
+  return {
+    ok: motion.ok && missingSurfaces.length === 0,
+    cardsCovered,
+    bannersCovered,
+    carouselsCovered,
+    scrollCovered,
+    menusCovered,
+    missingSurfaces,
+    cssOnlySurfaces
+  };
 }

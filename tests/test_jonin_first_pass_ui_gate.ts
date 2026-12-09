@@ -561,17 +561,9 @@ async function runTests(): Promise<void> {
     }
     const hexHsl = (hex: string): { hue: number; sat: number; delta: number } => {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-      const max = Math.max(r, g, b);
-      const min = Math.min(r, g, b);
-      const delta = max - min;
-      const l = (max + min) / 2;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min, l = (max + min) / 2;
       const sat = delta === 0 ? 0 : delta / Math.max(0.0001, 1 - Math.abs(2 * l - 1));
-      let hue = 0;
-      if (delta !== 0) {
-        if (max === r) hue = ((g - b) / delta) % 6;
-        else if (max === g) hue = (b - r) / delta + 2;
-        else hue = (r - g) / delta + 4;
-      }
+      const hue = delta === 0 ? 0 : max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
       return { hue: (hue * 60 + 360) % 360, sat, delta };
     };
     for (const palette of palettes) {
@@ -580,11 +572,9 @@ async function runTests(): Promise<void> {
         assert.equal(hue >= 235 && hue <= 338 && sat >= 0.2 && delta >= 0.06, false, `banned purple/indigo/violet stop: ${color}`);
       }
     }
-    // Mood families must actually vary across seeds, not collapse onto one family.
     const moods = new Set(palettes.map((p: { mood: { name: string } }) => p.mood.name));
     assert.ok(moods.size >= 4, `48 seeds must span at least 4 mood families, got ${moods.size}`);
-    console.log('  ok   artistic seeded palettes verified (48 seeds, unique, mood-varied, zero purple)');
-    console.log('  ok   surface awareness, opt-out, and deterministic palette verified');
+    console.log('  ok   artistic seeded palettes, surface awareness & opt-out verified');
 
     // Runtime hygiene gate: Three.js deprecations, PCFSoftShadowMap/bare shadows, and smooth-scroll attr
     const { inspectStandaloneFrontendUiGate, checkJoninDeliverables } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'report_deliverable_gates'));
@@ -667,12 +657,24 @@ async function runTests(): Promise<void> {
       const boxedFail = auditProjectUiDirectory(creativeDir, [fw.cssRel, fw.viewRel]);
       assert.equal(boxedFail.passed, false, `${fw.id}: narrow boxed creative hero must still be rejected`);
     }
-    const spatial3dHtml = '<!doctype html><html data-theme="dark"><head><style>:root,[data-theme="light"]{--grad-1:#f59e0b;--grad-2:#f43f5e;--grad-3:#0ea5e9;--grad-4:#14b8a6;--grad-ambient:linear-gradient(135deg,#f59e0b,#f43f5e,#0ea5e9,#14b8a6);--grad-mesh:radial-gradient(circle,#f59e0b38,transparent)}[data-theme="dark"]{--ink:#f4efec}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#f4efec}}.glass-card{background:rgba(18,15,16,0.68);backdrop-filter:blur(18px) saturate(180%);border:1px solid rgba(255,255,255,0.18);box-shadow:inset 0 1px 0 rgba(255,255,255,0.22)}.bottom-dock{position:fixed;bottom:12px;padding-bottom:env(safe-area-inset-bottom);backdrop-filter:blur(18px) saturate(180%)}@media(min-width:768px){.bottom-dock{display:none}}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body data-choreography="stagger:60ms"><div role="progressbar" data-scroll-progress="0"></div><nav aria-label="Primary" class="glass-nav"><a href="/">Home</a><button data-theme-toggle onclick="const m=[\'light\',\'dark\',\'system\'][0];matchMedia(\'(prefers-color-scheme: dark)\');localStorage.setItem(\'konoha-theme\',m);document.documentElement.dataset.theme=m">Theme</button></nav><main><section data-hero-layout="spatial-stage-spotlight" class="w-full" data-spring-physics="stiffness:280,damping:24" data-layout-state="ready" style="transition:transform 300ms"><h1>Spatial Stage</h1><canvas data-3d-stage="true" class="w-full"></canvas></section><article class="glass-card">Spec</article></main><nav data-bottom-dock class="bottom-dock" style="min-height:44px"><a href="#a">A</a><a href="#b">B</a></nav><script>new IntersectionObserver(()=>{});</script><footer>Build by konoha</footer></body></html>';
+    const spatial3dHtml = '<!doctype html><html data-theme="dark"><head><style>:root,[data-theme="light"]{--grad-1:#f59e0b;--grad-2:#f43f5e;--grad-3:#0ea5e9;--grad-4:#14b8a6;--grad-ambient:linear-gradient(135deg,#f59e0b,#f43f5e,#0ea5e9,#14b8a6);--grad-mesh:radial-gradient(circle,#f59e0b38,transparent)}[data-theme="dark"]{--ink:#f4efec}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#f4efec}}body{background-image:var(--grad-ambient)}.glass-nav,.glass-card{background:rgba(18,15,16,0.68);backdrop-filter:blur(18px) saturate(180%);border:1px solid rgba(255,255,255,0.18);box-shadow:inset 0 1px 0 rgba(255,255,255,0.22)}.bottom-dock{position:fixed;bottom:12px;padding-bottom:env(safe-area-inset-bottom);backdrop-filter:blur(18px) saturate(180%)}@media(min-width:768px){.bottom-dock{display:none}}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body data-choreography="stagger:60ms"><div role="progressbar" data-scroll-progress="0"></div><nav aria-label="Primary" class="glass-nav"><a href="/">Home</a><button data-theme-toggle onclick="const m=[\'light\',\'dark\',\'system\'][0];matchMedia(\'(prefers-color-scheme: dark)\');localStorage.setItem(\'konoha-theme\',m);document.documentElement.dataset.theme=m">Theme</button></nav><main><section data-hero-layout="spatial-stage-spotlight" class="w-full" data-spring-physics="stiffness:280,damping:24" data-layout-state="ready" style="transition:transform 300ms"><h1>Spatial Stage</h1><canvas data-3d-stage="true" class="w-full"></canvas></section><article class="glass-card">Spec</article></main><nav data-bottom-dock class="bottom-dock" style="min-height:44px"><a href="#a">A</a><a href="#b">B</a></nav><script>new IntersectionObserver(()=>{});</script><footer>Build by konoha</footer></body></html>';
     const spatialAudit = auditModernFrontendUi(spatial3dHtml);
     assert.equal(spatialAudit.passed, true, `Frameless 3D creative hero + system theme must pass: ${spatialAudit.issues.join(' | ')}`);
     assert.equal(spatialAudit.hero_layout_mode, 'creative-hero');
     assert.equal(spatialAudit.supports_system_theme, true);
-    console.log('  ok   creative non-carousel heroes & 3-mode system theme toggle verified across all 4 frameworks');
+    const negMutations: Array<[string, string]> = [
+      ['flat bg-[var(--bg-surface)] card', spatial3dHtml.replace('<article class="glass-card">Spec</article>', '<article class="glass-card">Spec</article><div class="product-card bg-[var(--bg-surface)]">Flat</div>')],
+      ['unapplied --grad-* tokens', spatial3dHtml.replace('body{background-image:var(--grad-ambient)}', 'body{background-image:linear-gradient(90deg,#f59e0b,#0ea5e9)}')],
+      ['background-blend-mode: screen washout', spatial3dHtml.replace('body{background-image:var(--grad-ambient)}', 'body{background-image:var(--grad-ambient);background-blend-mode:screen}')],
+      ['CSS-only carousel without Motion', spatial3dHtml.replace('data-hero-layout="spatial-stage-spotlight"', 'aria-roledescription="carousel"').replace('data-spring-physics="stiffness:280,damping:24"', '').replace('<canvas data-3d-stage="true" class="w-full"></canvas>', '<img class="w-full" src="/a.webp" alt="A"/><button role="tab">1</button><button role="tab">2</button><button role="tab">3</button><button>Next</button>')],
+      ['missing scroll choreography', spatial3dHtml.replace('data-scroll-progress="0"', '').replace('new IntersectionObserver(()=>{});', '')],
+      ['CSS-only nav transition', spatial3dHtml.replace('.glass-nav,.glass-card{', '.glass-nav a{transition:transform 200ms}.glass-nav,.glass-card{')]
+    ];
+    for (const [label, badHtml] of negMutations) {
+      const res = auditModernFrontendUi(badHtml);
+      assert.equal(res.passed, false, `Negative regression must reject ${label}`);
+    }
+    console.log('  ok   creative heroes, system theme & 6 UI/Motion negative regressions verified');
 
     console.log('PASS test_jonin_first_pass_ui_gate');
   } finally {

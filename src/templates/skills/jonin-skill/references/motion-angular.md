@@ -79,7 +79,7 @@ export interface MetricItem {
             (pointerenter)="onCardHover($event, true)"
             (pointerleave)="onCardHover($event, false)"
             (click)="selectedId.set(item.id)"
-            class="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 cursor-pointer"
+            class="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-6 cursor-pointer"
           >
             <div class="flex items-center justify-between text-xs uppercase tracking-wider text-[var(--text-muted)]">
               <span>{{ item.label }}</span>
@@ -177,7 +177,8 @@ import * as THREE from 'three';
       animate.leave="stage-leave"
       (pointermove)="onPointerMove($event)"
       (pointerleave)="pointer.set({ x: 0, y: 0 })"
-      class="relative w-full h-[400px] overflow-hidden"
+      class="relative w-full h-[400px] overflow-hidden touch-none"
+      style="touch-action: none;"
     >
       <canvas #canvasRef data-3d-stage="true" class="w-full h-full block"></canvas>
     </div>
@@ -292,8 +293,8 @@ import { animate, inView, scroll, stagger, spring } from 'motion';
   selector: 'app-scroll-story-band',
   standalone: true,
   template: `
-    <div #progressBar class="scroll-progress-bar" aria-hidden="true"></div>
-    <section #bandRef class="glass-surface scroll-band" [class.sticky-active]="stickyGlass()">
+    <div #progressBar class="scroll-progress-bar" style="background-image: var(--grad-mesh);" aria-hidden="true"></div>
+    <section #bandRef class="glass-surface scroll-band" [style.background]="'var(--header-scrolled-bg)'" [style.color]="'var(--header-scrolled-fg)'" [class.sticky-active]="stickyGlass()">
       <ng-content />
     </section>
   `
@@ -363,6 +364,7 @@ export interface BannerSlideItem {
       aria-roledescription="carousel"
       aria-label="Featured showcase highlights"
       tabindex="0"
+      style="perspective: 1200px; background-image: var(--grad-ambient);"
       class="relative w-full min-h-[75dvh] overflow-hidden"
       (keydown)="onKey($event)"
       (mouseenter)="paused.set(true)"
@@ -372,20 +374,20 @@ export interface BannerSlideItem {
       (touchstart)="touchStart($event)"
       (touchend)="touchEnd($event)"
     >
-      <div #slideStage aria-live="polite">
+      <div #slideStage aria-live="polite" class="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-6">
         @if (activeSlide(); as slide) {
           <img [src]="slide.image" [alt]="slide.imageAlt || slide.headline" class="absolute inset-0 -z-10 w-full h-full object-cover" />
           <h2>{{ slide.headline }}</h2>
           <p>{{ slide.summary }}</p>
         }
       </div>
-      <div role="tablist" aria-label="Slide indicators">
+      <div role="tablist" aria-label="Slide indicators" class="flex gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] px-3 py-2">
         @for (s of slides(); track s.id; let i = $index) {
-          <button type="button" role="tab" [attr.aria-selected]="i === index()" [attr.aria-label]="'Slide ' + (i + 1)" (click)="goTo(i)"></button>
+          <button type="button" role="tab" [attr.aria-selected]="i === index()" [attr.aria-label]="'Slide ' + (i + 1)" [style.background-image]="i === index() ? 'var(--grad-mesh)' : null" (click)="goTo(i)"></button>
         }
       </div>
-      <button type="button" aria-label="Previous slide" (click)="step(-1)">Prev</button>
-      <button type="button" aria-label="Next slide" (click)="step(1)">Next</button>
+      <button type="button" aria-label="Previous slide" style="min-height: 44px; background: var(--bg-glass); backdrop-filter: blur(18px) saturate(180%); border: 1px solid var(--border-hairline); box-shadow: var(--glass-specular);" (click)="step(-1)">Prev</button>
+      <button type="button" aria-label="Next slide" style="min-height: 44px; background: var(--bg-glass); backdrop-filter: blur(18px) saturate(180%); border: 1px solid var(--border-hairline); box-shadow: var(--glass-specular);" (click)="step(1)">Next</button>
     </section>
   `
 })
@@ -403,7 +405,7 @@ export class MotionHeroCarouselComponent {
       if (this.slides().length <= 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       const timer = setInterval(() => {
         if (!this.paused()) this.step(1);
-      }, 5200);
+      }, 3400);
       this.destroyRef.onDestroy(() => clearInterval(timer));
     });
   }
@@ -435,4 +437,9 @@ export class MotionHeroCarouselComponent {
   }
 }
 ```
+
+## 6. Motion Menu, Dock & 4-Gradient Glass Tokens
+
+- Apply `animate(navPillEl, { transform: 'scale(1.06)' }, { type: spring, stiffness: 360, damping: 24 })` on desktop/popover links and mobile `[data-bottom-dock]` (`md:hidden`, `display: none` at `>= 768px`, `min-height: 44px`).
+- Never use CSS-only `:hover` transitions or `background-blend-mode: screen` washout; bind `--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--bg-glass`, `--border-hairline`, `--glass-specular`, `--header-scrolled-bg`, and `--header-scrolled-fg`.
 

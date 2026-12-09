@@ -4,7 +4,6 @@ import { messageOf } from './cli_types.js';
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { spawnSync } = require('child_process');
 
 const {
   HOME,
@@ -74,76 +73,6 @@ function assessSourceRootFreshness(sourceRoot: string, repoRoot: string = REPO_R
     sourceVersion && repoVersion && isSimpleSemverNewer(repoVersion, sourceVersion)
   );
   return { stale, sourceVersion, repoVersion };
-}
-
-function readDeclaredDependencies(pkgJsonPath: string): string[] {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
-    return Object.keys(parsed.dependencies || {});
-  } catch {
-    return [];
-  }
-}
-
-function resolvePackageDir(nodeModulesPath: string, depName: string): string {
-  return path.join(nodeModulesPath, ...depName.split('/'));
-}
-
-function listMissingDependencies(nodeModulesPath: string, deps: string[]): string[] {
-  return deps.filter((depName: string) => !fileExists(resolvePackageDir(nodeModulesPath, depName)));
-}
-
-function copyDependencyFrom(sourceNodeModules: string, nodeModulesPath: string, depName: string): boolean {
-  const srcPkg = resolvePackageDir(sourceNodeModules, depName);
-  if (!fileExists(srcPkg)) return false;
-  const destPkg = resolvePackageDir(nodeModulesPath, depName);
-  try {
-    const realPkg = fs.realpathSync(srcPkg);
-    ensureDir(path.dirname(destPkg));
-    if (fileExists(destPkg)) fs.rmSync(destPkg, { recursive: true, force: true });
-    fs.cpSync(realPkg, destPkg, { recursive: true, dereference: true });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function linkOrCopyModuleTree(nodeModulesPath: string, sourceRoot: string = REPO_ROOT): void {
-  const rootNodeModules = path.join(sourceRoot, 'node_modules');
-  if (!fileExists(rootNodeModules)) return;
-  if (!fileExists(nodeModulesPath)) {
-    // Link first (instant, no 459 MB copy). A failed link must never fall through
-    // to a copy silently: on a network share or a locked-down box the copy can
-    // take minutes and, if it also fails, the caller sees "deps missing" and runs
-    // a full package-manager install instead. Each layer reports why it failed.
-    const linkErrors = [];
-    for (const type of ['junction', 'dir']) {
-      try {
-        fs.symlinkSync(rootNodeModules, nodeModulesPath, type);
-        return;
-      } catch (err) {
-        linkErrors.push(`${type}: ${(err as { code?: string })?.code || messageOf(err)}`);
-      }
-    }
-    try {
-      fs.cpSync(rootNodeModules, nodeModulesPath, { recursive: true, dereference: true });
-      return;
-    } catch (err) {
-      linkErrors.push(`copy: ${(err as { code?: string })?.code || messageOf(err)}`);
-    }
-    warn(`Could not materialize node_modules at ${nodeModulesPath} (${linkErrors.join('; ')})`);
-    return;
-  }
-  const deps = readDeclaredDependencies(path.join(sourceRoot, 'package.json'));
-  const webNodeModules = path.join(sourceRoot, 'apps', 'web', 'node_modules');
-  for (const depName of listMissingDependencies(nodeModulesPath, deps)) {
-    if (copyDependencyFrom(rootNodeModules, nodeModulesPath, depName)) continue;
-    copyDependencyFrom(webNodeModules, nodeModulesPath, depName);
-  }
-}
-
-function _tryLinkRootModules(nodeModulesPath: string, sourceRoot: string = REPO_ROOT): void {
-  linkOrCopyModuleTree(nodeModulesPath, sourceRoot);
 }
 
 function copyIfDifferent(src: string, dest: string): boolean {
@@ -564,38 +493,11 @@ function installWebUiRuntime(copyTree: (src: string, dest: string) => void, sour
   }
 }
 
-function installMissingDependencies(deps: string[]): boolean {
-  const isWin = process.platform === 'win32';
-  const { env: childEnv } = deployUtils.resolveCompatibleNodeEnv(process.env);
-  const pmCandidates = [
-    { cmd: isWin ? 'pnpm.cmd' : 'pnpm', args: ['install', '--prod', '--no-frozen-lockfile'] },
-    { cmd: isWin ? 'npm.cmd' : 'npm', args: ['install', '--omit=dev', '--no-audit', '--no-fund'] }
-  ];
-  for (const pm of pmCandidates) {
-    try {
-      const res = isWin
-        ? spawnSync(`"${pm.cmd}" ${pm.args.join(' ')}`, {
-            cwd: SKILLS_DB_DIR, encoding: 'utf-8', timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', shell: true, windowsHide: true, env: childEnv
-          })
-        : spawnSync(pm.cmd, pm.args, {
-            cwd: SKILLS_DB_DIR, encoding: 'utf-8', timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', env: childEnv
-          });
-      if (res.status === 0 && listMissingDependencies(path.join(SKILLS_DB_DIR, 'node_modules'), deps).length === 0) return true;
-    } catch { /* best-effort package manager fallback */ }
-  }
-  return false;
-}
-
-function ensureRuntimeDependencies(sourceRoot = REPO_ROOT) {
-  const nodeModulesPath = path.join(SKILLS_DB_DIR, 'node_modules');
-  const deps = readDeclaredDependencies(path.join(sourceRoot, 'package.json'));
-  if (deps.length === 0 || listMissingDependencies(nodeModulesPath, deps).length === 0) return;
-
-  _tryLinkRootModules(nodeModulesPath, sourceRoot);
-  const stillMissing = listMissingDependencies(nodeModulesPath, deps);
-  if (stillMissing.length === 0) return;
-
-  installMissingDependencies(deps);
+function ensureRuntimeDependencies(sourceRoot = REPO_ROOT): void {
+  const { installRuntimePackageDependencies } = require('../../src/deploy_installer') as {
+    installRuntimePackageDependencies: (destDir: string, silent: boolean, sourceRoot?: string) => boolean;
+  };
+  installRuntimePackageDependencies(SKILLS_DB_DIR, false, sourceRoot);
 }
 
 function copyTreeEntry(entry: DirEntry, src: string, dest: string, copyTree: (src: string, dest: string) => void): void {

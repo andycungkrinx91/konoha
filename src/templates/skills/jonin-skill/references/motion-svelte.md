@@ -110,8 +110,8 @@ export function motionReveal(
 <article
   onpointermove={onPointerMove}
   onpointerleave={onPointerLeave}
-  style="transform: perspective(1200px) rotateX({tilt.current.x}deg) rotateY({tilt.current.y}deg) scale({tilt.current.scale});"
-  class="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 transition-shadow duration-300"
+  style="transform: perspective(1200px) rotateX({tilt.current.x}deg) rotateY({tilt.current.y}deg) scale({tilt.current.scale}); background-image: var(--grad-ambient);"
+  class="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-6"
 >
   <div class="flex items-center justify-between text-xs uppercase tracking-wider text-[var(--text-muted)]">
     <span>{label}</span>
@@ -153,18 +153,19 @@ export function motionReveal(
 </script>
 
 <nav
+  data-bottom-dock
   aria-label="Operational dock"
   onpointermove={(e) => { pointerX = e.clientX; hoverScale.target = 1.02; }}
   onpointerleave={() => { pointerX = null; hoverScale.target = 1; }}
-  class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-xl px-3 py-2 shadow-2xl"
+  class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 md:hidden flex items-center gap-1.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] px-3 py-2"
 >
   {#each items as item, idx (item.id)}
     {@const scale = computeScale(idx)}
     <a
       bind:this={itemRefs[idx]}
       href={item.path}
-      style="transform: translateY({(1 - scale) * 14}px) scale({scale});"
-      class="relative px-3.5 py-2 rounded-xl text-xs font-medium transition-colors {activePath === item.path ? 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]' : 'text-[var(--text-primary)]'}"
+      style="min-height: 44px; transform: translateY({(1 - scale) * 14}px) scale({scale}); {activePath === item.path ? 'background-image: var(--grad-mesh);' : ''}"
+      class="relative inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-medium text-[var(--text-primary)] {activePath === item.path ? 'border border-[var(--border-hairline)]' : ''}"
     >
       {item.label}
     </a>
@@ -266,7 +267,8 @@ export function motionReveal(
     pointer.target = { x: ((e.clientX - r.left) / r.width - 0.5) * 2, y: -(((e.clientY - r.top) / r.height - 0.5) * 2) };
   }}
   onpointerleave={() => { pointer.target = { x: 0, y: 0 }; }}
-  class="relative w-full h-[400px] overflow-hidden"
+  class="relative w-full h-[400px] overflow-hidden touch-none"
+  style="touch-action: none;"
 >
   <canvas bind:this={canvasEl} data-3d-stage="true" class="w-full h-full block"></canvas>
 </div>
@@ -280,16 +282,20 @@ export function motionReveal(
 // src/lib/scrollChoreography.ts
 import { inView, scroll, animate, stagger, spring } from 'motion';
 
-export function mountScrollEffects(progressEl: HTMLElement | null, gridEl: HTMLElement | null): () => void {
+export function mountScrollEffects(progressEl: HTMLElement | null, gridEl: HTMLElement | null, bannerEl?: HTMLElement | null): () => void {
   if (typeof window === 'undefined') return () => {};
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cleanups: Array<() => void> = [];
 
   if (progressEl) {
-    const stopProgress = scroll(
-      animate(progressEl, { transform: ['scaleX(0)', 'scaleX(1)'] })
-    );
+    progressEl.style.backgroundImage = 'var(--grad-mesh)';
+    const stopProgress = scroll(animate(progressEl, { transform: ['scaleX(0)', 'scaleX(1)'] }));
     cleanups.push(() => stopProgress());
+  }
+
+  if (bannerEl && !reduced) {
+    const stopBanner = scroll(animate(bannerEl, { transform: ['translateY(0px)', 'translateY(-24px)'] }));
+    cleanups.push(() => stopBanner());
   }
 
   if (gridEl && !reduced) {
@@ -353,7 +359,7 @@ export function mountScrollEffects(progressEl: HTMLElement | null, gridEl: HTMLE
     if (slides.length <= 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     timer = setInterval(() => {
       if (!paused) selectSlide(activeIndex + 1);
-    }, 5200);
+    }, 3400);
   });
 
   onDestroy(() => {
@@ -366,7 +372,7 @@ export function mountScrollEffects(progressEl: HTMLElement | null, gridEl: HTMLE
   aria-roledescription="carousel"
   aria-label="Featured showcase highlights"
   tabindex="0"
-  style="position: relative; width: 100%; min-height: 75dvh; overflow: hidden;"
+  style="position: relative; width: 100%; min-height: 75dvh; overflow: hidden; perspective: 1200px; background-image: var(--grad-ambient);"
   onkeydown={(e) => {
     if (e.key === 'ArrowRight') { e.preventDefault(); selectSlide(activeIndex + 1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); selectSlide(activeIndex - 1); }
@@ -385,18 +391,32 @@ export function mountScrollEffects(progressEl: HTMLElement | null, gridEl: HTMLE
 >
   {#if slides[activeIndex]}
     <img src={slides[activeIndex].image} alt={slides[activeIndex].imageAlt || slides[activeIndex].headline} style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0;" />
-    <div style="position: relative; z-index: 1; opacity: {0.75 + 0.25 * slideOffset.current}; transform: translateY({(1 - slideOffset.current) * 8}px);">
+    <div style="position: relative; z-index: 1; opacity: {0.75 + 0.25 * slideOffset.current}; transform: translateY({(1 - slideOffset.current) * 8}px); background: var(--bg-glass); backdrop-filter: blur(18px) saturate(180%); border: 1px solid var(--border-hairline); box-shadow: var(--glass-specular); border-radius: 1rem; padding: 1.5rem;">
       <h2>{slides[activeIndex].headline}</h2>
       <p>{slides[activeIndex].summary}</p>
     </div>
   {/if}
-  <div role="tablist" aria-label="Slide pagination">
+  <div role="tablist" aria-label="Slide pagination" style="display: flex; gap: 0.5rem; background: var(--bg-glass); backdrop-filter: blur(18px) saturate(180%); border: 1px solid var(--border-hairline); box-shadow: var(--glass-specular); padding: 0.45rem 0.75rem; border-radius: 999px;">
     {#each slides as s, idx (s.id)}
-      <button type="button" role="tab" aria-selected={idx === activeIndex} aria-label="Slide {idx + 1}" onclick={() => selectSlide(idx)}></button>
+      <button type="button" role="tab" aria-selected={idx === activeIndex} aria-label="Slide {idx + 1}" onclick={() => selectSlide(idx)} style={idx === activeIndex ? 'background: var(--grad-mesh);' : ''}></button>
     {/each}
   </div>
-  <button type="button" aria-label="Previous slide" onclick={() => selectSlide(activeIndex - 1)}>Prev</button>
-  <button type="button" aria-label="Next slide" onclick={() => selectSlide(activeIndex + 1)}>Next</button>
+  <button type="button" aria-label="Previous slide" onclick={() => selectSlide(activeIndex - 1)} style="min-height: 44px; background: var(--bg-glass); backdrop-filter: blur(18px) saturate(180%); border: 1px solid var(--border-hairline); box-shadow: var(--glass-specular);">Prev</button>
+  <button type="button" aria-label="Next slide" onclick={() => selectSlide(activeIndex + 1)} style="min-height: 44px; background: var(--bg-glass); backdrop-filter: blur(18px) saturate(180%); border: 1px solid var(--border-hairline); box-shadow: var(--glass-specular);">Next</button>
 </section>
+```
+
+```css
+/* Core glass + 4-gradient contract (never use screen blend washout or flat opaque cards) */
+:root {
+  --grad-1: #0ea5e9; --grad-2: #14b8a6; --grad-3: #f59e0b; --grad-4: #f43f5e;
+  --grad-mesh: linear-gradient(135deg, var(--grad-1), var(--grad-2), var(--grad-3), var(--grad-4));
+  --grad-ambient: radial-gradient(circle at 14% 20%, rgba(14, 165, 233, 0.2), transparent 50%);
+  --bg-glass: rgba(18, 15, 16, 0.68);
+  --border-hairline: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+  --header-scrolled-bg: rgba(12, 10, 10, 0.92);
+  --header-scrolled-fg: #f4efec;
+}
 ```
 

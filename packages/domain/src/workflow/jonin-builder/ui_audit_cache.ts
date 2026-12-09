@@ -188,7 +188,7 @@ function findPreferredLocation(
 const CSS_EXTS = ['.css', '.scss'];
 const MARKUP_EXTS = ['.html', '.htm', '.svelte', '.vue', '.astro', '.tsx', '.jsx'];
 const PLACEHOLDER_HOST_RE = /(?:picsum\.photos|via\.placeholder\.com|placehold\.co|placekitten\.com|dummyimage\.com)/i;
-const OPAQUE_CARD_LOC_RE = /<(?:article\b[^>]*|(?:div|section|li|a|aside)\b[^>]*\bclass(?:Name)?=["'][^"']*\b(?:card|bento-card|bento-tile|product-card|feature-card|metric-card|content-card|glass-card)\b[^"']*["'][^>]*>)|\bbg-(?:white|black|zinc-\d+|slate-\d+|gray-\d+|neutral-\d+|stone-\d+)(?!\/)\b/i;
+const OPAQUE_CARD_LOC_RE = /<(?:article|motion\.article)\b[^>]*|<(?:div|section|li|a|aside|nav)\b[^>]*\bclass(?:Name)?=["'][^"']*\b(?:card|inner-card|nested-card|bento-card|bento-tile|product-card|feature-card|metric-card|content-card|glass-card|promo-banner|popover|menu-popover|nav-popover)\b[^"']*["'][^>]*>|\bbg-(?:white|black|zinc-\d+|slate-\d+|gray-\d+|neutral-\d+|stone-\d+|\[(?:var\(--(?:bg-surface|surface|bg-canvas|card-bg)\)|#[0-9a-f]{3,8})\])(?!\/)\b|background(?:-color)?\s*:\s*var\(--(?:bg-surface|surface)\)/i;
 const OVERSIZED_NAV_LOC_RE = /<(?:nav|div|aside|section)\b[^>]*(?:inset-0|mobile-?menu|nav-?overlay|menu-?overlay)|(?:text-(?:[2-9]xl|\[(?:2[4-9]|[3-9]\d|\d{3,})px\])|font-size\s*:\s*(?:2[4-9]|[3-9]\d|\d{3,})px)/i;
 
 export interface RuntimeHygieneIssue {
@@ -247,9 +247,11 @@ export interface GateCheckContext {
     missingVars: string[];
     hasMeshOrAmbient: boolean;
     hasAppliedGradient: boolean;
+    hasScreenBlendWashout?: boolean;
   };
   glassOk: boolean;
   opaqueCard: boolean;
+  missingNavGlass?: boolean;
   carousel: { ok: boolean; reason?: string };
   oversizedNav: boolean;
   themeToggle: { ok: boolean; reason?: string };
@@ -296,27 +298,38 @@ export function buildUiRejectionDetails(
     pushDetail('placeholder', match.snippet, 'Replace placeholder image URLs with curated or local brand assets', match);
   }
 
-  if (isBlocking('grad_tokens') && (!ctx.grad.hasAllFourVars || ctx.grad.distinctCount < 4 || !ctx.grad.hasMeshOrAmbient || !ctx.grad.hasAppliedGradient)) {
-    const loc = findPreferredLocation(files, CSS_EXTS, /--grad-[1-4]\s*:|:root/i);
-    const pattern = !ctx.grad.hasAllFourVars
-      ? ctx.grad.missingVars.join(', ')
-      : (ctx.grad.distinctCount < 4 ? '--grad-1..--grad-4 (4 distinct colors)' : '--grad-mesh / --grad-ambient');
-    pushDetail('grad_tokens', pattern, 'Declare 4 distinct --grad-1..--grad-4 tokens, --grad-mesh/--grad-ambient, and apply gradient styling', loc);
+  if (isBlocking('grad_tokens') && (ctx.grad.hasScreenBlendWashout || !ctx.grad.hasAllFourVars || ctx.grad.distinctCount < 4 || !ctx.grad.hasMeshOrAmbient || !ctx.grad.hasAppliedGradient)) {
+    if (ctx.grad.hasScreenBlendWashout) {
+      const match = findMatchLocation(files, /background-blend-mode\s*:\s*screen\b|\bbg-blend-screen\b/i);
+      const loc = match ? { file: match.file, line: match.line } : findPreferredLocation(files, CSS_EXTS, /background-blend-mode|bg-blend-screen/i);
+      pushDetail('grad_tokens', match ? match.snippet : 'background-blend-mode: screen', 'Remove background-blend-mode: screen / bg-blend-screen washout on ambient/canvas gradient surfaces', loc);
+    } else {
+      const loc = findPreferredLocation(files, CSS_EXTS, /--grad-[1-4]\s*:|:root/i);
+      const pattern = !ctx.grad.hasAllFourVars
+        ? ctx.grad.missingVars.join(', ')
+        : (ctx.grad.distinctCount < 4 ? '--grad-1..--grad-4 (4 distinct colors)' : (!ctx.grad.hasAppliedGradient ? 'var(--grad-mesh) / var(--grad-ambient)' : '--grad-mesh / --grad-ambient'));
+      pushDetail('grad_tokens', pattern, 'Declare 4 distinct --grad-1..--grad-4 tokens + --grad-mesh/--grad-ambient and apply var(--grad-*) on ambient/hero/card surfaces', loc);
+    }
   }
 
   if (isBlocking('glassmorphism') && !ctx.glassOk) {
     const match = ctx.opaqueCard ? findMatchLocation(files, OPAQUE_CARD_LOC_RE) : null;
-    const loc = match ? { file: match.file, line: match.line } : findPreferredLocation(files, CSS_EXTS, /\.(?:card|glass-card|bento-tile|product-card)\b/i);
-    const pattern = match ? match.snippet : 'backdrop-filter: blur(...) saturate(...) + rgba + 1px hairline border + inset 0 1px 0';
-    pushDetail('glassmorphism', pattern, 'All card surfaces must use backdrop-filter: blur(...) saturate(...), translucent rgba surface, 1px hairline border, and inset 0 1px 0 specular glow', loc);
+    const loc = match
+      ? { file: match.file, line: match.line }
+      : findPreferredLocation(files, CSS_EXTS, ctx.missingNavGlass ? /<nav\b|\.glass-nav|\.nav-capsule/i : /\.(?:card|glass-card|bento-tile|product-card)\b/i);
+    const pattern = match ? match.snippet : (ctx.missingNavGlass ? '<nav> missing glassmorphism' : 'backdrop-filter: blur(...) saturate(...) + rgba + 1px hairline border + inset 0 1px 0');
+    const expected = ctx.missingNavGlass
+      ? 'Desktop nav, popovers, and mobile bottom dock must apply frosted-glass backdrop-filter: blur(18px) saturate(180%), translucent rgba, 1px hairline border, and inset 0 1px 0 specular glow'
+      : 'All cards (including nested/inner), banners, carousels, and menus must use backdrop-filter: blur(...) saturate(...), translucent rgba surface, 1px hairline border, and inset 0 1px 0 specular glow (no bg-white/bg-[var(--bg-surface)])';
+    pushDetail('glassmorphism', pattern, expected, loc);
   }
 
   if (isBlocking('framer_motion') && ctx.hasMotionOrScroll === false) {
-    const loc = findPreferredLocation(files, MARKUP_EXTS, /motion\/react|motion-v|svelte\/motion|@keyframes|data-reveal/i);
+    const loc = findPreferredLocation(files, MARKUP_EXTS, /:hover\s*\{[^}]*transform|nav-pill|bottom-dock|data-bottom-dock|motion\/react|motion-v|svelte\/motion|@keyframes|data-reveal/i);
     pushDetail(
       'framer_motion',
       'motion/react | motion-v | svelte/motion | motion (spring + stagger/AnimatePresence/layoutId + scroll)',
-      ctx.motionReason || 'Implement full Framer Motion / Motion choreography across cards, hero, and scroll timelines (CSS transitions/@keyframes alone are rejected)',
+      ctx.motionReason || 'Implement full Framer Motion / Motion choreography across cards, banners, carousels, scroll timelines, and menu/dock effects (CSS transitions/@keyframes alone are rejected)',
       loc
     );
   }

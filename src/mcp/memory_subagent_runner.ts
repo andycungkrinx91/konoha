@@ -284,17 +284,17 @@ function _buildTasteSkillBlock(tasteDials: Record<string, number | undefined> | 
   const densDial = dials.visual_density !== undefined ? dials.visual_density : 6;
   return (
     '### Taste-Skill Design Engine: Design Brief & Anti-Template Directives (First-Pass 6-Gate + Runtime Hygiene):\n' +
-    '- 1) Theme Toggle: Light/Dark/System `[data-theme-toggle]` (`localStorage`, `matchMedia`, 0-FOUC `<head>`) + `--header-scrolled-bg`/`--header-scrolled-fg`.\n' +
+    '- 1) Theme Toggle: Light/Dark/System `[data-theme-toggle]` (`localStorage`, `matchMedia`, 0-FOUC `<head>`) + `--header-scrolled-bg`/`--header-scrolled-fg` (`>=4.5:1`).\n' +
     '- Anti-Template Gate: 9-field design brief + `konoha.build_from_text` first; 375/768/1440; zero emojis; Phosphor icons.\n' +
     `- Dials: DESIGN_VARIANCE=${varDial}/10 | MOTION_INTENSITY=${motDial}/10 | VISUAL_DENSITY=${densDial}/10\n` +
-    '- 4-gradient color system & full glassmorphism: 2) `--grad-1..--grad-4` (non-purple) + `--grad-mesh`/`--grad-ambient`. 3) ALL cards glass (`blur(18px) saturate(180%)`, 1px border, `inset 0 1px 0`). 4) Framer Motion (`motion/react`, `motion-v`, `svelte/motion`, `motion`; no CSS-only). 5) Full-width `w-full` `hero_layout_pattern` (`<img>`/frameless 3D; `>=4`-slide carousel optional). 6) Compact nav + mobile `data-bottom-dock` (`md:hidden`, no drawer).\n' +
+    '- 4-gradient color system & full glassmorphism: 2) `--grad-1..--grad-4` (non-purple) + applied `var(--grad-mesh)`/`var(--grad-ambient)` (no screen washout). 3) Uniform glass (`blur(18px) saturate(180%)`, 1px border, `inset 0 1px 0`) across ALL/nested cards, banners, carousels, menus & dock (ban `bg-white`/`bg-[var(--bg-surface)]`). 4) Motion (`motion/react`, `motion-v`, `svelte/motion`, `motion`; no CSS-only) across cards, banners, carousels, scroll (`useScroll`/`inView`/`scroll`) & menus (`layoutId`/spring). 5) Full-width `w-full` `hero_layout_pattern` (`<img>`/3D; `>=4`-slide carousel optional). 6) Compact nav + mobile `data-bottom-dock` (`md:hidden`, no drawer).\n' +
     '- Hygiene: `THREE.Timer`+`PCFShadowMap`, `<html data-scroll-behavior="smooth">` (Next.js), `Build by konoha` meta+footer, `rtk npx aislop scan --changes`.\n'
   );
 }
 
 const COMPACT_DOC_CORE = '[doc-design-core] document/spreadsheet/presentation/diagram_create, animation_export, FTS5 skills, T01-T20 light mode, AI <3.0%, CV>=0.85.\n';
 const _compactTasteCore = (full: string): string =>
-  `[taste-core] Light/Dark/System [data-theme-toggle] (light|dark|system, localStorage, matchMedia, 0-FOUC); ${(full.match(/- Dials:[^\n]+/)?.[0] || 'DESIGN_VARIANCE=8/10 | MOTION_INTENSITY=7/10 | VISUAL_DENSITY=6/10').replace(/^- Dials:\s*/, '')}; non-purple --grad-1..4; full glass; Framer Motion; creative full-width w-full <img>/3D hero (carousel optional); THREE.Timer+PCFShadowMap; aislop 0.\n`;
+  `[taste-core] Light/Dark/System [data-theme-toggle] (light|dark|system, localStorage, matchMedia, 0-FOUC); ${(full.match(/- Dials:[^\n]+/)?.[0] || 'DESIGN_VARIANCE=8/10 | MOTION_INTENSITY=7/10 | VISUAL_DENSITY=6/10').replace(/^- Dials:\s*/, '')}; non-purple --grad-1..4 applied; full glass (cards/banners/carousels/menus/dock); Motion across cards/banners/carousels/scroll/menus; creative w-full hero (carousel optional); THREE.Timer+PCFShadowMap; aislop 0.\n`;
 
 function _buildTokubetsuDocBlock(): string {
   return (

@@ -89,7 +89,7 @@ const activeId = ref<string | null>(null);
         :while-hover="{ y: -5, scale: 1.015 }"
         :while-tap="{ scale: 0.985 }"
         :transition="{ type: 'spring', stiffness: 320, damping: 25, delay: 0.2 + idx * 0.07 }"
-        class="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 cursor-pointer"
+        class="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-6 cursor-pointer"
         @click="activeId = activeId === item.id ? null : item.id"
       >
         <div class="flex items-center justify-between text-xs uppercase tracking-wider text-[var(--text-muted)]">
@@ -106,7 +106,7 @@ const activeId = ref<string | null>(null);
             :initial="{ opacity: 0, height: 0 }"
             :animate="{ opacity: 1, height: 'auto' }"
             :exit="{ opacity: 0, height: 0 }"
-            class="mt-3 pt-3 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)]"
+            class="mt-3 pt-3 border-t border-[var(--border-hairline)] bg-[var(--bg-glass)] rounded-xl p-2 text-xs text-[var(--text-muted)]"
           >
             Live telemetry synchronized.
           </Motion>
@@ -247,7 +247,7 @@ onBeforeUnmount(() => {
 
 <template>
   <ClientOnly>
-    <div class="relative w-full h-[400px] overflow-hidden">
+    <div class="relative w-full h-[400px] overflow-hidden touch-none" style="touch-action: none;">
       <canvas ref="canvasRef" data-3d-stage="true" class="w-full h-full block" />
     </div>
   </ClientOnly>
@@ -263,7 +263,11 @@ onBeforeUnmount(() => {
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { animate, inView, scroll, stagger, spring } from 'motion';
 
-export function useScrollInteraction(progressTarget: () => HTMLElement | null, sectionTarget: () => HTMLElement | null) {
+export function useScrollInteraction(
+  progressTarget: () => HTMLElement | null,
+  sectionTarget: () => HTMLElement | null,
+  bannerTarget?: () => HTMLElement | null
+) {
   const isStickyGlass = ref(false);
   let cleanups: Array<() => void> = [];
 
@@ -280,8 +284,15 @@ export function useScrollInteraction(progressTarget: () => HTMLElement | null, s
 
     const bar = progressTarget();
     if (bar) {
+      bar.style.backgroundImage = 'var(--grad-mesh)';
       const stopScroll = scroll(animate(bar, { transform: ['scaleX(0)', 'scaleX(1)'] }));
       cleanups.push(() => stopScroll());
+    }
+
+    const banner = bannerTarget?.();
+    if (banner && !reduced) {
+      const stopBanner = scroll(animate(banner, { transform: ['translateY(0px)', 'translateY(-24px)'] }));
+      cleanups.push(() => stopBanner());
     }
 
     const section = sectionTarget();
@@ -353,7 +364,7 @@ onMounted(() => {
   if (props.slides.length <= 1 || reducedMotion.value) return;
   timer = setInterval(() => {
     if (!paused.value) step(1);
-  }, 5200);
+  }, 3400);
 });
 
 onBeforeUnmount(() => {
@@ -366,6 +377,7 @@ onBeforeUnmount(() => {
     aria-roledescription="carousel"
     aria-label="Featured showcase highlights"
     tabindex="0"
+    style="perspective: 1200px; background-image: var(--grad-ambient);"
     class="relative w-full min-h-[75dvh] overflow-hidden"
     @keydown="onKeydown"
     @mouseenter="paused = true"
@@ -385,7 +397,7 @@ onBeforeUnmount(() => {
         v-if="activeSlide"
         :key="activeSlide.id"
         as="div"
-        class="w-full"
+        class="w-full rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-6"
         :initial="reducedMotion ? { opacity: 1 } : { opacity: 0, x: 24 }"
         :animate="{ opacity: 1, x: 0 }"
         :exit="reducedMotion ? { opacity: 1 } : { opacity: 0, x: -24 }"
@@ -396,12 +408,40 @@ onBeforeUnmount(() => {
         <p>{{ activeSlide.summary }}</p>
       </Motion>
     </AnimatePresence>
-    <div role="tablist" aria-label="Slide selector">
-      <button v-for="(s, idx) in slides" :key="s.id" type="button" role="tab" :aria-selected="idx === index" :aria-label="`Slide ${idx + 1}`" @click="index = idx" />
+    <div role="tablist" aria-label="Slide selector" class="flex gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] px-3 py-2">
+      <button v-for="(s, idx) in slides" :key="s.id" type="button" role="tab" :aria-selected="idx === index" :aria-label="`Slide ${idx + 1}`" :style="idx === index ? { backgroundImage: 'var(--grad-mesh)' } : undefined" @click="index = idx" />
     </div>
-    <button type="button" aria-label="Previous slide" @click="step(-1)">Prev</button>
-    <button type="button" aria-label="Next slide" @click="step(1)">Next</button>
+    <button type="button" aria-label="Previous slide" class="min-h-[44px] px-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)]" @click="step(-1)">Prev</button>
+    <button type="button" aria-label="Next slide" class="min-h-[44px] px-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)]" @click="step(1)">Next</button>
   </section>
 </template>
+```
+
+## 7. Motion Menu, Dock & 4-Gradient Glass Tokens
+
+```vue
+<template>
+  <nav data-bottom-dock aria-label="Mobile navigation" class="fixed bottom-4 inset-x-4 z-50 md:hidden flex justify-around rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] backdrop-blur-[18px] backdrop-saturate-[180%] shadow-[var(--glass-specular)] p-1.5">
+    <Motion v-for="item in items" :key="item.href" as="div" :while-hover="{ scale: 1.05 }" :while-tap="{ scale: 0.94 }" :transition="{ type: 'spring', stiffness: 360, damping: 24 }">
+      <NuxtLink :to="item.href" class="relative min-h-[44px] px-3 inline-flex items-center rounded-xl text-xs font-medium">
+        <Motion v-if="route.path === item.href" layout-id="dock-pill" as="span" style="background-image: var(--grad-mesh)" class="absolute inset-0 -z-10 rounded-xl opacity-30" />
+        {{ item.label }}
+      </NuxtLink>
+    </Motion>
+  </nav>
+</template>
+
+<style>
+:root {
+  --grad-1: #0ea5e9; --grad-2: #14b8a6; --grad-3: #f59e0b; --grad-4: #f43f5e;
+  --grad-mesh: linear-gradient(135deg, var(--grad-1), var(--grad-2), var(--grad-3), var(--grad-4));
+  --grad-ambient: radial-gradient(circle at 14% 20%, rgba(14, 165, 233, 0.2), transparent 50%);
+  --bg-glass: rgba(18, 15, 16, 0.68);
+  --border-hairline: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+  --header-scrolled-bg: rgba(12, 10, 10, 0.92);
+  --header-scrolled-fg: #f4efec;
+}
+</style>
 ```
 

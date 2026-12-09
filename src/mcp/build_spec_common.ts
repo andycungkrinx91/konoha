@@ -116,25 +116,25 @@ function humanBuiltFingerprintDirectives(mode = 'build_from_text'): string[] {
     ? 'Phosphor or hand-exported inline SVG icons (ban lucide-react/lucide-svelte/lucide-vue-next/lucide-angular)'
     : 'Phosphor (@phosphor-icons/*) or inline SVG icons (ban lucide-react/lucide-svelte/lucide-vue-next/lucide-angular)';
   return [
-    `Brand & Assets: <meta name="generator" content="Build by konoha"> + footer Build by konoha; 0 AI comments; brand favicon/OG/error assets; ${iconRule}; prefer self-hosted/CF/VPS.`
+    `Brand: <meta name="generator" content="Build by konoha"> + footer Build by konoha; 0 AI comments; favicon/OG assets; ${iconRule}; prefer self-hosted/CF.`
   ];
 }
 
 const FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES: Record<'next' | 'svelte' | 'nuxt' | 'angular', string[]> = {
   next: [
-    'Next.js Styling: customize Tailwind theme scale (spacing, colors, radii, fonts); never keep stock defaults.',
-    'Next.js Primitives: build bespoke primitives under components/primitives (never shadcn components/ui prop APIs).'
+    'Next.js Styling: customize Tailwind theme scale (spacing, colors, radii, fonts); no stock defaults.',
+    'Next.js Primitives: bespoke primitives under components/primitives (no shadcn components/ui).'
   ],
   svelte: [
-    'SvelteKit Styling: use Svelte scoped <style> + one global custom-properties stylesheet; never install tailwindcss, shadcn-svelte, or Skeleton.',
-    'SvelteKit Layout: express navigation/header/sidebar dimensions in native scoped CSS with project design tokens.'
+    'SvelteKit Styling: scoped <style> + one global custom-properties stylesheet; never tailwindcss, shadcn-svelte, or Skeleton.',
+    'SvelteKit Layout: express navigation/header/sidebar dimensions in scoped CSS with design tokens.'
   ],
   nuxt: [
-    'Nuxt Styling: avoid @nuxtjs/tailwindcss defaults and Nuxt UI/Pro; use custom Tailwind tokens or hand-written CSS/SCSS.',
-    'Nuxt Config: keep nuxt.config minimal; hand-write components without auto-imported UI stacks.'
+    'Nuxt Styling: no @nuxtjs/tailwindcss defaults or Nuxt UI/Pro; custom Tailwind tokens or hand-written CSS/SCSS.',
+    'Nuxt Config: minimal nuxt.config; hand-write components without auto-imported UI stacks.'
   ],
   angular: [
-    'Angular Styling: use hand-written global + component-scoped SCSS instead of Tailwind with standard Angular CLI structure.'
+    'Angular Styling: hand-written global + component-scoped SCSS without Tailwind on Angular CLI.'
   ]
 };
 
@@ -152,25 +152,25 @@ const FRAMEWORK_CARD_MOTION_SPECS: Record<'next' | 'svelte' | 'nuxt' | 'angular'
     framework: 'nextjs',
     library: 'Framer Motion (motion/react)',
     card_types: CARD_MOTION_TYPES,
-    directive: 'Framer Motion / motion/react (<motion.*>, AnimatePresence, layout/layoutId, stagger, useScroll, whileHover/whileInView spring + useReducedMotion — never CSS effects alone)'
+    directive: 'Framer Motion / motion/react (layout, AnimatePresence, useScroll, whileHover/whileInView spring + useReducedMotion)'
   },
   svelte: {
     framework: 'sveltekit',
     library: 'svelte/motion + motion',
     card_types: CARD_MOTION_TYPES,
-    directive: 'svelte/motion (Spring/Tween) + motion JS (animate/stagger/inView/scroll) + svelte/animate transition + prefers-reduced-motion — never CSS effects alone'
+    directive: 'svelte/motion (Spring/Tween) + motion (animate/stagger/inView/scroll) + transition + prefers-reduced-motion'
   },
   nuxt: {
     framework: 'nuxt',
     library: 'motion-v + motion',
     card_types: CARD_MOTION_TYPES,
-    directive: 'motion-v (<Motion>, <AnimatePresence>, useSpring/useScroll) + motion (animate/stagger/spring/inView + prefers-reduced-motion — never CSS effects alone)'
+    directive: 'motion-v (<Motion>, AnimatePresence, useSpring/useScroll) + motion (spring/inView + prefers-reduced-motion)'
   },
   angular: {
     framework: 'angular',
     library: 'motion JS API + Signals',
     card_types: CARD_MOTION_TYPES,
-    directive: 'motion JS (animate/spring/stagger/inView/scroll in afterNextRender + DestroyRef) + animate.enter/animate.leave + prefers-reduced-motion — never CSS effects alone'
+    directive: 'motion (animate/spring/stagger/inView/scroll) + animate.enter + prefers-reduced-motion'
   }
 };
 
@@ -208,7 +208,7 @@ const UNIFIED_MODERN_UI_TOKENS = Object.freeze({
   glass_border: '1px solid rgba(244, 239, 236, 0.18)',
   glass_specular_highlight: 'inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28)',
   glass_contrast_min: '4.5:1',
-  glass_card_uniformity: 'uniform blur(18px) + glass bg + 1px border + inner-glow on all & nested/inner cards',
+  glass_card_uniformity: 'uniform blur(18px) + glass bg + 1px border + inner-glow on all & nested/inner cards, banners, carousels, menus & dock',
   scrolled_header_contrast: '>=4.5:1 in light, dark, system via --header-scrolled-bg + --header-scrolled-fg',
   nav_menu_policy: 'seeded >=3 desktop nav patterns (14-16px); mobile bottom dock (md:hidden / >=768px); ban hamburger/drawer',
   desktop_nav_patterns: DESKTOP_NAV_PATTERNS.map((p) => p.id),
@@ -348,18 +348,18 @@ function unifiedModernUiUxDirectives(
   const cardMotion = pickCardMotionSpec(displayFramework);
   const prefix = resolveFrameworkSkillPrefix(fw) || 'target';
   const cardMotionDirective = cardMotion
-    ? `Card Motion (${fw}): EVERY card (${cardMotion.card_types.join(', ')}) load/view/hover uses ${cardMotion.directive}.`
-    : `Card Motion (${fw}): EVERY card (product, feature, bento, metric, content) uses spring physics + prefers-reduced-motion.`;
+    ? `Card Motion (${fw}): cards (${cardMotion.card_types.join(',')}) + banners + carousels + scroll + menus -> ${cardMotion.directive}.`
+    : `Card Motion (${fw}): cards (product, feature, bento, metric, content) + banners + carousels + scroll + menus -> spring + prefers-reduced-motion.`;
   return [
     `Style (${fw}): jonin-skill/reference-style-design (1300px, 333x303/665x635, #0c0a0a, #f4efec).`,
-    `4-Gradient Color System (${fw}): harmonious 4-stop / 4-color gradient (--grad-1..--grad-4, --grad-ambient, --grad-mesh) across ambient canvas, mesh, hero, and accent surfaces (ban purple/violet/indigo/fuchsia, screen washout).`,
-    `Full Glassmorphism (${fw}): uniform glass on ALL cards (inc. nested/inner cards), nav, hero, dock (backdrop-filter: blur(18px) saturate(180%), translucent rgba surface tokens, consistent 1px luminous hairline borders, specular highlight inset 0 1px 0, >=4.5:1; ban plain white/opaque cards, ad-hoc corner tints, picsum.photos).`,
-    `Full Framer Motion (${fw}): ${cardMotion ? cardMotion.library : 'motion/react|motion-v|svelte/motion|motion'} (scale(1.07), IntersectionObserver, touch-action: none on @use-gesture/drag targets).`,
+    `4-Gradient Color System (${fw}): harmonious 4-stop / 4-color gradient (--grad-1..--grad-4, --grad-ambient, --grad-mesh) via var(--grad-*) across ambient canvas, mesh, hero, and accent surfaces (ban purple/indigo/fuchsia, background-blend-mode: screen).`,
+    `Full Glassmorphism (${fw}): uniform glass on ALL cards (inc. nested/inner cards), banners, carousels, nav & dock (backdrop-filter: blur(18px) saturate(180%), translucent rgba surface tokens, consistent 1px luminous hairline borders, specular highlight inset 0 1px 0, >=4.5:1; ban plain white/opaque cards, bg-[var(--bg-surface)], ad-hoc corner tints, picsum.photos).`,
+    `Full Framer Motion (${fw}): spring + IntersectionObserver/scroll + layoutId across cards, banners, carousels, scroll & menus (scale(1.07), touch-action: none on @use-gesture/drag targets; never CSS-only).`,
     cardMotionDirective,
-    `Hero [${heroLayout.id}] (${fw}): full-width edge-to-edge w-full (no max-width/inset/boxed/rounded card wrapper), photographic <img> or frameless transparent 3D (no box, border, opaque canvas bg, or white panel); select ${heroLayout.id} or Interactive Hero Banner Carousel if multi-slide (${isSource ? 'source >=4 slides, ' : ''}>=4 slides, aria-roledescription="carousel", perspective: 1200px, ArrowLeft/ArrowRight, 3400ms, reduced-motion).`,
-    `Nav & Mobile (${fw}): [${desktopNav.id}] compact frosted-glass navigation bar or compact popover/command pill (14px-16px nav items, >=44px); ban oversized full-screen display-font menu overlays; zero duplicate nav DOM; mobile-only docking bottom navigation (data-bottom-dock, md:hidden, display:none >=768px, never desktop-visible, position: fixed, pb-20, safe-area, >=44px); ban hamburger toggle, mobile drawer, slide-out menu.`,
-    `Themes & Routes (${fw}): data-theme-toggle light, dark, and system (localStorage+matchMedia 0-FOUC), 20+ font pool, scrolled sticky header token pair (--header-scrolled-bg/--header-scrolled-fg >=4.5:1 in light, dark, system; never inherit unchecked), 1000ms cubic-bezier(.63,0,.22,1), 4xx/5xx error pages.`,
-    `Skills & Runtime (${prefix}): load ONLY listed required_skills via get_skill (never bulk-load antislop* refs); @jonin/@chunin/@yamanaka (1 .glb+poster primary_glb_path, independent package.json); ban THREE.Clock & PCFSoftShadowMap (THREE.Timer or RAF delta + PCFShadowMap), <html data-scroll-behavior="smooth"> (Next.js), zero console errors, browser/build warnings, deprecations, CVEs.`
+    `Hero [${heroLayout.id}] (${fw}): full-width edge-to-edge w-full (no max-width/inset/boxed/rounded card wrapper), photographic <img> or frameless transparent 3D (no box, border, opaque canvas bg, or white panel); use ${heroLayout.id} or Interactive Hero Banner Carousel (${isSource ? 'source >=4 slides, ' : ''}>=4 slides, aria-roledescription="carousel", perspective: 1200px, ArrowLeft/ArrowRight, 3400ms, Motion slides, reduced-motion).`,
+    `Nav (${fw}): [${desktopNav.id}] compact frosted-glass navigation bar or compact popover/command pill (14px-16px nav items, >=44px, Motion pill); ban oversized full-screen display-font menu overlays; zero duplicate nav DOM; mobile-only docking bottom navigation (data-bottom-dock, md:hidden, display:none >=768px, never desktop-visible, position: fixed, pb-20, safe-area, >=44px); ban hamburger toggle, mobile drawer, slide-out menu.`,
+    `Themes & Routes (${fw}): data-theme-toggle light, dark, and system (localStorage+matchMedia 0-FOUC), 20+ font pool, scrolled sticky header token pair (--header-scrolled-bg/--header-scrolled-fg >=4.5:1 light, dark, system; never inherit unchecked), 1000ms cubic-bezier(.63,0,.22,1), 4xx/5xx error pages.`,
+    `Skills (${prefix}): ONLY required_skills via get_skill (never antislop* refs); @jonin/@chunin/@yamanaka (1 .glb+poster primary_glb_path, independent package.json); ban THREE.Clock & PCFSoftShadowMap (THREE.Timer or RAF delta + PCFShadowMap), <html data-scroll-behavior="smooth"> (Next.js), zero console errors, browser/build warnings, deprecations, CVEs.`
   ];
 }
 

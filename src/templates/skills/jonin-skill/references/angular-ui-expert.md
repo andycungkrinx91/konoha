@@ -10,10 +10,10 @@ Canonical UI architecture and production blueprints for **Angular 20+ (Standalon
    - Derive views, component composition, and `app.routes.ts` from the 9-field design brief (`build_from_text` / `build_from_source`).
    - Author hand-written SCSS (`styles.scss` custom properties `--bg-canvas`, `--bg-surface`, `--bg-glass`, `--text-primary`, `--text-muted`, `--border-hairline`, `--accent-primary`) with WCAG AA (`>= 4.5:1`) contrast. Never force Tailwind into greenfield Angular apps.
 2. **4-Gradient Color System, Uniform Glassmorphism & Scrolled-Header Contrast**:
-   - Apply non-purple 4-stop / 4-color gradient (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`; strictly ban ALL purple/violet/indigo/fuchsia colors) plus explicit `--header-scrolled-bg` / `--header-scrolled-fg` scrolled sticky header contrast (`>= 4.5:1` across `light`, `dark`, `system`).
-   - Enforce **uniform frosted glass** (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` hairline border, specular `inset 0 1px 0` glow) across ALL cards (`product`, `feature`, `bento`, `metric`, `content` **and nested/inner cards**), nav, and dock; ban plain white/opaque cards and ad-hoc corner tints.
+   - Apply non-purple 4-stop / 4-color gradient (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`; strictly ban ALL purple/violet/indigo/fuchsia colors and `background-blend-mode: screen` washout) via `var(--grad-*)` plus explicit `--header-scrolled-bg` / `--header-scrolled-fg` scrolled sticky header contrast (`>= 4.5:1` across `light`, `dark`, `system`).
+   - Enforce **uniform frosted glass** (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` hairline border, specular `inset 0 1px 0` glow) across ALL cards (`product`, `feature`, `bento`, `metric`, `content` **and nested/inner cards**), banners, carousels, nav/popovers/menus, and mobile dock; ban plain white/opaque cards (`bg-[var(--bg-surface)]`) and ad-hoc corner tints.
 3. **Full Motion Choreography (`motion` JS API), Drag Touch Safety & Runtime Hygiene**:
-   - Every hero stage, section, and card MUST animate via full Motion physics (`'motion'` `animate`, `inView`, `scroll`, `stagger`, `spring` — see `jonin-skill/motion-angular` — combined with signal-driven physics or `animate.enter`/`animate.leave`, never CSS-only effects) inside `afterNextRender()` + `NgZone.runOutsideAngular()` + `DestroyRef.onDestroy()`. Enforce `touch-action: none` on `@use-gesture`/drag targets, `@media (prefers-reduced-motion: reduce)`, **ban on `THREE.Clock`** (`THREE.Timer` or RAF delta), and zero console/browser/build warnings.
+   - All 5 surface categories (**cards, banners, carousels, scroll effects, and menu/dock effects**) MUST animate via full Motion physics (`'motion'` `animate`, `inView`, `scroll`, `stagger`, `spring` — see `jonin-skill/motion-angular` — combined with signal-driven physics or `animate.enter`/`animate.leave`, never CSS-only `:hover` or transition effects) inside `afterNextRender()` + `NgZone.runOutsideAngular()` + `DestroyRef.onDestroy()`. Enforce `touch-action: none` on `@use-gesture`/drag targets, `@media (prefers-reduced-motion: reduce)`, **ban on `THREE.Clock`** (`THREE.Timer` or RAF delta), and zero console/browser/build warnings.
 4. **Seeded Desktop Nav + Mobile-Only Bottom Dock (Zero Hamburger)**:
    - Follow seeded `desktop_nav_pattern` (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, `editorial-popover-bar` — `14px-16px` / `0.9375rem`, `>= 44x44px`, `RouterLink`/`RouterLinkActive`, `Escape`/keyboard, zero duplicate nav DOM). On mobile (`< 768px`), render ONLY mobile-only `data-bottom-dock` (`@media (min-width: 768px) { display: none; }` so never visible on desktop); strictly ban hamburger toggles, mobile drawers, slide-out menus, and oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0`).
 5. **Full-Width Photographic Hero Banner Carousel & Frameless 3D**:
@@ -37,6 +37,8 @@ Canonical UI architecture and production blueprints for **Angular 20+ (Standalon
   --bg-glass: rgba(18, 15, 16, 0.68);
   --text-primary: #f4efec;
   --text-muted: #c2b9b4;
+  --header-scrolled-bg: rgba(12, 10, 10, 0.92);
+  --header-scrolled-fg: #f4efec;
   --border-hairline: rgba(244, 239, 236, 0.18);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
   --accent-primary: #38bdf8;
@@ -56,8 +58,17 @@ Canonical UI architecture and production blueprints for **Angular 20+ (Standalon
   --bg-glass: rgba(255, 255, 255, 0.72);
   --text-primary: #0c0a0a;
   --text-muted: #57534e;
+  --header-scrolled-bg: rgba(244, 239, 236, 0.92);
+  --header-scrolled-fg: #0c0a0a;
   --border-hairline: rgba(12, 10, 10, 0.14);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-glass: rgba(18, 15, 16, 0.68); --text-primary: #f4efec;
+    --header-scrolled-bg: rgba(12, 10, 10, 0.92); --header-scrolled-fg: #f4efec;
+  }
 }
 
 body {
@@ -68,9 +79,8 @@ body {
 
 .bento-shell { max-width: var(--container-max); margin: 0 auto; padding-block: var(--section-pad-y); }
 .bento-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
-.bento-tile { min-height: 303px; transition: transform 400ms cubic-bezier(0.16, 1, 0.3, 1); }
+.bento-tile { min-height: 303px; }
 .bento-tile.featured { grid-column: span 2; grid-row: span 2; min-height: 635px; }
-.bento-tile:hover { transform: scale(1.07); }
 
 .glass-surface,
 .glass-card,
@@ -78,7 +88,13 @@ article,
 .card,
 .bento-tile,
 .product-card,
-.feature-card {
+.feature-card,
+.metric-card,
+.content-card,
+.banner,
+.popover,
+.nav-capsule,
+.ctrl-btn {
   background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
   backdrop-filter: blur(18px) saturate(180%);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
@@ -107,12 +123,15 @@ article,
 import {
   Component,
   DestroyRef,
+  ElementRef,
   afterNextRender,
   inject,
   input,
-  signal
+  signal,
+  viewChild
 } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { animate, scroll, spring } from 'motion';
 
 export interface NavEntry {
   label: string;
@@ -125,13 +144,13 @@ export interface NavEntry {
   imports: [RouterLink, RouterLinkActive],
   template: `
     <header class="nav-shell" [class.scrolled]="scrolled()">
-      <div class="scroll-meter" [style.transform]="'scaleX(' + scrollProgress() + ')'" aria-hidden="true"></div>
-      <div class="nav-capsule" [class.glass-surface]="scrolled()">
+      <div #scrollMeter class="scroll-meter" aria-hidden="true"></div>
+      <div class="nav-capsule" [class.glass-surface]="scrolled()" [style.background]="scrolled() ? 'var(--header-scrolled-bg)' : null" [style.color]="scrolled() ? 'var(--header-scrolled-fg)' : null">
         <a routerLink="/" class="brand">{{ brandName() }}</a>
 
         <nav aria-label="Primary navigation" class="desktop-links">
           @for (item of links(); track item.route) {
-            <a [routerLink]="item.route" routerLinkActive="is-active" class="nav-pill">
+            <a [routerLink]="item.route" routerLinkActive="is-active" (pointerenter)="pulse($event.target, 1.05)" (pointerleave)="pulse($event.target, 1)" class="nav-pill">
               {{ item.label }}
             </a>
           }
@@ -141,46 +160,40 @@ export interface NavEntry {
   `,
   styles: [`
     .nav-shell { position: sticky; top: 0; z-index: 40; width: 100%; padding: 0.75rem 1.25rem; }
-    .scroll-meter {
-      position: fixed; top: 0; left: 0; right: 0; height: 3px;
-      background: var(--grad-mesh); transform-origin: left center; z-index: 50;
-    }
-    .nav-capsule {
-      max-width: 1120px; margin: 0 auto; display: flex; align-items: center;
-      justify-content: space-between; gap: 1rem; padding: 0.65rem 1rem; border-radius: 16px;
-    }
-    .brand { color: var(--text-primary); font-weight: 700; text-decoration: none; }
+    .scroll-meter { position: fixed; top: 0; left: 0; right: 0; height: 3px; background: var(--grad-mesh); transform-origin: left center; z-index: 50; }
+    .nav-capsule { max-width: 1120px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.65rem 1rem; border-radius: 16px; }
+    .brand { color: inherit; font-weight: 700; text-decoration: none; }
     .desktop-links { display: none; gap: 0.5rem; align-items: center; }
-    .nav-pill {
-      min-width: 44px; min-height: 44px; display: inline-flex; align-items: center;
-      padding: 0 0.9rem; font-size: 0.9375rem; border-radius: 12px; color: var(--text-primary); text-decoration: none;
-    }
-    @media (min-width: 768px) {
-      .desktop-links { display: flex; }
-    }
+    .nav-pill { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; padding: 0 0.9rem; font-size: 0.9375rem; border-radius: 12px; color: inherit; text-decoration: none; }
+    .nav-pill.is-active { background: var(--grad-mesh); }
+    @media (min-width: 768px) { .desktop-links { display: flex; } }
   `]
 })
 export class SignatureNavComponent {
   readonly brandName = input.required<string>();
   readonly links = input<NavEntry[]>([]);
   readonly scrolled = signal(false);
-  readonly scrollProgress = signal(0);
+  private readonly meterRef = viewChild<ElementRef<HTMLElement>>('scrollMeter');
   private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
     afterNextRender(() => {
-      const update = () => {
-        const doc = document.documentElement;
-        const maxY = Math.max(1, doc.scrollHeight - window.innerHeight);
-        this.scrolled.set(window.scrollY > 18);
-        this.scrollProgress.set(Math.min(1, Math.max(0, window.scrollY / maxY)));
-      };
+      const update = () => { this.scrolled.set(window.scrollY > 18); };
       update();
       window.addEventListener('scroll', update, { passive: true });
+      const meter = this.meterRef()?.nativeElement;
+      const stopMeter = meter ? scroll(animate(meter, { transform: ['scaleX(0)', 'scaleX(1)'] })) : () => {};
       this.destroyRef.onDestroy(() => {
         window.removeEventListener('scroll', update);
+        stopMeter();
       });
     });
+  }
+
+  pulse(target: EventTarget | null, scale: number): void {
+    if (target instanceof HTMLElement && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      animate(target, { transform: `scale(${scale})` }, { type: spring, stiffness: 360, damping: 24 });
+    }
   }
 }
 ```
@@ -217,6 +230,7 @@ export interface HeroBannerSlide {
     .carousel-stage { position: relative; width: 100%; min-height: 78dvh; overflow: hidden; display: grid; align-content: end; padding: clamp(2rem, 5vw, 4rem); perspective: 1200px; transform-style: preserve-3d; }
     .hero-banner-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
     .slide-copy, .controls { position: relative; z-index: 1; }
+    .ctrl-btn { min-width: 44px; min-height: 44px; padding: 0 0.9rem; border-radius: 12px; border: 1px solid var(--border-hairline); background: var(--bg-glass); backdrop-filter: blur(18px) saturate(180%); box-shadow: var(--glass-specular); color: var(--text-primary); }
   `],
   template: `
     <section
@@ -304,6 +318,10 @@ export class HeroBannerCarouselComponent {
     const total = this.slides().length;
     if (!total) return;
     this.activeIndex.set(((idx % total) + total) % total);
+    const host = this.stageRef()?.nativeElement;
+    if (host && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      animate(host.querySelectorAll('.slide-copy'), { opacity: [0.35, 1], transform: ['translateX(14px)', 'translateX(0px)'] }, { type: spring, stiffness: 280, damping: 26 });
+    }
   }
 
   step(delta: number): void {
@@ -337,6 +355,7 @@ export class HeroBannerCarouselComponent {
 ```ts
 import { Component, DestroyRef, afterNextRender, inject, input, signal, DOCUMENT } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { animate, spring } from 'motion';
 
 type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -356,7 +375,7 @@ type ThemeMode = 'light' | 'dark' | 'system';
     </button>
     <nav data-bottom-dock aria-label="Bottom quick navigation" class="bottom-dock glass-surface">
       @for (item of items(); track item.route) {
-        <a [routerLink]="item.route" routerLinkActive="active" class="dock-link">{{ item.label }}</a>
+        <a [routerLink]="item.route" routerLinkActive="active" (pointerenter)="pulse($event.target, 1.06)" (pointerleave)="pulse($event.target, 1)" class="dock-link">{{ item.label }}</a>
       }
     </nav>
   `
@@ -393,6 +412,12 @@ export class ThemeAndDockComponent {
     this.theme.set(next);
     localStorage.setItem('konoha-theme', next);
     this.applyTheme(next);
+  }
+
+  pulse(target: EventTarget | null, scale: number): void {
+    if (target instanceof HTMLElement && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      animate(target, { transform: `scale(${scale})` }, { type: spring, stiffness: 360, damping: 24 });
+    }
   }
 }
 ```

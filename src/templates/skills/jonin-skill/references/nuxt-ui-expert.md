@@ -10,10 +10,10 @@ Canonical design system directives and production blueprints for **Nuxt 4.3 + Vu
    - Compose hero stages, sections, and file-based Nuxt routes dynamically from the 9-field design brief (`build_from_text` / `build_from_source`).
    - Keep `nuxt.config.ts` minimal without stock Nuxt UI / `@nuxtjs/tailwindcss` defaults; define custom semantic tokens (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--text-primary`, `--text-muted`, `--border-hairline`, `--accent-primary`) with WCAG AA (`>= 4.5:1`) contrast.
 2. **4-Gradient Color System, Uniform Glassmorphism & Scrolled-Header Contrast**:
-   - Apply non-purple 4-stop / 4-color gradient (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`; strictly ban ALL purple/violet/indigo/fuchsia colors) plus explicit `--header-scrolled-bg` / `--header-scrolled-fg` scrolled sticky header contrast (`>= 4.5:1` across `light`, `dark`, `system`).
-   - Enforce **uniform frosted glass** (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` hairline border, specular `inset 0 1px 0` glow) across ALL cards (`product`, `feature`, `bento`, `metric`, `content` **and nested/inner cards**), nav, and dock; ban plain white/opaque cards and ad-hoc corner tints.
+   - Apply non-purple 4-stop / 4-color gradient (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`; strictly ban ALL purple/violet/indigo/fuchsia colors and `background-blend-mode: screen` washout) via `var(--grad-*)` plus explicit `--header-scrolled-bg` / `--header-scrolled-fg` scrolled sticky header contrast (`>= 4.5:1` across `light`, `dark`, `system`).
+   - Enforce **uniform frosted glass** (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface, consistent `1px` hairline border, specular `inset 0 1px 0` glow) across ALL cards (`product`, `feature`, `bento`, `metric`, `content` **and nested/inner cards**), banners, carousels, nav/popovers/menus, and mobile dock; ban plain white/opaque cards (`bg-[var(--bg-surface)]`) and ad-hoc corner tints.
 3. **Full Motion Choreography (`motion-v` + `motion`), Drag Touch Safety & Runtime Hygiene**:
-   - Every hero stage, section, and card MUST animate via full Motion physics (`motion-v` `<Motion>`, `<AnimatePresence>`, `useSpring`/`useScroll` + `motion` `animate`, `inView`, `scroll`, `stagger` — see `jonin-skill/motion-nuxt` — never CSS-only transition effects) inside `onMounted()` with `onBeforeUnmount()` cleanup, `touch-action: none` on `@use-gesture`/drag targets, `@media (prefers-reduced-motion: reduce)`, **ban on `THREE.Clock`** (`THREE.Timer` or RAF delta), and zero console/browser/build warnings.
+   - All 5 surface categories (**cards, banners, carousels, scroll effects, and menu/dock effects**) MUST animate via full Motion physics (`motion-v` `<Motion>`, `<AnimatePresence>`, `useSpring`/`useScroll` + `motion` `animate`, `inView`, `scroll`, `stagger` — see `jonin-skill/motion-nuxt` — never CSS-only `:hover` or transition effects) inside `onMounted()` with `onBeforeUnmount()` cleanup, `touch-action: none` on `@use-gesture`/drag targets, `@media (prefers-reduced-motion: reduce)`, **ban on `THREE.Clock`** (`THREE.Timer` or RAF delta), and zero console/browser/build warnings.
 4. **Seeded Desktop Nav + Mobile-Only Bottom Dock (Zero Hamburger)**:
    - Follow seeded `desktop_nav_pattern` (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, `editorial-popover-bar` — `14px-16px` / `0.9375rem`, `>= 44x44px`, `Escape`/keyboard, zero duplicate nav DOM). On mobile (`< 768px`), render ONLY mobile-only `data-bottom-dock` (`md:hidden` / `display: none` at `>= 768px` so never visible on desktop); strictly ban hamburger toggles, mobile drawers, slide-out menus, and oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0`).
 5. **Full-Width Photographic Hero Banner Carousel & Frameless 3D**:
@@ -52,6 +52,8 @@ useHead({
   --bg-glass: rgba(18, 15, 16, 0.68);
   --text-primary: #f4efec;
   --text-muted: #c2b9b4;
+  --header-scrolled-bg: rgba(12, 10, 10, 0.92);
+  --header-scrolled-fg: #f4efec;
   --border-hairline: rgba(244, 239, 236, 0.18);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
   --accent-primary: #38bdf8;
@@ -71,8 +73,17 @@ useHead({
   --bg-glass: rgba(255, 255, 255, 0.72);
   --text-primary: #0c0a0a;
   --text-muted: #475569;
+  --header-scrolled-bg: rgba(244, 239, 236, 0.92);
+  --header-scrolled-fg: #0c0a0a;
   --border-hairline: rgba(12, 10, 10, 0.14);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-glass: rgba(18, 15, 16, 0.68); --text-primary: #f4efec;
+    --header-scrolled-bg: rgba(12, 10, 10, 0.92); --header-scrolled-fg: #f4efec;
+  }
 }
 
 body {
@@ -96,16 +107,20 @@ article,
 .card,
 .bento-tile,
 .product-card,
-.feature-card {
+.feature-card,
+.metric-card,
+.content-card,
+.banner,
+.popover,
+.nav-capsule,
+.nav-btn {
   background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
   backdrop-filter: blur(18px) saturate(180%);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--glass-specular);
   border-radius: 20px;
-  transition: transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-.glass-surface:hover { transform: scale(1.07); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -121,6 +136,7 @@ article,
 ```vue
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { Motion, useScroll, useSpring } from 'motion-v';
 import { useRoute } from '#imports';
 
 export interface NavItem {
@@ -135,12 +151,11 @@ defineProps<{
 
 const route = useRoute();
 const scrolled = ref(false);
-const progress = ref(0);
+const { scrollYProgress } = useScroll();
+const scaleX = useSpring(scrollYProgress, { stiffness: 260, damping: 28 });
 
 function syncScroll(): void {
-  const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
   scrolled.value = window.scrollY > 18;
-  progress.value = Math.min(1, Math.max(0, window.scrollY / maxY));
 }
 
 onMounted(() => {
@@ -155,22 +170,23 @@ onBeforeUnmount(() => {
 
 <template>
   <header class="nav-wrap" :class="{ scrolled }">
-    <div class="scroll-progress" :style="{ transform: `scaleX(${progress})` }" aria-hidden="true" />
-    <div class="nav-capsule">
+    <Motion as="div" class="scroll-progress" :style="{ scaleX, backgroundImage: 'var(--grad-mesh)' }" aria-hidden="true" />
+    <Motion
+      as="div"
+      class="nav-capsule"
+      :style="scrolled ? { background: 'var(--header-scrolled-bg)', color: 'var(--header-scrolled-fg)' } : undefined"
+    >
       <NuxtLink to="/" class="brand">{{ brandName }}</NuxtLink>
 
       <nav aria-label="Primary navigation" class="desktop-nav">
-        <NuxtLink
-          v-for="item in links"
-          :key="item.to"
-          :to="item.to"
-          class="nav-item"
-          :aria-current="route.path === item.to ? 'page' : undefined"
-        >
-          {{ item.label }}
-        </NuxtLink>
+        <Motion v-for="item in links" :key="item.to" as="div" :while-hover="{ scale: 1.04 }" :while-tap="{ scale: 0.96 }" :transition="{ type: 'spring', stiffness: 360, damping: 24 }">
+          <NuxtLink :to="item.to" class="nav-item relative" :aria-current="route.path === item.to ? 'page' : undefined">
+            <Motion v-if="route.path === item.to" layout-id="nav-active-pill" as="span" style="background-image: var(--grad-mesh)" class="nav-active-bg" />
+            {{ item.label }}
+          </NuxtLink>
+        </Motion>
       </nav>
-    </div>
+    </Motion>
   </header>
 </template>
 ```
@@ -311,8 +327,8 @@ onBeforeUnmount(() => {
         />
       </div>
       <div class="arrow-controls">
-        <button type="button" class="nav-btn" aria-label="Previous slide" @click="step(-1)">Prev</button>
-        <button type="button" class="nav-btn" aria-label="Next slide" @click="step(1)">Next</button>
+        <Motion as="button" type="button" class="nav-btn" :while-hover="{ scale: 1.04 }" :while-tap="{ scale: 0.95 }" aria-label="Previous slide" @click="step(-1)">Prev</Motion>
+        <Motion as="button" type="button" class="nav-btn" :while-hover="{ scale: 1.04 }" :while-tap="{ scale: 0.95 }" aria-label="Next slide" @click="step(1)">Next</Motion>
       </div>
     </div>
   </section>
@@ -323,6 +339,7 @@ onBeforeUnmount(() => {
 .hero-media { position: absolute; inset: 0; z-index: 0; }
 .hero-banner-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .hero-overlay, .carousel-controls { position: relative; z-index: 1; }
+.nav-btn { min-height: 44px; padding: 0 0.9rem; border-radius: 12px; border: 1px solid var(--border-hairline); background: var(--bg-glass); backdrop-filter: blur(18px) saturate(180%); box-shadow: var(--glass-specular); color: var(--text-primary); }
 </style>
 ```
 
@@ -330,6 +347,7 @@ onBeforeUnmount(() => {
 ```vue
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { Motion } from 'motion-v';
 defineProps<{ items: Array<{ to: string; label: string }> }>();
 type ThemeMode = 'light' | 'dark' | 'system';
 const theme = ref<ThemeMode>('system');
@@ -362,7 +380,9 @@ function cycleTheme(): void {
     Theme: {{ theme }}
   </button>
   <nav data-bottom-dock aria-label="Bottom quick navigation" class="bottom-dock glass-surface">
-    <NuxtLink v-for="item in items" :key="item.to" :to="item.to" class="dock-link">{{ item.label }}</NuxtLink>
+    <Motion v-for="item in items" :key="item.to" as="div" :while-hover="{ scale: 1.06, y: -2 }" :while-tap="{ scale: 0.94 }" :transition="{ type: 'spring', stiffness: 360, damping: 24 }">
+      <NuxtLink :to="item.to" class="dock-link">{{ item.label }}</NuxtLink>
+    </Motion>
   </nav>
 </template>
 <style scoped>

@@ -24,7 +24,8 @@ interface RuntimeBootResult {
 
 function probeRuntimeMcpBoot(runtimeDir: string, options: { timeoutMs?: number } = {}): RuntimeBootResult {
   const timeoutMs = options.timeoutMs || RUNTIME_MCP_BOOT_TIMEOUT_MS;
-  const serverPath = path.join(runtimeDir, 'dist', 'src', 'file_tools_mcp.js');
+  const fileToolsPath = path.join(runtimeDir, 'dist', 'src', 'file_tools_mcp.js');
+  const serverPath = path.join(runtimeDir, 'dist', 'src', 'server.js');
   try {
     const { smokeTestKonohaFilesMcp } = require('./runtime_mcp') as {
       smokeTestKonohaFilesMcp: (
@@ -32,7 +33,14 @@ function probeRuntimeMcpBoot(runtimeDir: string, options: { timeoutMs?: number }
         opts?: { timeoutMs?: number; serverPath?: string }
       ) => RuntimeBootResult;
     };
-    return smokeTestKonohaFilesMcp(false, { timeoutMs, serverPath });
+    const fileToolsResult = smokeTestKonohaFilesMcp(false, { timeoutMs, serverPath: fileToolsPath });
+    if (!fileToolsResult.ok) return fileToolsResult;
+    const serverResult = smokeTestKonohaFilesMcp(false, { timeoutMs, serverPath });
+    if (!serverResult.ok) {
+      return { ok: false, error: `server.js boot failed: ${serverResult.error || 'unknown error'}` };
+    }
+    const minTools = Math.min(fileToolsResult.toolCount || 0, serverResult.toolCount || 0);
+    return { ok: true, toolCount: minTools };
   } catch (err) {
     return { ok: false, error: messageOf(err) };
   }

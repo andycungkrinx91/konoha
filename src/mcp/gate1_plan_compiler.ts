@@ -171,7 +171,7 @@ function _buildFrontendTasks(
     {
       id: 'task_1',
       agent: 'jonin',
-      task: `Scaffold ${fw.display} workspace (${slug}), author the Design Brief (${DESIGN_BRIEF_FIELDS.slice(0, 4).join(', ')}), configure 4-gradient tokens, and wire Light/Dark/System [data-theme-toggle] (localStorage + matchMedia prefers-color-scheme, 0-FOUC <head> script).`,
+      task: `Scaffold ${fw.display} workspace (${slug}), author the Design Brief (${DESIGN_BRIEF_FIELDS.slice(0, 4).join(', ')}), apply non-purple 4-gradient tokens (--grad-1..--grad-4, var(--grad-mesh)/var(--grad-ambient), no screen washout), and wire Light/Dark/System [data-theme-toggle] (localStorage + matchMedia prefers-color-scheme, 0-FOUC <head> script, --header-scrolled-bg/--header-scrolled-fg).`,
       status: 'pending',
       priority: 'high'
     },
@@ -185,7 +185,7 @@ function _buildFrontendTasks(
     {
       id: 'task_3',
       agent: 'jonin',
-      task: `Call konoha.build_from_text first; ship hero layout [${heroLayout.id}] (carousel optional if multi-slide), Light/Dark/System data-theme-toggle, 4-gradient-system, full-glassmorphism, motion-choreography, mobile-only data-bottom-dock, THREE.Timer+PCFShadowMap, Phosphor icons, and report via konoha.report_from_agent.`,
+      task: `Call konoha.build_from_text first; ship hero layout [${heroLayout.id}] (carousel optional if multi-slide, >=4 slides when used), Light/Dark/System data-theme-toggle, 4-gradient-system, full-glassmorphism across all/nested cards, banners, carousels, menus & dock, full Motion choreography across cards, banners, carousels, scroll & menu effects (never CSS-only), mobile-only data-bottom-dock, THREE.Timer+PCFShadowMap, Phosphor icons, and report via konoha.report_from_agent.`,
       status: 'pending',
       priority: 'high'
     },
@@ -355,15 +355,15 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
       `- **Scaffolding:** \`${scaffoldCmd}\``,
       `- **Routing:** ${fw.routing}`,
       `- **Required Scripts:** ${fw.required_scripts.map((s) => `\`${s}\``).join(', ')}`,
-      `- **UI/Motion/3D Contract:** Call \`konoha.build_from_text\` (or \`build_from_source\`) first and \`konoha.report_from_agent\` with all UI files. Apply non-purple 4-gradient color system (\`--grad-1..--grad-4\`, \`--grad-mesh\`, \`--grad-ambient\`), Full Glassmorphism (\`backdrop-filter: blur(18px) saturate(180%)\`, 1px hairline border, inset 0 1px 0, WCAG AA >= 4.5:1), full Framer Motion choreography (\`motion/react\`, \`motion-v\`, \`svelte/motion\`, \`motion\`), Light/Dark/System \`data-theme-toggle\` (\`light|dark|system\`, \`localStorage\`, \`matchMedia\`, 0-FOUC \`<head>\`, \`--header-scrolled-bg\`/\`--header-scrolled-fg\`), compact desktop nav + mobile-only \`data-bottom-dock\` (\`md:hidden\`, \`pb-20\`, zero drawer), creative full-width \`w-full\` hero \`${heroLayout.id}\` (${heroLayout.structure}; multi-slide carousel optional), \`THREE.Timer\` + \`PCFShadowMap\`,${fw.canonical === 'nextjs' ? ' `<html data-scroll-behavior="smooth">`,' : ''} Phosphor icons (no \`lucide-*\`, 0 emojis), and \`Build by konoha\` footer + meta.`,
+      `- **UI/Motion/3D Contract:** Call \`konoha.build_from_text\` (or \`build_from_source\`) first and \`konoha.report_from_agent\` with all UI files. Apply non-purple 4-gradient color system (\`--grad-1..--grad-4\`, applied \`var(--grad-mesh)\`/\`var(--grad-ambient)\`, no \`background-blend-mode: screen\` washout), Full Glassmorphism (\`backdrop-filter: blur(18px) saturate(180%)\`, 1px hairline border, inset 0 1px 0, WCAG AA >= 4.5:1 across all/nested cards, banners, carousels, menus & dock; ban flat \`bg-white\`/\`bg-[var(--bg-surface)]\`), full Framer Motion choreography (\`motion/react\`, \`motion-v\`, \`svelte/motion\`, \`motion\` across cards, banners, carousels, scroll & menu effects — never CSS-only), Light/Dark/System \`data-theme-toggle\` (\`light|dark|system\`, \`localStorage\`, \`matchMedia\`, 0-FOUC \`<head>\`, \`--header-scrolled-bg\`/\`--header-scrolled-fg\`), compact desktop nav + mobile-only \`data-bottom-dock\` (\`md:hidden\`, \`pb-20\`, zero drawer), creative full-width \`w-full\` hero \`${heroLayout.id}\` (${heroLayout.structure}; multi-slide carousel optional), \`THREE.Timer\` + \`PCFShadowMap\`,${fw.canonical === 'nextjs' ? ' `<html data-scroll-behavior="smooth">`,' : ''} Phosphor icons (no \`lucide-*\`, 0 emojis), and \`Build by konoha\` footer + meta.`,
       `- **Live Preview:** Launch real-time builder with \`konoha dev\` (\`konoha run dev\` / \`pnpm dev\`).`
     ].join('\n'));
 
     sections.push([
       `## Implementation Phases`,
-      `1. **Phase 1 — Architecture & Tokens:** Author Design Brief, call \`konoha.build_from_text\`, scaffold ${fw.display}, wire 4-gradient tokens, glassmorphism surfaces, typography, Light/Dark/System \`data-theme-toggle\` (0-FOUC + scrolled header tokens), and ${fw.canonical === 'nextjs' ? '`<html data-scroll-behavior="smooth">` shell' : 'semantic root layout shell'}.`,
+      `1. **Phase 1 — Architecture & Tokens:** Author Design Brief, call \`konoha.build_from_text\`, scaffold ${fw.display}, wire 4-gradient tokens, uniform glassmorphism surfaces, typography, Light/Dark/System \`data-theme-toggle\` (0-FOUC + scrolled header tokens), and ${fw.canonical === 'nextjs' ? '`<html data-scroll-behavior="smooth">` shell' : 'semantic root layout shell'}.`,
       `2. **Phase 2 — Domain Data & Core Features:** Implement typed data modules and interactive flows${requirements.length > 0 ? ' (catalog/data seeding, filtering, and payment/checkout flows)' : ''}.`,
-      `3. **Phase 3 — Hero, Nav, Motion & 3D:** Build creative \`${heroLayout.id}\` full-width \`w-full\` hero, motion choreography across cards/scroll, compact desktop nav + mobile-only \`data-bottom-dock\`, frameless \`THREE.Timer\`/\`PCFShadowMap\` 3D stage, and 375/768/1440 responsive layouts.`,
+      `3. **Phase 3 — Hero, Nav, Motion & 3D:** Build creative \`${heroLayout.id}\` full-width \`w-full\` hero, full Motion choreography across cards, banners, carousels, scroll timelines, and menu/dock effects, compact desktop nav + mobile-only \`data-bottom-dock\`, frameless \`THREE.Timer\`/\`PCFShadowMap\` 3D stage, and 375/768/1440 responsive layouts.`,
       `4. **Phase 4 — Verification Gate:** Run tests, Playwright browser checks across light/dark/system, \`konoha dev --once\`, \`${fw.validation.join('`, `')}\`, \`aislop scan --changes\`, and Kage review.`
     ].join('\n'));
   } else {

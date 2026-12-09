@@ -213,6 +213,7 @@ function testDesktopNavSeededVarietyAndDeterminism(srcDir: string): void {
   for (const fw of FRAMEWORK_EXPECTATIONS) {
     const standardRaw = buildFromText(`lean-${fw.id}`, 'Online ceramics shop with product catalog and checkout', fw.id);
     const byteSize = Buffer.byteLength(standardRaw, 'utf8');
+    console.log(`    buildFromText(lean-${fw.id}): ${byteSize} bytes`);
     assert.ok(byteSize < 12000, `buildFromText(${fw.id}) standard payload must stay < 12000 B (got ${byteSize})`);
     const standardSpec = JSON.parse(standardRaw);
     assert.strictEqual(standardSpec.required_skills.length, 4, `buildFromText(${fw.id}) standard website must scope required_skills to 4 core skills, got ${standardSpec.required_skills.join(',')}`);
@@ -321,14 +322,24 @@ async function testGenerativeUiHero4SlidesAndParity(): Promise<void> {
   }
 }
 
-function testRuntimeHygienePolicyAcrossFrameworks(srcDir: string): void {
+function testRuntimeHygienePolicyAcrossFrameworks(): void {
   const { buildFromText } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'build_spec'));
   for (const fw of ['nextjs', 'nuxt', 'sveltekit', 'angular'] as const) {
     const spec = JSON.parse(buildFromText(`hygiene-${fw}`, 'Creative showcase', fw));
     const policy = String(spec.design_tokens?.runtime_hygiene_policy || '');
     const dirs = (spec.directives || []).join('\n');
     assert.ok(policy.includes('THREE.Clock') && policy.includes('PCFSoftShadowMap') && policy.includes('data-scroll-behavior="smooth"'), `${fw}: missing runtime_hygiene_policy details`);
-    assert.ok(dirs.includes('background-blend-mode') || dirs.includes('light, dark, and system'), `${fw}: directives must enforce theme & gradient fidelity`);
+    assert.ok(dirs.includes('background-blend-mode') && dirs.includes('light, dark, and system'), `${fw}: directives must enforce theme & gradient washout ban`);
+    assert.ok(dirs.includes('bg-[var(--bg-surface)]') && dirs.includes('banners + carousels + scroll + menus'), `${fw}: directives must enforce 5-surface Motion & flat card ban`);
+  }
+
+  const refsDir = path.join(ROOT, 'src', 'templates', 'skills', 'jonin-skill', 'references');
+  for (const name of ['nextjs', 'svelte', 'nuxt', 'angular']) {
+    const expert = fs.readFileSync(path.join(refsDir, `${name}-ui-expert.md`), 'utf8');
+    const motionRef = fs.readFileSync(path.join(refsDir, `motion-${name}.md`), 'utf8');
+    assert.ok(expert.includes('--header-scrolled-bg') && expert.includes('--header-scrolled-fg'), `${name}-ui-expert.md: missing scrolled header tokens`);
+    assert.ok(expert.includes('prefers-color-scheme: dark') && !expert.includes('.bento-tile:hover { transform: scale(1.07); }') && !expert.includes('.glass-surface:hover { transform: scale(1.07); }'), `${name}-ui-expert.md: missing system media query or CSS-only hover remains`);
+    assert.ok(motionRef.includes('--bg-glass') && motionRef.includes('--grad-mesh') && !motionRef.includes('bg-[var(--bg-surface)]'), `motion-${name}.md: missing full glass/gradient contract`);
   }
 }
 
@@ -346,8 +357,8 @@ async function main(): Promise<void> {
     console.log('  ok   seeded desktop nav choice is deterministic per seed and varies across seeds');
     await testGenerativeUiHero4SlidesAndParity();
     console.log('  ok   generative_ui renders 4-slide heroes and card motion with list/table/action parity');
-    testRuntimeHygienePolicyAcrossFrameworks(srcDir);
-    console.log('  ok   runtime_hygiene_policy enforces Three.js & scroll-behavior hygiene across all 4 frameworks');
+    testRuntimeHygienePolicyAcrossFrameworks();
+    console.log('  ok   runtime hygiene, 5-surface Motion & 4-framework blueprint parity verified');
     console.log('\nAll test_build_spec_framework_parity checks passed!');
   } finally {
     runtimeState.setWorkspaceRoot(prevRoot);
