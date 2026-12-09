@@ -12,6 +12,14 @@ import {
 } from './build_spec_common';
 import { readPlanArtifact } from './gate_payload';
 import { WORKSPACE_PLAN_MARKER, readWorkspacePlanFile } from './workspace_plan';
+import {
+  buildDomainSpecializedTasks,
+  hasNonScaffoldConstraint,
+  hasReadOnlyReviewIntent,
+  isSecurityAuditIntent,
+  normalizeSpecialistId,
+  resolveGate1RefinementRouting
+} from './gate1_refinement_router';
 
 export interface GatePlanTask {
   id: string;
@@ -40,6 +48,7 @@ export interface CompiledGate1Plan {
   tasks: GatePlanTask[];
   framework: string | null;
   projectTitle: string;
+  leadAgent?: string;
 }
 
 const INVOCATION_PREFIX_RE = /^(?:\/?konoha\b|\/?@(?:sannin|kage|genin|jonin|anbu|chunin|akatsuki|tokubetsu[-_]jonin|yamanaka)\b)\s*/i;
@@ -75,6 +84,7 @@ function _hasBackendOnlyOverride(goal: string): boolean {
 }
 
 export function detectFrameworkSpec(goal: string, agent: string): FrameworkSpec | null {
+  if (isSecurityAuditIntent(goal) || hasNonScaffoldConstraint(goal)) return null;
   const lower = goal.toLowerCase();
   if (/\b(?:next\.?js|nextjs)\b/.test(lower)) return BUILD_FRAMEWORKS.next;
   if (/\b(?:sveltekit|svelte\s*5|svelte)\b/.test(lower)) return BUILD_FRAMEWORKS.svelte;
@@ -285,19 +295,196 @@ function _buildEngineeringTasks(
   return _finalizeTasks(tasks, leadAgent, refinement);
 }
 
+function _appendArchitectureAndPhases(
+  sections: string[],
+  ctx: {
+    fw: FrameworkSpec | null;
+    heroLayout: HeroLayoutPatternSpec | null;
+    title: string;
+    leadAgent: string;
+    requirements: string[];
+    securityAudit: boolean;
+    wantsReport: boolean;
+  }
+): void {
+  const { fw, heroLayout, title, leadAgent, requirements, securityAudit, wantsReport } = ctx;
+  if (fw && heroLayout) {
+    const slug = _buildSlug(title);
+    const scaffoldCmd = fw.scaffold_command.replace('<project-name>', slug);
+    sections.push([
+      `## Architecture & Tech Stack`,
+      `- **Framework:** ${fw.display} (\`${fw.canonical}\`)`,
+      `- **Package Manager:** pnpm (use \`pnpm\` exclusively; never \`npm\` or \`yarn\`)`,
+      `- **Scaffolding:** \`${scaffoldCmd}\``,
+      `- **Routing:** ${fw.routing}`,
+      `- **Required Scripts:** ${fw.required_scripts.map((s) => `\`${s}\``).join(', ')}`,
+      `- **UI/Motion/3D Contract:** Call \`konoha.build_from_text\` (or \`build_from_source\`) first and \`konoha.report_from_agent\` with all UI files. Apply non-purple 4-gradient color system (\`--grad-1..--grad-4\`, applied \`var(--grad-mesh)\`/\`var(--grad-ambient)\`, no \`background-blend-mode: screen\` washout), Full Glassmorphism (\`backdrop-filter: blur(18px) saturate(180%)\`, 1px hairline border, inset 0 1px 0, WCAG AA >= 4.5:1 across all/nested cards, banners, carousels, menus & dock; ban flat \`bg-white\`/\`bg-[var(--bg-surface)]\`), full Framer Motion choreography (\`motion/react\`, \`motion-v\`, \`svelte/motion\`, \`motion\` across cards, banners, carousels, scroll & menu effects — never CSS-only), Light/Dark/System \`data-theme-toggle\` (\`light|dark|system\`, \`localStorage\`, \`matchMedia\`, 0-FOUC \`<head>\`, \`--header-scrolled-bg\`/\`--header-scrolled-fg\`), compact desktop nav + mobile-only \`data-bottom-dock\` (\`md:hidden\`, \`pb-20\`, zero drawer), creative full-width \`w-full\` hero \`${heroLayout.id}\` (${heroLayout.structure}; multi-slide carousel optional), \`THREE.Timer\` + \`PCFShadowMap\`,${fw.canonical === 'nextjs' ? ' `<html data-scroll-behavior="smooth">`,' : ''} Phosphor icons (no \`lucide-*\`, 0 emojis), and \`Build by konoha\` footer + meta.`,
+      `- **Live Preview:** Launch real-time builder with \`konoha dev\` (\`konoha run dev\` / \`pnpm dev\`).`
+    ].join('\n'));
+    sections.push([
+      `## Implementation Phases`,
+      `1. **Phase 1 — Architecture & Tokens:** Author Design Brief, call \`konoha.build_from_text\`, scaffold ${fw.display}, wire 4-gradient tokens, uniform glassmorphism surfaces, typography, Light/Dark/System \`data-theme-toggle\` (0-FOUC + scrolled header tokens), and ${fw.canonical === 'nextjs' ? '`<html data-scroll-behavior="smooth">` shell' : 'semantic root layout shell'}.`,
+      `2. **Phase 2 — Domain Data & Core Features:** Implement typed data modules and interactive flows${requirements.length > 0 ? ' (catalog/data seeding, filtering, and payment/checkout flows)' : ''}.`,
+      `3. **Phase 3 — Hero, Nav, Motion & 3D:** Build creative \`${heroLayout.id}\` full-width \`w-full\` hero, full Motion choreography across cards, banners, carousels, scroll timelines, and menu/dock effects, compact desktop nav + mobile-only \`data-bottom-dock\`, frameless \`THREE.Timer\`/\`PCFShadowMap\` 3D stage, and 375/768/1440 responsive layouts.`,
+      `4. **Phase 4 — Verification Gate:** Run tests, Playwright browser checks across light/dark/system, \`konoha dev --once\`, \`${fw.validation.join('`, `')}\`, \`aislop scan --changes\`, and Kage review.`
+    ].join('\n'));
+    return;
+  }
+  if (securityAudit) {
+    sections.push([
+      `## Architecture & Approach`,
+      `- **Execution Model:** Authorized non-destructive security audit routed through \`@${leadAgent}\`${wantsReport ? ' with `@tokubetsu-jonin` report generation' : ''} and Kage delivery verification.`,
+      `- **Boundaries:** Read-only / non-destructive verification only; zero unrequested scaffolding or fabricated CVEs.`
+    ].join('\n'));
+    sections.push([
+      `## Implementation Phases`,
+      `1. **Phase 1 — Reconnaissance & Checks:** Inspect headers, TLS, cookies, stack fingerprint, and OWASP Top-10 exposure.`,
+      `2. **Phase 2 — CVE & Risk Mapping:** Correlate detected components against verified CVEs and classify severity + remediation.`,
+      `3. **Phase 3 — Artifact Synthesis:** ${wantsReport ? 'Compile findings into the requested publication-grade report.' : 'Summarize verified security findings and remediations.'}`,
+      `4. **Phase 4 — Verification & Delivery Gate:** Confirm factual accuracy, \`aislop\` cleanliness, and Kage sign-off (>= 98% confidence).`
+    ].join('\n'));
+    return;
+  }
+  if (leadAgent === 'tokubetsu-jonin' || (wantsReport && leadAgent === 'genin')) {
+    sections.push([
+      `## Architecture & Approach`,
+      `- **Execution Model:** Read-only codebase inspection (\`@genin\`) paired with publication-grade documentation/report generation (\`@tokubetsu-jonin\` via \`konoha.document_create\`) and Kage delivery verification.`,
+      `- **Boundaries:** Zero unrequested code edits or scaffolding; every file path, symbol, metric, and finding in the artifact must come directly from observed workspace sources.`
+    ].join('\n'));
+    sections.push([
+      `## Implementation Phases`,
+      `1. **Phase 1 — Codebase Discovery:** Map workspace structure, entrypoints, dependencies, security/quality hotspots, and test coverage in read-only mode.`,
+      `2. **Phase 2 — Evidence Synthesis:** Cross-verify findings, exact file paths, and metrics against source code.`,
+      `3. **Phase 3 — Report Generation:** Author the publication-grade artifact with zero AI slop via \`konoha.document_create\`.`,
+      `4. **Phase 4 — Verification & Delivery Gate:** Validate factual accuracy, rendering hygiene, and Kage sign-off (>= 98% confidence).`
+    ].join('\n'));
+    return;
+  }
+  if (leadAgent === 'genin') {
+    sections.push([
+      `## Architecture & Approach`,
+      `- **Execution Model:** Read-only codebase exploration and technical review routed through \`@genin\` with Kage delivery verification.`,
+      `- **Boundaries:** Strictly read-only inspection; zero unrequested code edits, scaffolding, or fabricated symbol claims.`
+    ].join('\n'));
+    sections.push([
+      `## Implementation Phases`,
+      `1. **Phase 1 — Discovery & Dependency Mapping:** Map entrypoints, modules, and call flows using bounded code-intelligence tools.`,
+      `2. **Phase 2 — Deep Analysis:** Inspect edge cases, architectural boundaries, error handling, and test gaps.`,
+      `3. **Phase 3 — Evidence Synthesis:** Compile verified findings with exact file paths and line references.`,
+      `4. **Phase 4 — Verification & Delivery Gate:** Confirm factual accuracy and complete Kage review (>= 98% confidence).`
+    ].join('\n'));
+    return;
+  }
+  sections.push([
+    `## Architecture & Approach`,
+    `- **Execution Model:** Plan-first SDLC routed through \`@${leadAgent}\` with Kage delivery verification.`,
+    `- **Boundaries:** Preserve existing workspace conventions, keep source files <= 700 lines, avoid destructive commands or unrequested scope changes, and ship automated tests alongside every behavioral change.`
+  ].join('\n'));
+  sections.push([
+    `## Implementation Phases`,
+    `1. **Phase 1 — Discovery & Impact Analysis:** Inspect affected modules, contracts, and tests using bounded code-intelligence tools.`,
+    `2. **Phase 2 — Core Implementation:** Apply minimal, modular changes addressing the objective with strict type and security hygiene.`,
+    `3. **Phase 3 — Automated Testing:** Add/update targeted unit and integration tests covering regressions and edge cases.`,
+    `4. **Phase 4 — Verification & Delivery Gate:** Run build, typecheck, lint, test suite, \`aislop scan --changes\`, and Kage review.`
+  ].join('\n'));
+}
+
+function _appendDeliverablesAndCriteria(
+  sections: string[],
+  ctx: {
+    fw: FrameworkSpec | null;
+    heroLayout: HeroLayoutPatternSpec | null;
+    goal: string;
+    leadAgent: string;
+    securityAudit: boolean;
+    wantsReport: boolean;
+    targetPath: string | null;
+  }
+): void {
+  const { fw, heroLayout, goal, leadAgent, securityAudit, wantsReport, targetPath } = ctx;
+  if (fw && heroLayout) {
+    sections.push([
+      `## Target Deliverables`,
+      `- Production-ready ${fw.display} application with \`package.json\` scripts (${fw.required_scripts.map((s) => `\`${s}\``).join(', ')}, \`pnpm test\`).`,
+      `- Typed domain data modules, responsive pages matching the Architecture contract above (hero \`${heroLayout.id}\`, Light/Dark/System \`data-theme-toggle\`, 4-gradient + glass UI, mobile \`data-bottom-dock\`).`,
+      `- Automated smoke/Playwright verification script wired into the project test runner.`
+    ].join('\n'));
+    sections.push([
+      `## Verification & Acceptance Criteria`,
+      `- [ ] ${fw.validation.map((v) => `\`${v}\``).join(' and ')} exit with code 0 (0 errors, 0 warnings).`,
+      `- [ ] Automated tests and Playwright responsive checks (375px / 768px / 1440px) pass with 0 console/hydration errors.`,
+      `- [ ] \`konoha dev --once\` confirms live HTTP readiness and guarded browser launch.`,
+      `- [ ] \`aislop scan --changes\` reports 0 findings (100/100 Healthy) and Kage delivery confidence >= 98%.`
+    ].join('\n'));
+    return;
+  }
+  if (securityAudit) {
+    sections.push([
+      `## Target Deliverables`,
+      `- Verified security assessment and CVE/OWASP findings for: ${goal}`,
+      ...(targetPath ? [`- Publication-grade report artifact generated at \`${targetPath}\`.`] : [])
+    ].join('\n'));
+    sections.push([
+      `## Verification & Acceptance Criteria`,
+      `- [ ] Every reported vulnerability and CVE is backed by observed tool/scan evidence (zero fabricated claims).`,
+      `- [ ] \`aislop scan --changes\` reports 0 findings and Kage delivery confidence >= 98%.`
+    ].join('\n'));
+    return;
+  }
+  if (leadAgent === 'tokubetsu-jonin' || (wantsReport && leadAgent === 'genin')) {
+    sections.push([
+      `## Target Deliverables`,
+      `- Verified technical review findings grounded in inspected workspace files for: ${goal}`,
+      `- Publication-grade report artifact${targetPath ? ` at \`${targetPath}\`` : ''} generated via \`konoha.document_create\`.`
+    ].join('\n'));
+    sections.push([
+      `## Verification & Acceptance Criteria`,
+      `- [ ] Every referenced file, symbol, and metric matches observed workspace state (zero AI slop or fabricated claims).`,
+      `- [ ] Kage delivery confidence >= 98% with verified report output.`
+    ].join('\n'));
+    return;
+  }
+  if (leadAgent === 'genin') {
+    sections.push([
+      `## Target Deliverables`,
+      `- Evidence-backed codebase review and architectural summary for: ${goal}`
+    ].join('\n'));
+    sections.push([
+      `## Verification & Acceptance Criteria`,
+      `- [ ] Every cited file path, symbol, and behavior is verified against read-only tool output.`,
+      `- [ ] Kage delivery confidence >= 98%.`
+    ].join('\n'));
+    return;
+  }
+  sections.push([
+    `## Target Deliverables`,
+    `- Clean, tested implementation fulfilling: ${goal}`,
+    `- Regression test coverage verifying the new or fixed behavior.`
+  ].join('\n'));
+  sections.push([
+    `## Verification & Acceptance Criteria`,
+    `- [ ] Build, typecheck, lint, and targeted test suite pass with 0 errors and 0 warnings.`,
+    `- [ ] \`aislop scan --changes\` reports 0 findings and Kage delivery confidence >= 98%.`
+  ].join('\n'));
+}
+
 export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGate1Plan {
   const goal = cleanGoalPrompt(input.prompt);
+  const refinement = String(input.refinement || '').trim();
   const rawLead = String(input.selectedAgent || '').trim().toLowerCase();
   const hasExplicitSpecialist = Boolean(rawLead && rawLead !== 'sannin' && rawLead !== 'auto');
   const backendOnly = _hasBackendOnlyOverride(goal);
-  const defaultSpecialist = !backendOnly && detectFrameworkSpec(goal, 'jonin') ? 'jonin' : 'anbu';
-  const candidateLead = hasExplicitSpecialist ? rawLead : defaultSpecialist;
+  const reviewFallback = hasReadOnlyReviewIntent(goal) ? 'genin' : 'anbu';
+  const defaultSpecialist = !backendOnly && detectFrameworkSpec(goal, 'jonin') ? 'jonin' : reviewFallback;
+  const rerouted = resolveGate1RefinementRouting(goal, refinement, hasExplicitSpecialist ? rawLead : defaultSpecialist);
+  const candidateLead = rerouted.leadAgent;
   const track = String(input.executionTrack || 'full_sdlc').trim();
   const title = extractProjectTitle(goal);
-  const fw = backendOnly ? null : detectFrameworkSpec(goal, candidateLead);
+  const fw = (backendOnly || rerouted.nonScaffold || rerouted.securityAudit)
+    ? null
+    : detectFrameworkSpec(`${goal}\n${refinement}`, candidateLead);
   const requirements = _extractExplicitRequirements(goal);
-  const domainHints = inferDomainHints(goal);
-  const refinement = String(input.refinement || '').trim();
+  const domainHints = inferDomainHints(`${goal}\n${refinement}`);
   const rawSkills = Array.isArray(input.routedSkills)
     ? input.routedSkills.filter((s) => typeof s === 'string' && s.trim())
     : [];
@@ -312,6 +499,9 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
   for (const s of [...orderedRaw, ...fwRefs]) {
     if (!mergedSkills.includes(s)) mergedSkills.push(s);
   }
+  if ((rerouted.leadAgent === 'tokubetsu-jonin' || rerouted.artifact.wantsReport) && !mergedSkills.includes('tokubetsu-jonin-skill')) {
+    mergedSkills.unshift('tokubetsu-jonin-skill');
+  }
   const skillsList = mergedSkills.slice(0, 8);
 
   const preserveExisting = Array.isArray(input.existingTasks)
@@ -319,6 +509,16 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
     && !refinement;
   const useFrontendTasks = !preserveExisting && Boolean(fw);
   const leadAgent = useFrontendTasks ? 'jonin' : candidateLead;
+  const specializedTasks = !preserveExisting && !fw
+    ? buildDomainSpecializedTasks({
+        goal,
+        leadAgent,
+        refinement,
+        explicitAgents: rerouted.explicitAgents,
+        parallelWorkstreams: input.parallelWorkstreams,
+        artifact: rerouted.artifact
+      })
+    : null;
   const tasks: GatePlanTask[] = preserveExisting
     ? (input.existingTasks as GatePlanTask[]).map((t, i) => ({
       id: String(t.id || `task_${i + 1}`),
@@ -329,92 +529,39 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
     }))
     : (fw && heroLayout
       ? _buildFrontendTasks(title, fw, requirements, refinement, heroLayout)
-      : _buildEngineeringTasks(goal, leadAgent, input.parallelWorkstreams, refinement));
+      : (specializedTasks || _buildEngineeringTasks(goal, leadAgent, input.parallelWorkstreams, refinement)));
 
-  const sections: string[] = [];
-
-  const overviewLines = [
-    `## Overview & Goal`,
-    `- **Project / Scope:** ${title}`,
-    `- **Objective:** ${goal}`,
-    `- **Lead Specialist:** \`@${leadAgent}\` (Track: \`${track}\`)`,
-    ...(input.projectPath ? [`- **Target Workspace:** \`${input.projectPath}\``] : []),
-    ...(domainHints.length > 0 ? [`- **Domain Signals:** ${domainHints.join(', ')}`] : []),
-    ...(skillsList.length > 0 ? [`- **Matched Skills:** ${skillsList.map((s) => `\`${s}\``).join(', ')}`] : []),
-    ...(requirements.length > 0 ? ['', '### Explicit Requirements', ...requirements.map((r) => `- ${r}`)] : [])
+  const sections: string[] = [
+    [
+      `## Overview & Goal`,
+      `- **Project / Scope:** ${title}`,
+      `- **Objective:** ${goal}`,
+      `- **Lead Specialist:** \`@${leadAgent}\` (Track: \`${track}\`)`,
+      ...(input.projectPath ? [`- **Target Workspace:** \`${input.projectPath}\``] : []),
+      ...(domainHints.length > 0 ? [`- **Domain Signals:** ${domainHints.join(', ')}`] : []),
+      ...(skillsList.length > 0 ? [`- **Matched Skills:** ${skillsList.map((s) => `\`${s}\``).join(', ')}`] : []),
+      ...(requirements.length > 0 ? ['', '### Explicit Requirements', ...requirements.map((r) => `- ${r}`)] : [])
+    ].join('\n')
   ];
-  sections.push(overviewLines.join('\n'));
-
-  if (fw && heroLayout) {
-    const slug = _buildSlug(title);
-    const scaffoldCmd = fw.scaffold_command.replace('<project-name>', slug);
-    sections.push([
-      `## Architecture & Tech Stack`,
-      `- **Framework:** ${fw.display} (\`${fw.canonical}\`)`,
-      `- **Package Manager:** pnpm (use \`pnpm\` exclusively; never \`npm\` or \`yarn\`)`,
-      `- **Scaffolding:** \`${scaffoldCmd}\``,
-      `- **Routing:** ${fw.routing}`,
-      `- **Required Scripts:** ${fw.required_scripts.map((s) => `\`${s}\``).join(', ')}`,
-      `- **UI/Motion/3D Contract:** Call \`konoha.build_from_text\` (or \`build_from_source\`) first and \`konoha.report_from_agent\` with all UI files. Apply non-purple 4-gradient color system (\`--grad-1..--grad-4\`, applied \`var(--grad-mesh)\`/\`var(--grad-ambient)\`, no \`background-blend-mode: screen\` washout), Full Glassmorphism (\`backdrop-filter: blur(18px) saturate(180%)\`, 1px hairline border, inset 0 1px 0, WCAG AA >= 4.5:1 across all/nested cards, banners, carousels, menus & dock; ban flat \`bg-white\`/\`bg-[var(--bg-surface)]\`), full Framer Motion choreography (\`motion/react\`, \`motion-v\`, \`svelte/motion\`, \`motion\` across cards, banners, carousels, scroll & menu effects — never CSS-only), Light/Dark/System \`data-theme-toggle\` (\`light|dark|system\`, \`localStorage\`, \`matchMedia\`, 0-FOUC \`<head>\`, \`--header-scrolled-bg\`/\`--header-scrolled-fg\`), compact desktop nav + mobile-only \`data-bottom-dock\` (\`md:hidden\`, \`pb-20\`, zero drawer), creative full-width \`w-full\` hero \`${heroLayout.id}\` (${heroLayout.structure}; multi-slide carousel optional), \`THREE.Timer\` + \`PCFShadowMap\`,${fw.canonical === 'nextjs' ? ' `<html data-scroll-behavior="smooth">`,' : ''} Phosphor icons (no \`lucide-*\`, 0 emojis), and \`Build by konoha\` footer + meta.`,
-      `- **Live Preview:** Launch real-time builder with \`konoha dev\` (\`konoha run dev\` / \`pnpm dev\`).`
-    ].join('\n'));
-
-    sections.push([
-      `## Implementation Phases`,
-      `1. **Phase 1 — Architecture & Tokens:** Author Design Brief, call \`konoha.build_from_text\`, scaffold ${fw.display}, wire 4-gradient tokens, uniform glassmorphism surfaces, typography, Light/Dark/System \`data-theme-toggle\` (0-FOUC + scrolled header tokens), and ${fw.canonical === 'nextjs' ? '`<html data-scroll-behavior="smooth">` shell' : 'semantic root layout shell'}.`,
-      `2. **Phase 2 — Domain Data & Core Features:** Implement typed data modules and interactive flows${requirements.length > 0 ? ' (catalog/data seeding, filtering, and payment/checkout flows)' : ''}.`,
-      `3. **Phase 3 — Hero, Nav, Motion & 3D:** Build creative \`${heroLayout.id}\` full-width \`w-full\` hero, full Motion choreography across cards, banners, carousels, scroll timelines, and menu/dock effects, compact desktop nav + mobile-only \`data-bottom-dock\`, frameless \`THREE.Timer\`/\`PCFShadowMap\` 3D stage, and 375/768/1440 responsive layouts.`,
-      `4. **Phase 4 — Verification Gate:** Run tests, Playwright browser checks across light/dark/system, \`konoha dev --once\`, \`${fw.validation.join('`, `')}\`, \`aislop scan --changes\`, and Kage review.`
-    ].join('\n'));
-  } else {
-    sections.push([
-      `## Architecture & Approach`,
-      `- **Execution Model:** Plan-first SDLC routed through \`@${leadAgent}\` with Kage delivery verification.`,
-      `- **Boundaries:** Preserve existing workspace conventions, keep source files <= 700 lines, avoid destructive commands or unrequested scope changes, and ship automated tests alongside every behavioral change.`
-    ].join('\n'));
-
-    sections.push([
-      `## Implementation Phases`,
-      `1. **Phase 1 — Discovery & Impact Analysis:** Inspect affected modules, contracts, and tests using bounded code-intelligence tools.`,
-      `2. **Phase 2 — Core Implementation:** Apply minimal, modular changes addressing the objective with strict type and security hygiene.`,
-      `3. **Phase 3 — Automated Testing:** Add/update targeted unit and integration tests covering regressions and edge cases.`,
-      `4. **Phase 4 — Verification & Delivery Gate:** Run build, typecheck, lint, test suite, \`aislop scan --changes\`, and Kage review.`
-    ].join('\n'));
-  }
-
-  sections.push([
-    `## Tasks & TODOs`,
-    ...tasks.map((t) => `- [ ] **${t.id}** (\`@${t.agent}\`): ${t.task}`)
-  ].join('\n'));
-
-  if (fw && heroLayout) {
-    sections.push([
-      `## Target Deliverables`,
-      `- Production-ready ${fw.display} application with \`package.json\` scripts (${fw.required_scripts.map((s) => `\`${s}\``).join(', ')}, \`pnpm test\`).`,
-      `- Typed domain data modules, responsive pages matching the Architecture contract above (hero \`${heroLayout.id}\`, Light/Dark/System \`data-theme-toggle\`, 4-gradient + glass UI, mobile \`data-bottom-dock\`).`,
-      `- Automated smoke/Playwright verification script wired into the project test runner.`
-    ].join('\n'));
-
-    sections.push([
-      `## Verification & Acceptance Criteria`,
-      `- [ ] ${fw.validation.map((v) => `\`${v}\``).join(' and ')} exit with code 0 (0 errors, 0 warnings).`,
-      `- [ ] Automated tests and Playwright responsive checks (375px / 768px / 1440px) pass with 0 console/hydration errors.`,
-      `- [ ] \`konoha dev --once\` confirms live HTTP readiness and guarded browser launch.`,
-      `- [ ] \`aislop scan --changes\` reports 0 findings (100/100 Healthy) and Kage delivery confidence >= 98%.`
-    ].join('\n'));
-  } else {
-    sections.push([
-      `## Target Deliverables`,
-      `- Clean, tested implementation fulfilling: ${goal}`,
-      `- Regression test coverage verifying the new or fixed behavior.`
-    ].join('\n'));
-
-    sections.push([
-      `## Verification & Acceptance Criteria`,
-      `- [ ] Build, typecheck, lint, and targeted test suite pass with 0 errors and 0 warnings.`,
-      `- [ ] \`aislop scan --changes\` reports 0 findings and Kage delivery confidence >= 98%.`
-    ].join('\n'));
-  }
+  _appendArchitectureAndPhases(sections, {
+    fw,
+    heroLayout,
+    title,
+    leadAgent,
+    requirements,
+    securityAudit: rerouted.securityAudit,
+    wantsReport: rerouted.artifact.wantsReport
+  });
+  sections.push([`## Tasks & TODOs`, ...tasks.map((t) => `- [ ] **${t.id}** (\`@${t.agent}\`): ${t.task}`)].join('\n'));
+  _appendDeliverablesAndCriteria(sections, {
+    fw,
+    heroLayout,
+    goal,
+    leadAgent,
+    securityAudit: rerouted.securityAudit,
+    wantsReport: rerouted.artifact.wantsReport,
+    targetPath: rerouted.artifact.targetPath
+  });
 
   if (refinement) {
     const rev = typeof input.iteration === 'number' && input.iteration > 0 ? ` (Revision ${input.iteration})` : '';
@@ -429,7 +576,8 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
     planMarkdown: sections.join('\n\n'),
     tasks,
     framework: fw ? fw.canonical : null,
-    projectTitle: title
+    projectTitle: title,
+    leadAgent
   };
 }
 
@@ -460,10 +608,24 @@ export function ensureCompiledGate1Plan(
     && typeof (status.tasks[0] as Record<string, unknown>).agent === 'string')
     ? String((status.tasks[0] as Record<string, unknown>).agent).trim()
     : '';
+  let resolvedFallback = '';
+  if (!explicitAgent || ['sannin', 'auto'].includes(explicitAgent.toLowerCase())) {
+    if (nonStubTaskAgent) {
+      resolvedFallback = nonStubTaskAgent;
+    } else if (isSecurityAuditIntent(rawPrompt)) {
+      resolvedFallback = 'akatsuki';
+    } else {
+      try {
+        const { routeByKeywordsWithPrompt } = require('./workflow_sannin') as { routeByKeywordsWithPrompt: (dir: string | null, p: string) => string };
+        resolvedFallback = normalizeSpecialistId(routeByKeywordsWithPrompt(taskDir, rawPrompt));
+      } catch (_) {
+        resolvedFallback = (!_hasBackendOnlyOverride(rawPrompt) && detectFrameworkSpec(rawPrompt, 'jonin')) ? 'jonin' : 'anbu';
+      }
+    }
+  }
   const selectedAgent = (explicitAgent && !['sannin', 'auto'].includes(explicitAgent.toLowerCase()))
-    ? explicitAgent
-    : (nonStubTaskAgent
-      || (!_hasBackendOnlyOverride(rawPrompt) && detectFrameworkSpec(rawPrompt, 'jonin') ? 'jonin' : 'anbu'));
+    ? normalizeSpecialistId(explicitAgent)
+    : resolvedFallback;
 
   const compiled = compileGate1ActionPlan({
     prompt: rawPrompt,
@@ -482,6 +644,10 @@ export function ensureCompiledGate1Plan(
   });
 
   status.plan = compiled.planMarkdown;
+  if (compiled.leadAgent) {
+    status.selected_agent = compiled.leadAgent;
+    status.assigned_agent = compiled.leadAgent;
+  }
   if (force || isRawPromptTaskStub(status.tasks, rawPrompt)) {
     status.tasks = compiled.tasks;
   }

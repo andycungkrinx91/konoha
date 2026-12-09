@@ -214,7 +214,11 @@ export function isPentestTask(taskObj: unknown): boolean {
   const text = (typeof taskObj === 'string'
     ? taskObj
     : `${(taskObj as { task?: string }).task || ''} ${(taskObj as { agent?: string }).agent || ''}`).toLowerCase();
-  return ['pentest', 'penetration test', 'penetration testing', 'vulnerability scan', 'security audit', 'security test', 'vuln scan', 'devsecops'].some((k) => text.includes(k));
+  if (['pentest', 'penetration test', 'penetration testing', 'vulnerability scan', 'security audit', 'security review', 'security scan', 'security test', 'vuln scan', 'devsecops', 'zero cve', 'cve audit'].some((k) => text.includes(k))) {
+    return true;
+  }
+  const { isSecurityAuditIntent } = require('./gate1_refinement_router') as typeof import('./gate1_refinement_router');
+  return isSecurityAuditIntent(text);
 }
 
 export function isCleanValidation(validationList: unknown[] | null | undefined, isPentest = false, allowEmpty = true): boolean {

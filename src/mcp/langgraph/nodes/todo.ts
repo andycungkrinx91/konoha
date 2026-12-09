@@ -87,9 +87,14 @@ export async function todoNode(state: TodoNodeState): Promise<Record<string, unk
       }));
     } else {
       const singleWorkstreamAgent = workstreams.length === 1 && workstreams[0]?.agent ? workstreams[0].agent : null;
+      const persistedAgent = (typeof status.selected_agent === 'string' && status.selected_agent && status.selected_agent !== 'sannin')
+        ? status.selected_agent
+        : ((typeof status.assigned_agent === 'string' && status.assigned_agent && status.assigned_agent !== 'sannin')
+            ? status.assigned_agent
+            : null);
       const assignedAgent = (state.intent === 'pentest')
         ? 'akatsuki'
-        : (singleWorkstreamAgent || (status.assigned_agent as string) || 'anbu');
+        : (singleWorkstreamAgent || persistedAgent || 'anbu');
       const taskText = (workstreams.length === 1 && workstreams[0]?.task)
         ? workstreams[0].task
         : ((state.prompt as string) || 'Execute core task');

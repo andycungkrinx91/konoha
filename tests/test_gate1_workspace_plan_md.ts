@@ -318,6 +318,71 @@ async function runTests(): Promise<void> {
     assert.notStrictEqual(noNameSpec.projectTitle, 'production', 'Word suffix like hostname is must not falsely extract title');
     console.log('  ✓ SvelteKit QRIS plan defaults Lead Specialist to @jonin with @anbu + @akatsuki gates before @kage');
 
+    // Security review of live website + PDF report routes directly to @akatsuki + @tokubetsu-jonin (NO Next.js scaffold)
+    const secPrompt = '/konoha review this website https://klamby-hyva.testingnow.me/ security and hole. ensure zero CVE. give me report in docs/2026-12-09/klamby-devsite.pdf';
+    const secSpec = compileGate1ActionPlan({
+      prompt: secPrompt,
+      routedSkills: ['akatsuki-skill', 'standard-incident-report', 'antislop']
+    });
+    assert.strictEqual(secSpec.framework, null, 'External website security review must never infer Next.js/frontend framework');
+    assert.ok(secSpec.planMarkdown.includes('**Lead Specialist:** `@akatsuki`'), 'Security website review must assign Lead Specialist: @akatsuki');
+    assert.ok(secSpec.planMarkdown.includes('security_audit'), 'Domain Signals must include security_audit');
+    assert.ok(secSpec.tasks.some((t) => t.agent === 'akatsuki') && secSpec.tasks.some((t) => t.agent === 'tokubetsu-jonin'), 'Security audit + PDF tasks must assign @akatsuki and @tokubetsu-jonin');
+    assert.strictEqual(secSpec.tasks.some((t) => t.agent === 'jonin'), false, 'Security audit must not assign @jonin frontend tasks');
+
+    // Gate 1 refinement re-routes stale @jonin plan to explicitly requested @akatsuki + @tokubetsu-jonin (never hardcoded @kage)
+    const staleStatus: Record<string, any> = {
+      task_id: 'task_sec_refine_1',
+      project_path: projBackend,
+      prompt: secPrompt,
+      assigned_agent: 'jonin',
+      selected_agent: 'jonin',
+      plan_approved: false,
+      tasks: [{ id: 'task_1', agent: 'jonin', task: 'Scaffold Next.js', status: 'pending' }],
+      plan: 'stale Next.js plan'
+    };
+    const refineTaskDir = path.join(tmpRoot, 'tasks', 'task_sec_refine_1');
+    fs.mkdirSync(refineTaskDir, { recursive: true });
+    const refineOutcome = applyGate1Choice(
+      { action: 'refine', choice: 2, refinement: 'Scope is WRONG. This is NOT a Next.js build/scaffold task. Route to @akatsuki (security) for analysis and @tokubetsu-jonin for the PDF at docs/2026-12-09/klamby-devsite.pdf.' },
+      staleStatus,
+      refineTaskDir,
+      { updateTask: () => {} }
+    );
+    assert.strictEqual(refineOutcome.ok, true);
+    assert.strictEqual(staleStatus.assigned_agent, 'akatsuki', 'Gate 1 refinement must re-route assigned_agent to @akatsuki instead of hardcoding @kage');
+    const regenerated = ensureCompiledGate1Plan(staleStatus, refineTaskDir, projBackend, { forceRegenerate: true }) as string;
+    assert.ok(regenerated && regenerated.includes('**Lead Specialist:** `@akatsuki`'), 'Regenerated Gate 1 plan must lead with @akatsuki');
+    assert.ok(staleStatus.tasks.some((t: any) => t.agent === 'akatsuki') && staleStatus.tasks.some((t: any) => t.agent === 'tokubetsu-jonin'));
+    console.log('  ✓ Security website review and Gate 1 refinement route cleanly to @akatsuki + @tokubetsu-jonin without Next.js/@kage fallback');
+
+    // Deep codebase review + PDF report routes to @genin + @tokubetsu-jonin (never @anbu code implementation)
+    for (const reviewPdfPrompt of [
+      '/konoha deep review this codebase and give me result in pdf',
+      '/konoha deep review this code base and give me report in pdf'
+    ]) {
+      const revStatus: Record<string, any> = {
+        task_id: 'task_deep_review_pdf_1',
+        project_path: projBackend,
+        prompt: reviewPdfPrompt,
+        assigned_agent: 'sannin',
+        tasks: [{ id: 'task_1', agent: 'sannin', task: reviewPdfPrompt, status: 'pending' }]
+      };
+      const revPlan = ensureCompiledGate1Plan(revStatus, path.join(tmpRoot, 'tasks', 'task_deep_review_pdf_1'), projBackend, { forceRegenerate: true }) as string;
+      assert.ok(revPlan && revPlan.includes('**Lead Specialist:** `@tokubetsu-jonin`'), `Deep review + PDF must lead with @tokubetsu-jonin (${reviewPdfPrompt})`);
+      assert.ok(revPlan.includes('tokubetsu-jonin-skill'), 'Deep review + PDF Matched Skills must include tokubetsu-jonin-skill');
+      assert.ok(revStatus.tasks.some((t: any) => t.agent === 'genin'), 'Deep review + PDF must assign @genin for codebase inspection');
+      assert.ok(revStatus.tasks.some((t: any) => t.agent === 'tokubetsu-jonin'), 'Deep review + PDF must assign @tokubetsu-jonin for PDF report');
+      assert.strictEqual(revStatus.tasks.some((t: any) => t.agent === 'anbu'), false, 'Deep review + PDF must NOT assign @anbu code implementation');
+      assert.strictEqual(revPlan.includes('Implement the requested changes'), false, 'Deep review + PDF must NOT use code-mutation template');
+    }
+
+    // Read-only codebase review without PDF routes to @genin -> @kage (never @anbu)
+    const readOnlyReview = compileGate1ActionPlan({ prompt: '/konoha deep review this codebase' });
+    assert.ok(readOnlyReview.planMarkdown.includes('**Lead Specialist:** `@genin`'), 'Read-only codebase review must lead with @genin');
+    assert.strictEqual(readOnlyReview.tasks.some((t) => t.agent === 'anbu'), false, 'Read-only codebase review must NOT assign @anbu');
+    console.log('  ✓ Deep codebase review (+ PDF report) routes cleanly to @genin + @tokubetsu-jonin instead of @anbu');
+
     console.log('\nAll test_gate1_workspace_plan_md tests passed successfully!');
   } finally {
     for (const dir of cleanupDirs) {

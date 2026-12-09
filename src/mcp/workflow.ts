@@ -108,6 +108,7 @@ interface InitOptions {
   fast_track?: boolean;
   client?: string;
   budget?: number;
+  selectedAgent?: string;
 }
 
 export async function sanninWorkflowInit(taskDir: string, options: InitOptions = {}): Promise<unknown> {
@@ -122,6 +123,14 @@ export async function sanninWorkflowInit(taskDir: string, options: InitOptions =
   const isFastTrack = options.isFastTrack !== undefined ? options.isFastTrack : (options.fast_track !== undefined ? options.fast_track : false);
   const client = options.client || '';
   const sessionId = options.sessionId || options.session_id || '';
+  if (safeTaskDir && options.selectedAgent) {
+    const st = workflowCommon.loadWorkflowStatus(safeTaskDir) as Record<string, unknown>;
+    if (!st.selected_agent || st.assigned_agent === 'sannin') {
+      st.selected_agent = options.selectedAgent;
+      st.assigned_agent = options.selectedAgent;
+      workflowCommon.saveWorkflowStatus(safeTaskDir, st);
+    }
+  }
 
   return langgraph.runKonohaGraph({
     prompt,

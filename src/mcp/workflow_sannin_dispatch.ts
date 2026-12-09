@@ -181,10 +181,15 @@ export async function dispatchParallelSlicesAsync(
     './memory_subagent_async',
     '../../src/mcp/memory_subagent_async'
   ]);
+  const { runSpecialistAgentGraphAsync } = _requireModule<typeof import('./langgraph/agent_graphs')>([
+    './langgraph/agent_graphs',
+    '../../src/mcp/langgraph/agent_graphs'
+  ]);
   const settled = await Promise.allSettled(
     workstreams.map(async (ws) => {
       const { agent, options } = _buildSliceArgs(ws, sharedOptions, resolveRoutedSkillsFn);
-      const raw = await runMcpAgentAsync(agent, options);
+      const graphRun = agent ? await runSpecialistAgentGraphAsync(agent, options, (a, o) => runMcpAgentAsync(a, o)) : null;
+      const raw = graphRun ? graphRun.rawOutput : await runMcpAgentAsync(agent, options);
       return _parseSliceOutput(agent, raw);
     })
   );
@@ -310,6 +315,8 @@ export interface RecordTaskContext {
   route: SanninRouterMod.RouteDecision;
   invocationMode: string;
   directSubagent: string | null;
+  selectedAgent?: string | null;
+  parallelWorkstreams?: Array<{ agent: string; domain: string; ready_to_dispatch: boolean; task?: string }>;
   loadStatus: (dir: string) => Record<string, unknown>;
   saveStatus: (dir: string, st: Record<string, unknown>) => void;
   initAdvisor: (opts: { client?: string; status?: Record<string, unknown>; goal?: string; todos?: TodoItemShape[] }) => unknown;
@@ -319,10 +326,13 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
   const {
     sdlcManager, taskId, effPrompt, sdlcConfig, dorResult, executionTrack, editDiscipline, flowHash,
     routedSkills, resolvedProjPath, resolvedSessionId, actClient, resolvedTaskDir,
-    route, invocationMode, directSubagent, loadStatus, saveStatus, initAdvisor
+    route, invocationMode, directSubagent, selectedAgent, parallelWorkstreams, loadStatus, saveStatus, initAdvisor
   } = ctx;
   try {
     const existingTask = sdlcManager.getTask(taskId);
+    const normSelected = typeof selectedAgent === 'string' && selectedAgent.trim()
+      ? selectedAgent.trim().replace(/_/g, '-')
+      : '';
     const nextEvidence = {
       ...(existingTask && existingTask.evidence && typeof existingTask.evidence === 'object' ? existingTask.evidence : {}),
       execution_track: executionTrack,
@@ -332,7 +342,8 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
       active_skills: routedSkills,
       route_mode: route ? route.mode : undefined,
       invocation_mode: invocationMode,
-      direct_subagent: directSubagent || undefined
+      direct_subagent: directSubagent || undefined,
+      selected_agent: normSelected || undefined
     };
     const nextStatus = (sdlcConfig.dor_mode === 'enforced' && !dorResult.ready)
       ? 'blocked'
@@ -366,6 +377,13 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
     st.edit_discipline = editDiscipline || 'standard';
     st.invocation_mode = invocationMode || 'konoha_orchestrator';
     if (directSubagent) st.direct_subagent = directSubagent.replace(/_/g, '-');
+    if (normSelected) {
+      st.selected_agent = normSelected;
+      if (!st.assigned_agent || st.assigned_agent === 'sannin') st.assigned_agent = normSelected;
+    }
+    if (Array.isArray(parallelWorkstreams) && parallelWorkstreams.length > 0 && !Array.isArray(st.parallel_workstreams)) {
+      st.parallel_workstreams = parallelWorkstreams;
+    }
     st.session_id = resolvedSessionId;
     st.project_path = resolvedProjPath;
     if (actClient && actClient !== 'unattributed' && actClient !== 'unknown') st.client = actClient;

@@ -557,6 +557,7 @@ const DESIGN_BRIEF_FIELDS: readonly string[] = [
 ];
 
 const DOMAIN_VECTORS: readonly DomainVector[] = [
+  { id: 'security_audit', keywords: ['security', 'cve', 'owasp', 'pentest', 'penetration test', 'vulnerability', 'nikto', 'nmap', 'xss', 'sqli', 'ssrf', 'idor', 'hardening', 'threat model'] },
   { id: 'corporate_business', keywords: ['corporate', 'business site', 'production website', 'consultancy', 'firm', 'company website'] },
   { id: 'saas_production', keywords: ['saas', 'platform', 'subscription', 'pricing', 'waitlist', 'product launch'] },
   { id: 'ai_developer_tools', keywords: ['ai', 'llm', 'model', 'developer tool', 'sdk', 'api', 'agent'] },

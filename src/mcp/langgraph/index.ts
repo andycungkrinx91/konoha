@@ -378,4 +378,21 @@ async function runKonohaGraph(input: GraphStateInput, options: GraphOptions = {}
   }
 }
 
-export { createGraphBuilder, buildKonohaGraph, getWorkflowGraph, runKonohaGraph, formatGraphOutput, KonohaWorkflowState, KonohaCheckpointSaver };
+const agentGraphs = require('./agent_graphs') as typeof import('./agent_graphs');
+const { AGENT_GRAPH_SPECS } = require('./agent_graph_specs') as typeof import('./agent_graph_specs');
+
+export {
+  createGraphBuilder,
+  buildKonohaGraph,
+  getWorkflowGraph,
+  runKonohaGraph,
+  formatGraphOutput,
+  KonohaWorkflowState,
+  KonohaCheckpointSaver,
+  AGENT_GRAPH_SPECS,
+};
+export const ALL_AGENT_GRAPH_IDS = agentGraphs.ALL_AGENT_GRAPH_IDS;
+export const buildSpecialistAgentGraph = agentGraphs.buildSpecialistAgentGraph;
+export const getSpecialistAgentGraph = agentGraphs.getSpecialistAgentGraph;
+export const runSpecialistAgentGraphAsync = agentGraphs.runSpecialistAgentGraphAsync;
+export const recordAgentGraphReport = agentGraphs.recordAgentGraphReport;

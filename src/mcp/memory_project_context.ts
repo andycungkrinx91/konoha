@@ -651,6 +651,9 @@ function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
   }
 
   _notifyKageReview(cleanAgent, finalStatus, verified, { summary: reportSummary, effTaskId, filesModified: opts.filesModified, actClient });
+  try {
+    void (require('./langgraph/agent_graphs') as typeof import('./langgraph/agent_graphs')).recordAgentGraphReport({ agentName: cleanAgent, taskDir: safeTaskDir || opts.taskDir || null, taskId: effTaskId, verdict: finalStatus, summary: reportSummary, verified });
+  } catch (_) { /* best-effort child graph sync */ }
   const advisorFields: AnyRec = {};
   if (result.advisor_interrupted) {
     advisorFields.advisor_status = result.advisor_status;

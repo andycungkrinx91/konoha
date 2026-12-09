@@ -127,6 +127,16 @@ async function runRoutingRegressionChecks() {
 
       const real3d = 'Generate 3d model of a lantern in Blender, run manifold CSG checks, and export GLB with PBR texture';
       assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, real3d), 'yamanaka');
+
+      const secWebsitePrompt = '/konoha review this website https://klamby-hyva.testingnow.me/ security and hole. ensure zero CVE. give me report in docs/2026-12-09/klamby-devsite.pdf';
+      assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, secWebsitePrompt), 'akatsuki');
+      const secStreams = detectParallelWorkstreams(secWebsitePrompt);
+      assert.ok(secStreams.some((w) => w.agent === 'akatsuki'), 'security website prompt must include akatsuki workstream');
+      assert.ok(secStreams.some((w) => w.agent === 'tokubetsu-jonin'), 'PDF report request must include tokubetsu-jonin workstream');
+      assert.ok(!secStreams.some((w) => w.agent === 'jonin'), 'security website audit must not spawn jonin frontend workstream');
+
+      const reviewPdfPrompt = '/konoha deep review this codebase and give me result in pdf';
+      assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, reviewPdfPrompt), 'tokubetsu-jonin');
     });
 
     const tieConn = getDb();

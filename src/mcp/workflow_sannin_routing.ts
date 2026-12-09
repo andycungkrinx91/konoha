@@ -3,6 +3,10 @@
 import * as crypto from 'node:crypto';
 
 const { sanitizePromptForRouting } = require('./sannin_keyword_scoring') as typeof import('./sannin_keyword_scoring');
+const {
+  detectArtifactOutputIntent,
+  isSecurityAuditIntent
+} = require('./gate1_refinement_router') as typeof import('./gate1_refinement_router');
 
 interface WorkstreamEntry {
   agent: string;
@@ -88,6 +92,8 @@ function detectParallelWorkstreams(prompt = ''): WorkstreamEntry[] {
   if (!prompt || typeof prompt !== 'string') return [];
   const p = sanitizePromptForRouting(prompt);
   if (!p) return [];
+  const securityAudit = isSecurityAuditIntent(prompt);
+  const artifact = detectArtifactOutputIntent(prompt);
   const workstreams: WorkstreamEntry[] = [];
   if (/\b(explore|trace|map dependencies|symbol search|codebase survey|scout)\b/i.test(p)) {
     workstreams.push({ agent: 'genin', domain: 'exploration', ready_to_dispatch: true });
@@ -98,16 +104,16 @@ function detectParallelWorkstreams(prompt = ''): WorkstreamEntry[] {
   if (/\b(architecture review|system design|threat model review|adr|risk assessment|kage review)\b/i.test(p)) {
     workstreams.push({ agent: 'kage', domain: 'architecture', ready_to_dispatch: true });
   }
-  if (/\b(frontend|ui|css|html|tailwind|component|react|vue|svelte|page|screen|client-side)\b/i.test(p)) {
+  if (!securityAudit && /\b(frontend|ui|css|html|tailwind|component|react|vue|svelte|page|screen|client-side)\b/i.test(p)) {
     workstreams.push({ agent: 'jonin', domain: 'frontend', ready_to_dispatch: true });
   }
-  if (/\b(backend|api|database|db|migration|endpoint|server|controller|service|sql|schema|postgres|redis)\b/i.test(p)) {
+  if (!securityAudit && /\b(backend|api|database|db|migration|endpoint|server|controller|service|sql|schema|postgres|redis)\b/i.test(p)) {
     workstreams.push({ agent: 'anbu', domain: 'backend', ready_to_dispatch: true });
   }
-  if (/\b(docs|documentation|user guide|api spec|readme|architecture doc|tutorial|manual)\b/i.test(p)) {
+  if (artifact.wantsReport || /\b(docs|documentation|user guide|api spec|readme|architecture doc|tutorial|manual|pdf|docx|pptx|xlsx|report)\b/i.test(p)) {
     workstreams.push({ agent: 'tokubetsu-jonin', domain: 'documentation', ready_to_dispatch: true });
   }
-  if (/\b(security audit|penetration test|pentest|red team|blue team|vulnerability|cve|owasp|threat model)\b/i.test(p)) {
+  if (securityAudit || /\b(security audit|security review|security scan|security hole|penetration test|pentest|red team|blue team|vulnerability|cve|owasp|threat model|xss|sqli|ssrf|idor|nikto|nmap|hardening)\b/i.test(p)) {
     workstreams.push({ agent: 'akatsuki', domain: 'security', ready_to_dispatch: true });
   }
   if (/\b(3d model|three\.js|threejs|blender|manifold|glb|gltf|spatial asset)\b/i.test(p)) {

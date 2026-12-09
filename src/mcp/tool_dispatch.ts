@@ -226,8 +226,17 @@ function _dispatchAgentDelegation(
   toolName: string,
   args: AnyRec,
   callerIdentity: string,
-  agentRunner: AgentRunner = runMcpAgent
+  agentRunner: AgentRunner = runMcpAgent,
+  useSpecialistGraph = false
 ): string | Promise<string> | null {
+  const delegatable = getCanonicalAgentNames().filter((n) => n !== 'sannin');
+  if (!delegatable.includes(normalizeAgentName(toolName))) return null;
+
+  if (useSpecialistGraph) {
+    const { dispatchSpecialistFromMcpArgs } = require('./langgraph/agent_graphs') as typeof import('./langgraph/agent_graphs');
+    return dispatchSpecialistFromMcpArgs(toolName, args, { callerIdentity, projectPath: String(runtimeState.getWorkspaceRoot() || ''), flowHash: _resolveFlowHash(args, args.task_dir), runner: agentRunner as (a: string, o: Record<string, unknown>) => Promise<string> });
+  }
+
   if (toolName === 'akatsuki') {
     const akatsukiExplicitLab = Boolean(
       args.workflow_type || args.standalone || args.authorized !== undefined || args.execute_workflow || args.run_workflow
@@ -240,22 +249,14 @@ function _dispatchAgentDelegation(
     }
   }
 
-  const delegatable = getCanonicalAgentNames().filter((n) => n !== 'sannin');
-  if (!delegatable.includes(normalizeAgentName(toolName))) return null;
-
   let extraContext = args.context;
   let extraConstraints = args.constraints;
   if (toolName === 'yamanaka' && (args.preset !== undefined || args.mode !== undefined)) {
     try {
-      const { resolveYamanakaPreset } = require('../workflow/yamanaka/presets') as typeof import('../workflow/yamanaka/presets');
-      const resolved = resolveYamanakaPreset(args.preset, args);
-      const presetSummary = `Yamanaka Studio Preset: ${resolved.preset?.id || 'none'} | Mode: ${resolved.mode} | Quality: ${resolved.quality_preset} | Polycount: ${resolved.target_polycount ?? 'default'} | Texture: ${resolved.texture_resolution}px | Archetype: ${resolved.archetype} | Profile: ${resolved.profile} | Compute: ${resolved.compute}`;
-      extraConstraints = typeof extraConstraints === 'string' && extraConstraints.trim()
-        ? `${extraConstraints.trim()}\n${presetSummary}`
-        : presetSummary;
-      if (typeof extraContext === 'string' && extraContext.trim()) {
-        extraContext = `${extraContext.trim()}\n${presetSummary}`;
-      }
+      const { applyYamanakaPresetConstraints } = require('./langgraph/agent_graphs') as typeof import('./langgraph/agent_graphs');
+      const applied = applyYamanakaPresetConstraints(args, extraContext, extraConstraints);
+      extraContext = applied.context;
+      extraConstraints = applied.constraints;
     } catch (err) {
       return JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
     }
@@ -647,7 +648,7 @@ async function executeTool(toolName: string, args: AnyRec = {}): Promise<string>
         detail: String(boundedArgs.task || boundedArgs.prompt || boundedArgs.instructions || '').slice(0, 120)
       });
     }
-    const delegationRes = await _dispatchAgentDelegation(toolName, boundedArgs, agent, runMcpAgentAsync);
+    const delegationRes = await _dispatchAgentDelegation(toolName, boundedArgs, agent, runMcpAgentAsync, true);
     if (delegationRes !== null) {
       return recordOutcome(typeof delegationRes === 'object' ? JSON.stringify(delegationRes) : delegationRes as string);
     }

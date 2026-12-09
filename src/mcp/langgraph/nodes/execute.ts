@@ -249,20 +249,13 @@ async function _executeTaskBranchConcurrently(
     }
 
     if (!branchResult) {
-      const rawMcp = await runMcpAgentAsync(targetAgent, {
-        task: task.task || task.description || `Execute task slice ${task.id}`,
-        projectPath,
-        taskDir,
-        taskId: task.id,
-        client: spawnClient,
-        worktree: task.worktree_path || null
+      const { runDelegatedSliceViaSpecialistGraph } = require('../agent_graphs') as typeof import('../agent_graphs');
+      const { rawMcp, langgraph } = await runDelegatedSliceViaSpecialistGraph({
+        targetAgent, task, projectPath, taskDir, spawnClient, parentThreadId: state.threadId || null, status, runner: (a, o) => runMcpAgentAsync(a, o)
       });
       let parsedMcp: {
-        agent?: string;
-        model?: string;
-        spawn_directive?: unknown;
-        spawn_error?: unknown;
-        advisor_steers_delivered?: Array<Record<string, unknown>>;
+        agent?: string; model?: string; spawn_directive?: unknown; spawn_error?: unknown;
+        advisor_steers_delivered?: Array<Record<string, unknown>>; langgraph?: unknown;
       } = {};
       try { parsedMcp = JSON.parse(rawMcp); } catch (_) { parsedMcp = {}; }
       const { steers: combinedSteers, steeringDirective } = _collectDirectiveSteers(
@@ -297,6 +290,7 @@ async function _executeTaskBranchConcurrently(
         error_code: errCode || undefined,
         pending_advisor_steers: combinedSteers.length > 0 ? combinedSteers : undefined,
         steering_directive: steeringDirective,
+        langgraph: parsedMcp.langgraph || langgraph,
         summary: isRealFailure
           ? String(deferredSpawnFailure?.error || `Child spawn failed for @${targetAgent} (${task.id})`)
           : `Spawn directive prepared for @${targetAgent} slice (${task.id}); no child process was started by the MCP runner`,
@@ -517,6 +511,9 @@ function advancePostExecutionPhase(status: ExecuteStatus, state: ExecuteState, a
     }
     const isRemediating = status.slop_cycles && status.slop_cycles > 0;
     const isDirectSubagent = status.invocation_mode === 'direct_subagent' || state.invocationMode === 'direct_subagent';
+    const docSlice = (status.tasks || []).find((t) => normalizeAgentName(t.agent || '') === 'tokubetsu_jonin' && t.status === 'completed');
+    const docSummary = docSlice?.result && typeof docSlice.result === 'object' ? (docSlice.result as { summary?: unknown }).summary : undefined;
+    if (docSlice && !status.report && !state.report) status.report = String(docSummary || defaultReport);
     if (isRemediating || isDirectSubagent || status.report || state.report) {
       _runMandatoryAkatsukiPreReview(status, state, taskDir);
       status.phase = 'review';

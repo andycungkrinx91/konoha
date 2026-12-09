@@ -202,7 +202,8 @@ function _delegationGuard(state: AnyRec, status: AnyRec, taskDir: string): AnyRe
       spawn_state: t.spawn_state || 'directive_only',
       spawn_directive: t.spawn_directive || null,
       cli_fallback: t.result?.cli_fallback || t.result?.spawn_error?.cli_fallback || null,
-      spawn_error: t.spawn_error || t.result?.spawn_error || null
+      spawn_error: t.spawn_error || t.result?.spawn_error || null,
+      ...(t.result?.reason ? { rejection_reason: t.result.reason } : {})
     }));
   const payload = {
     status,

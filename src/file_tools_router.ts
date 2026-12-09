@@ -366,6 +366,7 @@ const ASYNC_TOOL_HANDLERS: Record<string, ToolHandler> = {
   chunin: (a) => runNodeSkillToolAsync('chunin', a),
   tokubetsu_jonin: (a) => runNodeSkillToolAsync('tokubetsu_jonin', a),
   genin: (a) => runNodeSkillToolAsync('genin', a),
+  report_from_agent: (a) => runNodeSkillToolAsync('report_from_agent', a),
   code_index: (a) => getCodeIntelTools().code_index_async(a),
   code_search: (a) => getCodeIntelTools().code_search_async(a),
   code_symbol: (a) => getCodeIntelTools().code_symbol_async(a),

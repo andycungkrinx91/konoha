@@ -613,14 +613,9 @@ function applyGate1Choice(
   }
 
   if (choiceObj.action === 'regenerate' || choiceObj.action === 'refine' || choiceObj.action === 'custom') {
-    status.plan_approved = false;
-    status.hitl_gate = null;
-    status.phase = 'plan';
-    status.assigned_agent = 'kage';
-    status.current_dispatch = null;
-    status.plan_rejected_count = (status.plan_rejected_count || 0) + 1;
     const feedbackNotes = choiceObj.refinement || '';
-    if (feedbackNotes) status.plan_refinement = feedbackNotes;
+    const { applyGate1RefinementToStatus } = require('./gate1_refinement_router') as typeof import('./gate1_refinement_router');
+    applyGate1RefinementToStatus(status as Record<string, unknown>, feedbackNotes);
     try {
       sdlcManager.updateTask(rootTaskId, { status: 'pending_plan_approval', evidence: { gate1_verdict: 'rejected_for_regeneration', feedback: feedbackNotes, iteration: status.plan_rejected_count } });
     } catch (err) {

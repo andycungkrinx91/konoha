@@ -61,15 +61,20 @@ export async function remediateNode(
   }
 
   status.phase = 'execute';
-  status.assigned_agent = 'anbu';
+  let pendingAgent = '';
   if (Array.isArray(status.tasks)) {
     for (const rawTask of status.tasks) {
-      const t = rawTask as { status?: string; needs_remediation?: unknown };
+      const t = rawTask as { status?: string; needs_remediation?: unknown; agent?: string };
       if (t.status !== 'completed' || t.needs_remediation) {
         t.status = 'pending';
+        if (!pendingAgent && typeof t.agent === 'string' && t.agent.trim()) pendingAgent = t.agent.trim();
       }
     }
   }
+  const fallbackAgent = typeof status.selected_agent === 'string' && status.selected_agent !== 'sannin'
+    ? status.selected_agent
+    : (typeof status.assigned_agent === 'string' && status.assigned_agent !== 'sannin' ? status.assigned_agent : 'anbu');
+  status.assigned_agent = pendingAgent || fallbackAgent;
   const clientStr = state.client || (typeof status.client === 'string' ? status.client : '');
   const todoSync = todoSyncMod.syncTodoAndWalkthrough(status, { client: clientStr, taskDir });
   if (taskDir) workflowCommon.saveWorkflowStatus(taskDir, status);
