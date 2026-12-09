@@ -4,7 +4,7 @@ import type { DoctorContext } from '../lib/cli_types.js';
 
 const fs = require('fs');
 const path = require('path');
-const { fileExists, ensureDir, swallow } = require('@konoha/kernel');
+const { fileExists, ensureDir, swallow, isSamePath } = require('@konoha/kernel');
 const { copyFile } = require('../lib/prompt');
 const {
   PROJECT_ROOT,
@@ -25,8 +25,8 @@ const { checkPython } = require('../lib/runtime_lifecycle');
 
 function isUsableDoctorSourceRoot(candidate: string): boolean {
   if (!candidate) return false;
+  if (isSamePath(candidate, SKILLS_DB_DIR)) return false;
   const resolved = path.resolve(candidate);
-  if (resolved === path.resolve(SKILLS_DB_DIR)) return false;
   if (!fileExists(path.join(resolved, 'dist', 'src')) || !fileExists(path.join(resolved, 'package.json'))) return false;
   const vsRunning = assessSourceRootFreshness(resolved);
   if (vsRunning.stale) return false;
@@ -222,7 +222,7 @@ function repairFileToolsSubsystem(context: DoctorContext, sourceRoot: string | n
     context.record('Runtime Subdirectories', 'HEALTHY', 'All runtime subdirectories verified');
   }
 
-  if (fileExists(pkgAssetsDir) && path.resolve(pkgAssetsDir) !== path.resolve(path.join(SKILLS_DB_DIR, 'assets'))) {
+  if (fileExists(pkgAssetsDir) && !isSamePath(pkgAssetsDir, path.join(SKILLS_DB_DIR, 'assets'))) {
     copyRuntimeAssets(pkgAssetsDir, copyRecursive);
     context.record(
       'Runtime Grammars (assets/grammars)',
@@ -353,14 +353,14 @@ function resolveDependencyRepairSourceRoot(): string {
   const localRoot = fileExists(path.join(path.resolve(SRC_DIR, '..'), 'package.json'))
     ? path.resolve(SRC_DIR, '..')
     : path.resolve(DIST_SRC_DIR, '..', '..');
-  if (path.resolve(localRoot) !== path.resolve(SKILLS_DB_DIR)) return localRoot;
+  if (!isSamePath(localRoot, SKILLS_DB_DIR)) return localRoot;
   const markerPath = path.join(SKILLS_DB_DIR, '.package_root');
   if (!fileExists(markerPath)) return localRoot;
   try {
     const recorded = fs.readFileSync(markerPath, 'utf-8').trim();
     if (
       recorded &&
-      path.resolve(recorded) !== path.resolve(SKILLS_DB_DIR) &&
+      !isSamePath(recorded, SKILLS_DB_DIR) &&
       fileExists(path.join(recorded, 'package.json')) &&
       fileExists(path.join(recorded, 'node_modules'))
     ) {

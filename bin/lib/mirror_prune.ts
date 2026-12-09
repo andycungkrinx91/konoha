@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { fileExists, rmSyncWithRetry } = require('./prompt') as typeof import('./prompt.js');
-const { swallow } = require('@konoha/kernel');
+const { swallow, isSamePath } = require('@konoha/kernel');
 
 export type PruneMirrorOptions = import('./prompt.js').WinFsRetryOptions & {
   skipRelPaths?: ReadonlySet<string>;
@@ -46,7 +46,7 @@ function pruneMissingDirEntries(
       removed += pruneMissingDirEntries(srcItem, destItem, root, options, relPath);
     }
   }
-  if (path.resolve(destDir) !== path.resolve(root)) {
+  if (!isSamePath(destDir, root)) {
     try {
       if (fs.readdirSync(destDir).length === 0) {
         rmSyncWithRetry(destDir, { recursive: true, force: true }, options);
@@ -68,7 +68,7 @@ function pruneRemovedMirrorFiles(
   options?: PruneMirrorOptions
 ): number {
   if (!fileExists(srcDir) || !fileExists(destDir)) return 0;
-  if (path.resolve(srcDir) === path.resolve(destDir)) return 0;
+  if (isSamePath(srcDir, destDir)) return 0;
   return pruneMissingDirEntries(srcDir, destDir, destDir, options);
 }
 
@@ -180,7 +180,7 @@ function verifyRuntimeSyncParity(sourceRoot: string, destDir: string): RuntimeSy
   if (!destDir || !fileExists(destDir)) {
     return { ok: false, checked: 0, mismatches: [`destDir missing: ${destDir}`] };
   }
-  if (path.resolve(sourceRoot) === path.resolve(destDir)) {
+  if (isSamePath(sourceRoot, destDir)) {
     return { ok: true, checked: 0, mismatches: [] };
   }
   const mismatches: string[] = [];

@@ -160,7 +160,6 @@
     "test_sqlite_immediate.ts",
     "test_stack_detector.ts",
     "test_stale_tasks_and_workspaces.ts",
-    "test_structured_delegation.ts",
     "test_subagent_permission_parity.ts",
     "test_tarball_copyleft_scan.ts",
     "test_tarball_package_cli.ts",

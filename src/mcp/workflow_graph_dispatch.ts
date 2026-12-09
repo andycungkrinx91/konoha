@@ -164,7 +164,8 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
       langgraph_checkpoint: checkpoint
     };
   }
-  if (!graphInit.hitlPending && (graphInit.status === 'paused_budget_exceeded' || graphInit.budgetExceeded)) {
+  const isWorkflowDone = graphInit.workflow_complete === true || (graphInit.phase === 'done' && graphInit.status === 'completed');
+  if (!graphInit.hitlPending && !isWorkflowDone && (graphInit.status === 'paused_budget_exceeded' || graphInit.budgetExceeded)) {
     return {
       ...parsedSannin,
       ...graphInit,

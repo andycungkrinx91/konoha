@@ -17,6 +17,7 @@ const {
 const { fileExists, ensureDir, copyFile } = require('./prompt');
 const { info, warn, getCliVersion } = require('./format');
 const { copyBundledModelAssets } = require('./runtime_lifecycle');
+const { canonicalExistingPath, isSamePath } = require('@konoha/kernel');
 const deployUtils = require('../../src/deploy_utils');
 
 const REPO_ROOT = PROJECT_ROOT;
@@ -65,7 +66,7 @@ function assessSourceRootFreshness(sourceRoot: string, repoRoot: string = REPO_R
   const resolvedSource = path.resolve(sourceRoot);
   const resolvedRepo = path.resolve(repoRoot);
   const repoVersion = readPackageVersionSafe(path.join(resolvedRepo, 'package.json'));
-  if (resolvedSource === resolvedRepo) {
+  if (isSamePath(sourceRoot, repoRoot)) {
     return { stale: false, sourceVersion: repoVersion, repoVersion };
   }
   const sourceVersion = readPackageVersionSafe(path.join(resolvedSource, 'package.json'));
@@ -76,7 +77,7 @@ function assessSourceRootFreshness(sourceRoot: string, repoRoot: string = REPO_R
 }
 
 function copyIfDifferent(src: string, dest: string): boolean {
-  if (path.resolve(src) === path.resolve(dest)) return false;
+  if (isSamePath(src, dest)) return false;
   let filesEqual = false;
   try {
     const destStat = fs.lstatSync(dest);
@@ -141,7 +142,7 @@ function copyRecursiveIfDifferent(src: string, dest: string): void {
 }
 
 function copyDirectoryFiles(srcDir: string, destDir: string): void {
-  if (!fileExists(srcDir) || path.resolve(srcDir) === path.resolve(destDir)) return;
+  if (!fileExists(srcDir) || isSamePath(srcDir, destDir)) return;
   ensureDir(destDir);
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
     if (entry.isFile()) {
@@ -155,14 +156,14 @@ function copyRuntimeAssets(assetsSrc: string, copyTree: (src: string, dest: stri
   for (const entry of fs.readdirSync(assetsSrc, { withFileTypes: true })) {
     if (entry.isFile() && entry.name.endsWith('.vsix')) {
       const destFile = path.join(SKILLS_DB_DIR, 'assets', entry.name);
-      if (path.resolve(path.join(assetsSrc, entry.name)) !== path.resolve(destFile)) {
+      if (!isSamePath(path.join(assetsSrc, entry.name), destFile)) {
         ensureDir(path.join(SKILLS_DB_DIR, 'assets'));
         copyFile(path.join(assetsSrc, entry.name), destFile);
       }
     } else if (entry.isDirectory() && entry.name === 'grammars') {
       const grammarsSrc = path.join(assetsSrc, 'grammars');
       const grammarsDest = path.join(SKILLS_DB_DIR, 'assets', 'grammars');
-      if (path.resolve(grammarsSrc) !== path.resolve(grammarsDest)) copyTree(grammarsSrc, grammarsDest);
+      if (!isSamePath(grammarsSrc, grammarsDest)) copyTree(grammarsSrc, grammarsDest);
     } else if (entry.isDirectory() && entry.name === 'models') {
       copyBundledModelAssets(path.join(assetsSrc, 'models'), path.join(SKILLS_DB_DIR, 'assets', 'models'));
     }
@@ -220,7 +221,7 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     if (fileExists(item.srcStatic)) skipRelPaths.add(`src/${item.staticFile}`);
   }
   const upgradeVerify = require('./upgrade_verify');
-  if (path.resolve(srcDist) !== path.resolve(destDist)) {
+  if (!isSamePath(srcDist, destDist)) {
     copyTree(srcDist, destDist);
     upgradeVerify.pruneStaleDistArtifacts(srcDist, destDist);
     upgradeVerify.pruneRemovedMirrorFiles(srcDist, destDist, { skipRelPaths });
@@ -232,11 +233,11 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     if (fileExists(item.srcStatic)) copyIfDifferent(item.srcStatic, path.join(distSrcDest, item.staticFile));
   }
   const templatesDest = path.join(destDist, 'templates');
-  if (fileExists(templatesSrc) && path.resolve(templatesSrc) !== path.resolve(templatesDest)) {
+  if (fileExists(templatesSrc) && !isSamePath(templatesSrc, templatesDest)) {
     copyTree(templatesSrc, templatesDest);
     upgradeVerify.pruneRemovedMirrorFiles(templatesSrc, templatesDest);
   }
-  if ((fileExists(path.join(sourceRoot, 'src', 'templates')) || fileExists(path.join(srcDist, 'templates'))) && path.resolve(sourceRoot) !== path.resolve(SKILLS_DB_DIR)) {
+  if ((fileExists(path.join(sourceRoot, 'src', 'templates')) || fileExists(path.join(srcDist, 'templates'))) && !isSamePath(sourceRoot, SKILLS_DB_DIR)) {
     try { fs.writeFileSync(path.join(SKILLS_DB_DIR, '.package_root'), `${path.resolve(sourceRoot)}\n`, 'utf8'); } catch (err) { require('@konoha/kernel').swallow(err, 'runtime_install:writePackageRoot'); }
   }
   const { pruneStaleRuntimeMirrors } = require('../../src/deploy_runtime_prune');
@@ -250,23 +251,23 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
   const sourceCliPath = fileExists(path.join(sourceRoot, 'dist', 'bin', 'cli.js'))
     ? path.join(sourceRoot, 'dist', 'bin', 'cli.js')
     : path.join(sourceRoot, 'bin', 'cli.js');
-  if (fileExists(sourceCliPath) && path.resolve(sourceCliPath) !== path.resolve(cliDest)) {
+  if (fileExists(sourceCliPath) && !isSamePath(sourceCliPath, cliDest)) {
     copyIfDifferent(sourceCliPath, cliDest);
   }
 
-  if (fileExists(pkgSrc) && path.resolve(pkgSrc) !== path.resolve(destPkgPath)) {
+  if (fileExists(pkgSrc) && !isSamePath(pkgSrc, destPkgPath)) {
     copyFile(pkgSrc, destPkgPath);
   }
 
   const patchesSrc = path.join(sourceRoot, 'patches');
   const patchesDest = path.join(SKILLS_DB_DIR, 'patches');
-  if (fileExists(patchesSrc) && path.resolve(patchesSrc) !== path.resolve(patchesDest)) {
+  if (fileExists(patchesSrc) && !isSamePath(patchesSrc, patchesDest)) {
     copyTree(patchesSrc, patchesDest);
   }
 
   const migrationsSrc = path.join(sourceRoot, 'migrations');
   const migrationsDest = path.join(SKILLS_DB_DIR, 'migrations');
-  if (fileExists(migrationsSrc) && path.resolve(migrationsSrc) !== path.resolve(migrationsDest)) {
+  if (fileExists(migrationsSrc) && !isSamePath(migrationsSrc, migrationsDest)) {
     copyTree(migrationsSrc, migrationsDest);
   }
 
@@ -281,7 +282,7 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     const wsSrc = path.join(sourceRoot, relWs);
     const wsDest = path.join(SKILLS_DB_DIR, relWs);
     if (!fileExists(path.join(wsSrc, 'package.json'))) continue;
-    if (path.resolve(wsSrc) === path.resolve(wsDest)) continue;
+    if (isSamePath(wsSrc, wsDest)) continue;
     ensureDir(wsDest);
     copyIfDifferent(path.join(wsSrc, 'package.json'), path.join(wsDest, 'package.json'));
     const wsSubSrc = path.join(wsSrc, sub);
@@ -366,7 +367,7 @@ function _syncWebBuildOutput(builtOutput: string, webBuildDest: string, destWebP
     return { ok: false, reason: `source declares v${srcMeta.version}, expected v${currentVersion}` };
   }
 
-  const sameDir = path.resolve(builtOutput) === path.resolve(webBuildDest);
+  const sameDir = isSamePath(builtOutput, webBuildDest);
   if (!sameDir) {
     try {
       fs.rmSync(webBuildDest, { recursive: true, force: true, maxRetries: 3 });
@@ -445,7 +446,7 @@ function buildWebUiOnDemand(webBuildDest: string, destWebPkg: string, currentVer
       warn(`ERROR: on-demand Web UI build produced no verifiable metadata at ${builtOutput} (${why}); run \`pnpm run build:web\``);
       return false;
     }
-    if (path.resolve(builtOutput) === path.resolve(webBuildDest)) return true;
+    if (isSamePath(builtOutput, webBuildDest)) return true;
     return _syncWebBuildOutput(builtOutput, webBuildDest, destWebPkg, currentVersion).ok;
   } catch (buildErr) {
     warn(`Could not build Web UI automatically: ${messageOf(buildErr)}`);
@@ -460,7 +461,7 @@ function installWebUiRuntime(copyTree: (src: string, dest: string) => void, sour
     webSrcDir = cwdWebDir;
   }
   const webDestDir = path.join(SKILLS_DB_DIR, 'apps', 'web');
-  if (fileExists(path.join(webSrcDir, 'package.json')) && path.resolve(webSrcDir) !== path.resolve(webDestDir)) {
+  if (fileExists(path.join(webSrcDir, 'package.json')) && !isSamePath(webSrcDir, webDestDir)) {
     copyTree(webSrcDir, webDestDir);
     info(`Web UI application installed to ${webDestDir}`);
   }
@@ -473,7 +474,7 @@ function installWebUiRuntime(copyTree: (src: string, dest: string) => void, sour
 
   let synced = false;
   if (webBuildSrc) {
-    if (path.resolve(webBuildSrc) !== path.resolve(webBuildDest) || !destState.needed) {
+    if (!isSamePath(webBuildSrc, webBuildDest) || !destState.needed) {
       const result = _syncWebBuildOutput(webBuildSrc, webBuildDest, destWebPkg, currentVersion);
       synced = result.ok;
       if (!result.ok) warn(`Web UI sync rejected: ${result.reason}`);
@@ -521,7 +522,7 @@ function copyTreeEntry(entry: DirEntry, src: string, dest: string, copyTree: (sr
 
 function assertRuntimeMirrorParityIfStrict(sourceRoot: string, options: InstallStageOptions): void {
   if (!options.throwOnError) return;
-  if (path.resolve(sourceRoot) === path.resolve(SKILLS_DB_DIR)) return;
+  if (isSamePath(sourceRoot, SKILLS_DB_DIR)) return;
   if (!fileExists(path.join(sourceRoot, 'dist', 'src'))) return;
   if (assessSourceRootFreshness(sourceRoot).stale) return;
   const destVer = readPackageVersionSafe(path.join(SKILLS_DB_DIR, 'package.json'));
@@ -538,7 +539,7 @@ function installCliRuntime(options: InstallStageOptions = {}): void {
   const sourceRoot = resolveEffectiveSourceRoot(options);
   const skipNames = new Set(['.ruff_cache', '__pycache__', '.pytest_cache', '.DS_Store', 'node_modules', '.svelte-kit', 'build', 'dist']);
   const copyTree = (src: string, dest: string): void => {
-    if (path.resolve(src) === path.resolve(dest)) return;
+    if (isSamePath(src, dest)) return;
     ensureDir(dest);
     for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
       if (skipNames.has(entry.name)) continue;
@@ -580,11 +581,13 @@ function reconcileGlobalCommand(preferredPkgRoot?: string) {
   if (!fileExists(sourceCli) && !fileExists(packageCli)) return report;
 
   const homeDir = HOME;
-  const tmpRoot = path.resolve(os.tmpdir());
+  const tmpRoot = canonicalExistingPath(os.tmpdir());
+  const tmpPrefix = tmpRoot.endsWith(path.sep) ? tmpRoot : `${tmpRoot}${path.sep}`;
+  const isInsideTmp = (p: string) => { const c = canonicalExistingPath(p); return c === tmpRoot || c.startsWith(tmpPrefix); };
   if (
     process.env.KONOHA_TEST_SANDBOX === '1' ||
-    path.resolve(SKILLS_DB_DIR).startsWith(tmpRoot) ||
-    path.resolve(homeDir).startsWith(tmpRoot)
+    isInsideTmp(SKILLS_DB_DIR) ||
+    isInsideTmp(homeDir)
   ) {
     return report;
   }

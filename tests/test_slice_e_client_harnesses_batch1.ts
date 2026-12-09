@@ -141,6 +141,33 @@ describe('Slice E Batch 1 — Client Harnesses & Doctor Regression Suite', () =>
       const konohaHome = path.join(tmp, '.konoha');
       const agyMgr = require(path.join(ROOT, 'dist', 'src', 'antigravity_manager.js'));
       const agyAgents = require(path.join(ROOT, 'dist', 'src', 'antigravity_agents.js'));
+      const repoAgyRtkRulePath = path.join(ROOT, '.agents', 'rules', 'antigravity-rtk-rules.md');
+      const hadRepoAgyRtkRule = fs.existsSync(repoAgyRtkRulePath);
+      const repoAgyRtkRuleBefore = hadRepoAgyRtkRule ? fs.readFileSync(repoAgyRtkRulePath, 'utf8') : null;
+
+      // Fake rtk stub MUST be in place before ensureAntigravitySetup so host rtk never touches REPO_ROOT/.agents.
+      const fakeBin = path.join(tmp, 'fake-bin');
+      fs.mkdirSync(fakeBin, { recursive: true });
+      const envDump = path.join(tmp, 'rtk-env-dump.json');
+      writeFakeCli(fakeBin, 'rtk', {
+        nodeScript: `
+          const args = process.argv.slice(2);
+          if (args[0] === '--version') { console.log('rtk 1.1.0-fake'); process.exit(0); }
+          if (args[0] === 'init') {
+            require('node:fs').writeFileSync(${JSON.stringify(envDump)}, JSON.stringify({
+              HOME: process.env.HOME || '',
+              USERPROFILE: process.env.USERPROFILE || '',
+              cwd: process.cwd(),
+              argv: args
+            }));
+          }
+        `
+      });
+
+      const projectProbe = path.join(tmp, 'project-cwd');
+      const probeRule = path.join(projectProbe, '.agents', 'rules', 'antigravity-rtk-rules.md');
+      fs.mkdirSync(path.dirname(probeRule), { recursive: true });
+      fs.writeFileSync(probeRule, '# project antigravity rule sentinel\n', 'utf8');
 
       // Hook permission grants must point to dist/src/*.js
       agyMgr.ensureAntigravityPermissions(true, { home: tmp, konohaHome });
@@ -152,7 +179,7 @@ describe('Slice E Batch 1 — Client Harnesses & Doctor Regression Suite', () =>
       assert.ok(allow.some((g) => g.includes(path.join('.konoha', 'dist', 'src', 'antigravity_tool_sanitize_hook.js'))), 'sanitize_hook grant must use dist/src/');
       assert.ok(!allow.some((g) => g.includes(path.join('.konoha', 'prompt_hook.js'))), 'Stale flat ~/.konoha/prompt_hook.js grant must not be emitted');
 
-      // ensureAntigravitySetup writes antigravity-cli/mcp_config.json when dir exists
+      // ensureAntigravitySetup writes antigravity-cli/mcp_config.json when dir exists without mutating cwd/.agents
       const cliMcpPath = path.join(tmp, '.gemini', 'antigravity-cli', 'mcp_config.json');
       const cfgHooksPath = path.join(tmp, '.gemini', 'config', 'hooks.json');
       fs.mkdirSync(path.dirname(cfgHooksPath), { recursive: true });
@@ -161,10 +188,26 @@ describe('Slice E Batch 1 — Client Harnesses & Doctor Regression Suite', () =>
         'user-custom-hook': { PreInvocation: [{ type: 'command', command: 'node user.js' }] }
       }, null, 2), 'utf8');
 
-      agyMgr.ensureAntigravitySetup({ silent: true, home: tmp, konohaHome });
+      const origCwd = process.cwd();
+      const origPath = process.env.PATH;
+      try {
+        process.env.PATH = `${fakeBin}${path.delimiter}${origPath || ''}`;
+        process.chdir(projectProbe);
+        agyMgr.ensureAntigravitySetup({ silent: true, home: tmp, konohaHome });
+      } finally {
+        process.chdir(origCwd);
+        if (origPath === undefined) delete process.env.PATH;
+        else process.env.PATH = origPath;
+      }
       assert.ok(fs.existsSync(cliMcpPath), 'ensureAntigravitySetup must populate antigravity-cli/mcp_config.json when dir exists');
       const cliMcp = JSON.parse(fs.readFileSync(cliMcpPath, 'utf8'));
       assert.ok(cliMcp.mcpServers?.konoha, 'antigravity-cli/mcp_config.json must include konoha MCP');
+      assert.strictEqual(fs.readFileSync(probeRule, 'utf8'), '# project antigravity rule sentinel\n', 'ensureAntigravitySetup must never modify cwd .agents/rules/antigravity-rtk-rules.md');
+      assert.ok(fs.existsSync(envDump), 'ensureAntigravitySetup must invoke rtk init with fake stub');
+      const setupDumped = JSON.parse(fs.readFileSync(envDump, 'utf8'));
+      assert.ok(setupDumped.argv.includes('-g'), 'rtk init must pass -g global flag');
+      assert.strictEqual(fs.realpathSync(setupDumped.cwd), fs.realpathSync(tmp), 'rtk init must run with cwd=home');
+      rmSyncWithRetry(envDump, { force: true });
 
       // removeAntigravityConfig cleans antigravity-cli/mcp_config.json & creates backups before mutating
       const backupDir = path.join(konohaHome, 'backups');
@@ -181,25 +224,35 @@ describe('Slice E Batch 1 — Client Harnesses & Doctor Regression Suite', () =>
       const ownershipFile = path.join(isolatedKonoha2, 'backups', 'ownership_manifest.json');
       assert.ok(fs.existsSync(ownershipFile), 'deployAgentsToDir must forward options so ownership writes to isolated konohaHome');
 
-      // deployAntigravityRtkRule passes HOME & USERPROFILE env to rtk init
-      const fakeBin = path.join(tmp, 'fake-bin');
-      fs.mkdirSync(fakeBin, { recursive: true });
-      const envDump = path.join(tmp, 'rtk-env-dump.json');
-      writeFakeCli(fakeBin, 'rtk', {
-        nodeScript: `require('node:fs').writeFileSync(${JSON.stringify(envDump)}, JSON.stringify({ HOME: process.env.HOME || '', USERPROFILE: process.env.USERPROFILE || '' }));`
-      });
+      // deployAntigravityRtkRule passes -g, cwd=home, HOME & USERPROFILE env to rtk init from project cwd
+      const callerHome = path.join(tmp, 'caller-home');
+      fs.mkdirSync(callerHome, { recursive: true });
       const envProbe = spawnSync(process.execPath, [
         '-e',
         `const m = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'antigravity_manager.js'))}); m.deployAntigravityRtkRule(true, { home: ${JSON.stringify(tmp)} });`
       ], {
+        cwd: projectProbe,
         encoding: 'utf8',
-        env: { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH || ''}` }
+        env: {
+          ...process.env,
+          HOME: callerHome,
+          USERPROFILE: callerHome,
+          LOCALAPPDATA: callerHome,
+          APPDATA: callerHome,
+          PATH: `${fakeBin}${path.delimiter}${process.env.PATH || ''}`
+        }
       });
       assert.strictEqual(envProbe.status, 0, envProbe.stderr);
-      if (fs.existsSync(envDump)) {
-        const dumped = JSON.parse(fs.readFileSync(envDump, 'utf8'));
-        assert.strictEqual(dumped.HOME, tmp, 'rtk init must receive HOME=home');
-        assert.strictEqual(dumped.USERPROFILE, tmp, 'rtk init must receive USERPROFILE=home');
+      assert.ok(fs.existsSync(envDump), 'deployAntigravityRtkRule must invoke fake rtk init');
+      const dumped = JSON.parse(fs.readFileSync(envDump, 'utf8'));
+      assert.strictEqual(dumped.HOME, tmp, 'rtk init must receive HOME=home');
+      assert.strictEqual(dumped.USERPROFILE, tmp, 'rtk init must receive USERPROFILE=home');
+      assert.strictEqual(fs.realpathSync(dumped.cwd), fs.realpathSync(tmp), 'rtk init must receive cwd=home');
+      assert.ok(dumped.argv.includes('-g'), 'rtk init must include -g');
+      assert.deepStrictEqual(dumped.argv.slice(0, 4), ['init', '-g', '--agent', 'antigravity']);
+      assert.strictEqual(fs.readFileSync(probeRule, 'utf8'), '# project antigravity rule sentinel\n', 'deployAntigravityRtkRule must not touch cwd .agents/rules/antigravity-rtk-rules.md');
+      if (hadRepoAgyRtkRule) {
+        assert.strictEqual(fs.readFileSync(repoAgyRtkRulePath, 'utf8'), repoAgyRtkRuleBefore, 'REPO_ROOT/.agents/rules/antigravity-rtk-rules.md must remain untouched');
       }
     } finally {
       cleanupDir(tmp);

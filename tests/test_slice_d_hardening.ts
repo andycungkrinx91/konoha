@@ -166,7 +166,7 @@ async function run(): Promise<void> {
           agent: 'anbu',
           agentId: 'conv-42',
           status: 'completed',
-          summary: 'TODO: implement auth',
+          summary: 'Implemented auth handler without running test suite',
           validation: []
         }
       });

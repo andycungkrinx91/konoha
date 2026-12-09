@@ -73,6 +73,8 @@ export {
   stripWinExtendedPrefix,
   normPath,
   normalizePath,
+  canonicalExistingPath,
+  isSamePath,
   safeSymlink,
   expandUser,
   uriToPath,

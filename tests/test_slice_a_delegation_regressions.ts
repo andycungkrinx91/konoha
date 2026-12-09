@@ -322,11 +322,18 @@ test('6. Client harness spawning: aliases, pathEnv, role header, Claude 404 mult
   }
 
   // Harnesses lacking --append-system-prompt / --agent prepend concise role header when !fullPrompt
+  // (on win32, multi-line prompts travel via stdinPayload so cmd.exe does not truncate them).
   for (const c of ['codex', 'cursor', 'commandcode', 'antigravity']) {
     const spec = harness.harnessInvocation(c, { agent: 'genin', prompt: 'Inspect routes', readOnly: true });
     assert.ok(spec, `${c} must produce spec`);
-    const joined = spec.args.join(' ');
-    assert.ok(joined.includes('[Konoha Subagent] @genin | mode=read-only'), `${c} missing role header: ${joined}`);
+    const delivered = [spec.args.join(' '), spec.stdinPayload || ''].join('\n');
+    assert.ok(delivered.includes('[Konoha Subagent] @genin | mode=read-only'), `${c} missing role header: ${delivered}`);
+    if (process.platform === 'win32') {
+      assert.ok(
+        typeof spec.stdinPayload === 'string' && spec.stdinPayload.includes('[Konoha Subagent] @genin | mode=read-only'),
+        `${c} must deliver multi-line role prompt via stdinPayload on win32`
+      );
+    }
   }
 
   // pathEnv forwarding returns absolute executablePath
@@ -403,8 +410,13 @@ test('6. Client harness spawning: aliases, pathEnv, role header, Claude 404 mult
     const mockEcho = writeFakeCli(tmpDir, 'mock-echo', {
       nodeScript: `
       const fs = require('node:fs');
-      fs.writeFileSync(${JSON.stringify(argsLog)}, process.argv.slice(2).join(' '));
-      console.log(JSON.stringify({ status: 'completed' }));
+      let stdinBuf = '';
+      process.stdin.setEncoding('utf8');
+      process.stdin.on('data', (chunk) => { stdinBuf += chunk; });
+      process.stdin.on('end', () => {
+        fs.writeFileSync(${JSON.stringify(argsLog)}, process.argv.slice(2).join(' ') + '\\n' + stdinBuf);
+        console.log(JSON.stringify({ status: 'completed' }));
+      });
     `
     });
     const okSpawn = await spawner.spawnSubagent({

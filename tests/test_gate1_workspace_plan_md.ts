@@ -20,6 +20,7 @@ const {
   applyGate1Choice
 } = require('../dist/src/mcp/workflow_gates');
 const { saveWorkflowStatus } = require('../dist/src/mcp/workflow_common');
+const { applyGate1RefinementToStatus } = require('../dist/src/mcp/gate1_refinement_router');
 const { planNode } = require('../dist/src/mcp/langgraph/nodes/plan');
 
 async function runTests(): Promise<void> {
@@ -382,6 +383,47 @@ async function runTests(): Promise<void> {
     assert.ok(readOnlyReview.planMarkdown.includes('**Lead Specialist:** `@genin`'), 'Read-only codebase review must lead with @genin');
     assert.strictEqual(readOnlyReview.tasks.some((t) => t.agent === 'anbu'), false, 'Read-only codebase review must NOT assign @anbu');
     console.log('  ✓ Deep codebase review (+ PDF report) routes cleanly to @genin + @tokubetsu-jonin instead of @anbu');
+
+    // Direct applyGate1RefinementToStatus fallback unit assertions: unset agent defaults to 'kage' (not 'anbu')
+    const unsetStatus: Record<string, any> = {
+      prompt: 'Clarify rollout verification steps',
+      plan_approved: true,
+      hitl_gate: 'pending_plan_approval',
+      phase: 'plan_approval',
+      plan: 'Initial rollout plan',
+      tasks: [{ id: 't1', agent: 'sannin', task: 'Clarify rollout', status: 'pending' }],
+      current_dispatch: { agent: 'sannin' }
+    };
+    applyGate1RefinementToStatus(unsetStatus, 'Tighten acceptance criteria and rollback gates');
+    assert.strictEqual(unsetStatus.assigned_agent, 'kage', 'applyGate1RefinementToStatus must default unset agent fallback to kage');
+    assert.strictEqual(unsetStatus.selected_agent, 'kage', 'applyGate1RefinementToStatus must set selected_agent to kage when unset');
+    assert.strictEqual(unsetStatus.plan_approved, false);
+    assert.strictEqual(unsetStatus.hitl_gate, null);
+    assert.strictEqual(unsetStatus.phase, 'plan');
+    assert.strictEqual(unsetStatus.current_dispatch, null);
+    assert.strictEqual(unsetStatus.plan_rejected_count, 1);
+    assert.strictEqual(unsetStatus.plan_refinement, 'Tighten acceptance criteria and rollback gates');
+
+    const joninNonScaffold: Record<string, any> = {
+      prompt: 'Design payment system',
+      assigned_agent: 'jonin',
+      plan_approved: false,
+      plan: 'Old scaffold plan',
+      tasks: [{ id: 't1', agent: 'jonin', task: 'Old', status: 'pending' }]
+    };
+    applyGate1RefinementToStatus(joninNonScaffold, 'Do not create any app; keep it architecture-only');
+    assert.strictEqual(joninNonScaffold.assigned_agent, 'kage', 'Non-scaffold refinement from jonin must escalate to kage');
+    assert.strictEqual(joninNonScaffold.plan, undefined, 'Non-scaffold refinement must clear stale plan');
+    assert.deepStrictEqual(joninNonScaffold.tasks, [], 'Non-scaffold refinement must clear stale tasks');
+
+    const anbuExplicit: Record<string, any> = {
+      prompt: 'Update retry policy',
+      selected_agent: 'anbu',
+      assigned_agent: 'jonin'
+    };
+    applyGate1RefinementToStatus(anbuExplicit, 'Add Postgres backoff index');
+    assert.strictEqual(anbuExplicit.assigned_agent, 'anbu', 'Explicit selected_agent must take precedence over assigned_agent');
+    console.log('  ✓ applyGate1RefinementToStatus fallback to kage and explicit agent precedence verified');
 
     console.log('\nAll test_gate1_workspace_plan_md tests passed successfully!');
   } finally {

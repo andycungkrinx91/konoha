@@ -118,14 +118,18 @@ function deployAntigravityRtkRule(silent: boolean | AnyRec = true, options: AnyR
   const rtkCmd = getRtkCommand();
   if (rtkCmd) {
     try {
-      childProcess.spawnSync(rtkCmd, ['init', '--agent', 'antigravity', '--auto-patch', '--trust-filters'], {
+      if (!fs.existsSync(home)) fs.mkdirSync(home, { recursive: true });
+      platformUtils.spawnCommandSync(rtkCmd, ['init', '-g', '--agent', 'antigravity', '--auto-patch', '--trust-filters'], {
         encoding: 'utf-8',
         timeout: 10000,
         stdio: isSilent ? 'ignore' : 'inherit',
         windowsHide: true,
+        cwd: home,
         env: { ...process.env, HOME: home, USERPROFILE: home }
       });
-    } catch { /* ignore */ }
+    } catch (err) {
+      platformUtils.swallow(err, 'antigravity_manager#deployAntigravityRtkRule');
+    }
   }
   restoreNonKonohaRuleFiles(protectedSnaps);
   // `__dirname` is `dist` once compiled, so the template is resolved from both roots.

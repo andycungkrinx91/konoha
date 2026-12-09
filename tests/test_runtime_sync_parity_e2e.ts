@@ -249,68 +249,79 @@ function testInitAndInstallCliRuntimeParityAndFailClosed(): void {
   }
 }
 
+function assertDoctorRepairsOutdatedRuntime(homeDir: string): void {
+  const konohaDir = path.join(homeDir, '.konoha');
+  fs.mkdirSync(konohaDir, { recursive: true });
+  for (const rel of ['dist', 'packages', 'apps', 'package.json', 'migrations', 'patches', 'assets']) {
+    copyDirTree(path.join(ROOT, rel), path.join(konohaDir, rel));
+  }
+  fs.copyFileSync(path.join(ROOT, 'src', 'mcp_tool_manifest.json'), path.join(konohaDir, 'dist', 'src', 'mcp_tool_manifest.json'));
+  fs.copyFileSync(path.join(ROOT, 'src', 'file_tools_launcher.sh'), path.join(konohaDir, 'dist', 'src', 'file_tools_launcher.sh'));
+  fs.writeFileSync(path.join(konohaDir, '.package_root'), `${ROOT}\n`, 'utf8');
+  linkMirrorDependencies(konohaDir);
+
+  const staleTargets = [
+    path.join(konohaDir, 'dist', 'src', 'project_guardrail_helpers.js'),
+    path.join(konohaDir, 'dist', 'src', 'mcp', 'workflow.js')
+  ];
+  for (const target of staleTargets) {
+    fs.writeFileSync(target, '// STALE_OUTDATED_FILE_FIXTURE\n', 'utf8');
+  }
+
+  const childScript = `
+    const assert = require('node:assert/strict');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const konohaDir = process.env.KONOHA_HOME;
+    const { checkAndRepairRuntimeFiles } = require(path.join(konohaDir, 'dist', 'bin', 'commands', 'doctor_runtime.js'));
+    const { verifyRuntimeSyncParity } = require(path.join(konohaDir, 'dist', 'bin', 'lib', 'mirror_prune.js'));
+    const records = [];
+    let repairs = 0;
+    let errors = 0;
+    checkAndRepairRuntimeFiles({
+      record: (component, status, details) => records.push({ component, status, details }),
+      incrementRepairs: () => { repairs += 1; },
+      markError: () => { errors += 1; }
+    });
+    assert.strictEqual(errors, 0, 'doctor must complete with 0 errors: ' + JSON.stringify(records));
+    assert.ok(repairs >= 2, 'doctor must repair both outdated runtime files, got repairs=' + repairs);
+    const parity = verifyRuntimeSyncParity(${JSON.stringify(ROOT)}, konohaDir);
+    assert.strictEqual(parity.ok, true, 'doctor must restore 100% parity: ' + parity.mismatches.join(', '));
+    assert.strictEqual(
+      fs.readFileSync(path.join(konohaDir, 'dist', 'src', 'project_guardrail_helpers.js')).equals(
+        fs.readFileSync(path.join(${JSON.stringify(ROOT)}, 'dist', 'src', 'project_guardrail_helpers.js'))
+      ),
+      true
+    );
+    let secondRepairs = 0;
+    let secondErrors = 0;
+    checkAndRepairRuntimeFiles({
+      record: () => {},
+      incrementRepairs: () => { secondRepairs += 1; },
+      markError: () => { secondErrors += 1; }
+    });
+    assert.strictEqual(secondErrors, 0);
+    assert.strictEqual(secondRepairs, 0, 'second doctor pass must be idempotent with 0 repairs');
+  `;
+  const run = runIsolatedScript(homeDir, childScript);
+  assert.strictEqual(run.status, 0, `doctor repair test failed:\n${run.stderr}\n${run.stdout}`);
+}
+
 function testDoctorRepairsOutdatedRuntimeFiles(): void {
   console.log('\n--- 3. Doctor from isolated ~/.konoha repairs outdated runtime files via .package_root ---');
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-doctor-parity-'));
+  const symBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-doctor-symlink-'));
   try {
-    const konohaDir = path.join(tmpHome, '.konoha');
-    fs.mkdirSync(konohaDir, { recursive: true });
-    for (const rel of ['dist', 'packages', 'apps', 'package.json', 'migrations', 'patches', 'assets']) {
-      copyDirTree(path.join(ROOT, rel), path.join(konohaDir, rel));
-    }
-    fs.copyFileSync(path.join(ROOT, 'src', 'mcp_tool_manifest.json'), path.join(konohaDir, 'dist', 'src', 'mcp_tool_manifest.json'));
-    fs.copyFileSync(path.join(ROOT, 'src', 'file_tools_launcher.sh'), path.join(konohaDir, 'dist', 'src', 'file_tools_launcher.sh'));
-    fs.writeFileSync(path.join(konohaDir, '.package_root'), `${ROOT}\n`, 'utf8');
-    linkMirrorDependencies(konohaDir);
-
-    const staleTargets = [
-      path.join(konohaDir, 'dist', 'src', 'project_guardrail_helpers.js'),
-      path.join(konohaDir, 'dist', 'src', 'mcp', 'workflow.js')
-    ];
-    for (const target of staleTargets) {
-      fs.writeFileSync(target, '// STALE_OUTDATED_FILE_FIXTURE\n', 'utf8');
-    }
-
-    const childScript = `
-      const assert = require('node:assert/strict');
-      const fs = require('node:fs');
-      const path = require('node:path');
-      const konohaDir = process.env.KONOHA_HOME;
-      const { checkAndRepairRuntimeFiles } = require(path.join(konohaDir, 'dist', 'bin', 'commands', 'doctor_runtime.js'));
-      const { verifyRuntimeSyncParity } = require(path.join(konohaDir, 'dist', 'bin', 'lib', 'mirror_prune.js'));
-      const records = [];
-      let repairs = 0;
-      let errors = 0;
-      checkAndRepairRuntimeFiles({
-        record: (component, status, details) => records.push({ component, status, details }),
-        incrementRepairs: () => { repairs += 1; },
-        markError: () => { errors += 1; }
-      });
-      assert.strictEqual(errors, 0, 'doctor must complete with 0 errors: ' + JSON.stringify(records));
-      assert.ok(repairs >= 2, 'doctor must repair both outdated runtime files, got repairs=' + repairs);
-      const parity = verifyRuntimeSyncParity(${JSON.stringify(ROOT)}, konohaDir);
-      assert.strictEqual(parity.ok, true, 'doctor must restore 100% parity: ' + parity.mismatches.join(', '));
-      assert.strictEqual(
-        fs.readFileSync(path.join(konohaDir, 'dist', 'src', 'project_guardrail_helpers.js')).equals(
-          fs.readFileSync(path.join(${JSON.stringify(ROOT)}, 'dist', 'src', 'project_guardrail_helpers.js'))
-        ),
-        true
-      );
-      let secondRepairs = 0;
-      let secondErrors = 0;
-      checkAndRepairRuntimeFiles({
-        record: () => {},
-        incrementRepairs: () => { secondRepairs += 1; },
-        markError: () => { secondErrors += 1; }
-      });
-      assert.strictEqual(secondErrors, 0);
-      assert.strictEqual(secondRepairs, 0, 'second doctor pass must be idempotent with 0 repairs');
-    `;
-    const run = runIsolatedScript(tmpHome, childScript);
-    assert.strictEqual(run.status, 0, `doctor repair test failed:\n${run.stderr}\n${run.stdout}`);
-    console.log('  [PASS] doctor detected and repaired outdated top-level & nested runtime files idempotently');
+    assertDoctorRepairsOutdatedRuntime(tmpHome);
+    const realHome = path.join(symBase, 'real-home');
+    const linkHome = path.join(symBase, 'link-home');
+    fs.mkdirSync(realHome, { recursive: true });
+    fs.symlinkSync(realHome, linkHome, process.platform === 'win32' ? 'junction' : 'dir');
+    assertDoctorRepairsOutdatedRuntime(linkHome);
+    console.log('  [PASS] doctor detected and repaired outdated top-level & nested runtime files idempotently (including symlinked HOME)');
   } finally {
     rmSyncWithRetry(tmpHome, { recursive: true, force: true });
+    rmSyncWithRetry(symBase, { recursive: true, force: true });
   }
 }
 

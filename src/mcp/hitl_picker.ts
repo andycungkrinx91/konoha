@@ -380,6 +380,7 @@ form.addEventListener('submit', async (event) => {
 export {
   PICKER_BINDINGS,
   VERDICT_ENDPOINT,
+  _normalizePickerClient,
   resolvePickerBinding,
   readSessionToken,
   signTaskDir,

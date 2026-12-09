@@ -5,6 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const db = require('../dist/src/db');
 const server = require('../dist/src/server');
 const personaMemory = require('@konoha/domain').personaMemory;
@@ -148,7 +149,12 @@ async function testStructuredDelegation() {
     db.DB_PATH = prevDbPath;
     server.DB_PATH = prevServerDb;
     personaMemory.DB_PATH = prevPersonaDb;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    tryRmSyncWithRetry(tmpDir, {
+      label: 'konoha-struct-del',
+      maxRetries: 40,
+      retryDelayMs: 250,
+      ignoreRetryablePlatforms: ['win32']
+    });
   }
 }
 

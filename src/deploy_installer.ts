@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
-import { loadBinLib, IS_WIN, swallow, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from '@konoha/kernel';
+import { loadBinLib, IS_WIN, swallow, isSamePath, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from '@konoha/kernel';
 import { pruneStaleRuntimeMirrors, applyPruneToCleanResult } from './deploy_runtime_prune';
 
 interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; TEMPLATES_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; INSTALL_BUILD_MIGRATE_TIMEOUT_MS?: number; }
@@ -189,7 +189,7 @@ function writeFileBufferWithWinRetry(dest: string, buf: Buffer): void {
 }
 
 function copyIfDifferent(src: string, dest: string): boolean {
-  if (!fileExists(src) || path.resolve(src) === path.resolve(dest)) return false;
+  if (!fileExists(src) || isSamePath(src, dest)) return false;
   try {
     const srcBuf = fs.readFileSync(src);
     if (fileExists(dest)) {
@@ -216,7 +216,7 @@ function unlinkIfSymlink(p: string): void {
 }
 
 function copyRecursiveIfDifferent(src: string, dest: string): number {
-  if (!fileExists(src) || path.resolve(src) === path.resolve(dest)) return 0;
+  if (!fileExists(src) || isSamePath(src, dest)) return 0;
   unlinkIfSymlink(dest);
   ensureDir(dest);
   let copied = 0;
@@ -349,7 +349,7 @@ function syncRuntimeSubdirectories(srcDir: string, destDir: string): number {
   const isDistSrc = path.basename(srcDir) === 'src' && path.basename(path.dirname(srcDir)) === 'dist';
   const rootDir = isDistSrc ? path.resolve(srcDir, '..', '..') : path.resolve(srcDir, '..');
   const rootPkg = path.join(rootDir, 'package.json');
-  if (fileExists(rootPkg) && path.resolve(rootDir) !== path.resolve(destDir) && copyIfDifferent(rootPkg, path.join(destDir, 'package.json'))) synced++;
+  if (fileExists(rootPkg) && !isSamePath(rootDir, destDir) && copyIfDifferent(rootPkg, path.join(destDir, 'package.json'))) synced++;
   const patchesSrc = path.join(rootDir, 'patches');
   if (fileExists(patchesSrc)) {
     synced += copyRecursiveIfDifferent(patchesSrc, path.join(destDir, 'patches'));
@@ -360,7 +360,7 @@ function syncRuntimeSubdirectories(srcDir: string, destDir: string): number {
   }
   const distSrc = path.join(rootDir, 'dist');
   const distDest = path.join(destDir, 'dist');
-  if (fileExists(distSrc) && path.resolve(distSrc) !== path.resolve(distDest)) {
+  if (fileExists(distSrc) && !isSamePath(distSrc, distDest)) {
     synced += copyRecursiveIfDifferent(distSrc, distDest);
   }
   const templatesSrc = fileExists(path.join(srcDir, 'templates'))
@@ -369,14 +369,14 @@ function syncRuntimeSubdirectories(srcDir: string, destDir: string): number {
       ? path.join(rootDir, 'src', 'templates')
       : (fileExists(path.join(distSrc, 'templates')) ? path.join(distSrc, 'templates') : (TEMPLATES_DIR || '')));
   const templatesDest = path.join(destDir, 'dist', 'templates');
-  if (templatesSrc && fileExists(templatesSrc) && path.resolve(templatesSrc) !== path.resolve(templatesDest)) {
+  if (templatesSrc && fileExists(templatesSrc) && !isSamePath(templatesSrc, templatesDest)) {
     synced += copyRecursiveIfDifferent(templatesSrc, templatesDest);
   }
   const workspaceMirrors = resolveWorkspaceMirrorTargets(rootDir);
   for (const [relWs, sub] of workspaceMirrors) {
     const wsSrc = path.join(rootDir, relWs);
     const wsDest = path.join(destDir, relWs);
-    if (!fileExists(path.join(wsSrc, 'package.json')) || path.resolve(wsSrc) === path.resolve(wsDest)) continue;
+    if (!fileExists(path.join(wsSrc, 'package.json')) || isSamePath(wsSrc, wsDest)) continue;
     if (copyIfDifferent(path.join(wsSrc, 'package.json'), path.join(wsDest, 'package.json'))) synced++;
     synced += copyRecursiveIfDifferent(path.join(wsSrc, sub), path.join(wsDest, sub));
   }
@@ -672,7 +672,7 @@ function cleanKonohaRuntimeDir(options: { targetDir?: string; srcDir?: string; s
 }
 
 function ensureWorkspaceLinksInRuntime(destDir: string, sourceRoot: string): void {
-  if (path.resolve(sourceRoot) === path.resolve(destDir)) return;
+  if (isSamePath(sourceRoot, destDir)) return;
   const nodeModulesDir = path.join(destDir, 'node_modules');
   if (fs.lstatSync(nodeModulesDir, { throwIfNoEntry: false })?.isSymbolicLink()) return;
   const scopeDir = path.join(nodeModulesDir, '@konoha');
