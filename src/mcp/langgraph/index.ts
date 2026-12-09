@@ -178,19 +178,41 @@ function createGraphBuilder(): any {
   return workflow;
 }
 
-let defaultSaver: { db?: { close?: () => void } } | null = null;
+let defaultSaver: { db?: { open?: boolean; close?: () => void } } | null = null;
 let defaultSaverDbPath: string | null = null;
+// Compiled LangGraph handle; see createGraphBuilder for the typing boundary.
+let compiledGraphInstance: any = null;
+let compiledGraphDbPath: string | null = null;
+
+function _normalizeTargetDbPath(dbPath: string | null): string | null {
+  if (!dbPath) return null;
+  return dbPath === ':memory:' ? ':memory:' : path.resolve(path.normalize(dbPath));
+}
+
+function _shouldResetCachedPath(cachedPath: string | null, targetResolved: string | null): boolean {
+  return targetResolved === null || _normalizeTargetDbPath(cachedPath) === targetResolved;
+}
+
+function _closeHandleBestEffort(handle: { close?: () => void } | null | undefined): void {
+  if (typeof handle?.close !== 'function') return;
+  try {
+    handle.close();
+  } catch (_) {
+    /* best-effort close stale handle */
+  }
+}
 
 function closeDefaultCheckpointer(targetDbPath: string | null = null): void {
-  if (!defaultSaver) return;
-  const targetResolved = targetDbPath ? path.resolve(path.normalize(targetDbPath)) : null;
-  const saverResolved = defaultSaverDbPath ? path.resolve(path.normalize(defaultSaverDbPath)) : null;
-  if (targetResolved !== null && saverResolved !== targetResolved) return;
-  if (defaultSaver.db && typeof defaultSaver.db.close === 'function') {
-    try { defaultSaver.db.close(); } catch (_) { /* best-effort close stale handle */ }
+  const targetResolved = _normalizeTargetDbPath(targetDbPath);
+  if (defaultSaver && _shouldResetCachedPath(defaultSaverDbPath, targetResolved)) {
+    _closeHandleBestEffort(defaultSaver.db);
+    defaultSaver = null;
+    defaultSaverDbPath = null;
   }
-  defaultSaver = null;
-  defaultSaverDbPath = null;
+  if (compiledGraphInstance && _shouldResetCachedPath(compiledGraphDbPath, targetResolved)) {
+    compiledGraphInstance = null;
+    compiledGraphDbPath = null;
+  }
 }
 
 if (typeof registerDbCloseListener === 'function') {
@@ -200,10 +222,12 @@ if (typeof registerDbCloseListener === 'function') {
 function getDefaultCheckpointer(): unknown {
   const dbModule = require('../../db') as { DB_PATH?: string };
   const currentDbPath = String(dbModule.DB_PATH || '');
-  if (!defaultSaver || (defaultSaverDbPath !== null && defaultSaverDbPath !== currentDbPath)) {
-    if (defaultSaver && defaultSaver.db && typeof defaultSaver.db.close === 'function') {
-      try { defaultSaver.db.close(); } catch (_) { /* best-effort close stale handle */ }
-    }
+  if (
+    !defaultSaver ||
+    defaultSaver.db?.open === false ||
+    (defaultSaverDbPath !== null && defaultSaverDbPath !== currentDbPath)
+  ) {
+    _closeHandleBestEffort(defaultSaver?.db);
     try {
       const db = getDb();
       defaultSaver = new KonohaCheckpointSaver(db);
@@ -251,10 +275,6 @@ function buildKonohaGraph(options: GraphOptions = {}): any {
   return compiled;
 }
 
-// Compiled LangGraph handle; see createGraphBuilder for the typing boundary.
-let compiledGraphInstance: any = null;
-let compiledGraphDbPath: string | null = null;
-
 // Cached compiled LangGraph handle; see createGraphBuilder for the typing boundary.
 function getWorkflowGraph(options: GraphOptions = {}): any {
   if (options.checkpointer !== undefined) {
@@ -262,7 +282,13 @@ function getWorkflowGraph(options: GraphOptions = {}): any {
   }
   const dbModule = require('../../db') as { DB_PATH?: string };
   const currentDbPath = String(dbModule.DB_PATH || '');
-  if (!compiledGraphInstance || options.fresh || compiledGraphDbPath !== currentDbPath) {
+  if (
+    !compiledGraphInstance ||
+    options.fresh ||
+    compiledGraphDbPath !== currentDbPath ||
+    !defaultSaver ||
+    defaultSaver.db?.open === false
+  ) {
     compiledGraphInstance = buildKonohaGraph(options);
     compiledGraphDbPath = currentDbPath;
   }

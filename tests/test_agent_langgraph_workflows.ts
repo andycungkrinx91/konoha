@@ -142,6 +142,39 @@ async function runTests(): Promise<void> {
         parentThreadId: 'parent-close-test'
       });
       assert.ok(isolatedRes, 'runSpecialistAgentGraphAsync must succeed without explicit runner');
+
+      const { sanninWorkflowInit } = require('../dist/src/mcp/workflow') as {
+        sanninWorkflowInit: (dir: string, opts: Record<string, unknown>) => Promise<Record<string, any>>;
+      };
+      const reopenTaskDir = path.join(tmpHome, 'tasks', 'task_sannin_reopen');
+      const gateRun = await sanninWorkflowInit(reopenTaskDir, {
+        prompt: 'Implement API health endpoint and verify checkpointer reopen',
+        projectPath: tmpProj,
+        threadId: 'sannin-reopen-check',
+        intent: 'full_sdlc',
+        client: 'antigravity'
+      });
+      assert.strictEqual(gateRun.hitlPending, true, 'initial sanninWorkflowInit must pause at Gate 1');
+
+      dbMod.closePooledConnections?.(isolatedDbPath);
+
+      const reopenedRun = await sanninWorkflowInit(reopenTaskDir, {
+        threadId: 'sannin-reopen-check',
+        choice: '1. Compact and approve'
+      });
+      assert.ok(
+        reopenedRun.status !== 'error' && !String(reopenedRun.error || '').includes('database is not open'),
+        `sanninWorkflowInit after closePooledConnections must reopen cleanly, got: ${JSON.stringify(reopenedRun)}`
+      );
+      assert.strictEqual(reopenedRun.error, null, 'resumed sanninWorkflowInit must not fail after closePooledConnections');
+      assert.strictEqual(reopenedRun.hitlPending, false, 'resumed sanninWorkflowInit must clear Gate 1 after closePooledConnections');
+      assert.strictEqual(
+        reopenedRun.prompt,
+        'Implement API health endpoint and verify checkpointer reopen',
+        'resumed sanninWorkflowInit must reload checkpointed prompt from reopened SQLite checkpointer'
+      );
+      assert.strictEqual(reopenedRun.turnIndex, 2, 'resumed sanninWorkflowInit must increment turnIndex');
+      assert.strictEqual(reopenedRun.status, 'ready', 'resumed sanninWorkflowInit must advance to ready');
     } finally {
       dbMod.DB_PATH = prevDbPath;
       dbMod.closePooledConnections?.(isolatedDbPath);

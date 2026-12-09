@@ -126,15 +126,20 @@ function openConnection(): Database {
 
 function closeConnection(): void {
   if (_conn) {
-    try {
-      _conn.close();
-    } catch (_) {
-      /* ignore close error during shutdown */
-    }
+    try { _conn.close(); } catch (_) { /* ignore close error during shutdown */ }
     _conn = null;
     _connPath = null;
   }
   vectorCache.invalidateVectorSlab();
+}
+
+if (typeof dbModule.registerDbCloseListener === 'function') {
+  dbModule.registerDbCloseListener((targetDbPath) => {
+    if (!_conn) return;
+    if (targetDbPath === null || (_connPath && _connPath !== ':memory:' && path.resolve(path.normalize(_connPath)) === targetDbPath)) {
+      closeConnection();
+    }
+  });
 }
 
 function computeRootHash(rootPath: unknown): string | null {
