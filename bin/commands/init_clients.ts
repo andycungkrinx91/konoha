@@ -27,6 +27,7 @@ interface ClientSetupContext {
   allowCommands?: boolean;
   python: string;
   home?: string;
+  konohaHome?: string;
   setupAgents?: Record<string, unknown>;
   onProgress?: (step: number, name: string, detail: string) => void;
   [key: string]: unknown;
@@ -95,14 +96,16 @@ function configureAntigravity(context: ClientSetupContext) {
   if (!context.allowAntigravity) return;
   header('🌌 Configuring Antigravity IDE/CLI');
   const spinner = startSpinner('Registering Antigravity MCP, rules, and permissions...');
-  registerMcp(context.python, true, true);
-  registerHooks(true, true);
+  const agOpts = { home: context.home, konohaHome: context.konohaHome };
+  registerMcp(context.python, true, { allowAutoApprove: true, ...agOpts });
+  registerHooks(true, true, agOpts);
   const agSetup = antigravityManager.ensureAntigravitySetup({
     silent: true,
     projectRoot: null,
     deployProject: false,
     appendProject: false,
-    home: context.home
+    home: context.home,
+    konohaHome: context.konohaHome
   });
   if (agSetup.ok) spinner.success('Antigravity IDE/CLI configured.');
   else spinner.warn(`Antigravity setup skipped: ${agSetup.reason || 'unknown error'}`);

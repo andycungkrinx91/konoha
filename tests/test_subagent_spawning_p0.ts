@@ -234,9 +234,13 @@ async function main() {
     assert.strictEqual(agyGenin.EnableWriteTools, false);
     assert.strictEqual(agyGenin.EnableSubagentTools, false);
     const agyDirectiveGenin = buildSpawnDirective({ client: 'antigravity', agent: 'genin', prompt: 'Inspect', worktreePath: WORKTREE_GENIN });
+    const agyDirectiveKage = buildSpawnDirective({ client: 'antigravity', agent: 'kage', prompt: 'Review', worktreePath: WORKTREE_GENIN });
     const agyDirectiveAnbu = buildSpawnDirective({ client: 'antigravity', agent: 'anbu', prompt: 'Fix', worktreePath: WORKTREE_ANBU });
+    const agyDirectiveAnbuNoWt = buildSpawnDirective({ client: 'antigravity', agent: 'anbu', prompt: 'Fix' });
     assert.ok(agyDirectiveGenin.includes('Workspace: "inherit"'), 'Read-only genin must keep inherit workspace');
-    assert.ok(agyDirectiveAnbu.includes('Workspace: "share"'), 'Writable anbu with worktree uses share workspace');
+    assert.ok(agyDirectiveKage.includes('Workspace: "inherit"'), 'Read-only reviewer kage must keep inherit workspace');
+    assert.ok(agyDirectiveAnbu.includes('Workspace: "inherit"'), 'Writable anbu with Konoha-prepared worktree must use inherit workspace to avoid double-isolation');
+    assert.ok(agyDirectiveAnbuNoWt.includes('Workspace: "share"'), 'Writable anbu without Konoha worktree uses share workspace');
 
     // Pi: bare vs pi-subagents extension detection
     const barePiHome = path.join(SANDBOX_HOME, 'c_pi_bare');

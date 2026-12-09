@@ -75,23 +75,24 @@ function _matchPythonSymbol(line: string, lineNo: number): StructureSymbol | nul
     const bases = classMatch[2] ? `(${classMatch[2]})` : '';
     return { name: `class ${classMatch[1]}${bases}`, start_line: lineNo };
   }
-  const fnMatch = line.match(/^\s*(async\s+)?def\s+([a-zA-Z0-9_]+)\s*\((.*?)\):/);
+  const fnMatch = line.match(/^\s*(async\s+)?def\s+([a-zA-Z0-9_]+)\s*\((.*?)\)\s*(?:->\s*([^:]+?))?\s*:/);
   if (fnMatch) {
     const prefix = fnMatch[1] ? 'async def' : 'def';
-    return { name: `${prefix} ${fnMatch[2]}(${fnMatch[3]})`, start_line: lineNo };
+    const ret = fnMatch[4] ? ` -> ${fnMatch[4].trim()}` : '';
+    return { name: `${prefix} ${fnMatch[2]}(${fnMatch[3]})${ret}`, start_line: lineNo };
   }
   return null;
 }
 
 function _matchJsTsSymbol(line: string, lineNo: number): StructureSymbol | null {
-  const match = line.match(/^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s*(\*?\s*\w*)|class\s+(\w+)|(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[a-zA-Z0-9_]+)\s*=>|(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?function|(?:interface|type|enum)\s+(\w+))/);
+  const match = line.match(/^\s*(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\s*(\*?\s*\w*)|class\s+(\w+)|(?:const|let|var)\s+(\w+)(?:\s*:[^=]+)?\s*=\s*(?:async\s*)?(?:<[^>]*>\s*)?(?:\([^)]*\)|[a-zA-Z0-9_]+)(?:\s*:\s*[^=]+?)?\s*=>|(?:const|let|var)\s+(\w+)(?:\s*:[^=]+)?\s*=\s*(?:async\s*)?function|(?:interface|type|enum)\s+(\w+))/);
   if (match) {
     let snippet = line.trim();
     if (snippet.length > 120) snippet = snippet.substring(0, 120) + '…';
     return { name: snippet, start_line: lineNo };
   }
-  const methodMatch = line.match(/^\s*(?:static\s+)?(?:async\s+)?(?:get\s+|set\s+)?([a-zA-Z0-9_$]+)\s*\([^)]*\)\s*\{/);
-  if (methodMatch && !['if', 'for', 'while', 'switch', 'catch'].includes(methodMatch[1])) {
+  const methodMatch = line.match(/^\s*(?:(?:public|private|protected|override|abstract|static|async)\s+)*(?:get\s+|set\s+)?([a-zA-Z0-9_$]+)(?:<[^>]*>)?\s*\([^)]*\)(?:\s*:\s*[^{;]+)?\s*\{/);
+  if (methodMatch && !['if', 'for', 'while', 'switch', 'catch', 'else', 'try', 'return'].includes(methodMatch[1])) {
     let snippet = line.trim();
     if (snippet.length > 120) snippet = snippet.substring(0, 120) + '…';
     return { name: snippet, start_line: lineNo };
@@ -132,16 +133,19 @@ function _getSymbolMatcher(ext: string): (line: string, lineNo: number) => Struc
 
 function structureFile(filePath: string): { symbols: StructureSymbol[]; totalLines: number } {
   const content = fs.readFileSync(filePath, 'utf8');
+  if (content.length === 0) {
+    return { symbols: [], totalLines: 0 };
+  }
   const ext = path.extname(filePath).toLowerCase();
   const fileLines = content.split(/\r?\n/);
-  const totalLines = fileLines.length;
+  const totalLines = content.endsWith('\n') ? fileLines.length - 1 : fileLines.length;
   const symbols: StructureSymbol[] = [];
   const matcher = _getSymbolMatcher(ext);
 
-  fileLines.forEach((line, idx) => {
-    const sym = matcher(line, idx + 1);
+  for (let idx = 0; idx < totalLines; idx++) {
+    const sym = matcher(fileLines[idx], idx + 1);
     if (sym) symbols.push(sym);
-  });
+  }
 
   for (let i = 0; i < symbols.length; i++) {
     const nextStart = i + 1 < symbols.length ? symbols[i + 1].start_line - 1 : totalLines;
@@ -191,7 +195,7 @@ function _structureDirectory(targetPath: string): DirectoryStructureResult {
     is_directory: true,
     count: outputLines.length,
     total_lines: outputLines.length,
-    returned_range: [1, outputLines.length],
+    returned_range: outputLines.length > 0 ? [1, outputLines.length] : [0, 0],
     complete: true,
     next_range: null,
     remaining_lines: 0,
@@ -229,7 +233,8 @@ function _missingStructureResult(targetPath: string, pageSize: number, hint: str
 function getFileStructure(args: GetFileStructureArgs = {}): DirectoryStructureResult | FileStructureResult {
   const rawPath = args.path || args.file_path || args.filepath || args.FilePath || args.Path || args.dir_path || args.dir || args.DirectoryPath || '.';
   const targetPath = common.resolvePath(rawPath, args.workspace, args.dev_root);
-  const pageSize = parseInt(String(args.limit || args.page_size || args.max_entries || 200), 10) || 200;
+  const parsedPageSize = parseInt(String(args.limit ?? args.page_size ?? args.max_entries ?? 200), 10);
+  const pageSize = Math.max(1, Number.isFinite(parsedPageSize) && parsedPageSize > 0 ? parsedPageSize : 200);
 
   if (!fs.existsSync(targetPath)) {
     return _missingStructureResult(
@@ -253,7 +258,8 @@ function getFileStructure(args: GetFileStructureArgs = {}): DirectoryStructureRe
 
   const { symbols, totalLines } = structureFile(targetPath);
   const totalSymbols = symbols.length;
-  const page = parseInt(String(args.page || 1), 10);
+  const parsedPage = parseInt(String(args.page ?? 1), 10);
+  const page = Math.max(1, Number.isFinite(parsedPage) ? parsedPage : 1);
   const totalPages = Math.max(1, Math.ceil(totalSymbols / pageSize));
 
   const startIdx = (page - 1) * pageSize;
@@ -269,7 +275,7 @@ function getFileStructure(args: GetFileStructureArgs = {}): DirectoryStructureRe
     formattedLines.push(truncationNotice);
   }
 
-  const firstLine = pageSymbols.length > 0 ? pageSymbols[0].start_line : 1;
+  const firstLine = pageSymbols.length > 0 ? pageSymbols[0].start_line : (totalLines > 0 ? 1 : 0);
   const lastLine = pageSymbols.length > 0 ? (pageSymbols[pageSymbols.length - 1].end_line ?? totalLines) : totalLines;
   const remainingLines = Math.max(0, totalLines - lastLine);
 

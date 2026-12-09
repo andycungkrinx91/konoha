@@ -60,9 +60,9 @@ export function mapClientName(raw: unknown): string | null {
 
   if (lower.includes('codex') || lower.includes('openai')) return 'codex';
   // OMP before Pi: OMP reuses Pi env variables and can report both tokens.
-  if (lower.includes('omp') || lower.includes('oh-my-pi')) return 'omp';
+  if (/(?:^|[-_\s/])omp(?:$|[-_\s/])/.test(lower) || lower.includes('oh-my-pi')) return 'omp';
   if (lower.includes('commandcode') || lower.includes('command-code')) return 'commandcode';
-  if (lower.includes('opencode')) return 'opencode';
+  if (lower.includes('opencode') || lower.includes('open-code')) return 'opencode';
   if (lower.includes('claude')) return 'claudecode';
   if (lower.includes('cursor')) return 'cursor';
   if (
@@ -138,6 +138,25 @@ export function resolveClientIdentity(opts?: {
   return detectClientFromEnv(opts?.env ?? process.env);
 }
 
+function _sessionFileStem(filePath: string | undefined): string {
+  if (!filePath) return '';
+  const normalized = String(filePath).replace(/\\/g, '/');
+  const base = normalized.split('/').pop() || '';
+  const dot = base.lastIndexOf('.');
+  return dot > 0 ? base.slice(0, dot) : base;
+}
+
+function _isOmpScopedPath(filePath: string | undefined): boolean {
+  if (!filePath) return false;
+  const normalized = String(filePath).replace(/\\/g, '/');
+  return (
+    normalized === '.omp' ||
+    normalized.includes('/.omp/') ||
+    normalized.endsWith('/.omp') ||
+    normalized.startsWith('.omp/')
+  );
+}
+
 /**
  * Resolves a session ID exclusively from env vars belonging to `client` (never cross-client).
  */
@@ -148,19 +167,24 @@ export function resolveSessionIdForClientEnv(client: string, env: NodeJS.Process
   if (norm === 'claudecode') return env.CLAUDE_CONVERSATION_ID || env.CLAUDE_CODE_SESSION_ID || env.KONOHA_PARENT_SESSION_ID || '';
   if (norm === 'pi') {
     if (env.PI_SESSION_ID) return env.PI_SESSION_ID;
-    if (env.PI_SESSION_FILE) {
-      const normalized = String(env.PI_SESSION_FILE).replace(/\\/g, '/');
-      const base = normalized.split('/').pop() || '';
-      const dot = base.lastIndexOf('.');
-      const stem = dot > 0 ? base.slice(0, dot) : base;
-      if (stem) return stem;
-    }
+    const stem = _sessionFileStem(env.PI_SESSION_FILE);
+    if (stem) return stem;
     return '';
   }
   if (norm === 'cursor') return env.CURSOR_SESSION_ID || '';
   if (norm === 'opencode') return env.OPENCODE_SESSION_ID || '';
   if (norm === 'commandcode') return env.COMMANDCODE_SESSION_ID || '';
   if (norm === 'codex') return env.CODEX_THREAD_ID || env.CODEX_SESSION || '';
-  if (norm === 'omp') return env.OMP_SESSION_ID || env.OMP_AGENT_ID || '';
+  if (norm === 'omp') {
+    const direct = env.OMP_SESSION_ID || env.OMP_SESSION || env.OMP_AGENT_ID;
+    if (direct) return direct;
+    const ompStem = _sessionFileStem(env.OMP_SESSION_FILE);
+    if (ompStem) return ompStem;
+    if (_isOmpScopedPath(env.PI_SESSION_FILE)) {
+      const piOmpStem = _sessionFileStem(env.PI_SESSION_FILE);
+      if (piOmpStem) return piOmpStem;
+    }
+    return '';
+  }
   return env.SESSION_ID || env.KONOHA_SESSION_ID || '';
 }

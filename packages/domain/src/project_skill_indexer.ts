@@ -43,6 +43,19 @@ const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 const _WORKSPACE_SYNC_CACHE = new Map<string, string>();
 const _SKILL_MD_EXCLUDES = new Set(['skill.md', 'readme.md', 'license.md', 'changelog.md']);
 
+const PROJECT_SKILL_SUBDIRS: ReadonlyArray<readonly string[]> = [
+  ['.agents', 'skills'], ['.agents', 'dev-skills'], ['.agent', 'skills'], ['skills'], ['.skills'],
+  ['.cursor', 'skills'], ['.gemini', 'skills'], ['.gemini', 'antigravity-cli', 'skills'],
+  ['.gemini', 'antigravity-ide', 'skills'],
+  ['.commandcode', 'skills'], ['.claude', 'skills'], ['.codex', 'skills'],
+  ['.omp', 'agent', 'skills'], ['.omp', 'skills'], ['.pi', 'agent', 'skills'], ['.pi', 'skills'],
+  ['.config', 'opencode', 'skills'], ['.opencode', 'skills'], ['docs', 'skills']
+];
+
+function _normCase(p: string): string {
+  return process.platform === 'win32' ? p.toLowerCase() : p;
+}
+
 function _resolveNormDir(dirPath: string): string {
   let resolved = path.resolve(dirPath);
   try { resolved = fs.realpathSync(dirPath); } catch { /* path may not exist yet */ }
@@ -135,13 +148,14 @@ function _isDuplicateWorkspaceSkill(
   seenHashes.set(skillName, seen);
   if (!conn) return false;
   try {
-    const resolvedMd = path.resolve(skillMd);
+    const resolvedMd = _normCase(path.resolve(skillMd));
+    const normPrefix = _normCase(normWsPrefix);
     const rows = conn.prepare('SELECT file_path, tags FROM skills WHERE skill_name = ?').all(skillName);
     return rows.some((r) => {
       if (typeof r.file_path !== 'string' || typeof r.tags !== 'string') return false;
       if (!r.tags.includes(`hash:${contentHash}`)) return false;
-      const existingPath = path.resolve(r.file_path);
-      return existingPath !== resolvedMd && existingPath.startsWith(normWsPrefix) && fs.existsSync(existingPath);
+      const existingPath = _normCase(path.resolve(r.file_path));
+      return existingPath !== resolvedMd && existingPath.startsWith(normPrefix) && fs.existsSync(r.file_path);
     });
   } catch {
     return false;
@@ -226,9 +240,9 @@ function _hasAnyProjectSkillRows(conn: Database, ws: string): boolean {
   const wsHash = _getProjectHashForWs(path.resolve(ws));
   const byHash = conn.prepare("SELECT 1 FROM skills WHERE tags LIKE '%scope:project%' AND tags LIKE ? LIMIT 1").get(`%project_hash:${wsHash}%`);
   if (byHash) return true;
-  const normWs = path.resolve(ws) + path.sep;
+  const normWs = _normCase(path.resolve(ws) + path.sep);
   const rows = conn.prepare("SELECT file_path FROM skills WHERE file_path IS NOT NULL AND tags LIKE '%scope:project%'").all() as Array<{ file_path?: unknown }>;
-  return rows.some((r) => typeof r.file_path === 'string' && path.resolve(r.file_path).startsWith(normWs));
+  return rows.some((r) => typeof r.file_path === 'string' && _normCase(path.resolve(r.file_path)).startsWith(normWs));
 }
 
 function _isDbWorkspaceStampCurrent(
@@ -285,12 +299,12 @@ function _deleteSkillAndChunks(conn: Database, skillName: string): void {
 function _pruneDeletedProjectSkillRows(conn: Database, ws: string): void {
   if (!conn || !ws) return;
   try {
-    const normWs = path.resolve(ws) + path.sep;
+    const normWs = _normCase(path.resolve(ws) + path.sep);
     const rows = conn.prepare("SELECT name, file_path, tags FROM skills WHERE file_path IS NOT NULL AND tags LIKE '%scope:project%'").all();
     for (const r of rows) {
       if (!r.file_path || typeof r.file_path !== 'string') continue;
       const resolvedFp = path.resolve(r.file_path);
-      if (resolvedFp.startsWith(normWs) && !fs.existsSync(resolvedFp)) {
+      if (_normCase(resolvedFp).startsWith(normWs) && !fs.existsSync(resolvedFp)) {
         _deleteSkillAndChunks(conn, String(r.name || ''));
       }
     }
@@ -335,33 +349,14 @@ function autoMigrateProjectSkills(workspaceRoot: string | null = null): string[]
     return [];
   }
 
-  const candidateSubdirs = [
-    path.join(ws, '.agents', 'skills'),
-    path.join(ws, '.agent', 'skills'),
-    path.join(ws, 'skills'),
-    path.join(ws, '.skills'),
-    path.join(ws, '.cursor', 'skills'),
-    path.join(ws, '.gemini', 'skills'),
-    path.join(ws, '.gemini', 'antigravity-cli', 'skills'),
-    path.join(ws, '.gemini', 'antigravity-ide', 'skills'),
-    path.join(ws, '.commandcode', 'skills'),
-    path.join(ws, '.claude', 'skills'),
-    path.join(ws, '.codex', 'skills'),
-    path.join(ws, '.omp', 'agent', 'skills'),
-    path.join(ws, '.omp', 'skills'),
-    path.join(ws, '.pi', 'agent', 'skills'),
-    path.join(ws, '.pi', 'skills'),
-    path.join(ws, '.config', 'opencode', 'skills'),
-    path.join(ws, '.opencode', 'skills'),
-    path.join(ws, 'docs', 'skills')
-  ];
+  const candidateSubdirs = PROJECT_SKILL_SUBDIRS.map((parts) => path.join(ws, ...parts));
 
   const migratedSkills: string[] = [];
   const resolvedWs = path.resolve(ws);
   const scan = _scanWorkspaceSkillFingerprint(candidateSubdirs, resolvedWs);
   const dbFacade = getDb() as { DB_PATH?: string } | null;
   const activeDbPath = dbFacade && typeof dbFacade.DB_PATH === 'string' ? dbFacade.DB_PATH : '';
-  const memKey = `${resolvedWs}::${activeDbPath}`;
+  const memKey = `${_normCase(resolvedWs)}::${_normCase(activeDbPath)}`;
   const dbFileStamp = _getDbFileStamp(activeDbPath);
   const cachedMemStamp = `${dbFileStamp}::${scan.fingerprint}`;
 
@@ -429,6 +424,7 @@ function querySkillsByKeyword(conn: Database, keyword: string, limit = 50): Reco
 }
 
 export {
+  PROJECT_SKILL_SUBDIRS,
   autoDetectSkills,
   autoMigrateProjectSkills,
   querySkillsByKeyword

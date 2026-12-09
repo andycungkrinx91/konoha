@@ -13,6 +13,7 @@
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { mapClientName } from '@konoha/kernel';
 import type PickerServerMod = require('./hitl_picker_server');
 import {
   buildAskQuestionPreview,
@@ -56,7 +57,11 @@ const SKILLS_DB_DIR: string = (() => {
     try {
       const pathsMod = require(candidate) as { SKILLS_DB_DIR: string };
       return pathsMod.SKILLS_DB_DIR;
-    } catch (_) { /* candidate unavailable in this layout */ }
+    } catch (err) {
+      if ((err as { code?: string } | null)?.code !== 'MODULE_NOT_FOUND') {
+        process.stderr.write(`[hitl_picker] paths lookup warning: ${err instanceof Error ? err.message : String(err)}\n`);
+      }
+    }
   }
   throw new Error('bin/lib/paths is unreachable; the install is incomplete — re-run `konoha upgrade`.');
 })();
@@ -68,7 +73,10 @@ function readSessionToken(): string | null {
   try {
     const token = fs.readFileSync(path.join(SKILLS_DB_DIR, 'web_token'), 'utf8').trim();
     return token || null;
-  } catch (_) {
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
+      process.stderr.write(`[hitl_picker] readSessionToken error: ${err instanceof Error ? err.message : String(err)}\n`);
+    }
     return null;
   }
 }
@@ -125,9 +133,16 @@ const FALLBACK_BINDING: Readonly<PickerBindingDef> = Object.freeze({ transport: 
 
 const VERDICT_ENDPOINT = '/api/v1/hitl/verdict';
 
-function resolvePickerBinding(client?: string | null): PickerBindingDef {
+function _normalizePickerClient(client?: string | null): string {
   const raw = String(client || '').trim().toLowerCase();
-  const key = raw === 'agy' ? 'antigravity' : raw;
+  if (!raw) return '';
+  if (raw === 'gemini' || raw === 'gemini-cli' || raw.startsWith('gemini-')) return 'gemini';
+  const mapped = mapClientName(raw);
+  return mapped ? mapped.toLowerCase() : raw;
+}
+
+function resolvePickerBinding(client?: string | null): PickerBindingDef {
+  const key = _normalizePickerClient(client);
   return PICKER_BINDINGS[key] || FALLBACK_BINDING;
 }
 

@@ -455,7 +455,7 @@ function createMcpSession(opts: { syncGlobals?: boolean } = {}) {
           toolErrored = true;
           outcome = { text: JSON.stringify({ error: `Tool execution failed: ${(err as Error).message}` }), isError: true };
         } finally {
-          liveActivityState.endLiveToolExecution(liveToken, true, toolErrored ? { needsLook: true, detail: `${toolName} failed` } : undefined);
+          liveActivityState.endLiveToolExecution(liveToken, !toolErrored, toolErrored ? { needsLook: true, detail: `${toolName} failed` } : undefined);
         }
         const { text } = outcome;
         const isError = outcome.isError;

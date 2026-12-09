@@ -552,7 +552,7 @@ function _restoreClaudeAgents(silent: boolean, options: ClaudeCodeOptions = {}):
   const official = getDeployableAgentNames();
   for (const name of official) {
     const p = path.join(claudeAgentsDir, `${name}.md`);
-    if (fileExists(p)) {
+    if (fileExists(p) && isKonohaOwnedAgentFile(p)) {
       try {
         fs.unlinkSync(p);
       } catch (err) {

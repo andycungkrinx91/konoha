@@ -332,8 +332,8 @@ async function run() {
     assert.strictEqual(uiRouteResult.agent, 'jonin', 'Remediation agent must be jonin for UI contrast feedback');
     console.log('✓ runMcpWorkflow dispatches UI advisor remediation to jonin');
 
-    // Verify approval after advisor remediation completes
-    const resolvedStatus = {
+    // Verify approval after advisor remediation completes (must also carry recognized passing Akatsuki gate)
+    const resolvedStatusNoAkatsuki = {
       tasks: [
         { id: 'task-1', agent: 'anbu', task: 'Implement backend service', status: 'completed', validation: ['test_pass'] },
         { id: 'advisor-fix-1', agent: 'anbu', task: 'Add integration test', status: 'completed', validation: ['smoke_pass'] }
@@ -348,11 +348,20 @@ async function run() {
         advisor_feedback: 'All acceptance criteria and smoke tests verified'
       }
     };
+    assert.strictEqual(
+      workflowReviewApproved(tmpDir, resolvedStatusNoAkatsuki),
+      false,
+      'workflowReviewApproved must fail closed when akatsuki_gate is missing in fallback review'
+    );
+    const resolvedStatus = {
+      ...resolvedStatusNoAkatsuki,
+      akatsuki_gate: { gate: 'akatsuki_security', mode: 'blue', decision: 'passed', passed: true }
+    };
 
     assert.strictEqual(
       workflowReviewApproved(tmpDir, resolvedStatus),
       true,
-      'workflowReviewApproved must return true when advisor_approved is true'
+      'workflowReviewApproved must return true when advisor_approved is true and Akatsuki gate passed'
     );
     console.log('✓ workflowReviewApproved passes when advisor approves');
 

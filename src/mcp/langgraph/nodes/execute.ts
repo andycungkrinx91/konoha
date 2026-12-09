@@ -503,17 +503,31 @@ function _runMandatoryAkatsukiPreReview(status: ExecuteStatus, state: ExecuteSta
 }
 
 function advancePostExecutionPhase(status: ExecuteStatus, state: ExecuteState, allCompleted: boolean, taskDir: string): void {
-  const defaultReport = 'Documentation synthesized according to Tokubetsu-Jonin engineering standard.';
+  const docSlice = (status.tasks || []).find((t) => normalizeAgentName(t.agent || '') === 'tokubetsu_jonin' && t.status === 'completed');
+  const rawDocSummary = docSlice?.result && typeof docSlice.result === 'object'
+    ? (docSlice.result as { summary?: unknown }).summary
+    : (typeof docSlice?.result === 'string' ? docSlice.result : undefined);
+  const docSummary = typeof rawDocSummary === 'string' && rawDocSummary.trim() ? rawDocSummary.trim() : '';
+
+  if (status.phase === 'document') {
+    const curDisp = status.current_dispatch as { id?: string; phase?: string } | null | undefined;
+    const dispRes = curDisp?.phase === 'document' && curDisp.id && (status.completed_dispatches || []).includes(curDisp.id)
+      ? (status.dispatch_results as Record<string, unknown> | undefined)?.[curDisp.id]
+      : undefined;
+    const realReport = (typeof dispRes === 'string' && dispRes.trim()) ? dispRes.trim() : docSummary;
+    if (realReport && !status.report && !state.report) status.report = realReport;
+    _runMandatoryAkatsukiPreReview(status, state, taskDir);
+    status.phase = 'review';
+    status.assigned_agent = 'kage';
+    return;
+  }
+
   if (allCompleted) {
     const mergeOutcome = _tryMergeActiveParallelGroup(status);
-    if (!mergeOutcome.ok) {
-      throw new Error(mergeOutcome.error || 'Parallel worktree merge-back failed');
-    }
+    if (!mergeOutcome.ok) throw new Error(mergeOutcome.error || 'Parallel worktree merge-back failed');
     const isRemediating = status.slop_cycles && status.slop_cycles > 0;
     const isDirectSubagent = status.invocation_mode === 'direct_subagent' || state.invocationMode === 'direct_subagent';
-    const docSlice = (status.tasks || []).find((t) => normalizeAgentName(t.agent || '') === 'tokubetsu_jonin' && t.status === 'completed');
-    const docSummary = docSlice?.result && typeof docSlice.result === 'object' ? (docSlice.result as { summary?: unknown }).summary : undefined;
-    if (docSlice && !status.report && !state.report) status.report = String(docSummary || defaultReport);
+    if (docSummary && !status.report && !state.report) status.report = docSummary;
     if (isRemediating || isDirectSubagent || status.report || state.report) {
       _runMandatoryAkatsukiPreReview(status, state, taskDir);
       status.phase = 'review';
@@ -522,17 +536,6 @@ function advancePostExecutionPhase(status: ExecuteStatus, state: ExecuteState, a
     }
     status.phase = 'document';
     status.assigned_agent = 'tokubetsu-jonin';
-    status.report = defaultReport;
-    return;
-  }
-
-  if (status.phase === 'document') {
-    if (!status.report && !state.report) {
-      status.report = defaultReport;
-    }
-    _runMandatoryAkatsukiPreReview(status, state, taskDir);
-    status.phase = 'review';
-    status.assigned_agent = 'kage';
   }
 }
 

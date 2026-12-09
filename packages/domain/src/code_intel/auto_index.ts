@@ -34,11 +34,18 @@ const inFlightIndexes = new Map<string, Promise<Record<string, unknown> | null>>
 const _scheduledPrewarms = new Set<string>();
 const _phase2Timers = new Map<string, ReturnType<typeof setTimeout>>();
 const _phase2Promises = new Map<string, Promise<Record<string, unknown> | null>>();
+const MAX_LAST_INDEX_ERRORS = 128;
 const _lastIndexErrors = new Map<string, string>();
 
 function _recordIndexError(rootPath: string, err: unknown): void {
   const key = path.resolve(rootPath);
   const msg = err instanceof Error ? err.message : String(err);
+  if (_lastIndexErrors.has(key)) _lastIndexErrors.delete(key);
+  while (_lastIndexErrors.size >= MAX_LAST_INDEX_ERRORS) {
+    const oldestKey = _lastIndexErrors.keys().next().value;
+    if (oldestKey === undefined) break;
+    _lastIndexErrors.delete(oldestKey);
+  }
   _lastIndexErrors.set(key, msg);
   process.stderr.write(`[auto_index] Failed to index ${key}: ${msg}\n`);
 }
@@ -188,11 +195,13 @@ function clearPendingBackgroundWork(rootPath?: string): void {
   if (rootPath) {
     const key = path.resolve(rootPath);
     _scheduledPrewarms.delete(key);
+    _lastIndexErrors.delete(key);
     const timer = _phase2Timers.get(key);
     if (timer) { clearTimeout(timer); _phase2Timers.delete(key); }
     return;
   }
   _scheduledPrewarms.clear();
+  _lastIndexErrors.clear();
   for (const timer of _phase2Timers.values()) clearTimeout(timer);
   _phase2Timers.clear();
 }

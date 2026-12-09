@@ -455,6 +455,7 @@ function compactAndBuildLatestCondition({
   observedInputTokens = 0,
   trigger = 'input_token_quota',
   status = null,
+  dbPath = null,
   saveStatusFn = null
 }: CompactionStateOptions = {}): CompactionBuildResult {
   const effectiveQuota = resolveDynamicInputQuota({ explicitQuota: quotaTokens });
@@ -463,8 +464,11 @@ function compactAndBuildLatestCondition({
   const effectiveTodos: CompactionTodoItem[] = Array.isArray(todos) ? todos : statusTasks;
   const effProgress = _redactSecrets(progress || _summarizeTodoProgress(effectiveTodos));
   const combinedWork = [work, contextText].filter(Boolean).join('\n');
-  const compactedWork = _compactField(combinedWork || (status && status.plan) || '', 650);
-  const todoBrief = effectiveTodos.slice(0, 6).map((t) => `${t.id}[${t.status}]`).join(', ');
+  const rawWork = combinedWork || (status && status.plan) || '';
+  const compactedWork = _compactField(rawWork, 650);
+  const todoStatusRank = (st?: string): number => (st === 'in_progress' ? 0 : (st === 'completed' ? 3 : (st === 'failed' ? 2 : 1)));
+  const prioritizedTodos = [...effectiveTodos].sort((a, b) => todoStatusRank(a?.status) - todoStatusRank(b?.status));
+  const todoBrief = prioritizedTodos.slice(0, 6).map((t) => `${t.id}[${t.status}]`).join(', ');
   const rawCondition = [
     `Agent=@${agent || 'sannin'}`,
     `Progress=${effProgress}`,
@@ -475,9 +479,9 @@ function compactAndBuildLatestCondition({
 
   const capture = captureLangGraphCompactionState({
     taskDir, projectPath, sessionId, agent, task, taskId,
-    todos: effectiveTodos, work: compactedWork, progress: effProgress,
+    todos: effectiveTodos, work: rawWork, progress: effProgress,
     latestCondition, quotaTokens: effectiveQuota, observedInputTokens: observed,
-    trigger, status
+    trigger, status, dbPath
   });
 
   const safeAgent = _sanitizeAgentKey(agent);
@@ -548,6 +552,7 @@ function evaluateAgentQuotaTurn({
   work,
   contextText,
   status,
+  dbPath,
   saveStatusFn
 }: {
   tokenMap?: Map<string, number>;
@@ -565,6 +570,7 @@ function evaluateAgentQuotaTurn({
   work?: string;
   contextText?: string;
   status?: WorkflowStatusLike | null;
+  dbPath?: string | null;
   saveStatusFn?: ((dir: string, s: WorkflowStatusLike) => void) | null;
 }): QuotaEvaluationResult {
   const quotaTokens = resolveDynamicInputQuota({ explicitQuota, sdlcConfig });
@@ -576,7 +582,7 @@ function evaluateAgentQuotaTurn({
   }
   const compacted = compactAndBuildLatestCondition({
     taskDir, projectPath, sessionId, agent, task, taskId, todos, work, contextText,
-    quotaTokens, observedInputTokens: accumulated, trigger: 'input_token_quota', status, saveStatusFn
+    quotaTokens, observedInputTokens: accumulated, trigger: 'input_token_quota', status, dbPath, saveStatusFn
   });
   const postCompactionTokens = Math.max(1, Math.ceil(Buffer.byteLength(compacted.checkpoint_block || '', 'utf8') / 3.5));
   _setBoundedTokenCount(tokenMap, agentTokenKey, postCompactionTokens);

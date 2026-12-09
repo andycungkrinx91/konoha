@@ -348,6 +348,28 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
     if (g2Res && g2Res.signed_off) {
       return createPassResult(status, taskDir, state, g2Res);
     }
+    if (g2Res && g2Res.blocked) {
+      const blockErr = (typeof g2Res.error === 'string' && g2Res.error) || 'Advisor remediation limit exceeded (7 cycles). Manual developer intervention required.';
+      status.phase = 'error';
+      status.gateVerdict = 'circuit_open';
+      status.hitl_gate = null;
+      const payload = _attachTodoSync(status, state, taskDir, {
+        status,
+        phase: 'error',
+        gateVerdict: 'circuit_open',
+        circuitOpen: true,
+        circuitState: 'OPEN',
+        delegationPending: false,
+        hitlPending: false,
+        hitlStage: null,
+        hitlChoice: null,
+        hitlRefinement: null,
+        error: blockErr,
+      });
+      return finalizeNodeResult(state, payload, 'node_error', {
+        source: { verdict: 'blocked', choiceObj, g2Res },
+      });
+    }
     if (g2Res && g2Res.remediation) {
       status.phase = 'remediate';
       status.gateVerdict = 'remediate';

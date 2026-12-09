@@ -6,6 +6,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { swallow } from '@konoha/kernel';
 import { loadBinPathsOptional } from '../host_bridges.js';
 
 const devPaths = loadBinPathsOptional();
@@ -71,7 +72,9 @@ function isIdeInstallationDir(dirPath: unknown): boolean {
       ].includes(e)) || (entries.includes('resources.pak') && entries.includes('v8_context_snapshot.bin'));
       if (hasIdeBin) return true;
     }
-  } catch { /* intentional best-effort fallback: failure here must never crash the runtime */ }
+  } catch (err) {
+    swallow(err, 'file_tools_common:is_ide_install_dir');
+  }
   return false;
 }
 
@@ -155,11 +158,11 @@ function getAllowedRoots(): string[] {
 }
 
 function getKonohaHome(): string {
-  const dynamicHome = process.env.HOME || process.env.USERPROFILE || os.homedir();
-  const candidate = stripWinPrefix(path.resolve(path.normalize(path.join(dynamicHome, '.konoha'))));
-  if (_KONOHA_HOME === null || !candidate.startsWith(_KONOHA_HOME)) {
-    _KONOHA_HOME = candidate;
-  }
+  const raw = process.env.KONOHA_HOME
+    ? path.resolve(process.env.KONOHA_HOME)
+    : path.join(process.env.HOME || process.env.USERPROFILE || os.homedir(), '.konoha');
+  const candidate = stripWinPrefix(realpathOrSelf(path.normalize(raw)));
+  _KONOHA_HOME = candidate;
   return candidate;
 }
 
@@ -194,7 +197,8 @@ function isTrustedKonohaTaskReadPath(rawPath: unknown): boolean {
         if (lstatParent.isSymbolicLink()) return false;
       }
     }
-  } catch {
+  } catch (err) {
+    swallow(err, 'file_tools_common:trusted_task_read_path');
     return false;
   }
   return true;
@@ -230,7 +234,8 @@ function _isAllowedDirectory(dir: string, baseDir: string | null, devRoot: strin
     if (!fs.statSync(dir).isDirectory()) return false;
     assertWithinAllowed(dir, baseDir, devRoot);
     return true;
-  } catch {
+  } catch (err) {
+    swallow(err, 'file_tools_common:is_allowed_directory');
     return false;
   }
 }
@@ -273,17 +278,18 @@ function assertWithinAllowed(resolvedPath: string, baseDir: string | null = null
   const cleanResolved = stripWinPrefix(resolvedPath);
   const cleanBaseDir = baseDir ? stripWinPrefix(baseDir) : null;
   const effectiveDevRoot = devRoot || DEV_ROOT_DEFAULT;
-
-  if (isIdeInstallationDir(cleanResolved)) {
-    throw new Error(`Access to IDE installation directory is forbidden: ${cleanResolved}`);
-  }
-
+  const realResolved = stripWinPrefix(realpathOrSelf(cleanResolved));
   const normPath = norm(cleanResolved);
-  if (isIdeInstallationDir(normPath)) {
+  const realNorm = norm(realResolved);
+
+  if (isIdeInstallationDir(cleanResolved) || isIdeInstallationDir(normPath) || isIdeInstallationDir(realResolved) || isIdeInstallationDir(realNorm)) {
     throw new Error(`Access to IDE installation directory is forbidden: ${cleanResolved}`);
   }
 
   assertNotSecretPath(cleanResolved);
+  if (realResolved !== cleanResolved) {
+    assertNotSecretPath(realResolved);
+  }
 
   // Verified read-only Konoha task coordination files (e.g. walkthrough_todos.json)
   if (isTrustedKonohaTaskReadPath(cleanResolved)) {
@@ -291,28 +297,33 @@ function assertWithinAllowed(resolvedPath: string, baseDir: string | null = null
   }
 
   // Block sensitive Konoha key material even inside ~/.konoha
-  const fwdPath = normPath.replace(/\\/g, '/');
-  if (fwdPath.includes('/.konoha/keys/') || fwdPath.endsWith('/.konoha/keys')) {
-    throw new Error(`Access to Konoha secret key directory is forbidden: ${cleanResolved}`);
+  for (const candidateFwd of [normPath.replace(/\\/g, '/'), realNorm.replace(/\\/g, '/')]) {
+    if (candidateFwd.includes('/.konoha/keys/') || candidateFwd.endsWith('/.konoha/keys')) {
+      throw new Error(`Access to Konoha secret key directory is forbidden: ${cleanResolved}`);
+    }
   }
+
+  const containedIn = (root: string, candidate: string): boolean => {
+    const rel = path.relative(root, candidate);
+    return rel !== '..' && !rel.startsWith('..' + path.sep) && !rel.startsWith('../') && !path.isAbsolute(rel);
+  };
 
   // Konoha install directory — allowed for managed resources
   const normKonoha = norm(getKonohaHome());
-  const sep = path.sep;
-  if (normPath === normKonoha || normPath.startsWith(normKonoha + sep) || normPath.startsWith(normKonoha + '/')) {
+  if (containedIn(normKonoha, realNorm)) {
     return;
   }
 
   // Dev repository root
   if (effectiveDevRoot) {
-    const normDev = norm(effectiveDevRoot);
-    if (normPath === normDev || normPath.startsWith(normDev + sep) || normPath.startsWith(normDev + '/')) {
+    const normDev = norm(stripWinPrefix(realpathOrSelf(path.resolve(stripWinPrefix(effectiveDevRoot)))));
+    if (containedIn(normDev, realNorm)) {
       return;
     }
   }
 
   // Inside home-scoped agent scratch dirs
-  const homeDir = os.homedir();
+  const homeDir = process.env.HOME || process.env.USERPROFILE || os.homedir();
   const scratchPrefixes = [
     path.join(homeDir, '.gemini'),
     path.join(homeDir, '.claude'),
@@ -330,37 +341,31 @@ function assertWithinAllowed(resolvedPath: string, baseDir: string | null = null
     path.join(homeDir, '.omp')
   ];
   for (const p of scratchPrefixes) {
-    const pNorm = norm(p);
-    if (normPath === pNorm || normPath.startsWith(pNorm + sep) || normPath.startsWith(pNorm + '/')) {
+    const pNorm = norm(stripWinPrefix(realpathOrSelf(p)));
+    if (containedIn(pNorm, realNorm)) {
       return;
     }
   }
 
-  // Inside workspace root — if provided
+  // Inside workspace root — require configured workspace instead of failing open
   const workspace = cleanBaseDir || process.cwd();
-  if (!workspace) return;
+  if (!workspace) {
+    throw new Error('Workspace root is not configured; refusing fail-open file access.');
+  }
   const wsReal = stripWinPrefix(realpathOrSelf(path.resolve(stripWinPrefix(workspace))));
   const wsNorm = norm(wsReal);
 
-  // macOS exposes /var as a symlink to /private/var, and the roots above are
-  // realpath'd, so an input still carrying the unresolved form would not match
-  // its own root. Compare both forms; a sibling still fails closed in both.
-  const candidates = [normPath];
-  const realNorm = norm(realpathOrSelf(cleanResolved));
-  if (realNorm !== normPath) candidates.push(realNorm);
-  const containedIn = (root: string, candidate: string): boolean => {
-    const rel = path.relative(root, candidate);
-    return !rel.startsWith('..') && !path.isAbsolute(rel);
-  };
-
-  if (candidates.some((candidate) => containedIn(wsNorm, candidate))) {
+  // Enforce containment strictly on realNorm so symlinks inside the workspace
+  // cannot escape outside wsNorm (macOS /var -> /private/var still matches
+  // because both wsNorm and realNorm are realpath'd).
+  if (containedIn(wsNorm, realNorm)) {
     return;
   }
 
   // Operator-allowlisted project roots, checked with the same containment rule
   // as the workspace so a sibling of a named root still fails closed.
   for (const allowed of getAllowedRoots()) {
-    if (candidates.some((candidate) => containedIn(allowed, candidate))) {
+    if (containedIn(allowed, realNorm)) {
       return;
     }
   }
@@ -429,7 +434,8 @@ function isProbablyText(filePath: string): boolean {
       if (buf[i] === 0) return false;
     }
     return true;
-  } catch {
+  } catch (err) {
+    swallow(err, 'file_tools_common:is_probably_text');
     return false;
   }
 }
@@ -440,7 +446,13 @@ function* walkFiles(
   skipFiles: Set<string> = SKIP_FILE_NAMES
 ): Generator<string, void, unknown> {
   if (!fs.existsSync(dirPath)) return;
-  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  } catch (err) {
+    swallow(err, 'file_tools_common:walk_readdir');
+    return;
+  }
   for (const entry of entries) {
     const name = entry.name;
     const fullPath = path.join(dirPath, name);

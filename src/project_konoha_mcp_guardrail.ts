@@ -17,6 +17,13 @@ import { checkCommandGuardrails } from '@konoha/primitives';
 import { isTrustedKonohaTaskReadPath } from './hook-base';
 import { isReadOnlyAgent } from '@konoha/domain';
 import {
+  _extractTargetPath,
+  _realpathDeepest,
+  _hasRtkWrapper
+} from './project_guardrail_helpers';
+import {
+  mapClientName,
+  swallow,
   readGuardrailExceptions,
   recordGuardrailException,
   revokeGuardrailExceptions,
@@ -93,16 +100,6 @@ const SUPPORTED_HARNESSES = Object.freeze([
   'pi'
 ]);
 
-const HARNESS_ALIASES: Readonly<Record<string, string>> = Object.freeze({
-  agy: 'antigravity',
-  claude: 'claudecode',
-  'claude-code': 'claudecode',
-  'command-code': 'commandcode',
-  'open-code': 'opencode',
-  'pi-dev': 'pi',
-  'pi.dev': 'pi'
-});
-
 const READ_TOOLS = new Set(['read', 'read_file', 'view_file', 'view', 'file_read']);
 const SEARCH_TOOLS = new Set([
   'grep', 'grep_search', 'ripgrep', 'rg', 'search_code', 'find_in_files', 'search'
@@ -131,8 +128,11 @@ const CANONICAL_KONOHA_SET = new Set([
 
 function normalizeHarness(harness: unknown): string {
   if (!harness || typeof harness !== 'string') return 'antigravity';
-  const norm = harness.toLowerCase().trim();
-  return HARNESS_ALIASES[norm] || norm;
+  const trimmed = harness.trim();
+  if (!trimmed) return 'antigravity';
+  const mapped = mapClientName(trimmed);
+  if (mapped && mapped !== 'unattributed') return mapped.toLowerCase();
+  return trimmed.toLowerCase();
 }
 
 function findKonohaRepoRoot(candidatePath: unknown): string | null {
@@ -148,7 +148,8 @@ function findKonohaRepoRoot(candidatePath: unknown): string | null {
       const parent = path.dirname(current);
       current = fs.existsSync(parent) ? fs.realpathSync(parent) : parent;
     }
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'project_guardrail:resolve_repo_root');
     return null;
   }
 
@@ -159,23 +160,6 @@ function findKonohaRepoRoot(candidatePath: unknown): string | null {
     current = parent;
   }
   return null;
-}
-
-const TARGET_PATH_KEYS = new Set([
-  'path', 'file_path', 'filepath', 'target_file', 'targetfile',
-  'absolutepath', 'absolute_path', 'searchpath', 'search_path',
-  'searchdirectory', 'search_directory', 'directorypath', 'directory_path',
-  'target_directory', 'targetdirectory', 'dir', 'pattern', 'root'
-]);
-
-function _extractTargetPath(toolInput: Record<string, unknown> = {}): string {
-  if (!toolInput || typeof toolInput !== 'object') return '';
-  for (const [k, v] of Object.entries(toolInput)) {
-    if (TARGET_PATH_KEYS.has(k.toLowerCase()) && typeof v === 'string' && v.trim()) {
-      return v.trim();
-    }
-  }
-  return '';
 }
 
 function resolveKonohaProjectScope(payload: GuardrailPayload = {}, options: GuardrailOptions = {}): GuardrailScope {
@@ -204,15 +188,30 @@ function resolveKonohaProjectScope(payload: GuardrailPayload = {}, options: Guar
   return { inKonohaRepo: Boolean(fallbackRepo), repoRoot: fallbackRepo, targetPath };
 }
 
+function _isAllowedPlanWrite(targetPath: string, repoRoot: string | null): boolean {
+  if (!targetPath) return false;
+  if (isTrustedKonohaTaskReadPath(targetPath)) return true;
+  if (!repoRoot) return false;
+  const resolved = !path.isAbsolute(targetPath) ? path.resolve(repoRoot, targetPath) : path.resolve(targetPath);
+  const realTarget = _realpathDeepest(resolved);
+  const realRepoRoot = _realpathDeepest(repoRoot);
+  if (path.basename(targetPath) !== 'PLAN.md') return false;
+  return process.platform === 'win32'
+    ? path.dirname(realTarget).toLowerCase() === realRepoRoot.toLowerCase()
+    : path.dirname(realTarget) === realRepoRoot;
+}
+
 function _isAllowedRuntimeBypassPath(rawPath: string, repoRoot: string | null): boolean {
   if (!rawPath) return false;
   if (isTrustedKonohaTaskReadPath(rawPath)) return true;
-  const resolved = repoRoot && !path.isAbsolute(rawPath) ? path.resolve(repoRoot, rawPath) : path.resolve(rawPath);
+  const resolvedRaw = repoRoot && !path.isAbsolute(rawPath) ? path.resolve(repoRoot, rawPath) : path.resolve(rawPath);
+  const resolved = _realpathDeepest(resolvedRaw);
   const norm = resolved.replace(/\\/g, '/');
   if (BINARY_READ_EXTENSIONS.has(path.extname(norm).toLowerCase())) return true;
   if (norm.includes('/.system_generated/') || norm.includes('/.konoha/tmp/')) return true;
   if (repoRoot) {
-    const rel = path.relative(repoRoot, resolved);
+    const realRepoRoot = _realpathDeepest(repoRoot);
+    const rel = path.relative(realRepoRoot, resolved);
     if (rel && (rel.startsWith('..') || path.isAbsolute(rel))) return true;
   }
   return false;
@@ -227,24 +226,6 @@ function _extractCommandText(toolInput: Record<string, unknown> = {}): string {
     }
   }
   return '';
-}
-
-function _hasRtkWrapper(command: string): boolean {
-  const segments = String(command || '').split(/&&|\|\||;/).map((s) => s.trim()).filter(Boolean);
-  if (segments.length === 0) return true;
-  for (const seg of segments) {
-    const tokens = seg.split(/\s+/).filter(Boolean);
-    while (tokens.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0])) {
-      tokens.shift();
-    }
-    if (tokens.length === 0) continue;
-    const first = tokens[0].replace(/^.*\//, '');
-    if (first === 'rtk') continue;
-    if ((first === 'node' || first === 'node.exe') && tokens[1] && tokens[1].endsWith('rtk_exec.js')) continue;
-    if (first === 'echo' || first === 'true' || first === 'pwd') continue;
-    return false;
-  }
-  return true;
 }
 
 function isKonohaMcpTool(
@@ -372,7 +353,8 @@ function evaluateProjectMcpGuardrail(payload: GuardrailPayload = {}, options: Gu
   if (!Array.isArray(exceptions)) {
     try {
       exceptions = readGuardrailExceptions(repoRoot);
-    } catch (_) {
+    } catch (err) {
+      swallow(err, 'project_guardrail:read_exceptions');
       exceptions = [];
     }
   }
@@ -476,7 +458,7 @@ function _evaluateProjectMcpGuardrailRaw(payload: GuardrailPayload = {}, options
 
   if (WRITE_TOOLS.has(lowerTool)) {
     const baseName = targetPath ? path.basename(targetPath).toLowerCase() : '';
-    if (RETIRED_IPC_FILES.has(baseName)) {
+    if (RETIRED_IPC_FILES.has(baseName) && !(baseName === 'plan.md' && _isAllowedPlanWrite(targetPath, scope.repoRoot))) {
       return _denyResult(
         harness,
         scope.repoRoot,
@@ -624,12 +606,12 @@ function createHarnessInterceptor(
 function _writeTextIfDifferent(filePath: string, content: string): boolean {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   let isLink = false;
-  try { isLink = fs.lstatSync(filePath).isSymbolicLink(); } catch (_) { /* absent target */ }
+  try { isLink = fs.lstatSync(filePath).isSymbolicLink(); } catch (err) { swallow(err, 'project_guardrail:lstat_target'); }
   if (isLink) fs.unlinkSync(filePath);
   if (fs.existsSync(filePath)) {
     try {
       if (fs.readFileSync(filePath, 'utf8') === content) return false;
-    } catch (_) { /* rewrite unreadable target */ }
+    } catch (err) { swallow(err, 'project_guardrail:read_target'); }
   }
   fs.writeFileSync(filePath, content, 'utf8');
   return true;
@@ -638,7 +620,7 @@ function _writeTextIfDifferent(filePath: string, content: string): boolean {
 function _removeIfExists(filePath: string): void {
   try {
     if (fs.lstatSync(filePath)) fs.unlinkSync(filePath);
-  } catch (_) { /* already absent */ }
+  } catch (err) { swallow(err, 'project_guardrail:remove_if_exists'); }
 }
 
 /**

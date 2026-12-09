@@ -24,27 +24,14 @@ type WorkflowStatus = workflowCommon.WorkflowStatusRecord & AnyRec;
 // todo_walkthrough_sync types `tasks` narrowly (TodoItem[]) while the persisted
 // record only guarantees `unknown[]`; this is the honest boundary shape.
 interface SyncStatusTodoItem {
-  id: string;
-  content: string;
-  task: string;
-  status: string;
-  priority: string;
-  agent: string;
-  [key: string]: unknown;
+  id: string; content: string; task: string; status: string; priority: string; agent: string; [key: string]: unknown;
 }
-
 interface SyncStatusBoundary {
-  prompt?: string;
-  plan?: string;
-  tasks?: SyncStatusTodoItem[];
-  assigned_agent?: string;
-  client?: string;
-  phase?: string;
-  [key: string]: unknown;
+  prompt?: string; plan?: string; tasks?: SyncStatusTodoItem[]; assigned_agent?: string; client?: string; phase?: string; [key: string]: unknown;
 }
 const db = require('../db');
 const personaMemory = require('@konoha/domain').personaMemory;
-const { getWorkspaceRoot } = require('@konoha/kernel');
+const { getWorkspaceRoot, swallow } = require('@konoha/kernel');
 const { logToolCall } = require('./skills');
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus, VALIDATION_EVIDENCE_PATTERN } = workflowCommon;
 const { applyAgentReportToTodos, syncTodoAndWalkthrough } = todoSync;
@@ -153,16 +140,14 @@ function _clearResolvedTaskSteers(workflowStatus: WorkflowStatus, tasksList: Any
   }
 }
 
-function _updateWorkflowStatus(taskDir: string | null, dispatchId: string | null, agentName: string, finalStatus: string, updateData: AnyRec): { error: string | null; workflowStatus: WorkflowStatus | null } {
-  if (!taskDir || !fs.existsSync(taskDir) || !fs.statSync(taskDir).isDirectory()) {
-    return { error: null, workflowStatus: null };
-  }
-  const workflowStatus = loadWorkflowStatus(taskDir) as WorkflowStatus;
+function _resolveWorkflowDispatch(
+  workflowStatus: WorkflowStatus,
+  dispatchId: string | null,
+  agentName: string,
+  reportedTaskId: string | null
+): { error: string | null; dispatch: AnyRec; tasksList: AnyRec[]; normalizedAgent: string } {
   let dispatch = (workflowStatus.current_dispatch || {}) as AnyRec;
   const active = workflowStatus.active_dispatches as AnyRec[] | undefined;
-  const reportedTaskId = typeof (updateData.taskId ?? updateData.task_id) === 'string' && String(updateData.taskId ?? updateData.task_id).trim()
-    ? String(updateData.taskId ?? updateData.task_id).trim()
-    : null;
   const normalizedAgent = agentName ? agentName.replace(/_/g, '-').toLowerCase() : '';
   if (Array.isArray(active) && active.length > 0) {
     const found =
@@ -176,24 +161,48 @@ function _updateWorkflowStatus(taskDir: string | null, dispatchId: string | null
     ? tasksList.find((t) => String(t.id || '') === reportedTaskId && (!normalizedAgent || String(t.agent || '').replace(/_/g, '-').toLowerCase() === normalizedAgent))
     : undefined;
   if (dispatchId && dispatch.id && dispatch.id !== dispatchId) {
-    return { error: 'dispatch_id does not match the active workflow dispatch', workflowStatus };
+    return { error: 'dispatch_id does not match the active workflow dispatch', dispatch, tasksList, normalizedAgent };
   }
   // Only a supplied name can mismatch; an unattributed report is accepted and
   // stays attributed to the dispatch that produced it.
   if (!matchingPlannedTask && (dispatch as AnyRec).agent && agentName && (dispatch as AnyRec).agent !== agentName.replace(/_/g, '-')) {
-    return { error: 'agent_name does not match the active workflow dispatch', workflowStatus };
+    return { error: 'agent_name does not match the active workflow dispatch', dispatch, tasksList, normalizedAgent };
   }
+  return { error: null, dispatch, tasksList, normalizedAgent };
+}
 
-  // Completion arrives ONLY via report_from_agent — never result.md polling.
-  // Phase-level dispatches (explore/research/plan/document/review, no task_id)
-  // also complete here so the workflow engine can advance without any file IPC.
+function _markInterruptedTask(tasksList: AnyRec[], reportedTaskId: string | null, dispatch: AnyRec, normalizedAgent: string): boolean {
+  const targetId = reportedTaskId || (typeof (dispatch.task_id ?? dispatch.taskId) === 'string' ? String(dispatch.task_id ?? dispatch.taskId) : '');
+  const matched =
+    (targetId ? tasksList.find((t) => t && String(t.id || '') === targetId) : undefined) ||
+    (normalizedAgent ? tasksList.find((t) => t && t.status !== 'completed' && String(t.agent || '').replace(/_/g, '-').toLowerCase() === normalizedAgent) : undefined) ||
+    (normalizedAgent ? tasksList.find((t) => t && String(t.agent || '').replace(/_/g, '-').toLowerCase() === normalizedAgent) : undefined);
+  if (!matched) return false;
+  matched.advisor_interrupted = true;
+  matched.status = 'remediate';
+  return true;
+}
+
+function _updateWorkflowStatus(taskDir: string | null, dispatchId: string | null, agentName: string, finalStatus: string, updateData: AnyRec): { error: string | null; workflowStatus: WorkflowStatus | null } {
+  if (!taskDir || !fs.existsSync(taskDir) || !fs.statSync(taskDir).isDirectory()) {
+    return { error: null, workflowStatus: null };
+  }
+  const workflowStatus = (updateData.preLoadedStatus as WorkflowStatus | null) || (loadWorkflowStatus(taskDir) as WorkflowStatus);
+  const reportedTaskId = typeof (updateData.taskId ?? updateData.task_id) === 'string' && String(updateData.taskId ?? updateData.task_id).trim()
+    ? String(updateData.taskId ?? updateData.task_id).trim()
+    : null;
+  const { error, dispatch, tasksList, normalizedAgent } = _resolveWorkflowDispatch(workflowStatus, dispatchId, agentName, reportedTaskId);
+  if (error) return { error, workflowStatus };
+
+  const advisorInterrupted = updateData.advisorInterrupted === true;
   const cleanAgent = agentName.replace(/_/g, '-').toLowerCase();
   const todoUpdated = applyAgentReportToTodos(workflowStatus as SyncStatusBoundary, cleanAgent, dispatchId, finalStatus, updateData);
-  if (finalStatus === 'completed' && reportedTaskId) {
+  const interruptMarked = advisorInterrupted ? _markInterruptedTask(tasksList, reportedTaskId, dispatch, normalizedAgent) : false;
+  if (!advisorInterrupted && finalStatus === 'completed' && reportedTaskId) {
     _clearResolvedTaskSteers(workflowStatus, tasksList, reportedTaskId);
   }
   const dispatchIdValue = (dispatch as AnyRec).id;
-  if (finalStatus === 'completed' && dispatchIdValue) {
+  if (!advisorInterrupted && finalStatus === 'completed' && dispatchIdValue) {
     workflowStatus.completed_dispatches = workflowStatus.completed_dispatches || [];
     if (!(workflowStatus.completed_dispatches as string[]).includes(dispatchIdValue as string)) {
       (workflowStatus.completed_dispatches as string[]).push(dispatchIdValue as string);
@@ -203,7 +212,7 @@ function _updateWorkflowStatus(taskDir: string | null, dispatchId: string | null
     workflowStatus.dispatch_results = workflowStatus.dispatch_results || {};
     (workflowStatus.dispatch_results as AnyRec)[dispatchIdValue as string] = updateData.summary;
     saveWorkflowStatus(taskDir, workflowStatus);
-  } else if (todoUpdated) {
+  } else if (todoUpdated || interruptMarked || advisorInterrupted) {
     saveWorkflowStatus(taskDir, workflowStatus);
   }
   return { error: null, workflowStatus };
@@ -317,53 +326,33 @@ function _notifyKageReview(cleanAgent: string, finalStatus: string, verified: bo
 }
 
 interface ReportResult extends AnyRec {
-  advisor_status?: string;
-  advisor_tokens_used?: number;
-  advisor_interrupted?: boolean;
-  advisor_directive?: string;
-  advisor_violations?: unknown;
-  advisor_steer_call?: unknown;
-  advisor_target_agent?: string;
-  advisor_judge_tokens?: number;
+  advisor_status?: string; advisor_tokens_used?: number; advisor_interrupted?: boolean;
+  advisor_directive?: string; advisor_violations?: unknown; advisor_steer_call?: unknown;
+  advisor_target_agent?: string; advisor_judge_tokens?: number;
 }
-
 interface AdvisorVerdictLike extends AnyRec {
-  interrupted?: boolean;
-  status?: string;
-  tokens_used?: number;
-  directive?: string;
-  violations?: unknown;
-  steer_call?: unknown;
-  judge_usage?: { total_tokens?: number };
+  interrupted?: boolean; status?: string; tokens_used?: number; directive?: string;
+  violations?: unknown; steer_call?: unknown; judge_usage?: { total_tokens?: number };
 }
 
-function _applyAdvisorVerdict({ advisorVerdict, finalStatus, result, workflowStatus, opts, cleanAgent }: {
+function _applyAdvisorVerdict({ advisorVerdict, finalStatus, result, cleanAgent }: {
   advisorVerdict: AdvisorVerdictLike | null | undefined;
   finalStatus: string;
   result: ReportResult;
-  workflowStatus: WorkflowStatus | null;
-  opts: ParsedReportOptions;
   cleanAgent: string;
 }): string {
   if (!advisorVerdict) return finalStatus;
-  if (!advisorVerdict.interrupted) {
-    result.advisor_status = advisorVerdict.status;
-    result.advisor_tokens_used = advisorVerdict.tokens_used;
-    return finalStatus;
-  }
   result.advisor_status = advisorVerdict.status;
-  result.advisor_interrupted = true;
   result.advisor_tokens_used = advisorVerdict.tokens_used;
+  if (!advisorVerdict.interrupted) return finalStatus;
+  result.advisor_interrupted = true;
   result.advisor_directive = advisorVerdict.directive;
   result.advisor_violations = advisorVerdict.violations;
   result.advisor_steer_call = advisorVerdict.steer_call;
   result.advisor_target_agent = cleanAgent;
-  if (opts.taskDir && workflowStatus) {
-    try { saveWorkflowStatus(opts.taskDir, workflowStatus); } catch (_) { /* non-fatal */ }
-  }
-  if (finalStatus !== 'completed') return finalStatus;
-  result.task_status = 'unverified';
-  return 'unverified';
+  const nextStatus = finalStatus === 'rejected' ? 'rejected' : 'unverified';
+  result.task_status = nextStatus;
+  return nextStatus;
 }
 
 interface EvalContext {
@@ -377,16 +366,24 @@ interface EvalContext {
   verified: boolean;
   verificationReason: string;
   result: ReportResult;
+  surgicalGuardResult?: unknown;
 }
 
 interface EvalOutcome {
   finalStatus: string;
   actClient: string;
+  advisorVerdict: AdvisorVerdictLike | null;
 }
 
 function _evaluateAndRecordEvidence(ctx: EvalContext, useModelJudge = false): EvalOutcome | Promise<EvalOutcome> {
-  const { cleanAgent, effTaskId, pPath, opts, workflowStatus, reportSummary, finalStatus, verified, verificationReason, result } = ctx;
+  const { cleanAgent, effTaskId, pPath, opts, workflowStatus, reportSummary, finalStatus, verified, verificationReason, result, surgicalGuardResult } = ctx;
   let actClient: string = opts.client || (workflowStatus?.client as string) || '';
+  const failClosed = (err: unknown): EvalOutcome => {
+    swallow(err, 'memory_project_context#evaluateAndRecordEvidence', { fatal: true });
+    const nextStatus = finalStatus === 'completed' ? 'unverified' : finalStatus;
+    result.task_status = nextStatus;
+    return { finalStatus: nextStatus, actClient, advisorVerdict: null };
+  };
   try {
     const sdlcManager = require('../workflow/kage-reviewer/sdlc_manager');
     const advisorMonitor = require('../workflow/kage-reviewer/advisor_monitor');
@@ -395,48 +392,38 @@ function _evaluateAndRecordEvidence(ctx: EvalContext, useModelJudge = false): Ev
     const sdlcConf = sdlcManager.getProjectSdlcConfig(pPath);
     const activeDispatchObj = ((workflowStatus?.current_dispatch || {}) as AnyRec);
     const advisorInput = {
-      agent: cleanAgent,
-      taskId: effTaskId,
-      sessionId: cd.getActiveSessionId(pPath),
-      delegatedTodo: activeDispatchObj.task || '',
-      goal: workflowStatus?.prompt || opts.goal || '',
-      plan: workflowStatus?.plan || opts.plan || null,
-      todos: workflowStatus?.tasks || opts.todos || [],
-      summary: reportSummary,
-      status: finalStatus,
-      filesCreated: opts.filesCreated || [],
-      filesModified: opts.filesModified || [],
+      agent: cleanAgent, taskId: effTaskId, sessionId: cd.getActiveSessionId(pPath),
+      delegatedTodo: activeDispatchObj.task || '', goal: workflowStatus?.prompt || opts.goal || '',
+      plan: workflowStatus?.plan || opts.plan || null, todos: workflowStatus?.tasks || opts.todos || [],
+      summary: reportSummary, status: finalStatus,
+      filesCreated: opts.filesCreated || [], filesModified: opts.filesModified || [],
       ownedFiles: opts.ownedFiles || opts.owned_files || activeDispatchObj.owned_files || [],
       worktreePath: opts.worktree || opts.worktree_path || activeDispatchObj.worktree_path || null,
-      projectPath: pPath,
-      taskDir: opts.taskDir || workflowStatus?.task_dir || null,
-      client: actClient,
-      agentId: opts.agentId || activeDispatchObj.agent_id || null,
-      workflowStatus,
-      validation: opts.validation || []
+      projectPath: pPath, taskDir: opts.taskDir || workflowStatus?.task_dir || null, client: actClient,
+      agentId: opts.agentId || activeDispatchObj.agent_id || null, workflowStatus,
+      validation: opts.validation || [], checkDiskExistence: Boolean(pPath),
+      ...(surgicalGuardResult !== undefined ? { surgicalGuardResult } : {})
     };
 
     const settle = (advisorVerdict: AdvisorVerdictLike | null): EvalOutcome => {
-      const nextStatus = _applyAdvisorVerdict({ advisorVerdict, finalStatus, result, workflowStatus, opts, cleanAgent });
+      const nextStatus = _applyAdvisorVerdict({ advisorVerdict, finalStatus, result, cleanAgent });
       const isPhaseDispatch = !opts.taskId && !activeDispatchObj.task_id;
       const evidenceData = {
         verified, verification_reason: verificationReason, validation: opts.validation || [], agent: cleanAgent,
         status: isPhaseDispatch ? (workflowStatus?.phase === 'synthesize' ? 'in_progress' : nextStatus) : nextStatus,
         summary: reportSummary, files_created: opts.filesCreated || [], files_modified: opts.filesModified || [],
         advisor: advisorVerdict ? {
-          status: advisorVerdict.status,
-          interrupted: advisorVerdict.interrupted,
-          tokens_used: advisorVerdict.tokens_used,
-          violations: advisorVerdict.violations
+          status: advisorVerdict.status, interrupted: advisorVerdict.interrupted,
+          tokens_used: advisorVerdict.tokens_used, violations: advisorVerdict.violations
         } : undefined,
-        is_phase_dispatch: isPhaseDispatch,
-        recorded_at: new Date().toISOString(), project_path: pPath, session_id: cd.getActiveSessionId(pPath), client: actClient
+        is_phase_dispatch: isPhaseDispatch, recorded_at: new Date().toISOString(),
+        project_path: pPath, session_id: cd.getActiveSessionId(pPath), client: actClient
       };
       sdlcManager.recordEvidence(effTaskId, evidenceData);
       result.task_id = effTaskId;
       result.evidence = evidenceData;
       if (advisorVerdict && advisorVerdict.judge_usage) result.advisor_judge_tokens = advisorVerdict.judge_usage.total_tokens || 0;
-      return { finalStatus: nextStatus, actClient };
+      return { finalStatus: nextStatus, actClient, advisorVerdict };
     };
 
     if (!useModelJudge || typeof advisorMonitor.evaluateWorkerTurnAsync !== 'function') {
@@ -444,9 +431,10 @@ function _evaluateAndRecordEvidence(ctx: EvalContext, useModelJudge = false): Ev
     }
     return advisorMonitor.evaluateWorkerTurnAsync(advisorInput, sdlcConf)
       .then(settle)
-      .catch(() => ({ finalStatus, actClient }));
-  } catch (_) { /* non-fatal */ }
-  return { finalStatus, actClient };
+      .catch(failClosed);
+  } catch (err) {
+    return failClosed(err);
+  }
 }
 
 function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; status: unknown; filesCreated: unknown }, rest: unknown[], useModelJudge: boolean): string | Promise<string> {
@@ -470,14 +458,13 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
   let joninUiGate: AnyRec | undefined;
   let gateRejections: DeliverableRejectionDetail[] | undefined;
   if (cleanAgent === 'tokubetsu-jonin') {
-    const docRes = checkTokubetsuDeliverables(opts.filesCreated, opts.filesModified, reportSummary, finalStatus);
+    const docRes = checkTokubetsuDeliverables(opts.filesCreated, opts.filesModified, reportSummary, finalStatus, pPath);
     finalStatus = docRes.finalStatus;
     reportSummary = docRes.summary;
     gateRejections = docRes.rejections;
   } else if (cleanAgent === 'jonin') {
     const uiRes = checkJoninDeliverables(opts.filesCreated, opts.filesModified, pPath, reportSummary, finalStatus, {
-      surface: opts.uiSurface,
-      optOut: opts.uiOptOut
+      surface: opts.uiSurface, optOut: opts.uiOptOut
     });
     finalStatus = uiRes.finalStatus;
     reportSummary = uiRes.summary;
@@ -494,19 +481,25 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
     }
   }
   const safeOpts = safeTaskDir ? { ...opts, taskDir: safeTaskDir } : opts;
+  const candidateDir = safeTaskDir || opts.taskDir;
+  const preStatus = (candidateDir && fs.existsSync(candidateDir) && fs.statSync(candidateDir).isDirectory())
+    ? (loadWorkflowStatus(candidateDir) as WorkflowStatus)
+    : null;
+  if (preStatus) {
+    const preCheck = _resolveWorkflowDispatch(preStatus, opts.dispatchId, cleanAgent, opts.taskId ? opts.taskId.trim() : null);
+    if (preCheck.error) return JSON.stringify({ status: 'error', message: preCheck.error });
+  }
 
+  let surgicalGuardResult: unknown;
   if (finalStatus === 'completed' && !['genin', 'chunin', 'kage', 'advisor'].includes(cleanAgent)) {
-    const candidateDir = safeTaskDir || opts.taskDir;
-    const preStatus = (candidateDir && fs.existsSync(candidateDir) && fs.statSync(candidateDir).isDirectory())
-      ? (loadWorkflowStatus(candidateDir) as WorkflowStatus)
-      : null;
     const { evaluateSurgicalBugFixGuard, hasExplicitRefactorIntent } = require('../workflow/kage-reviewer/sdlc_readiness') as typeof import('../workflow/kage-reviewer/sdlc_readiness');
     const surgicalGuard = evaluateSurgicalBugFixGuard({
       editDiscipline: (preStatus as AnyRec | null)?.edit_discipline as string | undefined,
       projectPath: pPath,
       filesModified: opts.filesModified,
-      explicitRefactorRequested: hasExplicitRefactorIntent(`${preStatus?.prompt || ''} ${preStatus?.plan || ''} ${opts.goal || ''} ${reportSummary || ''}`)
+      explicitRefactorRequested: hasExplicitRefactorIntent(`${preStatus?.prompt || ''} ${preStatus?.plan || ''}`)
     });
+    surgicalGuardResult = surgicalGuard;
     if (!surgicalGuard.ok && surgicalGuard.reason) {
       finalStatus = 'rejected';
       const firstOffender = surgicalGuard.offenders[0];
@@ -515,33 +508,14 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
         {
           check: 'surgical_bugfix_guard',
           pattern: `${firstOffender.deletedLines}/${firstOffender.originalLines} lines (${Math.round(firstOffender.ratio * 100)}%)`,
-          expected: surgicalGuard.reason,
-          file: firstOffender.file,
-          line: 1,
-          location: firstOffender.file
+          expected: surgicalGuard.reason, file: firstOffender.file, line: 1, location: firstOffender.file
         }
       ];
     }
   }
 
-  // `cleanAgent`, not `opts.agentName`: the dispatch guard below compares against
-  // the normalized name, so `mcp_kage` and `Anbu` were rejected as mismatches.
-  const { error: wfError, workflowStatus } = _updateWorkflowStatus(safeTaskDir || opts.taskDir, opts.dispatchId, cleanAgent, finalStatus, {
-    summary: reportSummary, validation: opts.validation, verified, filesCreated: opts.filesCreated, filesModified: opts.filesModified,
-    // A report may name the slice it belongs to; without it a parallel workflow
-    // attributes every child's result to whichever task happens to be open.
-    taskId: opts.taskId
-  });
-  if (wfError) return JSON.stringify({ status: 'error', message: wfError });
-
   const allLearnings = Array.isArray(opts.learnings) ? [...opts.learnings] : [];
-  // Verification still gates learning capture, but a gate rejection must not drop
-  // them: the rejection reason is the most useful learning the next attempt can get.
-  const savedIds = _saveLearnings(cleanAgent, pPath, verified, allLearnings, {
-    summary: reportSummary, validation: opts.validation, filesCreated: opts.filesCreated, filesModified: opts.filesModified
-  });
-
-  const effTaskId = opts.taskId || (workflowStatus?.current_dispatch as AnyRec)?.task_id as string || (safeTaskDir ? path.basename(safeTaskDir) : null) || 'task_active';
+  const effTaskId = opts.taskId || (preStatus?.current_dispatch as AnyRec)?.task_id as string || (safeTaskDir ? path.basename(safeTaskDir) : null) || 'task_active';
   const firstRejection = Array.isArray(gateRejections) && gateRejections.length > 0 ? gateRejections[0] : null;
   const rejectedReason = firstRejection
     ? `[${firstRejection.check} @ ${firstRejection.location}] ${firstRejection.expected} (pattern: ${firstRejection.pattern})`
@@ -550,14 +524,13 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
         : `Score exceeds 3.0% threshold: ${reportSummary}`);
   const result: ReportResult = {
     status: 'recorded', agent: cleanAgent, task_status: finalStatus, summary: reportSummary, verified,
-    files_created: opts.filesCreated || [], files_modified: opts.filesModified || [], learnings_saved_count: savedIds.length,
-    project_path: pPath, reason: (finalStatus === 'rejected') ? rejectedReason : null,
-    ui_gate: joninUiGate
+    files_created: opts.filesCreated || [], files_modified: opts.filesModified || [], learnings_saved_count: 0,
+    project_path: pPath, reason: (finalStatus === 'rejected') ? rejectedReason : null, ui_gate: joninUiGate
   };
 
-  const finalizeCtx = { cleanAgent, effTaskId, pPath, opts: safeOpts, workflowStatus, reportSummary, verified, verificationReason, result, safeTaskDir, allLearnings, gateRejections };
+  const finalizeCtx = { cleanAgent, effTaskId, pPath, opts: safeOpts, preStatus, candidateDir, reportSummary, verified, verificationReason, result, safeTaskDir, allLearnings, gateRejections };
   const evalOutcome = _evaluateAndRecordEvidence(
-    { cleanAgent, effTaskId, pPath, opts: safeOpts, workflowStatus, reportSummary, finalStatus, verified, verificationReason, result },
+    { cleanAgent, effTaskId, pPath, opts: safeOpts, workflowStatus: preStatus, reportSummary, finalStatus, verified, verificationReason, result, surgicalGuardResult },
     useModelJudge
   );
   if (evalOutcome && typeof (evalOutcome as Promise<EvalOutcome>).then === 'function') {
@@ -567,22 +540,49 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
 }
 
 function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
-  const { cleanAgent, effTaskId, pPath, opts, workflowStatus, reportSummary, verified, verificationReason, result, safeTaskDir, allLearnings, gateRejections } = ctx as {
-    cleanAgent: string; effTaskId: string; pPath: string; opts: ParsedReportOptions; workflowStatus: WorkflowStatus | null;
+  const { cleanAgent, effTaskId, pPath, opts, preStatus, candidateDir, reportSummary, verified, verificationReason, result, safeTaskDir, allLearnings, gateRejections } = ctx as {
+    cleanAgent: string; effTaskId: string; pPath: string; opts: ParsedReportOptions; preStatus: WorkflowStatus | null; candidateDir: string | null;
     reportSummary: string; verified: boolean; verificationReason: string; result: ReportResult;
     safeTaskDir: string; allLearnings: string[]; gateRejections?: DeliverableRejectionDetail[];
   };
   const finalStatus = evalOutcome.finalStatus;
   const actClient = evalOutcome.actClient;
+  const advisorInterrupted = Boolean(evalOutcome.advisorVerdict?.interrupted);
 
+  const { error: wfError, workflowStatus } = _updateWorkflowStatus(candidateDir, opts.dispatchId, cleanAgent, finalStatus, {
+    summary: reportSummary, validation: opts.validation, verified, filesCreated: opts.filesCreated, filesModified: opts.filesModified,
+    taskId: opts.taskId, advisorInterrupted, preLoadedStatus: preStatus
+  });
+  if (wfError) return JSON.stringify({ status: 'error', message: wfError });
+
+  const savedIds = advisorInterrupted
+    ? []
+    : _saveLearnings(cleanAgent, pPath, verified, allLearnings, {
+        summary: reportSummary, validation: opts.validation, filesCreated: opts.filesCreated, filesModified: opts.filesModified
+      });
+  result.learnings_saved_count = savedIds.length;
+
+  const remediateIds = new Set(
+    Array.isArray(workflowStatus?.tasks)
+      ? (workflowStatus.tasks as AnyRec[]).filter((t) => t && t.status === 'remediate').map((t) => String(t.id || ''))
+      : []
+  );
   const syncTarget = (workflowStatus || { prompt: reportSummary, client: actClient, assigned_agent: cleanAgent }) as SyncStatusBoundary;
   syncTodoAndWalkthrough(syncTarget, {
     client: actClient,
     taskDir: safeTaskDir,
     taskId: effTaskId
   });
+  if (remediateIds.size > 0 && Array.isArray(workflowStatus?.tasks)) {
+    for (const t of workflowStatus.tasks as AnyRec[]) {
+      if (t && remediateIds.has(String(t.id || ''))) {
+        t.status = 'remediate';
+        t.advisor_interrupted = true;
+      }
+    }
+  }
   if (safeTaskDir && workflowStatus) {
-    try { saveWorkflowStatus(safeTaskDir, workflowStatus); } catch (_) { /* best-effort save */ }
+    try { saveWorkflowStatus(safeTaskDir, workflowStatus); } catch (e) { process.stderr.write(`[mcp report_from_agent] status save skipped: ${(e as Error).message}\n`); }
   }
 
   let receiptReason: string | null = (typeof result.reason === 'string' ? result.reason : null);
@@ -653,7 +653,7 @@ function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
   _notifyKageReview(cleanAgent, finalStatus, verified, { summary: reportSummary, effTaskId, filesModified: opts.filesModified, actClient });
   try {
     void (require('./langgraph/agent_graphs') as typeof import('./langgraph/agent_graphs')).recordAgentGraphReport({ agentName: cleanAgent, taskDir: safeTaskDir || opts.taskDir || null, taskId: effTaskId, verdict: finalStatus, summary: reportSummary, verified });
-  } catch (_) { /* best-effort child graph sync */ }
+  } catch (e) { process.stderr.write(`[mcp report_from_agent] child graph sync skipped: ${(e as Error).message}\n`); }
   const advisorFields: AnyRec = {};
   if (result.advisor_interrupted) {
     advisorFields.advisor_status = result.advisor_status;

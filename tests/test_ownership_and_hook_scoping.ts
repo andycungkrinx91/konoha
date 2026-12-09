@@ -319,8 +319,12 @@ function runTests() {
     const piBlockerCode = buildPiBlockerExtensionSource();
     assert.ok(piBlockerCode.includes('isKonohaManagedSession'), 'Pi blocker extension must check isKonohaManagedSession');
     assert.ok(
-      piBlockerCode.includes('before_agent_start') && piBlockerCode.includes('KONOHA_ACTIVATION_RE'),
-      'M2: Pi blocker must activate on /konoha prompt even when env vars are unset'
+      piBlockerCode.includes('before_agent_start') && piBlockerCode.includes('konohaIsSlashInvocation(value)'),
+      'M2: Pi blocker must activate on anchored /konoha or /@<ninja> prompt via konohaIsSlashInvocation even when env vars are unset'
+    );
+    assert.ok(
+      !piBlockerCode.includes('rec.systemPrompt'),
+      'Pi blocker must not inspect rec.systemPrompt for Konoha activation'
     );
     assert.ok(
       piBlockerCode.includes('registerCommand("konoha"') && piBlockerCode.includes('agent_before_settle'),

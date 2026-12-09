@@ -157,16 +157,22 @@ function verifyIntegrity(conn: DbSchemaConnection): boolean {
   } catch (err) { swallow(err, 'db_schema#verifyIntegrity', { fatal: true }); return false; }
 }
 
+const _fts5SupportCache = new WeakMap<object, boolean>();
+
 function hasFts5Support(conn: Partial<DbSchemaConnection> | null | undefined): boolean {
   if (!conn || typeof conn.exec !== 'function') return false;
   if (conn._mockFts5Disabled === true || (globalThis as { __KONOHA_MOCK_FTS5_DISABLED?: boolean }).__KONOHA_MOCK_FTS5_DISABLED === true) return false;
+  const cached = _fts5SupportCache.get(conn);
+  if (cached !== undefined) return cached;
   try {
     conn.exec('DROP TABLE IF EXISTS temp._konoha_fts5_probe; CREATE VIRTUAL TABLE temp._konoha_fts5_probe USING fts5(x); DROP TABLE IF EXISTS temp._konoha_fts5_probe;');
+    _fts5SupportCache.set(conn, true);
     return true;
   } catch (_) {
     try {
       conn.exec('DROP TABLE IF EXISTS temp._konoha_fts5_probe;');
     } catch (_2) { /* intentional best-effort fallback */ }
+    _fts5SupportCache.set(conn, false);
     return false;
   }
 }

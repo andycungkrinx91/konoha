@@ -19,6 +19,7 @@ export interface SwallowOptions {
 export const MAX_RECORDS = 200;
 const records: SwallowedRecord[] = [];
 const counts = new Map<string, number>();
+let fatalCount = 0;
 
 function describe(err: unknown): string {
   if (err instanceof Error) return err.message;
@@ -45,6 +46,7 @@ export function swallow<T>(err: T, site: string, options: SwallowOptions = {}): 
     at: Date.now()
   };
   counts.set(record.site, (counts.get(record.site) || 0) + 1);
+  if (record.fatal) fatalCount += 1;
   records.push(record);
   if (records.length > MAX_RECORDS) records.shift();
 
@@ -68,10 +70,11 @@ export function getSwallowedCounts(): Record<string, number> {
 
 /** True when any recorded failure was marked as having lost data. */
 export function hasFatalSwallowed(): boolean {
-  return records.some((r) => r.fatal);
+  return fatalCount > 0;
 }
 
 export function resetSwallowed(): void {
   records.length = 0;
   counts.clear();
+  fatalCount = 0;
 }

@@ -237,11 +237,18 @@ function buildKonohaGraph(options: GraphOptions = {}): any {
 
 // Compiled LangGraph handle; see createGraphBuilder for the typing boundary.
 let compiledGraphInstance: any = null;
+let compiledGraphDbPath: string | null = null;
 
 // Cached compiled LangGraph handle; see createGraphBuilder for the typing boundary.
 function getWorkflowGraph(options: GraphOptions = {}): any {
-  if (!compiledGraphInstance || options.fresh) {
+  if (options.checkpointer !== undefined) {
+    return buildKonohaGraph(options);
+  }
+  const dbModule = require('../../db') as { DB_PATH?: string };
+  const currentDbPath = String(dbModule.DB_PATH || '');
+  if (!compiledGraphInstance || options.fresh || compiledGraphDbPath !== currentDbPath) {
     compiledGraphInstance = buildKonohaGraph(options);
+    compiledGraphDbPath = currentDbPath;
   }
   return compiledGraphInstance;
 }

@@ -141,26 +141,43 @@ function _writeBlockerScript(binDir: string, blockerJs: string): void {
   } catch (err) { platformUtils.swallow(err, 'claude_code_hooks.write_blocker'); }
 }
 
+function _stripInnerHookNeedle(list: HookGroup[], needle: string): HookGroup[] {
+  const cleaned: HookGroup[] = [];
+  for (const group of list) {
+    if (!group || !Array.isArray(group.hooks)) {
+      cleaned.push(group);
+      continue;
+    }
+    const remaining = group.hooks.filter((e) => !(e.command && e.command.includes(needle)));
+    if (remaining.length === group.hooks.length) {
+      cleaned.push(group);
+    } else if (remaining.length > 0) {
+      cleaned.push({ ...group, hooks: remaining });
+    }
+  }
+  return cleaned;
+}
+
 function _upsertHookGroup(
   list: HookGroup[],
   needle: string,
   matcher: string | undefined,
   command: string
 ): boolean {
-  let changed = false;
-  const filtered = list.filter(
-    (h) => !((h.hooks || []).some((e) => e.command && e.command.includes(needle)))
+  const matchingGroups = list.filter(
+    (h) => (h.hooks || []).some((e) => e.command && e.command.includes(needle))
   );
-  const existingExact = list.length === filtered.length + 1 && list.some(
-    (h) => h.matcher === matcher && (h.hooks || []).some((e) => e.command === command)
-  );
+  const existingExact = matchingGroups.length === 1
+    && matchingGroups[0].matcher === matcher
+    && (matchingGroups[0].hooks || []).filter((e) => e.command && e.command.includes(needle)).length === 1
+    && (matchingGroups[0].hooks || []).some((e) => e.command === command);
   if (existingExact) return false;
-  list.splice(0, list.length, ...filtered);
+  const cleaned = _stripInnerHookNeedle(list, needle);
+  list.splice(0, list.length, ...cleaned);
   const entry: HookGroup = { hooks: [{ type: 'command', command }] };
   if (matcher) entry.matcher = matcher;
   list.push(entry);
-  changed = true;
-  return changed;
+  return true;
 }
 
 function registerClaudeCodeNativeBlocker(options: ClaudeHookOptions = {}): void {
@@ -254,32 +271,8 @@ function registerClaudeCodeBashGuard(silent: boolean | ClaudeHookOptions = true,
     (rawConfig) => {
       const config = rawConfig as ClaudeSettingsConfig;
       if (!config.hooks) config.hooks = {};
-      if (!config.hooks.PreToolUse) config.hooks.PreToolUse = [];
-      let changed = false;
-      const before = config.hooks.PreToolUse.length;
-      config.hooks.PreToolUse = config.hooks.PreToolUse.filter(
-        (h) => !((h.hooks || []).some((e) => e.command && e.command.includes('konoha-bash-guard')))
-      );
-      if (config.hooks.PreToolUse.length !== before) changed = true;
-      const alreadyPresent =
-        before === config.hooks.PreToolUse.length &&
-        config.hooks.PreToolUse.some(
-          (h) => h.matcher === guardRegex &&
-            (h.hooks || []).some((e) => e.command === guardCommand)
-        );
-      if (!alreadyPresent) {
-        config.hooks.PreToolUse.push({
-          matcher: guardRegex,
-          hooks: [
-            {
-              type: 'command',
-              command: guardCommand
-            }
-          ]
-        });
-        changed = true;
-      }
-      return changed;
+      if (!Array.isArray(config.hooks.PreToolUse)) config.hooks.PreToolUse = [];
+      return _upsertHookGroup(config.hooks.PreToolUse, 'konoha-bash-guard', guardRegex, guardCommand);
     },
     isSilent,
     { client: 'claude', ...opts }

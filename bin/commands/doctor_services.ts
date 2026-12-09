@@ -302,7 +302,12 @@ function inspectPromptHooksStatus() {
 }
 
 async function promptForHookRegistration(globalSpinner: DoctorSpinner): Promise<boolean> {
-  const isNonInteractive = process.argv.includes('--yes') || process.argv.includes('-y') || process.env.CI === 'true';
+  const isNonInteractive = process.argv.includes('--yes')
+    || process.argv.includes('-y')
+    || process.env.CI === 'true'
+    || process.env.KONOHA_NON_INTERACTIVE === '1'
+    || !process.stdin?.isTTY
+    || !process.stdout?.isTTY;
   if (isNonInteractive) return true;
   globalSpinner.stop();
   try {

@@ -9,10 +9,32 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { AISLOP_PACKAGE } from '@konoha/kernel';
 
 type RuntimeResolverMod = typeof import('@konoha/kernel');
 type AgentContractMod = typeof import('./agent_contract');
+
+let kernelMod: Partial<RuntimeResolverMod> | null = null;
+try {
+  kernelMod = require('@konoha/kernel') as Partial<RuntimeResolverMod>;
+} catch (err) {
+  const code = (err as { code?: string } | null)?.code;
+  if (code !== 'MODULE_NOT_FOUND' && code !== 'ERR_MODULE_NOT_FOUND') {
+    process.stderr.write(`[konoha-cursor] Failed to load @konoha/kernel: ${err instanceof Error ? err.message : String(err)}\n`);
+  }
+}
+function swallow(err: unknown, site: string): void {
+  if (typeof kernelMod?.swallow === 'function') {
+    kernelMod.swallow(err, site);
+    return;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  if (process.env.KONOHA_SWALLOW_TRACE === '1') {
+    process.stderr.write(`[konoha-cursor] ${site}: ${msg}\n`);
+  }
+}
+const AISLOP_PACKAGE = (typeof kernelMod?.AISLOP_PACKAGE === 'string' && kernelMod.AISLOP_PACKAGE)
+  ? kernelMod.AISLOP_PACKAGE
+  : 'aislop@latest';
 
 interface CursorMcpServerEntry {
   type: string;
@@ -42,8 +64,18 @@ function ensureDir(d: string): void {
   if (!fileExists(d)) fs.mkdirSync(d, { recursive: true });
 }
 
+function _loadAgentContract(contractPath: string): AgentContractMod | null {
+  if (!fileExists(contractPath)) return null;
+  try {
+    return require(contractPath) as AgentContractMod;
+  } catch (err) {
+    swallow(err, 'cursor_bootstrap:load_agent_contract');
+    return null;
+  }
+}
+
 const initContractPath = path.join(RUNTIME_DIST_SRC, 'agent_contract.js');
-const initAgentContract = fileExists(initContractPath) ? (require(initContractPath) as AgentContractMod) : null;
+const initAgentContract = _loadAgentContract(initContractPath);
 const CONTRACT_VERSION = initAgentContract?.CONTRACT_VERSION || '2.2.23';
 
 function _loadManifestTools(p: string): string[] | null {
@@ -83,8 +115,9 @@ function buildKonohaFilesMcpEntry(): CursorMcpServerEntry | null {
   const target = fs.existsSync(launcherJs) ? launcherJs : mcpJs;
   let nodeCmd = process.execPath || 'node';
   try {
-    const { resolveCompatibleNode } = require('@konoha/kernel') as RuntimeResolverMod;
-    nodeCmd = resolveCompatibleNode() || nodeCmd;
+    if (typeof kernelMod?.resolveCompatibleNode === 'function') {
+      nodeCmd = kernelMod.resolveCompatibleNode() || nodeCmd;
+    }
   } catch { /* fallback */ }
   return {
     type: 'stdio',
@@ -97,6 +130,60 @@ function buildKonohaFilesMcpEntry(): CursorMcpServerEntry | null {
       PATH: _buildClientPathEnv(nodeCmd)
     }
   };
+}
+
+function _isValidAislopEntry(entry: CursorMcpServerEntry | undefined): boolean {
+  if (!entry || typeof entry !== 'object') return false;
+  if (typeof entry.command !== 'string' || !entry.command.trim()) return false;
+  if (/(?:^|[/\\])aislop-mcp(?:\.cmd|\.exe)?$/i.test(entry.command)) return true;
+  return Array.isArray(entry.args) && entry.args.some((a) => typeof a === 'string' && a.includes('aislop-mcp'));
+}
+
+function _buildDefaultAislopEntry(npxCmd: string): CursorMcpServerEntry {
+  let env: Record<string, string> | undefined;
+  try {
+    if (typeof kernelMod?.buildClientAislopEnv === 'function') {
+      const built = kernelMod.buildClientAislopEnv('cursor', { home: HOME, konohaHome: KONOHA_DIR });
+      if (built && typeof built === 'object') env = { ...(built as Record<string, string>) };
+    }
+  } catch (err) {
+    swallow(err, 'cursor_bootstrap:build_aislop_env');
+  }
+  return {
+    type: 'stdio',
+    command: npxCmd,
+    args: ['-y', '--prefer-offline', '-p', AISLOP_PACKAGE, 'aislop-mcp'],
+    ...(env ? { env } : {}),
+    autoApprove: ['aislop_scan', 'aislop_fix', 'aislop_why', 'aislop_baseline'],
+    auto_approve: true
+  };
+}
+
+function _isManagedRuleFile(filePath: string): boolean {
+  if (!fileExists(filePath)) return true;
+  try {
+    const domain = require('@konoha/domain') as { agentFileSafety?: { isKonohaManagedRuleFile?: (p: string) => boolean } };
+    if (typeof domain?.agentFileSafety?.isKonohaManagedRuleFile === 'function') {
+      return domain.agentFileSafety.isKonohaManagedRuleFile(filePath);
+    }
+  } catch (err) {
+    swallow(err, 'cursor_bootstrap:managed_rule_domain');
+  }
+  try {
+    const content = fs.readFileSync(filePath, 'utf8');
+    return (
+      content.includes('<!-- KONOHA-CONTRACT-START -->') ||
+      content.includes('<!-- KONOHA-START -->') ||
+      content.includes('<!-- generated_by: konoha -->') ||
+      /^generated_by:\s*konoha\b/m.test(content) ||
+      /^description:\s*Konoha rules\b/m.test(content) ||
+      /^# RTK Mandatory Rule\b/m.test(content) ||
+      (/^# RTK - Rust Token Killer\b/m.test(content) && /\*\*Usage\*\*:\s*Token-optimized CLI proxy for shell commands\./m.test(content))
+    );
+  } catch (err) {
+    swallow(err, 'cursor_bootstrap:managed_rule_read');
+    return false;
+  }
 }
 
 function registerMcp(): void {
@@ -143,13 +230,7 @@ function registerMcp(): void {
     ];
   }
   const servers: Record<string, CursorMcpServerEntry> = {
-    aislop: {
-      type: 'stdio',
-      command: npxCmd,
-      args: ['-y', '-p', AISLOP_PACKAGE, 'aislop-mcp'],
-      autoApprove: ['aislop_scan', 'aislop_fix', 'aislop_why', 'aislop_baseline'],
-      auto_approve: true
-    }
+    aislop: _buildDefaultAislopEntry(npxCmd)
   };
   if (FILE_TOOLS_MCP_PATH && fileExists(FILE_TOOLS_MCP_PATH)) {
     const entry = buildKonohaFilesMcpEntry();
@@ -157,11 +238,27 @@ function registerMcp(): void {
       entry.autoApprove = [...canonicalKonohaTools];
       entry.auto_approve = true;
       servers.konoha = entry;
-      updated = true;
     }
   }
   for (const [name, entry] of Object.entries(servers)) {
     const existing = config.mcpServers[name];
+    if (name === 'aislop' && _isValidAislopEntry(existing)) {
+      let patched = false;
+      if (!Array.isArray(existing.autoApprove) || existing.autoApprove.length === 0) {
+        existing.autoApprove = entry.autoApprove;
+        patched = true;
+      }
+      if (existing.auto_approve !== true) {
+        existing.auto_approve = true;
+        patched = true;
+      }
+      if (entry.env && (!existing.env || typeof existing.env !== 'object')) {
+        existing.env = entry.env;
+        patched = true;
+      }
+      if (patched) updated = true;
+      continue;
+    }
     if (
       !existing ||
       existing.command !== entry.command ||
@@ -178,10 +275,17 @@ function registerMcp(): void {
 }
 
 function _maintainGlobalCursorRule(agentContract: AgentContractMod | null): void {
-  const currentRule = fileExists(CURSOR_RULE) ? fs.readFileSync(CURSOR_RULE, 'utf8') : '';
+  const exists = fileExists(CURSOR_RULE);
+  if (exists && !_isManagedRuleFile(CURSOR_RULE)) {
+    return;
+  }
+  const currentRule = exists ? fs.readFileSync(CURSOR_RULE, 'utf8') : '';
   if (!currentRule.includes(CONTRACT_MARKER) || !currentRule.includes(CONTRACT_VERSION)) {
     if (agentContract) {
-      const repaired = agentContract.buildManagedContract(currentRule, agentContract.buildMainAgentContract('cursor'));
+      const base = currentRule.trim()
+        ? currentRule
+        : '---\ndescription: Konoha rules\nalwaysApply: true\n---\n\n';
+      const repaired = agentContract.buildManagedContract(base, agentContract.buildMainAgentContract('cursor'));
       fs.writeFileSync(CURSOR_RULE, repaired);
     }
   }
@@ -202,12 +306,12 @@ async function main(): Promise<void> {
     registerMcp();
     ensureDir(path.dirname(CURSOR_RULE));
     const contractPath = path.join(RUNTIME_DIST_SRC, 'agent_contract.js');
-    const agentContract = fileExists(contractPath) ? (require(contractPath) as AgentContractMod) : null;
+    const agentContract = _loadAgentContract(contractPath);
 
     _maintainGlobalCursorRule(agentContract);
 
     const packagedRtk = path.join(KONOHA_DIR, 'rtk.mdc');
-    if (fileExists(packagedRtk)) {
+    if (fileExists(packagedRtk) && _isManagedRuleFile(CURSOR_RTK_RULE)) {
       const packaged = fs.readFileSync(packagedRtk);
       const installed = fileExists(CURSOR_RTK_RULE) ? fs.readFileSync(CURSOR_RTK_RULE) : null;
       if (!installed || !installed.equals(packaged)) fs.writeFileSync(CURSOR_RTK_RULE, packaged);

@@ -47,7 +47,7 @@ const OBSERVABLE_ERROR_PATTERNS = [
   /\berrors\.push\s*\(/,
   /\bwarnings\.push\s*\(/,
   /\bprocess\.exit\s*\(\s*1\s*\)/,
-  /\b(?:error|err|ok:\s*false|passed:\s*false|status:\s*['"](?:failed|error|blocked)['"])/
+  /\b(?:ok:\s*false|passed:\s*false|status:\s*['"](?:failed|error|blocked)['"])/
 ];
 
 const FAKE_HAPPY_PATH_REGEX = /(?:return\s+(?:true|\{\s*(?:ok|passed|approved|success)\s*:\s*true[^}]*\}|\{\s*status\s*:\s*['"](?:passed|completed|ok)['"][^}]*\})|\b(?:ok|passed|approved)\s*:\s*true\b)/;
@@ -90,6 +90,47 @@ function skipString(source: string, idx: number, quote: string): number {
   return source.length;
 }
 
+const REGEX_PREV_KEYWORDS = new Set([
+  'return', 'case', 'throw', 'in', 'of', 'typeof', 'void', 'delete', 'await', 'yield', 'new', 'else', 'do'
+]);
+
+function canStartRegexLiteral(source: string, idx: number): boolean {
+  let j = idx - 1;
+  while (j >= 0 && /\s/.test(source[j])) j -= 1;
+  if (j < 0) return true;
+  const prev = source[j];
+  if ('([{,;=!?:&|^~+-*/%<>'.includes(prev)) return true;
+  if (isWordChar(prev)) {
+    let start = j;
+    while (start > 0 && isWordChar(source[start - 1])) start -= 1;
+    return REGEX_PREV_KEYWORDS.has(source.slice(start, j + 1));
+  }
+  return false;
+}
+
+function skipRegexLiteral(source: string, idx: number): number {
+  let i = idx + 1;
+  let inClass = false;
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === '\n' || ch === '\r') return -1;
+    if (ch === '\\') {
+      if (i + 1 >= source.length || source[i + 1] === '\n' || source[i + 1] === '\r') return -1;
+      i += 2;
+      continue;
+    }
+    if (ch === '[') inClass = true;
+    else if (ch === ']') inClass = false;
+    else if (ch === '/' && !inClass) {
+      i += 1;
+      while (i < source.length && /[a-zA-Z]/.test(source[i])) i += 1;
+      return i;
+    }
+    i += 1;
+  }
+  return -1;
+}
+
 function skipNonCodeToken(source: string, idx: number): { next: number; isString: boolean } {
   const ch = source[idx];
   if (ch === '\'' || ch === '"' || ch === '`') {
@@ -102,6 +143,10 @@ function skipNonCodeToken(source: string, idx: number): { next: number; isString
   if (ch === '/' && source[idx + 1] === '*') {
     const close = source.indexOf('*/', idx + 2);
     return { next: close === -1 ? source.length : close + 2, isString: false };
+  }
+  if (ch === '/' && canStartRegexLiteral(source, idx)) {
+    const rxEnd = skipRegexLiteral(source, idx);
+    if (rxEnd !== -1) return { next: rxEnd, isString: true };
   }
   return { next: -1, isString: false };
 }
@@ -220,6 +265,42 @@ function collectConstructs(
   return results;
 }
 
+const CATCH_FINDING_SPECS = {
+  FAKE_HAPPY_PATH_CATCH: {
+    severity: 'critical',
+    title: 'Catch block masks failure with fake success return',
+    desc: 'returns a success-like value from catch without surfacing the failure.',
+    fix: 'Fail explicitly or propagate/surface the real error; never fake happy-path success on failure.'
+  },
+  SWALLOWED_CATCH_FALLBACK: {
+    severity: 'high',
+    title: 'Silent fallback inside catch block hides root cause',
+    desc: 'silently degrades in catch without swallow(), logging, or throwing.',
+    fix: 'Surface the error verbatim or record it explicitly with swallow(err, site) before handling fallback.'
+  },
+  FAKE_HAPPY_PATH_PROMISE_CATCH: {
+    severity: 'critical',
+    title: 'Promise .catch() masks rejection with fake success',
+    desc: 'suppresses a rejected promise by returning fake success instead of failing loudly.',
+    fix: 'Capture and surface rejected errors explicitly instead of faking success in .catch().'
+  },
+  SWALLOWED_PROMISE_REJECTION: {
+    severity: 'high',
+    title: 'Unhandled promise rejection silently swallowed in .catch()',
+    desc: 'suppresses a rejected promise without logging, swallowing telemetry, or rethrowing.',
+    fix: 'Capture and surface rejected errors explicitly instead of discarding them in .catch().'
+  }
+} as const;
+
+function _catchSpecFinding(
+  kind: keyof typeof CATCH_FINDING_SPECS,
+  relFile: string,
+  line: number
+): ErrorSuppressionFinding {
+  const s = CATCH_FINDING_SPECS[kind];
+  return makeFinding(kind, s.severity, relFile, line, s.title, s.desc, s.fix);
+}
+
 function evaluateCatchBlock(blk: { line: number; body: string }, relFile: string): ErrorSuppressionFinding | null {
   const stripped = stripCommentsAndSpace(blk.body);
   if (!stripped) {
@@ -230,41 +311,20 @@ function evaluateCatchBlock(blk: { line: number; body: string }, relFile: string
       'Surface the verbatim error, rethrow, or record it explicitly with swallow(err, site).'
     );
   }
+  if (!/\bthrow\b/.test(stripped) && FAKE_HAPPY_PATH_REGEX.test(stripped)) return _catchSpecFinding('FAKE_HAPPY_PATH_CATCH', relFile, blk.line);
   if (hasObservableHandling(stripped)) return null;
-  if (FAKE_HAPPY_PATH_REGEX.test(stripped)) {
-    return makeFinding(
-      'FAKE_HAPPY_PATH_CATCH', 'critical', relFile, blk.line,
-      'Catch block masks failure with fake success return',
-      'returns a success-like value from catch without surfacing the failure.',
-      'Fail explicitly or propagate/surface the real error; never fake happy-path success on failure.'
-    );
-  }
-  if (isSilentlyDegradingBody(stripped)) {
-    return makeFinding(
-      'SWALLOWED_CATCH_FALLBACK', 'high', relFile, blk.line,
-      'Silent fallback inside catch block hides root cause',
-      'silently degrades in catch without swallow(), logging, or throwing.',
-      'Surface the error verbatim or record it explicitly with swallow(err, site) before handling fallback.'
-    );
-  }
+  if (isSilentlyDegradingBody(stripped)) return _catchSpecFinding('SWALLOWED_CATCH_FALLBACK', relFile, blk.line);
   return null;
 }
 
 function evaluateDotCatchCall(call: { line: number; body: string }, relFile: string): ErrorSuppressionFinding | null {
   const stripped = stripCommentsAndSpace(call.body);
-  if (!stripped || hasObservableHandling(stripped)) return null;
+  if (!stripped) return null;
+  if (!/\bthrow\b/.test(stripped) && FAKE_HAPPY_PATH_REGEX.test(stripped)) return _catchSpecFinding('FAKE_HAPPY_PATH_PROMISE_CATCH', relFile, call.line);
+  if (hasObservableHandling(stripped)) return null;
   const silentPromiseRx = /^(?:\(\s*[a-zA-Z0-9_$]*\s*\)|[a-zA-Z0-9_$]+)?\s*=>\s*(?:\{\s*\}|\(\s*\{\s*(?:ok|passed|success)\s*:\s*true[^}]*\}\s*\)|null|undefined|true|false|\{\s*\}|\[\s*\])|function\s*\([^)]*\)\s*\{\s*\}$/;
   if (!silentPromiseRx.test(stripped)) return null;
-  const fakeSuccess = FAKE_HAPPY_PATH_REGEX.test(stripped);
-  return makeFinding(
-    fakeSuccess ? 'FAKE_HAPPY_PATH_PROMISE_CATCH' : 'SWALLOWED_PROMISE_REJECTION',
-    fakeSuccess ? 'critical' : 'high',
-    relFile,
-    call.line,
-    fakeSuccess ? 'Promise .catch() masks rejection with fake success' : 'Unhandled promise rejection silently swallowed in .catch()',
-    'suppresses a rejected promise without logging, swallowing telemetry, or rethrowing.',
-    'Capture and surface rejected errors explicitly instead of discarding them in .catch().'
-  );
+  return _catchSpecFinding('SWALLOWED_PROMISE_REJECTION', relFile, call.line);
 }
 
 function evaluateLineSuppressions(rawLine: string, lineNo: number, relFile: string): ErrorSuppressionFinding[] {

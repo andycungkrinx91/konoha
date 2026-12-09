@@ -124,7 +124,8 @@ function _queryFtsChunks(conn: Database, params: { ftsExpr: string; terms: strin
 }
 
 function _queryLikeChunks(conn: Database, query: string, rootHash: string | null, limit: number, contentKind: string | null = null): SqlRow[] {
-  const like = `%${query.trim().toLowerCase()}%`;
+  const escaped = query.trim().toLowerCase().replace(/[\\%_]/g, '\\$&');
+  const like = `%${escaped}%`;
   const whereExtra = [
     rootHash ? 'AND c.root_hash = ?' : '',
     contentKind ? 'AND f.content_kind = ?' : ''
@@ -136,7 +137,7 @@ function _queryLikeChunks(conn: Database, query: string, rootHash: string | null
     FROM code_chunks c
     JOIN code_files f ON f.id = c.file_id
     LEFT JOIN code_symbols s ON s.id = c.symbol_id
-    WHERE lower(c.body) LIKE ?
+    WHERE lower(c.body) LIKE ? ESCAPE '\\'
       ${whereExtra}
     ORDER BY c.rel_path ASC, c.start_line ASC
     LIMIT ?`;

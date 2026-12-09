@@ -163,6 +163,7 @@ async function runSuite() {
   // Report from assigned specialist for Harness A slice
   const sliceA = appA.spawn_pending[0];
   const reportingAgent = sliceA.agent || 'anbu';
+  fs.writeFileSync(path.join(workspace, 'auth.js'), 'export const auth = true;\n', 'utf8');
   const repA = await callTool('report_from_agent', {
     agent: reportingAgent,
     task_id: sliceA.task_id,

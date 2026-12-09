@@ -178,6 +178,15 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
   // the caller believe a subagent had been dispatched.
   const briefSummary = _resolveBriefSummary(graphInit, wfStatus, null);
   if (graphInit.spawnPending) {
+    const spawnList = (Array.isArray(graphInit.spawn_pending) && graphInit.spawn_pending.length > 0)
+      ? graphInit.spawn_pending
+      : (Array.isArray(wfStatus?.spawn_pending) ? wfStatus.spawn_pending : []);
+    const hasEmbeddedSteers = spawnList.some((entry: unknown) => {
+      if (!entry || typeof entry !== 'object') return false;
+      const e = entry as AnyRec;
+      return (Array.isArray(e.pending_advisor_steers) && e.pending_advisor_steers.length > 0)
+        || (typeof e.steering_directive === 'string' && e.steering_directive.trim().length > 0);
+    });
     const wfSteers = wfStatus && Array.isArray(wfStatus.advisor_steers)
       ? wfStatus.advisor_steers.filter((s: unknown) => {
         if (!s || typeof s !== 'object') return false;
@@ -195,9 +204,9 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
       status: 'spawn_pending',
       phase: graphInit.phase,
       ...(briefSummary ? { brief: briefSummary } : {}),
-      spawn_pending: graphInit.spawn_pending || (wfStatus && wfStatus.spawn_pending) || [],
-      ...(pendingSteers.length > 0 ? { pending_advisor_steers: pendingSteers } : {}),
-      ...(steeringDirective ? { steering_directive: steeringDirective } : {}),
+      spawn_pending: spawnList,
+      ...(!hasEmbeddedSteers && pendingSteers.length > 0 ? { pending_advisor_steers: pendingSteers } : {}),
+      ...(!hasEmbeddedSteers && steeringDirective ? { steering_directive: steeringDirective } : {}),
       next_action: 'spawn_and_report',
       resume_node: 'node_execute',
       langgraph_checkpoint: checkpoint

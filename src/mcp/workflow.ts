@@ -112,17 +112,22 @@ interface InitOptions {
 }
 
 export async function sanninWorkflowInit(taskDir: string, options: InitOptions = {}): Promise<unknown> {
-  const safeTaskDir = taskDir ? workflowCommon.getResolvedTaskDir(taskDir, options.projectPath || options.project_path, options.sessionId || options.session_id) : '';
-  const prompt = options.prompt || '';
-  const tokenBudget = options.tokenBudget || options.token_budget || 8192;
+  const explicitProjectPath = options.projectPath ?? options.project_path;
+  const explicitSessionId = options.sessionId ?? options.session_id;
+  const safeTaskDir = taskDir ? workflowCommon.getResolvedTaskDir(taskDir, explicitProjectPath, explicitSessionId) : '';
+  const explicitPrompt = options.prompt !== undefined && options.prompt !== '' ? options.prompt : undefined;
+  const explicitTokenBudget = options.tokenBudget ?? options.token_budget ?? options.budget;
   const threadId = options.threadId || options.taskId || (safeTaskDir ? path.basename(safeTaskDir) : 'default-thread');
-  const autoSignoff = options.autoSignoff !== undefined ? options.autoSignoff : false;
+  const explicitAutoSignoff = options.autoSignoff !== undefined ? options.autoSignoff : undefined;
   const hitlChoice = options.choice || options.gate_choice || options.gateChoice || options.hitlChoice || options.action || null;
   const hitlRefinement = options.refinement || options.hitlRefinement || options.feedback || options.notes || null;
-  const intent = options.intent || '';
-  const isFastTrack = options.isFastTrack !== undefined ? options.isFastTrack : (options.fast_track !== undefined ? options.fast_track : false);
-  const client = options.client || '';
-  const sessionId = options.sessionId || options.session_id || '';
+  const explicitIntent = options.intent !== undefined && options.intent !== '' ? options.intent : undefined;
+  const explicitIsFastTrack = options.isFastTrack !== undefined
+    ? options.isFastTrack
+    : (options.fast_track !== undefined ? options.fast_track : undefined);
+  const explicitClient = options.client !== undefined && options.client !== '' ? options.client : undefined;
+  const normalizedProjectPath = explicitProjectPath !== undefined && explicitProjectPath !== '' ? explicitProjectPath : undefined;
+  const normalizedSessionId = explicitSessionId !== undefined && explicitSessionId !== '' ? explicitSessionId : undefined;
   if (safeTaskDir && options.selectedAgent) {
     const st = workflowCommon.loadWorkflowStatus(safeTaskDir) as Record<string, unknown>;
     if (!st.selected_agent || st.assigned_agent === 'sannin') {
@@ -132,22 +137,27 @@ export async function sanninWorkflowInit(taskDir: string, options: InitOptions =
     }
   }
 
-  return langgraph.runKonohaGraph({
-    prompt,
-    projectPath: options.projectPath || options.project_path || '',
+  const graphInput: Record<string, unknown> = {
     taskDir: safeTaskDir,
-    tokenBudget,
     threadId,
-    autoSignoff,
     hitlChoice,
     hitlRefinement,
-    intent,
-    isFastTrack,
-    client,
-    sessionId,
     budgetExceeded: false,
     error: null,
-  }, { threadId, tokenBudget });
+  };
+  if (explicitPrompt !== undefined) graphInput.prompt = explicitPrompt;
+  if (normalizedProjectPath !== undefined) graphInput.projectPath = normalizedProjectPath;
+  if (explicitTokenBudget !== undefined) graphInput.tokenBudget = explicitTokenBudget;
+  if (explicitAutoSignoff !== undefined) graphInput.autoSignoff = explicitAutoSignoff;
+  if (explicitIntent !== undefined) graphInput.intent = explicitIntent;
+  if (explicitIsFastTrack !== undefined) graphInput.isFastTrack = explicitIsFastTrack;
+  if (explicitClient !== undefined) graphInput.client = explicitClient;
+  if (normalizedSessionId !== undefined) graphInput.sessionId = normalizedSessionId;
+
+  return langgraph.runKonohaGraph(
+    graphInput,
+    { threadId, ...(explicitTokenBudget !== undefined ? { tokenBudget: explicitTokenBudget } : {}) }
+  );
 }
 
 export async function sanninWorkflowNext(taskDir: string, options: InitOptions = {}): Promise<unknown> {

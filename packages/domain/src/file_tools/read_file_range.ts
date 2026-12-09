@@ -10,6 +10,9 @@ const DEFAULT_CHUNK_SIZE = 200;
 const MAX_SPAN = 250;
 const MAX_LINE_CHARS = 1000;
 const DEFAULT_BYTE_BUDGET = 262144; // 256KB covers full spans with rich context
+const LARGE_FILE_STREAM_THRESHOLD = 10 * 1024 * 1024;
+const STREAM_CHUNK_SIZE = 65536;
+const MAX_LINE_BUFFER_BYTES = 1024 * 1024;
 
 export interface ReadFileRangeArgs {
   path?: string;
@@ -106,23 +109,27 @@ function _collectFileRangeLines(
   let lineStart = 0;
   const linesOut: string[] = [];
   let bytesCount = 0;
+  let budgetExhausted = false;
   let actualEndLine = startLine - 1;
 
   for (let i = 0; i < bufLen; i++) {
     if (buf[i] !== 0x0A) continue;
-    if (currentLine >= startLine && currentLine <= targetEndLine) {
+    if (!budgetExhausted && currentLine >= startLine && currentLine <= targetEndLine) {
       const formatted = _formatReadLine(buf, lineStart, i, currentLine);
       const lineBytes = Buffer.byteLength(formatted, 'utf8') + 1;
-      if (linesOut.length > 0 && bytesCount + lineBytes > byteBudget) break;
-      bytesCount += lineBytes;
-      linesOut.push(formatted);
-      actualEndLine = currentLine;
+      if (linesOut.length > 0 && bytesCount + lineBytes > byteBudget) {
+        budgetExhausted = true;
+      } else {
+        bytesCount += lineBytes;
+        linesOut.push(formatted);
+        actualEndLine = currentLine;
+      }
     }
     currentLine++;
     lineStart = i + 1;
   }
 
-  if (lineStart < bufLen && currentLine >= startLine && currentLine <= targetEndLine) {
+  if (!budgetExhausted && lineStart < bufLen && currentLine >= startLine && currentLine <= targetEndLine) {
     const formatted = _formatReadLine(buf, lineStart, bufLen, currentLine);
     const lineBytes = Buffer.byteLength(formatted, 'utf8') + 1;
     if (linesOut.length === 0 || bytesCount + lineBytes <= byteBudget) {
@@ -133,6 +140,87 @@ function _collectFileRangeLines(
 
   const totalLines = (bufLen === 0) ? 0 : (buf[bufLen - 1] === 0x0A ? currentLine - 1 : currentLine);
   return { linesOut, actualEndLine, totalLines };
+}
+
+function _collectFileRangeChunked(
+  filePath: string,
+  startLine: number,
+  targetEndLine: number,
+  byteBudget: number
+): { linesOut: string[]; actualEndLine: number; totalLines: number } {
+  const linesOut: string[] = [];
+  let bytesCount = 0;
+  let budgetExhausted = false;
+  let currentLine = 1;
+  let actualEndLine = startLine - 1;
+  let totalBytesRead = 0;
+  let lastByte = 0;
+  let lineChunks: Buffer[] = [];
+  let lineBufBytes = 0;
+
+  const chunk = Buffer.allocUnsafe(STREAM_CHUNK_SIZE);
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    for (;;) {
+      const bytesRead = fs.readSync(fd, chunk, 0, STREAM_CHUNK_SIZE, null);
+      if (bytesRead <= 0) break;
+      totalBytesRead += bytesRead;
+      lastByte = chunk[bytesRead - 1];
+      const view = chunk.subarray(0, bytesRead);
+      let pos = 0;
+      while (pos < bytesRead) {
+        const nlIdx = view.indexOf(0x0A, pos);
+        const collecting = !budgetExhausted && currentLine >= startLine && currentLine <= targetEndLine;
+        if (nlIdx === -1) {
+          if (collecting && lineBufBytes < MAX_LINE_BUFFER_BYTES) {
+            const sliceEnd = Math.min(bytesRead, pos + (MAX_LINE_BUFFER_BYTES - lineBufBytes));
+            lineChunks.push(Buffer.from(view.subarray(pos, sliceEnd)));
+            lineBufBytes += sliceEnd - pos;
+          }
+          break;
+        }
+        if (collecting) {
+          if (nlIdx > pos && lineBufBytes < MAX_LINE_BUFFER_BYTES) {
+            const sliceEnd = Math.min(nlIdx, pos + (MAX_LINE_BUFFER_BYTES - lineBufBytes));
+            lineChunks.push(Buffer.from(view.subarray(pos, sliceEnd)));
+          }
+          const combined = lineChunks.length === 1 ? lineChunks[0] : Buffer.concat(lineChunks);
+          const formatted = _formatReadLine(combined, 0, combined.length, currentLine);
+          const lineBytes = Buffer.byteLength(formatted, 'utf8') + 1;
+          if (linesOut.length > 0 && bytesCount + lineBytes > byteBudget) {
+            budgetExhausted = true;
+          } else {
+            bytesCount += lineBytes;
+            linesOut.push(formatted);
+            actualEndLine = currentLine;
+          }
+        }
+        lineChunks = [];
+        lineBufBytes = 0;
+        currentLine++;
+        pos = nlIdx + 1;
+      }
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+
+  if (totalBytesRead === 0) {
+    return { linesOut: [], actualEndLine: 0, totalLines: 0 };
+  }
+  if (lastByte !== 0x0A) {
+    if (!budgetExhausted && currentLine >= startLine && currentLine <= targetEndLine) {
+      const combined = lineChunks.length === 1 ? lineChunks[0] : Buffer.concat(lineChunks);
+      const formatted = _formatReadLine(combined, 0, combined.length, currentLine);
+      const lineBytes = Buffer.byteLength(formatted, 'utf8') + 1;
+      if (linesOut.length === 0 || bytesCount + lineBytes <= byteBudget) {
+        linesOut.push(formatted);
+        actualEndLine = currentLine;
+      }
+    }
+    return { linesOut, actualEndLine, totalLines: currentLine };
+  }
+  return { linesOut, actualEndLine, totalLines: currentLine - 1 };
 }
 
 function _emptyRangeResult(
@@ -171,7 +259,8 @@ function readFileRange(args: ReadFileRangeArgs = {}): ReadFileRangeResult {
   const filePath = common.resolvePath(rawPath, args.workspace, args.dev_root);
 
   const { startLine, endLineInput } = _resolveLineBounds(args);
-  const byteBudget = parseInt(String(args.byte_budget || args.max_bytes || DEFAULT_BYTE_BUDGET), 10);
+  const parsedBudget = parseInt(String(args.byte_budget ?? args.max_bytes ?? DEFAULT_BYTE_BUDGET), 10);
+  const byteBudget = Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : DEFAULT_BYTE_BUDGET;
 
   if (Number.isNaN(startLine) || Number.isNaN(endLineInput) || startLine < 1 || endLineInput < 1) {
     throw new Error('start_line and end_line must be >= 1');
@@ -221,18 +310,24 @@ function readFileRange(args: ReadFileRangeArgs = {}): ReadFileRangeResult {
   const isAutoClamped = requestedSpan > MAX_SPAN;
   const targetEndLine = isAutoClamped ? (startLine + DEFAULT_CHUNK_SIZE - 1) : endLineInput;
 
-  const buf = fs.readFileSync(filePath);
-  const collected = _collectFileRangeLines(buf, startLine, targetEndLine, byteBudget);
+  const collected = stat.size > LARGE_FILE_STREAM_THRESHOLD
+    ? _collectFileRangeChunked(filePath, startLine, targetEndLine, byteBudget)
+    : _collectFileRangeLines(fs.readFileSync(filePath), startLine, targetEndLine, byteBudget);
   const { linesOut, totalLines } = collected;
   let { actualEndLine } = collected;
 
-  if (linesOut.length === 0 && startLine <= totalLines) {
+  const outOfRange = linesOut.length === 0 && (totalLines === 0 || startLine > totalLines);
+  if (outOfRange) {
+    actualEndLine = totalLines;
+  } else if (linesOut.length === 0 && startLine <= totalLines) {
     actualEndLine = startLine;
   }
 
-  const complete = actualEndLine >= totalLines;
-  const remainingLines = Math.max(0, totalLines - actualEndLine);
-  const stepSize = isAutoClamped ? DEFAULT_CHUNK_SIZE : Math.max(1, actualEndLine - startLine + 1);
+  const complete = outOfRange || actualEndLine >= totalLines;
+  const remainingLines = outOfRange ? 0 : Math.max(0, totalLines - actualEndLine);
+  const stepSize = isAutoClamped
+    ? DEFAULT_CHUNK_SIZE
+    : Math.max(1, linesOut.length > 0 ? (actualEndLine - startLine + 1) : (targetEndLine - startLine + 1));
   const nextSpan = Math.min(isAutoClamped ? DEFAULT_CHUNK_SIZE : MAX_SPAN, stepSize);
   const nextStart = actualEndLine + 1;
   const nextEnd = Math.min(totalLines, nextStart + nextSpan - 1);
@@ -240,17 +335,19 @@ function readFileRange(args: ReadFileRangeArgs = {}): ReadFileRangeResult {
 
   const chunkSize = isAutoClamped ? DEFAULT_CHUNK_SIZE : stepSize;
   const totalPages = totalLines > 0 ? Math.ceil(totalLines / chunkSize) : 1;
-  const currentPage = Math.ceil(startLine / chunkSize);
+  const currentPage = Math.min(totalPages, Math.max(1, Math.ceil(startLine / chunkSize)));
+  const returnedRange: [number, number] = linesOut.length > 0 ? [startLine, actualEndLine] : [0, 0];
+  const effectiveEndLine = linesOut.length > 0 ? actualEndLine : 0;
 
   return {
     path: filePath,
     exists: true,
     not_found: false,
     start_line: startLine,
-    end_line: actualEndLine,
+    end_line: effectiveEndLine,
     line_count: linesOut.length,
     total_lines: totalLines,
-    returned_range: [startLine, actualEndLine],
+    returned_range: returnedRange,
     complete,
     has_more: !complete,
     next_range: nextRange,

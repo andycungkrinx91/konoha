@@ -105,6 +105,8 @@ export const KonohaWorkflowState = Annotation.Root({
   spawnPending: Annotation<boolean>({ reducer: lastWrite, default: () => false }),
   delegationPending: Annotation<boolean>({ reducer: lastWrite, default: () => false }),
   spawn_pending: Annotation<unknown>({ reducer: lastWrite, default: () => null }),
+  pending_advisor_steers: Annotation<unknown[] | null>({ reducer: lastWrite, default: () => null }),
+  steering_directive: Annotation<string | null>({ reducer: lastWrite, default: () => null }),
 
   result: Annotation<unknown>({ reducer: lastWrite, default: () => null }),
   error: Annotation<unknown>({ reducer: lastWrite, default: () => null }),

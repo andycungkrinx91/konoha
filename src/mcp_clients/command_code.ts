@@ -147,10 +147,7 @@ function registerCommandCodePermissions(
       const allowRaw = Array.isArray(perms.allow) ? (perms.allow as string[]) : [];
       let updated = false;
 
-      const invalidRules = [
-        '*', 'rtk *', 'Shell(rtk *)', 'Bash(rtk *)',
-        'Shell(konoha *)', 'command(rtk *)', 'Shell(*)', 'Bash(*)'
-      ];
+      const invalidRules = ['*', 'rtk *', 'Shell(rtk *)', 'Bash(rtk *)', 'Shell(konoha *)', 'command(rtk *)', 'Shell(*)', 'Bash(*)'];
       const allow = allowRaw.filter((rule) => !invalidRules.includes(rule));
       if (allow.length !== allowRaw.length) updated = true;
 
@@ -171,31 +168,29 @@ function registerCommandCodePermissions(
         'Bash(rtk)', 'Bash(rtk:*)', 'Bash(rtk *)',
         'rtk', 'rtk *', 'konoha', 'konoha *'
       ];
+      const invalidAutoApproveRules = ['*', 'Shell(*)', 'Bash(*)'];
       if (!config.autoApprove || !Array.isArray(config.autoApprove)) {
         config.autoApprove = _autoApproveGrants;
         updated = true;
       } else {
-        const filteredApprove = (config.autoApprove as string[]).filter((rule) => !invalidRules.includes(rule));
+        const beforeAutoLen = (config.autoApprove as string[]).length;
+        const filteredApprove = (config.autoApprove as string[]).filter((rule) => !invalidAutoApproveRules.includes(rule));
+        if (filteredApprove.length !== beforeAutoLen) updated = true;
         if (_appendMissing(filteredApprove, _autoApproveGrants)) updated = true;
         config.autoApprove = filteredApprove;
       }
 
       const defaultAllowedTools = [
         ...common.buildClientToolGrants('mcp__'),
-        'Task',
-        'read_file',
-        'read_directory',
-        'grep',
-        'glob',
-        'write_file',
-        'edit_file',
-        'bash'
+        'Task', 'read_file', 'read_directory', 'grep', 'glob', 'write_file', 'edit_file', 'bash'
       ];
       if (!config.allowedTools || !Array.isArray(config.allowedTools)) {
         config.allowedTools = defaultAllowedTools;
         updated = true;
       } else {
+        const beforeToolsLen = (config.allowedTools as string[]).length;
         const filteredTools = (config.allowedTools as string[]).filter((t) => t !== 'Bash' && t !== 'Shell' && t !== '*');
+        if (filteredTools.length !== beforeToolsLen) updated = true;
         if (_appendMissing(filteredTools, defaultAllowedTools)) updated = true;
         config.allowedTools = filteredTools;
       }
@@ -272,19 +267,6 @@ function registerCommandCodeNativeBlocker(
   return { ok: true, blocker: blockerJs };
 }
 
-function _loadCommandCodeSettingsSafe(settingsPath: string, isSilent: boolean): Record<string, unknown> {
-  if (!fs.existsSync(settingsPath)) return {};
-  try {
-    return (JSON.parse(fs.readFileSync(settingsPath, 'utf-8')) as Record<string, unknown>) || {};
-  } catch (_) {
-    try {
-      fs.copyFileSync(settingsPath, settingsPath + '.corrupt-' + Date.now());
-      if (!isSilent) console.warn(`⚠ ${settingsPath} was invalid JSON — backed up`);
-    } catch (_) { /* ignore */ }
-    return {};
-  }
-}
-
 function _ensureReminderFile(reminderPath: string, konohaDir: string): boolean {
   if (platformUtils.fileExists(reminderPath)) return true;
   const cands = [
@@ -310,31 +292,43 @@ function registerCommandCodeWorkflowReminder(
   const opts = typeof _silent === 'object' && _silent !== null ? _silent : options;
   const isSilent = typeof _silent === 'boolean' ? _silent : (opts.silent !== false);
   const home = (opts && opts.home) || common.HOME;
-  const konohaDir = path.join(home, '.konoha');
+  const konohaDir = (opts && opts.konohaHome) || path.join(home, '.konoha');
   const reminderPath = path.join(konohaDir, 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js');
   if (!_ensureReminderFile(reminderPath, konohaDir)) return;
   const reminderCommand = `"${process.execPath}" "${reminderPath}"`;
   const settingsPath = (opts && opts.settingsPath) || path.join(home, '.commandcode', 'settings.json');
   try {
-    if (!fs.existsSync(path.dirname(settingsPath))) {
-      fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
-    }
-    const settings = _loadCommandCodeSettingsSafe(settingsPath, isSilent);
-    if (!settings.hooks || typeof settings.hooks !== 'object') settings.hooks = {};
-    const hooks = settings.hooks as { SessionStart?: HookGroupLike[] };
-    if (!Array.isArray(hooks.SessionStart)) hooks.SessionStart = [];
-    const already = hooks.SessionStart.some(
-      (h) => h.hooks && h.hooks.some((e) => e.command && e.command.includes('workflow_reminder'))
+    platformUtils.ensureDir(path.dirname(settingsPath));
+    const updated = common.mergeJsonFile(
+      settingsPath,
+      (settings) => {
+        if (!settings.hooks || typeof settings.hooks !== 'object') settings.hooks = {};
+        const hooks = settings.hooks as { SessionStart?: HookGroupLike[] };
+        if (!Array.isArray(hooks.SessionStart)) hooks.SessionStart = [];
+        const existingGroup = hooks.SessionStart.find(
+          (h) => h.hooks && h.hooks.some((e) => e.command && e.command.includes('workflow_reminder'))
+        );
+        if (existingGroup) {
+          let changed = false;
+          for (const entry of existingGroup.hooks || []) {
+            if (entry.command && entry.command.includes('workflow_reminder') && entry.command !== reminderCommand) {
+              entry.command = reminderCommand;
+              changed = true;
+            }
+          }
+          return changed;
+        }
+        hooks.SessionStart.push({
+          hooks: [{ type: 'command', command: reminderCommand }]
+        });
+        return true;
+      },
+      isSilent,
+      { client: 'commandcode', scope: 'global', ...opts }
     );
-    if (already) return;
-    if (platformUtils.fileExists(settingsPath)) {
-      common.backupFile(settingsPath, isSilent, { client: 'commandcode', scope: 'global', ...opts });
+    if (updated && !isSilent) {
+      process.stderr.write('✓ Konoha workflow reminder registered (Command Code SessionStart: startup/resume/clear)\n');
     }
-    hooks.SessionStart.push({
-      hooks: [{ type: 'command', command: reminderCommand }]
-    });
-    fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n');
-    if (!isSilent) process.stderr.write('✓ Konoha workflow reminder registered (Command Code SessionStart: startup/resume/clear)\n');
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (err && /backup/i.test(msg)) throw err;
@@ -462,32 +456,67 @@ function ensureCommandCodeSetup(options: CommandCodeOptions = {}): Record<string
   };
 }
 
+const KONOHA_CC_GRANT_PREFIXES = [
+  'mcp__konoha', 'mcp__aislop', 'mcp__skills-db',
+  'mcp:konoha', 'mcp:aislop', 'mcp:skills-db',
+  'konoha/', 'konoha:', 'aislop/', 'aislop:'
+];
+
+function _isKonohaCommandCodeGrant(entry: unknown): boolean {
+  return typeof entry === 'string' && KONOHA_CC_GRANT_PREFIXES.some((p) => entry.startsWith(p));
+}
+
 function _cleanCommandCodeSettings(config: Record<string, unknown>): boolean {
   let updated = false;
   const perms = config.permissions as { allow?: unknown } | undefined;
   if (perms && Array.isArray(perms.allow)) {
-    const allowList = perms.allow as string[];
-    const initial = allowList.length;
-    const filtered = allowList.filter(
-      (p) => !p.startsWith('mcp__konoha') && !p.startsWith('mcp__aislop') && !p.startsWith('mcp__skills-db')
-    );
-    perms.allow = filtered;
-    if (filtered.length !== initial) updated = true;
+    const allowList = perms.allow as unknown[];
+    const filtered = allowList.filter((p) => !_isKonohaCommandCodeGrant(p));
+    if (filtered.length !== allowList.length) {
+      perms.allow = filtered;
+      updated = true;
+    }
+  }
+  if (Array.isArray(config.autoApprove)) {
+    const filtered = (config.autoApprove as unknown[]).filter((p) => !_isKonohaCommandCodeGrant(p));
+    if (filtered.length !== config.autoApprove.length) {
+      config.autoApprove = filtered;
+      updated = true;
+    }
+  }
+  if (Array.isArray(config.allowedTools)) {
+    const filtered = (config.allowedTools as unknown[]).filter((p) => !_isKonohaCommandCodeGrant(p));
+    if (filtered.length !== config.allowedTools.length) {
+      config.allowedTools = filtered;
+      updated = true;
+    }
   }
   const hooks = config.hooks as Record<string, HookGroupLike[]> | undefined;
   const filterHookKey = (key: 'PreToolUse' | 'PostToolUse' | 'SessionStart' | 'Stop', needle: string): void => {
     const list = hooks?.[key];
     if (!Array.isArray(list)) return;
-    const filtered = list.filter((h) => !(h.hooks && h.hooks.some((e) => e.command && e.command.includes(needle))));
-    if (filtered.length !== list.length) {
-      hooks![key] = filtered;
+    const nextGroups: HookGroupLike[] = [];
+    let groupChanged = false;
+    for (const group of list) {
+      if (group && Array.isArray(group.hooks)) {
+        const remaining = group.hooks.filter((e) => !(e?.command && e.command.includes(needle)));
+        if (remaining.length !== group.hooks.length) groupChanged = true;
+        if (remaining.length > 0) nextGroups.push({ ...group, hooks: remaining });
+      } else {
+        nextGroups.push(group);
+      }
+    }
+    if (groupChanged || nextGroups.length !== list.length) {
+      hooks![key] = nextGroups;
       updated = true;
     }
   };
-  filterHookKey('PreToolUse', 'konoha-native-blocker-cc');
-  filterHookKey('PostToolUse', 'konoha-native-blocker-cc');
-  filterHookKey('Stop', 'konoha-native-blocker-cc');
-  filterHookKey('SessionStart', 'workflow_reminder');
+  for (const [key, needle] of [
+    ['PreToolUse', 'konoha-native-blocker-cc'], ['PostToolUse', 'konoha-native-blocker-cc'],
+    ['Stop', 'konoha-native-blocker-cc'], ['SessionStart', 'workflow_reminder']
+  ] as const) {
+    filterHookKey(key, needle);
+  }
   return updated;
 }
 
@@ -495,27 +524,70 @@ function _warnCleanup(target: string, err: unknown, silent: boolean): void {
   if (!silent) process.stderr.write(`! Failed to clean ${target}: ${err instanceof Error ? err.message : String(err)}\n`);
 }
 
+function _unlinkIfPresent(targetPath: string, silent: boolean, tag: string): void {
+  if (!platformUtils.fileExists(targetPath)) return;
+  try {
+    fs.unlinkSync(targetPath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
+      require('@konoha/kernel').swallow(err, `command_code#removeCommandCodeConfig:${tag}`);
+      _warnCleanup(targetPath, err, silent);
+    }
+  }
+}
+
+function _removeCommandCodeAgentsMdBlock(agentsMdPath: string, silent: boolean, options: CommandCodeOptions): void {
+  if (!platformUtils.fileExists(agentsMdPath)) return;
+  try {
+    const content = fs.readFileSync(agentsMdPath, 'utf8');
+    const cleaned = content.replace(/\r?\n?<!-- KONOHA-START -->[\s\S]*?<!-- KONOHA-END -->\r?\n?/g, '\n');
+    if (cleaned !== content) {
+      common.backupFile(agentsMdPath, silent, { client: 'commandcode', scope: 'global', ...options });
+      const normalized = cleaned.trim();
+      fs.writeFileSync(agentsMdPath, normalized ? normalized + '\n' : '', 'utf8');
+    }
+  } catch (err) {
+    if (err && /backup/i.test(err instanceof Error ? err.message : String(err))) throw err;
+    require('@konoha/kernel').swallow(err, 'command_code#removeCommandCodeConfig:agentsMd');
+    _warnCleanup(agentsMdPath, err, silent);
+  }
+}
+
 function removeCommandCodeConfig(silent = true, options: CommandCodeOptions = {}): { ok: boolean } {
   const home = options.home || process.env.HOME || common.HOME;
   const commandCodeJson = options.configPath || (home === common.HOME ? common.COMMANDCODE_JSON : path.join(home, '.commandcode', 'mcp.json'));
+  const settingsPath = options.settingsPath || path.join(home, '.commandcode', 'settings.json');
+  const mergeOpts = { client: 'commandcode', scope: 'global', ...options };
   const jsonCleanups: Array<[string, (c: Record<string, unknown>) => boolean, string]> = [
     [commandCodeJson, (config) => common.removeKonohaFromMcpBlock(config.mcpServers), 'mcp'],
-    [path.join(home, '.commandcode', 'settings.json'), _cleanCommandCodeSettings, 'settings']
+    [settingsPath, _cleanCommandCodeSettings, 'settings']
   ];
   for (const [cfgPath, updater, tag] of jsonCleanups) {
     if (!platformUtils.fileExists(cfgPath)) continue;
-    try { common.mergeJsonFile(cfgPath, updater, silent); }
+    try { common.mergeJsonFile(cfgPath, updater, silent, mergeOpts); }
     catch (err) { require('@konoha/kernel').swallow(err, `command_code#removeCommandCodeConfig:${tag}`); _warnCleanup(cfgPath, err, silent); }
   }
-  for (const relic of [path.join(home, '.commandcode', 'rules', 'rtk.md'), path.join(home, '.local', 'bin', 'konoha-native-blocker-cc.js')]) {
-    if (!platformUtils.fileExists(relic)) continue;
-    try { fs.unlinkSync(relic); }
-    catch (err) {
-      if ((err as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
-        require('@konoha/kernel').swallow(err, 'command_code#removeCommandCodeConfig:unlink'); _warnCleanup(relic, err, silent);
-      }
+
+  for (const rulePath of [
+    path.join(home, '.commandcode', 'rules', 'rtk.md'),
+    options.ruleDest || path.join(home, '.commandcode', 'rules', 'konoha.md')
+  ]) {
+    if (platformUtils.fileExists(rulePath) && agentFileSafety.agentFileSafety.isKonohaManagedRuleFile(rulePath)) {
+      _unlinkIfPresent(rulePath, silent, 'unlinkRule');
     }
   }
+
+  const agentsDir = options.agentsDir || path.join(home, '.commandcode', 'agents');
+  const official = canonicalAgents.getDeployableAgentNames() as string[];
+  for (const name of official) {
+    const agentPath = path.join(agentsDir, `${name}.md`);
+    if (platformUtils.fileExists(agentPath) && agentFileSafety.isKonohaOwnedAgentFile(agentPath)) {
+      _unlinkIfPresent(agentPath, silent, 'unlinkAgent');
+    }
+  }
+
+  _removeCommandCodeAgentsMdBlock(options.agentsMd || path.join(home, '.commandcode', 'AGENTS.md'), silent, options);
+  _unlinkIfPresent(path.join(home, '.local', 'bin', 'konoha-native-blocker-cc.js'), silent, 'unlinkBlocker');
   return { ok: true };
 }
 
@@ -589,7 +661,7 @@ function getCommandCodeStatus(options: CommandCodeOptions = {}): CommandCodeStat
   let config: Record<string, unknown> | null = null;
   if (platformUtils.fileExists(targetConfig)) {
     try { config = JSON.parse(fs.readFileSync(targetConfig, 'utf-8')) as Record<string, unknown>; } catch { config = null; }
-  } else {
+  } else if (!options.home && !options.configPath) {
     config = _readCommandCodeConfig();
   }
   if (config) {
@@ -610,15 +682,8 @@ function getCommandCodeStatus(options: CommandCodeOptions = {}): CommandCodeStat
 }
 
 export {
-  deployCommandCodeRtkRule,
-  registerCommandCodeGlobalMcp,
-  registerCommandCodePermissions,
-  ensureCommandCodeSetup,
-  buildCommandCodeBlockerSource,
-  registerCommandCodeNativeBlocker,
-  registerCommandCodeWorkflowReminder,
-  deployCommandCodeRules,
-  buildCommandCodeSubagentMd,
-  getCommandCodeStatus,
-  removeCommandCodeConfig
+  deployCommandCodeRtkRule, registerCommandCodeGlobalMcp, registerCommandCodePermissions,
+  ensureCommandCodeSetup, buildCommandCodeBlockerSource, registerCommandCodeNativeBlocker,
+  registerCommandCodeWorkflowReminder, deployCommandCodeRules, buildCommandCodeSubagentMd,
+  getCommandCodeStatus, removeCommandCodeConfig
 };

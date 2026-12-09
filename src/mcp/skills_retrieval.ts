@@ -24,6 +24,7 @@ import {
   denyIfUnauthorized
 } from './skills_common';
 import { autoMigrateProjectSkills, querySkillsByKeyword } from './skills_search';
+import { swallow } from '@konoha/kernel';
 import type KernelApi = require('@konoha/kernel');
 type Database = KernelApi.SqliteDatabase;
 
@@ -104,21 +105,48 @@ function denyResolvedRow(row: RetrievalRow | null | undefined, agentName: string
   return null;
 }
 
-function _sliceSectionContent(rawSections: string[], requestedSection: string): { finalContent: string; remainingSections: string[] } {
-  if (requestedSection) {
-    const reqLower = requestedSection.toLowerCase().replace(/^#+/, '').trim();
-    const foundIdx = rawSections.findIndex((s) => extractSectionTitle(s).toLowerCase().includes(reqLower));
-    if (foundIdx !== -1) {
-      return {
-        finalContent: rawSections[foundIdx],
-        remainingSections: rawSections.filter((_, idx) => idx !== foundIdx).map(extractSectionTitle).slice(0, 10)
-      };
-    }
+function _sliceSectionContent(
+  rawSections: string[],
+  requestedSection: string,
+  normName: string
+): { finalContent: string; remainingSections: string[]; matched: boolean } {
+  const reqLower = requestedSection.toLowerCase().replace(/^#+/, '').trim();
+  const foundIdx = rawSections.findIndex((s) => extractSectionTitle(s).toLowerCase().includes(reqLower));
+  if (foundIdx !== -1) {
+    return {
+      finalContent: rawSections[foundIdx],
+      remainingSections: rawSections.filter((_, idx) => idx !== foundIdx).map(extractSectionTitle).filter(Boolean).slice(0, 10),
+      matched: true
+    };
   }
+  const available = rawSections.map(extractSectionTitle).filter(Boolean).slice(0, 10);
   return {
-    finalContent: rawSections[0],
-    remainingSections: rawSections.slice(1).map(extractSectionTitle).slice(0, 10)
+    finalContent: `[Section '${requestedSection}' not found in '${normName}'. Available sections: ${available.join(', ') || '(none)'}.]`,
+    remainingSections: available,
+    matched: false
   };
+}
+
+function _sectionHasBodyInKept(keptText: string, title: string): boolean {
+  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = keptText.match(new RegExp(`^#{1,3}\\s+${escaped}\\s*$`, 'm'));
+  if (!match || match.index === undefined) return false;
+  const after = keptText.slice(match.index + match[0].length);
+  for (const rawLine of after.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    if (/^#{1,3}\s+/.test(trimmed) || trimmed.startsWith('...[')) return false;
+    return true;
+  }
+  return false;
+}
+
+function _extractOmittedSections(shielded: string, keptText: string): string[] {
+  const keptTitles = new Set((keptText.match(/^#{1,3}\s.+$/gm) || []).map((h) => h.replace(/^#+\s*/, '').trim()));
+  const allTitles = shielded.split(/\n(?=##\s)/).slice(1).map(extractSectionTitle).filter(Boolean);
+  const completelyMissing = allTitles.filter((t) => !keptTitles.has(t.trim()));
+  if (completelyMissing.length > 0) return completelyMissing.slice(0, 10);
+  return allTitles.filter((t) => !_sectionHasBodyInKept(keptText, t.trim())).slice(0, 10);
 }
 
 export function truncateSkillContent(
@@ -138,17 +166,15 @@ export function truncateSkillContent(
 
   if (requestedSection) {
     const rawSections = shielded.split(/\n(?=#{1,3}\s)/);
-    if (rawSections.length > 1) {
-      const sliced = _sliceSectionContent(rawSections, requestedSection);
-      finalContent = sliced.finalContent;
-      remainingSections = sliced.remainingSections;
-      truncated = remainingSections.length > 0;
-    }
+    const sliced = _sliceSectionContent(rawSections, requestedSection, normName);
+    finalContent = sliced.finalContent;
+    remainingSections = sliced.remainingSections;
+    truncated = !sliced.matched || remainingSections.length > 0;
     if (Buffer.byteLength(finalContent, 'utf8') > maxBytes) {
       const truncRes = smartTruncate(finalContent, maxBytes, normName);
       finalContent = truncRes.text;
       truncated = true;
-    } else if (truncated) {
+    } else if (sliced.matched && truncated) {
       finalContent += `\n\n[+${remainingSections.length} remaining sections: ${remainingSections.map((s) => '#' + s).join(', ')}. Pass section parameter to read each.]`;
     }
   } else if (tokenBudget > 0) {
@@ -156,25 +182,12 @@ export function truncateSkillContent(
     const digest = smartTruncate(digestSource, maxBytes, normName);
     finalContent = digest.text;
     truncated = digest.truncated;
-    remainingSections = shielded
-      .split(/\n(?=##\s)/)
-      .slice(1)
-      .map(extractSectionTitle)
-      .filter(Boolean)
-      .slice(0, 10);
+    if (truncated) remainingSections = _extractOmittedSections(shielded, finalContent);
   } else if (Buffer.byteLength(finalContent, 'utf8') > maxBytes && !isContract) {
     const truncRes = smartTruncate(finalContent, maxBytes, normName);
     finalContent = truncRes.text;
     truncated = truncRes.truncated;
-    if (truncated) {
-      const keptTitles = new Set((finalContent.match(/^#{1,3}\s.+$/gm) || []).map((h) => h.replace(/^#+\s*/, '').trim()));
-      remainingSections = shielded
-        .split(/\n(?=##\s)/)
-        .slice(1)
-        .map(extractSectionTitle)
-        .filter((t) => t && !keptTitles.has(t.trim()))
-        .slice(0, 10);
-    }
+    if (truncated) remainingSections = _extractOmittedSections(shielded, finalContent);
   }
 
   return { finalContent, truncated, remainingSections, hash: contentHash(shielded) };
@@ -242,9 +255,10 @@ function resolveSkillRow(conn: Database | null, normName: string): RetrievalRow 
 
   if (conn) {
     try {
+      const escapedName = normName.replace(/[\\%_]/g, '\\$&');
       const candidates = conn.prepare(
-        'SELECT name, skill_name, type, tags, content, byte_size, line_count, file_path FROM skills WHERE name = ? OR skill_name = ? OR name LIKE ? ORDER BY CASE WHEN name = ? THEN 0 WHEN type = \'skill\' THEN 1 ELSE 2 END'
-      ).all(normName, normName, `%/${normName}`, normName).map(_toRetrievalRow);
+        "SELECT name, skill_name, type, tags, content, byte_size, line_count, file_path FROM skills WHERE name = ? OR skill_name = ? OR name LIKE ? ESCAPE '\\' ORDER BY CASE WHEN name = ? THEN 0 WHEN type = 'skill' THEN 1 ELSE 2 END"
+      ).all(normName, normName, `%/${escapedName}`, normName).map(_toRetrievalRow);
       const selected = _selectVisibleSkillCandidate(candidates);
       if (selected) return selected;
     } catch (_) {
@@ -313,10 +327,9 @@ export function getSkill(
   const flowHash = options.flowHash || options.flow_hash || null;
 
   const trackingKey = flowHash || taskId || sessionId || 'default_session';
-  getServedSkillsSet(trackingKey).add(normName);
 
   let conn: Database | null = null;
-  try { conn = db.acquirePooledConnection(); } catch (_) { conn = null; }
+  try { conn = db.acquirePooledConnection(); } catch (err) { swallow(err, 'skills_retrieval:acquire_pool'); conn = null; }
   try {
     const row = resolveSkillRow(conn, normName);
     if (!row || !isSkillRowVisible(row)) {
@@ -333,6 +346,8 @@ export function getSkill(
       logToolCall('get_skill', normName, res, agentName);
       return res;
     }
+
+    getServedSkillsSet(trackingKey).add(normName);
 
     process.stderr.write(`  → Retrieved ${row.name} (${row.byte_size} bytes)\n`);
     const { finalContent, truncated, remainingSections, hash } = truncateSkillContent(row.content || '', normName, tokenBudget, requestedSection);
@@ -375,53 +390,16 @@ function _parseSkillNames(skillsInput: unknown): string[] {
   return [];
 }
 
-function _findSkillInDb(conn: Database | null, normName: string): RetrievalRow | null {
-  if (!conn) return null;
-  try {
-    let row = conn.prepare('SELECT name, skill_name, type, tags, content, byte_size, line_count, file_path FROM skills WHERE name = ?').get(normName) as RetrievalRow | undefined;
-    if (!row) {
-      const escapedName = normName.replace(/[\\%_]/g, '\\$&');
-      row = conn.prepare("SELECT name, skill_name, type, tags, content, byte_size, line_count, file_path FROM skills WHERE name LIKE ? ESCAPE '\\' LIMIT 1").get(`%/${escapedName}`) as RetrievalRow | undefined;
-    }
-    return isSkillRowVisible(row) ? (row || null) : null;
-  } catch (dbErr) {
-    process.stderr.write(`[mcp konoha] DB lookup error for '${normName}': ${(dbErr as Error).message}\n`);
-    return null;
-  }
-}
-
 function _loadSingleSkill(conn: Database | null, normName: string, agentName: string | null, allWarnings: string[]): LoadedSkillEntry {
   const denied = denyIfUnauthorized(normName, null, agentName);
-  if (denied) {
-    return { status: 'denied', ...denied, source: 'none' };
-  }
+  if (denied) return { status: 'denied', ...denied, source: 'none' };
 
-  const contractRow = resolveContractRow(normName);
-  if (contractRow?.content) {
-    return { content: contractRow.content, skillType: contractRow.type || 'reference', source: 'runtime_contract', warning: null };
-  }
-
-  const row = _findSkillInDb(conn, normName);
-  if (row?.content) {
+  const row = resolveSkillRow(conn, normName);
+  if (row && isSkillRowVisible(row) && row.content) {
     const resolvedDenied = denyResolvedRow(row, agentName);
-    if (resolvedDenied) {
-      return { status: 'denied', ...resolvedDenied, source: 'none' };
-    }
-    process.stderr.write(`  → [use_skills] Retrieved '${normName}' from database (${row.byte_size || row.content.length} bytes)\n`);
-    return { content: row.content, skillType: row.type || 'skill', source: 'sqlite_fts5', warning: null };
-  }
-
-  const mirrorHit = findInMirror(normName);
-  if (mirrorHit) {
-    try {
-      const content = fs.readFileSync(mirrorHit.filePath, 'utf8');
-      process.stderr.write(`  → [use_skills] Retrieved '${normName}' from mirror: ${mirrorHit.filePath} (${content.length} bytes)\n`);
-      return { content, skillType: mirrorHit.type, source: 'mirror_fallback', warning: null };
-    } catch (readErr) {
-      const errWarning = `Failed to read mirror skill '${normName}' from ${mirrorHit.filePath}: ${(readErr as Error).message}`;
-      allWarnings.push(errWarning);
-      return { status: 'not_found', error: errWarning, source: 'none' };
-    }
+    if (resolvedDenied) return { status: 'denied', ...resolvedDenied, source: 'none' };
+    process.stderr.write(`  → [use_skills] Retrieved '${normName}' (${row.source_provenance || 'sqlite_fts5'}, ${row.byte_size || row.content.length} bytes)\n`);
+    return { content: row.content, skillType: row.type || 'skill', source: row.source_provenance || 'sqlite_fts5', warning: null };
   }
 
   const notFound = `Skill '${normName}' not found in database or mirror skills.`;
@@ -459,9 +437,13 @@ function _recordFlowSkillsAndEvidence(
   } catch (_) { /* ignore */ }
 }
 
-function _computeMultiSkillBudgets(skillNames: string[], totalBudgetBytes = MAX_MULTI_SKILL_TOTAL_BYTES): number[] {
+function _computeMultiSkillBudgets(skillNames: string[], totalBudgetBytes = MAX_MULTI_SKILL_TOTAL_BYTES, hasExplicitBudget = false): number[] {
   const count = skillNames.length;
-  if (count <= 1) return skillNames.map(() => MAX_CONTENT_SIZE);
+  if (count <= 1) return skillNames.map(() => (hasExplicitBudget ? Math.min(totalBudgetBytes, MAX_CONTENT_SIZE) : MAX_CONTENT_SIZE));
+  if (hasExplicitBudget) {
+    const perSkill = Math.min(MAX_CONTENT_SIZE, Math.max(200, Math.floor(totalBudgetBytes / count)));
+    return skillNames.map(() => perSkill);
+  }
   const overheadReserve = count * 360;
   const usableBytes = Math.max(1200, totalBudgetBytes - overheadReserve);
   const flags = skillNames.map((s) => isDisciplineSkillName(normalizeLegacySkillName(s)));
@@ -531,8 +513,11 @@ export function useSkills(
   const trackingKey = flowHash || taskId || sessionId || (agentName ? `agent_${agentName}` : 'default_session');
   const servedSet = getServedSkillsSet(trackingKey);
 
-  const totalBudgetBytes = tokenBudget > 0 ? Math.min(tokenBudget * 4, MAX_CONTENT_SIZE) : MAX_MULTI_SKILL_TOTAL_BYTES;
-  const perSkillBudgets = _computeMultiSkillBudgets(skillNames, totalBudgetBytes);
+  const hasExplicitBudget = Number.isFinite(tokenBudget) && tokenBudget > 0;
+  const totalBudgetBytes = hasExplicitBudget
+    ? Math.min(tokenBudget * 4, MAX_CONTENT_SIZE * Math.max(1, skillNames.length))
+    : MAX_MULTI_SKILL_TOTAL_BYTES;
+  const perSkillBudgets = _computeMultiSkillBudgets(skillNames, totalBudgetBytes, hasExplicitBudget);
 
   const loadedSkills: LoadedSkillEntry[] = [];
   const allWarnings: string[] = [];
@@ -564,7 +549,12 @@ export function useSkills(
       let remainingSections: string[];
       let hash: string;
 
-      if (skillNames.length > 1 && !forceFull && !requestedSection) {
+      if (forceFull && !requestedSection && !hasExplicitBudget) {
+        finalContent = shieldPromptInjection(loaded.content);
+        truncated = false;
+        remainingSections = [];
+        hash = contentHash(finalContent);
+      } else if (skillNames.length > 1 && !forceFull && !requestedSection) {
         const shielded = shieldPromptInjection(loaded.content);
         const digest = compileSkillDigest(shielded, normName, perSkillBudgets[idx]);
         finalContent = digest.text;
@@ -572,7 +562,7 @@ export function useSkills(
         remainingSections = digest.remainingSections;
         hash = contentHash(shielded);
       } else {
-        const trunc = truncateSkillContent(loaded.content, normName, tokenBudget, requestedSection);
+        const trunc = truncateSkillContent(loaded.content, normName, hasExplicitBudget ? Math.floor(perSkillBudgets[idx] / 4) : tokenBudget, requestedSection);
         finalContent = trunc.finalContent;
         truncated = trunc.truncated;
         remainingSections = trunc.remainingSections;
@@ -625,7 +615,21 @@ function _extractHeadingsAndSummary(lines: string[]): { headings: string[]; summ
 
 export function optimizeReport(keyword: string | null = null, agentName: string | null = null): string {
   process.stderr.write(`[mcp konoha] tool_call: optimize_report(keyword='${keyword}')\n`);
-  const conn = db.acquirePooledConnection();
+  if (keyword) {
+    const keyDenied = denyIfUnauthorized(keyword, null, agentName);
+    if (keyDenied) {
+      const res = JSON.stringify(keyDenied);
+      logToolCall('optimize_report', keyword, res, agentName);
+      return res;
+    }
+  }
+  let conn: Database | null = null;
+  try { conn = db.acquirePooledConnection(); } catch (err) { swallow(err, 'skills_retrieval:acquire_pool'); conn = null; }
+  if (!conn) {
+    const res = JSON.stringify({ found: 0, query: keyword || '(all)', reports: [] });
+    logToolCall('optimize_report', keyword || '', res, agentName);
+    return res;
+  }
   try {
     const rows = (keyword ? querySkillsByKeyword(conn, keyword, 10) : conn.prepare(
       'SELECT name, skill_name, type, tags, content, byte_size, line_count, file_path, 0 AS rank FROM skills ORDER BY skill_name, type DESC LIMIT 20'
@@ -635,26 +639,22 @@ export function optimizeReport(keyword: string | null = null, agentName: string 
     const reports: Record<string, unknown>[] = [];
 
     for (const row of visibleRows) {
+      const denied = denyResolvedRow(row, agentName);
+      if (denied) {
+        reports.push({ name: row.name, type: row.type, byte_size: 0, estimated_tokens: 0, headings: [], summary: '[REDACTED]', redacted: true, code: denied.code, requires_lab: true });
+        continue;
+      }
       const content = shieldPromptInjection(row.content || '');
-      const lines = content.split(/\r?\n/);
-      const { headings, summary } = _extractHeadingsAndSummary(lines);
+      const { headings, summary } = _extractHeadingsAndSummary(content.split(/\r?\n/));
       const byteSize = Buffer.byteLength(content, 'utf8');
-      reports.push({
-        name: row.name,
-        type: row.type,
-        byte_size: byteSize,
-        estimated_tokens: Math.floor(byteSize / 4),
-        headings,
-        summary,
-        hash: contentHash(content)
-      });
+      reports.push({ name: row.name, type: row.type, byte_size: byteSize, estimated_tokens: Math.floor(byteSize / 4), headings, summary, hash: contentHash(content) });
     }
 
     const res = JSON.stringify({ found: reports.length, query: keyword || '(all)', reports });
     logToolCall('optimize_report', keyword || '', res, agentName);
     return res;
   } finally {
-    conn.close();
+    _safeCloseDb(conn);
   }
 }
 

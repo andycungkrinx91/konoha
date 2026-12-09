@@ -189,7 +189,7 @@ export function applyGate1RefinementToStatus(
   const rerouted = resolveGate1RefinementRouting(
     String(status.prompt || ''),
     feedbackNotes,
-    String(status.selected_agent || status.assigned_agent || 'anbu')
+    String(status.selected_agent || status.assigned_agent || 'kage')
   );
   status.plan_approved = false;
   status.hitl_gate = null;

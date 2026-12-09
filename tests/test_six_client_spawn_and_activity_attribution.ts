@@ -232,30 +232,41 @@ async function runTests(): Promise<void> {
       JSON.stringify({ content: '<local-command-stdout>Set model to claude-bad-404</local-command-stdout>' }) + '\n',
       'utf8');
 
-    const resolvedModel = harness.resolveClaudeSessionModel({ projectPath: projDir, cwd: projDir });
-    assert.strictEqual(resolvedModel, 'claude-bad-404');
+    const prevAnthropicModel = process.env.ANTHROPIC_MODEL;
+    const prevKonohaClaudeModel = process.env.KONOHA_CLAUDE_MODEL;
+    delete process.env.ANTHROPIC_MODEL;
+    delete process.env.KONOHA_CLAUDE_MODEL;
+    try {
+      const resolvedModel = harness.resolveClaudeSessionModel({ projectPath: projDir, cwd: projDir });
+      assert.strictEqual(resolvedModel, 'claude-bad-404');
 
-    const retryMock = makeMockBin(tmpRoot, 'mock-claude-404', `
-      const args = process.argv.slice(2);
-      const mIdx = args.indexOf('--model');
-      const model = mIdx !== -1 ? args[mIdx + 1] : '';
-      const prompt = args[args.indexOf('-p') + 1] || '';
-      if (prompt.includes('[object Object]')) {
-        console.log(JSON.stringify({ is_error: true, error: 'Serialized object Object in prompt' }));
-        process.exit(2);
-      }
-      if (model === 'claude-bad-404') {
-        console.log(JSON.stringify({ is_error: true, api_error_status: 404, result: "There's an issue with the selected model (claude-bad-404)." }));
-        process.exit(1);
-      }
-      console.log(JSON.stringify({ type: 'result', status: 'completed', summary: 'retried_with:' + model, model }));
-    `);
-    const retryRes = await spawner.spawnSubagent({
-      agent: 'jonin', client: 'claude', task: 'Build UI', context: { goal: 'Landing page', stack: 'sveltekit' },
-      projectPath: projDir, cwd: projDir, execute: true, harnessBin: retryMock
-    });
-    assert.strictEqual(retryRes.ok, true, `Expected 404 fallback retry to succeed: ${retryRes.error}`);
-    assert.strictEqual(retryRes.summary, 'retried_with:smd/deepseek-v4.1-flash-1017');
+      const retryMock = makeMockBin(tmpRoot, 'mock-claude-404', `
+        const args = process.argv.slice(2);
+        const mIdx = args.indexOf('--model');
+        const model = mIdx !== -1 ? args[mIdx + 1] : '';
+        const prompt = args[args.indexOf('-p') + 1] || '';
+        if (prompt.includes('[object Object]')) {
+          console.log(JSON.stringify({ is_error: true, error: 'Serialized object Object in prompt' }));
+          process.exit(2);
+        }
+        if (model === 'claude-bad-404') {
+          console.log(JSON.stringify({ is_error: true, api_error_status: 404, result: "There's an issue with the selected model (claude-bad-404)." }));
+          process.exit(1);
+        }
+        console.log(JSON.stringify({ type: 'result', status: 'completed', summary: 'retried_with:' + model, model }));
+      `);
+      const retryRes = await spawner.spawnSubagent({
+        agent: 'jonin', client: 'claude', task: 'Build UI', context: { goal: 'Landing page', stack: 'sveltekit' },
+        projectPath: projDir, cwd: projDir, execute: true, harnessBin: retryMock
+      });
+      assert.strictEqual(retryRes.ok, true, `Expected 404 fallback retry to succeed: ${retryRes.error}`);
+      assert.strictEqual(retryRes.summary, 'retried_with:smd/deepseek-v4.1-flash-1017');
+    } finally {
+      if (prevAnthropicModel !== undefined) process.env.ANTHROPIC_MODEL = prevAnthropicModel;
+      else delete process.env.ANTHROPIC_MODEL;
+      if (prevKonohaClaudeModel !== undefined) process.env.KONOHA_CLAUDE_MODEL = prevKonohaClaudeModel;
+      else delete process.env.KONOHA_CLAUDE_MODEL;
+    }
 
     // Structured JSON stdout error surface when stderr is empty & all models fail
     const alwaysFailMock = makeMockBin(tmpRoot, 'mock-claude-fail', `

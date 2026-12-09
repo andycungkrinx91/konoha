@@ -113,11 +113,10 @@ function _checkPlanApproval(
     ? rootTaskRecord.evidence as Record<string, unknown>
     : null;
   // `recordSanninTaskStatusAndFlow` initializes Sannin tasks with status='in_progress'
-  // and `evidence.execution_track` before Gate 1 is answered; require explicit Gate 1 approval.
+  // before Gate 1 is answered; require explicit Gate 1 approval or completed status.
   const isApprovedInDb = Boolean(rootTaskRecord && (
     rootTaskRecord.status === 'completed' ||
-    (rootEvidence && rootEvidence.gate1_verdict === 'approved') ||
-    (rootTaskRecord.status === 'in_progress' && !(rootEvidence && rootEvidence.execution_track))
+    (rootEvidence && rootEvidence.gate1_verdict === 'approved')
   ));
 
   if (status.plan_approved || isApprovedInDb) {
@@ -131,7 +130,10 @@ function _checkPlanApproval(
 
   const effProjectPath = typeof status.project_path === 'string' && status.project_path ? status.project_path : '';
   const { ensureCompiledGate1Plan } = require('./gate1_plan_compiler') as typeof import('./gate1_plan_compiler');
-  if (ensureCompiledGate1Plan(status as Record<string, unknown>, resolvedTaskDir, effProjectPath)) {
+  const prevPlan = status.plan;
+  const prevTaskCount = Array.isArray(status.tasks) ? status.tasks.length : 0;
+  const compiledPlan = ensureCompiledGate1Plan(status as Record<string, unknown>, resolvedTaskDir, effProjectPath);
+  if (compiledPlan || status.plan !== prevPlan || (Array.isArray(status.tasks) ? status.tasks.length : 0) !== prevTaskCount) {
     saveWorkflowStatus(resolvedTaskDir, status);
   }
   const clientOpt = (typeof status.client === 'string' && status.client) || effProjectPath

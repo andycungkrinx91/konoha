@@ -12,19 +12,43 @@ export interface SlicePreservingOptions {
   tailMarker?: string;
 }
 
+function safeSliceEnd(text: string, end: number): number {
+  const clamped = Math.max(0, Math.min(text.length, end));
+  if (clamped <= 0 || clamped >= text.length) return clamped;
+  const prev = text.charCodeAt(clamped - 1);
+  const curr = text.charCodeAt(clamped);
+  if (prev >= 0xd800 && prev <= 0xdbff && curr >= 0xdc00 && curr <= 0xdfff) return clamped - 1;
+  return clamped;
+}
+
+function safeSliceStart(text: string, start: number): number {
+  const clamped = Math.max(0, Math.min(text.length, start));
+  if (clamped <= 0 || clamped >= text.length) return clamped;
+  const prev = text.charCodeAt(clamped - 1);
+  const curr = text.charCodeAt(clamped);
+  if (prev >= 0xd800 && prev <= 0xdbff && curr >= 0xdc00 && curr <= 0xdfff) return clamped + 1;
+  return clamped;
+}
+
+function safeSlice(text: string, start: number, end = text.length): string {
+  const a = safeSliceStart(text, start);
+  const b = safeSliceEnd(text, end);
+  return b > a ? text.slice(a, b) : '';
+}
+
 function snapCutStart(text: string, idx: number): number {
   const nl = text.lastIndexOf('\n', idx);
   const dot = text.lastIndexOf('. ', idx);
   const best = Math.max(nl, dot >= 0 ? dot + 1 : -1);
-  if (best >= Math.floor(idx * 0.55)) return best;
-  return idx;
+  if (best >= Math.floor(idx * 0.55)) return safeSliceEnd(text, best);
+  return safeSliceEnd(text, idx);
 }
 
 function snapCutEnd(text: string, idx: number): number {
   const nl = text.indexOf('\n', idx);
   const limit = idx + Math.min(80, Math.floor((text.length - idx) * 0.25));
-  if (nl !== -1 && nl <= limit) return nl + 1;
-  return idx;
+  if (nl !== -1 && nl <= limit) return safeSliceStart(text, nl + 1);
+  return safeSliceStart(text, idx);
 }
 
 export function extractKeyMiddleAnchors(
@@ -48,7 +72,7 @@ export function extractKeyMiddleAnchors(
   );
   if (end <= start) return '';
 
-  const middleSlice = src.slice(start, end);
+  const middleSlice = safeSlice(src, start, end);
   if (middleSlice.length <= maxChars) return middleSlice.trim();
 
   const lines = middleSlice
@@ -57,7 +81,7 @@ export function extractKeyMiddleAnchors(
     .filter(Boolean);
   const priority = lines.filter((l) => ANCHOR_LINE_RE.test(l));
   const pool = priority.length > 0 ? priority : lines;
-  if (pool.length === 0) return middleSlice.slice(0, maxChars).trim();
+  if (pool.length === 0) return safeSlice(middleSlice, 0, maxChars).trim();
 
   const picked: string[] = [];
   let used = 0;
@@ -71,7 +95,7 @@ export function extractKeyMiddleAnchors(
     seen.add(idx);
     const raw = pool[idx];
     const lineBudget = Math.min(160, maxChars);
-    const line = raw.length > lineBudget ? `${raw.slice(0, Math.max(1, lineBudget - 3))}...` : raw;
+    const line = raw.length > lineBudget ? `${safeSlice(raw, 0, Math.max(1, lineBudget - 3))}...` : raw;
     const addLen = line.length + (picked.length > 0 ? 1 : 0);
     if (used + addLen > maxChars) break;
     picked.push(line);
@@ -80,14 +104,13 @@ export function extractKeyMiddleAnchors(
 
   if (picked.length === 0) {
     if (priority.length > 0 && maxChars >= 12) {
-      return `${priority[0].slice(0, maxChars - 3)}...`;
+      return `${safeSlice(priority[0], 0, maxChars - 3)}...`;
     }
-    return middleSlice
-      .slice(
-        Math.floor((middleSlice.length - maxChars) / 2),
-        Math.floor((middleSlice.length + maxChars) / 2)
-      )
-      .trim();
+    return safeSlice(
+      middleSlice,
+      Math.floor((middleSlice.length - maxChars) / 2),
+      Math.floor((middleSlice.length + maxChars) / 2)
+    ).trim();
   }
   return picked.join('\n');
 }
@@ -103,10 +126,17 @@ export function slicePreservingHeadMiddleTail(
 
   const label = options.markerLabel || 'compacted';
   const compactMarker = ` ...[${label}]... `;
-  if (maxChars < 120) {
-    if (maxChars <= 16) return s.slice(0, maxChars);
+  if (maxChars < 40) {
+    if (maxChars <= 16) return safeSlice(s, 0, maxChars);
     const keep = maxChars - 3;
-    return `${s.slice(0, keep).trimEnd()}...`.slice(0, maxChars);
+    return safeSlice(`${safeSlice(s, 0, keep).trimEnd()}...`, 0, maxChars);
+  }
+  if (maxChars < 120) {
+    const marker = compactMarker.length + 12 <= maxChars ? compactMarker : ' ... ';
+    const keep = Math.max(0, maxChars - marker.length);
+    const headLen = Math.ceil(keep / 2);
+    const tailLen = keep - headLen;
+    return `${safeSlice(s, 0, headLen)}${marker}${safeSlice(s, s.length - tailLen)}`;
   }
 
   const midMarker = options.midMarker || `\n...[${label}:middle-anchor]...\n`;
@@ -114,9 +144,10 @@ export function slicePreservingHeadMiddleTail(
   const markerCost = midMarker.length + tailMarker.length;
   const budget = maxChars - markerCost;
   if (budget <= 60) {
-    const keep = Math.max(0, maxChars - compactMarker.length);
+    const marker = compactMarker.length + 12 <= maxChars ? compactMarker : ' ... ';
+    const keep = Math.max(0, maxChars - marker.length);
     const half = Math.floor(keep / 2);
-    return `${s.slice(0, half)}${compactMarker}${s.slice(s.length - (keep - half))}`;
+    return `${safeSlice(s, 0, half)}${marker}${safeSlice(s, s.length - (keep - half))}`;
   }
 
   const headBudget = Math.floor(budget * 0.4);
@@ -126,20 +157,19 @@ export function slicePreservingHeadMiddleTail(
   const headEnd = snapCutStart(s, headBudget);
   const tailStart = snapCutEnd(s, Math.max(headEnd, s.length - tailBudget));
 
-  const headStr = s.slice(0, headEnd).trimEnd();
-  const tailStr = s.slice(tailStart).trimStart();
+  const headStr = safeSlice(s, 0, headEnd).trimEnd();
+  const tailStr = safeSlice(s, tailStart).trimStart();
   const midRaw = extractKeyMiddleAnchors(s, midBudget, { start: headEnd, end: tailStart });
   const midStr =
     midRaw ||
-    s
-      .slice(
-        Math.floor((headEnd + tailStart - midBudget) / 2),
-        Math.floor((headEnd + tailStart + midBudget) / 2)
-      )
-      .trim();
+    safeSlice(
+      s,
+      Math.floor((headEnd + tailStart - midBudget) / 2),
+      Math.floor((headEnd + tailStart + midBudget) / 2)
+    ).trim();
 
   if (!midStr) {
-    return `${headStr}${tailMarker}${tailStr}`.slice(0, maxChars);
+    return safeSlice(`${headStr}${tailMarker}${tailStr}`, 0, maxChars);
   }
   const combined = `${headStr}${midMarker}${midStr}${tailMarker}${tailStr}`;
   if (combined.length <= maxChars) return combined;
@@ -148,9 +178,9 @@ export function slicePreservingHeadMiddleTail(
   const trimmedMidLen = Math.max(0, midStr.length - excess);
   const narrowed =
     trimmedMidLen > 24
-      ? `${headStr}${midMarker}${midStr.slice(0, trimmedMidLen)}${tailMarker}${tailStr}`
-      : `${headStr.slice(0, Math.max(0, maxChars - tailMarker.length - tailStr.length))}${tailMarker}${tailStr}`;
-  return narrowed.slice(0, maxChars);
+      ? `${headStr}${midMarker}${safeSlice(midStr, 0, trimmedMidLen)}${tailMarker}${tailStr}`
+      : `${safeSlice(headStr, 0, Math.max(0, maxChars - tailMarker.length - tailStr.length))}${tailMarker}${tailStr}`;
+  return safeSlice(narrowed, 0, maxChars);
 }
 
 export function sliceBytesPreservingHeadMiddleTail(
@@ -171,7 +201,7 @@ export function sliceBytesPreservingHeadMiddleTail(
     over = Buffer.byteLength(out, 'utf8') - maxBytes;
   }
   while (Buffer.byteLength(out, 'utf8') > maxBytes && out.length > 0) {
-    out = out.slice(0, out.length - 1);
+    out = safeSlice(out, 0, out.length - 1);
   }
   return out;
 }

@@ -4,7 +4,11 @@
  */
 
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
+import { loadContextBudget } from '../../host_bridges.js';
+
+const contextBudget = loadContextBudget();
 
 export interface AdvisorViolation {
   type: string;
@@ -208,8 +212,16 @@ function initAdvisorSessionSupervisor(options: InitAdvisorSupervisorOptions = {}
       ? existing.tokens_used
       : 0,
     max_turn_tokens: Number(options.maxTurnTokens || existing.max_turn_tokens || 1000),
-    goal_anchor: String(options.goal || options.prompt || status?.prompt || existing.goal_anchor || '').slice(0, 400),
-    plan_anchor: String(options.plan || status?.plan || existing.plan_anchor || '').slice(0, 400),
+    goal_anchor: contextBudget.slicePreservingHeadMiddleTail(
+      String(options.goal || options.prompt || status?.prompt || existing.goal_anchor || ''),
+      400,
+      { markerLabel: 'goal-anchor' }
+    ),
+    plan_anchor: contextBudget.slicePreservingHeadMiddleTail(
+      String(options.plan || status?.plan || existing.plan_anchor || ''),
+      400,
+      { markerLabel: 'plan-anchor' }
+    ),
     todo_count: todos.length,
     active_agents: Array.isArray(options.activeAgents)
       ? options.activeAgents
@@ -238,12 +250,14 @@ function initAdvisorSessionSupervisor(options: InitAdvisorSupervisorOptions = {}
 
 function checkNegativeConstraints(anchorText: string, summaryText: string): string | null {
   if (!anchorText || !summaryText) return null;
-  const negMatches = anchorText.matchAll(/\b(?:never|do\s+not|must\s+not|avoid|without)\s+([a-z0-9_./-]{3,32})/gi);
+  const negMatches = anchorText.matchAll(
+    /\b(?:never|do\s+not|must\s+not|avoid|without)\s+(?:(?:use|using|add|install|create|run|implement|import|modify|switch\s+to)\s+)?([a-z0-9_./-]{3,32})/gi
+  );
   const sumLower = summaryText.toLowerCase();
   for (const match of negMatches) {
     const forbidden = String(match[1] || '').toLowerCase();
     if (!forbidden || STOP_WORDS.has(forbidden)) continue;
-    const violatedRe = new RegExp(`\\b(?:used|added|installed|created|switched\\s+to|implemented|running)\\s+${forbidden.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+    const violatedRe = new RegExp(`\\b(?:used|added|installed|created|switched\\s+to|implemented|imported|modified|running)\\s+${forbidden.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
     if (violatedRe.test(sumLower)) {
       return forbidden;
     }
@@ -360,28 +374,35 @@ function buildClientSteerCall(options: BuildClientSteerCallOptions = {}): Client
     transport,
     tool,
     call,
-    summary: `${tool}(${JSON.stringify(call)})`
+    summary: `${tool}(target=@${targetAgent}, transport=${transport})`
   });
 
   if (normClient === 'antigravity') return pack('native_message', 'send_message', { Recipient: recipient, Message: directive });
   if (normClient === 'claudecode') return pack('native_message', 'SendMessage', { to: recipient, message: directive, summary: `Advisor steer -> @${targetAgent}` });
   if (normClient === 'codex') return pack('native_input', 'send_input', { id: recipient, message: directive });
-  if (normClient === 'omp') return pack('native_task_steer', 'task', { tasks: [{ name: `${targetAgent}-steer`, agent: targetAgent, task: directive }] });
+  if (normClient === 'omp') {
+    return pack('native_task_steer', 'task', {
+      context: `Konoha @advisor steer -> @${targetAgent}`,
+      tasks: [{ name: `${targetAgent}-steer`, agent: targetAgent, task: directive, solutionSpace: 'envelope' }]
+    });
+  }
   if (normClient === 'cursor' || normClient === 'opencode' || normClient === 'commandcode') {
-    return pack('native_task_steer', normClient === 'cursor' ? 'Task' : 'task', { subagent_type: targetAgent, prompt: directive });
+    const toolName = (normClient === 'cursor' || normClient === 'commandcode') ? 'Task' : 'task';
+    return pack('native_task_steer', toolName, { subagent_type: targetAgent, prompt: directive });
   }
   if (normClient === 'pi' && piSubagentSupported) return pack('pi_subagent_steer', 'subagent', { agent: targetAgent, task: directive });
 
   const cleanDirective = stripControlChars(directive);
-  const cliArgs = ['node', '~/.konoha/dist/bin/cli.js', 'run-agent', '--agent', targetAgent, '--task', cleanDirective];
+  const cliEntryPath = path.join(os.homedir(), '.konoha', 'dist', 'bin', 'cli.js');
+  const cliArgs = ['node', cliEntryPath, 'run-agent', '--agent', targetAgent, '--execute', '--task', cleanDirective];
   return {
     client: normClient,
     target_agent: targetAgent,
     transport: 'cli_steer',
     tool: 'run_command',
     args: cliArgs,
-    command: `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${targetAgent} --task ${shellQuotePosix(cleanDirective)}`,
-    summary: `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${targetAgent} --task "..."`
+    command: `rtk node ${shellQuotePosix(cliEntryPath)} run-agent --agent ${targetAgent} --execute --task ${shellQuotePosix(cleanDirective)}`,
+    summary: `rtk node ${cliEntryPath} run-agent --agent ${targetAgent} --execute --task "..."`
   };
 }
 
@@ -566,6 +587,22 @@ function enqueueAdvisorSteer(options: EnqueueAdvisorSteerOptions = {}): AdvisorS
 export interface SteerMatchOptions {
   taskId?: string | null;
   includeBroadcast?: boolean;
+  workflowStatus?: WorkflowStatusLike | null;
+}
+
+function _syncDeliveredSteersToStatus(
+  workflowStatus: WorkflowStatusLike | null | undefined,
+  delivered: AdvisorSteerRecord[],
+  now: string
+): void {
+  if (!workflowStatus || !Array.isArray(workflowStatus.advisor_steers) || delivered.length === 0) return;
+  const ids = new Set(delivered.map((d) => d.id));
+  for (const entry of workflowStatus.advisor_steers) {
+    if (entry && typeof entry === 'object' && ids.has(String((entry as { id?: unknown }).id || ''))) {
+      (entry as { status?: string; delivered_at?: string }).status = 'delivered';
+      (entry as { status?: string; delivered_at?: string }).delivered_at = now;
+    }
+  }
 }
 
 const GENERIC_STEER_TARGETS = new Set(['sannin', 'worker']);
@@ -618,7 +655,10 @@ function acknowledgeAdvisorSteers(
         acked.push(item);
       }
     }
-    if (acked.length > 0) _writeSteerQueue(taskDir, queue);
+    if (acked.length > 0) {
+      _writeSteerQueue(taskDir, queue);
+      _syncDeliveredSteersToStatus(options.workflowStatus, acked, now);
+    }
     return acked;
   }, []);
 }
@@ -649,7 +689,10 @@ function consumeAdvisorSteerContext(
       item.delivered_at = now;
       matched.push({ ...item });
     }
-    if (matched.length > 0) _writeSteerQueue(taskDir, queue);
+    if (matched.length > 0) {
+      _writeSteerQueue(taskDir, queue);
+      _syncDeliveredSteersToStatus(options.workflowStatus, matched, now);
+    }
     return matched;
   }, []);
   if (!delivered || delivered.length === 0) return { pending: [], block: '' };

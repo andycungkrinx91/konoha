@@ -111,6 +111,7 @@ function isOmpInstalled(): boolean {
 
 function getOmpConfigPath(options: OmpOptions = {}): string {
   if (options.configPath) return options.configPath;
+  if (options.agentDir) return path.join(options.agentDir, 'mcp.json');
   if (options.home) return path.join(options.home, '.omp', 'agent', 'mcp.json');
   const envHome = process.env.HOME || process.env.USERPROFILE;
   if (envHome) return path.join(envHome, '.omp', 'agent', 'mcp.json');
@@ -218,11 +219,27 @@ function _backupAndRecordOmpOwnership(
 }
 
 function registerOmpMcp(options: OmpOptions = {}): { ok: true; configPath: string } | { ok: false; reason: string; error: string } {
-  const configPath = options.configPath || (options.home ? path.join(options.home, '.omp', 'agent', 'mcp.json') : getOmpConfigPath());
+  const configPath = getOmpConfigPath(options);
   const silent = options.silent !== false;
 
   try {
-    const existing = readJsonSafe(configPath) || {};
+    let existing: OmpMcpConfigFile = {};
+    if (fileExists(configPath)) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+      } catch (parseErr) {
+        const msg = `Existing OMP MCP config is invalid JSON (${configPath}): ${errMessage(parseErr)}`;
+        if (!silent) console.warn(`⚠ ${msg}`);
+        return { ok: false, reason: 'omp-mcp-config-corrupt', error: msg };
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        const msg = `Existing OMP MCP config root must be a JSON object: ${configPath}`;
+        if (!silent) console.warn(`⚠ ${msg}`);
+        return { ok: false, reason: 'omp-mcp-config-corrupt', error: msg };
+      }
+      existing = parsed as OmpMcpConfigFile;
+    }
     const existingServers = (existing.mcpServers && typeof existing.mcpServers === 'object' && !Array.isArray(existing.mcpServers))
       ? existing.mcpServers
       : {};
@@ -255,7 +272,10 @@ function registerOmpMcp(options: OmpOptions = {}): { ok: true; configPath: strin
 }
 
 function deployOmpContract(options: OmpOptions = {}): { ok: true; changed: boolean } | { ok: false; reason: string; error: string } {
-  const targetFile = options.targetFile || (options.home ? path.join(options.home, '.omp', 'agent', 'AGENTS.md') : OMP_AGENTS_MD);
+  const targetFile = options.targetFile
+    || (options.agentDir
+      ? path.join(options.agentDir, 'AGENTS.md')
+      : (options.home ? path.join(options.home, '.omp', 'agent', 'AGENTS.md') : OMP_AGENTS_MD));
   const silent = options.silent !== false;
 
   try {
@@ -329,7 +349,7 @@ function deployOmpAgents(options: OmpOptions = {}): { ok: true; targetDir: strin
 }
 
 function deployOmpBlockerExtension(options: OmpOptions = {}): { ok: true; targetFile: string; changed: boolean } | { ok: false; reason: string; error: string } {
-  const targetAgentDir = options.home ? path.join(options.home, '.omp', 'agent') : OMP_AGENT_DIR;
+  const targetAgentDir = options.agentDir || (options.home ? path.join(options.home, '.omp', 'agent') : OMP_AGENT_DIR);
   const targetFile = path.join(targetAgentDir, 'extensions', 'konoha-blocker.ts');
   const content = buildOmpBlockerExtensionSource();
   try {
@@ -347,11 +367,11 @@ function deployOmpBlockerExtension(options: OmpOptions = {}): { ok: true; target
 
 function ensureOmpSetup(options: OmpOptions = {}) {
   const silent = options.silent !== false;
-  const targetAgentDir = options.home ? path.join(options.home, '.omp', 'agent') : OMP_AGENT_DIR;
+  const targetAgentDir = options.agentDir || (options.home ? path.join(options.home, '.omp', 'agent') : OMP_AGENT_DIR);
   ensureDir(targetAgentDir);
 
   const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
-  const ompRoot = options.home ? path.join(options.home, '.omp') : OMP_DIR;
+  const ompRoot = options.home ? path.join(options.home, '.omp') : (options.agentDir ? path.dirname(options.agentDir) : OMP_DIR);
   for (const sCandidate of [
     path.join(targetAgentDir, 'settings.json'),
     path.join(targetAgentDir, 'config.yml'),
@@ -363,11 +383,11 @@ function ensureOmpSetup(options: OmpOptions = {}) {
     }
   }
 
-  const mcpResult = registerOmpMcp({ ...options, silent });
-  const contractResult = deployOmpContract({ ...options, silent });
+  const mcpResult = registerOmpMcp({ ...options, agentDir: targetAgentDir, silent });
+  const contractResult = deployOmpContract({ ...options, agentDir: targetAgentDir, silent });
   const rtkResult = deployOmpRtkRule({ ...options, silent });
-  const agentsResult = deployOmpAgents({ ...options, targetAgentDir, silent });
-  const blockerResult = deployOmpBlockerExtension({ ...options, silent });
+  const agentsResult = deployOmpAgents({ ...options, agentDir: targetAgentDir, targetAgentDir, silent });
+  const blockerResult = deployOmpBlockerExtension({ ...options, agentDir: targetAgentDir, silent });
   ensureClientAislopConfig('omp', { home: options.home, konohaHome: options.konohaHome, force: options.force, silent });
 
   return {
@@ -430,8 +450,20 @@ function removeOmpContract(silent = true): boolean {
 }
 
 function getOmpStatus(options: OmpOptions = {}) {
-  const installed = isOmpInstalled();
+  const ompDir = options.home
+    ? path.join(options.home, '.omp')
+    : (options.agentDir ? path.dirname(options.agentDir) : OMP_DIR);
+  const agentDir = options.agentDir || (options.home ? path.join(options.home, '.omp', 'agent') : OMP_AGENT_DIR);
   const configPath = getOmpConfigPath(options);
+  const agentsMdPath = options.targetFile || path.join(agentDir, 'AGENTS.md');
+  const rtkRuleFile = options.targetDir
+    ? path.join(options.targetDir, 'rtk.md')
+    : path.join(ompDir, 'rules', 'rtk.md');
+  const blockerFile = path.join(agentDir, 'extensions', 'konoha-blocker.ts');
+
+  const installed = (options.home || options.agentDir)
+    ? (isCommandAvailable('omp') || fileExists(ompDir) || fileExists(agentDir) || fileExists(configPath) || fileExists(agentsMdPath))
+    : isOmpInstalled();
   let mcpKonoha = false;
   let mcpAislop = false;
   let contractDeployed = false;
@@ -444,18 +476,17 @@ function getOmpStatus(options: OmpOptions = {}) {
     }
   }
 
-  if (fileExists(OMP_AGENTS_MD)) {
+  if (fileExists(agentsMdPath)) {
     try {
-      const text = fs.readFileSync(OMP_AGENTS_MD, 'utf-8');
+      const text = fs.readFileSync(agentsMdPath, 'utf-8');
       contractDeployed = text.includes(CONTRACT_START_MARKER) && text.includes(OMP_MANDATE_HEADING);
     } catch (_err) {
       /* ignore unreadable file */
     }
   }
 
-  const rtkRuleFile = path.join(OMP_DIR, 'rules', 'rtk.md');
   const rtkRuleDeployed = fileExists(rtkRuleFile) || contractDeployed;
-  const blockerDeployed = fileExists(path.join(OMP_AGENT_DIR, 'extensions', 'konoha-blocker.ts'));
+  const blockerDeployed = fileExists(blockerFile);
   const advisorConfig = {
     enabled: true,
     startedFromBeginning: true,

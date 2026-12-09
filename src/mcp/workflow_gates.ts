@@ -253,14 +253,14 @@ function _resolvePickerClient(options: { client?: string } = {}, status?: GateSt
     const { getActiveClient } = require('@konoha/kernel') as typeof import('@konoha/kernel');
     const active = _validClientName(typeof getActiveClient === 'function' ? getActiveClient() : null);
     if (active) return active;
-  } catch (_) { /* detection is best-effort; the binding falls back to chat_choice */ }
+  } catch (err) { (require('@konoha/kernel') as typeof import('@konoha/kernel')).swallow(err, 'workflow_gates:active_client'); }
   const statusClient = _validClientName(status && status.client);
   if (statusClient) return statusClient;
   try {
     const cd = require('../client_detection') as typeof import('../client_detection');
     const detected = _validClientName(typeof cd.detectActiveClient === 'function' ? cd.detectActiveClient() : null);
     if (detected) return detected;
-  } catch (_) { /* fallback to chat_choice */ }
+  } catch (err) { (require('@konoha/kernel') as typeof import('@konoha/kernel')).swallow(err, 'workflow_gates:detect_client'); }
   return null;
 }
 
@@ -491,7 +491,7 @@ function buildPendingGatePayload(params: {
   if (!resolvedTaskDir) return null;
   let state: GateStatus | null | undefined = status;
   if (!state) {
-    try { state = loadWorkflowStatus(resolvedTaskDir) as GateStatus; } catch (_) { state = null; }
+    try { state = loadWorkflowStatus(resolvedTaskDir) as GateStatus; } catch (err) { (require('@konoha/kernel') as typeof import('@konoha/kernel')).swallow(err, 'workflow_gates:load_status'); state = null; }
   }
   if (!state || typeof state !== 'object') return null;
   const pending = state.hitl_gate || state.status;
@@ -529,39 +529,36 @@ function parseGateChoice(rawInput: unknown, rawRefinement: unknown = ''): Parsed
   const str = String(rawInput).trim();
   const refinementText = String(rawRefinement ?? '').trim();
   const action = str.toLowerCase();
-  const NUMERIC_ACTIONS: Readonly<Record<string, string>> = { approve: '1', sign_off: '1', reject: '2', regenerate: '2' };
+  const lower = action.replace(/_/g, ' ');
+  const customLabel = CUSTOM_CHOICE_LABEL.toLowerCase().replace(/_/g, ' ');
+  if (lower === customLabel || lower.startsWith(customLabel)) {
+    const inline = str.replace(/^input\s+your\s+own\s+choice\s*[:-]?\s*/i, '').trim();
+    return { action: 'custom', choice: 3, custom: true, refinement: inline || refinementText, raw: str };
+  }
+  const NUMERIC_ACTIONS: Readonly<Record<string, string>> = { approve: '1', sign_off: '1', reject: '2' };
   if (NUMERIC_ACTIONS[action] !== undefined) return parseGateChoice(NUMERIC_ACTIONS[action], rawRefinement);
+  if (action === 'regenerate') return { action: 'regenerate', choice: 2, ...(refinementText ? { refinement: refinementText } : {}), raw: str };
   if (action === 'refine') return { action: 'refine', choice: 2, refinement: refinementText, raw: str };
   if (action === 'remediation') return { action: 'remediation', choice: 2, refinement: refinementText, raw: str };
   if (action === 'custom') return { action: 'custom', choice: 3, custom: true, refinement: refinementText, raw: str };
-  const lower = str.toLowerCase().replace(/_/g, ' ');
 
-  if (str === '1' || lower.startsWith('1.') || lower.startsWith('1 ') || lower === 'approve' || lower === 'compact and approve' || lower.includes('compact and approve')) {
+  if (str === '1' || lower === 'approve' || lower === 'compact and approve' || lower === '1. compact and approve' || lower === '1 compact and approve') {
     return { action: 'approve', choice: 1, raw: str };
   }
 
   if (lower.startsWith('input refine plan') || lower.startsWith('refine plan') || lower.startsWith('refine:') || lower === 'refine') {
     const inlineNotes = str.replace(/^(?:input\s+refine\s+plan|refine\s+plan|refine:?)\s*/i, '').trim();
-    const finalNotes = inlineNotes || (rawRefinement ? String(rawRefinement).trim() : '');
-    return { action: 'refine', choice: 2, refinement: finalNotes, raw: str };
+    return { action: 'refine', choice: 2, refinement: inlineNotes || refinementText, raw: str };
   }
 
   if (lower === 'remediation' || lower.startsWith('2. remediation') || lower.startsWith('2 remediation') || lower === 'remediate') {
-    return { action: 'remediation', choice: 2, raw: str };
+    return { action: 'remediation', choice: 2, ...(refinementText ? { refinement: refinementText } : {}), raw: str };
   }
 
   if (str === '2' || lower.startsWith('2.') || lower.startsWith('2 ') || lower === 'reject' || lower === 'regenerate' || lower.includes('reject and regenerate plan')) {
-    if (rawRefinement && String(rawRefinement).trim()) {
-      return { action: 'refine', choice: 2, refinement: String(rawRefinement).trim(), raw: str };
-    }
-    return { action: 'regenerate', choice: 2, raw: str };
-  }
-
-  const customLabel = CUSTOM_CHOICE_LABEL.toLowerCase().replace(/_/g, ' ');
-  if (lower === customLabel || lower.startsWith(customLabel)) {
-    const inline = str.replace(/^input\s+your\s+own\s+choice\s*[:-]?\s*/i, '').trim();
-    const notes = inline || (rawRefinement ? String(rawRefinement).trim() : '');
-    return { action: 'custom', choice: 3, custom: true, refinement: notes, raw: str };
+    return refinementText
+      ? { action: 'refine', choice: 2, refinement: refinementText, raw: str }
+      : { action: 'regenerate', choice: 2, raw: str };
   }
 
   return { action: 'custom', choice: 3, custom: true, refinement: str, raw: str };
@@ -587,6 +584,10 @@ function applyGate1Choice(
   if (!choiceObj) return { ok: false, error: 'Invalid or missing choice for Gate 1 Plan Approval.' };
 
   if (choiceObj.action === 'approve') {
+    if (!(typeof status.plan === 'string' && status.plan.trim())) {
+      const resolved = resolveGate1Plan(status, resolvedTaskDir, undefined, typeof status.project_path === 'string' ? status.project_path : undefined);
+      if (resolved && resolved.source !== 'not_recorded' && resolved.content.trim()) status.plan = resolved.content;
+    }
     status.plan_approved = true;
     status.hitl_gate = null;
     status.phase = 'execute';
@@ -663,7 +664,8 @@ function applyGate2Choice(
     return { ok: true, status, nextPhase: 'done', signed_off: true };
   }
 
-  if (choiceObj.action === 'remediation' || choiceObj.action === 'custom') {
+  const isExplicitRegenerate = choiceObj.action === 'regenerate' && String(choiceObj.raw || '').trim().toLowerCase() === 'regenerate';
+  if (!isExplicitRegenerate && (choiceObj.action === 'remediation' || choiceObj.action === 'custom' || choiceObj.action === 'regenerate' || choiceObj.action === 'refine' || choiceObj.choice === 2)) {
     status.human_signed_off = false;
     status.hitl_gate = null;
     status.remediation_cycles = (status.remediation_cycles || 0) + 1;
@@ -672,11 +674,13 @@ function applyGate2Choice(
 
     const { handleAdvisorRemediation } = require('./workflow_completion') as typeof import('./workflow_completion');
     const outcome = handleAdvisorRemediation({ status, resolvedTaskDir, sdlcManager, reason: feedbackNotes });
-    try {
-      sdlcManager.updateTask(rootId, { status: 'remediating', evidence: { gate2_verdict: 'remediation_requested', feedback: feedbackNotes, cycle: status.remediation_cycles } });
-    } catch (err) {
-      _recordGateSyncWarning(status, 'gate2_remediate', err);
+    if (status.status === 'blocked') {
+      const blockErr = 'Advisor remediation limit exceeded (7 cycles). Manual developer intervention required.';
+      try { sdlcManager.updateTask(rootId, { status: 'blocked', evidence: { gate2_verdict: 'blocked', feedback: feedbackNotes, cycle: status.remediation_cycles } }); } catch (err) { _recordGateSyncWarning(status, 'gate2_blocked', err); }
+      saveWorkflowStatus(resolvedTaskDir, status);
+      return { ok: false, blocked: true, error: blockErr, status, outcome };
     }
+    try { sdlcManager.updateTask(rootId, { status: 'remediating', evidence: { gate2_verdict: 'remediation_requested', feedback: feedbackNotes, cycle: status.remediation_cycles } }); } catch (err) { _recordGateSyncWarning(status, 'gate2_remediate', err); }
     saveWorkflowStatus(resolvedTaskDir, status);
     return { ok: true, status, nextPhase: 'execute', remediation: true, outcome };
   }

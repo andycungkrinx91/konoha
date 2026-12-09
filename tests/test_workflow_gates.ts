@@ -409,8 +409,13 @@ async function run() {
     const rStillPaused = JSON.parse(server.runMcpWorkflow(root8));
     assert.strictEqual(rStillPaused.status, 'pending_plan_approval');
 
-    // Operator approves the plan in DB
+    // Bare in_progress without explicit gate1_verdict must NOT bypass Gate 1 (fail-closed)
     sdlcManager.updateTask(taskId, { status: 'in_progress' });
+    const rStillBlocked = JSON.parse(server.runMcpWorkflow(root8));
+    assert.strictEqual(rStillBlocked.status, 'pending_plan_approval', 'Bare in_progress without gate1_verdict must not bypass Gate 1');
+
+    // Operator explicitly approves the plan in DB with gate1_verdict
+    sdlcManager.updateTask(taskId, { status: 'in_progress', evidence: { gate1_verdict: 'approved' } });
 
     // Next sannin workflow call transitions Gate 1 -> execute
     const rExecute = JSON.parse(server.runMcpWorkflow(root8));

@@ -66,9 +66,38 @@ export async function todoNode(state: TodoNodeState): Promise<Record<string, unk
   const taskDir = state.taskDir || '';
   const status: Record<string, unknown> = workflowCommon.resolveWorkflowNodeStatus(taskDir, state.status, {});
 
+  const rawPrompt = String(state.prompt || (typeof status.prompt === 'string' ? status.prompt : '') || '').trim();
+  const { isRawPromptTaskStub } = require('../../gate1_plan_compiler') as typeof import('../../gate1_plan_compiler');
   let tasks = (Array.isArray(status.tasks) ? status.tasks : []) as TodoItemInput[];
-  if (!tasks.length && status.plan) {
-    tasks = workflowCommon.workflowParseTasks(typeof status.plan === 'string' ? status.plan : JSON.stringify(status.plan)) as TodoItemInput[];
+  if (!tasks.length || isRawPromptTaskStub(tasks, rawPrompt)) {
+    let planSource = typeof status.plan === 'string' && status.plan.trim()
+      ? status.plan
+      : (status.plan ? JSON.stringify(status.plan) : '');
+    if (!planSource && taskDir) {
+      try {
+        const { readPlanArtifact } = require('../../gate_payload') as typeof import('../../gate_payload');
+        const artifact = readPlanArtifact(taskDir);
+        if (artifact) planSource = artifact;
+      } catch (err) {
+        swallow(err, 'todoNode#readPlanArtifact');
+      }
+    }
+    if (!planSource) {
+      try {
+        const { readWorkspacePlanFile } = require('../../workspace_plan') as typeof import('../../workspace_plan');
+        const projectPath = String(state.projectPath || status.project_path || '');
+        const wsPlan = readWorkspacePlanFile(projectPath, taskDir);
+        if (wsPlan) planSource = wsPlan;
+      } catch (err) {
+        swallow(err, 'todoNode#readWorkspacePlanFile');
+      }
+    }
+    if (planSource) {
+      const parsed = workflowCommon.workflowParseTasks(planSource) as TodoItemInput[];
+      if (parsed.length > 0) {
+        tasks = parsed;
+      }
+    }
   }
 
   if (!tasks.length) {

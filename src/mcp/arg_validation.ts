@@ -76,7 +76,7 @@ const TOOL_SPECIFIC_PARAM_MAP: Record<string, Record<string, string>> = {
   read_file_range: { FilePath: 'file_path', filepath: 'file_path', Path: 'path', StartLine: 'start_line', EndLine: 'end_line' },
   file_info: { FilePath: 'file_path', filepath: 'file_path', Path: 'path' },
   token_efficient_grep: { DirectoryPath: 'dir', dir_path: 'dir', directory: 'dir', Pattern: 'pattern', Glob: 'glob', file_glob: 'glob', CaseInsensitive: 'ignore_case' },
-  get_file_structure: { FilePath: 'file_path', filepath: 'file_path', Path: 'path', DirectoryPath: 'dir', dir_path: 'dir', directory: 'dir' },
+  get_file_structure: { file_path: 'path', FilePath: 'path', filepath: 'path', Path: 'path', DirectoryPath: 'dir', dir_path: 'dir', directory: 'dir' },
   find_files_clean: { DirectoryPath: 'dir', dir_path: 'dir', directory: 'dir', Pattern: 'pattern', root_dir: 'dir', rootDir: 'dir', max_results: 'limit', maxResults: 'limit' },
   find_skill: { query: 'keyword', Query: 'keyword', keywords: 'keyword', Keywords: 'keyword' },
   code_related: { file_path: 'file', filepath: 'file', FilePath: 'file', rel_path: 'file', relPath: 'file', dir: 'root', directory: 'root', repo: 'root', name: 'symbol' },
@@ -158,6 +158,10 @@ export function validateToolArguments(name: string, args: unknown): void {
     }
   }
   if (schema.anyOf && !schema.anyOf.some((option) => (option.required || []).every((key) => key in args && (args as Record<string, unknown>)[key] !== undefined))) {
-    throw new Error('one of the supported path arguments is required');
+    const options = schema.anyOf
+      .map((opt) => (opt.required || []).join(' + '))
+      .filter(Boolean);
+    const detail = options.length > 0 ? ` (${options.join(' | ')})` : '';
+    throw new Error(`one of the supported argument combinations is required${detail}`);
   }
 }

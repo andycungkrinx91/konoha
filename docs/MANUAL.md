@@ -444,7 +444,7 @@ Workflow surfaces by harness (Brief, Plan approval, Todo):
 
 | Client | Plan approval control | Todo control | Notes |
 |:---|:---|:---|:---|
-| Antigravity | native `ask_question` card | `task_boundary` + `task.md` | IDE bundle carries the question renderer; a live MCP session exposing it is unverified here |
+| Antigravity | native `ask_question` card | `task_boundary` + `task.md` (`update_steps` on CLI) | IDE renders the question card; CLI uses `update_steps` |
 | OMP | native `ask` HTML form | `todo_write` | full native surface |
 | Claude Code | native `AskUserQuestion` | `TodoWrite` | full native surface |
 | OpenCode | numbered prompt in the chat | `todowrite` | `/konoha` runs under the `konoha-workflow` agent |
@@ -1290,7 +1290,7 @@ YAML is what the next command reads, and the database catches up on the next sav
 | OpenCode | `task(subagent_type="<agent>", description="…", prompt="…")` |
 | Codex | `spawn_agent(agent_type="<agent>", message="…")` |
 | Pi | `subagent(agent="<agent>", task="…")` *(only when `pi-subagents` is installed; otherwise `UNSUPPORTED_NATIVE_SPAWN`)* |
-| Antigravity | `invoke_subagent({ TypeName: "<agent>", Role: "<agent> specialist", Prompt: "…", Workspace: "share"\|"inherit" })` *(`inherit` for read-only `@genin`/`@kage`)* |
+| Antigravity | `invoke_subagent({ TypeName: "<agent>", Role: "<agent> specialist", Prompt: "…", Workspace: "share"\|"inherit" })` *(`inherit` for read-only `@genin`/`@chunin`/`@advisor`/`@kage` or pre-isolated `worktree_path`)* |
 
 Every form is followed by the same sentence: report structured outcomes via `konoha.report_from_agent`. The
 CLI fallback is
@@ -1298,7 +1298,7 @@ CLI fallback is
 
 Client identity is inferred, so `--client` is only needed to override it. OMP exports PI's variable names verbatim (`PI_SESSION_FILE`, `PI_CODING_AGENT_DIR`) and no `OMP_*` marker of its own, so detection reads the state directory those variables point at: a path under `~/.omp/` is OMP, a path under `~/.pi/` is Pi. A session that resolves to `pi` without the `pi-subagents` extension still fails closed with `UNSUPPORTED_NATIVE_SPAWN`; passing `--client cli --execute` selects the installed harness instead.
 
-The harness binary is resolved to its absolute path on `PATH` (`PATHEXT`-aware on Windows) before spawning. On Windows the npm/pnpm-installed CLIs are `.cmd` shims, and Node refuses to spawn those without a shell, so `--execute` routes them through `ComSpec /d /s /c` with an unquoted command line. `cmd.exe` treats a newline as a command separator, so on that one route a multi-line task reaches the child with its newlines collapsed to spaces; every other platform passes the task text verbatim.
+The harness binary is resolved to its absolute path on `PATH` (`PATHEXT`-aware on Windows) before spawning. On Windows the npm/pnpm-installed CLIs are `.cmd` shims, and Node refuses to spawn those without a shell, so `--execute` routes them through `ComSpec /d /s /c` with an unquoted command line. When a Windows `.cmd`/`.bat` prompt contains `\r`/`\n` or exceeds `2000` bytes, `buildHarnessCommand` sets `useStdinPrompt: true` so the child reads it from `stdin` instead of letting `cmd.exe` flatten lines; short single-line prompts pass as arguments.
 
 Three rules constrain what can be delegated:
 

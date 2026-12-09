@@ -53,6 +53,9 @@ function runTests() {
     assert.strictEqual(wfStep1.phase, 'execute', 'Direct subagent invocation must bypass explore/plan and enter execute directly');
     assert.strictEqual(wfStep1.agent, 'anbu', 'Direct subagent invocation must dispatch only the requested subagent');
 
+    fs.mkdirSync(path.join(tmpBase, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(tmpBase, 'src', 'webhook.js'), 'module.exports = {};\n', 'utf8');
+
     reportFromAgent({
       agentName: 'anbu',
       summary: 'Fixed webhook signature check with constant-time comparison.',

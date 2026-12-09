@@ -57,7 +57,7 @@ if (WRITE_TOOLS.indexOf(toolName) !== -1) {
   process.exit(0);
 }
 const NATIVE_READ_TOOLS = ['read_file', 'READ', 'Read', 'View', 'ReadFile'];
-const NATIVE_DISCOVERY_TOOLS = ['Glob', 'Grep', 'list_dir', 'find_files', 'find_by_name'];
+const NATIVE_DISCOVERY_TOOLS = ['Glob', 'Grep', 'list_dir', 'find_files', 'find_by_name', 'read_directory', 'grep', 'glob', 'ls', 'find', 'search'];
 if (NATIVE_READ_TOOLS.indexOf(toolName) !== -1 || NATIVE_DISCOVERY_TOOLS.indexOf(toolName) !== -1) {
   const targetPath = ti.absolute_path || ti.path || ti.file_path || input.path || '';
   if (NATIVE_READ_TOOLS.indexOf(toolName) !== -1 && konohaIsTrustedTaskFile(targetPath)) {

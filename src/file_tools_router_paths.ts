@@ -14,7 +14,7 @@ interface DevPaths {
   PROJECT_ROOT: string;
 }
 const devPaths = (() => {
-  try { return require('../bin/lib/paths') as DevPaths; } catch (_) { return null; }
+  try { return require('../bin/lib/paths') as DevPaths; } catch (err) { platform.swallow(err, 'file_tools_router_paths:dev_paths'); return null; }
 })();
 
 type AnyRec = Record<string, unknown>;
@@ -23,16 +23,21 @@ type AnyRec = Record<string, unknown>;
 // This ensures the MCP server can work on workspace-internal paths
 // even when the IDE workspace is something else (e.g. a brain/session dir).
 const _resolveHomeDir = (): string => process.env.HOME || process.env.USERPROFILE || os.homedir();
-const HOME = _resolveHomeDir();
-const KONOHA_DIR = process.env.KONOHA_HOME ? path.resolve(process.env.KONOHA_HOME) : path.join(HOME, '.konoha');
-let konoHaReal: string | null = null;
-try { konoHaReal = realpathOrSelf(KONOHA_DIR); } catch { konoHaReal = path.resolve(KONOHA_DIR); }
-const KONOHA_DIR_NORM = platform.normPath(konoHaReal);
+function _getKonohaDirNorm(): string {
+  const raw = process.env.KONOHA_HOME
+    ? path.resolve(process.env.KONOHA_HOME)
+    : path.join(_resolveHomeDir(), '.konoha');
+  let real: string;
+  try { real = realpathOrSelf(raw); } catch { real = path.resolve(raw); }
+  return platform.normPath(platform.stripWinExtendedPrefix(real));
+}
 
 // In dev mode (running from the source repo rather than ~/.konoha/), the
 // repository root is also an allowed root so tests and local dev against the
 // repo itself are not rejected by the workspace guard.
-const DEV_PROJECT_ROOT_NORM = devPaths ? platform.normPath(devPaths.PROJECT_ROOT) : null;
+const DEV_PROJECT_ROOT_NORM = devPaths
+  ? platform.normPath(platform.stripWinExtendedPrefix(realpathOrSelf(devPaths.PROJECT_ROOT)))
+  : null;
 
 let workspaceRoot: string | null = null;
 
@@ -62,7 +67,9 @@ export function isIdeInstallationDirectory(dirPath: unknown): boolean {
       }) || (entries.includes('resources.pak') && entries.includes('v8_context_snapshot.bin'));
       if (isIde) return true;
     }
-  } catch { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+  } catch (err) {
+    platform.swallow(err, 'file_tools_router_paths:is_ide_dir');
+  }
   return false;
 }
 
@@ -82,7 +89,9 @@ function _resolveAntigravityWorkspaceFromCache(cacheDir: string, convId: unknown
   try {
     const mapping = JSON.parse(fs.readFileSync(lastConvFile, 'utf8')) as AnyRec;
     return _matchConversationWorkspace(mapping, convId);
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) {
+    platform.swallow(err, 'file_tools_router_paths:antigravity_cache');
+  }
   return null;
 }
 
@@ -103,7 +112,9 @@ export function detectWorkspaceRoot(): string | null {
   try {
     const runtimeState = require('@konoha/kernel') as typeof import('@konoha/kernel');
     curClient = runtimeState.getActiveClient() || '';
-  } catch (_) { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+  } catch (err) {
+    platform.swallow(err, 'file_tools_router_paths:active_client');
+  }
 
   if (curClient === 'antigravity') {
     const HOME2 = _resolveHomeDir();
@@ -130,7 +141,9 @@ export function setWorkspaceRoot(root: unknown): void {
   try {
     const runtimeState = require('@konoha/kernel') as typeof import('@konoha/kernel');
     runtimeState.setWorkspaceRoot(workspaceRoot);
-  } catch (_) { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+  } catch (err) {
+    platform.swallow(err, 'file_tools_router_paths:set_workspace_root');
+  }
 }
 
 export function getWorkspaceRoot(): string | null {
@@ -217,31 +230,48 @@ export function resolveInputPath(rawPath: unknown): string {
 export function assertWithinAllowed(resolvedPath: string): void {
   const { isTrustedKonohaTaskReadPath, assertNotSecretPath } = require('./file_tools/common') as typeof import('./file_tools/common');
   const pathNorm = platform.normPath(resolvedPath);
+  const realResolved = platform.stripWinExtendedPrefix(realpathOrSelf(resolvedPath));
+  const realNorm = platform.normPath(realResolved);
 
   // Explicit block for IDE binary installation directory
-  if (isIdeInstallationDirectory(resolvedPath) || isIdeInstallationDirectory(pathNorm)) {
+  if (
+    isIdeInstallationDirectory(resolvedPath) ||
+    isIdeInstallationDirectory(pathNorm) ||
+    isIdeInstallationDirectory(realResolved) ||
+    isIdeInstallationDirectory(realNorm)
+  ) {
     throw new Error(`Access to IDE installation directory is forbidden: ${resolvedPath}`);
   }
 
   assertNotSecretPath(resolvedPath);
+  if (realResolved !== resolvedPath) {
+    assertNotSecretPath(realResolved);
+  }
 
   // Verified read-only Konoha task coordination files (e.g. walkthrough_todos.json)
   if (isTrustedKonohaTaskReadPath(resolvedPath)) {
     return;
   }
 
-  const fwdPath = pathNorm.replace(/\\/g, '/');
-  if (fwdPath.includes('/.konoha/keys/') || fwdPath.endsWith('/.konoha/keys')) {
-    throw new Error(`Access to Konoha secret key directory is forbidden: ${resolvedPath}`);
+  for (const fwdPath of [pathNorm.replace(/\\/g, '/'), realNorm.replace(/\\/g, '/')]) {
+    if (fwdPath.includes('/.konoha/keys/') || fwdPath.endsWith('/.konoha/keys')) {
+      throw new Error(`Access to Konoha secret key directory is forbidden: ${resolvedPath}`);
+    }
   }
 
-  // Konoha install directory — always allowed
-  if (pathNorm === KONOHA_DIR_NORM || pathNorm.startsWith(KONOHA_DIR_NORM + path.sep) || pathNorm.startsWith(KONOHA_DIR_NORM + '/')) {
+  const containedIn = (root: string, candidate: string): boolean => {
+    const rel = path.relative(root, candidate);
+    return rel !== '..' && !rel.startsWith('..' + path.sep) && !rel.startsWith('../') && !path.isAbsolute(rel);
+  };
+
+  // Konoha install directory — always allowed (resolved dynamically for KONOHA_HOME)
+  const konohaDirNorm = _getKonohaDirNorm();
+  if (containedIn(konohaDirNorm, realNorm)) {
     return;
   }
 
   // Dev repository root (source checkout) — allowed in dev mode only
-  if (DEV_PROJECT_ROOT_NORM && (pathNorm === DEV_PROJECT_ROOT_NORM || pathNorm.startsWith(DEV_PROJECT_ROOT_NORM + path.sep) || pathNorm.startsWith(DEV_PROJECT_ROOT_NORM + '/'))) {
+  if (DEV_PROJECT_ROOT_NORM && containedIn(DEV_PROJECT_ROOT_NORM, realNorm)) {
     return;
   }
 
@@ -265,42 +295,32 @@ export function assertWithinAllowed(resolvedPath: string): void {
     path.join(HOME3, '.claude.json'),
     path.join(HOME3, '.pi'),
     path.join(HOME3, '.omp'),
-  ].map((d) => platform.normPath(d));
+  ].map((d) => platform.normPath(platform.stripWinExtendedPrefix(realpathOrSelf(d))));
   for (const p of SCRATCH_PREFIXES) {
-    if (pathNorm === p || pathNorm.startsWith(p + path.sep) || pathNorm.startsWith(p + '/')) {
+    if (containedIn(p, realNorm)) {
       return;
     }
   }
 
-  // Inside workspace root — if set
+  // Inside workspace root — require configured workspace instead of failing open
   const workspace = getWorkspaceRoot();
-  if (!workspace) return;
+  if (!workspace) {
+    throw new Error('Workspace root is not configured; refusing fail-open file access.');
+  }
   const wsReal = platform.stripWinExtendedPrefix(realpathOrSelf(path.resolve(workspace)));
   const wsNorm = platform.normPath(wsReal);
 
-  // macOS exposes /var as a symlink to /private/var, and every root above is
-  // realpath'd, so an input that still carries the unresolved form would never
-  // match its own root. Compare both forms; containment must hold for the real
-  // path, and a sibling of a named root still fails closed in both.
-  const candidates = [pathNorm];
-  const realNorm = platform.normPath(
-    platform.stripWinExtendedPrefix(realpathOrSelf(resolvedPath))
-  );
-  if (realNorm !== pathNorm) candidates.push(realNorm);
-
-  const containedIn = (root: string, candidate: string): boolean => {
-    const rel = path.relative(root, candidate);
-    return !rel.startsWith('..') && !path.isAbsolute(rel);
-  };
-
-  if (candidates.some((candidate) => containedIn(wsNorm, candidate))) {
+  // Enforce containment strictly on realNorm so symlinks inside the workspace
+  // cannot escape outside wsNorm (macOS /var -> /private/var still matches
+  // because both wsNorm and realNorm are realpath'd).
+  if (containedIn(wsNorm, realNorm)) {
     return;
   }
 
   // Operator-allowlisted project roots, checked with the same containment rule
   // as the workspace so a sibling of a named root still fails closed.
   for (const allowed of getAllowedRoots()) {
-    if (candidates.some((candidate) => containedIn(allowed, candidate))) {
+    if (containedIn(allowed, realNorm)) {
       return;
     }
   }

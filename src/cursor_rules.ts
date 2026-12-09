@@ -25,6 +25,7 @@ interface AgentContractModule {
 
 interface AgentFileSafetyModule {
   isReadOnlyAgent: (agent: CursorAgentSpec | null | undefined) => boolean;
+  getRoleDescription: (agent?: CursorAgentSpec) => string;
 }
 
 function _requireModule<T>(candidates: readonly string[]): T {
@@ -73,8 +74,11 @@ export function resolveCursorModel(agent: CursorAgentSpec = {}): string {
 }
 
 export function generateCursorSubagent(agent: CursorAgentSpec): string {
-  const readonly = getAgentFileSafety().isReadOnlyAgent(agent);
-  const description = `${agent.description} Use proactively when tasks match: ${agent.delegationKeywords || agent.purpose || agent.name}.`;
+  const safety = getAgentFileSafety();
+  const readonly = safety.isReadOnlyAgent(agent);
+  const rawDesc = safety.getRoleDescription(agent);
+  const descLead = rawDesc.endsWith('.') ? rawDesc : `${rawDesc}.`;
+  const description = `${descLead} Use proactively when tasks match: ${agent.delegationKeywords || agent.purpose || agent.name}.`;
 
   let instructions = agent.instructions || '';
   instructions = instructions.replace(/\bBefore work:\s*find_skill\([^)]*\)(?:\.\s*find_skill\([^)]*\))*\.?\s*/gi, '');
@@ -97,10 +101,11 @@ export function generateCursorSubagent(agent: CursorAgentSpec): string {
   const codeSearchLine = buildCodeSearchPolicyCompact();
   const fileToolsLine = buildFileToolsPolicyCompact();
 
+  const escapedDesc = description.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, ' ');
   const frontmatter = [
     '---',
     `name: ${agent.name}`,
-    `description: ${description.replace(/\n/g, ' ')}`,
+    `description: "${escapedDesc}"`,
     'generated_by: konoha'
   ];
   if (agent.model) {

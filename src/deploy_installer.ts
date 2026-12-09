@@ -254,44 +254,45 @@ function loadCanonicalToolsFromManifest(): string[] {
     if (tools) return tools;
   }
   return [
-    'read_file_head', 'read_file_range', 'file_info',
-    ['token', 'efficient', 'grep'].join('_'), 'get_file_structure', 'find_files_clean',
-    'website_ai_detector', 'docs_ai_detector', 'get_resolved_task_dir',
-    'find_skill', 'list_skills', 'get_skill', 'use_skills', 'optimize_report',
-    'build_from_source', 'build_from_text',
-    'sannin', 'kage', 'jonin', 'anbu', 'akatsuki', 'yamanaka', 'akatsuki_init', 'chunin',
-    'tokubetsu_jonin', 'genin', 'report_from_agent', 'get_project_context',
-    'save_project_context', 'query_project_memory', 'web_search', 'migrate_skills',
-    'save_persona_memory', 'query_persona_memory', 'list_persona_memories',
-    'delete_persona_memory', 'check_readiness', 'get_task_evidence',
-    'get_slop_findings', 'anti_slop', 'qa_codify', 'qa_e2e_run', 'get_soul',
-    'document_create', 'spreadsheet_create', 'presentation_create',
-    'diagram_create', 'diagram_export', 'animation_export',
-    'code_index', 'code_search', 'code_symbol', 'code_context',
+    'read_file_head', 'read_file_range', 'file_info', ['token', 'efficient', 'grep'].join('_'),
+    'get_file_structure', 'find_files_clean', 'website_ai_detector', 'docs_ai_detector',
+    'get_resolved_task_dir', 'find_skill', 'list_skills', 'get_skill', 'use_skills',
+    'optimize_report', 'build_from_source', 'build_from_text', 'sannin', 'kage', 'jonin',
+    'anbu', 'akatsuki', 'yamanaka', 'akatsuki_init', 'chunin', 'tokubetsu_jonin', 'genin',
+    'report_from_agent', 'get_project_context', 'save_project_context', 'query_project_memory',
+    'web_search', 'migrate_skills', 'save_persona_memory', 'query_persona_memory',
+    'list_persona_memories', 'delete_persona_memory', 'check_readiness', 'get_task_evidence',
+    'get_slop_findings', 'anti_slop', 'qa_codify', 'qa_e2e_run', 'get_soul', 'document_create',
+    'spreadsheet_create', 'presentation_create', 'diagram_create', 'diagram_export',
+    'animation_export', 'code_index', 'code_search', 'code_symbol', 'code_context',
     'code_impact', 'code_related', 'code_status', 'code_remove'
   ];
 }
 
 const KONOHA_CANONICAL_TOOLS = loadCanonicalToolsFromManifest();
 
-function buildKonohaFilesMcpEntry(mode = 'execPath') {
+function buildKonohaFilesMcpEntry(
+  mode = 'execPath',
+  options: { home?: string | null; konohaHome?: string | null } = {}
+) {
+  const resolvedHome = options.home || HOME;
+  const hasIsolatedRoot = Boolean(options.konohaHome || options.home);
+  const resolvedKonohaHome = options.konohaHome || (options.home ? path.join(options.home, '.konoha') : SKILLS_DB_DIR);
+  const launcherJs = hasIsolatedRoot ? path.join(resolvedKonohaHome, 'dist', 'src', 'file_tools_launcher.js') : FILE_TOOLS_LAUNCHER_JS;
+  const fileToolsMcp = hasIsolatedRoot ? path.join(resolvedKonohaHome, 'dist', 'src', 'file_tools_mcp.js') : FILE_TOOLS_MCP_PATH;
   const compiledSrcDir = DIST_SRC_DIR && fileExists(DIST_SRC_DIR) ? DIST_SRC_DIR : SRC_DIR;
   const repoFileTools = path.join(compiledSrcDir, 'file_tools_mcp.js');
-  const targetScript = fileExists(FILE_TOOLS_LAUNCHER_JS)
-    ? FILE_TOOLS_LAUNCHER_JS
-    : (fileExists(FILE_TOOLS_MCP_PATH) ? FILE_TOOLS_MCP_PATH : (fileExists(repoFileTools) ? repoFileTools : null));
+  const targetScript = fileExists(launcherJs)
+    ? launcherJs
+    : (fileExists(fileToolsMcp) ? fileToolsMcp : (fileExists(repoFileTools) ? repoFileTools : null));
   if (!targetScript) return null;
   const clientName = (mode === 'global' || mode === 'execPath') ? 'antigravity' : mode;
   const nodeCmd = resolveCompatibleNode() || process.execPath || 'node';
   const nodeDir = nodeCmd ? path.dirname(nodeCmd) : '';
   const pathCandidates = [
-    nodeDir,
-    path.join(HOME, '.local', 'bin'),
-    path.join(HOME, '.local', 'share', 'pnpm'),
-    path.join(HOME, '.opencode', 'bin'),
-    path.join(HOME, '.bun', 'bin'),
-    path.join(HOME, '.cargo', 'bin'),
-    ...(process.env.PATH || '').split(path.delimiter)
+    nodeDir, path.join(resolvedHome, '.local', 'bin'), path.join(resolvedHome, '.local', 'share', 'pnpm'),
+    path.join(resolvedHome, '.opencode', 'bin'), path.join(resolvedHome, '.bun', 'bin'),
+    path.join(resolvedHome, '.cargo', 'bin'), ...(process.env.PATH || '').split(path.delimiter)
   ].filter(Boolean);
   const clientPathEnv = Array.from(new Set(pathCandidates)).join(path.delimiter);
 
@@ -617,11 +618,7 @@ function cleanKonohaRuntimeDir(options: { targetDir?: string; srcDir?: string; s
   // HOME is env-first; os.homedir() reads USERPROFILE on Windows and $HOME on
   // POSIX, so the two can name different directories. Reject both, plus the
   // parent of HOME, so no caller can hand us a real profile to purge.
-  const unsafeRoots = new Set([
-    canonical(HOME),
-    canonical(path.resolve(HOME, '..')),
-    canonical(os.homedir()),
-  ]);
+  const unsafeRoots = new Set([canonical(HOME), canonical(path.resolve(HOME, '..')), canonical(os.homedir())]);
   if (!target || targetKey === fsRoot || unsafeRoots.has(targetKey)) {
     throw new Error(`Refusing to clean unsafe directory: ${target}`);
   }
@@ -684,14 +681,7 @@ function ensureWorkspaceLinksInRuntime(destDir: string, sourceRoot: string): voi
 }
 
 export {
-  KONOHA_CANONICAL_TOOLS,
-  buildKonohaFilesMcpEntry,
-  installFileTools,
-  installRuntimePackageDependencies,
-  listBrokenOrStaleDependencies,
-  copyDependencyFrom,
-  syncRuntimeSubdirectories,
-  resolveWorkspaceMirrorTargets,
-  ensureWorkspaceLinksInRuntime,
-  cleanKonohaRuntimeDir
+  KONOHA_CANONICAL_TOOLS, buildKonohaFilesMcpEntry, installFileTools, installRuntimePackageDependencies,
+  listBrokenOrStaleDependencies, copyDependencyFrom, syncRuntimeSubdirectories, resolveWorkspaceMirrorTargets,
+  ensureWorkspaceLinksInRuntime, cleanKonohaRuntimeDir
 };

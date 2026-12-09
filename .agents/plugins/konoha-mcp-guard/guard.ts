@@ -14,7 +14,7 @@ const repoRoot: string = path.resolve(__dirname, '..', '..', '..');
 const guardrailCandidates: string[] = [
   path.join(repoRoot, 'dist', 'src', 'project_konoha_mcp_guardrail.js'),
   path.join(repoRoot, 'dist', 'project_konoha_mcp_guardrail.js'),
-  path.join(repoRoot, 'src', 'project_konoha_mcp_guardrail')
+  path.join(repoRoot, 'src', 'project_konoha_mcp_guardrail.ts')
 ];
 const resolvedGuardrail = guardrailCandidates.find((candidate) => fs.existsSync(candidate))
   || guardrailCandidates[0];

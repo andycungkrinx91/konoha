@@ -87,6 +87,58 @@ const PLACEHOLDER_REGEX = /\b(TODO|FIXME|TBD)\b|\?{3,}|<placeholder>|\[placehold
 const FILE_PATH_REGEX = /(?:^|\s)([\w.-]+[/\\][\w./\\-]+|\b[\w.-]+\.(?:js|ts|json|md|html|css|py|yaml|yml|sh|svelte|vue))\b/g;
 
 const CREATION_WORDS = /\b(create|new|scaffold|add|write|generate|touch|init|implement|build|setup|develop|make|construct)\b/i;
+const CREATION_WORDS_G = /\b(?:create|new|scaffold|add|write|generate|touch|init|implement|build|setup|develop|make|construct)\b/gi;
+const MODIFICATION_WORDS_G = /\b(?:fix|update|edit|modify|refactor|debug|patch|read|inspect|review|check|audit|delete|remove|open|analyze|replace|rename|migrate|optimize|test)\b/gi;
+const PASSIVE_CREATION_RE = /\b(?:to\s+be\s+|must\s+be\s+|should\s+be\s+|will\s+be\s+|needs?\s+to\s+be\s+)?(?:created|generated|added|scaffolded|written|initialized|built|constructed)\b/i;
+
+function _lastRegexMatchIndex(text: string, re: RegExp): number {
+  let last = -1;
+  re.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    last = m.index;
+  }
+  return last;
+}
+
+function _isCreatingClauseForMatch(taskText: string, matchIndex: number, matchLength: number): boolean {
+  let sentenceStart = 0;
+  for (let i = matchIndex - 1; i >= 0; i -= 1) {
+    if ('.!?;:\n'.includes(taskText[i])) {
+      sentenceStart = i + 1;
+      break;
+    }
+  }
+  let sentenceEnd = taskText.length;
+  for (let i = matchIndex + matchLength; i < taskText.length; i += 1) {
+    if ('.!?;:\n'.includes(taskText[i])) {
+      sentenceEnd = i;
+      break;
+    }
+  }
+  const beforeInSentence = taskText.slice(sentenceStart, matchIndex);
+  const afterInSentence = taskText.slice(matchIndex + matchLength, sentenceEnd);
+  const subParts = beforeInSentence.split(/(?:,|\b(?:and|then|while|but)\b)/i);
+  const immediateBefore = subParts[subParts.length - 1] || '';
+  const immediateAfter = afterInSentence.split(/(?:,|\b(?:and|then|while|but)\b)/i)[0] || '';
+
+  const immCreate = _lastRegexMatchIndex(immediateBefore, CREATION_WORDS_G);
+  const immMod = _lastRegexMatchIndex(immediateBefore, MODIFICATION_WORDS_G);
+  if (immCreate !== -1 || immMod !== -1) {
+    return immCreate > immMod;
+  }
+  if (PASSIVE_CREATION_RE.test(immediateAfter)) {
+    return true;
+  }
+  if (subParts.length > 1) {
+    const prevCreate = _lastRegexMatchIndex(beforeInSentence, CREATION_WORDS_G);
+    const prevMod = _lastRegexMatchIndex(beforeInSentence, MODIFICATION_WORDS_G);
+    if (prevCreate !== -1 || prevMod !== -1) {
+      return prevCreate > prevMod;
+    }
+  }
+  return false;
+}
 
 function _validateFilePathCandidate(
   candidate: string,
@@ -187,9 +239,10 @@ function checkReadiness(
   }
 
   if (taskText) {
-    const isCreating = CREATION_WORDS.test(taskText);
     const matches = taskText.matchAll(FILE_PATH_REGEX);
     for (const match of matches) {
+      const idx = typeof match.index === 'number' ? match.index : 0;
+      const isCreating = _isCreatingClauseForMatch(taskText, idx, match[0].length);
       _validateFilePathCandidate(match[1], isCreating, projectPath, missing);
     }
   }
@@ -197,7 +250,7 @@ function checkReadiness(
   if (taskText && words.length >= 3) {
     const lower = taskText.toLowerCase();
     const taskTokens = new Set(lower.split(/\W+/).filter(Boolean));
-    const matchedDomain = DOMAIN_KEYWORDS.some((kw) => (kw.includes('-') ? lower.includes(kw) : taskTokens.has(kw)));
+    const matchedDomain = DOMAIN_KEYWORDS.some((kw) => (/[-/]/.test(kw) ? lower.includes(kw) : taskTokens.has(kw)));
     if (!matchedDomain) {
       missing.push('No matching skill domain identified from task keywords. Confirm domain (UI, Backend, Docs, Security, etc.).');
     }
@@ -283,13 +336,49 @@ function evaluateSurgicalBugFixGuard(input: SurgicalBugFixGuardInput = {}): Surg
   });
   if (repoCheck.status !== 0 || String(repoCheck.stdout || '').trim() !== 'true') return skipResult();
 
-  const offenders: SurgicalBugFixGuardViolation[] = [];
+  const relPaths: string[] = [];
+  const seenRel = new Set<string>();
   for (const rawFile of input.filesModified) {
     if (!rawFile || typeof rawFile !== 'string') continue;
     const rel = (path.isAbsolute(rawFile) ? path.relative(input.projectPath, rawFile) : rawFile)
       .replace(/\\/g, '/')
       .replace(/^\.\//, '');
-    if (!rel || rel === '.' || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    if (!rel || rel === '.' || rel.startsWith('..') || path.isAbsolute(rel) || seenRel.has(rel)) continue;
+    seenRel.add(rel);
+    relPaths.push(rel);
+  }
+  if (relPaths.length === 0) return { ok: true, reason: null, skipped: false, offenders: [] };
+
+  const diffRes = childProcess.spawnSync('git', ['-C', input.projectPath, 'diff', '--numstat', '-z', 'HEAD', '--', ...relPaths], {
+    encoding: 'utf8',
+    windowsHide: true,
+    maxBuffer: 4 * 1024 * 1024
+  });
+  if (diffRes.status !== 0 || !diffRes.stdout) return { ok: true, reason: null, skipped: false, offenders: [] };
+
+  const deletedByRel = new Map<string, number>();
+  const tokens = String(diffRes.stdout).split('\0');
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i];
+    if (!tok) continue;
+    const tab1 = tok.indexOf('\t');
+    const tab2 = tab1 >= 0 ? tok.indexOf('\t', tab1 + 1) : -1;
+    if (tab1 < 0 || tab2 < 0) continue;
+    const deletedLines = Number(tok.slice(tab1 + 1, tab2));
+    let filePath = tok.slice(tab2 + 1);
+    if (!filePath && i + 2 < tokens.length) {
+      filePath = tokens[i + 2];
+      i += 2;
+    }
+    if (filePath && Number.isFinite(deletedLines)) {
+      deletedByRel.set(filePath.replace(/\\/g, '/'), deletedLines);
+    }
+  }
+
+  const offenders: SurgicalBugFixGuardViolation[] = [];
+  for (const rel of relPaths) {
+    const deletedLines = deletedByRel.get(rel);
+    if (deletedLines === undefined || !Number.isFinite(deletedLines) || deletedLines < 25) continue;
 
     const showRes = childProcess.spawnSync('git', ['-C', input.projectPath, 'show', `HEAD:${rel}`], {
       encoding: 'utf8',
@@ -299,16 +388,6 @@ function evaluateSurgicalBugFixGuard(input: SurgicalBugFixGuardInput = {}): Surg
     if (showRes.status !== 0) continue;
     const originalLines = _countTrackedFileLines(String(showRes.stdout || ''));
     if (originalLines <= 0) continue;
-
-    const diffRes = childProcess.spawnSync('git', ['-C', input.projectPath, 'diff', '--numstat', 'HEAD', '--', rel], {
-      encoding: 'utf8',
-      windowsHide: true,
-      maxBuffer: 2 * 1024 * 1024
-    });
-    if (diffRes.status !== 0 || !diffRes.stdout) continue;
-    const firstLine = String(diffRes.stdout).trim().split(/\r?\n/)[0] || '';
-    const deletedLines = Number(firstLine.split('\t')[1]);
-    if (!Number.isFinite(deletedLines) || deletedLines < 25) continue;
 
     const ratio = deletedLines / originalLines;
     if (ratio >= 0.45) {
@@ -339,16 +418,20 @@ function evaluateAntiSlopDeliveryGate(reviewArtifact: Record<string, unknown> | 
 
   const clean = reviewArtifact.ai_slop_clean === true;
   const rawFindings = Array.isArray(reviewArtifact.findings) ? reviewArtifact.findings : [];
-  const findingsCount = typeof reviewArtifact.ai_slop_findings === 'number'
-    ? reviewArtifact.ai_slop_findings
-    : rawFindings.length;
+  const reportedFindings = typeof reviewArtifact.ai_slop_findings === 'number' && Number.isFinite(reviewArtifact.ai_slop_findings)
+    ? Math.max(0, reviewArtifact.ai_slop_findings)
+    : 0;
+  const findingsCount = Math.max(reportedFindings, rawFindings.length);
   const hasScannedAt = typeof reviewArtifact.scanned_at === 'string' && reviewArtifact.scanned_at.trim().length > 0;
   const hasScope = typeof reviewArtifact.scope === 'string' && reviewArtifact.scope.trim().length > 0;
   const hasFilesCount = (typeof reviewArtifact.files_scanned === 'number'
     && Number.isFinite(reviewArtifact.files_scanned)
     && reviewArtifact.files_scanned > 0)
     || (Array.isArray(reviewArtifact.files_scanned) && reviewArtifact.files_scanned.length > 0);
-  const hasScanEvidence = hasScannedAt && (hasScope || hasFilesCount);
+  const explicitZeroFiles = (typeof reviewArtifact.files_scanned === 'number' && reviewArtifact.files_scanned <= 0)
+    || (Array.isArray(reviewArtifact.files_scanned) && reviewArtifact.files_scanned.length === 0)
+    || (typeof reviewArtifact.files_scanned_total === 'number' && reviewArtifact.files_scanned_total <= 0);
+  const hasScanEvidence = hasScannedAt && !explicitZeroFiles && (hasScope || hasFilesCount);
   const pass = clean && findingsCount === 0 && hasScanEvidence;
 
   const findings: SlopFinding[] = rawFindings.map((f, idx) => {

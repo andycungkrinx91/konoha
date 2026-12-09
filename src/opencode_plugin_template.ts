@@ -63,7 +63,7 @@ export function buildOpenCodePluginSource(): string {
     '    return {',
     '      "command.execute.before": async (cmdInput: { command?: string; sessionID?: string; arguments?: string }) => {',
     '        const cmd = String(cmdInput?.command || "").trim();',
-    '        if (cmd === "konoha" || /^(?:sannin|kage|jonin|anbu|genin|chunin|akatsuki|yamanaka|tokubetsu[-_]jonin)$/i.test(cmd)) {',
+    '        if (/^\\/?@?(?:konoha|sannin|kage|jonin|anbu|genin|chunin|akatsuki|yamanaka|tokubetsu[-_]jonin|advisor)$/i.test(cmd)) {',
     '          const sid = String(cmdInput?.sessionID || "");',
     '          if (sid) activeSessions.add(sid);',
     '          konohaMarkSessionActive(cwd, sid);',

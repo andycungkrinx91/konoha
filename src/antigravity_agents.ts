@@ -164,30 +164,34 @@ function _writeSingleAgentJson(resolvedBaseDir: string, agent: AntigravityAgentD
   return 0;
 }
 
-function deployAgentsToDir(agents: AntigravityAgentDef[] | null | undefined, baseDir: string): { deployed: number; dir: string } {
+function deployAgentsToDir(
+  agents: AntigravityAgentDef[] | null | undefined,
+  baseDir: string,
+  options: Record<string, unknown> = {}
+): { deployed: number; dir: string } {
   if (!agents || agents.length === 0) return { deployed: 0, dir: baseDir };
   const resolvedBaseDir = path.resolve(baseDir);
   _pruneStaleAgentDirs(resolvedBaseDir, new Set(agents.map((a) => a.name)));
 
   let deployed = 0;
   for (const agent of agents) {
-    deployed += _writeSingleAgentJson(resolvedBaseDir, agent);
+    deployed += _writeSingleAgentJson(resolvedBaseDir, agent, options);
   }
   return { deployed, dir: resolvedBaseDir };
 }
 
 function ensureAntigravityAgents(
   agents: AntigravityAgentDef[],
-  options: { home?: string } = {}
+  options: { home?: string; konohaHome?: string } = {}
 ): { global: { deployed: number; dir: string }; project: null } {
   const home = options.home || HOME;
   const deployAgents = canonicalAgents.getDeployableAgents(agents) as AntigravityAgentDef[];
   const globalTarget = options.home ? path.join(home, '.gemini', 'config', 'agents') : ANTIGRAVITY_AGENTS_GLOBAL;
   const cliTarget = options.home ? path.join(home, '.gemini', 'antigravity-cli', 'agents') : path.join(ANTIGRAVITY_CLI_GLOBAL, 'agents');
   const ideTarget = options.home ? path.join(home, '.gemini', 'antigravity-ide', 'agents') : path.join(ANTIGRAVITY_IDE_GLOBAL, 'agents');
-  const globalResult = deployAgentsToDir(deployAgents, globalTarget);
-  deployAgentsToDir(deployAgents, cliTarget);
-  deployAgentsToDir(deployAgents, ideTarget);
+  const globalResult = deployAgentsToDir(deployAgents, globalTarget, options);
+  deployAgentsToDir(deployAgents, cliTarget, options);
+  deployAgentsToDir(deployAgents, ideTarget, options);
 
   return { global: globalResult, project: null };
 }

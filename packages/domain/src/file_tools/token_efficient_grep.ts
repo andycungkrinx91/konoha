@@ -5,6 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { swallow } from '@konoha/kernel';
 import * as common from './common';
 
 const DEFAULT_MAX_MATCHES = 20;
@@ -43,6 +44,8 @@ export interface TokenEfficientGrepResult {
   not_found: boolean;
   count: number;
   matches: string[];
+  truncated?: boolean;
+  total_matches?: number;
   hint?: string;
   text: string;
 }
@@ -72,10 +75,11 @@ function globSource(pattern: string): string {
   return out + '$';
 }
 
-function matchGlob(name: string, pattern: string): boolean {
-  if (!pattern || pattern === '*' || pattern === '**') return true;
-  const re = new RegExp(globSource(pattern), 'i');
-  return re.test(name) || re.test(name.replace(/\\/g, '/'));
+function compileGlob(pattern: string | undefined): RegExp | null {
+  if (!pattern) return null;
+  const normalized = pattern.replace(/\\/g, '/');
+  if (normalized === '*' || normalized === '**') return null;
+  return new RegExp(globSource(normalized), 'i');
 }
 
 function _grepFileLines(
@@ -83,7 +87,7 @@ function _grepFileLines(
   rootDir: string,
   regex: RegExp,
   matches: string[],
-  maxMatches: number
+  maxCollect: number
 ): boolean {
   try {
     const stat = fs.statSync(filePath);
@@ -101,7 +105,7 @@ function _grepFileLines(
         snippet = snippet.substring(0, MATCH_TRIM) + '…';
       }
       matches.push(`[${rel}:${lineNo}] ${snippet}`);
-      if (matches.length >= maxMatches) return true;
+      if (matches.length >= maxCollect) return true;
     }
   } catch { /* intentional best-effort fallback */ }
   return false;
@@ -111,45 +115,53 @@ function _matchesGlobFilter(
   filePath: string,
   name: string,
   rootDir: string,
-  globPattern: string | undefined,
+  compiledGlob: RegExp | null,
   hasPathGlob: boolean
 ): boolean {
-  if (!globPattern) return true;
-  if (!hasPathGlob) return matchGlob(name, globPattern);
-  // Callers on Windows write `dir\\**\\*.js`; the relative path is built with
-  // forward slashes, so the pattern has to be normalized the same way or it can
-  // never match on the platform that produced it.
-  const normalizedGlob = globPattern.replace(/\\/g, '/');
+  if (!compiledGlob) return true;
+  if (!hasPathGlob) return compiledGlob.test(name);
   const rel = path.relative(rootDir, filePath).replace(/\\/g, '/');
-  return matchGlob(name, normalizedGlob) || matchGlob(rel, normalizedGlob);
+  return compiledGlob.test(name) || compiledGlob.test(rel);
 }
 
-// Second pass used only when output was truncated: report how many matches
-// actually exist. Bounded by MAX_COUNTED_MATCHES so a runaway pattern cannot
-// stall the request.
+function _countFileMatchingLines(filePath: string, regex: RegExp, remainingCap: number): number {
+  if (remainingCap <= 0) return 0;
+  try {
+    const stat = fs.statSync(filePath);
+    if (stat.size > 1024 * 1024) return 0;
+    const content = fs.readFileSync(filePath, 'utf8');
+    if (!regex.test(content)) return 0;
+    let count = 0;
+    const lines = content.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      if (regex.test(lines[i])) {
+        count++;
+        if (count >= remainingCap) return count;
+      }
+    }
+    return count;
+  } catch (err) {
+    swallow(err, 'token_efficient_grep:grep_file_lines');
+    return 0;
+  }
+}
+
+// Second pass used only when output was truncated: report how many matching
+// lines actually exist. Bounded by MAX_COUNTED_MATCHES and the same 1MB file
+// size guard as _grepFileLines so counts stay consistent and runaway inputs
+// cannot stall the request.
 function _countAllMatches(
   rootDir: string,
   regex: RegExp,
-  globPattern: string | undefined,
+  compiledGlob: RegExp | null,
   hasPathGlob: boolean
 ): number {
   let total = 0;
-  // The scan regex is not global, so match() would count at most one hit per
-  // file. Clone it with the g flag to count every occurrence.
-  const globalRegex = new RegExp(regex.source, regex.flags.includes('g') ? regex.flags : regex.flags + 'g');
   for (const filePath of common.walkFiles(rootDir)) {
     if (total >= MAX_COUNTED_MATCHES) return total;
     if (!common.isProbablyText(filePath)) continue;
-    if (!_matchesGlobFilter(filePath, path.basename(filePath), rootDir, globPattern, hasPathGlob)) continue;
-    let content: string;
-    try {
-      content = fs.readFileSync(filePath, 'utf8');
-    } catch {
-      continue;
-    }
-    const found = content.match(globalRegex);
-    if (!found) continue;
-    total += found.length;
+    if (!_matchesGlobFilter(filePath, path.basename(filePath), rootDir, compiledGlob, hasPathGlob)) continue;
+    total += _countFileMatchingLines(filePath, regex, MAX_COUNTED_MATCHES - total);
   }
   return total;
 }
@@ -167,7 +179,20 @@ function isMatchEverythingPattern(pattern: unknown): boolean {
     normalized === '.*';
 }
 
-function _buildGrepResult(dir: string, pattern: string, lines: string[]): TokenEfficientGrepResult {
+function _buildGrepResult(
+  dir: string,
+  pattern: string,
+  lines: string[],
+  truncated = false,
+  totalMatches?: number
+): TokenEfficientGrepResult {
+  let text = lines.join('\n');
+  if (truncated) {
+    const shown = lines.length;
+    const known = totalMatches !== undefined && totalMatches > shown ? String(totalMatches) : `${shown}+`;
+    const notice = `Showing ${shown} of ${known} matches. Refine: add a term or path filter.`;
+    text = text ? `${text}\n${notice}` : notice;
+  }
   return {
     dir,
     pattern,
@@ -175,7 +200,8 @@ function _buildGrepResult(dir: string, pattern: string, lines: string[]): TokenE
     not_found: false,
     count: lines.length,
     matches: lines,
-    text: lines.join('\n')
+    ...(truncated ? { truncated: true, total_matches: totalMatches } : {}),
+    text
   };
 }
 
@@ -237,35 +263,34 @@ function tokenEfficientGrep(args: TokenEfficientGrepArgs = {}): TokenEfficientGr
   let truncated = false;
   if (isSingleFile) {
     if (common.isProbablyText(rootDir)) {
-      truncated = _grepFileLines(rootDir, path.dirname(rootDir), regex, matches, maxMatches);
+      truncated = _grepFileLines(rootDir, path.dirname(rootDir), regex, matches, maxMatches + 1);
     }
-    return _buildGrepResult(rootDir, pattern, matches.slice(0, maxMatches));
+    const lines = matches.slice(0, maxMatches);
+    const totalMatches = truncated ? _countFileMatchingLines(rootDir, regex, MAX_COUNTED_MATCHES) : lines.length;
+    return _buildGrepResult(rootDir, pattern, lines, truncated, truncated ? totalMatches : undefined);
   }
 
   const hasPathGlob = Boolean(globPattern && (globPattern.includes('/') || globPattern.includes('\\')));
+  const compiledGlob = compileGlob(globPattern);
 
   for (const filePath of common.walkFiles(rootDir)) {
     if (!common.isProbablyText(filePath)) continue;
 
     const name = path.basename(filePath);
-    if (!_matchesGlobFilter(filePath, name, rootDir, globPattern, hasPathGlob)) {
+    if (!_matchesGlobFilter(filePath, name, rootDir, compiledGlob, hasPathGlob)) {
       continue;
     }
 
-    const hit = _grepFileLines(filePath, rootDir, regex, matches, maxMatches);
-    if (hit) truncated = true;
+    const hit = _grepFileLines(filePath, rootDir, regex, matches, maxMatches + 1);
+    if (hit) {
+      truncated = true;
+      break;
+    }
   }
-
-  const totalMatches = truncated ? _countAllMatches(rootDir, regex, globPattern, hasPathGlob) : matches.length;
 
   const lines = matches.slice(0, maxMatches);
-  if (truncated) {
-    const shown = lines.length;
-    const known = totalMatches > shown ? String(totalMatches) : `${shown}+`;
-    lines.push(`Showing ${shown} of ${known} matches. Refine: add a term or path filter.`);
-  }
-
-  return _buildGrepResult(rootDir, pattern, lines);
+  const totalMatches = truncated ? _countAllMatches(rootDir, regex, compiledGlob, hasPathGlob) : lines.length;
+  return _buildGrepResult(rootDir, pattern, lines, truncated, truncated ? totalMatches : undefined);
 }
 
 export { tokenEfficientGrep, tokenEfficientGrep as run };

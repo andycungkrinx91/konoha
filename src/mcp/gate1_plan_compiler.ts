@@ -12,6 +12,7 @@ import {
 } from './build_spec_common';
 import { readPlanArtifact } from './gate_payload';
 import { WORKSPACE_PLAN_MARKER, readWorkspacePlanFile } from './workspace_plan';
+import { workflowParseTasks } from './workflow_common';
 import {
   buildDomainSpecializedTasks,
   hasNonScaffoldConstraint,
@@ -588,17 +589,27 @@ export function ensureCompiledGate1Plan(
   options: { prompt?: string; forceRegenerate?: boolean } = {}
 ): string | null {
   const force = options.forceRegenerate === true;
+  const rawPrompt = String(options.prompt || status.prompt || '').trim();
   if (!force) {
+    const hydrateExisting = (existingPlan: string): null => {
+      if (!(typeof status.plan === 'string' && status.plan.trim())) {
+        status.plan = existingPlan;
+      }
+      if (isRawPromptTaskStub(status.tasks, rawPrompt)) {
+        const parsed = workflowParseTasks(existingPlan);
+        if (parsed.length > 0) status.tasks = parsed;
+      }
+      return null;
+    };
     const existingArtifact = readPlanArtifact(taskDir);
-    if (existingArtifact) return null;
-    if (typeof status.plan === 'string' && status.plan.trim()) return null;
+    if (existingArtifact) return hydrateExisting(existingArtifact);
+    if (typeof status.plan === 'string' && status.plan.trim()) return hydrateExisting(status.plan);
     const existingWs = readWorkspacePlanFile(projectPath, taskDir);
     if (existingWs && !existingWs.trimStart().startsWith(WORKSPACE_PLAN_MARKER)) {
-      return null;
+      return hydrateExisting(existingWs);
     }
   }
 
-  const rawPrompt = String(options.prompt || status.prompt || '').trim();
   if (!rawPrompt) return null;
 
   const explicitAgent = String(status.selected_agent || status.assigned_agent || '').trim();

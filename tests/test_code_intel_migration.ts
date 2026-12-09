@@ -72,7 +72,10 @@ function run() {
     .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_code_%'")
     .all()
     .map((r) => r.name);
-  assert.strictEqual(indexes.length, 10, `Expected 10 code indexes, found ${indexes.length}`);
+  assert.strictEqual(indexes.length, 14, `Expected 14 code indexes, found ${indexes.length}`);
+  for (const idx of ['idx_code_chunks_root_model_id', 'idx_code_edges_root_spec', 'idx_code_symbols_name_nocase', 'idx_code_files_rel']) {
+    assert.ok(indexes.includes(idx), `Fresh schema must include index ${idx}`);
+  }
 
   const triggers = fresh
     .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'code_chunks_%'")

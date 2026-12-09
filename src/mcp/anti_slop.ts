@@ -94,7 +94,8 @@ function collectCandidateFiles(dir: string, maxFiles = 100): string[] {
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(currDir, { withFileTypes: true });
-    } catch (_) {
+    } catch (err) {
+      swallow(err, 'anti_slop:walk_dir');
       return;
     }
     for (const e of entries) processEntry(currDir, e);
@@ -153,7 +154,7 @@ export function runAislopScanEngine(projectPath: string, targetFiles: string[] =
 }
 
 function checkLineFindings(line: string, i: number, filePath: string): SlopFinding[] {
-  if (line.includes('aislop-ignore') || line.includes('eslint-disable')) return [];
+  if (line.includes('aislop-ignore')) return [];
   return BANNED_PATTERNS
     .filter((bp) => bp.regex.test(line))
     .map((bp) => ({
@@ -170,7 +171,7 @@ function runSemanticAntiSlopCheck(filePath: string): SlopFinding[] {
     for (let i = 0; i < lines.length; i++) {
       fileFindings.push(...checkLineFindings(lines[i], i, filePath));
     }
-  } catch (_) { /* ignore unreadable files */ }
+  } catch (err) { swallow(err, 'anti_slop:semantic_check_read'); }
   return fileFindings;
 }
 
@@ -180,7 +181,8 @@ function _getChangedFilesFromTaskDir(td: string): string[] {
   try {
     const st = JSON.parse(fs.readFileSync(statusPath, 'utf8')) as { changed_files?: unknown };
     return Array.isArray(st.changed_files) ? st.changed_files.map((f) => String(f)) : [];
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'anti_slop:read_task_changed_files');
     return [];
   }
 }
@@ -239,18 +241,21 @@ function resolveTargetFiles(args: AntiSlopAuditArgs, root: string, gateStage?: '
 const MAX_RETURNED_FINDINGS = 15;
 const MAX_RETURNED_FILES_SCANNED = 25;
 
-function _matchesExcludePattern(relPosix: string, pattern: string): boolean {
+function _compileExcludeMatcher(pattern: string): ((relPosix: string) => boolean) | null {
   const clean = pattern.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-  if (!clean) return false;
+  if (!clean) return null;
   if (clean.endsWith('/**')) {
     const prefix = clean.slice(0, -3);
-    return relPosix === prefix || relPosix.startsWith(`${prefix}/`);
+    const prefixSlash = `${prefix}/`;
+    return (relPosix: string) => relPosix === prefix || relPosix.startsWith(prefixSlash);
   }
   if (!clean.includes('*')) {
-    return relPosix === clean || relPosix.startsWith(`${clean}/`) || relPosix.split('/').includes(clean);
+    const cleanSlash = `${clean}/`;
+    return (relPosix: string) => relPosix === clean || relPosix.startsWith(cleanSlash) || relPosix.split('/').includes(clean);
   }
   const regexStr = `^${clean.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '.*').replace(/\*/g, '[^/]*')}$`;
-  return new RegExp(regexStr).test(relPosix);
+  const rx = new RegExp(regexStr);
+  return (relPosix: string) => rx.test(relPosix);
 }
 
 function _filterFinalExcludedFiles(root: string, files: string[], clientName: string): string[] {
@@ -262,9 +267,13 @@ function _filterFinalExcludedFiles(root: string, files: string[], clientName: st
     swallow(err, 'anti_slop.resolveFinalExcludes');
   }
   if (excludes.length === 0) return files;
+  const matchers = excludes
+    .map((pat) => _compileExcludeMatcher(pat))
+    .filter((fn): fn is (relPosix: string) => boolean => fn !== null);
+  if (matchers.length === 0) return files;
   return files.filter((abs) => {
     const rel = path.relative(root, abs).split(path.sep).join('/');
-    return !excludes.some((pat) => _matchesExcludePattern(rel, pat));
+    return !matchers.some((match) => match(rel));
   });
 }
 
@@ -319,7 +328,8 @@ function _finishAudit(
     if (ff.length > 0) semanticFindings.push(...ff);
   }
 
-  const allFindings = [
+  const engineFailed = engineResult.ok === false;
+  const allFindings: SlopFinding[] = [
     ...(engineResult.findings || []),
     ...semanticFindings
   ];
@@ -328,10 +338,20 @@ function _finishAudit(
   // visibility notice, not evidence of slop: report it, but do not fail on it.
   const isAdvisory = (f: { rule?: string; severity?: string }) =>
     String(f.severity || '').toLowerCase() === 'info' && /[-/]skipped$/.test(String(f.rule || ''));
-  const advisoryFindings = allFindings.filter(isAdvisory);
-  const blockingFindings = allFindings.filter((f) => !isAdvisory(f));
+  let advisoryFindings = allFindings.filter(isAdvisory);
+  let blockingFindings = allFindings.filter((f) => !isAdvisory(f));
+  if (engineFailed && blockingFindings.length === 0) {
+    const failureFinding: SlopFinding = {
+      rule: 'aislop-engine-failure',
+      severity: 'error',
+      message: engineResult.error || 'Anti-slop scanner engine failed (ok=false).'
+    };
+    allFindings.push(failureFinding);
+    blockingFindings = [failureFinding];
+    advisoryFindings = allFindings.filter(isAdvisory);
+  }
   const totalFindings = blockingFindings.length;
-  const isClean = totalFindings === 0;
+  const isClean = !engineFailed && totalFindings === 0;
   const finalScore = isClean ? 100 : Math.max(0, 100 - (totalFindings * 15));
 
   const taskId = args.task_id || args.taskId || args.id;
@@ -344,7 +364,7 @@ function _finishAudit(
         score: finalScore,
         findings: allFindings
       }, 0);
-    } catch (_) { /* best-effort */ }
+    } catch (err) { swallow(err, 'anti_slop:record_slop_result'); }
   }
 
   const severityRank = (f: SlopFinding): number => {
@@ -376,6 +396,7 @@ function _finishAudit(
     truncated_findings: truncatedFindings,
     files_scanned: cappedFilesScanned,
     files_scanned_total: relativeFilesScanned.length,
+    scanned_at: new Date().toISOString(),
     scan_mode: engineResult.scan_mode || (gateStage === 'final' ? 'full' : 'incremental'),
     ...(gateStage ? { gate_stage: gateStage } : {}),
     summary: isClean

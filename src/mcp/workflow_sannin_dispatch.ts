@@ -33,6 +33,9 @@ export interface WorkstreamSpec {
   tasteDials?: unknown;
   worktree?: string | null;
   worktree_path?: string | null;
+  owned_files?: string[];
+  ownedFiles?: string[];
+  goal?: string | null;
 }
 
 export interface SharedDispatchOptions {
@@ -45,6 +48,9 @@ export interface SharedDispatchOptions {
   context?: string | null;
   constraints?: string | null;
   tasteDials?: unknown;
+  owned_files?: string[];
+  ownedFiles?: string[];
+  goal?: string | null;
 }
 
 export type ResolveRoutedSkillsFn = ((task: string, agent: string | undefined) => string[]) | null | undefined;
@@ -117,6 +123,18 @@ function _requireModule<T>(candidates: readonly string[]): T {
   throw new Error(`Module unreachable (tried ${candidates.join(', ')})`);
 }
 
+function _mergeTextFields(shared: unknown, specific: unknown): string | null {
+  const toStr = (v: unknown): string => {
+    if (typeof v === 'string') return v.trim();
+    if (Array.isArray(v)) return v.map((x) => String(x || '').trim()).filter(Boolean).join('\n');
+    return '';
+  };
+  const parts = [toStr(shared), toStr(specific)].filter(Boolean);
+  if (parts.length === 0) return null;
+  if (parts.length === 2 && parts[0] === parts[1]) return parts[0];
+  return parts.join('\n\n');
+}
+
 function _buildSliceArgs(
   ws: WorkstreamSpec,
   sharedOptions: SharedDispatchOptions,
@@ -132,16 +150,28 @@ function _buildSliceArgs(
   } = sharedOptions;
   const agent = ws.agent || ws.name;
   const task = ws.task || ws.prompt || ws.instructions || `Execute ${ws.domain || agent} slice.`;
-  const context = ws.context || sharedOptions.context || null;
-  const constraints = ws.constraints || sharedOptions.constraints || null;
+  const context = _mergeTextFields(sharedOptions.context, ws.context);
+  const constraints = _mergeTextFields(sharedOptions.constraints, ws.constraints);
   const skills = Array.isArray(ws.skills) && ws.skills.length > 0
     ? ws.skills
     : (ws.routed_skills || (typeof resolveRoutedSkillsFn === 'function' ? resolveRoutedSkillsFn(task, agent) : []));
   const tasteDials = ws.taste_dials || ws.tasteDials || sharedOptions.tasteDials || null;
   const worktree = ws.worktree || ws.worktree_path || null;
+  const ownedFiles = Array.isArray(ws.owned_files)
+    ? ws.owned_files
+    : (Array.isArray(ws.ownedFiles)
+      ? ws.ownedFiles
+      : (Array.isArray(sharedOptions.owned_files)
+        ? sharedOptions.owned_files
+        : (Array.isArray(sharedOptions.ownedFiles) ? sharedOptions.ownedFiles : undefined)));
+  const goal = ws.goal || sharedOptions.goal || undefined;
   return {
     agent,
-    options: { task, context, constraints, skills, tasteDials, projectPath, taskDir, sessionId, flowHash, taskId, client, worktree }
+    options: {
+      task, context, constraints, skills, tasteDials, projectPath, taskDir, sessionId, flowHash, taskId, client, worktree,
+      ...(ownedFiles ? { owned_files: ownedFiles, ownedFiles } : {}),
+      ...(goal ? { goal } : {})
+    }
   };
 }
 

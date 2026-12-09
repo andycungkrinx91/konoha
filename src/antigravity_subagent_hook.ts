@@ -53,7 +53,7 @@ const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 const USER_AGENTS_YAML = path.join(HOME, '.agents', 'agents.yaml');
 const GLOBAL_CLI_AGENTS_DIR = path.join(HOME, '.gemini', 'antigravity-cli', 'agents');
 const GLOBAL_IDE_AGENTS_DIR = path.join(HOME, '.gemini', 'antigravity-ide', 'agents');
-const GLOBAL_CONFIG_AGENTS_DIR = path.join(HOME, '.gemini', 'antigravity-cli', 'mcp');
+const GLOBAL_CONFIG_AGENTS_DIR = path.join(HOME, '.gemini', 'config', 'agents');
 
 export function cleanStaleSessionAgents(base: string): string[] {
   const allowed = new Set(getCanonicalAgentNames().map((n) => String(n).toLowerCase()));
@@ -68,48 +68,76 @@ export function cleanStaleSessionAgents(base: string): string[] {
   return found;
 }
 
-function loadAgentsFromGlobalDir(): Array<{ name: string; description?: string; instructions?: string; constraints?: string; skills?: string[] }> {
+interface SessionAgentInput {
+  name: string;
+  title?: string;
+  description?: string;
+  model?: string;
+  instructions?: string;
+  constraints?: string;
+  skills?: string[];
+}
+
+function _extractInstructionsFromAgentJson(json: Record<string, unknown>, customAgent: Record<string, unknown> | undefined): string | undefined {
+  if (Array.isArray(customAgent?.systemPromptSections)) {
+    const parts = (customAgent.systemPromptSections as Array<{ content?: unknown }>)
+      .map((section) => (typeof section?.content === 'string' ? section.content : ''))
+      .filter(Boolean);
+    if (parts.length > 0) return parts.join('\n\n');
+  }
+  return typeof json.instructions === 'string' ? json.instructions : undefined;
+}
+
+function loadAgentsFromGlobalDir(): SessionAgentInput[] {
   const dirs = [GLOBAL_CLI_AGENTS_DIR, GLOBAL_IDE_AGENTS_DIR, GLOBAL_CONFIG_AGENTS_DIR];
   const seen = new Set<string>();
-  const agents: Array<{ name: string; description?: string; instructions?: string; constraints?: string; skills?: string[] }> = [];
+  const agents: SessionAgentInput[] = [];
   for (const dir of dirs) {
     try {
       if (!fs.existsSync(dir)) continue;
-  const subdirs = fs.readdirSync(dir, { withFileTypes: true })
+      const subdirs = fs.readdirSync(dir, { withFileTypes: true })
         .filter((d: import('fs').Dirent) => d.isDirectory());
       for (const d of subdirs) {
         if (seen.has(d.name.toLowerCase())) continue;
         const agentPath = path.join(dir, d.name, 'agent.json');
         if (!fs.existsSync(agentPath)) continue;
         const json = JSON.parse(fs.readFileSync(agentPath, 'utf-8')) as Record<string, unknown>;
+        const customAgent = (json.config as { customAgent?: Record<string, unknown> } | undefined)?.customAgent;
+        const instructions = _extractInstructionsFromAgentJson(json, customAgent);
+        const model = typeof customAgent?.model === 'string'
+          ? customAgent.model
+          : (typeof json.model === 'string' ? json.model : undefined);
+        const description = typeof json.description === 'string' ? json.description : undefined;
+        const constraints = typeof json.constraints === 'string' ? json.constraints : undefined;
+        const skills = Array.isArray(json.skills)
+          ? (json.skills as unknown[]).filter((s): s is string => typeof s === 'string')
+          : undefined;
         seen.add(d.name.toLowerCase());
-        agents.push({ name: json.name || d.name });
+        agents.push({
+          name: typeof json.name === 'string' && json.name ? json.name : d.name,
+          ...(description !== undefined ? { description } : {}),
+          ...(model !== undefined ? { model } : {}),
+          ...(instructions !== undefined ? { instructions } : {}),
+          ...(constraints !== undefined ? { constraints } : {}),
+          ...(skills !== undefined ? { skills } : {})
+        });
       }
     } catch (_) { /* intentional best-effort fallback: failure here must never crash the runtime */ }
   }
   return agents;
 }
 
-export function loadAgents(): Array<{ name: string; description?: string; instructions?: string; constraints?: string; skills?: string[] }> {
+export function loadAgents(): SessionAgentInput[] {
   try {
     if (fs.existsSync(USER_AGENTS_YAML)) {
       const parseYaml = getParseYaml();
       if (parseYaml) {
         const agents = parseYaml(fs.readFileSync(USER_AGENTS_YAML, 'utf-8'));
-        if (Array.isArray(agents) && agents.length > 0) return agents as Array<{ name: string; description?: string; instructions?: string; constraints?: string; skills?: string[] }>;
+        if (Array.isArray(agents) && agents.length > 0) return agents as SessionAgentInput[];
       }
     }
   } catch { /* intentional best-effort fallback: failure here must never crash the runtime */ }
   return loadAgentsFromGlobalDir();
-}
-
-interface SessionAgentInput {
-  name: string;
-  title?: string;
-  description?: string;
-  instructions?: string;
-  constraints?: string;
-  skills?: string[];
 }
 
 function resolveDeployableSessionAgents(agents: SessionAgentInput[]): SessionAgentInput[] {
@@ -151,6 +179,7 @@ export function deploySessionAgents(agents: SessionAgentInput[], brainDir: strin
         name: agent.name,
         title: agent.title,
         description: agent.description,
+        ...(agent.model ? { model: agent.model } : {}),
         instructions: agent.instructions,
         constraints: agent.constraints || '',
         skills: agent.skills || [],
@@ -201,5 +230,6 @@ if (require.main === module) {
 module.exports = {
   cleanStaleSessionAgents,
   deploySessionAgents,
-  loadAgents
+  loadAgents,
+  loadAgentsFromGlobalDir
 };

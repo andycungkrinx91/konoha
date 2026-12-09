@@ -22,9 +22,19 @@ export interface AgentConflictInfo {
   proposed: string;
 }
 
+function _rewritePositiveGrepGlob(text: string): string {
+  const prohibitionRe = /\b(?:do\s+not|don't|never|forbid\w*|disable\w*|ban\w*|avoid|instead\s+of|not\s+use)\b/i;
+  return text.replace(/[^.!?\n]+[.!?]?/g, (segment) => {
+    if (prohibitionRe.test(segment)) return segment;
+    return segment
+      .replace(/(?<!mcp__konoha__)\bGrep\b/g, 'mcp__konoha__token_efficient_grep')
+      .replace(/(?<!mcp__konoha__)\bGlob\b/g, 'mcp__konoha__find_files_clean');
+  });
+}
+
 function adaptInstructionsForClaudeCode(instructions: string | null | undefined): string {
   if (!instructions) return '';
-  return instructions
+  const rewritten = instructions
     .replace(/Always set RequestFeedback:\s*false\s+and\s+UserFacing:\s*false\s+in\s+ArtifactMetadata\s+when\s+writing\s+files\.?\s*/gi, '')
     .replace(/view_file/g, 'Read')
     .replace(/write_to_file/g, 'Write')
@@ -49,16 +59,16 @@ function adaptInstructionsForClaudeCode(instructions: string | null | undefined)
     .replace(/(?:skills-db|konoha)\.akatsuki/g, 'mcp__konoha__akatsuki')
     .replace(/(?:skills-db|konoha)\.yamanaka/g, 'mcp__konoha__yamanaka')
     .replace(/(?<!mcp__konoha__)\boptimize_report\b/g, 'mcp__konoha__optimize_report')
-    .replace(/(?<!mcp__konoha__)\btokubetsu-jonin\b(?!-)/g, 'mcp__konoha__tokubetsu_jonin')
-    .replace(/(?<!mcp__konoha__)\btokubetsu_jonin\b(?!-)/g, 'mcp__konoha__tokubetsu_jonin')
-    .replace(/(?<!mcp__konoha__)\bkage\b(?!-)/g, 'mcp__konoha__kage')
-    .replace(/(?<!mcp__konoha__|-)\bjonin\b(?!-)/g, 'mcp__konoha__jonin')
-    .replace(/(?<!mcp__konoha__)\banbu\b(?!-)/g, 'mcp__konoha__anbu')
-    .replace(/(?<!mcp__konoha__)\bchunin\b(?!-)/g, 'mcp__konoha__chunin')
-    .replace(/(?<!mcp__konoha__)\bgenin\b(?!-)/g, 'mcp__konoha__genin')
-    .replace(/(?<!mcp__konoha__)\bakatsuki\b(?!-)/g, 'mcp__konoha__akatsuki')
-    .replace(/(?<!mcp__konoha__)\byamanaka\b(?!-)/g, 'mcp__konoha__yamanaka')
-    .replace(/(?<!mcp__konoha__)\bsannin\b(?!-)/g, 'mcp__konoha__sannin')
+    .replace(/(?<!mcp__konoha__|[@/.])\btokubetsu-jonin\b(?!-)/g, 'mcp__konoha__tokubetsu_jonin')
+    .replace(/(?<!mcp__konoha__|[@/.])\btokubetsu_jonin\b(?!-)/g, 'mcp__konoha__tokubetsu_jonin')
+    .replace(/(?<!mcp__konoha__|[@/.])\bkage\b(?!-)/g, 'mcp__konoha__kage')
+    .replace(/(?<!mcp__konoha__|-|[@/.])\bjonin\b(?!-)/g, 'mcp__konoha__jonin')
+    .replace(/(?<!mcp__konoha__|[@/.])\banbu\b(?!-)/g, 'mcp__konoha__anbu')
+    .replace(/(?<!mcp__konoha__|[@/.])\bchunin\b(?!-)/g, 'mcp__konoha__chunin')
+    .replace(/(?<!mcp__konoha__|[@/.])\bgenin\b(?!-)/g, 'mcp__konoha__genin')
+    .replace(/(?<!mcp__konoha__|[@/.])\bakatsuki\b(?!-)/g, 'mcp__konoha__akatsuki')
+    .replace(/(?<!mcp__konoha__|[@/.])\byamanaka\b(?!-)/g, 'mcp__konoha__yamanaka')
+    .replace(/(?<!mcp__konoha__|[@/.])\bsannin\b(?!-)/g, 'mcp__konoha__sannin')
     .replace(/(?<!mcp__konoha__)\bfind_skill\b/g, 'mcp__konoha__find_skill')
     .replace(/(?<!mcp__konoha__)\bget_skill\b/g, 'mcp__konoha__get_skill')
     .replace(/(?<!mcp__konoha__)\blist_skills\b/g, 'mcp__konoha__list_skills')
@@ -67,10 +77,8 @@ function adaptInstructionsForClaudeCode(instructions: string | null | undefined)
     .replace(/(?<!mcp__konoha__)\bfile_info\b/g, 'mcp__konoha__file_info')
     .replace(/(?<!mcp__konoha__)\btoken_efficient_grep\b/g, 'mcp__konoha__token_efficient_grep')
     .replace(/(?<!mcp__konoha__)\bget_file_structure\b/g, 'mcp__konoha__get_file_structure')
-    .replace(/(?<!mcp__konoha__)\bfind_files_clean\b/g, 'mcp__konoha__find_files_clean')
-    .replace(/(?<!mcp__konoha__)\bGrep\b/g, 'mcp__konoha__token_efficient_grep')
-    .replace(/(?<!mcp__konoha__)\bGlob\b/g, 'mcp__konoha__find_files_clean')
-    .trim();
+    .replace(/(?<!mcp__konoha__)\bfind_files_clean\b/g, 'mcp__konoha__find_files_clean');
+  return _rewritePositiveGrepGlob(rewritten).trim();
 }
 
 function generateClaudeCodeSubagent(agent: ClaudeAgentInput): string {
