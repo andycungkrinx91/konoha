@@ -89,6 +89,56 @@ function _buildKey(taskDir: string, projectPath: string, sessionId: string): str
   return `sess:${normalizeSessionProjectPath(projectPath) || 'global'}::${sessionId || 'default'}`;
 }
 
+function _isTerminalWorkflowRecord(rec: ActiveWorkflowSessionRecord | undefined): boolean {
+  if (!rec || typeof rec !== 'object') return false;
+  if (rec.completed) return true;
+  if (rec.awaiting_human) return false;
+  return rec.phase === 'done' || rec.phase === 'complete' || rec.status === 'completed' || rec.status === 'done';
+}
+
+function _findMatchingActiveTaskRecords(
+  store: ActiveSessionsStore,
+  projectPath: string,
+  sessionId: string
+): ActiveWorkflowSessionRecord[] {
+  const matches: ActiveWorkflowSessionRecord[] = [];
+  for (const rec of Object.values(store.sessions)) {
+    if (!rec || typeof rec !== 'object' || _isTerminalWorkflowRecord(rec)) continue;
+    const isTaskRecord = Boolean(rec.task_dir && rec.task_dir.trim()) || rec.key?.startsWith('task:');
+    if (!isTaskRecord) continue;
+    if (sessionId && rec.session_id) {
+      if (rec.session_id !== sessionId) continue;
+      if (!projectPath || !rec.project_path || rec.project_path === projectPath) matches.push(rec);
+      continue;
+    }
+    if (projectPath && rec.project_path === projectPath) {
+      if (!sessionId || !rec.session_id || rec.session_id === sessionId) matches.push(rec);
+      continue;
+    }
+    if (sessionId && rec.session_id === sessionId) {
+      matches.push(rec);
+    }
+  }
+  return matches;
+}
+
+function _isAwaitingHumanGate(s: Record<string, unknown>, phase: string, rawStatus: string): boolean {
+  if (s.hitl_pending || s.hitlPending) return true;
+  if (rawStatus === 'awaiting_human' || rawStatus === 'pending_plan_approval' || rawStatus === 'pending_human_signoff') return true;
+  if (phase === 'plan_approval' || phase === 'delivery_signoff' || phase === 'awaiting_human') return true;
+  const rawGate = typeof s.hitl_gate === 'string' ? s.hitl_gate.trim() : '';
+  if (!rawGate) return false;
+  const gateLower = rawGate.toLowerCase();
+  if (gateLower === 'none' || gateLower === 'null' || gateLower === 'false') return false;
+  if (rawGate === 'Gate 1 (Plan Approval)' || gateLower === 'plan_approval' || gateLower === 'pending_plan_approval') {
+    return s.plan_approved !== true;
+  }
+  if (rawGate === 'Gate 2 (Delivery Sign-Off)' || gateLower === 'delivery_signoff' || gateLower === 'pending_human_signoff') {
+    return s.human_signed_off !== true;
+  }
+  return true;
+}
+
 export function upsertActiveWorkflowSession(input: {
   taskDir?: string;
   projectPath?: string;
@@ -110,6 +160,25 @@ export function upsertActiveWorkflowSession(input: {
   const projectPath = normalizeSessionProjectPath(input.projectPath);
   const sessionId = typeof input.sessionId === 'string' ? input.sessionId.trim() : '';
   const key = _buildKey(taskDir, projectPath, sessionId);
+
+  // Follow-up prompt markers (no taskDir) must refresh matching active task:*
+  // records instead of writing a shadowing sess:* entry.
+  if (!taskDir && input.preserveWorkflowFieldsIfPresent) {
+    const activeTasks = _findMatchingActiveTaskRecords(store, projectPath, sessionId);
+    if (activeTasks.length > 0) {
+      for (const rec of activeTasks) {
+        rec.updated_at = now;
+        if (sessionId && !rec.session_id) rec.session_id = sessionId;
+        if (projectPath && !rec.project_path) rec.project_path = projectPath;
+      }
+      if (store.sessions[key] && !store.sessions[key].task_dir) {
+        delete store.sessions[key];
+      }
+      _writeStoreAtomic(filePath, store);
+      return;
+    }
+  }
+
   const prev = store.sessions[key];
 
   if (input.preserveWorkflowFieldsIfPresent && prev && !prev.completed) {
@@ -159,13 +228,13 @@ export function syncActiveSessionFromWorkflowStatus(taskDir: string, status: unk
   const phase = typeof s.phase === 'string' ? s.phase : '';
   const rawStatus = typeof s.status === 'string' ? s.status : '';
   const spawnPending = spawnEntries.length > 0 || rawStatus === 'spawn_pending' || pendingAgents.size > 0;
-  const awaitingHuman = Boolean(
-    s.hitl_pending || s.hitlPending || rawStatus === 'awaiting_human'
-    || phase === 'plan_approval' || phase === 'delivery_signoff' || phase === 'awaiting_human'
-  );
+  const awaitingHuman = _isAwaitingHumanGate(s, phase, rawStatus);
   const completed = Boolean(
-    phase === 'complete' || rawStatus === 'completed'
-    || s.gate2_signed_off === true || s.gate2_approved === true
+    !awaitingHuman && (
+      phase === 'done' || phase === 'complete'
+      || rawStatus === 'completed' || rawStatus === 'done'
+      || s.gate2_signed_off === true || s.gate2_approved === true
+    )
   );
   upsertActiveWorkflowSession({
     taskDir,

@@ -290,8 +290,10 @@ async function runTests() {
 
     const claudeHooksSrc = fs.readFileSync(path.join(REPO, 'src', 'mcp_clients', 'claude_code_hooks.ts'), 'utf8');
     const cmdCodeSrc = fs.readFileSync(path.join(REPO, 'src', 'mcp_clients', 'command_code.ts'), 'utf8');
+    const cmdCodeHooksSrc = fs.readFileSync(path.join(REPO, 'src', 'mcp_clients', 'command_code_hooks.ts'), 'utf8');
     assert.ok(claudeHooksSrc.includes('find_files_clean'));
-    assert.ok(cmdCodeSrc.includes('find_files_clean'));
+    assert.ok(cmdCodeHooksSrc.includes('find_files_clean'));
+    assert.ok(cmdCodeSrc.includes('buildCommandCodeBlockerSource'));
 
     for (const tpl of ['rtk.md', 'rtk-rules.md', 'antigravity-rtk-rules.md', 'rtk.mdc']) {
       const content = fs.readFileSync(path.join(REPO, 'src', 'templates', 'rules', tpl), 'utf8');

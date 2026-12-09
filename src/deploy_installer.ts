@@ -5,9 +5,11 @@ import { execFileSync, execSync } from 'node:child_process';
 import { loadBinLib, IS_WIN, swallow, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from '@konoha/kernel';
 import { pruneStaleRuntimeMirrors, applyPruneToCleanResult } from './deploy_runtime_prune';
 
-interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; TEMPLATES_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; }
+interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; TEMPLATES_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; INSTALL_BUILD_MIGRATE_TIMEOUT_MS?: number; }
 
-const { HOME, SRC_DIR, DIST_SRC_DIR, TEMPLATES_DIR, SKILLS_DB_DIR, FILE_TOOLS_MCP_PATH, FILE_TOOLS_LAUNCHER_JS, FILE_TOOLS_LAUNCHER_PATH } = loadBinLib<DeployPathsLib>('paths');
+const _deployPaths = loadBinLib<DeployPathsLib>('paths');
+const { HOME, SRC_DIR, DIST_SRC_DIR, TEMPLATES_DIR, SKILLS_DB_DIR, FILE_TOOLS_MCP_PATH, FILE_TOOLS_LAUNCHER_JS, FILE_TOOLS_LAUNCHER_PATH } = _deployPaths;
+const INSTALL_BUILD_MIGRATE_TIMEOUT_MS = Number(_deployPaths.INSTALL_BUILD_MIGRATE_TIMEOUT_MS) || 900000;
 
 function readPackageVersion(pkgJsonPath: string): string | null {
   try {
@@ -423,9 +425,9 @@ function installRuntimePackageDependencies(destDir: string, silent: boolean, sou
   for (const pm of pmCandidates) {
     try {
       if (isWin) {
-        execSync(`"${pm.cmd}" ${pm.args.join(' ')}`, { cwd: destDir, stdio: 'ignore', timeout: 300000, env: childEnv, windowsHide: true });
+        execSync(`"${pm.cmd}" ${pm.args.join(' ')}`, { cwd: destDir, timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', env: childEnv, windowsHide: true });
       } else {
-        execFileSync(pm.cmd, pm.args, { cwd: destDir, stdio: 'ignore', timeout: 300000, env: childEnv });
+        execFileSync(pm.cmd, pm.args, { cwd: destDir, timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', env: childEnv });
       }
       if (listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps).length === 0) return true;
     } catch { /* fallback to npm */ }

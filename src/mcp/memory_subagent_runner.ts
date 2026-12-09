@@ -283,18 +283,18 @@ function _buildTasteSkillBlock(tasteDials: Record<string, number | undefined> | 
   const motDial = dials.motion_intensity !== undefined ? dials.motion_intensity : 7;
   const densDial = dials.visual_density !== undefined ? dials.visual_density : 6;
   return (
-    '### Taste-Skill Design Engine: Design Brief & Anti-Template Directives (First-Pass 6-Gate + Runtime Hygiene):\n' +
-    '- 1) Theme Toggle: Light/Dark/System `[data-theme-toggle]` (`localStorage`, `matchMedia`, 0-FOUC `<head>`) + `--header-scrolled-bg`/`--header-scrolled-fg` (`>=4.5:1`).\n' +
-    '- Anti-Template Gate: 9-field design brief + `konoha.build_from_text` first; 375/768/1440; zero emojis; Phosphor icons.\n' +
+    '### Taste-Skill Design Engine: Design Brief & Anti-Template Directives (First-Pass 6-Gate):\n' +
+    '- 1) Theme: Light/Dark/System [data-theme-toggle] (localStorage/matchMedia/0-FOUC <head>) + --header-scrolled-bg/--header-scrolled-fg (>=4.5:1).\n' +
+    '- Anti-Template Gate: 9-field design brief + konoha.build_from_text first; 375/768/1440; zero emojis; Phosphor icons.\n' +
     `- Dials: DESIGN_VARIANCE=${varDial}/10 | MOTION_INTENSITY=${motDial}/10 | VISUAL_DENSITY=${densDial}/10\n` +
-    '- 4-gradient color system & full glassmorphism: 2) `--grad-1..--grad-4` (non-purple) + applied `var(--grad-mesh)`/`var(--grad-ambient)` (no screen washout). 3) Uniform glass (`blur(18px) saturate(180%)`, 1px border, `inset 0 1px 0`) across ALL/nested cards, banners, carousels, menus & dock (ban `bg-white`/`bg-[var(--bg-surface)]`). 4) Motion (`motion/react`, `motion-v`, `svelte/motion`, `motion`; no CSS-only) across cards, banners, carousels, scroll (`useScroll`/`inView`/`scroll`) & menus (`layoutId`/spring). 5) Full-width `w-full` `hero_layout_pattern` (`<img>`/3D; `>=4`-slide carousel optional). 6) Compact nav + mobile `data-bottom-dock` (`md:hidden`, no drawer).\n' +
-    '- Hygiene: `THREE.Timer`+`PCFShadowMap`, `<html data-scroll-behavior="smooth">` (Next.js), `Build by konoha` meta+footer, `rtk npx aislop scan --changes`.\n'
+    '- 4-gradient color system & full glassmorphism: 2) --grad-1..--grad-4 (non-purple), applied var(--grad-mesh)/var(--grad-ambient), no screen washout. 3) Uniform glass (blur(18px) saturate(180%), 1px border, inset 0 1px 0) on ALL/nested cards, banners, carousels, menus & dock (ban bg-white/bg-[var(--bg-surface)]). 4) Motion (motion/react, motion-v, svelte/motion, motion; no CSS-only) on cards, banners, carousels, scroll (useScroll/inView/scroll) & menus (layoutId/spring). 5) w-full hero_layout_pattern (<img>/3D; >=4-slide carousel optional). 6) Compact nav + md:hidden data-bottom-dock (no drawer).\n' +
+    '- Hygiene: THREE.Timer+PCFShadowMap, <html data-scroll-behavior="smooth"> (Next.js), Build by konoha meta+footer, rtk npx aislop scan --changes.\n'
   );
 }
 
 const COMPACT_DOC_CORE = '[doc-design-core] document/spreadsheet/presentation/diagram_create, animation_export, FTS5 skills, T01-T20 light mode, AI <3.0%, CV>=0.85.\n';
 const _compactTasteCore = (full: string): string =>
-  `[taste-core] Light/Dark/System [data-theme-toggle] (light|dark|system, localStorage, matchMedia, 0-FOUC); ${(full.match(/- Dials:[^\n]+/)?.[0] || 'DESIGN_VARIANCE=8/10 | MOTION_INTENSITY=7/10 | VISUAL_DENSITY=6/10').replace(/^- Dials:\s*/, '')}; non-purple --grad-1..4 applied; full glass (cards/banners/carousels/menus/dock); Motion across cards/banners/carousels/scroll/menus; creative w-full hero (carousel optional); THREE.Timer+PCFShadowMap; aislop 0.\n`;
+  `[taste-core] Light/Dark/System [data-theme-toggle] (0-FOUC)+--header-scrolled-bg/fg; ${(full.match(/- Dials:[^\n]+/)?.[0] || 'DESIGN_VARIANCE=8/10 | MOTION_INTENSITY=7/10 | VISUAL_DENSITY=6/10').replace(/^- Dials:\s*/, '')}; non-purple --grad-1..4+var(--grad-mesh/ambient); full glass (cards/banners/carousels/menus/dock, ban bg-[var(--bg-surface)]); Motion (cards/banners/carousels/scroll/menus, no CSS-only); w-full hero; THREE.Timer+PCFShadowMap; aislop 0.\n`;
 
 function _buildTokubetsuDocBlock(): string {
   return (
@@ -313,9 +313,12 @@ function _loadSkillsContent(skillsList: string[], agentName: string): string[] {
   try {
     skillConn = getDb();
     const queryStmt = skillConn.prepare('SELECT content, type FROM skills WHERE name = ?');
-    for (const skillName of skillsList.slice(0, 3)) {
-      if (!skillName) continue;
-      const resolved = fuzzyResolveSkill(skillName, skillConn) || skillName;
+    const seen = new Set<string>();
+    for (const skillName of skillsList) {
+      if (skillsContent.length >= 3) break;
+      const resolved = skillName ? (fuzzyResolveSkill(skillName, skillConn) || skillName) : '';
+      if (!resolved || seen.has(resolved)) continue;
+      seen.add(resolved);
       if (!authorizeSkillAccess({ skillName: resolved, tags: lookupSkillTags(skillConn, resolved), agentName }).authorized) continue;
       const row = queryStmt.get(resolved) as { content?: string; type?: string } | undefined;
       if (!row?.content) continue;
@@ -440,7 +443,7 @@ function _assembleSystemPrompt(data: {
   if (disciplineBlock) prompt += `${disciplineBlock}\n`;
   const skillsBudget = ceilingBytes - Buffer.byteLength(prompt, 'utf8') - Buffer.byteLength(DIFF_FOOTER, 'utf8');
   if (Buffer.byteLength(skillsSection, 'utf8') > skillsBudget) {
-    skillsSection = skillsBudget > TRUNCATE_SUFFIX_LEN ? `${truncateAtBoundary(skillsSection, skillsBudget - TRUNCATE_SUFFIX_LEN)}\n` : '';
+    skillsSection = skillsBudget > TRUNCATE_SUFFIX_LEN ? `${sliceBytesPreservingHeadMiddleTail(skillsSection, skillsBudget - 1, { markerLabel: 'truncated' })}\n` : '';
   }
   return clampToBytes(prompt + skillsSection + DIFF_FOOTER, ceilingBytes);
 }

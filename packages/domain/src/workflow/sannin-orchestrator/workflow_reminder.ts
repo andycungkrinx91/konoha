@@ -79,9 +79,15 @@ function shouldSkipHookReminder(env: NodeJS.ProcessEnv): boolean {
         : (typeof parsed.sessionId === 'string' ? parsed.sessionId : '');
       const projectPath = typeof parsed.cwd === 'string'
         ? parsed.cwd
-        : (typeof parsed.project_path === 'string' ? parsed.project_path : '');
-      if (sessionId || projectPath) {
+        : (typeof parsed.project_path === 'string'
+          ? parsed.project_path
+          : (typeof parsed.projectPath === 'string' ? parsed.projectPath : ''));
+      const taskDir = typeof parsed.task_dir === 'string'
+        ? parsed.task_dir
+        : (typeof parsed.taskDir === 'string' ? parsed.taskDir : '');
+      if (taskDir || sessionId || projectPath) {
         upsertActiveWorkflowSession({
+          ...(taskDir ? { taskDir } : {}),
           projectPath,
           sessionId,
           phase: 'active',

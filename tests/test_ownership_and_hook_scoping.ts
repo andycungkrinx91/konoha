@@ -15,6 +15,8 @@ const { buildClaudeCodeBashGuardSource, buildClaudeCodeNativeBlockerSource, buil
 const { buildCommandCodeBlockerSource } = require('../dist/src/mcp_clients/command_code_hooks');
 const { saveWorkflowStatus } = require('../dist/src/mcp/workflow_common');
 const { buildPiBlockerExtensionSource } = require('../dist/src/pi_blocker_template');
+const { resolveActiveSessionsPath, upsertActiveWorkflowSession } = require('@konoha/domain');
+const { buildWorkflowHookHelperSource } = require('@konoha/primitives');
 
 function runTests() {
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-test-ownership-'));
@@ -389,6 +391,143 @@ function runTests() {
     assert.strictEqual(runHook(claudeStopScript, { cwd: projDir, session_id: 'konoha-s1' }).stdout.trim(), '', 'awaiting_human Gate 1/2 must allow Stop');
     saveWorkflowStatus(taskDir57, { project_path: projDir, session_id: 'konoha-s1', phase: 'complete', status: 'completed', gate2_signed_off: true, tasks: [] });
     assert.strictEqual(runHook(claudeStopScript, { cwd: projDir, session_id: 'konoha-s1' }).stdout.trim(), '', 'Completed workflow must allow Stop');
+
+    // Codex P1: persisted hitl_gate values mark awaiting_human=true; empty/'none'/already-approved do not
+    const sessionsFile = resolveActiveSessionsPath();
+    const readSessions = () => JSON.parse(fs.readFileSync(sessionsFile, 'utf8')).sessions;
+    const taskKeyOf = (dir: string) => `task:${path.resolve(dir).replace(/\\/g, '/').replace(/\/+$/, '')}`;
+    const normTaskKey = (dir: string) => (process.platform === 'win32' ? taskKeyOf(dir).toLowerCase() : taskKeyOf(dir));
+
+    for (const [idx, gateVal] of [
+      'pending_plan_approval',
+      'plan_approval',
+      'Gate 1 (Plan Approval)',
+      'pending_human_signoff',
+      'delivery_signoff',
+      'Gate 2 (Delivery Sign-Off)'
+    ].entries()) {
+      const gateProj = path.join(tmpBase, `proj_gate_${idx}`);
+      const gateTask = path.join(tmpBase, `task_gate_${idx}`);
+      const sid = `s-gate-${idx}`;
+      fs.mkdirSync(gateProj, { recursive: true });
+      fs.mkdirSync(gateTask, { recursive: true });
+      const isGate2 = idx >= 3;
+      saveWorkflowStatus(gateTask, {
+        project_path: gateProj,
+        session_id: sid,
+        phase: isGate2 ? 'review' : 'plan',
+        hitl_gate: gateVal,
+        plan_approved: isGate2,
+        human_signed_off: false,
+        tasks: []
+      });
+      const rec = readSessions()[normTaskKey(gateTask)];
+      assert.strictEqual(rec.awaiting_human, true, `hitl_gate="${gateVal}" must set awaiting_human=true`);
+      assert.strictEqual(runHook(claudeStopScript, { cwd: gateProj, session_id: sid }).stdout.trim(), '', `Stop must be allowed when hitl_gate="${gateVal}"`);
+      assert.strictEqual(runHook(ccBlockerScript, { hook_event_name: 'Stop', cwd: gateProj, session_id: sid }).stdout.trim(), '', `CC Stop must be allowed when hitl_gate="${gateVal}"`);
+    }
+
+    for (const [idx, inactiveCase] of [
+      { phase: 'execute', hitl_gate: 'none', plan_approved: true, human_signed_off: false },
+      { phase: 'execute', hitl_gate: '', plan_approved: true, human_signed_off: false },
+      { phase: 'execute', hitl_gate: null, plan_approved: true, human_signed_off: false },
+      { phase: 'execute', hitl_gate: 'pending_plan_approval', plan_approved: true, human_signed_off: false }
+    ].entries()) {
+      const clearProj = path.join(tmpBase, `proj_clear_${idx}`);
+      const clearTask = path.join(tmpBase, `task_clear_${idx}`);
+      const sid = `s-clear-${idx}`;
+      fs.mkdirSync(clearProj, { recursive: true });
+      fs.mkdirSync(clearTask, { recursive: true });
+      saveWorkflowStatus(clearTask, { project_path: clearProj, session_id: sid, ...inactiveCase, tasks: [] });
+      const rec = readSessions()[normTaskKey(clearTask)];
+      assert.strictEqual(rec.awaiting_human, false, `Inactive gate case #${idx} must have awaiting_human=false`);
+      const blocked = JSON.parse(runHook(claudeStopScript, { cwd: clearProj, session_id: sid }).stdout.trim());
+      assert.strictEqual(blocked.decision, 'block', `Stop must block when gate is inactive (#${idx})`);
+    }
+
+    // Codex P1: phase='done' (complete.ts:29 with status unset) marks completed=true and unblocks Stop
+    const doneProj = path.join(tmpBase, 'proj_done');
+    const doneTask = path.join(tmpBase, 'task_done');
+    fs.mkdirSync(doneProj, { recursive: true });
+    fs.mkdirSync(doneTask, { recursive: true });
+    saveWorkflowStatus(doneTask, { project_path: doneProj, session_id: 's-done', phase: 'done', tasks: [] });
+    const doneRec = readSessions()[normTaskKey(doneTask)];
+    assert.strictEqual(doneRec.completed, true, 'phase="done" with status unset must persist completed=true');
+    assert.strictEqual(runHook(claudeStopScript, { cwd: doneProj, session_id: 's-done' }).stdout.trim(), '', 'phase="done" must allow Claude Stop');
+    assert.strictEqual(runHook(ccBlockerScript, { hook_event_name: 'Stop', cwd: doneProj, session_id: 's-done' }).stdout.trim(), '', 'phase="done" must allow CC Stop');
+
+    const rawDoneFile = JSON.parse(fs.readFileSync(sessionsFile, 'utf8'));
+    rawDoneFile.sessions[normTaskKey(doneTask)].completed = false;
+    fs.writeFileSync(sessionsFile, JSON.stringify(rawDoneFile, null, 2));
+    assert.strictEqual(runHook(claudeStopScript, { cwd: doneProj, session_id: 's-done' }).stdout.trim(), '', 'Stop guard must treat phase="done" as terminal even if completed=false');
+
+    // Codex P2: follow-up sess:* markers must not shadow active task:* records (persistence + lookup)
+    const shadowProj = path.join(tmpBase, 'proj_shadow');
+    const shadowTask = path.join(tmpBase, 'task_shadow');
+    fs.mkdirSync(shadowProj, { recursive: true });
+    fs.mkdirSync(shadowTask, { recursive: true });
+    saveWorkflowStatus(shadowTask, { project_path: shadowProj, session_id: 's-shadow', phase: 'review', status: 'in_progress', tasks: [] });
+
+    const followUpRes = spawnSync(process.execPath, [reminderHookPath], {
+      input: JSON.stringify({ prompt: 'follow up check', transcript_path: stickyTranscript, cwd: shadowProj, session_id: 's-shadow' }),
+      encoding: 'utf8',
+      env: cleanHookEnv
+    });
+    assert.strictEqual(followUpRes.status, 0);
+    upsertActiveWorkflowSession({ projectPath: shadowProj, sessionId: 's-shadow', phase: 'active', status: 'active', preserveWorkflowFieldsIfPresent: true });
+    const afterFollowUpSessions = readSessions();
+    const shadowTaskKey = normTaskKey(shadowTask);
+    assert.ok(afterFollowUpSessions[shadowTaskKey], 'Active task:* record must remain intact after follow-up prompt');
+    assert.strictEqual(afterFollowUpSessions[shadowTaskKey].phase, 'review', 'Follow-up prompt must not overwrite task:* phase');
+    assert.strictEqual(
+      Object.keys(afterFollowUpSessions).some((k) => k.startsWith('sess:') && afterFollowUpSessions[k].session_id === 's-shadow'),
+      false,
+      'Follow-up prompt must not leave a shadowing sess:* record while active task:* exists'
+    );
+    const stopAfterFollowUp = JSON.parse(runHook(claudeStopScript, { cwd: shadowProj, session_id: 's-shadow' }).stdout.trim());
+    assert.strictEqual(stopAfterFollowUp.decision, 'block', 'Stop guard must still block after follow-up prompt');
+    assert.ok(stopAfterFollowUp.reason.includes('phase=review'), `Expected phase=review block, got ${stopAfterFollowUp.reason}`);
+
+    // Direct lookup & konohaMarkSessionActive ranking when a newer synthetic sess:* record exists alongside blank-sid task:*
+    const lookupProj = path.join(tmpBase, 'proj_lookup');
+    const lookupTask = path.join(tmpBase, 'task_lookup');
+    fs.mkdirSync(lookupProj, { recursive: true });
+    fs.mkdirSync(lookupTask, { recursive: true });
+    saveWorkflowStatus(lookupTask, { project_path: lookupProj, session_id: '', phase: 'execute', status: 'in_progress', tasks: [] });
+    const storePreLookup = JSON.parse(fs.readFileSync(sessionsFile, 'utf8'));
+    const normLookupProj = (process.platform === 'win32' ? path.resolve(lookupProj).toLowerCase() : path.resolve(lookupProj)).replace(/\\/g, '/');
+    storePreLookup.sessions[`sess:${normLookupProj}::s-lookup`] = {
+      key: `sess:${normLookupProj}::s-lookup`,
+      project_path: normLookupProj,
+      session_id: 's-lookup',
+      task_dir: '',
+      phase: 'active',
+      status: 'active',
+      spawn_pending: false,
+      awaiting_human: false,
+      completed: false,
+      pending_agents: [],
+      active_child_dispatches: 0,
+      last_child_started_at: 0,
+      updated_at: Date.now() + 60000
+    };
+    fs.writeFileSync(sessionsFile, JSON.stringify(storePreLookup, null, 2));
+
+    const stopOnLookup = JSON.parse(runHook(claudeStopScript, { cwd: lookupProj, session_id: 's-lookup' }).stdout.trim());
+    assert.strictEqual(stopOnLookup.decision, 'block', 'Lookup must prefer real task:* over newer synthetic sess:*');
+    assert.ok(stopOnLookup.reason.includes('phase=execute'), `Expected phase=execute block, got ${stopOnLookup.reason}`);
+
+    const helperProbeScript = path.join(hookBinDir, 'probe_workflow_helper.js');
+    fs.writeFileSync(
+      helperProbeScript,
+      `const fs = require('fs'); const path = require('path'); const os = require('os');\n${buildWorkflowHookHelperSource()}\nkonohaMarkSessionActive(process.argv[2], process.argv[3]);\nprocess.stdout.write(JSON.stringify(konohaFindActiveWorkflow(process.argv[2], process.argv[3], '')) + '\\n');\n`,
+      'utf8'
+    );
+    const probeRes = spawnSync(process.execPath, [helperProbeScript, lookupProj, 's-lookup'], { encoding: 'utf8', env: cleanHookEnv });
+    assert.strictEqual(probeRes.status, 0, `Helper probe failed: ${probeRes.stderr}`);
+    const chosenWf = JSON.parse(probeRes.stdout.trim());
+    assert.strictEqual(chosenWf.phase, 'execute', 'konohaMarkSessionActive + konohaFindActiveWorkflow must retain active task:* workflow');
+    assert.strictEqual(Boolean(chosenWf.task_dir), true, 'Chosen workflow must have real task_dir');
 
     console.log('PASS: test_ownership_and_hook_scoping.js');
   } finally {
