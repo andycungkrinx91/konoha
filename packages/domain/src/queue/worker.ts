@@ -393,7 +393,7 @@ export function detectExecutingAgent(prompt = '', output = '', fallback: string 
 
   // Fallback heuristic from prompt keywords (check specialized 3D/security before generic bug/fix/design)
   const lower = p.toLowerCase();
-  if (lower.includes('3d') || lower.includes('blender') || lower.includes('glb') || lower.includes('gltf') || lower.includes('manifold') || lower.includes('yamanaka')) {
+  if (lower.includes('3d') || lower.includes('forma') || lower.includes('glb') || lower.includes('gltf') || lower.includes('manifold') || lower.includes('yamanaka')) {
     return '3D Specialist Yamanaka';
   }
   if (lower.includes('backend') || lower.includes('bug') || lower.includes('fix') || lower.includes('docker') || lower.includes('api') || lower.includes('server')) {

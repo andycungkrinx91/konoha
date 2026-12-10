@@ -1499,7 +1499,7 @@
                 <mxCell id="p17-spec" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ede9fe;strokeColor=#7c3aed;fontStyle=1;align=center;agent=yamanaka;" value="Spec Synthesis + Richness Floor&#10;enrichSynthesizedSpec" vertex="1">
                     <mxGeometry height="110" width="240" x="700" y="280" as="geometry" />
                 </mxCell>
-                <mxCell id="p17-blender" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fef3c7;strokeColor=#d97706;fontStyle=1;align=center;agent=yamanaka;" value="Headless Forma 3D Build &amp; Refine&#10;forma-3d / forma-mcp · zero Blender" vertex="1">
+                <mxCell id="p17-forma" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fef3c7;strokeColor=#d97706;fontStyle=1;align=center;agent=yamanaka;" value="Headless Forma 3D Build &amp; Refine&#10;forma-3d / forma-mcp · zero Blender" vertex="1">
                     <mxGeometry height="110" width="240" x="1020" y="280" as="geometry" />
                 </mxCell>
                 <mxCell id="p17-preview" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontStyle=1;align=center;agent=yamanaka;" value="Preview Render&#10;Three.js + PMREM IBL" vertex="1">
@@ -1535,10 +1535,10 @@
                 <mxCell id="p17-e2" edge="1" parent="1" source="p17-router" target="p17-spec" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;strokeWidth=2;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="">
                     <mxGeometry relative="1" as="geometry" />
                 </mxCell>
-                <mxCell id="p17-e3" edge="1" parent="1" source="p17-spec" target="p17-blender" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;strokeWidth=2;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="">
+                <mxCell id="p17-e3" edge="1" parent="1" source="p17-spec" target="p17-forma" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;strokeWidth=2;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="">
                     <mxGeometry relative="1" as="geometry" />
                 </mxCell>
-                <mxCell id="p17-e4" edge="1" parent="1" source="p17-blender" target="p17-preview" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#d97706;strokeWidth=2;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="">
+                <mxCell id="p17-e4" edge="1" parent="1" source="p17-forma" target="p17-preview" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#d97706;strokeWidth=2;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="">
                     <mxGeometry relative="1" as="geometry" />
                 </mxCell>
                 <mxCell id="p17-e5" edge="1" parent="1" source="p17-request" target="p17-evidence" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="">
@@ -1550,7 +1550,7 @@
                 <mxCell id="p17-e7" edge="1" parent="1" source="p17-spec" target="p17-budget" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="">
                     <mxGeometry relative="1" as="geometry" />
                 </mxCell>
-                <mxCell id="p17-e8" edge="1" parent="1" source="p17-blender" target="p17-ibl" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="">
+                <mxCell id="p17-e8" edge="1" parent="1" source="p17-forma" target="p17-ibl" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="">
                     <mxGeometry relative="1" as="geometry" />
                 </mxCell>
                 <mxCell id="p17-e9" edge="1" parent="1" source="p17-preview" target="p17-export" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;strokeWidth=2;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="">

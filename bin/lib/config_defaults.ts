@@ -111,11 +111,7 @@ const CONFIG_DEFAULTS: Readonly<Record<string, ConfigValue>> = Object.freeze({
   nine_router_api_key: null,
   openai_base_url: 'https://api.openai.com/v1',
   anthropic_base_url: 'https://api.anthropic.com/v1',
-  // 3D pipeline
-  blender_release_index: 'https://download.blender.org/release/',
-  blender_bin: null,
-  dcc_mcp_version: null,
-  dcc_mcp_pypi_url: 'https://pypi.org/pypi/dcc-mcp-blender/json',
+  // 3D pipeline (Headless Forma 3D)
   telegram_api_url: 'https://api.telegram.org',
   uv_install_url: 'https://astral.sh/uv',
   npm_registry_url: 'https://registry.npmjs.org',
@@ -195,11 +191,6 @@ const ENV_ALIASES: Readonly<Record<string, ReadonlyArray<string>>> = Object.free
   wikipedia_url: ['KONOHA_WIKIPEDIA_URL'],
   skills_registry_url: ['KONOHA_SKILLS_REGISTRY_URL'],
   taste_skill_docs_url: ['KONOHA_TASTE_SKILL_DOCS'],
-  blender_release_index: ['KONOHA_BLENDER_RELEASE_INDEX'],
-  // local toolchain
-  blender_bin: ['KONOHA_BLENDER_BIN'],
-  dcc_mcp_version: ['KONOHA_DCC_MCP_VERSION'],
-  dcc_mcp_pypi_url: ['KONOHA_DCC_MCP_PYPI_URL'],
   telegram_api_url: ['KONOHA_TELEGRAM_API_URL'],
   uv_install_url: ['KONOHA_UV_INSTALL_URL'],
   npm_registry_url: ['KONOHA_NPM_REGISTRY_URL'],

@@ -1478,7 +1478,7 @@ Doctor checks, in order:
 | Runtime files | compiled modules under `~/.konoha/dist/src/` (`file_tools_mcp.js`, `file_tools_router.js`, `file_tools_launcher.js`, `tools_savings_logger.js`, `mcp_tool_manifest.json`, `file_tools_launcher.sh`, `server.js`, `migrate.js`), workspace `packages/`/`apps/`, plus `konoha.db` | restores from package templates and compiled artifacts |
 | MCP config | `mcp_config.json` parses and registers `konoha`, `aislop` | re-registers via the Antigravity manager |
 | Client integrations | `GEMINI.md`, `agents.yaml`, Cursor, Claude Code, Command Code, OpenCode, Codex, OMP, Antigravity, Pi | reports only |
-| 3D toolchain | the Yamanaka toolchain: Blender binary, `dcc-mcp-blender`, Three.js, Manifold-3D | reports only; install from `/3d/setup`, which installs each component independently and returns per-component errors |
+| 3D toolchain | the Yamanaka headless Forma 3D engine: `forma-3d` / `forma-mcp`, Three.js, Manifold-3D | reports only; install or refresh from `/3d/setup` or `konoha init` |
 | RTK | `rtk` binary on `PATH` | reports only |
 | SDLC governance | enabled bridges for cross-provider review; `antislop` attached to `kage` | restores the skill |
 
@@ -1537,7 +1537,7 @@ container system start                                  # once per boot
 KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox
 ```
 
-That still runs a **Linux** guest, so it reproduces the clean room (including `--shard=I/N` slices) but not macOS host behaviour — the `/var` → `/private/var` symlink, case-insensitive APFS, the `.dmg` Blender branch. Native macOS host semantics require either a real Mac running `CI=true pnpm test` or the `macos-latest` CI leg (`docs/CI.md`).
+That still runs a **Linux** guest, so it reproduces the clean room (including `--shard=I/N` slices) but not macOS host behaviour — the `/var` → `/private/var` symlink and case-insensitive APFS. Native macOS host semantics require either a real Mac running `CI=true pnpm test` or the `macos-latest` CI leg (`docs/CI.md`).
 
 The runner discovers every `tests/test_*.ts` (plus `*.test.ts` and `verify_*.ts`), builds one golden seed, and copies it per suite with `HOME`, `USERPROFILE`, and `KONOHA_DB_PATH` redirected at the copy — `USERPROFILE` matters because `os.homedir()` ignores `HOME` on Windows. A suite that needs your real `~/.konoha` is a defect in the suite. Details and the isolation contract are in `docs/QA-AUTOMATION.md` and `docs/CI.md`.
 
@@ -1561,7 +1561,7 @@ Symptom first. Every entry names the observed message, the cause, and the recove
 | `EACCES` on global install | installing into a root-owned prefix | use a user-owned prefix, never `sudo` |
 | Web UI unreachable | different port configured or process died | read `ui_port` from `~/.konoha/config.json`; `curl 127.0.0.1:<port>/api/v1/health` |
 | Web UI serves an old build after `konoha ui build` | the server cached the previous handler at startup | Ctrl+C the terminal, then `konoha ui start` again |
-| 3D toolchain install ends at stage `Manual Install Required` on macOS | Blender is published there only as a `.dmg`, which the installer does not mount | `brew install --cask blender`, then re-run the toolchain check; `dcc-mcp-blender` needs a working Blender, so it reports `Blender must be installed first` until then, and both failures appear in the response's `errors[]` |
+| 3D toolchain reports `forma-3d` offline or degraded | `forma-3d` binary not yet installed in `~/.konoha/tools/forma` or disabled via `KONOHA_FORMA_DISABLE=1` | Click Install/Verify on `/3d/setup` or re-run `konoha init`; the headless Three.js + Manifold-3D watertight fallback remains active automatically |
 | Web UI redirects `307` to the gate | unauthenticated request, by design | log in; first run uses the bootstrap password |
 
 ### 14.1 Upgrade that refuses to run

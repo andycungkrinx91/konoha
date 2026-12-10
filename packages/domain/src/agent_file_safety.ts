@@ -56,7 +56,7 @@ export const DEFAULT_ROLE_DESCRIPTIONS: Readonly<Record<string, string>> = Objec
   'anbu': 'Backend, DevOps, and bug-fixing specialist for APIs, databases, CI/CD, infrastructure deployment, and QA automation',
   'tokubetsu-jonin': 'Scribe for technical documentation, API specs, runbooks, and reports',
   'akatsuki': 'Red-team and blue-team security specialist; authorized security execution only',
-  'yamanaka': 'Generative 3D and spatial specialist for Three.js/Manifold synthesis, live Blender editing, and PBR asset delivery',
+  'yamanaka': '2D and 3D generative art specialist for headless Forma 3D watertight synthesis, pure-script 2D/3D cinematic image & video generation, and PBR asset delivery',
   'advisor': 'Always-on idle foreman started from turn 0 to review all agent outputs against plan, TODOs, and goals and directly steer drifting agents'
 });
 

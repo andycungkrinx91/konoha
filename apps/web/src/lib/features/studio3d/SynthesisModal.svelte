@@ -185,7 +185,7 @@
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[10px] uppercase font-bold tracking-wider" style="color: var(--color-text-muted);">Stage 2 Finisher</span>
                 <span class="text-[10px] font-mono px-1.5 py-0.5 rounded {pipeline?.stage2Status === 'done' ? 'badge-status-success' : pipeline?.stage2Status === 'running' ? 'badge-accent-themed' : 'badge-status-info'}">
-                  {pipeline?.stage2Status === 'running' && pipeline?.blenderStep ? `step ${pipeline.blenderStep}/6` : (pipeline?.stage2Status || 'pending')}
+                  {pipeline?.stage2Status === 'running' && pipeline?.refineStep ? `step ${pipeline.refineStep}/6` : (pipeline?.stage2Status || 'pending')}
                 </span>
               </div>
               <p class="text-xs font-bold mt-1" style="color: var(--color-text);">{formatFinisherBadge(pipeline?.stage2Finisher)}</p>

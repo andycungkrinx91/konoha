@@ -261,8 +261,8 @@ function testDoctorClientCoverage(): void {
   }
 
   const status = doctor3d.get3DStatus();
-  assert.strictEqual(status.blender.installed, false);
-  assert.strictEqual(status.dcc_mcp.installed, false);
+  assert.strictEqual('blender' in status, false);
+  assert.strictEqual('dcc_mcp' in status, false);
   assert.ok('forma' in status);
 
   const row = rows.find((r: { component?: string }) => (r.component || '') === '3D Headless Forma Engine');

@@ -661,8 +661,8 @@ export function optimizeReport(keyword: string | null = null, agentName: string 
 const AUTOLOAD_SKILL_STOPWORDS = new Set(
   'with from this that have make into then more some when will also about your using need want only after before first last each every both between under over task build create setup update test help work code'.split(' ')
 );
-const YAMANAKA_MEDIA_SKILL_RE = /^(?:yamanaka-skill|threlte-|anime-|motion-production|cinema|rigging|live2d|blender)/i;
-const EXPLICIT_3D_ANIME_PROMPT_RE = /\b(?:three\.?js|threejs|webgl|threlte|blender|gltf|glb|3d\s+(?:model|scene|asset|mesh|avatar|mascot|world|island|render)|anime|cel[- ]?shad(?:ing|er)|shader|glsl|mascot|sakuga|rigging|live2d|sprite\s+rig|cinema(?:tic)?\s+(?:camera|film|render|video)|video\s+production|animation\s+film)\b/i;
+const YAMANAKA_MEDIA_SKILL_RE = /^(?:yamanaka-skill|threlte-|anime-|motion-production|cinema|rigging|live2d|forma)/i;
+const EXPLICIT_3D_ANIME_PROMPT_RE = /\b(?:three\.?js|threejs|webgl|threlte|forma-3d|gltf|glb|3d\s+(?:model|scene|asset|mesh|avatar|mascot|world|island|render)|anime|cel[- ]?shad(?:ing|er)|shader|glsl|mascot|sakuga|rigging|live2d|sprite\s+rig|cinema(?:tic)?\s+(?:camera|film|render|video)|video\s+production|animation\s+film)\b/i;
 const HOST_META_SKILL_RE = /^(?:openbot-|openbot_|antigravity-cli-isolated-home$|conversations$|run-workflow$|swarm_)/i;
 const EXPLICIT_HOST_META_PROMPT_RE = /\b(?:openbot|swarm(?:_monitor|_pane)?|antigravity[- ]cli|run[-_ ]workflow|antigravity\s+conversations)\b/i;
 

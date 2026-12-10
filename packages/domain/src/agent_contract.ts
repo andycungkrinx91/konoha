@@ -277,7 +277,7 @@ function getClientContract(client = 'generic', options: BuildContractOptions = {
         '- **@anbu**: Backend engineering, bug fixing, DevOps, and infrastructure',
         '- **@tokubetsu-jonin**: Technical writing, documentation, runbooks, and specs',
         '- **@akatsuki**: Red-team and blue-team security specialist; authorized security execution only',
-        '- **@yamanaka**: Autonomous generative 3D model synthesis, Three.js/Manifold geometry, and live agentic Blender editing'
+        '- **@yamanaka**: Autonomous 2D & 3D generative art specialist — headless Forma 3D watertight geometry, Three.js/Manifold fallback, and pure-script 2D/3D cinematic image & video generation'
       ].join('\n');
 
   return `# Konoha Multi-Agent System & Full Runtime Specification\n\n` +

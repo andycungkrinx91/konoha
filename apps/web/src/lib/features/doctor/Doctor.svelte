@@ -86,7 +86,7 @@
     title="Environment Doctor"
     badgeText="Runtime Health & Diagnostics"
     badgeIcon={heroBadgeIcon}
-    description="Automated integrity audit and self-repair for 8 coding clients, the 3D toolchain (Blender, dcc-mcp-blender, Three.js, Manifold-3D), RTK binaries, SQLite databases, and daemon processes."
+    description="Automated integrity audit and self-repair for 8 coding clients, the headless 3D toolchain (Forma 3D, Three.js, Manifold-3D), RTK binaries, SQLite databases, and daemon processes."
     actions={heroActions}
   />
 
@@ -157,7 +157,7 @@
       <div class="space-y-4">
         <h3 class="text-lg font-black theme-text flex items-center gap-2">
           <span>3D Toolchain</span>
-          <span class="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase badge-status badge-status-info">Blender + DCC-MCP + Three.js</span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase badge-status badge-status-info">Forma 3D + Three.js + Manifold</span>
         </h3>
 
         <div class="scene-3d grid grid-cols-1 md:grid-cols-2 gap-4">

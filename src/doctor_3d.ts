@@ -31,8 +31,6 @@ export interface Doctor3DStatus {
     mode: string;
     ready_state: string;
   };
-  blender: ToolchainComponentState;
-  dcc_mcp: ToolchainComponentState;
   output_root: string;
   output_root_exists: boolean;
   threeVer: string | null;
@@ -118,17 +116,6 @@ function get3DStatus(): Doctor3DStatus {
 
   return {
     forma,
-    blender: {
-      installed: false,
-      version: null,
-      path: null,
-      ready_state: 'Removed (Headless Forma 3D Active)'
-    },
-    dcc_mcp: {
-      installed: false,
-      version: null,
-      ready_state: 'Removed (Forma MCP Active)'
-    },
     output_root: outputRoot,
     output_root_exists: fs.existsSync(outputRoot),
     threeVer,
@@ -144,7 +131,7 @@ function check3DToolchain(record: DoctorRecordFn, autoRepair = false): Doctor3DS
     record(
       '3D Headless Forma Engine',
       'HEALTHY',
-      `Headless ${formaNote} + watertight fallback (three@${status.threeVer}, manifold-3d@${status.manifoldVer}); Blender removed`
+      `Headless ${formaNote} + watertight fallback (three@${status.threeVer}, manifold-3d@${status.manifoldVer})`
     );
   } else {
     record(

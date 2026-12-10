@@ -61,7 +61,7 @@
                 <mxCell id="y3d-build" parent="y3d-lane-build" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="build_base&#10;forma_engine.ts (forma-3d / forma-mcp) + Three.js/Manifold fallback&#10;export base.glb + forma_preview.png + validateGlbHeader&#10;publish live.glb + base_mesh_ready SSE" vertex="1">
                     <mxGeometry height="120" width="380" x="40" y="55" as="geometry" />
                 </mxCell>
-                <mxCell id="y3d-blender" parent="y3d-lane-build" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="refine_forma (nodeRefineForma + forma_engine.ts)&#10;Headless Forma-Pipe PBR + studio lighting + watertight pass&#10;Zero Blender dependency · forma_3d_headless / forma_3d_three_fallback&#10;Emits forma_agent_action SSE + optional 360° turntable MP4" vertex="1">
+                <mxCell id="y3d-forma" parent="y3d-lane-build" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="refine_forma (nodeRefineForma + forma_engine.ts)&#10;Headless Forma-Pipe PBR + studio lighting + watertight pass&#10;Zero Blender dependency · forma_3d_headless / forma_3d_three_fallback&#10;Emits forma_agent_action SSE + optional 360° turntable MP4" vertex="1">
                     <mxGeometry height="120" width="490" x="500" y="55" as="geometry" />
                 </mxCell>
                 <mxCell id="y3d-inspect" parent="y3d-lane-build" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="inspect&#10;inspect_stage.ts + silhouette.ts&#10;Multi-view ratio &amp; preview check" vertex="1">
@@ -129,10 +129,10 @@
                 <mxCell id="y3d-e13" edge="1" parent="1" source="y3d-valpre" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;strokeColor=#d97706;" target="y3d-repair" value="repair (&lt;3)">
                     <mxGeometry relative="1" as="geometry" />
                 </mxCell>
-                <mxCell id="y3d-e14" edge="1" parent="1" source="y3d-build" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;" target="y3d-blender" value="base.glb">
+                <mxCell id="y3d-e14" edge="1" parent="1" source="y3d-build" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;" target="y3d-forma" value="base.glb">
                     <mxGeometry relative="1" as="geometry" />
                 </mxCell>
-                <mxCell id="y3d-e15" edge="1" parent="1" source="y3d-blender" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;" target="y3d-inspect" value="refined GLB + views">
+                <mxCell id="y3d-e15" edge="1" parent="1" source="y3d-forma" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;" target="y3d-inspect" value="refined GLB + views">
                     <mxGeometry relative="1" as="geometry" />
                 </mxCell>
                 <mxCell id="y3d-e16" edge="1" parent="1" source="y3d-inspect" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#d97706;" target="y3d-fix" value="fix">

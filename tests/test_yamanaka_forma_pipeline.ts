@@ -2,10 +2,10 @@
 'use strict';
 
 /**
- * tests/test_yamanaka_forma_blender_pipeline.ts
+ * tests/test_yamanaka_forma_pipeline.ts
  *
- * Automated unit & integration tests for the Stage-1 Forma (forma-3d / forma-mcp) ->
- * Stage-2 Blender (dcc-mcp-blender) finisher pipeline in Yamanaka 3D.
+ * Automated unit & integration tests for the headless Forma 3D (forma-3d / forma-mcp)
+ * geometry & refinement pipeline and Pure-Script 2D/3D Creative Studio in Yamanaka.
  */
 
 const assert = require('assert');
@@ -13,7 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const TMP_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-forma-blender-'));
+const TMP_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-forma-pipeline-'));
 const TEST_DB_PATH = path.join(TMP_ROOT, 'forma_test.db');
 process.env.KONOHA_DB_PATH = TEST_DB_PATH;
 process.env.KONOHA_3D_OUTPUT_DIR = path.join(TMP_ROOT, '3d-output');
@@ -77,7 +77,7 @@ const SAMPLE_SPEC = {
 };
 
 async function runTests(): Promise<void> {
-  console.log('Running test_yamanaka_forma_blender_pipeline.ts...');
+  console.log('Running test_yamanaka_forma_pipeline.ts...');
 
   const conn = getConnection(TEST_DB_PATH);
   setupSchema(conn);
@@ -153,7 +153,8 @@ async function runTests(): Promise<void> {
   // Doctor 3D reports headless Forma 3D without Blender rows
   const docStatus = get3DStatus();
   assert.strictEqual(docStatus.forma.available, true);
-  assert.strictEqual(docStatus.blender.installed, false);
+  assert.strictEqual('blender' in docStatus, false);
+  assert.strictEqual('dcc_mcp' in docStatus, false);
   const docRows: Array<{ component: string; status: string; detail: string }> = [];
   check3DToolchain((component: string, st: string, detail: string) => {
     docRows.push({ component, status: st, detail });
@@ -277,7 +278,7 @@ async function runTests(): Promise<void> {
 runTests()
   .then(() => {
     fs.rmSync(TMP_ROOT, { recursive: true, force: true });
-    console.log('All test_yamanaka_forma_blender_pipeline assertions passed cleanly!');
+    console.log('All test_yamanaka_forma_pipeline assertions passed cleanly!');
   })
   .catch((err) => {
     fs.rmSync(TMP_ROOT, { recursive: true, force: true });
