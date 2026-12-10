@@ -133,13 +133,14 @@ function extractUserPromptText(raw: string): string {
 }
 
 const STRICT_KONOHA_INVOCATION_RE = /^\s*(?:>\s*)?(\/(?:konoha|sannin|genin|kage|chunin|jonin|anbu|tokubetsu-jonin|tokubetsu_jonin|akatsuki|yamanaka)|\/?@(?:konoha|sannin|genin|kage|chunin|jonin|anbu|tokubetsu-jonin|tokubetsu_jonin|akatsuki|yamanaka))(?=$|[\s:,!?.])/i;
+const EXPANDED_KONOHA_COMMAND_RE = /^\s*(?:>\s*)?Run the Konoha workflow for:/i;
 
 const KONOHA_COMMAND_PREFIX_RE = STRICT_KONOHA_INVOCATION_RE;
 
 function isKonohaInvocationPrompt(promptText: unknown): boolean {
   if (!promptText || typeof promptText !== 'string') return false;
   const clean = extractUserPromptText(promptText);
-  return STRICT_KONOHA_INVOCATION_RE.test(clean);
+  return STRICT_KONOHA_INVOCATION_RE.test(clean) || EXPANDED_KONOHA_COMMAND_RE.test(clean);
 }
 
 function _extractRowText(rawContent: unknown): string {

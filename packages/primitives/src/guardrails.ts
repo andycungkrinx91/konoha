@@ -10,13 +10,18 @@ export interface GuardrailViolation {
   reason: string;
 }
 
+export interface GuardrailCheckOptions {
+  requireRtk?: boolean;
+}
+
 /**
  * Checks a shell command string against the konoha guardrails.
  */
-function checkCommandGuardrails(command: unknown): GuardrailViolation | null {
+function checkCommandGuardrails(command: unknown, options?: GuardrailCheckOptions): GuardrailViolation | null {
   if (typeof command !== 'string') return null;
   var cmd = command.trim();
   if (!cmd) return null;
+  var requireRtk = Boolean(options && options.requireRtk);
 
   var REASON_DESTRUCTIVE =
     'DESTRUCTIVE COMMAND BLOCKED: this command matches a konoha destructive-command guardrail ' +
@@ -291,6 +296,18 @@ function checkCommandGuardrails(command: unknown): GuardrailViolation | null {
     if (secV) return secV;
     if (isFirstStage && READ_BYPASS_BINARIES.indexOf(parsed.bin) !== -1) {
       return { category: 'read-bypass', reason: REASON_READ_BYPASS };
+    }
+    var RTK_REQUIRED_BINARIES = [
+      'git', 'gh', 'glab', 'npm', 'npx', 'pnpm', 'yarn', 'pytest', 'cargo',
+      'go', 'docker', 'kubectl', 'tsc', 'eslint', 'prettier', 'vitest', 'jest',
+      'playwright', 'ruff', 'mypy', 'pip', 'uv', 'curl', 'wget', 'psql', 'aws',
+      'dotnet', 'mvn', 'phpunit', 'phpstan', 'konoha'
+    ];
+    if (requireRtk && isFirstStage && !parsed.rtk && RTK_REQUIRED_BINARIES.indexOf(parsed.bin) !== -1) {
+      return {
+        category: 'rtk-required',
+        reason: 'KONOHA RTK RULE VIOLATION: Prefix "' + parsed.bin + '" with "rtk" (e.g., "rtk ' + stageStr.trim() + '"). Raw "' + parsed.bin + '" without "rtk" is blocked inside Konoha workflows.'
+      };
     }
     return null;
   }

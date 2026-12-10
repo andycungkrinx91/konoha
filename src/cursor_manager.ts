@@ -5,6 +5,12 @@ import path = require('path');
 import { spawnSync } from 'child_process';
 import configAccess = require('@konoha/kernel');
 import cursorRules = require('./cursor_rules');
+import {
+  CURSOR_ENFORCEMENT_EVENTS,
+  upsertCursorHookCommand,
+  stripKonohaCursorHooks,
+  writeCursorEnforcementHookScript
+} from './cursor_hooks';
 import antigravityCommon = require('./mcp_clients/common');
 import deployUtils = require('./deploy_utils');
 import agentFileSafety = require('@konoha/domain');
@@ -319,11 +325,7 @@ function _cleanupCursorSessionStartHook(hooksFilePath: string, opts: Record<stri
   if (!fileExists(hooksFilePath)) return;
   try {
     const config = JSON.parse(fs.readFileSync(hooksFilePath, 'utf-8')) as AnyRec;
-    if (!Array.isArray(config?.hooks?.sessionStart)) return;
-    const before = config.hooks.sessionStart.length;
-    config.hooks.sessionStart = config.hooks.sessionStart.filter((h: AnyRec) => !(typeof h?.command === 'string' && h.command.includes('cursor_bootstrap.js')));
-    if (config.hooks.sessionStart.length === before) return;
-    if (config.hooks.sessionStart.length === 0) delete config.hooks.sessionStart;
+    if (!stripKonohaCursorHooks(config)) return;
     backupMgr().ensureBackupBeforeModify(hooksFilePath, { client: 'cursor', scope: 'global', ...opts });
     fs.writeFileSync(hooksFilePath, JSON.stringify(config, null, 2) + '\n');
   } catch (err) {
@@ -369,16 +371,26 @@ function registerCursorHooks(silent: boolean | Record<string, unknown> = true, a
     ? path.join(konohaHome, 'dist', 'src', 'cursor_bootstrap.js')
     : CURSOR_BOOTSTRAP_PATH;
   const bootstrapCmd = `"${process.execPath}" "${bootstrapPath}"`;
-  const existing: AnyRec[] = Array.isArray(config.hooks.sessionStart) ? config.hooks.sessionStart : [];
-  const existingBootstrap = existing.find((h: AnyRec) => typeof h?.command === 'string' && h.command.includes('cursor_bootstrap.js'));
+  let enforcementJs = path.join(home, '.local', 'bin', 'konoha-cursor-hook.js');
+  try {
+    enforcementJs = writeCursorEnforcementHookScript(home);
+  } catch (err) {
+    require('@konoha/kernel').swallow(err, 'cursor_manager:writeEnforcementHook');
+  }
+  const enforcementCmd = `"${process.execPath}" "${enforcementJs}"`;
   let changed = false;
-  if (!existingBootstrap) {
-    config.hooks.sessionStart = [...existing, { command: bootstrapCmd }];
-    changed = true;
-  } else if (existingBootstrap.command !== bootstrapCmd) {
-    existingBootstrap.command = bootstrapCmd;
-    config.hooks.sessionStart = existing;
-    changed = true;
+  const bootRes = upsertCursorHookCommand(Array.isArray(config.hooks.sessionStart) ? config.hooks.sessionStart : [], 'cursor_bootstrap.js', bootstrapCmd);
+  config.hooks.sessionStart = bootRes.list;
+  if (bootRes.changed) changed = true;
+  for (const eventKey of CURSOR_ENFORCEMENT_EVENTS) {
+    const res = upsertCursorHookCommand(Array.isArray(config.hooks[eventKey]) ? config.hooks[eventKey] : [], 'konoha-cursor-hook.js', enforcementCmd);
+    config.hooks[eventKey] = res.list;
+    if (res.changed) changed = true;
+  }
+  if (getRtkCommand()) {
+    const rtkRes = upsertCursorHookCommand(Array.isArray(config.hooks.beforeShellExecution) ? config.hooks.beforeShellExecution : [], 'rtk hook cursor', 'rtk hook cursor');
+    config.hooks.beforeShellExecution = rtkRes.list;
+    if (rtkRes.changed) changed = true;
   }
   if (changed) {
     if (fileExists(cursorHooksGlobal)) {
@@ -620,6 +632,10 @@ function removeCursorConfig(silent = true, options: Record<string, unknown> = {}
   _removeGlobalCursorAgents(path.join(home, '.cursor', 'agents'));
   _cleanCursorCliPermissions(silent, home, options);
   registerCursorHooks(silent, false, options);
+  const cursorHookJs = path.join(home, '.local', 'bin', 'konoha-cursor-hook.js');
+  if (fileExists(cursorHookJs)) {
+    try { fs.unlinkSync(cursorHookJs); } catch (_) { /* best-effort */ }
+  }
 }
 
 function getCursorStatus(): AnyRec {

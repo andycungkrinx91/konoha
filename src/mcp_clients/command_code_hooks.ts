@@ -79,7 +79,7 @@ if (SHELL_TOOL_NAMES.indexOf(toolName) !== -1) {
   const command = [ti.command, ti.cmd, input.command, input.cmd]
     .find(function (v) { return typeof v === 'string' && v.length > 0; }) || '';
   if (command) {
-    const violation = checkCommandGuardrails(command);
+    const violation = checkCommandGuardrails(command, { requireRtk: true });
     if (violation) {
       process.stdout.write(JSON.stringify({
         suppressOutput: false,
