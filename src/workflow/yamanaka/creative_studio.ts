@@ -556,6 +556,52 @@ function renderPureScript3DTurntableFrame(
   }
 }
 
+function buildCreativeVideoResult(
+  base: {
+    engine: 'forma_3d_headless' | 'yamanaka_pure_script_2d';
+    output_type: CreativeOutputType;
+    art_style: string;
+    job_id: string;
+    output_dir: string;
+    script_path: string;
+    image_path: string | null;
+    video_path: string;
+    width: number;
+    height: number;
+    fps: number;
+    duration_sec: number;
+    frame_count: number;
+    warnings: string[];
+    storyboard_path?: string | null;
+    glb_path?: string | null;
+    forma_script_path?: string | null;
+  },
+  enc: { ok: boolean; error?: string }
+): CreativeGenerationResult {
+  return {
+    success: enc.ok,
+    engine: base.engine,
+    output_type: base.output_type,
+    art_style: base.art_style,
+    job_id: base.job_id,
+    output_dir: base.output_dir,
+    script_path: base.script_path,
+    image_path: base.image_path,
+    video_path: enc.ok ? base.video_path : null,
+    ...(base.storyboard_path !== undefined ? { storyboard_path: base.storyboard_path } : {}),
+    ...(base.glb_path !== undefined ? { glb_path: base.glb_path } : {}),
+    ...(base.forma_script_path !== undefined ? { forma_script_path: base.forma_script_path } : {}),
+    width: base.width,
+    height: base.height,
+    fps: base.fps,
+    duration_sec: base.duration_sec,
+    frame_count: base.frame_count,
+    blender_used: false,
+    warnings: base.warnings,
+    ...(enc.ok ? {} : { error: enc.error })
+  };
+}
+
 export async function runYamanakaCreativeStudio(
   input: CreativeGenerationInput
 ): Promise<CreativeGenerationResult> {
@@ -636,8 +682,7 @@ export async function runYamanakaCreativeStudio(
     if (!enc.ok) warnings.push(`MP4 encoding skipped: ${enc.error}`);
     fs.writeFileSync(scriptPath, JSON.stringify({ job_id: jobId, output_type: outputType, prompt, art_style: style.id, width, height, fps, duration_sec: durationSec, total_frames: totalFrames }, null, 2));
 
-    return {
-      success: enc.ok,
+    return buildCreativeVideoResult({
       engine: 'yamanaka_pure_script_2d',
       output_type: outputType,
       art_style: style.id,
@@ -645,17 +690,15 @@ export async function runYamanakaCreativeStudio(
       output_dir: outputDir,
       script_path: scriptPath,
       image_path: posterPath,
-      video_path: enc.ok ? videoPath : null,
+      video_path: videoPath,
       storyboard_path: storyboardPath,
       width,
       height,
       fps,
       duration_sec: durationSec,
       frame_count: totalFrames,
-      blender_used: false,
-      warnings,
-      ...(enc.ok ? {} : { error: enc.error })
-    };
+      warnings
+    }, enc);
   }
 
   // 3d_image or 3d_video via headless Forma 3D graph (zero Blender)
@@ -718,8 +761,7 @@ export async function runYamanakaCreativeStudio(
   if (!enc.ok) warnings.push(`3D MP4 encoding skipped: ${enc.error}`);
   fs.writeFileSync(scriptPath, JSON.stringify({ job_id: jobId, output_type: outputType, prompt, art_style: style.id, glb_path: glbPath, forma_script_path: formaScriptPath, video_path: enc.ok ? videoPath : null, fps, duration_sec: durationSec }, null, 2));
 
-  return {
-    success: enc.ok,
+  return buildCreativeVideoResult({
     engine: 'forma_3d_headless',
     output_type: outputType,
     art_style: style.id,
@@ -727,7 +769,7 @@ export async function runYamanakaCreativeStudio(
     output_dir: outputDir,
     script_path: scriptPath,
     image_path: imagePath,
-    video_path: enc.ok ? videoPath : null,
+    video_path: videoPath,
     glb_path: glbPath,
     forma_script_path: formaScriptPath,
     width,
@@ -735,8 +777,6 @@ export async function runYamanakaCreativeStudio(
     fps,
     duration_sec: durationSec,
     frame_count: totalFrames,
-    blender_used: false,
-    warnings,
-    ...(enc.ok ? {} : { error: enc.error })
-  };
+    warnings
+  }, enc);
 }

@@ -364,6 +364,44 @@ async function _handlePromptEnqueue(rawText: string, chatId: number | string, ms
   await notifierModule.sendTelegramMessage(reply, { force: true, chat_id: chatId, parse_mode: 'HTML' });
 }
 
+async function _applyPendingCustomGateReply(incomingChatId: string, chatId: string | number, rawText: string): Promise<{ handled: boolean; response?: unknown }> {
+  const pendingCustom = _pendingCustomGateByChat.get(incomingChatId);
+  if (!pendingCustom) return { handled: false };
+  _pendingCustomGateByChat.delete(incomingChatId);
+  if (Date.now() > pendingCustom.expiresAt || rawText.startsWith('/')) return { handled: false };
+  const task = sdlcTyped.getTask(pendingCustom.taskId);
+  if (!task) return { handled: false };
+  const outcome = tryApplyWorkflowGateVerdict(task, false, rawText);
+  if (outcome.handled) {
+    const msg = outcome.ok
+      ? `<b>✍️ [CUSTOM REFINEMENT APPLIED]</b>\nTask <code>${escapeHtml(task.id)}</code> updated (status: <b>${escapeHtml(outcome.newStatus || task.status)}</b>).`
+      : `<b>⚠️ [REFINEMENT REJECTED]</b>\nTask <code>${escapeHtml(task.id)}</code>: ${escapeHtml(outcome.error || 'Failed to apply refinement')}`;
+    return { handled: true, response: await notifierModule.sendTelegramMessage(msg, { force: true, chat_id: chatId, parse_mode: 'HTML' }) };
+  }
+  const existingEvidence = task.evidence && typeof task.evidence === 'object' ? task.evidence : undefined;
+  sdlcTyped.updateTask(task.id, {
+    status: task.status === 'pending_human_signoff' ? 'remediating' : 'pending_plan_approval',
+    evidence: { ...existingEvidence, custom_refinement: rawText }
+  });
+  return {
+    handled: true,
+    response: await notifierModule.sendTelegramMessage(`<b>✍️ [CUSTOM REFINEMENT RECORDED]</b>\nTask <code>${escapeHtml(task.id)}</code> refinement saved.`, { force: true, chat_id: chatId, parse_mode: 'HTML' })
+  };
+}
+
+async function _clearWebhookOn409(token: string): Promise<void> {
+  if (_webhookClearedForToken === token) return;
+  _webhookClearedForToken = token;
+  try {
+    await fetch(`${String(getConfigValue('telegram_api_url'))}/bot${token}/deleteWebhook?drop_pending_updates=false`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(8000)
+    });
+  } catch (delErr) {
+    swallow(delErr, 'telegram.poller.deleteWebhookOn409');
+  }
+}
+
 /**
  * Handle an incoming authorized message.
  */
@@ -378,39 +416,8 @@ async function handleMessage(msg: TelegramMessage | null | undefined): Promise<u
   const rawText = msg.text.trim();
   const chatId = msg.chat.id;
 
-  // Complete pending "Input your own choice" HITL refinement if user replies with plain text.
-  const pendingCustom = _pendingCustomGateByChat.get(incomingChatId);
-  if (pendingCustom) {
-    if (Date.now() > pendingCustom.expiresAt || rawText.startsWith('/')) {
-      _pendingCustomGateByChat.delete(incomingChatId);
-    } else {
-      _pendingCustomGateByChat.delete(incomingChatId);
-      const task = sdlcTyped.getTask(pendingCustom.taskId);
-      if (task) {
-        const outcome = tryApplyWorkflowGateVerdict(task, false, rawText);
-        if (outcome.handled && outcome.ok) {
-          return notifierModule.sendTelegramMessage(
-            `<b>✍️ [CUSTOM REFINEMENT APPLIED]</b>\nTask <code>${escapeHtml(task.id)}</code> updated with your instruction (status: <b>${escapeHtml(outcome.newStatus || task.status)}</b>).`,
-            { force: true, chat_id: chatId, parse_mode: 'HTML' }
-          );
-        }
-        if (outcome.handled && !outcome.ok) {
-          return notifierModule.sendTelegramMessage(
-            `<b>⚠️ [REFINEMENT REJECTED]</b>\nTask <code>${escapeHtml(task.id)}</code>: ${escapeHtml(outcome.error || 'Failed to apply refinement')}`,
-            { force: true, chat_id: chatId, parse_mode: 'HTML' }
-          );
-        }
-        sdlcTyped.updateTask(task.id, {
-          status: task.status === 'pending_human_signoff' ? 'remediating' : 'pending_plan_approval',
-          evidence: { ...(task.evidence || {}), custom_refinement: rawText }
-        });
-        return notifierModule.sendTelegramMessage(
-          `<b>✍️ [CUSTOM REFINEMENT RECORDED]</b>\nTask <code>${escapeHtml(task.id)}</code> refinement saved.`,
-          { force: true, chat_id: chatId, parse_mode: 'HTML' }
-        );
-      }
-    }
-  }
+  const customOutcome = await _applyPendingCustomGateReply(incomingChatId, chatId, rawText);
+  if (customOutcome.handled) return customOutcome.response;
 
   if (rawText.startsWith('/help') || rawText.startsWith('/start')) {
     return _handleHelpCommand(chatId);
@@ -483,17 +490,7 @@ async function pollOnce(token: string, timeout = 30, externalSignal?: AbortSigna
     });
     if (!res.ok) {
       process.stderr.write(`[telegram poller] getUpdates HTTP ${res.status}\n`);
-      if (res.status === 409 && _webhookClearedForToken !== token) {
-        _webhookClearedForToken = token;
-        try {
-          await fetch(`${String(getConfigValue('telegram_api_url'))}/bot${token}/deleteWebhook?drop_pending_updates=false`, {
-            method: 'POST',
-            signal: AbortSignal.timeout(8000)
-          });
-        } catch (delErr) {
-          swallow(delErr, 'telegram.poller.deleteWebhookOn409');
-        }
-      }
+      if (res.status === 409) await _clearWebhookOn409(token);
       return [];
     }
     const data = await res.json() as { ok?: boolean; result?: TelegramUpdate[]; description?: string };
