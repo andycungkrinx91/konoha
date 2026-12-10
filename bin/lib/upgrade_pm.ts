@@ -35,6 +35,48 @@ const EALLOWSCRIPTS_RE = /\bEALLOWSCRIPTS\b|allow-scripts|install-scripts/i;
 const INVALID_CACHE_CFG_RE = /invalid config\s+cache=|cache=false/i;
 const PNPM_BIN_DIR_PATH_RE = /ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH|ERR_PNPM_NO_GLOBAL_BIN_DIR|configured global bin directory\s+"[^"]+"\s+is not in\s+PATH/i;
 const PNPM_MATURE_AGE_RE = /ERR_PNPM_NO_MATURE_MATCHING_VERSION|minimumReleaseAge/i;
+const NETWORK_TIMEOUT_RE = /TimeoutError|aborted due to timeout|ETIMEDOUT|ESOCKETTIMEDOUT|ECONNRESET|ERR_PNPM_FETCH_|error \(23\)/i;
+
+export const PM_FETCH_TIMEOUT_MS = 600000;
+export const PM_FETCH_RETRIES = 5;
+export const PM_FETCH_RETRY_MIN_MS = 10000;
+export const PM_FETCH_RETRY_MAX_MS = 120000;
+export const PM_NETWORK_CONCURRENCY = 1;
+
+/**
+ * Build cross-OS package-manager install arguments tuned for large tarballs
+ * (`konoha-mcp` + `onnxruntime-node` > 240 MB combined) so concurrent downloads
+ * do not hit default 30s-60s fetch timeouts on Windows, macOS, or Linux.
+ */
+export function buildResilientPmInstallArgs(pm: PmName, pkgTarget: string): string[] {
+  if (pm === 'pnpm') {
+    return [
+      'add', '--global', '--force',
+      `--fetch-timeout=${PM_FETCH_TIMEOUT_MS}`,
+      `--network-concurrency=${PM_NETWORK_CONCURRENCY}`,
+      `--fetch-retries=${PM_FETCH_RETRIES}`,
+      `--fetch-retry-mintimeout=${PM_FETCH_RETRY_MIN_MS}`,
+      `--fetch-retry-maxtimeout=${PM_FETCH_RETRY_MAX_MS}`,
+      pkgTarget
+    ];
+  }
+  if (pm === 'yarn') {
+    return [
+      'global', 'add', pkgTarget, '--force',
+      '--network-timeout', String(PM_FETCH_TIMEOUT_MS),
+      '--network-concurrency', String(PM_NETWORK_CONCURRENCY)
+    ];
+  }
+  return [
+    'install', '--global', '--force', '--prefer-online', '--no-cache',
+    `--fetch-timeout=${PM_FETCH_TIMEOUT_MS}`,
+    `--fetch-retries=${PM_FETCH_RETRIES}`,
+    `--fetch-retry-mintimeout=${PM_FETCH_RETRY_MIN_MS}`,
+    `--fetch-retry-maxtimeout=${PM_FETCH_RETRY_MAX_MS}`,
+    `--maxsockets=${PM_NETWORK_CONCURRENCY}`,
+    pkgTarget
+  ];
+}
 
 const UNSAFE_PATH_CHARS_RE = /[\0\r\n"&|<>^%]/;
 
@@ -82,6 +124,12 @@ export function buildPmSpawnEnv(
   env.COREPACK_ENABLE_DOWNLOAD_PROMPT = '0';
   env.npm_config_min_release_age = '0';
   env.npm_config_minimum_release_age = '0';
+  env.npm_config_fetch_timeout = String(PM_FETCH_TIMEOUT_MS);
+  env.npm_config_fetch_retries = String(PM_FETCH_RETRIES);
+  env.npm_config_fetch_retry_mintimeout = String(PM_FETCH_RETRY_MIN_MS);
+  env.npm_config_fetch_retry_maxtimeout = String(PM_FETCH_RETRY_MAX_MS);
+  env.npm_config_maxsockets = String(PM_NETWORK_CONCURRENCY);
+  env.npm_config_network_concurrency = String(PM_NETWORK_CONCURRENCY);
 
   if (extraPathDir && extraPathDir.trim()) {
     const cleanDir = extraPathDir.trim();
@@ -273,7 +321,7 @@ export function buildInstallRetryAttempts(
   const pmName = String(pm.name || path.basename(pm.cmd)).toLowerCase();
   const variants: InstallRetryVariant[] = [];
 
-  if (pmName.includes('npm')) {
+  if (pmName.includes('npm') && !pmName.includes('pnpm')) {
     let nextArgs = [...args];
     const reasons: string[] = [];
     if (INVALID_CACHE_CFG_RE.test(raw) && nextArgs.includes('--no-cache')) {
@@ -283,6 +331,10 @@ export function buildInstallRetryAttempts(
     if (EALLOWSCRIPTS_RE.test(raw) && !nextArgs.includes('--ignore-scripts')) {
       nextArgs.push('--ignore-scripts');
       reasons.push('--ignore-scripts');
+    }
+    if (NETWORK_TIMEOUT_RE.test(raw) && !nextArgs.some((a) => a.startsWith('--fetch-timeout='))) {
+      nextArgs.push(`--fetch-timeout=${PM_FETCH_TIMEOUT_MS}`, `--maxsockets=${PM_NETWORK_CONCURRENCY}`);
+      reasons.push('extended fetch-timeout + single socket');
     }
     if (reasons.length > 0) {
       variants.push({ labelSuffix: `${reasons.join(' + ')} retry`, args: nextArgs });
@@ -307,7 +359,22 @@ export function buildInstallRetryAttempts(
         labelSuffix: 'minimum-release-age=0 retry',
         args: [...args, '--config.minimum-release-age=0']
       });
+    } else if (NETWORK_TIMEOUT_RE.test(raw) && (!args.some((a) => a.startsWith('--fetch-timeout=')) || !args.some((a) => a.startsWith('--network-concurrency=')))) {
+      const retryArgs = [...args];
+      if (!retryArgs.some((a) => a.startsWith('--fetch-timeout='))) retryArgs.push(`--fetch-timeout=${PM_FETCH_TIMEOUT_MS}`);
+      if (!retryArgs.some((a) => a.startsWith('--network-concurrency='))) retryArgs.push(`--network-concurrency=${PM_NETWORK_CONCURRENCY}`);
+      variants.push({
+        labelSuffix: 'fetch-timeout=600000 + network-concurrency=1 retry',
+        args: retryArgs
+      });
     }
+  }
+
+  if (pmName.includes('yarn') && NETWORK_TIMEOUT_RE.test(raw) && !args.includes('--network-timeout')) {
+    variants.push({
+      labelSuffix: 'network-timeout=600000 + network-concurrency=1 retry',
+      args: [...args, '--network-timeout', String(PM_FETCH_TIMEOUT_MS), '--network-concurrency', String(PM_NETWORK_CONCURRENCY)]
+    });
   }
 
   return variants;
