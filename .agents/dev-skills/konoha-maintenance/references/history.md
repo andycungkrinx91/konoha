@@ -1,10 +1,10 @@
-# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.30)
+# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.31)
 
 Read this before "fixing" the install, migrate, or upgrade path. Each row already shipped as a bug once.
 
 | Trap | Do not | Guard |
 |---|---|---|
-| Schema/version conflation | Derive `user_version` from the app version | `packages/kernel/src/db_schema.ts` is the only writer (`CURRENT_SCHEMA_VERSION = 11`); `konoha doctor` prints `schema 11, app 2.2.30` |
+| Schema/version conflation | Derive `user_version` from the app version | `packages/kernel/src/db_schema.ts` is the only writer (`CURRENT_SCHEMA_VERSION = 11`); `konoha doctor` prints `schema 11, app 2.2.31` |
 | Shelling out to migration | `spawnSync(process.execPath, [...migrate.js...])` and trust `status === 0` | in-process `runMigration()`, `tests/test_install_migrate.ts` |
 | Silent budget truncation | Cap the embedding pass below the caller's timeout | `migrate_time_budget_seconds` 900 / `install_build_migrate_timeout_ms` 900000 |
 | `konoha embed` as a recovery hint | Recommend it for partial coverage | it implies `--rebuild-embeddings` → `DELETE FROM skill_chunks` then re-embeds everything (`packages/kernel/src/vector_search.ts`). Recovery is `konoha migrate` |
@@ -77,3 +77,13 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 |---|---|---|
 | Interactive `/konoha` bypass & premature `Stop` | Client hooks checked only child env vars and lacked parent `spawn_pending` write locks and `Stop`/`session_stop`/`agent_before_settle` Gate 2 guards | `packages/domain/src/workflow/sannin-orchestrator/active_sessions.ts`, `src/{pi_blocker_template,omp_blocker_template,opencode_plugin_template}.ts`, `tests/test_ownership_and_hook_scoping.ts` |
 | `konoha upgrade --yes` failed in user workspaces or fresh releases | Global `pnpm`/`npm` inherited caller `cwd`/`INIT_CWD`/`npm_config_local_prefix` (hitting project `engines`/`.npmrc`), hit package-manager `min-release-age` cooldowns, retried wrong PMs first, or accepted unvalidated `.tar.gz`/URL inputs | `bin/lib/upgrade_pm.ts` (`resolveNeutralPmCwd`, `buildPmSpawnEnv`, `detectOwningPackageManager`, `buildRegistryTarballUrl`), `bin/lib/upgrade_registry.ts`, `bin/commands/upgrade.ts`, `tests/test_upgrade_failure_reporting.ts` |
+
+---
+
+## v2.2.31 — Telegram Two-Way Boot Recovery, LangChain Specialist Chains, Planner Guard & Headless Forma Yamanaka
+
+| Trap | Cause | Guard |
+|---|---|---|
+| Post-v2.2.26 Telegram two-way silence & immediate CLI worker exit | Phase 5 extraction dropped `web_server.ts` boot-time `startPoller()` / `queueWorker` / `telegram/notifier` wiring; `worker.ts` unref'd the CLI timer and hardcoded `agy`; `setTelegramEnabled` ran `UPDATE` without upsert; `hitl:custom:<taskId>` replies fell through to `/run` | `packages/adapters/src/http/web_server.ts` (`startTelegramBackgroundRuntime`), `packages/adapters/src/telegram/{config,poller,poller_gates}.ts`, `packages/domain/src/queue/worker.ts` (`resolveClientCliInvocation`), `bin/commands/{queue,telegram}.ts`, `tests/test_telegram_integration.ts` |
+| Stale workspace `PLAN.md` hijacking & stubbed specialist chains | `gate1_plan_compiler.ts` ingested unrelated workspace `PLAN.md` unconditionally, `applyGate1RefinementToStatus` kept stale `status.plan`, and specialist graphs lacked `@langchain/core` `RunnableSequence` execution | `src/mcp/gate1_plan_compiler.ts` (`workspacePlanMatchesPrompt`, `extractPromptRequirementClauses`), `src/mcp/gate1_refinement_router.ts`, `src/mcp/langgraph/agent_chains.ts`, `src/mcp/workflow_sannin_routing.ts`, `tests/test_agent_langgraph_workflows.ts` |
+| Blender coupling in Yamanaka & SQLite CHECK constraint drift | Legacy `nodeRefineBlender` blocked headless 3D/2D workflows while upgraded user SQLite DBs kept legacy CHECK enums | Replaced with headless Forma 3D `nodeRefineForma` (`src/workflow/yamanaka/graph.ts`), pure-script 4-mode `creative_studio.ts`, legacy CHECK-compatible storage mapping in `db_3d_schema.ts` / `db_3d_promotion.ts`, HTTP 410 retirement of `/api/v1/3d/setup/blender/*`, `tests/test_yamanaka_forma_blender_pipeline.ts`, `tests/test_yamanaka_web_api.ts` |

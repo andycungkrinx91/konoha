@@ -1,3 +1,30 @@
+## [2.2.31] - 2026-12-10
+
+### Fixed
+
+- **Telegram two-way poller, queue worker boot lifecycle, custom HITL replies, client-aware dispatch & config upsert (`packages/adapters/src/telegram/{config,poller,poller_gates}.ts`, `packages/adapters/src/http/web_server.ts`, `packages/adapters/src/http/web/controllers/services_integrations.ts`, `packages/domain/src/queue/worker.ts`, `bin/commands/{telegram,queue}.ts`)**:
+  - **Restored boot-time runtime in `konoha ui start` (`web_server.ts`)**: `startTelegramBackgroundRuntime()` loads `telegram_config` on startup (respecting `KONOHA_DISABLE_TELEGRAM_POLLER=1`), registers `telegram/notifier` on `taskNotificationBus` for outbound Kage alerts, starts `poller.startPoller()` + `queueWorker.startWorker({ unref: true })` in `two_way` mode, and tears both down cleanly inside `instance.stop()`.
+  - **Persistent CLI foreground runners (`bin/commands/{telegram,queue}.ts`)**: `konoha telegram start-poller` validates config loudly (exiting non-zero when disabled, `one_way`, or missing token) and runs poller + queue worker until `SIGINT`/`SIGTERM`; `konoha queue start-worker` passes `unref: false` and stays alive until interrupted.
+  - **Client-aware queue dispatch & custom HITL replies (`worker.ts`, `poller.ts`, `poller_gates.ts`, `config.ts`)**: `resolveClientCliInvocation()` dispatches queued tasks to the active `/session` client CLI instead of hardcoding `agy`; `hitl:custom:<taskId>` tracks pending plain-text refinements so custom HITL answers apply to the active gate; `setTelegramEnabled` uses `INSERT ... ON CONFLICT(id) DO UPDATE` while preserving existing encrypted tokens on masked resubmits; HTTP 409 conflicts trigger `deleteWebhook` recovery and poison updates cap retries at `MAX_UPDATE_RETRIES = 3`.
+- **LangGraph dispatch + `@langchain/core` specialist chains & Planner Phase stale `PLAN.md` guard (`src/mcp/langgraph/{agent_chains,agent_graphs,agent_graph_specs}.ts`, `src/mcp/langgraph/nodes/execute.ts`, `src/mcp/{gate1_plan_compiler,gate1_refinement_router,workflow_sannin_routing,workflow_sannin}.ts`)**:
+  - **Real `@langchain/core` specialist pipelines (`agent_chains.ts`, `agent_graphs.ts`)**: every specialist graph (`kage`, `akatsuki`, `anbu`, `jonin`, `genin`, `chunin`, `tokubetsu_jonin`, `yamanaka`) executes a `RunnableSequence` + `PromptTemplate` pipeline (`intake_normalize -> specialist_execute -> gate_verify`), surfaces `langchain` telemetry alongside `langgraph`, preserves `phase: 'error'` in `_buildGateNode`, deduplicates `nodesVisited`, and keeps JSON `rawOutput` synchronized with `parsedOutput`.
+  - **Planner Phase non-hijacking & full multi-agent decomposition (`gate1_plan_compiler.ts`, `gate1_refinement_router.ts`, `workflow_sannin_routing.ts`)**: `workspacePlanMatchesPrompt()` blocks unrelated workspace `PLAN.md` files from hijacking new tasks, `extractPromptRequirementClauses()` preserves every user prompt requirement in `PLAN.md`, `applyGate1RefinementToStatus()` always invalidates stale `status.plan`/`status.tasks` on feedback, `detectParallelWorkstreams()` decomposes debugging/Telegram/LangGraph/Yamanaka multi-agent prompts cleanly, and hyphenated `tokubetsu-jonin` skill lookup normalizes to `tokubetsu_jonin`.
+
+### Changed
+
+- **Yamanaka Blender removal, headless Forma 3D refinement & unlocked pure-script 2D/3D Creative Studio (`src/workflow/yamanaka/{graph,creative_studio,workflows}.ts`, `src/workflow/yamanaka/anime_story/llm_2d_art_synthesizer.ts`, `src/mcp/three_asset/{db_3d_schema,db_3d_promotion}.ts`, `src/doctor_3d.ts`, `src/mcp_tool_manifest.json`, `bin/commands/yamanaka.ts`, `packages/adapters/src/http/web/controllers/{model_3d_controller,yamanaka_creative_routes,yamanaka_studio_controller}.ts`, `apps/web/src/lib/features/{yamanaka/PureScriptStudioCard.svelte,yamanaka/YamanakaStudio.svelte,yamanaka/yamanakaClient.ts,studio3d/Tools3DSetup.svelte}`)**:
+  - Removed Blender (`blender`, `dcc-mcp-blender`) from Yamanaka's runtime graph, doctor checks, setup endpoints (`/api/v1/3d/setup/blender/{launch,close}` now return HTTP `410 Gone`), and Web UI setup page (`/3d/setup`).
+  - Replaced `nodeRefineBlender` with headless Forma 3D `nodeRefineForma` (`forma_3d_headless` / `forma_3d_three_fallback`) while preserving backward-compatible SQLite CHECK constraint mapping for upgraded user databases.
+  - Unlocked pure-script 4-mode creative synthesis (`2d_image`, `2d_video`, `3d_image`, `3d_video`) across 7 cinematic art profiles (`makoto_shinkai`, `ghibli_painterly`, `cyberpunk_noir`, `ukiyo_e_ink`, `dark_fantasy_cel`, `synthwave_vector`, `surrealist_dreamscape`) with expanded 256 KB SVG complexity, accessible via Web UI `/yamanaka`, CLI (`konoha yamanaka --output-type --style --run`), and `/konoha` / `konoha.yamanaka` MCP across all 8 harness clients.
+
+### Tests
+
+- Expanded `tests/test_telegram_integration.ts`, `tests/test_agent_langgraph_workflows.ts`, `tests/test_yamanaka_forma_blender_pipeline.ts`, `tests/test_yamanaka_web_api.ts`, `tests/test_doctor_surface.ts`, and `tests/test_agent_yamanaka_exposure.ts` covering Telegram boot/upsert/custom-HITL regressions, `@langchain/core` specialist chains, stale `PLAN.md` non-hijacking, Blender 410 retirement, headless Forma 3D, and all 4 pure-script creative studio output modes.
+
+### Docs & Assets
+
+- Updated `README.md`, `docs/*`, `docs/YAMANAKA-2D-WORKFLOW.md`, `docs/YAMANAKA-3D-WORKFLOW.md`, `docs/TELEGRAM_INTEGRATION_GUIDE.md`, `docs/ARCHITECTURE.md`, `docs/ALL-WORKFLOW-DIAGRAMS.md`, `docs/MANUAL.md`, `docs/MANUAL.pdf`, `docs/diagrams/*.drawio`, `src/templates/skills/*` (synced via `scripts/sync_skills.ts`), and `.agents/dev-skills/konoha-maintenance/*` for `v2.2.31`.
+
 ## [2.2.30] - 2026-12-10
 
 ### Fixed

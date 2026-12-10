@@ -1,4 +1,4 @@
-# Subsystem Scope and Support Matrix (v2.2.30)
+# Subsystem Scope and Support Matrix (v2.2.31)
 
 Not every module in this repository carries the same release guarantee. Some capabilities run on every install and block CI merges; others wait on opt-in config or external binaries; one stays behind a `Beta` UI badge and `2.2.*` suite skips. This document records the active tier, default gating, exact verifying commands, and real CI coverage for all eight subsystems.
 
@@ -13,7 +13,7 @@ Not every module in this repository carries the same release guarantee. Some cap
 | **Telegram Bot & Bridge Gateway** | `optional` | Disabled by default (`telegram_config.enabled = 0`); empty `bridges` table; private IPs blocked without opt-in | `4` `tests/test_telegram_*.ts` and `14` `tests/test_*bridge*.ts` (`11` `tests/test_bridge_*.ts`) suites | Live Telegram Bot API polling or upstream LLM provider accounts |
 | **Office Doc Generation** | `optional` | Invoked on demand via MCP document tools; falls back to static PNG when `libwebp_anim` is absent | `4` `tests/test_document_*.ts` + `3` WebP/manual/motion suites (`6` companion total; `ffmpeg` in shards) | Hosts lacking Playwright Chromium or `libwebp_anim` fall back to PNG |
 | **Red-Team Lab (Akatsuki)** | `optional` | Blue-team default (`mode: 'blue'`); isolated `~/.konoha/akatsuki-lab/lab.db`; `--confirm` cyber pack | `7` `tests/test_akatsuki_*.ts` + `1` cyber-pack suites using mocks and temp SQLite files | Live multi-container Docker/LXC targets; cyber-pack tests skip without local archive |
-| **3D & 2D Studio (Yamanaka)** | `experimental` | UI shows `Beta` nav (`Yamanaka Studio`); `tests/run_all.ts` and `yamanaka_3d_studio.spec.ts` skip under `/^2\.2\./`; `asset_handoff.ts` emits `manifest.json` | `tests/test_agent_yamanaka_exposure.ts`, `tests/test_doctor_surface.ts`, `2` `test_three_asset_*.ts` suites (`tests/test_three_asset_core.ts`, `tests/test_three_asset_parts.ts`) | All `17` `tests/test_yamanaka_*.ts` pipeline/API/handoff suites (`test_yamanaka_asset_handoff.ts`), `test_blender_materials_and_lighting.py`, and Blender LTS refinement |
+| **3D & 2D Studio (Yamanaka)** | `experimental` | UI shows `Beta` nav (`Yamanaka Studio`); headless Forma 3D (`refine_forma`, zero Blender) + pure-script 4-mode Creative Studio (`2d_image`, `2d_video`, `3d_image`, `3d_video`); `asset_handoff.ts` emits `manifest.json` | `tests/test_agent_yamanaka_exposure.ts`, `tests/test_doctor_surface.ts`, `2` `test_three_asset_*.ts` suites (`tests/test_three_asset_core.ts`, `tests/test_three_asset_parts.ts`) | `tests/test_yamanaka_*.ts` pipeline/API/creative suites run standalone (withheld from default CI under `UNRELEASED_PREFIXES`) |
 
 ## Verification counts and runner reconciliation
 

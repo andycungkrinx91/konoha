@@ -10,7 +10,7 @@ tags:
   - fts5
 ---
 
-# 🍃 Konoha MCP Tools Orchestrator Skill (v2.2.30)
+# 🍃 Konoha MCP Tools Orchestrator Skill (v2.2.31)
 
 Runtime guide for the **Konoha MCP Tools Orchestrator**, native Tree-sitter + FTS5 + Granite/MiniLM code-intelligence engine, and multi-agent coordination server.
 
@@ -23,7 +23,7 @@ Konoha serves ALL 58 canonical tools through standard MCP protocols across 8 sup
 - Backend & DevOps (@anbu): Backend services, bug fixing, DevOps, and infrastructure deployment.
 - Technical Writing & Scribe (@tokubetsu-jonin): Publication-grade documentation, diagrams, and reports.
 - Security Specialist (@akatsuki): Red-team penetration testing in sandboxes and blue-team defensive hardening.
-- Generative 3D Specialist (@yamanaka): Autonomous 3D asset synthesis, Manifold-3D geometry validation, and live Blender refinement.
+- 2D & 3D Generative Art Specialist (@yamanaka): Headless Forma 3D watertight synthesis (zero Blender) and unlocked pure-script 2D/3D cinematic image & video generation across Web UI and all 8 clients.
 
 ---
 

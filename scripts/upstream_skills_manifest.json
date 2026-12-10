@@ -11,7 +11,7 @@
       "pinned_date": "2026-11-30T04:30:50Z",
       "license": "CC-BY-4.0 (content) / MIT (code)",
       "copyright": "Copyright (c) 2026 Sachin Sharma",
-      "reviewed_for_version": "2.2.30",
+      "reviewed_for_version": "2.2.31",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "CC BY 4.0",
@@ -68,7 +68,7 @@
       "pinned_date": "2026-11-29T20:19:58Z",
       "license": "MIT",
       "copyright": "miqdadbadjuber",
-      "reviewed_for_version": "2.2.30",
+      "reviewed_for_version": "2.2.31",
       "target_skill": "antislop",
       "required_attribution_terms": [],
       "target_paths": [

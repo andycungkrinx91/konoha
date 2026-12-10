@@ -1,8 +1,8 @@
 # Konoha Canonical API Snapshot
 
-**Document Version:** 2.2.30  
-**Date:** 2026-11-17  
-**Status:** Machine-Readable & Authoritative Architecture Snapshot (v2.2.30)
+**Document Version:** 2.2.31  
+**Date:** 2026-12-10  
+**Status:** Machine-Readable & Authoritative Architecture Snapshot (v2.2.31)
 
 ---
 
@@ -84,7 +84,7 @@ All tools (58 active) are served through the `konoha` MCP server over stdio JSON
 | `anbu` | `anbu` | `anbu-skill` | Backend dev, DevOps, infrastructure, testing |
 | `tokubetsu-jonin` | `tokubetsu_jonin` | `tokubetsu-jonin-skill` | Documentation, specs, runbooks, reports |
 | `akatsuki` | `akatsuki` | `akatsuki-skill` | Red-team penetration testing, blue-team defensive auditing & security review gates |
-| `yamanaka` | `yamanaka` | `yamanaka-skill` | Generative 3D synthesis, Three.js, Manifold geometry & Blender PBR refinement |
+| `yamanaka` | `yamanaka` | `yamanaka-skill` | 2D & 3D generative art: headless Forma 3D watertight synthesis (zero Blender) & unlocked pure-script 2D/3D cinematic image & video studio |
 
 ---
 

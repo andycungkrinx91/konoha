@@ -1,12 +1,12 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.30**
+**Version of record: 2.2.31**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.30 |
-| Code reference | `package.json` version `2.2.30` on branch `feat/2.2.30` (release `2026-12-10`; tag `v2.2.30` pending) |
-| Release | **2.2.30** — 2026-12-10. Release record: [CHANGELOG.md](../CHANGELOG.md). Registry: `npm` serves `konoha-mcp@2.2.29`; install `2.2.30` from `feat/2.2.30` / source per Section 2.6 until `2.2.30` is published |
+| Manual version | 2.2.31 |
+| Code reference | `package.json` version `2.2.31` on branch `feat/2.3.31` (release `2026-12-10`; local branch build) |
+| Release | **2.2.31** — 2026-12-10. Release record: [CHANGELOG.md](../CHANGELOG.md). Restores Telegram two-way poller/queue-worker boot & CLI lifecycle, wires `@langchain/core` specialist chains + stale `PLAN.md` non-hijacking, removes Blender from Yamanaka in favor of headless Forma 3D, and unlocks pure-script 2D/3D cinematic image & video generation across `/yamanaka` Web UI, CLI, and `/konoha` on all 8 clients |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
@@ -19,7 +19,7 @@ bump. Whenever a statement rests on source
 inspection rather than live execution, or when a platform constraint prevented exercising a path directly, the text names
 the exact file, line, and substitute evidence.
 
-This manual documents release 2.2.30. Until `konoha-mcp@2.2.30` is published to npm (registry serves `2.2.29`), the source/branch install path is documented in Section 2.6.
+This manual documents release 2.2.31. Until `konoha-mcp@2.2.31` is published to npm, the source/branch install path is documented in Section 2.6.
 Section 2.6 gives the exact commands.
 
 ## Surfaces and their legend
@@ -138,15 +138,15 @@ All state stays on your machine. Outbound network traffic occurs only when you e
 
 ### 1.5 What this manual does not cover
 
-- The Web UI `/3d` route. It exists in the router but is excluded from the documented route set for 2.2.30.
-- Yamanaka 3D and 2D studio pipelines beyond the CLI surface (see the note below and [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md)).
-- Anything released after 2.2.30.
+- The Web UI `/3d` route. It exists in the router (`Tools3DSetup` uses headless Forma 3D with zero Blender dependency); see [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md).
+- Yamanaka 3D and 2D pure-script studio pipelines beyond the CLI surface (see the note below, [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md), and [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md)).
+- Anything released after 2.2.31.
 - Fixes for defects found during verification. Chapter 13 records the defects; the manual documents behaviour as it
   is, not as it should be.
 
-#### Yamanaka 2D anime and audio/TTS
+#### Yamanaka 2D/3D pure-script studio, headless Forma 3D and audio/TTS
 
-Yamanaka includes a 2D storyboard and anime video workflow under `/yamanaka`, separate from the 3D builder. Its audio mastering stage, `sai_audio_master` (`src/workflow/yamanaka/anime_story/audio_master.ts`), runs multi-speaker TTS through `edge-tts` with `piper` as the offline fallback, translates dialogue when requested, and outputs `mix.wav` plus optional `dub_<lang>.wav`. Callers pass `audioLanguage` (`ja` | `en` | `id`) and `dubLanguage` (`none` | `id` | `en` | `ja`); full node graphs, SSE events, and presets live in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md).
+Yamanaka includes the **Pure-Script 2D & 3D Creative Studio** (`2d_image`, `2d_video`, `3d_image`, `3d_video` across 7 cinematic styles, zero Blender) plus the 2D storyboard and anime video workflow under `/yamanaka`, alongside headless Forma 3D synthesis under `/3d/maker` and `/3d/setup`. Its audio mastering stage, `sai_audio_master` (`src/workflow/yamanaka/anime_story/audio_master.ts`), runs multi-speaker TTS through `edge-tts` with `piper` as the offline fallback, translates dialogue when requested, and outputs `mix.wav` plus optional `dub_<lang>.wav`. Callers pass `audioLanguage` (`ja` | `en` | `id`) and `dubLanguage` (`none` | `id` | `en` | `ja`); full node graphs, SSE events, and presets live in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) and [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md).
 
 ## 2. Install
 
@@ -157,13 +157,13 @@ Yamanaka includes a 2D storyboard and anime video workflow under `/yamanaka`, se
 | Node.js | **>= 24.0.0** (hard `engines` gate) | everything | `node -v` |
 | npm | any version bundled with Node 24 | installing the package, launching the `aislop` server via `npx` | `npm -v` |
 | `uv` / `uvx` | current | optional; the `aislop` server prefers `uvx` when present | `uvx --version` |
-| git | any | installing 2.2.30 from source | `git --version` |
+| git | any | installing 2.2.31 from source | `git --version` |
 | disk | ~600 MB free | 386 MB installed package + 193 MB `~/.konoha` after `init` | `df -h ~` |
 
 Measured on a clean 2.2.22 install: unpacked package **386 MB**, `~/.konoha` after `init` **193 MB** (16.3 MB of that
 is the SQLite database), packed tarball **114.3 MB**.
 
-Node 23 or older fails the engine gate at install time. There is no shim for older runtimes in 2.2.30.
+Node 23 or older fails the engine gate at install time. There is no shim for older runtimes in 2.2.31.
 
 ### 2.2 The install rule
 
@@ -181,7 +181,7 @@ npm i -g konoha-mcp@latest
 konoha init
 ```
 
-When testing a release branch before npm publication (such as `2.2.30` before publish while npm serves `2.2.29`), neither registry form resolves to the unreleased version — use Section 2.6.
+When testing a release branch before npm publication (such as `2.2.31` before publish), neither registry form resolves to the unreleased version — use Section 2.6.
 
 ### 2.3 Linux (non-root)
 
@@ -207,7 +207,7 @@ install with `sudo`. This manual's verification install used an isolated `HOME` 
 is the same mechanism without touching an existing npm setup:
 
 ```bash
-HOME=/tmp/knh/home npm i -g --prefix /tmp/knh/prefix konoha-mcp-2.2.30.tgz
+HOME=/tmp/knh/home npm i -g --prefix /tmp/knh/prefix konoha-mcp-2.2.31.tgz
 # added 39 packages in 12s
 # /tmp/knh/prefix/bin/konoha -> ../lib/node_modules/konoha-mcp/bin/cli.ts
 ```
@@ -234,7 +234,7 @@ npm i -g konoha-mcp@latest
 konoha version
 ```
 
-Verification scope, stated plainly: **this manual's 2.2.30 verification evidence comes from Linux x86_64 on a host (including `tests/run_all.ts` and upgrade lifecycle tests), alongside the prior Windows dockur/QEMU VM and `windows-latest` CI leg coverage.** The Windows commands above were executed there, not on
+Verification scope, stated plainly: **this manual's 2.2.31 verification evidence comes from Linux x86_64 on a host (including `tests/run_all.ts`, Telegram, LangGraph/LangChain, and Yamanaka headless Forma 3D & pure-script creative studio tests), alongside the prior Windows dockur/QEMU VM and `windows-latest` CI leg coverage.** The Windows commands above were executed there, not on
 physical Windows hardware and not on Docker Desktop for Windows, so confirm with `konoha status` after installing and
 report anything that differs.
 
@@ -242,16 +242,16 @@ What does back those platforms is the CI matrix, not this manual alone: `.github
 install, lint, sharded suite (`windows-latest`: 20 shards, `ubuntu-latest`: 10 shards, `macos-latest`: 5 shards), and fresh-install smoke step on `ubuntu-latest`, `windows-latest`, and `macos-latest` for every push and pull
 request, on manual dispatch, and nightly at 02:00 UTC. Locally, all three environments have a verification path: Linux (`pnpm test:sandbox` / `pnpm ci:act`), Windows (`docker/windows-vm/oem/run-ci.cmd` via `scripts/windows-ci.ps1`), and macOS (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` for the clean-room container gate on Apple silicon, plus native replay on a Mac or the symlinked-`HOME` proxy on Linux; see `docs/CI.md`).
 
-### 2.6 Installing 2.2.30 from source
+### 2.6 Installing 2.2.31 from source
 
-Before `2.2.30` is published to npm (while the registry serves `2.2.29`), build and install release `2.2.30` locally from a clone:
+Before `2.2.31` is published to npm, build and install release `2.2.31` locally from a clone:
 
 ```bash
 git clone <repo> konoha && cd konoha
-git checkout feat/2.2.30             # the tree this manual describes
-pnpm pack                             # produces konoha-mcp-2.2.30.tgz
-npm install -g ./konoha-mcp-2.2.30.tgz
-konoha version                        # Current Version: 2.2.30
+git checkout feat/2.3.31             # the tree this manual describes
+pnpm pack                             # produces konoha-mcp-2.2.31.tgz
+npm install -g ./konoha-mcp-2.2.31.tgz
+konoha version                        # Current Version: 2.2.31
 ```
 
 `pnpm pack` uses the package's own `files` list and ships no `node_modules` (`bundleDependencies` is empty since `v2.2.27`), while offline `npm install -g` works without fetching unpatched copies (`npm pack` fails on a pnpm-installed workspace).
@@ -1496,19 +1496,19 @@ Two behaviours to know before relying on it:
 `GET /api/v1/health` is public — the only data surface reachable before login.
 
 ```
-{"status":"healthy","version":"2.2.30","uptime":7703,"node":"v24.22.2","platform":"linux"}
+{"status":"healthy","version":"2.2.31","uptime":7703,"node":"v24.22.2","platform":"linux"}
 ```
 
 Authenticated callers get the same object plus skill and agent counts. Content served while the UI is still at the
 password gate therefore tells you the version and nothing else.
 
-One observation, not a defect you can trigger normally: the handler resolves the packaged version (`getCliVersion()`) from `package.json` (`2.2.30`) when
-the server version is unset. A correctly deployed 2.2.30 server reports `2.2.30`.
+One observation, not a defect you can trigger normally: the handler resolves the packaged version (`getCliVersion()`) from `package.json` (`2.2.31`) when
+the server version is unset. A correctly deployed 2.2.31 server reports `2.2.31`.
 
 ### 13.4 A diagnostic sequence that answers most questions
 
 ```bash
-konoha version              # 2.2.30 — trusts the local tree, not the registry
+konoha version              # 2.2.31 — trusts the local tree, not the registry
 konoha status               # per-client registration and skill counts
 konoha test                 # protocol + file tools + suites
 konoha doctor               # config and file repairs

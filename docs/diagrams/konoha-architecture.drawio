@@ -7,7 +7,7 @@
                 <mxCell id="p1-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Konoha System Architecture" vertex="1">
                     <mxGeometry height="40" width="700" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence · v2.2.30 monorepo (packages/* · apps/*)" vertex="1">
+                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence · v2.2.31 monorepo (packages/* · apps/*)" vertex="1">
                     <mxGeometry height="30" width="900" x="40" y="60" as="geometry" />
                 </mxCell>
                 <mxCell id="p1-l1" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#eff6ff;strokeColor=#93c5fd;fontColor=#1e3a8a;fontStyle=1;" value="Presentation and client surfaces" vertex="1">
@@ -725,7 +725,7 @@
             <root>
                 <mxCell id="0" />
                 <mxCell id="1" parent="0" />
-                <mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.30)" vertex="1">
+                <mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.31)" vertex="1">
                     <mxGeometry height="40" width="900" x="40" y="20" as="geometry" />
                 </mxCell>
                 <mxCell id="p8-input" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dbeafe;strokeColor=#2563eb;fontStyle=1;;overflow=visible;" value="User Prompt / Resume" vertex="1">
@@ -1487,7 +1487,7 @@
                 <mxCell id="p17-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="17 Yamanaka Image-to-3D Asset Pipeline" vertex="1">
                     <mxGeometry height="40" width="1100" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="p17-sub" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;fontStyle=0;align=left;" value="Blender LTS headless build · geometry_quality weld / UV / finalize · Three.js IBL preview · measured bytes and triangles (Runtime state graph: see Page 18 LangGraph.js Orchestration Runtime)" vertex="1">
+                <mxCell id="p17-sub" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;fontStyle=0;align=left;" value="Headless Forma 3D (zero Blender) · geometry_quality weld / UV / finalize · Three.js IBL preview · pure-script 2D/3D studio (Runtime state graph: see Page 18 LangGraph.js Orchestration Runtime)" vertex="1">
                     <mxGeometry height="24" width="1300" x="40" y="64" as="geometry" />
                 </mxCell>
                 <mxCell id="p17-request" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dbeafe;strokeColor=#2563eb;fontStyle=1;align=center;agent=host;" value="build_from_source / build_from_text&#10;prompt + quality level" vertex="1">
@@ -1499,7 +1499,7 @@
                 <mxCell id="p17-spec" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ede9fe;strokeColor=#7c3aed;fontStyle=1;align=center;agent=yamanaka;" value="Spec Synthesis + Richness Floor&#10;enrichSynthesizedSpec" vertex="1">
                     <mxGeometry height="110" width="240" x="700" y="280" as="geometry" />
                 </mxCell>
-                <mxCell id="p17-blender" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fef3c7;strokeColor=#d97706;fontStyle=1;align=center;agent=yamanaka;" value="Blender LTS Headless Build&#10;geometry_quality: weld · UV · finalize" vertex="1">
+                <mxCell id="p17-blender" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fef3c7;strokeColor=#d97706;fontStyle=1;align=center;agent=yamanaka;" value="Headless Forma 3D Build &amp; Refine&#10;forma-3d / forma-mcp · zero Blender" vertex="1">
                     <mxGeometry height="110" width="240" x="1020" y="280" as="geometry" />
                 </mxCell>
                 <mxCell id="p17-preview" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontStyle=1;align=center;agent=yamanaka;" value="Preview Render&#10;Three.js + PMREM IBL" vertex="1">
@@ -1615,7 +1615,7 @@
                 <mxCell id="p18-base" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fontSize=10;fontStyle=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#312e81;agent=yamanaka;" value="build_base&#10;CSG primitives" vertex="1" parent="1">
                     <mxGeometry x="640" y="296" width="220" height="48" as="geometry" />
                 </mxCell>
-                <mxCell id="p18-refine" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fontSize=10;fontStyle=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#312e81;agent=yamanaka;" value="refine_blender&#10;Blender pass" vertex="1" parent="1">
+                <mxCell id="p18-refine" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fontSize=10;fontStyle=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#312e81;agent=yamanaka;" value="refine_forma&#10;Headless Forma 3D pass" vertex="1" parent="1">
                     <mxGeometry x="640" y="358" width="220" height="48" as="geometry" />
                 </mxCell>
                 <mxCell id="p18-vpost" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fontSize=10;fontStyle=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#312e81;agent=yamanaka;" value="validate_post&#10;geometry QA" vertex="1" parent="1">

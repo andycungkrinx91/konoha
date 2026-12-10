@@ -172,18 +172,18 @@
    "assets/konoha-version.png": {
     "title": "konoha version — check version & git updates",
     "cmd": "konoha version",
-    "badge": "RELEASE v2.2.30",
+    "badge": "RELEASE v2.2.31",
     "lines": [
      "[green]✨ Konoha Version Inspector[/green]",
      "[muted]========================================================================[/muted]",
-     "  • [bold]Installed Version[/bold]   : [cyan]v2.2.30 (cross-client unified)[/cyan]",
+     "  • [bold]Installed Version[/bold]   : [cyan]v2.2.31 (cross-client unified)[/cyan]",
      "  • [bold]Git Commit[/bold]          : [purple]master@9f8c12a[/purple] (clean tree)",
      "  • [bold]Node.js Engine[/bold]      : [green]v24+ (pnpm supported)[/green]",
      "  • [bold]Runtime Mode[/bold]        : [green]Pure Node.js (Single-Runtime)[/green]",
      "  • [bold]Release Date[/bold]        : [amber]2026-12-10[/amber]",
      "",
      "  › Checking for latest release from npm registry (konoha-mcp)...",
-     "  [green]✓ You are running the latest version of Konoha (2.2.30).[/green]",
+     "  [green]✓ You are running the latest version of Konoha (2.2.31).[/green]",
      "",
      "[muted]To upgrade globally when a newer release ships, run: konoha upgrade --yes[/muted]"
     ]
@@ -195,9 +195,9 @@
     "lines": [
      "[green]🔄 Konoha Self-Upgrader[/green]",
      "[muted]========================================================================[/muted]",
-     "  › Resolving target version v2.2.30 from npm registry...",
+     "  › Resolving target version v2.2.31 from npm registry...",
      "  › Updating via owning package manager in neutral tmpdir...",
-     "    [cyan]npm install -g konoha-mcp@2.2.30[/cyan]",
+     "    [cyan]npm install -g konoha-mcp@2.2.31[/cyan]",
      "",
      "  › Re-syncing SQLite FTS5 database schemas...",
      "  › Refreshing 8-client MCP configurations & RTK rules...",
@@ -210,7 +210,7 @@
      "    [green]✓ Pi (pi.dev) updated[/green]",
      "    [green]✓ OMP Agent updated[/green]",
      "",
-     "[green]✨ Konoha successfully upgraded to v2.2.30! All clients re-synced.[/green]"
+     "[green]✨ Konoha successfully upgraded to v2.2.31! All clients re-synced.[/green]"
     ]
    },
    "assets/konoha-savings.png": {
@@ -1066,7 +1066,7 @@
      "dist/bin/cli.js",
      "version"
     ],
-    "RELEASE v2.2.30"
+    "RELEASE v2.2.31"
    ],
    [
     "assets/konoha-upgrade.png",
@@ -1912,7 +1912,7 @@
      "  ⎿  [◎ kage] Confidence score: 100% (APPROVED)",
      "",
      "● konoha/read_file_head(path=\"package.json\", max_lines=20)",
-     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.30)",
+     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.31)",
      "",
      "  [◎ kage] active. Calling konoha.find_skill('kage-skill')",
      "  Kage Reviewer Confidence Gate Report: PASSED (100% confidence)"
@@ -1941,7 +1941,7 @@
      "  ⎿  [◎ kage] Confidence score: 100% (APPROVED)",
      "",
      "● konoha/read_file_head(path=\"package.json\", max_lines=20)",
-     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.30)",
+     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.31)",
      "",
      "  [◎ kage & @advisor] active. Final Review Gate: PASSED (100% confidence)",
      "  Kage Reviewer Confidence Gate Report: PASSED (100% confidence)"
@@ -1983,7 +1983,7 @@
     "http://127.0.0.1:1404/",
     "01_home.png",
     "http://127.0.0.1:1404/ • Village Overview",
-    "KONOHA WEB • v2.2.30",
+    "KONOHA WEB • v2.2.31",
     2200
    ],
    [
@@ -2102,7 +2102,7 @@
     "http://127.0.0.1:1404/docs",
     "18_docs.png",
     "http://127.0.0.1:1404/docs • Documentation Viewer",
-    "v2.2.30 · ARCHITECTURE · API · CLI",
+    "v2.2.31 · ARCHITECTURE · API · CLI",
     2200
    ]
   ],
