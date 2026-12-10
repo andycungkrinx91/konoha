@@ -275,13 +275,15 @@ async function runTests(): Promise<void> {
   console.log('  ✓ Pure-script 4-mode Yamanaka Creative Studio (2d_image, 2d_video, 3d_image, 3d_video) verified');
 }
 
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+
 runTests()
   .then(() => {
-    fs.rmSync(TMP_ROOT, { recursive: true, force: true });
+    try { rmSyncWithRetry(TMP_ROOT, { recursive: true, force: true }); } catch { /* Windows temp cleanup best-effort */ }
     console.log('All test_yamanaka_forma_pipeline assertions passed cleanly!');
   })
   .catch((err) => {
-    fs.rmSync(TMP_ROOT, { recursive: true, force: true });
     console.error(err);
+    try { rmSyncWithRetry(TMP_ROOT, { recursive: true, force: true }); } catch { /* Windows temp cleanup best-effort */ }
     process.exit(1);
   });

@@ -21,6 +21,7 @@ const QA_ROOT = path.join(os.tmpdir(), `konoha-qa-langgraph-3d-${Date.now()}`);
 fs.mkdirSync(QA_ROOT, { recursive: true });
 
 const testDbPath = path.join(QA_ROOT, 'test_lg.db');
+process.env.NODE_ENV = 'test';
 process.env.KONOHA_DB_PATH = testDbPath;
 process.env.KONOHA_3D_OUTPUT_DIR = path.join(QA_ROOT, '3d-output');
 
