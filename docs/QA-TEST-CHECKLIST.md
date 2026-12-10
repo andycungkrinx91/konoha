@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **This file is a versioned verification log, not a live test plan.** Only the sections for the current release are instructions; every other section records what was run at the time, against the code as it was then. A row that cites `agent-browser` or the Docker browser workspace is history — both were retired in 2.2.23 and headed QA now runs the host's own Playwright. Read a `PASS` from an older section as evidence about that release, never as validation of the current tree.
 
-Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.29). This checklist defines the mandatory QA verification sections:
+Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.30). This checklist defines the mandatory QA verification sections:
 1. **Section 1: TUI & CLI Subsystem Verification** (Terminal UI, subcommands, flags, edge cases, symlink safety, and runtime error parity).
 2. **Section 2: Web UI & Browser Automation QA** (Playwright test suite, Playwright flow verification, SvelteKit application tabs, responsive layout, theme toggle, and token-safe execution).
 
@@ -18,7 +18,7 @@ Every command must execute with clean output, valid exit codes (0 for success, n
 | Command | Subcommands / Flags | Expected Behavior | Verification Status |
 | :--- | :--- | :--- | :--- |
 | `konoha` | (bare invocation) | Renders Kyubi ASCII art splash screen, version banner, and interactive main menu. | `PASS` (verified) |
-| `konoha version` | `-v`, `--version` | Displays `2.2.29`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
+| `konoha version` | `-v`, `--version` | Displays `2.2.30`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
 | `konoha akatsuki status` | - | Displays Akatsuki security controls, engine, mode (blue/red), env (docker/lxc), lab status, and tools inventory. | `PASS` (verified) |
 | `konoha akatsuki mode` | `[blue|red]` | Switch between defensive Blue-Team and offensive Red-Team mode (automates lab setup in red mode). | `PASS` (verified) |
 | `konoha akatsuki env` | `[docker|lxc]` | View or set container execution engine environment (`docker` / `lxc`). | `PASS` (verified) |
@@ -1177,3 +1177,14 @@ Verification ledger for the Issue `#57` fixes on `feat/v2.2.29` across interacti
 | **2. Pi `/konoha` command & OMP `konoha-blocker.ts` deployment** | `tests/test_ownership_and_hook_scoping.ts`, `tests/test_omp_manager.ts` | `src/pi_blocker_template.ts` registers `/konoha`, `konohaEvaluateWriteGuard`, and `agent_before_settle`; `src/omp_manager.ts` deploys `~/.omp/agent/extensions/konoha-blocker.ts` (`src/omp_blocker_template.ts`) with `session_stop`, `konohaEvaluateWriteGuard`, and `code_search` (zero retired `semble`) | Covered in CI (`tests/run_all.ts`) |
 | **3. OpenCode `plugins/konoha.ts` enforcement plugin** | `tests/test_opencode_lazy_tool_surface.ts` | `ensureOpenCodeSetup` writes `~/.config/opencode/plugins/konoha.ts` (`src/opencode_plugin_template.ts`) enforcing `tool.execute.before`, `chat.message`, `command.execute.before`, and `konohaEvaluateWriteGuard` | Covered in CI (`tests/run_all.ts`) |
 | **4. Jonin skill preview & `full_sdlc` routing recovery** | `tests/test_build_spec_framework_parity.ts`, `tests/test_command_routing_and_spawning.ts` | `fetchSkillPreview` (`260` chars, stripped frontmatter) embeds `jonin-skill/reference-style-design` (`>= 180` chars) inside `< 12000 B` `buildFromText` payloads; `_loadSkillsContent` strips frontmatter and loads `320`-char previews within `8,000` B; website nouns & expanded `/konoha` template stay on `full_sdlc` | Covered in CI (`tests/run_all.ts`) |
+
+## Section 48: Self-Upgrade Owning-PM Resolution, Neutral CWD & Tarball Hardening (v2.2.30)
+
+Verification ledger for the `konoha upgrade --yes` fix on `feat/2.2.30` across `bin/commands/upgrade.ts`, `bin/lib/upgrade_pm.ts`, `bin/lib/upgrade_registry.ts`, and `bin/lib/runtime_mcp.ts`.
+
+| # | Test Case / Feature | Verification Method | Expected Result | Status |
+|---|---|---|---|---|
+| **1. Neutral CWD & caller workspace isolation** | `tests/test_upgrade_failure_reporting.ts`, `tests/test_e2e_install_upgrade_reinstall.ts` | `resolveNeutralPmCwd` selects `os.tmpdir()` (falling back to `os.homedir()`) and `buildPmSpawnEnv` clears inherited `INIT_CWD`, `npm_config_local_prefix`, `npm_lifecycle_*`, and `npm_package_json` while setting `COREPACK_ENABLE_DOWNLOAD_PROMPT=0` and `npm_config_min_release_age=0` / `npm_config_minimum_release_age=0` | Covered in CI (`tests/run_all.ts`) |
+| **2. Owning-PM ordering & pnpm bin-dir safety** | `tests/test_upgrade_failure_reporting.ts` | `detectOwningPackageManager` orders `npm`/`pnpm`/`yarn` candidates with the owning PM first across Stage 1 registry specs, Stage 2 validated direct `.tgz` URLs, and Stage 3 `github:andycungkrinx91/konoha#<tag>` fallbacks; `resolvePnpmBinDir` rejects relative, `%`-expanded, or shell-metacharacter paths and syncs Windows `Path`/`PATH` | Covered in CI (`tests/run_all.ts`) |
+| **3. Registry `.tgz` URL, semver tag & cache guards** | `tests/test_upgrade_failure_reporting.ts` | `buildRegistryTarballUrl` accepts case-insensitive `.tgz` tarballs while blocking `.tar.gz`, `%`, and unsafe URLs; `upgrade_registry.ts` validates strict semver tags, `http:`/`https:` host URLs, and malformed `.version_cache.json` files without silent failures | Covered in CI (`tests/run_all.ts`) |
+| **4. Runtime mirror symlink & MCP probe bounds** | `tests/test_upgrade_failure_reporting.ts`, `tests/test_runtime_bundle_isolation.ts` | `isUnderRuntimeMirror` checks `realpathSync` targets, `purgePackageCaches` falls back safely when `tmpdir()` is unavailable, and `smokeTestKonohaFilesMcp` bounds launcher spawns with `timeout` + `SIGKILL` | Covered in CI (`tests/run_all.ts`) |

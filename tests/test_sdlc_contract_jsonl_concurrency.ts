@@ -346,7 +346,7 @@ async function runSuite() {
     assert.ok(fallbackMatch && fallbackMatch[1].includes('--task ') && fallbackMatch[1].includes('--execute') && fallbackMatch[1].length < 480);
 
     const cliDirective = buildSpawnDirective({ client: 'cli', agent: 'anbu', projectPath: '/tmp/proj', prompt: "Check 'quoting' integrity " + 'segment '.repeat(40) });
-    assert.ok(!cliDirective.includes('(CLI fallback:') && cliDirective.includes('CLI fallback: `rtk node') && cliDirective.includes("'\\''"));
+    assert.ok(!cliDirective.includes('(CLI fallback:') && cliDirective.includes('CLI fallback: `rtk konoha run-agent') && cliDirective.includes("'\\''"));
 
     const branchResult = buildCompactChildBranchResult({
       spawnRes: {

@@ -370,9 +370,9 @@ function main() {
   const suiteCount = (() => {
     const testsDir = path.join(ROOT_DIR, 'tests');
     return fs.readdirSync(testsDir).filter(f =>
-      (f.endsWith('.test.js') || f.startsWith('test_') || f.startsWith('verify_')) &&
-      f.endsWith('.js') &&
-      f !== 'run_all.js'
+      (f.endsWith('.test.ts') || f.startsWith('test_') || f.startsWith('verify_')) &&
+      f.endsWith('.ts') &&
+      f !== 'run_all.ts'
     ).length;
   })();
 
@@ -409,7 +409,7 @@ function main() {
   const testingFrames = generateFramesForScenes(
     G.test_scenes,
     'konoha test',
-    (cmdStr, badge) => (cmdStr.includes('run_all.js') && typeof badge === 'string' && badge.includes('TEST SUITES PASSING'))
+    (cmdStr, badge) => (cmdStr.includes('run_all.ts') && typeof badge === 'string' && badge.includes('TEST SUITES PASSING'))
       ? `${suiteCount} TEST SUITES PASSING (100% OK)`
       : badge
   );

@@ -7,7 +7,7 @@
                 <mxCell id="p1-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Konoha System Architecture" vertex="1">
                     <mxGeometry height="40" width="700" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence · v2.2.29 monorepo (packages/* · apps/*)" vertex="1">
+                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence · v2.2.30 monorepo (packages/* · apps/*)" vertex="1">
                     <mxGeometry height="30" width="900" x="40" y="60" as="geometry" />
                 </mxCell>
                 <mxCell id="p1-l1" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#eff6ff;strokeColor=#93c5fd;fontColor=#1e3a8a;fontStyle=1;" value="Presentation and client surfaces" vertex="1">
@@ -725,7 +725,7 @@
             <root>
                 <mxCell id="0" />
                 <mxCell id="1" parent="0" />
-                <mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.29)" vertex="1">
+                <mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.30)" vertex="1">
                     <mxGeometry height="40" width="900" x="40" y="20" as="geometry" />
                 </mxCell>
                 <mxCell id="p8-input" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dbeafe;strokeColor=#2563eb;fontStyle=1;;overflow=visible;" value="User Prompt / Resume" vertex="1">
@@ -991,10 +991,10 @@
                 <mxCell id="p12-pbar" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontStyle=1;agent=anbu;" value="KonohaProgressBar&#10;Elapsed Pulse Ticker · startSpinner 10f/90ms" vertex="1">
                     <mxGeometry height="60" width="280" x="360" y="130" as="geometry" />
                 </mxCell>
-                <mxCell id="p12-stg1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;agent=anbu;" value="Stage 1: Detect PM&#10;pnpm / npm auto-detect" vertex="1">
+                <mxCell id="p12-stg1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;agent=anbu;" value="Stage 1: Owning PM &amp; Env&#10;Detect PM + neutral tmpdir cwd" vertex="1">
                     <mxGeometry height="60" width="220" x="60" y="240" as="geometry" />
                 </mxCell>
-                <mxCell id="p12-stg2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;agent=anbu;" value="Stage 2: GitHub Release&#10;Spawn add/install &amp; pulse timer" vertex="1">
+                <mxCell id="p12-stg2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;agent=anbu;" value="Stage 2: Registry &amp; GitHub&#10;npm .tgz + GitHub #vTag fallback" vertex="1">
                     <mxGeometry height="60" width="250" x="360" y="240" as="geometry" />
                 </mxCell>
                 <mxCell id="p12-stg3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef9c3;strokeColor=#ca8a04;agent=anbu;" value="Stage 3: Dependencies&#10;Node.js, uv, Playwright" vertex="1">

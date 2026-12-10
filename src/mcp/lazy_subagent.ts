@@ -138,7 +138,8 @@ const CLIENT_SPAWN: Record<string, { tool: string; headlessBin: string; generic?
       // When Konoha already prepared a worktree, inherit the parent workspace so
       // Antigravity does not provision a second isolated checkout on top of it.
       const ws = (readOnly || d.worktreePath) ? 'inherit' : 'share';
-      return `invoke_subagent({ TypeName: "${d.agent}", Role: "${d.agent} specialist", Prompt: ${d.taskArg}, Workspace: "${ws}" })`;
+      const def = readOnly ? `define_subagent("${d.agent}")` : `define_subagent("${d.agent}",write)`;
+      return `${def} then invoke_subagent({ TypeName: "${d.agent}", Role: "${d.agent}", Prompt: ${d.taskArg}, Workspace: "${ws}" })`;
     }
   },
 };
@@ -181,7 +182,7 @@ function resolveSpawnDescriptor(client: string | null | undefined, options: Spaw
       tool: 'run-agent',
       generic: true,
       headlessBin: 'konoha',
-      args: (d) => `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${_safeAgentToken(d.agent)}${d.worktreePath ? ` --cwd ${_shellQuotePosix(d.worktreePath)}` : ''} --task ${_cliTaskExcerpt(d.prompt)} --execute`
+      args: (d) => `rtk konoha run-agent --agent ${_safeAgentToken(d.agent)}${d.worktreePath ? ` --cwd ${_shellQuotePosix(d.worktreePath)}` : ''}${d.taskDir ? ` --task-dir ${_shellQuotePosix(d.taskDir)} --auto-report` : ''} --task ${_cliTaskExcerpt(d.prompt)} --execute`
     };
   }
   if (canonical === 'pi' || canonical === 'pi-dev' || canonical === 'pi.dev') {
@@ -286,7 +287,7 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
   // by the parser, and the raw text is POSIX-quoted instead of reusing the
   // JSON-encoded taskArg, whose `$` and backticks a shell would expand.
   const cliExcerptBytes = desc && desc.generic ? SPAWN_TASK_EXCERPT_BYTES : CLI_FALLBACK_EXCERPT_BYTES;
-  const cliBase = `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${targetAgent}${clientFlag} --task ${_cliTaskExcerpt(prompt, cliExcerptBytes)} --execute${resolvedWt ? ` --cwd ${_shellQuotePosix(resolvedWt)}` : ''}`;
+  const cliBase = `rtk konoha run-agent --agent ${targetAgent}${clientFlag} --task ${_cliTaskExcerpt(prompt, cliExcerptBytes)} --execute${resolvedWt ? ` --cwd ${_shellQuotePosix(resolvedWt)}` : ''}${taskDir ? ` --task-dir ${_shellQuotePosix(taskDir)} --auto-report` : ''}`;
 
   // Red skills are @akatsuki-only: a spawn for any other agent never carries them.
   const skillAuthz = require('@konoha/domain');
@@ -391,7 +392,7 @@ function buildParallelSpawnDirective(input: {
   const agentNames = validDispatches.map((d) => _safeAgentToken(d.agent || d.name));
   const cliParallelTask = _shellQuotePosix(`Execute the ${agentNames.join(', ')} slice(s) of the current task as independent workstreams.`);
   const clientFlag = _cliFallbackClientFlag(desc.client);
-  const cliParallel = `rtk node ~/.konoha/dist/bin/cli.js run-agent --parallel --agents ${agentNames.join(',')}${clientFlag} --task ${cliParallelTask} --execute${taskDir ? ` --task-dir ${_shellQuotePosix(taskDir)}` : ''}`;
+  const cliParallel = `rtk konoha run-agent --parallel --agents ${agentNames.join(',')}${clientFlag} --task ${cliParallelTask} --execute${taskDir ? ` --task-dir ${_shellQuotePosix(taskDir)} --auto-report` : ''}`;
 
   const lines = [
     '## Parallel Spawn Wave (mandatory concurrent execution)',
@@ -437,7 +438,7 @@ function buildAdvisorStartupDirective(input: {
   // universal, cli) would be handed a command that never starts a supervisor.
   // `--idle` supplies the task text for an advisor, so no `--task` is needed.
   const advisorClientFlag = _cliFallbackClientFlag(desc.client || client);
-  const cliFallback = `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent advisor --idle${advisorClientFlag} --execute`;
+  const cliFallback = `rtk konoha run-agent --agent advisor --idle${advisorClientFlag} --execute`;
   const sampleSteer = buildClientSteerCall({
     client: client || 'universal',
     targetAgent: '<drifting-agent>',

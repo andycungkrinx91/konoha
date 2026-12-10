@@ -4,10 +4,10 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const { swallow } = require("@konoha/kernel");
 
-const { SKILLS_DB_DIR, UI_PORT, INSTALL_BUILD_MIGRATE_TIMEOUT_MS } = require("../lib/paths");
+const { HOME, SKILLS_DB_DIR, UI_PORT, INSTALL_BUILD_MIGRATE_TIMEOUT_MS } = require("../lib/paths");
 import { writeUpgradePendingMarker, clearUpgradePendingMarker, readUpgradePendingMarker } from "./upgrade_marker.js";
-const { getConfigValue } = require("../lib/config_defaults");
 const { C, log, warn, error, header, getCliVersion } = require("../lib/format");
 const { fileExists, confirmPrompt, KonohaProgressBar } = require("../lib/prompt");
 const { reconcileGlobalCommand, purgePackageCaches } = require("../lib/runtime");
@@ -20,95 +20,21 @@ const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntime
 import type { PostUpgradeDeps } from '../lib/upgrade_verify.js';
 import { messageOf } from '../lib/cli_types.js';
 import { extractPackageManagerError } from '../lib/upgrade_pm_error.js';
+import { fetchJsonUrl, getLatestVersion, resolveTargetVersion } from '../lib/upgrade_registry.js';
+import {
+  buildInstallRetryAttempts,
+  buildPmSpawnEnv,
+  buildRegistryTarballUrl,
+  detectOwningPackageManager,
+  parsePnpmGlobalBinDirFromError,
+  resolveNeutralPmCwd,
+  resolvePmCommand,
+  spawnPmSync
+} from '../lib/upgrade_pm.js';
+import type { InstallAttempt, PmCandidate } from '../lib/upgrade_pm.js';
 
-/** The npm registry document the upgrade reads for candidate tags. */
-interface NpmRegistryDoc { version?: string; 'dist-tags'?: { latest?: string; [tag: string]: string | undefined }; [key: string]: unknown; }
-/** One package-manager fallback candidate. */
-interface PmCandidate { cmd: string; args: string[]; [key: string]: unknown; }
 /** The progress bar surface the upgrade steps drive. */
 interface UpgradeBar { update: (n: number, s?: string) => void; stopPulse: () => void; logStep: (msg: string) => void; startPulse: (label?: string) => void; finish: (s?: string) => void; fail: (reason?: string) => void; }
-
-async function fetchJsonUrl(url: string, userAgent = 'Konoha-CLI-Updater'): Promise<NpmRegistryDoc> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 30000);
-  try {
-    const res = await fetch(url, {
-      headers: {
-        'User-Agent': userAgent,
-        'Accept': 'application/json'
-      },
-      signal: controller.signal
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return (await res.json()) as NpmRegistryDoc;
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
-
-const getGithubData = fetchJsonUrl;
-
-function readCachedVersion(cachePath: string): string | null {
-  if (!fileExists(cachePath)) return null;
-  try {
-    const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
-    if (cached && cached.version && (Date.now() - (cached.timestamp || 0) < 3600000)) {
-      return cached.version;
-    }
-  } catch { /* intentional best-effort fallback */ }
-  return null;
-}
-
-async function collectCandidateTags(): Promise<Set<string>> {
-  const candidateTags = new Set<string>();
-  try {
-    const npmLatest = await fetchJsonUrl(`${getConfigValue('npm_registry_url')}/konoha-mcp/latest`);
-    if (npmLatest?.version) candidateTags.add(String(npmLatest.version));
-  } catch { /* fallback */ }
-  if (candidateTags.size > 0) return candidateTags;
-
-  try {
-    const npmPkg = await fetchJsonUrl(`${getConfigValue('npm_registry_url')}/konoha-mcp`);
-    if (npmPkg?.['dist-tags']?.latest) candidateTags.add(String(npmPkg['dist-tags'].latest));
-  } catch { /* fallback */ }
-  if (candidateTags.size > 0) return candidateTags;
-
-  try {
-    const releases = await getGithubData(`${getConfigValue('github_api_url')}/repos/andycungkrinx91/konoha/releases`);
-    const releaseList = Array.isArray(releases) ? releases : [];
-    for (const r of releaseList) {
-      if (r?.tag_name) candidateTags.add(String(r.tag_name));
-    }
-  } catch { /* fallback */ }
-
-  return candidateTags;
-}
-
-async function getLatestVersion(options: { bypassCache?: boolean } = {}): Promise<string | null> {
-  const bypassCache = Boolean(options && options.bypassCache);
-  const cachePath = path.join(SKILLS_DB_DIR, '.version_cache.json');
-  if (bypassCache) {
-    try {
-      if (fileExists(cachePath)) fs.unlinkSync(cachePath);
-    } catch { /* best-effort */ }
-  } else {
-    const cachedVersion = readCachedVersion(cachePath);
-    if (cachedVersion) return cachedVersion;
-  }
-
-  const candidateTags = await collectCandidateTags();
-  const sorted = Array.from(candidateTags)
-    .filter(name => /v?\d+\.\d+\.\d+/.test(name))
-    .sort((a, b) => semverCompare(b, a));
-
-  if (sorted.length > 0) {
-    try {
-      fs.writeFileSync(cachePath, JSON.stringify({ version: sorted[0], timestamp: Date.now() }), 'utf8');
-    } catch { /* best-effort */ }
-    return sorted[0];
-  }
-  throw new Error('No release or version found on npm registry or GitHub');
-}
 
 function cmdUpgradeHelp() {
   log(`
@@ -128,53 +54,53 @@ ${C.bold}EXAMPLES${C.reset}
 `);
 }
 
-function buildPackageManagerCandidates(pkgTarget: string, isWin: boolean): PmCandidate[] {
+function buildPackageManagerCandidates(pkgTarget: string, isWin: boolean, existingGlobalRoot: string | null = null): PmCandidate[] {
   const pmCandidates: PmCandidate[] = [];
-  const pnpmCmd = isWin ? 'pnpm.cmd' : 'pnpm';
-  const npmCmd = isWin ? 'npm.cmd' : 'npm';
-  const yarnCmd = isWin ? 'yarn.cmd' : 'yarn';
+  const neutralCwd = resolveNeutralPmCwd();
+  const spawnEnv = buildPmSpawnEnv();
 
-  const checkCmd = (c: string): boolean => {
-    try {
-      const res = isWin
-        ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', buildWinCmdInvocation(c, ['--version'])], { encoding: 'utf-8', windowsVerbatimArguments: true, timeout: 30000, windowsHide: true })
-        : spawnSync(c, ['--version'], { encoding: 'utf-8', timeout: 30000 });
-      return res.status === 0;
-    } catch { return false; }
-  };
+  const pnpmResolved = resolvePmCommand('pnpm', isWin, spawnEnv, neutralCwd);
+  const npmResolved = resolvePmCommand('npm', isWin, spawnEnv, neutralCwd);
+  const yarnResolved = resolvePmCommand('yarn', isWin, spawnEnv, neutralCwd);
+
+  const pnpmCmd = pnpmResolved || (isWin ? 'pnpm.cmd' : 'pnpm');
+  const npmCmd = npmResolved || (isWin ? 'npm.cmd' : 'npm');
+  const yarnCmd = yarnResolved || (isWin ? 'yarn.cmd' : 'yarn');
 
   const scriptPath = (process.argv[1] || '').toLowerCase();
-  const pnpmAvailable = checkCmd(pnpmCmd);
-  const npmAvailable = checkCmd(npmCmd);
-  const yarnAvailable = checkCmd(yarnCmd);
+  const owningPm = detectOwningPackageManager({
+    scriptPath,
+    globalPkgRoot: existingGlobalRoot,
+    konohaHome: SKILLS_DB_DIR
+  });
 
   const addPnpm = () => {
-    if (pnpmAvailable && !pmCandidates.some(c => c.name === 'pnpm')) {
+    if (pnpmResolved && !pmCandidates.some(c => c.name === 'pnpm')) {
       pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: ['add', '--global', '--force', pkgTarget] });
     }
   };
   const addNpm = () => {
-    if (npmAvailable && !pmCandidates.some(c => c.name === 'npm')) {
+    if (npmResolved && !pmCandidates.some(c => c.name === 'npm')) {
       pmCandidates.push({ name: 'npm', cmd: npmCmd, args: ['install', '--global', '--force', '--prefer-online', '--no-cache', pkgTarget] });
     }
   };
   const addYarn = () => {
-    if (yarnAvailable && !pmCandidates.some(c => c.name === 'yarn')) {
+    if (yarnResolved && !pmCandidates.some(c => c.name === 'yarn')) {
       pmCandidates.push({ name: 'yarn', cmd: yarnCmd, args: ['global', 'add', pkgTarget, '--force'] });
     }
   };
 
-  if (scriptPath.includes('npm')) addNpm();
-  else if (scriptPath.includes('yarn')) addYarn();
-  else if (scriptPath.includes('pnpm')) addPnpm();
+  if (owningPm === 'npm') addNpm();
+  else if (owningPm === 'yarn') addYarn();
+  else if (owningPm === 'pnpm') addPnpm();
 
-  addPnpm();
   addNpm();
+  addPnpm();
   addYarn();
 
   if (pmCandidates.length === 0) {
-    pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: ['add', '--global', '--force', pkgTarget] });
     pmCandidates.push({ name: 'npm', cmd: npmCmd, args: ['install', '--global', '--force', '--prefer-online', '--no-cache', pkgTarget] });
+    pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: ['add', '--global', '--force', pkgTarget] });
   }
   return pmCandidates;
 }
@@ -185,32 +111,77 @@ function buildPackageManagerCandidates(pkgTarget: string, isWin: boolean): PmCan
 // a user-writable prefix, not a different package name.
 const PERMISSION_DENIED_RE = /EACCES|EPERM|permission denied|operation not permitted|access is denied/i;
 
-interface InstallAttempt {
-  success: boolean;
-  error?: string;
-  permissionDenied?: boolean;
-}
-
 function tryInstallCandidate(pm: PmCandidate, args: string[], spawnOptions: Record<string, unknown>, isWin = false): InstallAttempt {
   try {
     const res = isWin
-      ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', buildWinCmdInvocation(pm.cmd, args)], { encoding: 'utf8', stdio: spawnOptions.stdio, timeout: spawnOptions.timeout, windowsVerbatimArguments: true, windowsHide: true })
+      ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', buildWinCmdInvocation(pm.cmd, args)], { encoding: 'utf8', stdio: spawnOptions.stdio, timeout: spawnOptions.timeout, cwd: spawnOptions.cwd, env: spawnOptions.env, windowsVerbatimArguments: true, windowsHide: true })
       : spawnSync(pm.cmd, args, spawnOptions);
     if (res.status === 0) return { success: true };
     const raw = `${(res.stderr ?? '').toString()}\n${(res.stdout ?? '').toString()}`;
     return {
       success: false,
       error: extractPackageManagerError(res),
+      rawOutput: raw,
       permissionDenied: PERMISSION_DENIED_RE.test(raw)
     };
   } catch (err) {
     const msg = messageOf(err);
-    return { success: false, error: msg, permissionDenied: PERMISSION_DENIED_RE.test(msg) };
+    return { success: false, error: msg, rawOutput: msg, permissionDenied: PERMISSION_DENIED_RE.test(msg) };
   }
 }
 
+function runCandidateWithRetries(
+  pm: PmCandidate,
+  args: string[],
+  label: string,
+  spawnOptions: Record<string, unknown>,
+  isWin: boolean,
+  recordFailure: (entryLabel: string, result: InstallAttempt) => void
+): boolean {
+  let currentArgs = args;
+  let currentOpts = spawnOptions;
+  let currentLabel = label;
+  const seenKeys = new Set<string>();
+  const makeKey = (a: string[], opts: Record<string, unknown>) => {
+    const envObj = (opts.env || {}) as NodeJS.ProcessEnv;
+    return JSON.stringify([a, envObj.PNPM_HOME || '', envObj.PATH || '']);
+  };
+  seenKeys.add(makeKey(currentArgs, currentOpts));
+
+  for (let attempt = 0; attempt <= 3; attempt += 1) {
+    const result = tryInstallCandidate(pm, currentArgs, currentOpts, isWin);
+    if (result.success) return true;
+    recordFailure(currentLabel, result);
+
+    const retryVariants = buildInstallRetryAttempts(pm, currentArgs, result, {
+      isWin,
+      spawnEnv: (currentOpts.env || process.env) as NodeJS.ProcessEnv,
+      cwd: typeof currentOpts.cwd === 'string' ? currentOpts.cwd : undefined
+    });
+    const nextVariant = retryVariants.find((v) => {
+      const nextOpts = v.env ? { ...currentOpts, env: v.env } : currentOpts;
+      return !seenKeys.has(makeKey(v.args, nextOpts));
+    });
+    if (!nextVariant) return false;
+    currentArgs = nextVariant.args;
+    currentOpts = nextVariant.env ? { ...currentOpts, env: nextVariant.env } : currentOpts;
+    currentLabel = `${label} (${nextVariant.labelSuffix})`;
+    seenKeys.add(makeKey(currentArgs, currentOpts));
+  }
+  return false;
+}
+
 function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, targetTag: string, isWin: boolean, pbar: UpgradeBar): { ok: boolean; error?: string | null; permissionDenied?: boolean } {
-  const spawnOptions = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, windowsHide: true };
+  const neutralCwd = resolveNeutralPmCwd();
+  const spawnEnv = buildPmSpawnEnv();
+  const spawnOptions: Record<string, unknown> = {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS,
+    env: spawnEnv,
+    ...(neutralCwd ? { cwd: neutralCwd } : {}),
+    windowsHide: true
+  };
   const errors: string[] = [];
   let permissionDenied = false;
   const recordFailure = (label: string, result: InstallAttempt) => {
@@ -219,35 +190,50 @@ function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, t
   };
 
   for (const pm of pmCandidates) {
-    const result = tryInstallCandidate(pm, pm.args, spawnOptions, isWin);
-    if (result.success) {
+    if (runCandidateWithRetries(pm, pm.args, String(pm.name || pm.cmd), spawnOptions, isWin, recordFailure)) {
       pbar.stopPulse();
       pbar.logStep(`Konoha installed via ${pm.name}`);
       return { ok: true };
     }
-    recordFailure(String(pm.name || pm.cmd), result);
   }
 
   // A local tarball has no registry counterpart and no GitHub tag to fall back
   // to; rewriting it into a git URL would install something the caller never
   // asked for. Report the package-manager failure instead.
-  if (pkgTarget.endsWith('.tgz')) {
+  if (/\.tgz$/i.test(pkgTarget)) {
     const lastError = errors.length > 0 ? errors.join('; ') : null;
     pbar.stopPulse();
     pbar.logStep(lastError ? `Package manager note (${lastError})` : 'Package manager could not install the local tarball');
     return { ok: false, error: lastError, permissionDenied };
   }
 
-  const gitPkgTarget = `github:andycungkrinx91/konoha#${targetTag}`;
-  for (const pm of pmCandidates) {
-    const fallbackArgs = pm.args.map(a => a === pkgTarget ? gitPkgTarget : a);
-    const result = tryInstallCandidate(pm, fallbackArgs, spawnOptions, isWin);
-    if (result.success) {
-      pbar.stopPulse();
-      pbar.logStep(`Konoha ${targetTag} installed from GitHub fallback via ${pm.name}`);
-      return { ok: true };
+  const registryTarballUrl = buildRegistryTarballUrl(pkgTarget);
+  if (registryTarballUrl) {
+    for (const pm of pmCandidates) {
+      const tarballArgs = pm.args.map(a => a === pkgTarget ? registryTarballUrl : a);
+      if (runCandidateWithRetries(pm, tarballArgs, `${String(pm.name || pm.cmd)} (tarball fallback)`, spawnOptions, isWin, recordFailure)) {
+        pbar.stopPulse();
+        pbar.logStep(`Konoha installed from registry tarball via ${pm.name}`);
+        return { ok: true };
+      }
     }
-    recordFailure(`${String(pm.name || pm.cmd)} (github fallback)`, result);
+  }
+
+  const safeGitTag = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(String(targetTag || '').trim())
+    ? String(targetTag).trim()
+    : null;
+  const gitPkgTarget = safeGitTag ? `github:andycungkrinx91/konoha#${safeGitTag}` : null;
+  if (gitPkgTarget) {
+    for (const pm of pmCandidates) {
+      const fallbackArgs = pm.args.map(a => a === pkgTarget ? gitPkgTarget : a);
+      const result = tryInstallCandidate(pm, fallbackArgs, spawnOptions, isWin);
+      if (result.success) {
+        pbar.stopPulse();
+        pbar.logStep(`Konoha ${safeGitTag} installed from GitHub fallback via ${pm.name}`);
+        return { ok: true };
+      }
+      recordFailure(`${String(pm.name || pm.cmd)} (github fallback)`, result);
+    }
   }
 
   const lastError = errors.length > 0 ? errors.join('; ') : null;
@@ -268,32 +254,53 @@ function readCandidateFromPkgDir(pkgDir: string): { dir: string; version: string
   return null;
 }
 
+function collectValidGlobalRoot(out: string | undefined, roots: Set<string>): void {
+  const cleanOut = String(out || '').trim().split(/\r?\n/).filter(Boolean).pop();
+  if (!cleanOut || !(path.posix.isAbsolute(cleanOut) || path.win32.isAbsolute(cleanOut))) return;
+  const hasPkg = expandGlobalPackageRoots([cleanOut]).some((r: string) =>
+    fileExists(path.join(r, 'konoha-mcp', 'package.json')) || fileExists(path.join(r, 'konoha', 'package.json'))
+  );
+  if (hasPkg) roots.add(cleanOut);
+}
+
+function probePmGlobalRoot(
+  baseCmd: 'pnpm' | 'npm',
+  isWin: boolean,
+  baseEnv: NodeJS.ProcessEnv,
+  neutralCwd: string | undefined,
+  roots: Set<string>
+): void {
+  const resolvedCmd = resolvePmCommand(baseCmd, isWin, baseEnv, neutralCwd) || baseCmd;
+  try {
+    const res = spawnPmSync(resolvedCmd, ['root', '-g'], isWin, { cwd: neutralCwd, env: baseEnv, timeout: 30000 });
+    collectValidGlobalRoot(res.stdout, roots);
+    if (res.status === 0 || baseCmd !== 'pnpm') return;
+    const parsedBinDir = parsePnpmGlobalBinDirFromError(`${res.stderr ?? ''}\n${res.stdout ?? ''}`);
+    if (!parsedBinDir) return;
+    const retryEnv = buildPmSpawnEnv(baseEnv, parsedBinDir);
+    const retryRes = spawnPmSync(resolvedCmd, ['root', '-g'], isWin, { cwd: neutralCwd, env: retryEnv, timeout: 30000 });
+    collectValidGlobalRoot(retryRes.stdout, roots);
+  } catch (err) { swallow(err, 'upgrade:probe_global_root'); }
+}
+
 function locateGlobalPackageRoot(isWin: boolean = process.platform === 'win32', targetVer = ''): string | null {
   const roots = new Set<string>();
-  const runRootCmd = (cmd: string) => {
-    try {
-      // PowerShell does not apply PATHEXT to a name that already carries an
-      // extension, so `npm.cmd.cmd` would not exist. Use the extension-less name
-      // and let the shell resolve it.
-      const res = isWin
-        ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', buildWinCmdInvocation(cmd, ['root', '-g'])], { encoding: 'utf-8', timeout: 30000, windowsVerbatimArguments: true, windowsHide: true })
-        : spawnSync(cmd, ['root', '-g'], { encoding: 'utf-8', timeout: 30000 });
-      const out = ((res.stdout || '') + '').trim().split(/\r?\n/).filter(Boolean).pop();
-      // A root that never contained konoha-mcp (a stale store path, a pnpm home
-      // with no install) is not the installation; check the package is there.
-      if (
-        out &&
-        expandGlobalPackageRoots([out]).some((r: string) =>
-          fileExists(path.join(r, 'konoha-mcp', 'package.json')) || fileExists(path.join(r, 'konoha', 'package.json'))
-        )
-      ) {
-        roots.add(out);
-      }
-    } catch { /* best-effort */ }
-  };
+  const neutralCwd = resolveNeutralPmCwd();
+  const baseEnv = buildPmSpawnEnv();
 
-  runRootCmd('pnpm');
-  runRootCmd('npm');
+  probePmGlobalRoot('pnpm', isWin, baseEnv, neutralCwd, roots);
+  probePmGlobalRoot('npm', isWin, baseEnv, neutralCwd, roots);
+
+  const homeDir = process.env.HOME || process.env.USERPROFILE || HOME;
+  const pnpmGlobalHints = isWin
+    ? [path.join(process.env.LOCALAPPDATA || path.join(homeDir, 'AppData', 'Local'), 'pnpm', 'global')]
+    : [
+        path.join(homeDir, '.local', 'share', 'pnpm', 'global'),
+        path.join(homeDir, 'Library', 'pnpm', 'global')
+      ];
+  for (const hint of pnpmGlobalHints) {
+    if (fileExists(hint)) collectValidGlobalRoot(hint, roots);
+  }
 
   if (!isWin) {
     const execLib = path.resolve(process.execPath, '..', '..', 'lib', 'node_modules');
@@ -346,7 +353,10 @@ function resolveInstalledCliPath(preferredRoot: string | null): string | null {
 
 function isUnderRuntimeMirror(candidate: string): boolean {
   try {
-    const rel = path.relative(path.resolve(SKILLS_DB_DIR), path.resolve(candidate));
+    const realOrResolved = (p: string) => {
+      try { return fs.realpathSync(p); } catch { return path.resolve(p); }
+    };
+    const rel = path.relative(realOrResolved(SKILLS_DB_DIR), realOrResolved(candidate));
     return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
   } catch {
     return false;
@@ -389,21 +399,21 @@ function deployOptionalRtkAndRepairShims(pbar: UpgradeBar, rtk: boolean, globalP
         antigravityManager.ensureRtkInstalled(false);
         antigravityManager.deployAntigravityRtkRule(true);
         pbar.logStep('RTK rules deployed');
-      } catch { /* best-effort */ }
+      } catch (err) { swallow(err, 'upgrade:rtk_deploy'); }
     }
-    try { const f = (require('../../src/forma_installer') as { refreshForma: (s?: boolean) => { ok: boolean; reason: string } }).refreshForma(true); if (f.ok) pbar.logStep(`Forma 3D ready (${f.reason})`); } catch { /* best-effort */ }
+    try { const f = (require('../../src/forma_installer') as { refreshForma: (s?: boolean) => { ok: boolean; reason: string } }).refreshForma(true); if (f.ok) pbar.logStep(`Forma 3D ready (${f.reason})`); } catch (err) { swallow(err, 'upgrade:forma_refresh'); }
     try {
       const { checkPython } = require('../lib/prompt');
       const { registerMcp } = require('../lib/runtime_mcp');
       const python = checkPython() || 'python3';
       registerMcp(python, true, mcpChoices);
-    } catch { /* best-effort */ }
+    } catch (err) { swallow(err, 'upgrade:register_mcp'); }
   }
 
   try {
     const { installCliRuntime } = require('../lib/runtime');
     installCliRuntime({ sourceRoot: globalPkgRoot });
-  } catch { /* best-effort */ }
+  } catch (err) { swallow(err, 'upgrade:sync_runtime'); }
 
   try {
     const shimReport = reconcileGlobalCommand(globalPkgRoot || undefined);
@@ -425,7 +435,7 @@ function prepareUpgradeSourceRoot(globalPkgRoot: string | null): void {
   try {
     const { installCliRuntime } = require('../lib/runtime');
     installCliRuntime({ sourceRoot: globalPkgRoot });
-  } catch { /* best-effort */ }
+  } catch (err) { swallow(err, 'upgrade:prepare_source_root'); }
 }
 
 /**
@@ -474,7 +484,7 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
   const { injectConfigs = false, migrateClientPaths = true, rtk = true, aislop = true } = choices;
   const { syncMigratedClientPaths = defaultSyncMigratedClientPaths, assertClientPathMigration = defaultAssertClientPathMigration } = deps;
   const cleanTarget = String(targetTag || '').replace(/^v/, '');
-  const globalPkgRoot = (deps.locateGlobalPackageRoot ?? locateGlobalPackageRoot)(process.platform === 'win32', cleanTarget);
+  const globalPkgRoot = (deps.locateGlobalPackageRoot ?? locateGlobalPackageRoot)(isWin, cleanTarget);
   (deps.prepareUpgradeSourceRoot ?? prepareUpgradeSourceRoot)(globalPkgRoot);
   const repairShims = () => (deps.repairGlobalShims ?? ((root?: string | null) => repairGlobalShimsSafely(warn, root)))(globalPkgRoot);
   if (globalPkgRoot && fileExists(path.join(globalPkgRoot, 'dist', 'bin', 'cli.js'))) repairShims();
@@ -553,31 +563,6 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
   }
 }
 
-async function resolveTargetVersion(
-  localVer: string | null
-): Promise<{ targetVer: string | null; targetTag: string; latestKnown: boolean; latestVer: string | null }> {
-  let targetVer = localVer;
-  let targetTag = `v${localVer}`;
-  let latestKnown = false;
-  let latestVer: string | null = null;
-  try {
-    const latest = await getLatestVersion({ bypassCache: true });
-    if (latest) {
-      const cleanLatest = latest.replace(/^v/, '');
-      const cleanLocal = String(localVer).replace(/^v/, '');
-      latestKnown = true;
-      latestVer = cleanLatest;
-      if (semverCompare(cleanLatest, cleanLocal) >= 0) {
-        targetVer = cleanLatest;
-        targetTag = latest.startsWith('v') ? latest : `v${latest}`;
-      }
-    }
-  } catch (err) {
-    warn(`Latest version lookup failed (${messageOf(err)}); using local version ${targetTag}`);
-  }
-  return { targetVer, targetTag, latestKnown, latestVer };
-}
-
 async function cmdUpgrade(args: string[] = []): Promise<void> {
   if (args && (args.includes('help') || args.includes('--help') || args.includes('-h'))) {
     cmdUpgradeHelp();
@@ -623,16 +608,16 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
   const localVer = getCliVersion();
   const forceReinstall = Boolean((args && (args.includes('--force') || args.includes('-f'))) || recoveringInterrupted || hasTornLegacyRuntime(SKILLS_DB_DIR));
   const override = resolveUpgradeTargetOverride();
-  const resolved = override ? null : await resolveTargetVersion(localVer);
+  const resolved = override ? null : await resolveTargetVersion(localVer, warn);
   const targetVer = (override ? override.targetVer : resolved!.targetVer) || '';
   const targetTag = override ? override.targetTag : resolved!.targetTag;
   const cleanTarget = targetVer.replace(/^v/, '');
   const pkgTarget = override ? override.tarballPath : `konoha-mcp@${cleanTarget}`;
 
-  const existingPkgRoot = (!override && !forceReinstall && resolved?.latestKnown)
-    ? locateGlobalPackageRoot(isWin, cleanTarget)
+  const existingPkgRoot = override ? null : locateGlobalPackageRoot(isWin, cleanTarget);
+  const existingInstalled = (existingPkgRoot && !forceReinstall && resolved?.latestKnown)
+    ? readInstalledVersion(existingPkgRoot)
     : null;
-  const existingInstalled = existingPkgRoot ? readInstalledVersion(existingPkgRoot) : null;
   if (isAlreadyCurrentRegistryRelease({
     hasOverride: Boolean(override),
     forceReinstall,
@@ -648,7 +633,7 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
     return;
   }
 
-  const pmCandidates = buildPackageManagerCandidates(pkgTarget, isWin);
+  const pmCandidates = buildPackageManagerCandidates(pkgTarget, isWin, existingPkgRoot);
   pbar.logStep(`Target: ${C.green}${pkgTarget}${C.reset} | Package Manager: ${C.bold}${pmCandidates[0].name}${C.reset}`);
 
   const sourceLabel = override ? 'local tarball' : 'npm registry';
@@ -668,15 +653,23 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
     error(`Upgrade aborted: no package manager could install ${pkgTarget}.`);
     error('  Your existing installation and configuration were not modified.');
     if (pkgInstall.permissionDenied) {
-      const globalRoot = locateGlobalPackageRoot(isWin, cleanTarget);
+      const globalRoot = existingPkgRoot || locateGlobalPackageRoot(isWin, cleanTarget);
       error('');
-      error('  Cause: the global npm prefix is not writable by this user, so the');
-      error('  package manager could not replace the installed files.');
+      error('  Cause: the global install prefix is not writable by this user, or a');
+      error('  running process holds a lock on the existing Konoha files.');
       if (globalRoot) error(`  Global prefix: ${globalRoot}`);
-      error('  Recovery (pick one):');
-      error(`    sudo npm install -g ${pkgTarget}`);
-      error('    # or install into a user-owned prefix and put it first on PATH:');
-      error(`    npm config set prefix "$HOME/.local" && npm install -g ${pkgTarget}`);
+      if (isWin) {
+        error('  Recovery (pick one):');
+        error('    Close running Konoha/IDE terminals, then run in an Administrator terminal:');
+        error(`    npm install -g ${pkgTarget}`);
+        error('    # or configure a user-owned prefix on PATH:');
+        error(`    npm config set prefix "%LOCALAPPDATA%\\npm" && npm install -g ${pkgTarget}`);
+      } else {
+        error('  Recovery (pick one):');
+        error(`    sudo npm install -g ${pkgTarget}`);
+        error('    # or install into a user-owned prefix and put it first on PATH:');
+        error(`    npm config set prefix "$HOME/.local" && npm install -g ${pkgTarget}`);
+      }
       error(`  Then re-run: konoha upgrade --yes`);
     } else {
       if (pkgInstall.error) error(`  Last error: ${pkgInstall.error}`);
@@ -693,4 +686,4 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
   await runPostUpgradeInit(pbar, targetTag, choices, isWin);
 }
 
-export { withUpgradeStep, runPostUpgradeInit, cmdUpgrade, writeUpgradePendingMarker, readUpgradePendingMarker, clearUpgradePendingMarker, cmdUpgradeHelp, locateGlobalPackageRoot, readInstalledVersion, executePackageInstall, parseSemver, semverCompare, fetchJsonUrl, getLatestVersion };
+export { withUpgradeStep, runPostUpgradeInit, cmdUpgrade, writeUpgradePendingMarker, readUpgradePendingMarker, clearUpgradePendingMarker, cmdUpgradeHelp, locateGlobalPackageRoot, readInstalledVersion, buildPackageManagerCandidates, executePackageInstall, parseSemver, semverCompare, fetchJsonUrl, getLatestVersion };

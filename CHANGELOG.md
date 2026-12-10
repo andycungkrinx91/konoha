@@ -1,3 +1,21 @@
+## [2.2.30] - 2026-12-10
+
+### Fixed
+
+- **Self-upgrade package manager isolation, owning-PM ordering, and registry tarball fallback (`bin/commands/upgrade.ts`, `bin/lib/upgrade_pm.ts`, `bin/lib/upgrade_registry.ts`, `bin/lib/runtime_mcp.ts`)**:
+  - **Neutral CWD & caller env sanitization (`bin/lib/upgrade_pm.ts`)**: `resolveNeutralPmCwd` runs global package managers (`npm`, `pnpm`, `yarn`) from `os.tmpdir()` (falling back to `os.homedir()`) and `buildPmSpawnEnv` deletes inherited workspace env (`INIT_CWD`, `npm_config_local_prefix`, `npm_lifecycle_*`, `npm_package_json`) so local project manifests or `engines` metadata never derail a global `konoha upgrade --yes`.
+  - **Cooldown & platform env hardening (`bin/lib/upgrade_pm.ts`)**: sets `COREPACK_ENABLE_DOWNLOAD_PROMPT=0` and `npm_config_min_release_age=0` / `npm_config_minimum_release_age=0` to bypass short package-manager cooldown gates on newly published releases, synchronizes Windows `Path` and `PATH`, validates discovered `pnpm` global bin dirs (`isAbsoluteCrossPlatformPath` and shell metacharacter guards), and adds `pnpm` -> `pnpm.cmd` command resolution fallbacks.
+  - **Owning-PM ordering & 3-stage validated fallbacks (`bin/commands/upgrade.ts`, `bin/lib/upgrade_registry.ts`)**: `executePackageInstall` orders `npm`/`pnpm`/`yarn` with the owning package manager first (`detectOwningPackageManager`), tries candidate PMs on `konoha-mcp@<version>` (Stage 1, including `--ignore-scripts` and `pnpm` bin-dir retries), then tries candidate PMs on a validated direct npm registry `.tgz` URL (`buildRegistryTarballUrl` rejecting non-`.tgz`, `%`, and non-HTTP/HTTPS or hostless URLs, Stage 2), and finally falls back across candidate PMs to `github:andycungkrinx91/konoha#<tag>` (`safeGitTag`, Stage 3, e.g. `#v2.2.30`). Adds `realpathSync` verification in `isUnderRuntimeMirror` and `swallow()` diagnostics for non-fatal lifecycle steps.
+  - **MCP smoke-test & cache purge safety (`bin/lib/runtime_mcp.ts`)**: falls back from `os.tmpdir()` to `os.homedir()` in `purgePackageCaches`, fixes the `runtime_mcp:backup_corrupt_hooks` log tag, and bounds launcher child spawns with `timeout` + `SIGKILL`.
+
+### Tests
+
+- Updated `tests/test_upgrade_failure_reporting.ts` with assertions for relative/`%TEMP%` `pnpm` global bin dirs, Windows `Path`/`PATH` synchronization, case-insensitive `.tgz` URL checks, and malformed `.version_cache.json` handling alongside `test_e2e_install_upgrade_reinstall.ts` and upgrade lifecycle suites.
+
+### Docs & Assets
+
+- Updated `README.md`, `docs/*`, `docs/MANUAL.md`, `docs/MANUAL.pdf`, `docs/diagrams/*.drawio`, `.agents/dev-skills/konoha-maintenance/*`, `scripts/upstream_skills_manifest.json`, and regenerated CLI/diagram assets for `v2.2.30`.
+
 ## [2.2.29] - 2026-12-09
 
 ### Fixed
