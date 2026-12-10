@@ -1,4 +1,4 @@
-# 🍃 Konoha System Architecture & MCP Server Specifications (v2.2.29)
+# 🍃 Konoha System Architecture & MCP Server Specifications (v2.2.30)
 
 Technical specification of the Konoha MCP Server architecture, 58 canonical tools, TypeScript runtime + `@konoha/contracts` layer model, Svelte 5 / SvelteKit 3 Web Console (`apps/web/`), parallel worktree isolation, Real-Time Idle `@advisor`, and dynamic website builder invariants.
 
@@ -65,7 +65,7 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 
 ---
 
-## 🧱 TypeScript, `@konoha/contracts`, Backend Controllers & SvelteKit Web Console (`v2.2.29`)
+## 🧱 TypeScript, `@konoha/contracts`, Backend Controllers & SvelteKit Web Console (`v2.2.30`)
 
 1. **100% Pure TypeScript Core, CLI, Scripts & Tests (`src/`, `bin/`, `scripts/`, `tests/`, `packages/`, `apps/`, `dist/`):**
    - All authored source under `src/`, `bin/`, `scripts/`, `tests/`, `packages/`, and `apps/` is pure TypeScript (`.ts`, plus `.svelte` in `apps/web/`), with zero authored legacy `.js` files; Node.js `>=24` executes scripts and tests natively via type stripping, and `pnpm build:ts` emits runtime JS into `dist/src/` and `dist/bin/` (`package.json#bin.konoha = "dist/bin/cli.js"`, verified by `tests/test_tarball_package_cli.ts` and `tests/test_zero_legacy_js_guard.ts`).
@@ -90,10 +90,11 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 - **Database (`~/.konoha/konoha.db`)**: Built-in `node:sqlite` (`packages/kernel/src/sqlite_driver.ts`, `packages/kernel/src/db.ts`) with WAL mode, `PRAGMA user_version = 11` (`packages/kernel/src/db_schema.ts`, **53 raw / 37 declared tables**), and separate `~/.konoha/akatsuki-lab/lab.db` (`packages/domain/src/workflow/akatsuki/lab_db.ts`). Root `src/` paths are compatibility re-exports where retained.
 - **Runtime Mirror (`~/.konoha/`)**: `src/` is mirrored with nested directories (`mcp/`, `workflow/`, `web/`, `bridge/`, `code_intel/`). `bin/commands/doctor_runtime.ts` purges flattened invalid directories, and `bin/lib/upgrade_verify.ts` (`pruneStaleDistArtifacts`, `pruneRemovedMirrorFiles`) strips stale `dist/package.json`, `dist/mcp_tool_manifest.json`, and deleted mirror files.
 - **OS Service (`konoha service`)**: `bin/lib/ui_service.ts` installs/repairs `konoha-ui.service` (`systemd --user` on Linux) or `com.konoha.ui.plist` (`launchd` on macOS) running `<BIN_DIR>/cli.js ui start --port=1404 --host=127.0.0.1 --no-open`; `bin/commands/doctor_services.ts` repairs broken pre-existing units (`ui daemon` → `ui start`) without auto-installing absent units.
+- **Self-Upgrade Pipeline (`bin/commands/upgrade.ts`, `bin/lib/upgrade_pm.ts`, `bin/lib/upgrade_registry.ts`, `bin/lib/upgrade_verify.ts`)**: orders `npm`, `pnpm`, and `yarn` with the owning package manager first (`detectOwningPackageManager`), runs package managers from neutral `os.tmpdir()` without caller workspace `INIT_CWD`/`npm_config_local_prefix` env vars, sets `npm_config_min_release_age=0` and `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`, tries Stage 1 registry specs across candidate PMs before Stage 2 validated direct npm `.tgz` URLs (`buildRegistryTarballUrl`) and Stage 3 `github:andycungkrinx91/konoha#<tag>` (`safeGitTag`), and verifies `konoha --version` + runtime boot probe (`bin/lib/runtime_boot_probe.ts`).
 
 ---
 
-## 🎨 Dynamic Konoha Website Builder & Opt-In Runtime UI (`v2.2.29`)
+## 🎨 Dynamic Konoha Website Builder & Opt-In Runtime UI (`v2.2.30`)
 
 When scaffolding websites (`konoha.build_from_text` or `konoha.build_from_source`), `@jonin` composes domain-authentic layouts across **Next.js, SvelteKit, Nuxt, Angular**:
 - **Brief-Derived Design**: 9-field `design_brief` + 16 inferred domain hints; semantic CSS custom properties with WCAG AA contrast; zero hardcoded template archetypes or emojis.

@@ -1,10 +1,10 @@
-# 🍃 Konoha Token Economy & Benchmark Standards (v2.2.28)
+# 🍃 Konoha Token Economy & Benchmark Standards (v2.2.30)
 
 Technical reference on Konoha's token economy, compact multi-skill digests (`use_skills`), Real-Time Idle `@advisor` budget (`<= 8,192 tokens/turn`), dynamic baseline savings calculations, SQLite FTS5 benchmark metrics, and KV-cache prefix optimization.
 
 ---
 
-## 📉 Context Token Economy & Savings Architecture (`v2.2.28`)
+## 📉 Context Token Economy & Savings Architecture (`v2.2.30`)
 
 Konoha delivers an authentic **60%–90% token reduction** across all 8 supported AI coding clients:
 1. **Compact Multi-Skill Digest (`use_skills` <= 6,400 Bytes / <= 1,600 Tokens)**:
@@ -53,7 +53,7 @@ Every MCP tool call logs byte savings to `tool_calls` in `~/.konoha/konoha.db`:
 Reading bounded entries from SQLite FTS5 and vector chunks (`skill_chunks`) keeps prompt overhead small compared to loading raw files (`guardrail-audit.jsonl`, `transcript.jsonl`).
 
 - **Chunk parameters** (`src/code_intel/config.ts`): `CHUNK_MAX_LINES=40`, `CHUNK_MAX_CHARS=1800`, `CHUNK_OVERLAP_LINES=8`, `CHUNK_TOKEN_TARGET=420`. Retrieval defaults in `bin/lib/config_defaults.ts` set `skill_top_k: 5` and `skill_candidate_k: 25`.
-- **Whole-document digest**: `get_skill(name, {tokenBudget})` retains head, middle, and tail anchor sections while listing omitted headings for follow-up (`tests/test_skill_budget_digest.ts`).
+- **Whole-document digest**: `get_skill(name, {tokenBudget})` retains head, middle, and tail anchor sections while listing omitted headings for follow-up (`tests/test_skill_retrieval.ts`).
 
 ---
 

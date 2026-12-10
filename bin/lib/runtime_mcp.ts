@@ -90,7 +90,8 @@ function getTempDirs(isWin: boolean): string[] {
 function purgePackageCaches({ _ = false } = {}) {
   const isWin = process.platform === 'win32';
   const { env: childEnv } = deployUtils.resolveCompatibleNodeEnv(process.env, { preserveCallerPathOrder: true });
-  const spawnOpts: SpawnOptionsLike = { stdio: 'ignore', timeout: 60000, env: childEnv, windowsHide: true };
+  const tmpCwd = fs.existsSync(os.tmpdir()) ? os.tmpdir() : (fs.existsSync(os.homedir()) ? os.homedir() : undefined);
+  const spawnOpts: SpawnOptionsLike = { stdio: 'ignore', timeout: 60000, env: childEnv, ...(tmpCwd ? { cwd: tmpCwd } : {}), windowsHide: true };
   if (isWin) spawnOpts.shell = true;
 
   try {
@@ -356,7 +357,7 @@ function readHooksConfig(configPath: string): Record<string, unknown> {
     try {
       fs.copyFileSync(configPath, configPath + '.corrupt-' + Date.now());
       warn(`Existing hooks.json was invalid JSON — backed up to ${configPath}.corrupt-*`);
-    } catch (err) { swallow(err, 'runtime_mcp:prune_cursor_mcp'); }
+    } catch (err) { swallow(err, 'runtime_mcp:backup_corrupt_hooks'); }
     return {};
   }
 }
@@ -493,14 +494,14 @@ function smokeTestKonohaFilesMcp(useLauncher = false, options: SmokeOptions = {}
     if (entry) {
       usedLauncher = true;
       run = spawnSync(entry.command, entry.args, {
-        input, encoding: 'utf-8', timeout: 60000, env: cleanEnv, windowsHide: true
+        input, encoding: 'utf-8', timeout: timeoutMs, env: cleanEnv, killSignal: 'SIGKILL', cwd: childCwd, windowsHide: true
       });
     }
   }
   if (!usedLauncher && !run) {
     // spawnSync kills the child on timeout, so a wedged server leaves no orphan.
     run = spawnSync(process.execPath, [serverPath], {
-      input, encoding: 'utf-8', timeout: timeoutMs, killSignal: 'SIGKILL', env: cleanEnv, cwd: childCwd, windowsHide: true
+      input, encoding: 'utf-8', timeout: timeoutMs, env: cleanEnv, killSignal: 'SIGKILL', cwd: childCwd, windowsHide: true
     });
   }
 

@@ -1,7 +1,8 @@
 # 🌊 Konoha Complete Workflows Architecture & Flow Diagrams
 
-This document defines all active architectural workflows within **Konoha** (`konoha-mcp`, v2.2.29 strict TypeScript monorepo: `packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `282` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`) using native, responsive, and publication-ready **Mermaid** diagrams rendered in the canonical **Tokubetsu-Jonin Light Design Standard** (pure white canvas `#FFFFFF`, dark slate typography `#0F172A`, unified 4-color gradient-wash shapes across blue, orange, green, and red, and zero dark backgrounds).
-> **v2.2.29 Harness & UI Enforcement Update:** Interactive `/konoha` sessions persist state to `~/.konoha/runtime/active_sessions.json` so `PreToolUse` / `tool_call` / `tool.execute.before` block parent inline writes during `spawn_pending` (exempting active `Agent`/`Task`/`subagent` children), `Stop` / `session_stop` / `agent_before_settle` enforce Gate 2 completion (allowing `awaiting_human` pauses), Pi registers `/konoha` in `konoha-blocker.ts`, OMP deploys `konoha-blocker.ts`, OpenCode deploys `plugins/konoha.ts`, and `build_from_text` / `memory_subagent_runner` restore `260`/`320`-char frontmatter-stripped Jonin skill previews.
+All active **Konoha** workflows are mapped below (`konoha-mcp`, v2.2.30 strict TypeScript monorepo: `289` `.ts` files in `packages/`, `73` `.ts` + `138` `.svelte` in `apps/`). Every Mermaid diagram follows the **Tokubetsu-Jonin Light Design Standard** — `#FFFFFF` canvas, `#0F172A` ink, and zero dark fills.
+> **v2.2.30 Upgrade Hardening Update:** `konoha upgrade --yes` puts the owning PM first across `npm`, `pnpm`, and `yarn` (`bin/lib/upgrade_pm.ts`). It spawns inside `os.tmpdir()` with clean env (`npm_config_min_release_age=0`, `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`), tries registry specs first, then validated direct `.tgz` URLs (`bin/lib/upgrade_registry.ts`), and finally `github:andycungkrinx91/konoha#<tag>` (`bin/commands/upgrade.ts`).
+> **v2.2.29 Harness & UI Enforcement Update:** `/konoha` sessions persist state to `~/.konoha/runtime/active_sessions.json` (`spawn_pending` blocks parent writes while exempting active child dispatches). `Stop` / `session_stop` / `agent_before_settle` enforce Gate 2. Pi and OMP load `konoha-blocker.ts`, OpenCode loads `plugins/konoha.ts`, and Jonin skill previews keep `260`/`320` stripped characters.
 
 ---
 
@@ -1273,7 +1274,7 @@ flowchart TD
 
 ```mermaid
 ---
-title: Yamanaka Text-to-3D Generation Pipeline & Agentic Blender Refinement (v2.2.29)
+title: Yamanaka Text-to-3D Generation Pipeline & Agentic Blender Refinement (v2.2.30)
 config:
   theme: base
   themeVariables:
@@ -1352,7 +1353,7 @@ flowchart TD
 
 ```mermaid
 ---
-title: Yamanaka Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline (v2.2.29)
+title: Yamanaka Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline (v2.2.30)
 config:
   theme: base
   themeVariables:
@@ -1414,11 +1415,11 @@ flowchart TD
 
 ### Pipeline Stages & Operational Guarantees
 
-- **Ingress Security & Sniffing**: `POST /api/v1/3d/upload-image` validates file types via magic bytes (`PNG`, `JPEG`, `WEBP`) with a 12 MB cap, returning HTTP 415 on unsupported formats and blocking traversal.
-- **Deterministic Relief Fallback**: When external vision APIs are unconfigured or circuit-broken, `synthesize_dsl` activates `buildImageReliefScene` to generate bas-relief geometry from heightmap luminosity.
-- **PBR Shading Parity**: Image textures map across generated geometry with physical dielectric roughness and metallic controls, matching the Zero-AI-Slop no-flat-shading rule.
-- **Blender LTS Agentic Refinement**: The 6-step `dcc-mcp-blender` headless worker refines edge bevels, projects UV coordinates, and sets up studio lighting.
-- **Asset Registry & Downloader**: Exported `.glb`, `.usdz`, `.obj`, `.stl`, and `.ply` files plus `.png` previews live under `~/.konoha/3d-output/` with download endpoints (`/api/v1/3d/assets/:assetId/download/:format`).
+- **Ingress Security & Sniffing**: `POST /api/v1/3d/upload-image` checks magic bytes (`PNG`, `JPEG`, `WEBP`), caps uploads at 12 MB, rejects traversal, and returns HTTP 415 on invalid inputs.
+- **Deterministic Relief Fallback**: Offline or circuit-broken vision paths route `synthesize_dsl` to `buildImageReliefScene`.
+- **PBR Shading Parity**: Physical roughness and metallic maps drive material output to honor the Zero-AI-Slop no-flat-shading rule across exported geometry.
+- **Blender LTS Agentic Refinement**: Headless 6-step `dcc-mcp-blender` passes bevel edges, unwrap UVs, and configure studio lighting.
+- **Asset Registry & Downloader**: Promoted `.glb`, `.usdz`, `.obj`, `.stl`, `.ply`, and `.png` artifacts live under `~/.konoha/3d-output/` behind `/api/v1/3d/assets/:assetId/download/:format`.
 
 ---
 

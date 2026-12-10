@@ -1,6 +1,6 @@
 # Yamanaka 2D Anime & Motion Production Workflow
 
-**Konoha MCP Version:** v2.2.29  
+**Konoha MCP Version:** v2.2.30  
 **Scope:** 2D story-driven anime production, motion primitives, multi-stem audio mastering, and Threlte 2D studio rendering  
 **Editable Diagram Source:** [yamanaka-2d-workflow.drawio](diagrams/yamanaka-2d-workflow.drawio)  
 **Primary Modules:** `src/workflow/yamanaka/anime_story/`, `src/workflow/yamanaka/five_role_film/`, `src/workflow/yamanaka/arena_combat/`, `src/workflow/yamanaka/stem_audio_master.ts`, `src/mcp/three_asset/threlte_video_renderer.ts`, `packages/motion/`  

@@ -231,6 +231,8 @@ function runUpgradeTimeoutBudgets(): void {
 
   const SOURCES: Record<string, string> = {
     upgrade: path.join(ROOT, 'bin', 'commands', 'upgrade.ts'),
+    upgradePm: path.join(ROOT, 'bin', 'lib', 'upgrade_pm.ts'),
+    upgradeRegistry: path.join(ROOT, 'bin', 'lib', 'upgrade_registry.ts'),
     install: path.join(ROOT, 'bin', 'lib', 'runtime_install.ts'),
     deployInstaller: path.join(ROOT, 'src', 'deploy_installer.ts'),
     runtimeShims: path.join(ROOT, 'bin', 'lib', 'runtime_shims.ts'),
@@ -387,13 +389,12 @@ function runUpgradeTimeoutBudgets(): void {
   assert.strictEqual(defaults.CONFIG_DEFAULTS.install_build_migrate_timeout_ms, SLOW_NETWORK_MS);
   console.log(`  ok   CONFIG_DEFAULTS.install_build_migrate_timeout_ms = ${SLOW_NETWORK_MS}`);
 
-  expectTimeout('upgrade', /controller\.abort\(\)/, 30000, 'HTTP metadata fetch abort');
-  expectTimeout('upgrade', /--version.*timeout: \d+/, 30000, 'CLI version probe');
-  expectTimeout('upgrade', /sizeErr|execSync|spawnSync\(c, \['--version'\]/, 30000, 'CLI version probe (exec form)');
-  expectTimeoutWindow('upgrade', /buildWinCmdInvocation\(cmd, \['root', '-g'\]\)/, 30000, 'global root lookup');
-  expectTimeout('upgrade', /spawnSync\(cmd, \['root', '-g'\]/, 30000, 'global root lookup (exec form)');
+  expectTimeout('upgradeRegistry', /controller\.abort\(\)/, 30000, 'HTTP metadata fetch abort');
+  expectTimeout('upgradePm', /spawnPmSync\(candidate, \['--version'\].*timeout: \d+/, 30000, 'CLI version probe');
+  expectTimeoutWindow('upgradePm', /timeout: options\.timeout \?\? \d+/, 30000, 'PM spawn helper default timeout', { window: 16 });
+  expectTimeout('upgrade', /spawnPmSync\(resolvedCmd, \['root', '-g'\].*timeout: \d+/, 30000, 'global root lookup');
   expectTimeout('upgrade', /^      timeout: \d+,$/, 60000, 'installed version read');
-  expectTimeout('upgrade', /spawnOptions = \{.*timeout: (?:\d+|INSTALL_BUILD_MIGRATE_TIMEOUT_MS)/, SLOW_NETWORK_MS, 'package install', { allowConstant: true });
+  expectTimeoutWindow('upgrade', /const spawnOptions\b/, SLOW_NETWORK_MS, 'package install', { window: 5 });
   expectTimeout('install', /execSync\('(pnpm|npm) run build'.*timeout: (?:\d+|INSTALL_BUILD_MIGRATE_TIMEOUT_MS)/, SLOW_NETWORK_MS, 'web build', { allowConstant: true });
   expectTimeout('deployInstaller', /timeout: (?:\d+|INSTALL_BUILD_MIGRATE_TIMEOUT_MS), stdio: 'ignore'/, SLOW_NETWORK_MS, 'runtime dependency install', { allowConstant: true });
   expectTimeout('init', /safeTimeoutMs: (?:INSTALL_BUILD_MIGRATE_TIMEOUT_MS|\d+)/, SLOW_NETWORK_MS, 'init migration budget', { allowConstant: true });
@@ -414,10 +415,20 @@ function runUpgradeTimeoutBudgets(): void {
   expectTimeoutWindow('runtimeShims', /buildWinCmdInvocation\('npm\.cmd', \['config', 'get', 'prefix'\]\)/, 30000, 'npm prefix lookup');
   expectTimeoutWindow('runtimeShims', /spawnSync\('npm', \['config', 'get', 'prefix'\]/, 30000, 'npm prefix lookup (exec form)');
   expectTimeout('mcp', /timeout: \d+, env: childEnv/, SHORT_GUARD_MS, 'MCP registration spawn');
-  expectTimeout('mcp', /timeout: \d+, env: cleanEnv/, SHORT_GUARD_MS, 'MCP handshake');
+  expectTimeout('mcp', /const timeoutMs = options\.timeoutMs \|\| \d+/, SHORT_GUARD_MS, 'MCP handshake default timeout');
+  checks += 1;
+  const mcpHandshakeSpawns = locate(read('mcp'), /timeout:\s*timeoutMs,\s*env:\s*cleanEnv/);
+  if (mcpHandshakeSpawns.length < 2) {
+    failures += 1;
+    console.error(`  FAIL MCP handshake spawns: expected >= 2 timeout: timeoutMs calls in mcp, found ${mcpHandshakeSpawns.length}`);
+  } else {
+    console.log(`  ok   MCP handshake spawns (${mcpHandshakeSpawns.map((h) => `mcp:${h.lineNo}`).join(', ')} -> timeoutMs)`);
+  }
 
   const approved = [SLOW_NETWORK_MS, SHORT_GUARD_MS, 30000, 180000];
   expectNoStrayBudget('upgrade', approved);
+  expectNoStrayBudget('upgradePm', approved);
+  expectNoStrayBudget('upgradeRegistry', approved);
   expectNoStrayBudget('install', approved);
   expectNoStrayBudget('deployInstaller', [...approved, 5000]);
   expectNoStrayBudget('runtimeShims', approved);

@@ -14,6 +14,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_upgrade_'));
@@ -453,6 +454,184 @@ check('executePackageInstall extracts stdout when stderr is whitespace, preserve
     false,
     `failed install must not log misleading runtime sync message: ${JSON.stringify(comboBar.steps)}`
   );
+});
+
+check('upgrade_pm isolates neutral cwd, sanitizes env, detects owning PM, and builds registry tarball URL', () => {
+  const pmMod = require('../dist/bin/lib/upgrade_pm.js');
+  const upgradeMod = require('../dist/bin/commands/upgrade.js');
+  assert.strictEqual(fs.realpathSync(pmMod.resolveNeutralPmCwd()), fs.realpathSync(os.tmpdir()));
+
+  const env = pmMod.buildPmSpawnEnv(
+    {
+      ...process.env,
+      INIT_CWD: ROOT,
+      npm_config_local_prefix: ROOT,
+      npm_lifecycle_event: 'postinstall',
+      npm_config_min_release_age: '7',
+      npm_config_minimum_release_age: '1440'
+    },
+    path.join(tempHome, 'pnpm-bin')
+  );
+  assert.strictEqual(env.INIT_CWD, undefined);
+  assert.strictEqual(env.npm_config_local_prefix, undefined);
+  assert.strictEqual(env.npm_lifecycle_event, undefined);
+  assert.strictEqual(env.COREPACK_ENABLE_DOWNLOAD_PROMPT, '0');
+  assert.strictEqual(env.npm_config_min_release_age, '0');
+  assert.strictEqual(env.npm_config_minimum_release_age, '0');
+  assert.ok(String(env.PATH || '').startsWith(path.join(tempHome, 'pnpm-bin')));
+  assert.strictEqual(env.PNPM_HOME, path.join(tempHome, 'pnpm-bin'));
+
+  const wrappedErr = 'Error: ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH\n  × The configured global bin directory "/home/u/.local/share/\n  │ pnpm/bin" is not in PATH';
+  assert.strictEqual(pmMod.parsePnpmGlobalBinDirFromError(wrappedErr), '/home/u/.local/share/pnpm/bin');
+  assert.strictEqual(
+    pmMod.parsePnpmGlobalBinDirFromError('The configured global bin directory "./relative/pnpm" is not in PATH'),
+    null,
+    'relative bin directories must be rejected from PATH injection'
+  );
+  assert.strictEqual(
+    pmMod.parsePnpmGlobalBinDirFromError('The configured global bin directory "/home/u/%TEMP%/bin" is not in PATH'),
+    null,
+    'percent-encoded windows env expansion must be rejected'
+  );
+
+  const winCaseEnv = pmMod.buildPmSpawnEnv(
+    { Path: 'C:\\Windows\\System32' },
+    path.join(tempHome, 'pnpm-win-bin')
+  );
+  assert.ok(String(winCaseEnv.PATH || '').startsWith(path.join(tempHome, 'pnpm-win-bin')));
+  assert.strictEqual(winCaseEnv.Path, winCaseEnv.PATH, 'Windows Path key must stay synced with PATH');
+
+  const rejectedRelEnv = pmMod.buildPmSpawnEnv({ PATH: '/usr/bin' }, 'relative/bin');
+  assert.strictEqual(rejectedRelEnv.PNPM_HOME, undefined, 'relative extraPathDir must not set PNPM_HOME');
+
+  assert.strictEqual(
+    pmMod.buildRegistryTarballUrl('konoha-mcp@2.2.29'),
+    'https://registry.npmjs.org/konoha-mcp/-/konoha-mcp-2.2.29.tgz'
+  );
+  assert.strictEqual(pmMod.buildRegistryTarballUrl('konoha-mcp@2.2.29.tgz'), null);
+  assert.strictEqual(pmMod.buildRegistryTarballUrl('konoha-mcp@2.2.29.TGZ'), null);
+
+  const registryMod = require('../dist/bin/lib/upgrade_registry.js');
+  const cacheFile = path.join(tempHome, 'bad-version-cache.json');
+  fs.writeFileSync(cacheFile, JSON.stringify({ version: 'v2.2.29; rm -rf /', timestamp: Date.now() }), 'utf8');
+  assert.strictEqual(registryMod.readCachedVersion(cacheFile), null, 'malformed cached version must be rejected');
+
+  assert.strictEqual(
+    pmMod.detectOwningPackageManager({ scriptPath: '/home/u/.konoha/dist/bin/cli.js', globalPkgRoot: '/usr/local/lib/node_modules/konoha-mcp' }),
+    'npm'
+  );
+  assert.strictEqual(
+    pmMod.detectOwningPackageManager({ scriptPath: '/home/u/.konoha/dist/bin/cli.js', globalPkgRoot: '/home/u/.local/share/pnpm/global/5/node_modules/konoha-mcp' }),
+    'pnpm'
+  );
+
+  const pkgCandidates = upgradeMod.buildPackageManagerCandidates('konoha-mcp@2.2.29', process.platform === 'win32', '/usr/local/lib/node_modules/konoha-mcp');
+  assert.ok(Array.isArray(pkgCandidates) && pkgCandidates.length > 0);
+  if (pkgCandidates.some((c: { name?: string }) => c.name === 'npm')) {
+    assert.strictEqual(pkgCandidates[0].name, 'npm', 'npm-installed package must try npm before pnpm');
+  }
+});
+
+check('executePackageInstall runs PMs in neutral cwd, retries EALLOWSCRIPTS / invalid cache / PNPM_HOME / release-age, and falls back to registry tarball before github', () => {
+  const mod = require('../dist/bin/commands/upgrade.js');
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_pm_retry_'));
+  const makeBar = () => {
+    const steps: string[] = [];
+    return { steps, stopPulse() {}, logStep(m: string) { steps.push(m); } };
+  };
+  try {
+    const isWin = process.platform === 'win32';
+    const cwdFile = path.join(sandbox, 'observed-cwd.txt');
+    const argsLog = path.join(sandbox, 'npm-args.log');
+    const fakeNpm = writeFakeCli(sandbox, 'npm', {
+      nodeScript: `
+        const fs = require('fs');
+        fs.writeFileSync(${JSON.stringify(cwdFile)}, process.cwd(), 'utf8');
+        const args = process.argv.slice(2);
+        fs.appendFileSync(${JSON.stringify(argsLog)}, JSON.stringify(args) + '\\n', 'utf8');
+        if (args.includes('--no-cache')) {
+          console.error('npm error invalid config cache=false');
+          process.exit(1);
+        }
+        if (!args.includes('--ignore-scripts')) {
+          console.error('npm error code EALLOWSCRIPTS');
+          process.exit(1);
+        }
+        process.exit(0);
+      `
+    });
+    const npmBar = makeBar();
+    const npmRes = mod.executePackageInstall(
+      [{ name: 'npm', cmd: fakeNpm, args: ['install', '--global', '--force', '--prefer-online', '--no-cache', 'konoha-mcp@2.2.29'] }],
+      'konoha-mcp@2.2.29',
+      'v2.2.29',
+      isWin,
+      npmBar
+    );
+    assert.strictEqual(npmRes.ok, true, `npm retry failed: ${npmRes.error}`);
+    assert.strictEqual(fs.realpathSync(fs.readFileSync(cwdFile, 'utf8').trim()), fs.realpathSync(os.tmpdir()));
+
+    const pnpmBinDir = path.join(sandbox, 'pnpm-bin-dir');
+    fs.mkdirSync(pnpmBinDir, { recursive: true });
+    const fakePnpm = writeFakeCli(sandbox, 'pnpm', {
+      nodeScript: `
+        const args = process.argv.slice(2);
+        const pathParts = String(process.env.PATH || '').split(require('path').delimiter);
+        if (!pathParts.includes(${JSON.stringify(pnpmBinDir)})) {
+          console.log('Error: ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH\\nThe configured global bin directory ' + JSON.stringify(${JSON.stringify(pnpmBinDir)}) + ' is not in PATH');
+          process.exit(1);
+        }
+        if (!args.includes('--config.minimum-release-age=0')) {
+          console.log('Error: ERR_PNPM_NO_MATURE_MATCHING_VERSION');
+          process.exit(1);
+        }
+        process.exit(0);
+      `
+    });
+    const pnpmBar = makeBar();
+    const pnpmRes = mod.executePackageInstall(
+      [{ name: 'pnpm', cmd: fakePnpm, args: ['add', '--global', '--force', 'konoha-mcp@2.2.29'] }],
+      'konoha-mcp@2.2.29',
+      'v2.2.29',
+      isWin,
+      pnpmBar
+    );
+    assert.strictEqual(pnpmRes.ok, true, `pnpm retry failed: ${pnpmRes.error}`);
+
+    // When konoha-mcp@<ver> returns E404, registry tarball URL succeeds before github: fallback.
+    const targetsLog = path.join(sandbox, 'fallback-targets.log');
+    const fakeTarNpm = writeFakeCli(sandbox, 'npm-fallback', {
+      nodeScript: `
+        const fs = require('fs');
+        const args = process.argv.slice(2);
+        const target = args[args.length - 1];
+        fs.appendFileSync(${JSON.stringify(targetsLog)}, target + '\\n', 'utf8');
+        if (target === 'https://registry.npmjs.org/konoha-mcp/-/konoha-mcp-2.2.29.tgz') process.exit(0);
+        console.error('npm error code E404');
+        process.exit(1);
+      `
+    });
+    const tgzBar = makeBar();
+    const tgzRes = mod.executePackageInstall(
+      [{ name: 'npm', cmd: fakeTarNpm, args: ['install', '--global', '--force', 'konoha-mcp@2.2.29'] }],
+      'konoha-mcp@2.2.29',
+      'v2.2.29',
+      isWin,
+      tgzBar
+    );
+    assert.strictEqual(tgzRes.ok, true, `tarball fallback failed: ${tgzRes.error}`);
+    const seenTargets = fs.readFileSync(targetsLog, 'utf8').trim().split(/\r?\n/);
+    assert.deepStrictEqual(seenTargets, [
+      'konoha-mcp@2.2.29',
+      'https://registry.npmjs.org/konoha-mcp/-/konoha-mcp-2.2.29.tgz'
+    ]);
+
+    const src = readUpgradeSource();
+    assert.match(src, /Administrator terminal/, 'Windows permission recovery must omit POSIX-only sudo');
+    assert.match(src, /%LOCALAPPDATA%\\\\npm/, 'Windows permission recovery must reference user-owned npm prefix');
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
 });
 
 fs.rmSync(tempHome, { recursive: true, force: true });

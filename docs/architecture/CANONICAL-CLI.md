@@ -1,6 +1,6 @@
 # Konoha Canonical CLI Specification
 
-**Document Version:** 1.7.0 (Konoha v2.2.29)  
+**Document Version:** 1.7.0 (Konoha v2.2.30)  
 **Date:** 2026-11-16  
 **Status:** Authoritative CLI Command Reference
 
@@ -212,7 +212,7 @@ Three install modes, never blurred:
 
 `konoha upgrade` failure contract:
 
-1. **Package install fails** — every candidate package manager and the GitHub fallback fail → print `Upgrade aborted: no package manager could install konoha-mcp@<v>.`, state that the existing installation was not modified, print the `npm install -g konoha-mcp@<v>` recovery, and `process.exit(1)`. The post-upgrade lifecycle does not run.
+1. **Package install fails** — candidate package managers (`npm`/`pnpm`/`yarn` ordered with the owning PM first under neutral `tmpdir` isolation, `min-release-age=0`, `--ignore-scripts`, and `PNPM_HOME` retries), the validated direct npm registry `.tgz` tarball fallback, and the GitHub fallback fail → print `Upgrade aborted: no package manager could install konoha-mcp@<v>.`, state that the existing installation was not modified, print the `npm install -g konoha-mcp@<v>` recovery, and `process.exit(1)`. The post-upgrade lifecycle does not run.
 2. **Verification fails** — the package install succeeded but `<cli> --version` produced no version → print `Upgrade verification failed: ...` and `process.exit(1)`. The reported version is never assumed; there is no fallback that returns the requested target version.
 3. **Interrupted on Windows** — Windows cannot replace a global package while a process from it is running. `konoha upgrade` writes `~/.konoha/.upgrade_pending.json` with `{ target, startedAt }` before replacement and clears it only after verification. Any later `konoha` start that finds the marker prints `Upgrade to <target> was interrupted. Re-run "konoha upgrade --yes".` and continues normally; the marker never blocks a command.
 4. **Not initialized** — a bare `konoha` from a global install that has no `~/.konoha` runtime prints `Runtime not initialized. Run "konoha init --yes" first.` instead of a `MODULE_NOT_FOUND` stack.

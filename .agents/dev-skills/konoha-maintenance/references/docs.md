@@ -1,6 +1,6 @@
-# 🍃 Konoha Documentation Maintenance Standard (v2.2.28)
+# 🍃 Konoha Documentation Maintenance Standard (v2.2.30)
 
-Guidelines and requirements for authoring, updating, and synchronizing Konoha `v2.2.28` documentation, compliance records, Draw.io diagrams, and visual assets.
+Guidelines and requirements for authoring, updating, and synchronizing Konoha `v2.2.30` documentation, compliance records, Draw.io diagrams, and visual assets.
 
 ---
 
@@ -11,7 +11,7 @@ Every topic has exactly one live document. `docs/README.md` is the live index: o
 - `CHANGELOG.md`: Authoritative chronological release notes following Keep a Changelog format.
 - `docs/README.md`: Live index of every current document, grouped by topic keys (architecture, security, setup, data, assets, conventions). It is the only place the document set is enumerated — never restate the count elsewhere, it drifts.
 - `docs/ARCHITECTURE.md`: Technical architecture specification, TypeScript migration layout, LangGraph StateGraph engine, Real-Time Idle `@advisor` (`<= 8,192 tokens/turn`), Per-Agent Git Worktree isolation, MCP transports, and dynamic website builder specs.
-- `docs/SECURITY.md`: Current security architecture, ingress controls, and auth model for `v2.2.28`.
+- `docs/SECURITY.md`: Current security architecture, ingress controls, and auth model for `v2.2.30`.
 - `docs/ALL-WORKFLOW-DIAGRAMS.md`: Comprehensive Mermaid diagram catalog of all system workflows.
 - `docs/QA-TEST-CHECKLIST.md`: Full QA testing matrices, manual verification procedures, and release verification checklists.
 - `docs/MANUAL.md` + `docs/MANUAL.pdf`: The operator's manual. The PDF is generated (`node scripts/build_manual_pdf.ts`), never hand-edited, and must be newer than the Markdown it was built from (`tests/test_manual_book.ts`).
@@ -41,8 +41,8 @@ All documentation authored or updated by Konoha subagents (especially `@tokubets
 ## 🔄 Verification Commands
 
 - Verify version synchronization across all **25** managed targets + **33** claims: `rtk node tests/test_version_consistency.ts`
-- Verify documentation symbol currency (`58` canonical tools) & `SCOPE.md` counts: `rtk node tests/test_docs_currency.ts` && `rtk node tests/test_scope_doc_sync.ts`
-- Verify the live index covers every live document and no archived one: `rtk node tests/test_docs_index.ts`
+- Verify documentation symbol currency (`58` canonical tools) & `SCOPE.md` counts: `rtk node tests/test_docs_currency_and_ai_detector.ts` && `rtk node tests/test_scope_doc_sync.ts`
+- Verify the live index covers every live document and no archived one: `rtk node tests/test_docs_freshness_and_index.ts`
 - Verify `MANUAL.md` / `MANUAL.pdf` parity: `rtk node tests/test_manual_book.ts`
 - Verify Draw.io zero collisions across all 19 architecture pages: `rtk node tests/test_diagram_sync.ts`
 - Verify all 34 animated WebP assets and active markdown embeds: `rtk node tests/test_all_assets_webp.ts`

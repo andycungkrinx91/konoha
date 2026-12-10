@@ -68,7 +68,7 @@ Konoha has three distinct modes. They are not interchangeable, and no mode perfo
 | Mode | Command | Behavior |
 |:---|:---|:---|
 | **Persistent global install** | `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user` then `npm i -g konoha-mcp@latest` (or one-shot `npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest`, or `pnpm add -g konoha-mcp@latest`); from a packed tarball, `npm i -g ./konoha-mcp-<version>.tgz` | Permits transitive `onnxruntime-node`/`protobufjs` scripts on npm 11+, then puts `konoha` on PATH. Konoha itself ships no install-time lifecycle script, and nothing touches `$HOME` at install time. Runtime setup stays explicit (`konoha init --yes`) |
-| **In-place upgrade** | `konoha upgrade` | Reinstalls the global package with the detected manager (npm → pnpm → yarn → GitHub fallback), then runs the runtime lifecycle. If every installer fails it prints `Upgrade aborted: no package manager could install konoha-mcp@<v>.`, keeps your existing installation untouched, and exits `1` |
+| **In-place upgrade** | `konoha upgrade` | Reinstalls the global package using the owning package manager (defaulting to npm → pnpm → yarn) in a neutral working directory, with `--ignore-scripts`/release-age/`PNPM_HOME` retries, direct registry tarball fallback, and GitHub fallback, then runs the runtime lifecycle. If every installer fails it prints `Upgrade aborted: no package manager could install konoha-mcp@<v>.`, keeps your existing installation untouched, and exits `1` |
 | **Ephemeral execution** | `npm exec --yes --package=konoha-mcp@latest -- konoha --version` | Runs one command from the registry. No persistent global install, no install-script side effects |
 
 `npx i -g konoha-mcp` is **not valid syntax** — `i` is not an `npx` flag. Use the persistent or ephemeral form above.
@@ -465,7 +465,7 @@ To verify all components and configurations are operating correctly, you can run
 To keep Konoha updated with the latest optimizations and features, you can check your installed version and perform in-place upgrades:
 
 * **Check Current Version**:
-  Displays the installed local version (`2.2.29`) and queries the official npm registry to check if a newer version is available:
+  Displays the installed local version (`2.2.30`) and queries the official npm registry to check if a newer version is available:
   ```bash
   konoha version
   ```
@@ -486,7 +486,7 @@ To keep Konoha updated with the latest optimizations and features, you can check
   konoha upgrade --yes
   ```
 
-  **Failure semantics (2.2.19):** if npm, pnpm, yarn, and the GitHub fallback all fail to install the target, the command prints `Upgrade aborted: no package manager could install konoha-mcp@<v>.`, states that your existing installation and configuration were not modified, prints the recovery commands, and **exits 1**. It never continues into the post-upgrade lifecycle against an un-upgraded package.
+  **Failure semantics (`2.2.19`, hardened `2.2.30`):** if candidate package managers (`npm`, `pnpm`, `yarn` ordered with the owning PM first under neutral `tmpdir` `cwd`, `min-release-age=0`, `--ignore-scripts`, and `PNPM_HOME` retries) fail across registry specs, the validated direct npm registry `.tgz` tarball fallback, and the `github:` tag fallback, the command prints `Upgrade aborted: no package manager could install konoha-mcp@<v>.`, states that your existing installation and configuration were not modified, prints the recovery commands, and **exits 1**. It never continues into the post-upgrade lifecycle against an un-upgraded package.
 
   **Windows file locking:** Windows cannot replace a global package while a process from it is running. Konoha writes `~/.konoha/.upgrade_pending.json` before the install stage, verifies and deletes it afterwards, and on the next `konoha` startup reads a leftover marker and prints `Upgrade to <target> was interrupted. Re-run "konoha upgrade --yes".` — startup continues normally either way.
 

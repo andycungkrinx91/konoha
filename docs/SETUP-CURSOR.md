@@ -1,6 +1,6 @@
 # Cursor IDE & Cursor CLI Setup Guide
 
-Konoha **v2.2.29** supports **Cursor IDE** and **Cursor CLI** alongside Antigravity, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP. The same `konoha` + `aislop` MCP stack and nine ninja subagents work across all environments.
+Konoha **v2.2.30** supports **Cursor IDE** and **Cursor CLI** alongside Antigravity, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP. The same `konoha` + `aislop` MCP stack and nine ninja subagents work across all environments.
 
 ## RTK (Rust Token Killer) — Token-Optimized Shell
 
@@ -49,7 +49,7 @@ konoha upgrade --yes
 npm exec --yes --package=konoha-mcp@latest -- konoha init
 ```
 
-`konoha upgrade` aborts with `Upgrade aborted: no package manager could install konoha-mcp@<v>.` and exit `1` when npm/pnpm/yarn/GitHub all fail; your existing install is left untouched.
+`konoha upgrade` aborts with `Upgrade aborted: no package manager could install konoha-mcp@<v>.` and exit `1` when candidate package managers (`npm`/`pnpm`/`yarn` with the owning PM first under neutral `tmpdir` isolation), the direct npm registry `.tgz` tarball fallback, and GitHub all fail; your existing install is left untouched.
 
 Konoha will auto-configure Cursor if it is detected (`~/.cursor/` or `cursor` binary on PATH) and skip silently otherwise. The following paths are deployed:
 

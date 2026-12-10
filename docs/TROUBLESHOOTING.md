@@ -96,7 +96,7 @@ node --version  # Must be >= 24.0.0
 
 ### ❌ `Upgrade aborted: no package manager could install konoha-mcp@<version>.`
 
-- **Cause**: npm, pnpm, yarn, and the GitHub fallback all failed to install the target — usually a missing/blocked package manager or an unreachable registry.
+- **Cause**: candidate package managers (`npm`, `pnpm`, `yarn` ordered with the owning PM first under neutral `tmpdir` `cwd` isolation, `min-release-age=0`, and `--ignore-scripts` / `PNPM_HOME` retries), the validated direct npm registry `.tgz` URL fallback, and the `github:` fallback all failed to install the target — usually a missing/blocked package manager, unreachable registry, or non-writable global prefix.
 - **Behavior**: the command exits `1`, leaves the existing installation and configuration modified by nothing, and does not continue into the runtime lifecycle. An `unverified` version read (`konoha --version` failing) also aborts the run rather than reporting a version it never confirmed.
 - **Fix**: install directly, then re-run:
   ```bash
