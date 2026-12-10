@@ -240,27 +240,10 @@ async function runTests() {
   assert.ok(fs.existsSync(result.output_path), 'Final GLB must exist at output_path');
   assert.ok(fs.existsSync(result.preview_path), 'Preview PNG must exist');
   const agenticActions = streamedActions.filter((act) => act.event === 'blender_agent_action');
-  // The inspect->fix->rebuild loop legitimately re-streams all 6 steps for every
-  // refinement pass, so uniqueness is asserted per pass (step numbering restarts at 1).
-  const actionPasses: ReturnType<typeof JSON.parse>[] = [];
-  for (const act of agenticActions) {
-    const current = actionPasses[actionPasses.length - 1];
-    if (!current || act.step_number === 1) actionPasses.push([act]);
-    else current.push(act);
-  }
-  if (blenderStatus.installed) {
-    for (const passActions of actionPasses) {
-      const stepIds = new Set(passActions.map((act) => act.step_id));
-      assert.strictEqual(stepIds.size, passActions.length, 'Each agentic step must be streamed exactly once per refinement pass');
-      assert.strictEqual(passActions.length, 6, 'Every refinement pass must stream all 6 agentic actions');
-    }
-    assert.ok(actionPasses.length >= 1, 'At least one refinement pass must be streamed');
-  } else {
-    // A CPU-only runner has no Blender, so the deterministic mesh is the whole run.
-    // Fabricating agentic steps it never executed is the defect this guards.
-    assert.strictEqual(actionPasses.length, 0, 'Without Blender no agentic step may be streamed');
-    console.log('  · Blender unavailable: agentic streaming asserted absent.');
-  }
+  // Blender has been removed from Yamanaka in favor of headless Forma 3D;
+  // no legacy blender_agent_action events may be fabricated or streamed.
+  assert.strictEqual(agenticActions.length, 0, 'Blender is removed from Yamanaka: no blender_agent_action may be streamed');
+  console.log('  · Headless Forma 3D active: zero legacy blender_agent_action events asserted.');
   const baseMeshReady = streamedActions.find((act) => act.event === 'base_mesh_ready');
   assert.ok(baseMeshReady, 'Must emit base_mesh_ready once the base GLB is exported for live viewport hot-reload');
   assert.strictEqual(baseMeshReady.live_glb_ready, true);
