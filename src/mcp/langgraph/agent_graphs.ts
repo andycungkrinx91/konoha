@@ -12,6 +12,7 @@ import {
   type SpecialistAgentId
 } from './agent_graph_specs';
 import { KonohaCheckpointSaver } from './checkpointer';
+import { runSpecialistLangChain } from './agent_chains';
 
 const { getDb, registerDbCloseListener } = require('../../db') as typeof import('../../db');
 
@@ -140,7 +141,13 @@ function _applyYamanakaIntake(
   constraints: unknown,
   checks: Record<string, unknown>
 ): { ok: true; context: unknown; constraints: unknown } | { ok: false; error: Record<string, unknown> } {
-  checks.explicit_3d_graph = Boolean(args.run_3d_graph || args.execute_3d_graph);
+  const modeRaw = String(args.mode || args.output_type || '').trim().toLowerCase();
+  checks.explicit_3d_graph = Boolean(
+    args.run_3d_graph || args.execute_3d_graph || modeRaw === '3d_image' || modeRaw === '3d_video'
+  );
+  checks.explicit_2d_graph = Boolean(
+    args.run_2d_graph || args.execute_2d_graph || modeRaw === '2d_image' || modeRaw === '2d_video'
+  );
   if (args.preset === undefined && args.mode === undefined) {
     return { ok: true, context, constraints };
   }
@@ -199,50 +206,33 @@ function _buildDomainNode(spec: AgentGraphSpec, runner: SpecialistRunnerFn) {
     if (state.phase === 'error' && state.rawOutput) {
       return { nodesVisited: [spec.domainNode] };
     }
-    const args = state.rawArgs || {};
-    let rawOutput = '';
-
-    if (spec.agent === 'akatsuki' && state.domainChecks?.explicit_lab_mode === true) {
-      const { dispatchAkatsuki } = require('../../workflow/akatsuki/workflows') as { dispatchAkatsuki: (a: Record<string, unknown>) => string };
-      rawOutput = String(dispatchAkatsuki({ ...args, agentName: state.callerIdentity || null }));
-    } else if (spec.agent === 'yamanaka' && state.domainChecks?.explicit_3d_graph === true) {
-      const { runYamanaka3DGraph } = require('../../workflow/yamanaka/graph') as { runYamanaka3DGraph: (a: Record<string, unknown>) => Promise<unknown> };
-      const res3d = await runYamanaka3DGraph({
-        ...args,
-        prompt: state.task || String(args.prompt || ''),
-        projectPath: state.projectPath || undefined,
-        taskDir: state.taskDir || undefined,
-        threadId: state.threadId || undefined
-      });
-      rawOutput = typeof res3d === 'string' ? res3d : JSON.stringify(res3d);
-    } else {
-      rawOutput = String(await runner(spec.agent, {
-        task: state.task,
-        context: state.context,
-        constraints: state.constraints,
-        skills: state.skills,
-        tasteDials: state.tasteDials,
-        projectPath: state.projectPath,
-        taskDir: state.taskDir || undefined,
-        sessionId: state.sessionId || undefined,
-        flowHash: state.flowHash || undefined,
-        taskId: state.taskId || undefined,
-        client: state.client || undefined,
-        worktree: state.worktree || undefined
-      }));
-    }
-
-    let parsed: Record<string, unknown> | null = null;
-    try {
-      const obj = JSON.parse(rawOutput);
-      if (obj && typeof obj === 'object') parsed = obj as Record<string, unknown>;
-    } catch (_) { /* non-JSON output preserved as rawOutput */ }
+    const chainRes = await runSpecialistLangChain({
+      spec,
+      task: state.task,
+      context: state.context,
+      constraints: state.constraints,
+      skills: state.skills,
+      tasteDials: state.tasteDials,
+      projectPath: state.projectPath,
+      taskDir: state.taskDir,
+      sessionId: state.sessionId,
+      flowHash: state.flowHash,
+      taskId: state.taskId,
+      client: state.client,
+      callerIdentity: state.callerIdentity,
+      threadId: state.threadId,
+      worktree: state.worktree,
+      rawArgs: state.rawArgs || {},
+      domainChecks: (state.domainChecks || {}) as Record<string, unknown>,
+      runner
+    });
 
     return {
-      phase: 'gate',
-      rawOutput,
-      parsedOutput: parsed,
-      status: parsed && typeof parsed.status === 'string' ? parsed.status : 'ready',
+      phase: chainRes.status === 'error' ? 'error' : 'gate',
+      rawOutput: chainRes.rawOutput,
+      parsedOutput: chainRes.parsedOutput,
+      status: chainRes.status,
+      domainChecks: { langchain: chainRes.langchainMeta },
       nodesVisited: [spec.domainNode]
     };
   };
@@ -251,15 +241,16 @@ function _buildDomainNode(spec: AgentGraphSpec, runner: SpecialistRunnerFn) {
 function _buildGateNode(spec: AgentGraphSpec) {
   return async (state: StateLike) => {
     const parsed = state.parsedOutput ? { ...state.parsedOutput } : null;
+    const errored = state.phase === 'error' || Boolean(parsed && (parsed.status === 'blocked' || parsed.error));
     const gateChecks: Record<string, unknown> = {
-      gate_verified: Boolean(parsed ? parsed.status !== 'blocked' && !parsed.error : state.rawOutput),
+      gate_verified: !errored && Boolean(parsed || state.rawOutput),
       mandatory_next_step: spec.agent === 'kage' ? 'delivery' : 'kage_review'
     };
     if (spec.agent === 'jonin' && parsed) {
       gateChecks.pre_report_ui_gate = Boolean(parsed.pre_report_ui_gate);
     }
     return {
-      phase: 'finalize',
+      phase: errored ? 'error' : 'finalize',
       domainChecks: gateChecks,
       nodesVisited: [spec.gateNode]
     };
@@ -268,14 +259,21 @@ function _buildGateNode(spec: AgentGraphSpec) {
 
 function _buildFinalizeNode(spec: AgentGraphSpec, sqliteBacked: boolean) {
   return async (state: StateLike) => {
-    const visited = [...(state.nodesVisited || []), spec.finalizeNode];
+    const seen = new Set<string>();
+    const visited: string[] = [];
+    for (const node of [...(state.nodesVisited || []), spec.finalizeNode]) {
+      if (!seen.has(node)) {
+        seen.add(node);
+        visited.push(node);
+      }
+    }
     const langgraphMeta = {
       graph_name: spec.graphName,
       agent: spec.agent,
       thread_id: state.threadId,
       parent_thread_id: state.parentThreadId || null,
       nodes_visited: visited,
-      phase: 'done',
+      phase: state.phase === 'error' ? 'error' : 'done',
       checkpoint_persisted: sqliteBacked
     };
     let rawOutput = state.rawOutput || '';
@@ -285,9 +283,10 @@ function _buildFinalizeNode(spec: AgentGraphSpec, sqliteBacked: boolean) {
       rawOutput = JSON.stringify(parsedOutput);
     } else if (rawOutput) {
       parsedOutput = { status: state.status || 'ready', agent: spec.agent, output: rawOutput, langgraph: langgraphMeta };
+      rawOutput = JSON.stringify(parsedOutput);
     }
     return {
-      phase: 'done',
+      phase: state.phase === 'error' ? 'error' : 'done',
       rawOutput,
       parsedOutput,
       nodesVisited: [spec.finalizeNode]

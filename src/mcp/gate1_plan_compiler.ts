@@ -15,11 +15,13 @@ import { WORKSPACE_PLAN_MARKER, readWorkspacePlanFile } from './workspace_plan';
 import { workflowParseTasks } from './workflow_common';
 import {
   buildDomainSpecializedTasks,
+  extractPromptRequirementClauses,
   hasNonScaffoldConstraint,
   hasReadOnlyReviewIntent,
   isSecurityAuditIntent,
   normalizeSpecialistId,
-  resolveGate1RefinementRouting
+  resolveGate1RefinementRouting,
+  workspacePlanMatchesPrompt
 } from './gate1_refinement_router';
 
 export interface GatePlanTask {
@@ -132,6 +134,12 @@ function _extractExplicitRequirements(goal: string): string[] {
   }
   if (/\b(?:doc|docs|documentation|manual|pdf|pptx|xlsx|docx|diagram)\b/i.test(lower)) {
     reqs.push('Produce publication-grade documentation/artifacts verified against the actual codebase.');
+  }
+
+  for (const clause of extractPromptRequirementClauses(goal)) {
+    if (!reqs.some((r) => r.toLowerCase().includes(clause.toLowerCase().slice(0, 40)))) {
+      reqs.push(clause);
+    }
   }
 
   return reqs;
@@ -605,7 +613,7 @@ export function ensureCompiledGate1Plan(
     if (existingArtifact) return hydrateExisting(existingArtifact);
     if (typeof status.plan === 'string' && status.plan.trim()) return hydrateExisting(status.plan);
     const existingWs = readWorkspacePlanFile(projectPath, taskDir);
-    if (existingWs && !existingWs.trimStart().startsWith(WORKSPACE_PLAN_MARKER)) {
+    if (existingWs && !existingWs.trimStart().startsWith(WORKSPACE_PLAN_MARKER) && workspacePlanMatchesPrompt(existingWs, rawPrompt)) {
       return hydrateExisting(existingWs);
     }
   }
