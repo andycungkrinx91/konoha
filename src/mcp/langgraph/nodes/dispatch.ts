@@ -97,6 +97,7 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
         skills,
         projectPath: d.worktree_path || projectPath,
         prompt: taskPrompt,
+        taskDir: taskDir || undefined,
         worktree: d.worktree_path ? { worktree_path: d.worktree_path, branch: d.branch, base_sha: d.base_sha } : null
       });
       return {
@@ -119,6 +120,7 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
     const parallelDirective = buildParallelSpawnDirective({
       client,
       projectPath,
+      taskDir: taskDir || undefined,
       dispatches: parallelDispatches
     });
     const todoSync = syncTodoAndWalkthrough(status, { client, taskDir });
@@ -170,6 +172,7 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
       skills: parsed.skills,
       projectPath: parsed.worktree_path || projectPath,
       prompt: taskPrompt,
+      taskDir: taskDir || undefined,
       worktree: parsed.worktree_path ? { worktree_path: parsed.worktree_path, branch: parsed.branch, base_sha: parsed.base_sha } : null
     });
     parsed.spawn_state = 'directive_only';

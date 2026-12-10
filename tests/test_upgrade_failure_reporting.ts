@@ -576,9 +576,13 @@ check('executePackageInstall runs PMs in neutral cwd, retries EALLOWSCRIPTS / in
     const fakePnpm = writeFakeCli(sandbox, 'pnpm', {
       nodeScript: `
         const args = process.argv.slice(2);
-        const pathParts = String(process.env.PATH || '').split(require('path').delimiter);
-        if (!pathParts.includes(${JSON.stringify(pnpmBinDir)})) {
-          console.log('Error: ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH\\nThe configured global bin directory ' + JSON.stringify(${JSON.stringify(pnpmBinDir)}) + ' is not in PATH');
+        const pathParts = String(process.env.PATH || process.env.Path || '').split(require('path').delimiter);
+        const expectedDir = ${JSON.stringify(pnpmBinDir)};
+        const hasDir = process.platform === 'win32'
+          ? pathParts.some((p) => p.toLowerCase() === expectedDir.toLowerCase())
+          : pathParts.includes(expectedDir);
+        if (!hasDir) {
+          console.log('Error: ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH\\nThe configured global bin directory "' + expectedDir + '" is not in PATH');
           process.exit(1);
         }
         if (!args.includes('--config.minimum-release-age=0')) {

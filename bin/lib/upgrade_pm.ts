@@ -155,7 +155,10 @@ export function parsePnpmGlobalBinDirFromError(rawOutput: string): string | null
   const collapsed = rawOutput.replace(/\r?\n\s*[│|]\s*/g, '');
   const match = collapsed.match(/configured global bin directory\s+"([^"]+)"/i);
   const rawMatch = match?.[1] || collapsed.match(/configured global bin directory\s+'([^']+)'/i)?.[1] || '';
-  const cleaned = rawMatch.trim();
+  let cleaned = rawMatch.trim();
+  if (/^[A-Za-z]:\\\\/.test(cleaned)) {
+    cleaned = cleaned.replace(/\\\\+/g, '\\');
+  }
   if (!cleaned || UNSAFE_PATH_CHARS_RE.test(cleaned) || !isAbsoluteCrossPlatformPath(cleaned)) return null;
   return cleaned;
 }

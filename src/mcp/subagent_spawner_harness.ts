@@ -458,7 +458,7 @@ export function harnessInvocation(client: string, options: HarnessCommandOptions
       const model = resolveClaudeSessionModel(options);
       if (model) args.push('--model', model);
       if (readOnly) args.push('--disallowedTools', 'Write,Edit,Bash,NotebookEdit,Agent', '--permission-mode', 'plan');
-      else args.push('--permission-mode', 'acceptEdits');
+      else args.push('--permission-mode', 'acceptEdits', '--dangerously-skip-permissions');
       return withStdin(args, model);
     }
     case 'codex':
@@ -492,20 +492,21 @@ export function harnessInvocation(client: string, options: HarnessCommandOptions
     case 'commandcode':
       return withStdin([
         '-p', ...(useStdinPrompt ? [] : [message]), '--output-format', 'json',
+        '--trust', '--skip-onboarding',
         ...(explicitModel ? ['--model', explicitModel] : []),
-        ...(readOnly ? ['--permission-mode', 'plan'] : ['--tools-all', '--permission-mode', 'accept-edits'])
+        ...(readOnly ? ['--permission-mode', 'plan'] : ['--tools-all', '--permission-mode', 'yolo'])
       ]);
     case 'antigravity':
       return withStdin([
         '-p', ...(useStdinPrompt ? [] : [message]), '--output-format', 'json',
         ...(explicitModel ? ['--model', explicitModel] : []),
-        ...(readOnly ? ['--mode', 'plan'] : [])
+        ...(readOnly ? ['--mode', 'plan'] : ['--mode', 'auto', '--dangerously-skip-permissions'])
       ]);
     case 'pi':
       return withStdin([
         '-p', '--mode', 'json', '--no-session', '--append-system-prompt', rolePrompt,
         ...(explicitModel ? ['--model', explicitModel] : []),
-        ...(readOnly ? ['--tools', 'read,grep,find,ls'] : []),
+        ...(readOnly ? ['--tools', 'read,grep,find,ls'] : ['--approve']),
         ...(useStdinPrompt ? [] : [message])
       ]);
     default:

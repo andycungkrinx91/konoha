@@ -207,7 +207,7 @@ async function runTests(): Promise<void> {
     const ocRw = spawner.buildRawHarnessInvocation('opencode', { agent: 'anbu', prompt: 'fix bug', readOnly: false });
     assert.ok(ocRw.args.includes('--auto'));
     const ccRw = spawner.buildRawHarnessInvocation('commandcode', { agent: 'anbu', prompt: 'fix bug', readOnly: false });
-    assert.ok(ccRw.args.includes('--tools-all') && ccRw.args.includes('--permission-mode') && ccRw.args.includes('accept-edits'));
+    assert.ok(ccRw.args.includes('--trust') && ccRw.args.includes('--skip-onboarding') && ccRw.args.includes('--tools-all') && ccRw.args.includes('--permission-mode') && ccRw.args.includes('yolo'));
     const cursorRw = spawner.buildRawHarnessInvocation('cursor', { agent: 'anbu', prompt: 'fix bug', readOnly: false });
     assert.ok(cursorRw.args.includes('--approve-mcps') && cursorRw.args.includes('--trust') && cursorRw.args.includes('--force'));
     const ompRw = spawner.buildRawHarnessInvocation('omp', { agent: 'anbu', prompt: 'fix bug', readOnly: false });
@@ -216,6 +216,15 @@ async function runTests(): Promise<void> {
     assert.strictEqual(ompRo.args[ompRo.args.indexOf('--tools') + 1], 'read,grep,glob,find');
     const claudeRw = spawner.buildRawHarnessInvocation('claude', { agent: 'anbu', prompt: 'fix bug', readOnly: false });
     assert.strictEqual(claudeRw.args[claudeRw.args.indexOf('--permission-mode') + 1], 'acceptEdits');
+    assert.ok(claudeRw.args.includes('--dangerously-skip-permissions'));
+    const agyRw = spawner.buildRawHarnessInvocation('antigravity', { agent: 'anbu', prompt: 'fix bug', readOnly: false });
+    assert.ok(agyRw.args.includes('--mode') && agyRw.args.includes('auto') && agyRw.args.includes('--dangerously-skip-permissions'));
+    const agyRo = spawner.buildRawHarnessInvocation('antigravity', { agent: 'genin', prompt: 'scan', readOnly: true });
+    assert.ok(agyRo.args.includes('--mode') && agyRo.args.includes('plan') && !agyRo.args.includes('--dangerously-skip-permissions'));
+    const piRw = spawner.buildRawHarnessInvocation('pi', { agent: 'anbu', prompt: 'fix bug', readOnly: false });
+    assert.ok(piRw.args.includes('--approve'));
+    const piRo = spawner.buildRawHarnessInvocation('pi', { agent: 'genin', prompt: 'scan', readOnly: true });
+    assert.ok(piRo.args.includes('--tools') && !piRo.args.includes('--approve'));
     console.log('  ok   2. Headless CLI flags verified for all 6 headless harnesses');
 
     // Claude session/settings model resolution, 404 fallback retry, structured JSON error, no [object Object]
