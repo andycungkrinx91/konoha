@@ -138,8 +138,8 @@ const CLIENT_SPAWN: Record<string, { tool: string; headlessBin: string; generic?
       // When Konoha already prepared a worktree, inherit the parent workspace so
       // Antigravity does not provision a second isolated checkout on top of it.
       const ws = (readOnly || d.worktreePath) ? 'inherit' : 'share';
-      const writeOpt = readOnly ? '' : ',EnableWriteTools:true';
-      return `define_subagent({Name:"${d.agent}",Description:"@${d.agent}",SystemPrompt:"@${d.agent}",EnableMCPTools:true${writeOpt}}) then invoke_subagent({ TypeName: "${d.agent}", Role: "${d.agent}", Prompt: ${d.taskArg}, Workspace: "${ws}" })`;
+      const def = readOnly ? `define_subagent("${d.agent}")` : `define_subagent("${d.agent}",write)`;
+      return `${def} then invoke_subagent({ TypeName: "${d.agent}", Role: "${d.agent}", Prompt: ${d.taskArg}, Workspace: "${ws}" })`;
     }
   },
 };

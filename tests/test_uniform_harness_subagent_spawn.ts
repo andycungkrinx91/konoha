@@ -341,7 +341,7 @@ async function runTests(): Promise<void> {
     assert.strictEqual(CLIENT_SPAWN.antigravity.tool, 'invoke_subagent');
     assert.strictEqual(CLIENT_SPAWN.antigravity.headlessBin, 'agy');
     const agyDirective = buildSpawnDirective({ client: 'antigravity', agent: 'anbu', prompt: 'Inspect fix', taskDir: '/tmp/task-agy' });
-    assert.ok(agyDirective.includes('define_subagent({Name:"anbu"'));
+    assert.ok(agyDirective.includes('define_subagent("anbu",write)'));
     assert.ok(agyDirective.includes('invoke_subagent({ TypeName: "anbu"'));
     assert.ok(agyDirective.includes('rtk konoha run-agent'));
     assert.ok(agyDirective.includes("--task-dir '/tmp/task-agy' --auto-report"));
