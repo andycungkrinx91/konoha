@@ -17,8 +17,7 @@ const { fileExists, ensureDir, checkPython } = require('./prompt');
 const { info, warn, success } = require('./format');
 const deployUtils = require('../../src/deploy_utils');
 const antigravityManager = require('../../src/antigravity_manager');
-const { AISLOP_PACKAGE } = require('@konoha/kernel');
-const { buildClientAislopEnv } = require('@konoha/kernel');
+const { AISLOP_PACKAGE, buildClientAislopEnv, swallow } = require('@konoha/kernel');
 
 function ensureCoreDirectories() {
   const dirs = [
@@ -58,7 +57,7 @@ function cleanSingleTempDir(d: string, activeScript: string | null, activeCwd: s
   const dLower = d.toLowerCase();
   if ((activeScript ?? '').startsWith(dLower) || (activeCwd ?? '').startsWith(dLower)) return;
   if (fileExists(d)) {
-    try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 3 }); } catch { /* best-effort */ }
+    try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 3 }); } catch (err) { swallow(err, 'runtime_mcp:clean_temp_dir'); }
   }
 }
 
@@ -99,22 +98,22 @@ function purgePackageCaches({ _ = false } = {}) {
     if (fileExists(versionCachePath)) {
       fs.unlinkSync(versionCachePath);
     }
-  } catch { /* best-effort */ }
+  } catch (err) { swallow(err, 'runtime_mcp:unlink_version_cache'); }
 
   try {
     const pnpmCmd = isWin ? 'pnpm.cmd' : 'pnpm';
     spawnSync(pnpmCmd, ['store', 'prune'], spawnOpts);
-  } catch { /* best-effort */ }
+  } catch (err) { swallow(err, 'runtime_mcp:pnpm_prune'); }
 
   try {
     const npmCmd = isWin ? 'npm.cmd' : 'npm';
     spawnSync(npmCmd, ['cache', 'clean', '--force'], spawnOpts);
-  } catch { /* best-effort */ }
+  } catch (err) { swallow(err, 'runtime_mcp:npm_cache_clean'); }
 
   try {
     const yarnCmd = isWin ? 'yarn.cmd' : 'yarn';
     spawnSync(yarnCmd, ['cache', 'clean', '--all'], spawnOpts);
-  } catch { /* best-effort */ }
+  } catch (err) { swallow(err, 'runtime_mcp:yarn_cache_clean'); }
 
   try {
     const tempDirs = getTempDirs(isWin);
@@ -123,11 +122,28 @@ function purgePackageCaches({ _ = false } = {}) {
     for (const d of tempDirs) {
       cleanSingleTempDir(d, activeScript, activeCwd);
     }
-  } catch { /* best-effort */ }
+  } catch (err) { swallow(err, 'runtime_mcp:clean_temp_dirs'); }
 }
 
-function pruneDisabledCursorMcpServers(enableAislop: boolean): void {
-  const cursorMcp = path.join(HOME, '.cursor', 'mcp.json');
+interface ResolvedRuntimePaths {
+  home: string;
+  konohaHome: string;
+  mcpConfigPath: string;
+  hooksConfigPath: string;
+  settingsPath: string;
+}
+
+function resolveRuntimePaths(opts: McpRegisterOptions = {}): ResolvedRuntimePaths {
+  const home = opts.home || HOME;
+  const konohaHome = opts.konohaHome || (opts.home ? path.join(opts.home, '.konoha') : SKILLS_DB_DIR);
+  const mcpConfigPath = opts.home ? path.join(opts.home, '.gemini', 'config', 'mcp_config.json') : MCP_CONFIG_PATH;
+  const hooksConfigPath = opts.home ? path.join(opts.home, '.gemini', 'config', 'hooks.json') : path.join(home, '.gemini', 'config', 'hooks.json');
+  const settingsPath = opts.home ? path.join(opts.home, '.gemini', 'antigravity-cli', 'settings.json') : SETTINGS_PATH;
+  return { home, konohaHome, mcpConfigPath, hooksConfigPath, settingsPath };
+}
+
+function pruneDisabledCursorMcpServers(enableAislop: boolean, homeDir = HOME): void {
+  const cursorMcp = path.join(homeDir, '.cursor', 'mcp.json');
   if (!fileExists(cursorMcp)) return;
   try {
     const curConfig = JSON.parse(fs.readFileSync(cursorMcp, 'utf8'));
@@ -140,7 +156,7 @@ function pruneDisabledCursorMcpServers(enableAislop: boolean): void {
     if (changed) {
       fs.writeFileSync(cursorMcp, JSON.stringify(curConfig, null, 2) + '\n');
     }
-  } catch (_) { /* best-effort */ }
+  } catch (err) { swallow(err, 'runtime_mcp:prune_cursor_mcp'); }
 }
 
 interface McpServerEntry {
@@ -155,23 +171,24 @@ interface McpConfigDocument {
   [key: string]: unknown;
 }
 
-function loadExistingMcpConfig(silent: boolean): McpConfigDocument {
-  if (!fileExists(MCP_CONFIG_PATH)) {
+function loadExistingMcpConfig(silent: boolean, mcpConfigPath = MCP_CONFIG_PATH): McpConfigDocument {
+  if (!fileExists(mcpConfigPath)) {
     if (!silent) info('Creating new MCP config...');
     return { mcpServers: {} };
   }
   try {
-    const parsed = JSON.parse(fs.readFileSync(MCP_CONFIG_PATH, 'utf-8'));
+    const parsed = JSON.parse(fs.readFileSync(mcpConfigPath, 'utf-8'));
     if (!parsed.mcpServers) parsed.mcpServers = {};
     return parsed as McpConfigDocument;
-  } catch {
-    if (!silent) warn(`Invalid JSON in ${MCP_CONFIG_PATH}, starting fresh.`);
+  } catch (err) {
+    swallow(err, 'runtime_mcp:parse_mcp_config');
+    if (!silent) warn(`Invalid JSON in ${mcpConfigPath}, starting fresh.`);
     return { mcpServers: {} };
   }
 }
 
 function registerMcp(
-  _python: string,
+  _python?: string,
   silent = false,
   allowAutoApprove: boolean | McpRegisterOptions = true,
   options: McpRegisterOptions = {}
@@ -183,40 +200,44 @@ function registerMcp(
     autoApprove = opts.allowAutoApprove !== undefined ? opts.allowAutoApprove : true;
   }
   const enableAislop = opts.aislop !== false;
+  const rtPaths = resolveRuntimePaths(opts);
 
-  ensureDir(path.dirname(MCP_CONFIG_PATH));
+  ensureDir(path.dirname(rtPaths.mcpConfigPath));
 
-  if (fileExists(MCP_CONFIG_PATH)) {
+  if (fileExists(rtPaths.mcpConfigPath)) {
     const { ensureBackupBeforeModify } = require('@konoha/kernel');
-    const bakRes = ensureBackupBeforeModify(MCP_CONFIG_PATH, {
+    const bakRes = ensureBackupBeforeModify(rtPaths.mcpConfigPath, {
       client: 'antigravity',
       scope: 'global',
-      home: opts.home,
-      konohaHome: opts.konohaHome,
+      home: rtPaths.home,
+      konohaHome: rtPaths.konohaHome,
       simulateBackupFailure: opts.simulateBackupFailure
     });
     if (!silent && bakRes && bakRes.backupPath) {
-      info(`Backed up existing [antigravity:global] ${path.basename(MCP_CONFIG_PATH)} → ${bakRes.backupPath} (verified SHA-256 ✓)`);
+      info(`Backed up existing [antigravity:global] ${path.basename(rtPaths.mcpConfigPath)} → ${bakRes.backupPath} (verified SHA-256 ✓)`);
     }
   }
-  const backupPath = MCP_CONFIG_PATH + '.back';
-  if (fileExists(MCP_CONFIG_PATH) && !fileExists(backupPath)) {
-    fs.copyFileSync(MCP_CONFIG_PATH, backupPath);
+  const backupPath = rtPaths.mcpConfigPath + '.back';
+  if (fileExists(rtPaths.mcpConfigPath) && !fileExists(backupPath)) {
+    fs.copyFileSync(rtPaths.mcpConfigPath, backupPath);
   }
 
-  const config = loadExistingMcpConfig(silent);
+  const config = loadExistingMcpConfig(silent, rtPaths.mcpConfigPath);
 
   const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
   const aislopConfig: McpServerEntry = {
     command: npxCmd,
     args: ['-y', '-p', AISLOP_PACKAGE, 'aislop-mcp'],
-    env: buildClientAislopEnv('antigravity', { home: opts.home, konohaHome: opts.konohaHome }) as Record<string, string | undefined>
+    env: buildClientAislopEnv('antigravity', { home: rtPaths.home, konohaHome: rtPaths.konohaHome }) as Record<string, string | undefined>
   };
   if (autoApprove) {
     aislopConfig.autoApprove = ['aislop_scan', 'aislop_fix', 'aislop_why', 'aislop_baseline'];
   }
 
-  const konohaConfig = deployUtils.buildKonohaFilesMcpEntry('execPath') as McpServerEntry | null;
+  const konohaConfig = deployUtils.buildKonohaFilesMcpEntry('execPath', {
+    home: rtPaths.home,
+    konohaHome: rtPaths.konohaHome
+  }) as McpServerEntry | null;
   if (konohaConfig && autoApprove) {
     konohaConfig.autoApprove = deployUtils.KONOHA_CANONICAL_TOOLS
       ? [...deployUtils.KONOHA_CANONICAL_TOOLS]
@@ -232,7 +253,7 @@ function registerMcp(
   delete config.mcpServers['skills-db'];
   delete config.mcpServers['konoha-files'];
 
-  pruneDisabledCursorMcpServers(enableAislop);
+  pruneDisabledCursorMcpServers(enableAislop, rtPaths.home);
 
   if (!silent) {
     const registered = [];
@@ -241,20 +262,20 @@ function registerMcp(
     success(`Registered ${registered.join(', ')} MCP servers.`);
   }
 
-  fs.writeFileSync(MCP_CONFIG_PATH, JSON.stringify(config, null, 2) + '\n');
+  fs.writeFileSync(rtPaths.mcpConfigPath, JSON.stringify(config, null, 2) + '\n');
   if (!silent) {
-    success(`Merged Konoha servers into: ${MCP_CONFIG_PATH}`);
+    success(`Merged Konoha servers into: ${rtPaths.mcpConfigPath}`);
   }
 
   if (autoApprove) {
-    registerPermissions(silent);
+    registerPermissions(silent, { home: rtPaths.home, konohaHome: rtPaths.konohaHome });
   }
 
-  return { ok: true, path: MCP_CONFIG_PATH, servers: Object.keys(config.mcpServers) };
+  return { ok: true, path: rtPaths.mcpConfigPath, servers: Object.keys(config.mcpServers) };
 }
 
-function registerPermissions(silent = false) {
-  antigravityManager.ensureAntigravityPermissions(silent);
+function registerPermissions(silent = false, options: McpRegisterOptions = {}) {
+  antigravityManager.ensureAntigravityPermissions(silent, options);
 }
 
 function unregisterSettingsFile(settingsPath: string, requiredGrants: string[], silent: boolean): void {
@@ -283,17 +304,18 @@ function unregisterSettingsFile(settingsPath: string, requiredGrants: string[], 
   }
 }
 
-function unregisterPermissions(silent = false) {
+function unregisterPermissions(silent = false, options: McpRegisterOptions = {}) {
+  const rtPaths = resolveRuntimePaths(options);
   const settingsPaths = [
-    SETTINGS_PATH,
-    path.join(HOME, '.gemini', 'settings.json')
+    rtPaths.settingsPath,
+    path.join(rtPaths.home, '.gemini', 'settings.json')
   ];
 
   const requiredGrants = [
     'command(node dist/bin/cli.js)',
     'command(node bin/cli.js)',
     'command(konoha)',
-    'command(node "' + path.join(SKILLS_DB_DIR, 'dist', 'src', 'prompt_hook.js') + '")',
+    'command(node "' + path.join(rtPaths.konohaHome, 'dist', 'src', 'prompt_hook.js') + '")',
     'mcp(konoha-files/read_file_head)',
     'mcp(konoha-files/read_file_range)',
     'mcp(konoha-files/file_info)',
@@ -334,7 +356,7 @@ function readHooksConfig(configPath: string): Record<string, unknown> {
     try {
       fs.copyFileSync(configPath, configPath + '.corrupt-' + Date.now());
       warn(`Existing hooks.json was invalid JSON — backed up to ${configPath}.corrupt-*`);
-    } catch (_) { /* best-effort */ }
+    } catch (err) { swallow(err, 'runtime_mcp:prune_cursor_mcp'); }
     return {};
   }
 }
@@ -346,8 +368,8 @@ function quotePath(p: string): string {
   return `"${trimmed}"`;
 }
 
-function applyPromptAndSanitizeHooks(config: Record<string, unknown>): void {
-  const runtimeDistSrc = path.join(SKILLS_DB_DIR, 'dist', 'src');
+function applyPromptAndSanitizeHooks(config: Record<string, unknown>, konohaHome = SKILLS_DB_DIR): void {
+  const runtimeDistSrc = path.join(konohaHome, 'dist', 'src');
   const promptHookPath = path.join(runtimeDistSrc, 'prompt_hook.js');
   const subagentHookPath = path.join(runtimeDistSrc, 'antigravity_subagent_hook.js');
   const sanitizeHookPath = path.join(runtimeDistSrc, 'antigravity_tool_sanitize_hook.js');
@@ -363,15 +385,16 @@ function applyPromptAndSanitizeHooks(config: Record<string, unknown>): void {
   config['konoha-tool-sanitize'] = {
     PreToolUse: [
       {
-        matcher: 'define_subagent|invoke_subagent|read_file|view_file|run_command',
+        matcher: 'define_subagent|invoke_subagent|read_file|view_file|run_command|grep_search|list_dir|find_by_name|file_search|view_file_outline|view_symbol|Read|ReadFile|View|Grep|Glob|Search',
         hooks: [{ type: 'command', command: `${quotePath(execPath)} ${quotePath(sanitizeHookPath)}`, timeout: 10 }],
       },
     ],
   };
 }
 
-function registerHooks(silent = false, allowHooks?: boolean): void {
-  const HOOKS_CONFIG_PATH = path.join(HOME, '.gemini', 'config', 'hooks.json');
+function registerHooks(silent = false, allowHooks?: boolean, options: McpRegisterOptions = {}): void {
+  const rtPaths = resolveRuntimePaths(options);
+  const HOOKS_CONFIG_PATH = rtPaths.hooksConfigPath;
   ensureDir(path.dirname(HOOKS_CONFIG_PATH));
 
   const config = readHooksConfig(HOOKS_CONFIG_PATH);
@@ -381,7 +404,7 @@ function registerHooks(silent = false, allowHooks?: boolean): void {
   let shouldWrite = false;
 
   if (allowHooks === true || (allowHooks === undefined && hookExists)) {
-    applyPromptAndSanitizeHooks(config);
+    applyPromptAndSanitizeHooks(config, rtPaths.konohaHome);
     shouldWrite = true;
   } else if (allowHooks === false) {
     if (hookExists) { delete config['konoha-prompt-hook']; shouldWrite = true; }
@@ -392,7 +415,7 @@ function registerHooks(silent = false, allowHooks?: boolean): void {
   if (!shouldWrite) return;
   if (fileExists(HOOKS_CONFIG_PATH)) {
     const { ensureBackupBeforeModify } = require('@konoha/kernel');
-    ensureBackupBeforeModify(HOOKS_CONFIG_PATH, { client: 'antigravity', scope: 'global' });
+    ensureBackupBeforeModify(HOOKS_CONFIG_PATH, { client: 'antigravity', scope: 'global', home: rtPaths.home, konohaHome: rtPaths.konohaHome });
   }
   try {
     fs.writeFileSync(HOOKS_CONFIG_PATH, JSON.stringify(config, null, 2) + '\n');

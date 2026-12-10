@@ -17,6 +17,8 @@ const platform = require('@konoha/kernel');
 interface ReadlineLike {
   question: (query: string, cb: (answer: string) => void) => void;
   close: () => void;
+  once?: (event: string, listener: () => void) => void;
+  removeListener?: (event: string, listener: () => void) => void;
 }
 
 let rlInstance: ReadlineLike | null = null;
@@ -57,7 +59,17 @@ function askQuestion(query: string): Promise<string> {
     const rl = getReadlineInterface() as ReadlineLike;
     let resolved = false;
 
+    const onClose = () => {
+      if (resolved) return;
+      cleanup();
+      resolved = true;
+      rlInstance = null;
+      resolve('');
+    };
+
     const cleanup = setupRawEscape(() => {
+      if (resolved) return;
+      if (typeof rl.removeListener === 'function') rl.removeListener('close', onClose);
       cleanup();
       resolved = true;
       closeReadline();
@@ -65,8 +77,11 @@ function askQuestion(query: string): Promise<string> {
       resolve('ESC');
     });
 
+    if (typeof rl.once === 'function') rl.once('close', onClose);
+
     rl.question(query, (answer: string) => {
       if (resolved) return;
+      if (typeof rl.removeListener === 'function') rl.removeListener('close', onClose);
       cleanup();
       resolved = true;
       resolve(answer.trim());
@@ -89,7 +104,14 @@ function isCancel(ans: string | null | undefined): boolean {
 }
 
 async function confirmPrompt(message: string, defaultVal = true): Promise<boolean> {
-  if (process.env.CI === 'true' || !process.stdin || !process.stdin.isTTY) {
+  if (
+    process.env.CI === 'true'
+    || process.env.KONOHA_NON_INTERACTIVE === '1'
+    || !process.stdin
+    || !process.stdin.isTTY
+    || !process.stdout
+    || !process.stdout.isTTY
+  ) {
     return defaultVal;
   }
   const suffix = defaultVal ? ' (Y/n) ' : ' (y/N) ';

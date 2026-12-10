@@ -331,12 +331,13 @@ function _pruneVanished(conn: Database, rootHash: string, files: WalkFileEntry[]
   const unreadableFiles = new Set(Array.isArray(scanInfo.unreadableFiles) ? scanInfo.unreadableFiles : []);
   const skipPrefixes = unreadable.filter((d) => d && d !== '.').map((d) => d.replace(/\/+$/, ''));
   const known = conn.prepare('SELECT id, rel_path FROM code_files WHERE root_hash = ?').all(rootHash);
+  const deleteFileStmt = conn.prepare('DELETE FROM code_files WHERE id = ?');
   let removed = 0;
   for (const row of known) {
     const relPath = String(row.rel_path || '');
     if (present.has(relPath) || unreadableFiles.has(relPath)) continue;
     if (skipPrefixes.length > 0 && _isUnderSkippedDir(relPath, skipPrefixes)) continue;
-    conn.prepare('DELETE FROM code_files WHERE id = ?').run(row.id as number);
+    deleteFileStmt.run(row.id as number);
     removed += 1;
   }
   return removed;

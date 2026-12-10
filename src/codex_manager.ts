@@ -3,21 +3,25 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { AISLOP_PACKAGE, ensureClientAislopConfig, buildClientAislopEnv, getDeployableAgents, getDeployableAgentNames } from '@konoha/kernel';
+import { AISLOP_PACKAGE, ensureClientAislopConfig, buildClientAislopEnv, getDeployableAgents } from '@konoha/kernel';
 import configAccess = require('@konoha/kernel');
 import platformUtils = require('@konoha/kernel');
 import agentContract = require('./agent_contract');
-const { buildMainAgentContract, buildSubagentContract } = agentContract;
+const { buildMainAgentContract } = agentContract;
 import { assertNoWildcardGrants, resolveRtkRuleTemplate } from './mcp_clients/common';
 import {
   writeAgentFileSafe,
   isKonohaOwnedAgentFile,
   writeManagedFileSafe,
-  TOML_OWNERSHIP_MARKER,
   getRoleDescription,
-  isReadOnlyAgent,
   type AgentDescriptor
 } from '@konoha/domain';
+import {
+  generateCodexSubagentToml,
+  parseCodexToml,
+  _filterExistingCodexToml,
+  stripManagedCodexMcpSections
+} from './codex_manager_helpers';
 
 type CodexPathsLib = Record<
   'HOME' | 'CODEX_DIR' | 'CODEX_CONFIG' | 'CODEX_AGENTS_MD' | 'CODEX_RULES_DIR' | 'CODEX_RTK_RULE' | 'FILE_TOOLS_MCP_PATH' | 'SKILLS_DB_DIR' | 'SERVER_PATH',
@@ -42,10 +46,6 @@ export interface CodexAgentInput extends AgentDescriptor {
   name: string;
   instructions?: string;
   model?: string;
-}
-
-interface CodexTomlParsed {
-  mcp_servers: Record<string, { command: string; args: string[] }>;
 }
 
 interface CodexStatus {
@@ -89,58 +89,6 @@ function getCodexConfigPath(options: CodexOptions = {}): string {
   if (options.configPath) return options.configPath;
   if (options.home) return path.join(options.home, '.codex', 'config.toml');
   return CODEX_CONFIG;
-}
-
-/**
- * Parses basic TOML for MCP server detection.
- * Returns an object with mcp_servers map.
- */
-function parseTomlStringArray(rawArgs: string): string[] {
-  const parsed: string[] = [];
-  const argItemRegex = /["']([^"']+)["']/g;
-  let m: RegExpExecArray | null;
-  while ((m = argItemRegex.exec(rawArgs)) !== null) {
-    parsed.push(m[1]);
-  }
-  return parsed;
-}
-
-function parseCodexToml(content: string): CodexTomlParsed {
-  const result: CodexTomlParsed = { mcp_servers: {} };
-  if (!content || typeof content !== 'string') return result;
-
-  const lines = content.split('\n');
-  let currentServer: string | null = null;
-
-  for (let i = 0; i < lines.length; i++) {
-    const rawLine = lines[i].trim();
-    if (!rawLine || rawLine.startsWith('#')) continue;
-
-    const serverMatch = rawLine.match(/^\[mcp_servers\.([a-zA-Z0-9_-]+)\]$/i) ||
-                        rawLine.match(/^\[mcp\.([a-zA-Z0-9_-]+)\]$/i);
-    if (serverMatch) {
-      currentServer = serverMatch[1];
-      if (!result.mcp_servers[currentServer]) {
-        result.mcp_servers[currentServer] = { command: '', args: [] };
-      }
-      continue;
-    }
-
-    if (rawLine.startsWith('[') && !rawLine.startsWith('[mcp_servers.') && !rawLine.startsWith('[mcp.')) {
-      currentServer = null;
-      continue;
-    }
-
-    if (!currentServer) continue;
-
-    const cmdMatch = rawLine.match(/^command\s*=\s*["']([^"']+)["']/i);
-    if (cmdMatch) result.mcp_servers[currentServer].command = cmdMatch[1];
-
-    const argsMatch = rawLine.match(/^args\s*=\s*\[(.*)\]/i);
-    if (argsMatch) result.mcp_servers[currentServer].args = parseTomlStringArray(argsMatch[1]);
-  }
-
-  return result;
 }
 
 function readCodexConfig(options: CodexOptions = {}): string {
@@ -210,72 +158,6 @@ function getKonohaToolNames(): string[] {
 }
 
 const KONOHA_TOOLS = getKonohaToolNames();
-
-function _filterExistingCodexToml(existingToml: string): {
-  cleaned: string;
-  userOwnedAgentNames: Set<string>;
-  userFeatureLines: string[];
-} {
-  const lines = (existingToml || '').split('\n');
-  const preservedLines: string[] = [];
-  const userOwnedAgentNames = new Set<string>();
-  const userFeatureLines: string[] = [];
-  let skippingManagedSection = false;
-  let hasSeenSection = false;
-  let inFeaturesTable = false;
-
-  const AGENT_NAME_ALTERNATION = getDeployableAgentNames()
-    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join('|');
-  const MANAGED_SECTION_PATTERNS = [
-    /^\[mcp_servers\.(konoha|semble|aislop)(\..*)?\]/i,
-    /^\[mcp\.(konoha|semble|aislop)(\..*)?\]/i,
-    new RegExp(`^\\[agents\\.(?:${AGENT_NAME_ALTERNATION})(\\..*)?\\]`, 'i')
-  ];
-
-  const TOP_LEVEL_MANAGED_KEYS = [
-    /^suppress_unstable_features_warning\s*=/i
-  ];
-
-  for (let i = 0; i < lines.length; i++) {
-    const rawLine = lines[i].trim();
-    if (rawLine === '# Official Konoha Ninja Agents' || rawLine.includes('A user prompt or conversation resume action')) {
-      continue;
-    }
-
-    if (rawLine.startsWith('[')) {
-      hasSeenSection = true;
-      if (/^\[features\]/i.test(rawLine)) {
-        inFeaturesTable = true;
-        skippingManagedSection = false;
-        continue;
-      }
-      inFeaturesTable = false;
-      if (MANAGED_SECTION_PATTERNS.some((p) => p.test(rawLine))) {
-        skippingManagedSection = true;
-        continue;
-      }
-      skippingManagedSection = false;
-      const userAgentMatch = rawLine.match(/^\[agents\.([a-zA-Z0-9_-]+)(?:\..*)?\]/i);
-      if (userAgentMatch) userOwnedAgentNames.add(userAgentMatch[1]);
-      preservedLines.push(lines[i]);
-      continue;
-    }
-
-    if (inFeaturesTable) {
-      if (!(/^multi_agent\s*=/i.test(rawLine) || /^skip_host_skill_discovery\s*=/i.test(rawLine) || /^skill_search\s*=/i.test(rawLine))) {
-        userFeatureLines.push(lines[i]);
-      }
-      continue;
-    }
-
-    if (skippingManagedSection) continue;
-    if (!hasSeenSection && TOP_LEVEL_MANAGED_KEYS.some((k) => k.test(rawLine))) continue;
-    preservedLines.push(lines[i]);
-  }
-
-  return { cleaned: preservedLines.join('\n').trim(), userOwnedAgentNames, userFeatureLines };
-}
 
 function _resolveAislopCommand(npxExecutable: string): { cmd: string; args: string[] } {
   let cmd = npxExecutable;
@@ -352,32 +234,6 @@ function _buildCodexAgentApprovalKeys(): string {
   return 'approval_mode = "auto"';
 }
 
-function _escapeTomlBasicMultiline(text: string): string {
-  return String(text || '').replace(/\\/g, '\\\\').replace(/"""/g, '\\"\\"\\"');
-}
-
-function generateCodexSubagentToml(agent: CodexAgentInput): string {
-  const desc = getRoleDescription(agent).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, ' ').trim();
-  const sandboxMode = isReadOnlyAgent(agent) ? 'read-only' : 'workspace-write';
-  const rawBody = [
-    String(agent.instructions || `Execute ${agent.name} tasks using Konoha MCP tools.`).trim(),
-    '',
-    buildSubagentContract('codex')
-  ].join('\n');
-
-  const lines = [
-    TOML_OWNERSHIP_MARKER,
-    `name = "${String(agent.name).replace(/"/g, '\\"')}"`,
-    `description = "${desc}"`,
-    `sandbox_mode = "${sandboxMode}"`
-  ];
-  if (agent.model) {
-    lines.push(`model = "${String(agent.model).replace(/"/g, '\\"')}"`);
-  }
-  lines.push('', 'developer_instructions = """', _escapeTomlBasicMultiline(rawBody), '"""', '');
-  return lines.join('\n');
-}
-
 function _buildCodexAgentBlocks(userOwnedAgentNames: Set<string>): string {
   let agents: CodexAgentInput[] = [];
   try {
@@ -398,7 +254,7 @@ function _buildCodexAgentBlocks(userOwnedAgentNames: Set<string>): string {
       return true;
     })
     .map((a) => {
-      const desc = getRoleDescription(a).replace(/"/g, '\\"').replace(/\n/g, ' ').trim();
+      const desc = getRoleDescription(a).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, ' ').trim();
       const approval = _buildCodexAgentApprovalKeys();
       return `[agents.${a.name}]\ndescription = "${desc}"\n${approval}\nconfig_file = "agents/${a.name}.toml"`;
     })
@@ -594,35 +450,17 @@ function getCodexStatus(): CodexStatus {
   return status;
 }
 
-function removeCodexConfig(silent = true): void {
-  if (!fileExists(CODEX_CONFIG)) return;
+function removeCodexConfig(silent: boolean | CodexOptions = true, options: CodexOptions = {}): void {
+  const opts = typeof silent === 'object' && silent !== null ? silent : options;
+  const isSilent = typeof silent === 'boolean' ? silent : (opts.silent !== false);
+  const configPath = getCodexConfigPath(opts);
+  if (!fileExists(configPath)) return;
 
   try {
-    const existing = readCodexConfig();
-    const lines = existing.split('\n');
-    const filteredLines: string[] = [];
-    let skippingBlock = false;
+    const cleaned = stripManagedCodexMcpSections(readCodexConfig(opts));
+    writeCodexConfig(cleaned ? cleaned + '\n' : '', opts);
 
-    for (let i = 0; i < lines.length; i++) {
-      const rawLine = lines[i].trim();
-      const isBlockStart = /^\[mcp_servers\.(konoha|semble|aislop)(\..*)?\]/i.test(rawLine) ||
-                           /^\[mcp\.(konoha|semble|aislop)(\..*)?\]/i.test(rawLine);
-      if (isBlockStart) {
-        skippingBlock = true;
-        continue;
-      }
-
-      if (skippingBlock && rawLine.startsWith('[')) {
-        skippingBlock = false;
-      }
-
-      if (!skippingBlock) filteredLines.push(lines[i]);
-    }
-
-    const cleaned = filteredLines.join('\n').trim();
-    writeCodexConfig(cleaned ? cleaned + '\n' : '');
-
-    if (!silent) {
+    if (!isSilent) {
       process.stderr.write('  ✓ Removed Konoha MCP servers from Codex config.toml\n');
     }
   } catch { /* best-effort */ }

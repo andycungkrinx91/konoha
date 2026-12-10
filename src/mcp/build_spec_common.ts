@@ -7,9 +7,12 @@ import runtimeState = require('@konoha/kernel');
 import skills = require('./skills');
 import {
   createSeededRandom,
+  generateDualModeGradientPalette,
   generateGradientPalette,
   PALETTE_MOOD_NAMES,
-  type GradientPaletteMoodInfo
+  type DualModeGradientPalette,
+  type GradientPaletteMoodInfo,
+  type PaletteModeTokens
 } from './palette_seed';
 import {
   DESKTOP_NAV_PATTERNS,
@@ -113,28 +116,28 @@ const BUILD_FRAMEWORKS: Record<'next' | 'svelte' | 'nuxt' | 'angular', Framework
 
 function humanBuiltFingerprintDirectives(mode = 'build_from_text'): string[] {
   const iconRule = mode === 'build_from_source'
-    ? 'Phosphor or hand-exported inline SVG icons (ban lucide-react/lucide-svelte/lucide-vue-next/lucide-angular)'
-    : 'Phosphor (@phosphor-icons/*) or inline SVG icons (ban lucide-react/lucide-svelte/lucide-vue-next/lucide-angular)';
+    ? 'Phosphor/inline SVG icons (ban lucide-react/svelte/vue-next/angular)'
+    : 'Phosphor (@phosphor-icons/*) or inline SVG (ban lucide-react/svelte/vue-next/angular)';
   return [
-    `Brand & Assets: <meta name="generator" content="Build by konoha"> + footer Build by konoha; 0 AI comments; brand favicon/OG/error assets; ${iconRule}; prefer self-hosted/CF/VPS.`
+    `Brand: <meta name="generator" content="Build by konoha">+footer Build by konoha;0 AI comments;favicon/OG;${iconRule}.`
   ];
 }
 
 const FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES: Record<'next' | 'svelte' | 'nuxt' | 'angular', string[]> = {
   next: [
-    'Next.js Styling: customize Tailwind theme scale (spacing, colors, radii, fonts); never keep stock defaults.',
-    'Next.js Primitives: build bespoke primitives under components/primitives (never shadcn components/ui prop APIs).'
+    'Next.js Styling: customize Tailwind theme scale (spacing,colors,radii,fonts); no stock defaults.',
+    'Next.js Primitives: bespoke components/primitives (no shadcn components/ui).'
   ],
   svelte: [
-    'SvelteKit Styling: use Svelte scoped <style> + one global custom-properties stylesheet; never install tailwindcss, shadcn-svelte, or Skeleton.',
-    'SvelteKit Layout: express navigation/header/sidebar dimensions in native scoped CSS with project design tokens.'
+    'SvelteKit Styling: scoped <style> + one global custom-properties stylesheet; never tailwindcss, shadcn-svelte, or Skeleton.',
+    'SvelteKit Layout: express navigation/header/sidebar dimensions in scoped CSS with design tokens.'
   ],
   nuxt: [
-    'Nuxt Styling: avoid @nuxtjs/tailwindcss defaults and Nuxt UI/Pro; use custom Tailwind tokens or hand-written CSS/SCSS.',
-    'Nuxt Config: keep nuxt.config minimal; hand-write components without auto-imported UI stacks.'
+    'Nuxt Styling: no @nuxtjs/tailwindcss defaults or Nuxt UI/Pro; custom Tailwind tokens or hand-written CSS/SCSS.',
+    'Nuxt Config: minimal nuxt.config; hand-write components without auto-imported UI stacks.'
   ],
   angular: [
-    'Angular Styling: use hand-written global + component-scoped SCSS instead of Tailwind with standard Angular CLI structure.'
+    'Angular Styling: hand-written global + component-scoped SCSS without Tailwind on Angular CLI.'
   ]
 };
 
@@ -152,25 +155,25 @@ const FRAMEWORK_CARD_MOTION_SPECS: Record<'next' | 'svelte' | 'nuxt' | 'angular'
     framework: 'nextjs',
     library: 'Framer Motion (motion/react)',
     card_types: CARD_MOTION_TYPES,
-    directive: 'Framer Motion / motion/react (<motion.*>, AnimatePresence, layout/layoutId, stagger, useScroll, whileHover/whileInView spring + useReducedMotion — never CSS effects alone)'
+    directive: 'Framer Motion / motion/react (layout, AnimatePresence, useScroll, whileHover/whileInView spring + useReducedMotion)'
   },
   svelte: {
     framework: 'sveltekit',
     library: 'svelte/motion + motion',
     card_types: CARD_MOTION_TYPES,
-    directive: 'svelte/motion (Spring/Tween) + motion JS (animate/stagger/inView/scroll) + svelte/animate transition + prefers-reduced-motion — never CSS effects alone'
+    directive: 'svelte/motion (Spring/Tween) + motion (animate/stagger/inView/scroll) + transition + prefers-reduced-motion'
   },
   nuxt: {
     framework: 'nuxt',
     library: 'motion-v + motion',
     card_types: CARD_MOTION_TYPES,
-    directive: 'motion-v (<Motion>, <AnimatePresence>, useSpring/useScroll) + motion (animate/stagger/spring/inView + prefers-reduced-motion — never CSS effects alone)'
+    directive: 'motion-v (<Motion>, AnimatePresence, useSpring/useScroll) + motion (spring/inView + prefers-reduced-motion)'
   },
   angular: {
     framework: 'angular',
     library: 'motion JS API + Signals',
     card_types: CARD_MOTION_TYPES,
-    directive: 'motion JS (animate/spring/stagger/inView/scroll in afterNextRender + DestroyRef) + animate.enter/animate.leave + prefers-reduced-motion — never CSS effects alone'
+    directive: 'motion (animate/spring/stagger/inView/scroll) + animate.enter + prefers-reduced-motion'
   }
 };
 
@@ -202,20 +205,22 @@ const UNIFIED_MODERN_UI_TOKENS = Object.freeze({
   body_scale: '16px / 26px',
   base_ink: '#0c0a0a',
   base_bone: '#f4efec',
-  glass_surface: 'backdrop-filter: blur(18px) saturate(180%)',
-  glass_background_dark: 'rgba(18, 15, 16, 0.68)',
-  glass_background_light: 'rgba(255, 255, 255, 0.72)',
+  glass_blur_light: '20px',
+  glass_blur_dark: '24px',
+  glass_surface: 'backdrop-filter: blur(var(--glass-blur, 20px)) saturate(180%)',
+  glass_background_dark: 'rgba(18, 15, 14, 0.76)',
+  glass_background_light: 'rgba(244, 239, 236, 0.78)',
   glass_border: '1px solid rgba(244, 239, 236, 0.18)',
-  glass_specular_highlight: 'inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28)',
+  glass_specular_highlight: 'inset 0 1px 0 rgba(244, 239, 236, 0.22), 0 16px 40px rgba(18, 15, 14, 0.24)',
   glass_contrast_min: '4.5:1',
-  glass_card_uniformity: 'uniform backdrop-blur + glass bg + 1px border + inner-glow on all & nested/inner cards; no plain white or ad-hoc tints',
-  scrolled_header_contrast: '>=4.5:1 in light, dark, system via --header-scrolled-bg + --header-scrolled-fg',
-  nav_menu_policy: 'seeded >=3 compact desktop nav patterns (14px-16px, >=44px; no overlay >=24px); mobile-only bottom dock (md:hidden / display:none >=768px); ban hamburger/drawer',
+  glass_card_uniformity: 'single blur 20px/24px(--glass-blur),token --glass-bg,1px border,inset 0 1px 0,@supports,>=4.5:1;NO glass-on-glass stacking/glow',
+  scrolled_header_contrast: '>=4.5:1 in light, dark, system (--header-scrolled-bg/--header-scrolled-fg)',
+  nav_menu_policy: 'seeded>=3 desktop nav(14-16px);mobile dock(md:hidden,>=768px);ban hamburger/drawer',
   desktop_nav_patterns: DESKTOP_NAV_PATTERNS.map((p) => p.id),
-  hero_layout_policy: 'full-width edge-to-edge w-full photographic <img> banner (no max-width/boxed/rounded card or SVG-only placeholder); frameless transparent 3D (no box/border/white/opaque panel)',
-  purple_ban_policy: 'strictly block purple, violet, indigo, fuchsia, and magenta colors/classes/hexes across all 4 frameworks',
-  runtime_hygiene_policy: 'ban THREE.Clock and PCFSoftShadowMap (use THREE.Timer or RAF delta + THREE.PCFShadowMap); set data-scroll-behavior="smooth" on Next.js <html>; touch-action: none on @use-gesture/drag targets; zero console/build warnings/errors',
-  gradient_system: '4-stop harmonious gradient palette across ambient canvas, mesh, hero, and accent surfaces (no flat single-color or 2-stop stock shells)',
+  hero_layout_policy: 'w-full <img> hero;frameless transparent 3D(no box/border/opaque panel)',
+  purple_ban_policy: 'block 234-355deg hues, neon cyan (>0.14 C), electric lime, #3B82F6/blue-*, orange->pink/teal->purple/cyan->magenta',
+  runtime_hygiene_policy: 'Three.js/WebGL allowed;ban THREE.Clock/PCFSoftShadowMap(THREE.Timer+PCFShadowMap),data-scroll-behavior="smooth",touch-action: none;0 warn',
+  gradient_system: '4-stop analogous OKLCH palette (same hue family <=45deg, C<=0.13 light / <=0.10 dark, monotonic L gap>=0.12) across ambient/mesh/hero/accent',
   scroll_reveal: 'IntersectionObserver + prefers-reduced-motion',
   carousel_role: 'aria-roledescription="carousel"',
   hero_min_slides: 4,
@@ -264,30 +269,45 @@ const UNIFIED_MODERN_UI_TOKENS = Object.freeze({
  */
 function generateRandomGradientPalette(seed = 'konoha'): {
   colors: [string, string, string, string];
+  light: PaletteModeTokens;
+  dark: PaletteModeTokens;
+  baseHue: number;
   mood: GradientPaletteMoodInfo;
   css_gradient: string;
   css_mesh_gradient: string;
   css_variables: Record<string, string>;
   css_tokens_block: string;
 } {
-  const { colors, mood } = generateGradientPalette(seed);
-  const cssGradient = `linear-gradient(135deg,${colors[0]} 0%,${colors[1]} 34%,${colors[2]} 68%,${colors[3]} 100%)`;
-  const cssMeshGradient = `radial-gradient(circle at 14% 18%,${colors[0]}38 0%,transparent 48%),radial-gradient(circle at 86% 16%,${colors[1]}34 0%,transparent 46%),radial-gradient(circle at 78% 82%,${colors[2]}30 0%,transparent 52%),radial-gradient(circle at 18% 84%,${colors[3]}34 0%,transparent 50%)`;
+  const dual: DualModeGradientPalette = generateDualModeGradientPalette(seed);
+  const { light, dark, mood, baseHue } = dual;
+  const lc = light.colors;
+  const dc = dark.colors;
+  const cssGradient = `linear-gradient(135deg,${lc[0]},${lc[1]} 34%,${lc[2]} 68%,${lc[3]})`;
+  const cssMeshGradient = `radial-gradient(at 14% 18%,${lc[0]}38,transparent 48%),radial-gradient(at 86% 16%,${lc[1]}34,transparent 46%),radial-gradient(at 78% 82%,${lc[2]}30,transparent 52%),radial-gradient(at 18% 84%,${lc[3]}34,transparent 50%)`;
   const cssVariables: Record<string, string> = {
-    '--grad-1': colors[0],
-    '--grad-2': colors[1],
-    '--grad-3': colors[2],
-    '--grad-4': colors[3],
+    '--g1': lc[0],
+    '--g2': lc[1],
+    '--g3': lc[2],
+    '--g4': lc[3],
+    '--grad-1': 'var(--g1)',
+    '--grad-2': 'var(--g2)',
+    '--grad-3': 'var(--g3)',
+    '--grad-4': 'var(--g4)',
     '--grad-ambient': cssGradient,
     '--grad-mesh': cssMeshGradient
   };
+  const darkOverrides = `--g1:${dc[0]};--g2:${dc[1]};--g3:${dc[2]};--g4:${dc[3]};--bg:${dark.bg};--text:${dark.text};--glass-bg:${dark.glassBg};--glass-blur:${dark.glassBlur};--header-scrolled-bg:${dark.bg}eb`;
+  const lightBlock = `:root,[data-theme="light"]{--g1:${lc[0]};--g2:${lc[1]};--g3:${lc[2]};--g4:${lc[3]};--bg:${light.bg};--text:${light.text};--glass-bg:${light.glassBg};--glass-border:color-mix(in srgb,var(--text) 16%,transparent);--glass-blur:${light.glassBlur};--glass-highlight:color-mix(in srgb,var(--bg) 72%,var(--text) 12%);--grad-1:var(--g1);--grad-2:var(--g2);--grad-3:var(--g3);--grad-4:var(--g4);--grad-ambient:linear-gradient(135deg,var(--g1),var(--g2),var(--g3),var(--g4));--grad-mesh:${cssMeshGradient};--bg-canvas:var(--bg);--text-primary:var(--text);--bg-glass:var(--glass-bg);--border-hairline:var(--glass-border);--glass-specular:inset 0 1px 0 var(--glass-highlight);--header-scrolled-bg:${light.bg}eb;--header-scrolled-fg:var(--text)}`;
   const cssTokensBlock = [
-    `:root,[data-theme="light"]{--grad-1:${colors[0]};--grad-2:${colors[1]};--grad-3:${colors[2]};--grad-4:${colors[3]};--grad-ambient:${cssGradient};--grad-mesh:${cssMeshGradient};--surface-glass:rgba(255,255,255,0.72);--border-hairline:rgba(12,10,10,0.14);--ink:#0c0a0a;--header-scrolled-bg:rgba(244,239,236,0.92);--header-scrolled-fg:#0c0a0a}`,
-    `[data-theme="dark"]{--surface-glass:rgba(12,10,10,0.68);--border-hairline:rgba(255,255,255,0.16);--ink:#f4efec;--header-scrolled-bg:rgba(12,10,10,0.92);--header-scrolled-fg:#f4efec}`,
-    `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--surface-glass:rgba(12,10,10,0.68);--border-hairline:rgba(255,255,255,0.16);--ink:#f4efec;--header-scrolled-bg:rgba(12,10,10,0.92);--header-scrolled-fg:#f4efec}}`
+    lightBlock,
+    `[data-theme="dark"]{${darkOverrides}}`,
+    `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${darkOverrides}}}`
   ].join('\n');
   return {
-    colors,
+    colors: lc,
+    light,
+    dark,
+    baseHue,
     mood,
     css_gradient: cssGradient,
     css_mesh_gradient: cssMeshGradient,
@@ -311,6 +331,8 @@ function buildReferenceDesignTokens(seed = 'konoha', framework: unknown = null, 
     body_scale: _bs,
     base_ink: _bi,
     base_bone: _bb,
+    glass_blur_light: _gbl,
+    glass_blur_dark: _gbd,
     glass_contrast_min: _gcm,
     purple_ban_policy: _pbp,
     gradient_system: _gs,
@@ -325,9 +347,12 @@ function buildReferenceDesignTokens(seed = 'konoha', framework: unknown = null, 
   const cardMotion = pickCardMotionSpec(framework);
   const { structure: _heroStruct, ...heroLayoutCompact } = pickHeroLayoutPattern(seed, designVariance);
   const { structure: _navStruct, ...navCompact } = pickDesktopNavPattern(seed);
+  const { light: _l, dark: _d, baseHue: _bh, ...rawPalette } = generateRandomGradientPalette(seed);
+  const { '--grad-ambient': _ga, '--grad-mesh': _gm, ...compactCssVars } = rawPalette.css_variables;
+  const compactPalette = { ...rawPalette, css_variables: compactCssVars };
   return {
     ...coreTokens,
-    gradient_palette: generateRandomGradientPalette(seed),
+    gradient_palette: compactPalette,
     font_pair: pickRandomFontPair(seed),
     desktop_nav_pattern: navCompact,
     hero_layout_pattern: heroLayoutCompact,
@@ -348,18 +373,18 @@ function unifiedModernUiUxDirectives(
   const cardMotion = pickCardMotionSpec(displayFramework);
   const prefix = resolveFrameworkSkillPrefix(fw) || 'target';
   const cardMotionDirective = cardMotion
-    ? `Card Motion (${fw}): EVERY card (${cardMotion.card_types.join(', ')}) load/view/hover uses ${cardMotion.directive}.`
-    : `Card Motion (${fw}): EVERY card (product, feature, bento, metric, content) uses spring physics + prefers-reduced-motion.`;
+    ? `Card Motion (${fw}): cards (${cardMotion.card_types.join(',')})+banners + carousels + scroll + menus->${cardMotion.directive}.`
+    : `Card Motion (${fw}): cards (product,feature,bento,metric,content)+banners + carousels + scroll + menus->spring+prefers-reduced-motion.`;
   return [
-    `Style (${fw}): jonin-skill/reference-style-design (1300px, 333x303/665x635, #0c0a0a, #f4efec).`,
-    `4-Gradient Color System (${fw}): harmonious 4-stop / 4-color gradient (--grad-1..--grad-4, --grad-ambient, --grad-mesh) across ambient canvas, mesh, hero, and accent surfaces (ban purple/violet/indigo/fuchsia, screen washout).`,
-    `Full Glassmorphism (${fw}): uniform glass on ALL cards (inc. nested/inner cards), nav, hero, dock (backdrop-filter: blur(18px) saturate(180%), translucent rgba surface tokens, consistent 1px luminous hairline borders, specular highlight inset 0 1px 0, >=4.5:1; ban plain white/opaque cards, ad-hoc corner tints, picsum.photos).`,
-    `Full Framer Motion (${fw}): ${cardMotion ? cardMotion.library : 'motion/react|motion-v|svelte/motion|motion'} (springs, stagger/AnimatePresence/layoutId, useScroll/inView, scale(1.07), IntersectionObserver, touch-action: none on @use-gesture/drag targets, prefers-reduced-motion; no CSS-only effects).`,
+    `Creative(${fw}):max creativity,brief-driven UI;jonin-skill/reference-style-design(1300px,333x303/665x635,#0c0a0a,#f4efec).`,
+    `4-Gradient Color System(${fw}):harmonious 4-stop / 4-color analogous OKLCH gradient(--g1..--g4/--grad-1..--grad-4,--grad-ambient,--grad-mesh;<=45deg,C<=0.13/0.10,L gap>=0.12,tinted --bg) via var(--grad-*) across ambient canvas, mesh, hero, and accent surfaces(ban 234-355deg,cyan C>0.14,lime,#3B82F6/blue-*,orange->pink/teal->purple/cyan->magenta,background-blend-mode: screen).`,
+    `Full Glassmorphism(${fw}):single system-wide blur (20px light / 24px dark via --glass-blur,backdrop-filter: blur(var(--glass-blur)) saturate(180%)),token-tinted --glass-bg,consistent 1px luminous hairline borders,specular highlight inset 0 1px 0,@supports not (backdrop-filter: blur(1px)) fallback,>=4.5:1;NO glass-on-glass stacking/glow(ban plain white/opaque cards,bg-[var(--bg-surface)],ad-hoc corner tints,picsum.photos).`,
+    `Never CSS-Only(${fw}):CSS glass/tokens only;JS Motion/Three.js/WebGL(three,@react-three/fiber,@tresjs/core,@threlte/core,angular-three,WebGLRenderer,<canvas> explicitly ALLOWED)/Canvas/SVG/WAAPI(element.animate)/RAF/gsap+IntersectionObserver;lifecycle cleanup&token-driven JS colors;scale(1.07),touch-action: none on @use-gesture/drag targets.`,
     cardMotionDirective,
-    `Hero [${heroLayout.id}] (${fw}): full-width edge-to-edge w-full (no max-width/inset/boxed/rounded card wrapper), photographic <img> or frameless transparent 3D (no box, border, opaque canvas bg, or white panel); select ${heroLayout.id} (${heroLayout.structure}) or Interactive Hero Banner Carousel if multi-slide (${isSource ? 'source >=4 slides, ' : ''}>=4 slides, aria-roledescription="carousel", perspective: 1200px, ArrowLeft/ArrowRight, 3400ms, reduced-motion).`,
-    `Nav & Mobile (${fw}): [${desktopNav.id}] compact frosted-glass navigation bar or compact popover/command pill (14px-16px nav items, >=44px); ban oversized full-screen display-font menu overlays; zero duplicate nav DOM; mobile-only docking bottom navigation (data-bottom-dock, md:hidden, display:none >=768px, never desktop-visible, position: fixed, pb-20, safe-area, >=44px); ban hamburger toggle, mobile drawer, slide-out menu.`,
-    `Themes & Routes (${fw}): data-theme-toggle light, dark, and system (localStorage+matchMedia 0-FOUC), 20+ font pool, scrolled sticky header token pair (--header-scrolled-bg/--header-scrolled-fg >=4.5:1 in light, dark, system; never inherit unchecked), 1000ms cubic-bezier(.63,0,.22,1), 4xx/5xx error pages.`,
-    `Skills & Runtime (${prefix}): load ONLY listed required_skills via get_skill (never bulk-load antislop* refs); @jonin/@chunin/@yamanaka (1 .glb+poster primary_glb_path, independent package.json); ban THREE.Clock & PCFSoftShadowMap (THREE.Timer or RAF delta + PCFShadowMap), <html data-scroll-behavior="smooth"> (Next.js), zero console errors, browser/build warnings, deprecations, CVEs.`
+    `Hero [${heroLayout.id}](${fw}):full-width edge-to-edge w-full(no max-width/inset/boxed/rounded card wrapper),<img> or frameless transparent 3D(no box, border, opaque canvas bg, or white panel);${heroLayout.id} or Interactive Hero Banner Carousel(${isSource ? 'source >=4 slides,' : ''}>=4 slides,aria-roledescription="carousel",perspective: 1200px,ArrowLeft/ArrowRight,3400ms,Motion,reduced-motion).`,
+    `Nav(${fw}):[${desktopNav.id}] compact frosted-glass navigation bar or compact popover/command pill(14px-16px nav items,>=44px,Motion pill);ban oversized full-screen display-font menu overlays;zero duplicate nav DOM;mobile-only docking bottom navigation(data-bottom-dock,md:hidden,display:none >=768px,never desktop-visible,position: fixed,pb-20,safe-area,>=44px);ban hamburger toggle,mobile drawer,slide-out menu.`,
+    `Themes(${fw}):data-theme-toggle light, dark, and system(localStorage+matchMedia 0-FOUC),20+ font pool,scrolled sticky header token pair(--header-scrolled-bg/--header-scrolled-fg >=4.5:1 light, dark, system;never inherit unchecked),1000ms cubic-bezier(.63,0,.22,1),4xx/5xx.`,
+    `Skills(${prefix}):ONLY required_skills via get_skill(never antislop*);@jonin/@chunin/@yamanaka(1 .glb+poster primary_glb_path,independent package.json);Three.js allowed—ban ONLY THREE.Clock & PCFSoftShadowMap(THREE.Timer or RAF delta+PCFShadowMap),<html data-scroll-behavior="smooth">(Next.js),zero console errors, browser/build warnings, deprecations, CVEs.`
   ];
 }
 
@@ -483,7 +508,7 @@ function resolveScopedJoninSkills(
       'jonin-skill/taste-skill-frontend-expert',
       'jonin-skill/source-fidelity-directives'
     ].filter((s): s is string => Boolean(s));
-    const embedded = [fwUi, fwMotion].filter((s): s is string => Boolean(s));
+    const embedded = [fwUi, fwMotion, 'jonin-skill/reference-style-design'].filter((s): s is string => Boolean(s));
     return { required, embedded };
   }
   const lowerDesc = String(description || '').toLowerCase();
@@ -501,7 +526,7 @@ function resolveScopedJoninSkills(
     has3dFocus ? 'jonin-skill/web-3d-graphics-expert' : null,
     has3dFocus || hasShaderFocus ? 'jonin-skill/glsl-shader-expert' : null
   ].filter((s): s is string => Boolean(s));
-  const embedded = [fwUi, fwMotion].filter((s): s is string => Boolean(s));
+  const embedded = [fwUi, fwMotion, 'jonin-skill/reference-style-design'].filter((s): s is string => Boolean(s));
   return { required, embedded };
 }
 
@@ -522,7 +547,7 @@ function fetchSkillPreview(conn: Database, name: string): SkillPreviewBlock | nu
     if (!row || !row.content) return null;
     const raw = row.content.trim();
     const bodyOnly = raw.replace(/^---[\s\S]*?---\s*/, '').trim() || raw;
-    const maxPreviewChars = 40;
+    const maxPreviewChars = 200;
     let preview = bodyOnly.substring(0, maxPreviewChars).trim();
     if (bodyOnly.length > maxPreviewChars) {
       preview += `\n...(konoha.get_skill('${resolved}'))`;
@@ -557,6 +582,7 @@ const DESIGN_BRIEF_FIELDS: readonly string[] = [
 ];
 
 const DOMAIN_VECTORS: readonly DomainVector[] = [
+  { id: 'security_audit', keywords: ['security', 'cve', 'owasp', 'pentest', 'penetration test', 'vulnerability', 'nikto', 'nmap', 'xss', 'sqli', 'ssrf', 'idor', 'hardening', 'threat model'] },
   { id: 'corporate_business', keywords: ['corporate', 'business site', 'production website', 'consultancy', 'firm', 'company website'] },
   { id: 'saas_production', keywords: ['saas', 'platform', 'subscription', 'pricing', 'waitlist', 'product launch'] },
   { id: 'ai_developer_tools', keywords: ['ai', 'llm', 'model', 'developer tool', 'sdk', 'api', 'agent'] },
@@ -614,7 +640,9 @@ function frameworkSourceSignals(filename: string, content: string): string[] {
 export type {
   DesktopNavPatternSpec,
   HeroLayoutPatternSpec,
-  FontPairSpec
+  FontPairSpec,
+  DualModeGradientPalette,
+  PaletteModeTokens
 };
 
 export {
@@ -629,6 +657,7 @@ export {
   frameworkStylingDirectives,
   UNIFIED_MODERN_UI_TOKENS,
   createSeededRandom,
+  generateDualModeGradientPalette,
   generateGradientPalette,
   PALETTE_MOOD_NAMES,
   generateRandomGradientPalette,

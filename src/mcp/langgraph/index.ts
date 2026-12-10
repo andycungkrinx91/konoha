@@ -28,7 +28,7 @@ const path = require('path');
 const { StateGraph } = require('@langchain/langgraph');
 const { KonohaWorkflowState } = require('./state');
 const { KonohaCheckpointSaver } = require('./checkpointer');
-const { getDb } = require('../../db');
+const { getDb, registerDbCloseListener } = require('../../db');
 const { normalizeTokenBudget } = require('./token_guard');
 const { wrapGuardedNode } = require('./node_guard');
 const {
@@ -178,16 +178,56 @@ function createGraphBuilder(): any {
   return workflow;
 }
 
-let defaultSaver: { db?: { close?: () => void } } | null = null;
+let defaultSaver: { db?: { open?: boolean; close?: () => void } } | null = null;
 let defaultSaverDbPath: string | null = null;
+// Compiled LangGraph handle; see createGraphBuilder for the typing boundary.
+let compiledGraphInstance: any = null;
+let compiledGraphDbPath: string | null = null;
+
+function _normalizeTargetDbPath(dbPath: string | null): string | null {
+  if (!dbPath) return null;
+  return dbPath === ':memory:' ? ':memory:' : path.resolve(path.normalize(dbPath));
+}
+
+function _shouldResetCachedPath(cachedPath: string | null, targetResolved: string | null): boolean {
+  return targetResolved === null || _normalizeTargetDbPath(cachedPath) === targetResolved;
+}
+
+function _closeHandleBestEffort(handle: { close?: () => void } | null | undefined): void {
+  if (typeof handle?.close !== 'function') return;
+  try {
+    handle.close();
+  } catch (_) {
+    /* best-effort close stale handle */
+  }
+}
+
+function closeDefaultCheckpointer(targetDbPath: string | null = null): void {
+  const targetResolved = _normalizeTargetDbPath(targetDbPath);
+  if (defaultSaver && _shouldResetCachedPath(defaultSaverDbPath, targetResolved)) {
+    _closeHandleBestEffort(defaultSaver.db);
+    defaultSaver = null;
+    defaultSaverDbPath = null;
+  }
+  if (compiledGraphInstance && _shouldResetCachedPath(compiledGraphDbPath, targetResolved)) {
+    compiledGraphInstance = null;
+    compiledGraphDbPath = null;
+  }
+}
+
+if (typeof registerDbCloseListener === 'function') {
+  registerDbCloseListener(closeDefaultCheckpointer);
+}
 
 function getDefaultCheckpointer(): unknown {
   const dbModule = require('../../db') as { DB_PATH?: string };
   const currentDbPath = String(dbModule.DB_PATH || '');
-  if (!defaultSaver || (defaultSaverDbPath !== null && defaultSaverDbPath !== currentDbPath)) {
-    if (defaultSaver && defaultSaver.db && typeof defaultSaver.db.close === 'function') {
-      try { defaultSaver.db.close(); } catch (_) { /* best-effort close stale handle */ }
-    }
+  if (
+    !defaultSaver ||
+    defaultSaver.db?.open === false ||
+    (defaultSaverDbPath !== null && defaultSaverDbPath !== currentDbPath)
+  ) {
+    _closeHandleBestEffort(defaultSaver?.db);
     try {
       const db = getDb();
       defaultSaver = new KonohaCheckpointSaver(db);
@@ -235,13 +275,22 @@ function buildKonohaGraph(options: GraphOptions = {}): any {
   return compiled;
 }
 
-// Compiled LangGraph handle; see createGraphBuilder for the typing boundary.
-let compiledGraphInstance: any = null;
-
 // Cached compiled LangGraph handle; see createGraphBuilder for the typing boundary.
 function getWorkflowGraph(options: GraphOptions = {}): any {
-  if (!compiledGraphInstance || options.fresh) {
+  if (options.checkpointer !== undefined) {
+    return buildKonohaGraph(options);
+  }
+  const dbModule = require('../../db') as { DB_PATH?: string };
+  const currentDbPath = String(dbModule.DB_PATH || '');
+  if (
+    !compiledGraphInstance ||
+    options.fresh ||
+    compiledGraphDbPath !== currentDbPath ||
+    !defaultSaver ||
+    defaultSaver.db?.open === false
+  ) {
     compiledGraphInstance = buildKonohaGraph(options);
+    compiledGraphDbPath = currentDbPath;
   }
   return compiledGraphInstance;
 }
@@ -281,8 +330,12 @@ function formatGraphOutput(graphRes: any): any { // graphRes: dynamic LangGraph 
     : {};
 
   const hasPendingGate = Boolean(graphRes.hitlPending);
-  const isComplete = !hasPendingGate && (graphRes.phase === 'done' || resultPayload.status === 'completed');
-  const isPaused = Boolean(!hasPendingGate && (graphRes.budgetExceeded || resultPayload.status === 'paused_budget_exceeded'));
+  const isPaused = Boolean(
+    !hasPendingGate &&
+    resultPayload.status !== 'completed' &&
+    (graphRes.budgetExceeded || resultPayload.status === 'paused_budget_exceeded')
+  );
+  const isComplete = !hasPendingGate && !isPaused && (graphRes.phase === 'done' || resultPayload.status === 'completed');
   const isError = Boolean(graphRes.error || resultPayload.status === 'error');
 
   const resumeNode = graphRes.resumeNode || resultPayload.resume_node || (graphRes.phase ? `node_${graphRes.phase}` : 'node_classify');
@@ -378,4 +431,22 @@ async function runKonohaGraph(input: GraphStateInput, options: GraphOptions = {}
   }
 }
 
-export { createGraphBuilder, buildKonohaGraph, getWorkflowGraph, runKonohaGraph, formatGraphOutput, KonohaWorkflowState, KonohaCheckpointSaver };
+const agentGraphs = require('./agent_graphs') as typeof import('./agent_graphs');
+const { AGENT_GRAPH_SPECS } = require('./agent_graph_specs') as typeof import('./agent_graph_specs');
+
+export {
+  createGraphBuilder,
+  buildKonohaGraph,
+  getWorkflowGraph,
+  runKonohaGraph,
+  formatGraphOutput,
+  KonohaWorkflowState,
+  KonohaCheckpointSaver,
+  AGENT_GRAPH_SPECS,
+};
+export const ALL_AGENT_GRAPH_IDS = agentGraphs.ALL_AGENT_GRAPH_IDS;
+export const buildSpecialistAgentGraph = agentGraphs.buildSpecialistAgentGraph;
+export const getSpecialistAgentGraph = agentGraphs.getSpecialistAgentGraph;
+export const runSpecialistAgentGraphAsync = agentGraphs.runSpecialistAgentGraphAsync;
+export const recordAgentGraphReport = agentGraphs.recordAgentGraphReport;
+export const closeSpecialistGraphConnections = agentGraphs.closeSpecialistGraphConnections;

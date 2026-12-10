@@ -37,29 +37,40 @@ export interface FindFilesCleanResult {
   hint?: string;
 }
 
-function matchGlob(name: string, pattern: string): boolean {
-  if (pattern === '*' || pattern === '**') return true;
+const GLOB_SPECIAL = new Set<string>(['\\', '.', '+', '^', '$', '(', ')', '{', '}', '|', '[', ']']);
+const MAX_LIMIT = 1000;
+
+function compileGlob(pattern: string): RegExp | null {
+  const normalized = pattern.replace(/\\/g, '/');
+  if (!normalized || normalized === '*' || normalized === '**') return null;
   let reStr = '^';
-  for (let i = 0; i < pattern.length; i++) {
-    const c = pattern[i];
-    if (c === '*') {
-      if (pattern[i + 1] === '*') {
-        reStr += '.*';
-        i++;
+  let i = 0;
+  while (i < normalized.length) {
+    const c = normalized[i];
+    if (c === '*' && normalized[i + 1] === '*') {
+      if (normalized[i + 2] === '/') {
+        reStr += '(?:.*/)?';
+        i += 3;
       } else {
-        reStr += '[^/\\\\]*';
+        reStr += '.*';
+        i += 2;
       }
+    } else if (c === '*') {
+      reStr += '[^/]*';
+      i++;
     } else if (c === '?') {
-      reStr += '[^/\\\\]';
-    } else if (['\\', '.', '+', '^', '$', '(', ')', '{', '}', '|', '[', ']'].includes(c)) {
+      reStr += '[^/]';
+      i++;
+    } else if (GLOB_SPECIAL.has(c)) {
       reStr += '\\' + c;
+      i++;
     } else {
       reStr += c;
+      i++;
     }
   }
   reStr += '$';
-  const re = new RegExp(reStr, 'i');
-  return re.test(name) || re.test(name.replace(/\\/g, '/'));
+  return new RegExp(reStr, 'i');
 }
 
 function findFilesClean(args: FindFilesCleanArgs = {}): FindFilesCleanResult {
@@ -93,19 +104,21 @@ function findFilesClean(args: FindFilesCleanArgs = {}): FindFilesCleanResult {
 
   const DEFAULT_LIMIT = 50;
   const rawLimit = args.limit !== undefined ? args.limit : (args.max_results !== undefined ? args.max_results : (args.maxResults !== undefined ? args.maxResults : DEFAULT_LIMIT));
-  const limit = Math.min(Math.max(parseInt(String(rawLimit), 10) || DEFAULT_LIMIT, 1), 500);
+  const parsedLimit = parseInt(String(rawLimit), 10);
+  const limit = Math.min(Math.max(Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : DEFAULT_LIMIT, 1), MAX_LIMIT);
 
+  const compiledGlob = compileGlob(pattern);
   const results: string[] = [];
   let truncated = false;
   for (const filePath of common.walkFiles(rootDir)) {
     const rel = path.relative(rootDir, filePath).replace(/\\/g, '/');
     const name = path.basename(filePath);
-    if (!matchGlob(name, pattern) && !matchGlob(rel, pattern)) continue;
-    results.push(rel);
+    if (compiledGlob && !compiledGlob.test(name) && !compiledGlob.test(rel)) continue;
     if (results.length >= limit) {
       truncated = true;
       break;
     }
+    results.push(rel);
   }
 
   results.sort();

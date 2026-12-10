@@ -21,10 +21,17 @@ import {
 } from './ui_audit_cache.js';
 
 import {
+  inspectFrameworkLifecycleCleanup,
   inspectFullMotionChoreography,
   inspectFullWidthHeroBanner,
-  inspectNoPurpleColors
+  inspectNoPurpleColors,
+  inspectSurfaceMotionCoverage,
+  inspectTokenDrivenJsColors
 } from './ui_design_guards.js';
+import {
+  inspectFourGradientTokens,
+  inspectGlassSurfaceCompliance
+} from './ui_surface_guards.js';
 
 /**
  * Modern UI/UX audit gate helpers for Jonin Live Browser Monitor.
@@ -112,128 +119,79 @@ const UI_SCAN_EXTS = new Set([
   '.jsx'
 ]);
 
-function inspectFourGradientTokens(combined: string): {
-  hasAllFourVars: boolean;
-  distinctCount: number;
-  missingVars: string[];
-  hasMeshOrAmbient: boolean;
-  hasAppliedGradient: boolean;
-  passed: boolean;
-} {
-  const missingVars: string[] = [];
-  const distinctValues = new Set<string>();
-  for (const n of [1, 2, 3, 4]) {
-    const varRe = new RegExp(`--grad-${n}\\s*:\\s*([^;}\\n]+)`, 'gi');
-    let m: RegExpExecArray | null;
-    let foundValue = '';
-    while ((m = varRe.exec(combined)) !== null) {
-      const val = (m[1] || '').trim();
-      if (val && !val.startsWith('/*')) {
-        foundValue = val;
-        break;
-      }
-    }
-    if (!foundValue) {
-      missingVars.push(`--grad-${n}`);
-    } else {
-      distinctValues.add(foundValue.replace(/\s+/g, '').toLowerCase());
-    }
+function hasHeroMotionChoreography(
+  combined: string,
+  segmentText: string,
+  files?: readonly CollectedUiFile[]
+): boolean {
+  const cleanedAll = combined
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/(^|[\s;{}()])\/\/[^\n]*/gm, '$1');
+  const isFrameworkSource = files
+    ? files.some(
+        (f) =>
+          /\.(?:tsx|jsx|svelte|vue)$/i.test(f.relPath) ||
+          (/\.ts$/i.test(f.relPath) && /@Component\s*\(/i.test(f.content))
+      )
+    : /import\s+[^;]*from\s+['"][^'"]+['"]|import\s+['"][^'"]+['"]/i.test(cleanedAll);
+  const usageCode = cleanedAll.replace(
+    /import\s+(?:type\s+)?(?:[\s\S]*?\bfrom\s+)?['"][^'"]+['"]\s*;?/g,
+    ''
+  );
+  const hasLib =
+    (/from\s+['"](?:motion\/react|framer-motion)['"]/i.test(cleanedAll) &&
+      /(?:<motion\.[a-z0-9]+|\bAnimatePresence\b|\buseScroll\b|\buseSpring\b|\buseTransform\b)/i.test(usageCode)) ||
+    (/from\s+['"]motion-v['"]/i.test(cleanedAll) && /(?:<Motion\b|<AnimatePresence\b|\buseSpring\b|\buseScroll\b)/i.test(usageCode)) ||
+    (/from\s+['"]svelte\/motion['"]/i.test(cleanedAll) && /\b(?:new\s+)?(?:Spring|Tween|spring|tweened)\b/i.test(usageCode)) ||
+    (/from\s+['"]motion['"]/i.test(cleanedAll) && /(?<![.\w])(?:animate|inView|scroll|stagger|spring)\s*\(/i.test(usageCode));
+  const hasAltJs =
+    (/from\s+['"](?:three|@react-three\/fiber|@tresjs\/core|@threlte\/core|angular-three)['"]/i.test(cleanedAll) &&
+      /(?:WebGLRenderer|PerspectiveCamera|useFrame|useTask|TresCanvas|NgtCanvas|<Canvas\b|THREE\.|requestAnimationFrame)/i.test(usageCode)) ||
+    (/from\s+['"]gsap['"]/i.test(cleanedAll) && /\bgsap\.(?:to|from|fromTo|timeline)\s*\(/i.test(usageCode)) ||
+    /\b[a-zA-Z0-9_$]+\.animate\s*\(\s*\[|\brequestAnimationFrame\s*\(|\bTHREE\.WebGLRenderer\b/i.test(usageCode);
+  if (isFrameworkSource && !hasLib && !hasAltJs) return false;
+  if (hasAltJs) return true;
+  if (hasLib) {
+    return /(?:<motion\.|<Motion\b|\bAnimatePresence\b|\bSpring\b|\bTween\b|\btilt\.|\bslideOffset\b|\banimate\s*\(|\binView\s*\(|\bscroll\s*\(|\buseScroll\b|\buseTransform\b|\bdata-hero\b|\bdata-motion-hero\b|\bheroCtrl\b|\bstageRef\b|\bcarouselStage\b|\banimate\.enter\b)/i.test(
+      segmentText
+    );
   }
-  const hasAllFourVars = missingVars.length === 0;
-  const hasMeshOrAmbient =
-    /--grad-(?:mesh|ambient)\s*:\s*[^;}\n]+/i.test(combined) ||
-    /var\(\s*--grad-(?:mesh|ambient)\s*\)/i.test(combined);
-  const hasAppliedGradient =
-    /(?:(?:linear|radial|conic)-gradient\s*\(|var\(\s*--(?:(?:theme-)?grad(?:ient)?-(?:mesh|ambient|primary)|theme-gradient)\s*\))/i.test(
-      combined
-    );
-  const passed = hasAllFourVars && distinctValues.size >= 4 && hasMeshOrAmbient && hasAppliedGradient;
-  return {
-    hasAllFourVars,
-    distinctCount: distinctValues.size,
-    missingVars,
-    hasMeshOrAmbient,
-    hasAppliedGradient,
-    passed
-  };
-}
-
-function hasOpaqueFlatCard(combined: string): boolean {
-  const cardTagRe =
-    /<(?:article\b([^>]*)>|(?:div|section|li|a|aside)\b([^>]*\bclass(?:Name)?=["'][^"']*\b(?:card|bento-card|bento-tile|product-card|feature-card|metric-card|content-card|glass-card)\b[^"']*["'][^>]*>))/gi;
-  const opaqueTwBgRe =
-    /\bbg-(?:white|black|zinc-\d+|slate-\d+|gray-\d+|neutral-\d+|stone-\d+)(?!\/)\b/i;
-  const opaqueInlineBgRe = /background(?:-color)?\s*:\s*(?:#[0-9a-f]{3,8}\b|white\b|black\b)/i;
-  const hasGlassMarker = (s: string): boolean =>
-    /(?:glass-|artistic-glass|backdrop-blur|backdrop-filter\s*:\s*blur)/i.test(s);
-  const cssDefinesCardGlass =
-    /\.(?:card|bento-card|bento-tile|product-card|feature-card|metric-card|content-card|glass-card|glass-panel|glass-surface)\b[^}]*(?:backdrop-filter\s*:[^}]*(?:blur\([^)]+\)[^}]*saturate\(|saturate\([^)]+\)[^}]*blur\([^)]+\))|@apply[^}]*backdrop-blur)/i.test(
-      combined
-    );
-
-  let cardMatch: RegExpExecArray | null;
-  while ((cardMatch = cardTagRe.exec(combined)) !== null) {
-    const attrs = cardMatch[1] || cardMatch[2] || '';
-    if (opaqueTwBgRe.test(attrs) && !hasGlassMarker(attrs)) return true;
-    if (opaqueInlineBgRe.test(attrs) && !hasGlassMarker(attrs)) return true;
-    if (!hasGlassMarker(attrs) && !cssDefinesCardGlass) return true;
-  }
-
-  const cardCssRe =
-    /\.(?:card|bento-card|bento-tile|product-card|feature-card|metric-card|content-card)\s*\{([^}]*)\}/gi;
-  let cssMatch: RegExpExecArray | null;
-  while ((cssMatch = cardCssRe.exec(combined)) !== null) {
-    const body = cssMatch[1] || '';
-    const hasFlatBg = opaqueInlineBgRe.test(body) && !/(?:rgba|hsla|color-mix|gradient)/i.test(body);
-    if (hasFlatBg && !/backdrop-filter\s*:\s*blur/i.test(body)) return true;
-  }
-  return false;
-}
-
-/**
- * Verifies full glassmorphism across surfaces and cards: blur + saturate, translucent rgba/alpha
- * surface tokens, 1px luminous hairline borders, specular inset glow, and zero opaque flat cards.
- */
-function hasFullGlassmorphism(combined: string): boolean {
-  const hasBlurAndSaturate =
-    /(?:backdrop-filter\s*:[^;}]*blur\([^)]+\)[^;}]*saturate\([^)]+\)|backdrop-filter\s*:[^;}]*saturate\([^)]+\)[^;}]*blur\([^)]+\)|backdrop-blur(?:-[a-z0-9[\]]+)?[^\n"']*backdrop-saturate|backdrop-saturate(?:-[a-z0-9[\]]+)?[^\n"']*backdrop-blur)/i.test(
-      combined
-    );
-  const hasTranslucentSurface =
-    /(?:rgba\([^)]+,\s*0?\.\d+\)|hsla\([^)]+,\s*0?\.\d+\)|(?:rgb|hsl|oklch|oklab|lab|lch)\([^)]+\/\s*(?:0?\.\d+|[1-9]\d?%)\s*\)|color-mix\([^)]*transparent|bg-(?:white|black|slate|zinc|neutral|stone|gray|[a-z]+-\d+|\[[^\]]+\])\/[1-9]\d?\b)/i.test(
-      combined
-    );
-  const hasHairlineBorder =
-    /(?:1px\s+solid\s+(?:rgba\(|hsla\(|color-mix\(|var\(--(?:border-hairline|theme-border|glass-border)|#)|border-color\s*:[^;}]*(?:rgba\(|hsla\(|color-mix\(|var\(--(?:border-hairline|theme-border|glass-border))|\bborder\b[^\n"']*border-(?:white|black|slate|zinc|neutral|\[var\(--border-hairline\)\]|\[[^\]]+\])(?:\/[0-9]+)?|border-(?:white|black|slate|zinc|neutral|\[var\(--border-hairline\)\]|\[[^\]]+\])(?:\/[0-9]+)?[^\n"']*\bborder\b)/i.test(
-      combined
-    );
-  const hasSpecularHighlight =
-    /(?:box-shadow\s*:[^;}]*(?:inset\b|var\(--glass-specular\))|inset\s+0\s+[0-9.]+px|--glass-specular|shadow-\[inset_)/i.test(
-      combined
-    );
   return (
-    hasBlurAndSaturate &&
-    hasTranslucentSurface &&
-    hasHairlineBorder &&
-    hasSpecularHighlight &&
-    !hasOpaqueFlatCard(combined)
+    /data-spring-physics\s*=\s*["'][^"'\s]*(?:stiffness|damping|mass|spring|\d)[^"']*["']/i.test(segmentText) &&
+    /(?:data-layout-state|data-choreography|data-scroll-story)\s*=\s*["'][^"'\s][^"']*["']/i.test(segmentText)
   );
 }
 
+function captureHeroOrCarouselBlock(combined: string, isCarousel: boolean): string {
+  const re = isCarousel ? /aria-roledescription\s*=\s*["']carousel["']/i : /data-hero-layout\s*=\s*["'][^"']+["']|<section\b[^>]*\b(?:hero|hero-stage|hero-banner|hero-3d)\b/i;
+  const m = re.exec(combined);
+  if (!m) return combined;
+  const openIdx = combined.lastIndexOf('<', m.index);
+  if (openIdx < 0) return combined;
+  const tagMatch = /^<([a-z0-9-]+)\b/i.exec(combined.slice(openIdx, openIdx + 64));
+  if (!tagMatch) return combined;
+  const closeRe = new RegExp(`<\\/${tagMatch[1]}>`, 'i');
+  const tail = combined.slice(openIdx, openIdx + 25000);
+  const cm = closeRe.exec(tail);
+  return cm ? tail.slice(0, cm.index + cm[0].length) : tail;
+}
+
 /**
- * Verifies either an interactive 3D hero carousel (>=3 slides, controls, depth, motion)
- * OR a creative full-width hero composition (photographic <img> or frameless 3D + motion).
+ * Verifies either an interactive 3D hero carousel (>=3 slides, controls, depth, Motion)
+ * OR a creative full-width hero composition (photographic <img> or frameless 3D + Motion).
  */
-function hasInteractive3dHeroCarousel(combined: string): { ok: boolean; mode: 'carousel' | 'creative-hero' | 'none'; reason?: string } {
-  const hasMotion =
-    /(?:transition\s*:|transition-(?:all|transform)|@keyframes|animate-|framer-motion|motion\/react|motion-v|svelte\/motion|from\s+['"]motion['"]|data-spring-physics|data-scroll-story|requestAnimationFrame|useScroll|useSpring)/i.test(
-      combined
-    );
+function hasInteractive3dHeroCarousel(
+  combined: string,
+  files?: readonly CollectedUiFile[]
+): { ok: boolean; mode: 'carousel' | 'creative-hero' | 'none'; reason?: string } {
   const hasCarouselAttr = /aria-roledescription=["']carousel["']/i.test(combined);
+  const segmentText = captureHeroOrCarouselBlock(combined, hasCarouselAttr);
+  const hasMotion = hasHeroMotionChoreography(combined, segmentText, files);
   if (!hasCarouselAttr) {
     const heroBanner = inspectFullWidthHeroBanner(combined);
     if (!heroBanner.ok) return { ok: false, mode: 'none', reason: heroBanner.reason };
-    if (!hasMotion) return { ok: false, mode: 'none', reason: 'creative hero stage missing Framer Motion or scroll/transition animation' };
+    if (!hasMotion) return { ok: false, mode: 'none', reason: 'creative hero stage uses CSS-only transitions — require Framer Motion or Motion choreography' };
     return { ok: true, mode: 'creative-hero' };
   }
   const hasControls = /(?:Previous slide|Next slide|data-slide-dot|role=["']tab["']|ArrowRight|ArrowLeft|step\(|goTo\()/i.test(combined);
@@ -253,7 +211,15 @@ function hasInteractive3dHeroCarousel(combined: string): { ok: boolean; mode: 'c
     /(?:perspective\s*:|perspective-(?:none|dramatic|normal|midrange|distant|\[[^\]]+\])|transform-3d|preserve-3d|rotateX\(|rotateY\(|translateZ\(|translate3d\(|rotate-[xy]-|translate-z-|PerspectiveCamera|@threlte|@react-three\/fiber|TresCanvas|NgtCanvas)/i.test(
       combined
     );
-  if (!has3dDepth || !hasMotion) return { ok: false, mode: 'none', reason: 'hero carousel missing 3D perspective/depth or motion animation' };
+  if (!has3dDepth || !hasMotion) {
+    return {
+      ok: false,
+      mode: 'none',
+      reason: !hasMotion
+        ? 'hero carousel uses CSS-only transition — require Framer Motion / Motion choreography (AnimatePresence / Motion spring, not bare CSS transition)'
+        : 'hero carousel missing 3D perspective/depth'
+    };
+  }
   const heroBanner = inspectFullWidthHeroBanner(combined);
   if (!heroBanner.ok) return { ok: false, mode: 'none', reason: heroBanner.reason };
   return { ok: true, mode: 'carousel' };
@@ -503,6 +469,26 @@ export function collectProjectUiSource(
  * --grad-mesh/--grad-ambient, all-card full glassmorphism, 3+ item 3D interactive hero carousel,
  * compact frosted navigation, working dark/light toggle, bottom menu dock, and zero placeholders.
  */
+function describeFourGradientFailure(grad: ReturnType<typeof inspectFourGradientTokens>): string {
+  if (grad.hasScreenBlendWashout) return 'Detected background-blend-mode: screen / bg-blend-screen washout on ambient/canvas gradient surface — keep 4-gradient layers crisp without screen washout.';
+  if (grad.hasPureBgCanvas) return 'Pure #fff/#000 on --bg/--bg-canvas is forbidden — use a tinted base derived from the shared hue family.';
+  if (grad.paletteViolations.length > 0) return `4-stop OKLCH palette guardrail violation: ${grad.paletteViolations[0]}`;
+  if (!grad.hasAllFourVars) return `Missing required CSS custom properties (${grad.missingVars.join(', ')}) — declare --g1..--g4 / --grad-1..--grad-4.`;
+  if (grad.distinctCount < 4) return 'Declared --g1..--g4 / --grad-1..--grad-4 tokens must carry 4 distinct analogous OKLCH stops.';
+  return 'Missing applied var(--grad-mesh) / var(--grad-ambient) / var(--grad-[1-4]) gradient styling on ambient canvas, hero, or card surfaces.';
+}
+
+function describeGlassFailure(glass: ReturnType<typeof inspectGlassSurfaceCompliance>): string {
+  if (glass.opaqueCard) return 'Detected flat/opaque card or surface without full glassmorphism.';
+  if (glass.missingNavGlass) return 'Detected un-glassed <nav> surface — navigation bars, popovers, and docks must render frosted glass.';
+  if (glass.hasVaryingBlur) return 'Varying glass blur radii across cards/surfaces — use one system-wide --glass-blur (20px light / 24px dark).';
+  if (glass.hasPureGlassTint) return 'Pure white/black rgba in --glass-bg/--bg-glass is forbidden — derive glass tint from --bg/--g1.';
+  if (glass.hasColoredGlow) return 'Colored glow or neon outline detected on cards/UI.';
+  if (glass.hasGlassOnGlass) return 'Glass-on-glass stacking detected — nested glass inside a card is forbidden.';
+  if (!glass.hasSupportsFallback) return 'Missing @supports not (backdrop-filter: blur(1px)) solid fallback rule.';
+  return glass.contrastFailure || 'Missing single-blur glassmorphism (20px/24px, token tint, 1px border, inset 0 1px 0, >=4.5:1 worst-case stop contrast).';
+}
+
 export function auditProjectUiDirectory(
   projectDir: string,
   candidateFiles: readonly string[] = [],
@@ -520,12 +506,16 @@ export function auditProjectUiDirectory(
   const blockingGates = new Set(optOut ? [] : SURFACE_BLOCKING_GATES[surface]);
 
   const noPurple = inspectNoPurpleColors(combined, files);
+  const jsTokenColors = inspectTokenDrivenJsColors(combined, files);
   const grad = inspectFourGradientTokens(combined);
-  const glassOk = hasFullGlassmorphism(combined);
-  const opaqueCard = hasOpaqueFlatCard(combined);
+  const glassAudit = inspectGlassSurfaceCompliance(combined);
+  const glassOk = glassAudit.passed;
+  const opaqueCard = glassAudit.opaqueCard;
   const fullMotion = inspectFullMotionChoreography(combined, files);
+  const lifecycle = inspectFrameworkLifecycleCleanup(combined, files);
+  const surfaceMotion = inspectSurfaceMotionCoverage(combined, files);
   const heroBanner = inspectFullWidthHeroBanner(combined);
-  const carousel = hasInteractive3dHeroCarousel(combined);
+  const carousel = hasInteractive3dHeroCarousel(combined, files);
   const oversizedNav = hasOversizedNavOverlay(combined);
   const themeToggle = hasThemeToggle(combined);
   const bottomDock = hasFrostedBottomDock(combined);
@@ -534,26 +524,22 @@ export function auditProjectUiDirectory(
 
   const findings: Array<{ gate: string; message: string }> = [];
   if (!noPurple.ok && noPurple.violation) {
-    findings.push({ gate: 'no_purple', message: `Prohibited purple/violet/indigo palette detected (${noPurple.violation.pattern}) — ban purple across all 4 frameworks.` });
+    findings.push({ gate: 'no_purple', message: `Prohibited color/combo detected (${noPurple.violation.pattern}) — ban 234-355deg hues, neon cyan (C>0.14), electric lime, #3B82F6/blue-*, and banned gradient combos.` });
+  } else if (!jsTokenColors.ok) {
+    findings.push({ gate: 'no_purple', message: jsTokenColors.reason || 'Hardcoded color literal in JS animation/3D call — use CSS variable tokens.' });
   }
-  if (!grad.hasAllFourVars) {
-    findings.push({ gate: 'grad_tokens', message: `Missing required CSS custom properties (${grad.missingVars.join(', ')}) — first-pass stylesheets must declare --grad-1..--grad-4.` });
-  } else if (grad.distinctCount < 4) {
-    findings.push({ gate: 'grad_tokens', message: 'Declared --grad-1..--grad-4 tokens must carry 4 distinct harmonious color values.' });
-  }
-  if (!grad.hasMeshOrAmbient || !grad.hasAppliedGradient) {
-    findings.push({ gate: 'grad_tokens', message: 'Missing --grad-mesh / --grad-ambient gradient token applied to ambient canvas/hero surfaces.' });
+  if (!grad.passed) {
+    findings.push({ gate: 'grad_tokens', message: describeFourGradientFailure(grad) });
   }
   if (!glassOk) {
-    findings.push({
-      gate: 'glassmorphism',
-      message: opaqueCard
-        ? 'Detected flat/opaque card surface without full glassmorphism — ALL cards (product/feature/bento/content) must render backdrop-filter: blur(...) saturate(...), translucent background, 1px hairline border, and specular inset 0 1px 0 glow.'
-        : 'Missing Full Glassmorphism across card/UI surfaces (requires blur + saturate, translucent rgba, 1px hairline border, and specular inset 0 1px 0 glow).'
-    });
+    findings.push({ gate: 'glassmorphism', message: describeGlassFailure(glassAudit) });
   }
   if (!fullMotion.ok) {
-    findings.push({ gate: 'framer_motion', message: `Missing Full Framer Motion Choreography (${fullMotion.reason || 'require motion/react, motion-v, svelte/motion, or motion springs + stagger + scroll choreography'}).` });
+    findings.push({ gate: 'framer_motion', message: `Missing JS-driven Motion/Effect Choreography (${fullMotion.reason || 'require JS-driven Motion, Three.js/WebGL, Canvas, WAAPI, RAF, GSAP, or SVG script'}).` });
+  } else if (!lifecycle.ok) {
+    findings.push({ gate: 'framer_motion', message: lifecycle.reason || 'Imperative JS/Three.js/RAF effect missing framework lifecycle mount/cleanup.' });
+  } else if (surfaceMotion.cssOnlySurfaces.length > 0) {
+    findings.push({ gate: 'framer_motion', message: `Detected CSS-only Motion transitions on (${surfaceMotion.cssOnlySurfaces.join(', ')}) — upgrade to JS-driven choreography.` });
   }
   if (!carousel.ok) {
     findings.push({ gate: 'carousel', message: `Missing full-width hero carousel or creative hero composition (${carousel.reason || 'requires w-full edge-to-edge photographic <img> or frameless 3D hero stage'}).` });
@@ -581,19 +567,22 @@ export function auditProjectUiDirectory(
     else advisories.push(`${f.message}${optOut ? ' [waived: UI gate opt-out]' : ` [advisory: not required on the ${surface} surface]`}`);
   }
 
-  const noPurpleCtx = { ok: noPurple.ok, reason: noPurple.violation?.reason, pattern: noPurple.violation?.pattern, file: noPurple.violation?.file, line: noPurple.violation?.line };
+  const noPurpleCtx = noPurple.ok && !jsTokenColors.ok
+    ? { ok: false, reason: jsTokenColors.reason, pattern: jsTokenColors.pattern, file: jsTokenColors.file, line: 1 }
+    : { ok: noPurple.ok, reason: noPurple.violation?.reason, pattern: noPurple.violation?.pattern, file: noPurple.violation?.file, line: noPurple.violation?.line };
+  const motionPassed = fullMotion.ok && lifecycle.ok && surfaceMotion.cssOnlySurfaces.length === 0;
   const rejections = issues.length > 0
-    ? buildUiRejectionDetails(files, { noPurple: noPurpleCtx, grad, glassOk, opaqueCard, carousel, oversizedNav, themeToggle, bottomDock, hasPlaceholder, hasMotionOrScroll: fullMotion.ok, motionReason: fullMotion.reason, runtimeHygiene }, blockingGates)
+    ? buildUiRejectionDetails(files, { noPurple: noPurpleCtx, grad, glassOk, opaqueCard, missingNavGlass: glassAudit.missingNavGlass, carousel, oversizedNav, themeToggle, bottomDock, hasPlaceholder, hasMotionOrScroll: motionPassed, motionReason: lifecycle.ok ? fullMotion.reason : lifecycle.reason, runtimeHygiene }, blockingGates)
     : [];
 
   return setCachedProjectAudit<ProjectUiAuditResult>(contentHash, {
     passed: issues.length === 0, surface, surface_source: detected.source, opt_out: optOut, advisories, files_scanned: filesScanned,
-    has_no_purple: noPurple.ok,
-    has_grad_tokens: grad.hasAllFourVars && grad.distinctCount >= 4,
+    has_no_purple: noPurple.ok && jsTokenColors.ok,
+    has_grad_tokens: grad.hasAllFourVars && grad.distinctCount >= 4 && !grad.hasPureBgCanvas && grad.paletteViolations.length === 0,
     missing_grad_tokens: grad.missingVars,
     has_grad_mesh_or_ambient: grad.hasMeshOrAmbient,
     has_full_glassmorphism: glassOk,
-    has_full_motion: fullMotion.ok,
+    has_full_motion: motionPassed,
     has_3d_hero_carousel: carousel.ok && carousel.mode === 'carousel',
     has_creative_hero: carousel.ok && carousel.mode === 'creative-hero',
     has_full_width_hero_image: heroBanner.ok && heroBanner.hasHeroImage,
@@ -614,24 +603,27 @@ export function auditModernFrontendUi(html = '', sourceCode = ''): ModernUiAudit
   if (cached) return cached;
   const combined = `${rawHtml}\n${rawSource}`;
   const noPurple = inspectNoPurpleColors(combined);
+  const jsTokenColors = inspectTokenDrivenJsColors(combined);
   const hasPlaceholderImages = PLACEHOLDER_IMAGE_RE.test(combined);
   const gradInfo = inspectFourGradientTokens(combined);
   const hasFourGradient = gradInfo.passed;
-  const opaqueCard = hasOpaqueFlatCard(combined);
-  const hasGlass = hasFullGlassmorphism(combined);
+  const glassAudit = inspectGlassSurfaceCompliance(combined);
+  const opaqueCard = glassAudit.opaqueCard;
+  const hasGlass = glassAudit.passed;
   const fullMotion = inspectFullMotionChoreography(combined);
-  const hasMotionOrScroll = fullMotion.ok;
+  const lifecycle = inspectFrameworkLifecycleCleanup(combined);
+  const hasMotionOrScroll = fullMotion.ok && lifecycle.ok;
   const heroBanner = inspectFullWidthHeroBanner(combined);
   const carouselCheck = hasInteractive3dHeroCarousel(combined);
   const hasCarousel = carouselCheck.ok;
   const oversizedNav = hasOversizedNavOverlay(combined);
-  const hasNav = /<nav\b/i.test(combined) && /(?:backdrop-blur|command|drawer|pill|glass|rounded-full|aria-label)/i.test(combined) && !oversizedNav;
+  const hasNav = /<nav\b/i.test(combined) && !glassAudit.missingNavGlass && !oversizedNav;
   const themeCheck = hasThemeToggle(combined);
   const dockCheck = hasFrostedBottomDock(combined);
   const runtimeHygiene = inspectRuntimeHygiene(combined);
 
   const checks = {
-    no_purple_palette: noPurple.ok,
+    no_purple_palette: noPurple.ok && jsTokenColors.ok,
     no_placeholder_images: !hasPlaceholderImages,
     four_gradient_color_system: hasFourGradient,
     glassmorphism_surface: hasGlass,
@@ -645,27 +637,17 @@ export function auditModernFrontendUi(html = '', sourceCode = ''): ModernUiAudit
   };
   const issues: string[] = [];
   if (!noPurple.ok && noPurple.violation) {
-    issues.push(`Prohibited purple/violet/indigo color detected (${noPurple.violation.pattern}) — purple palettes are blocked across all 4 frameworks.`);
+    issues.push(`Prohibited color/combo detected (${noPurple.violation.pattern}) — ban 234-355deg hues, neon cyan (C>0.14), electric lime, #3B82F6/blue-*, and banned gradient combos.`);
+  } else if (!jsTokenColors.ok) {
+    issues.push(jsTokenColors.reason || 'Hardcoded hex/rgb literal in JS animation/3D call — read CSS variable tokens.');
   }
   if (hasPlaceholderImages) {
     issues.push('Detected generic placeholder image host (picsum.photos / placeholder) — use curated/local brand assets.');
   }
-  if (!hasFourGradient) {
-    issues.push(
-      !gradInfo.hasAllFourVars
-        ? `Missing 4-gradient CSS tokens (${gradInfo.missingVars.join(', ')}) — requires --grad-1..--grad-4 plus --grad-mesh / --grad-ambient.`
-        : 'Missing 4-gradient color system (requires 4 distinct --grad-1..--grad-4 colors plus --grad-mesh / --grad-ambient across ambient canvas/mesh/hero/accent surfaces).'
-    );
-  }
-  if (!hasGlass) {
-    issues.push(
-      opaqueCard
-        ? 'Detected flat/opaque card surface without full glassmorphism — ALL cards must render backdrop-filter: blur(...) saturate(...), translucent surface, 1px hairline border, and specular inset 0 1px 0 glow.'
-        : 'Missing Full Glassmorphism surface styling (requires backdrop-filter: blur(...) saturate(...), translucent rgba surface tokens, 1px luminous hairline border, and specular inset inner-glow).'
-    );
-  }
+  if (!hasFourGradient) issues.push(describeFourGradientFailure(gradInfo));
+  if (!hasGlass) issues.push(describeGlassFailure(glassAudit));
   if (!hasMotionOrScroll) {
-    issues.push(`Missing Full Framer Motion Choreography (${fullMotion.reason || 'requires full Framer Motion / Motion springs, stagger, layout/AnimatePresence, and scroll choreography'}).`);
+    issues.push(lifecycle.ok ? `Missing JS-driven Choreography (${fullMotion.reason || 'requires JS-driven Motion, Three.js/WebGL, Canvas, WAAPI, RAF, GSAP, or SVG script'})` : (lifecycle.reason || 'Imperative JS/Three.js/RAF effect missing framework lifecycle mount/cleanup.'));
   }
   if (!hasCarousel) {
     issues.push(`Missing full-width hero carousel or creative hero composition (${carouselCheck.reason || 'w-full edge-to-edge <img> or frameless 3D hero stage'}).`);
@@ -674,7 +656,7 @@ export function auditModernFrontendUi(html = '', sourceCode = ''): ModernUiAudit
     issues.push(
       oversizedNav
         ? 'Detected oversized full-screen or display-font (>= 24px) navigation overlay — use a compact frosted-glass navigation bar or compact popover/command pill (14px-16px nav items, 44px touch targets).'
-        : 'Missing Unique Modern Navigation Menu markup (accessible frosted/styled <nav>).'
+        : 'Missing Unique Modern Frosted-Glass Navigation Menu markup (accessible frosted/styled <nav>).'
     );
   }
   if (!themeCheck.ok) {
@@ -689,7 +671,7 @@ export function auditModernFrontendUi(html = '', sourceCode = ''): ModernUiAudit
   const passedCount = Object.values(checks).filter(Boolean).length;
   const noPurpleCtx = { ok: noPurple.ok, reason: noPurple.violation?.reason, pattern: noPurple.violation?.pattern };
   const rejections = issues.length > 0
-    ? buildUiRejectionDetails([{ relPath: 'rendered.html', content: combined, sha256: contentHash }], { noPurple: noPurpleCtx, grad: gradInfo, glassOk: hasGlass, opaqueCard, carousel: carouselCheck, oversizedNav, themeToggle: themeCheck, bottomDock: dockCheck, hasPlaceholder: hasPlaceholderImages, hasMotionOrScroll, motionReason: fullMotion.reason, runtimeHygiene })
+    ? buildUiRejectionDetails([{ relPath: 'rendered.html', content: combined, sha256: contentHash }], { noPurple: noPurpleCtx, grad: gradInfo, glassOk: hasGlass, opaqueCard, missingNavGlass: glassAudit.missingNavGlass, carousel: carouselCheck, oversizedNav, themeToggle: themeCheck, bottomDock: dockCheck, hasPlaceholder: hasPlaceholderImages, hasMotionOrScroll, motionReason: fullMotion.reason, runtimeHygiene })
     : [];
   return setCachedModernAudit<ModernUiAuditResult>(contentHash, {
     passed: issues.length === 0, score: `${passedCount}/${Object.keys(checks).length}`, placeholder_images_detected: hasPlaceholderImages, hero_layout_mode: carouselCheck.mode, supports_system_theme: themeCheck.supportsSystemTheme, checks, issues, rejections, content_hash: contentHash

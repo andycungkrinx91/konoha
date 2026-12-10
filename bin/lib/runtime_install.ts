@@ -4,7 +4,6 @@ import { messageOf } from './cli_types.js';
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { spawnSync } = require('child_process');
 
 const {
   HOME,
@@ -18,6 +17,7 @@ const {
 const { fileExists, ensureDir, copyFile } = require('./prompt');
 const { info, warn, getCliVersion } = require('./format');
 const { copyBundledModelAssets } = require('./runtime_lifecycle');
+const { canonicalExistingPath, isSamePath } = require('@konoha/kernel');
 const deployUtils = require('../../src/deploy_utils');
 
 const REPO_ROOT = PROJECT_ROOT;
@@ -66,7 +66,7 @@ function assessSourceRootFreshness(sourceRoot: string, repoRoot: string = REPO_R
   const resolvedSource = path.resolve(sourceRoot);
   const resolvedRepo = path.resolve(repoRoot);
   const repoVersion = readPackageVersionSafe(path.join(resolvedRepo, 'package.json'));
-  if (resolvedSource === resolvedRepo) {
+  if (isSamePath(sourceRoot, repoRoot)) {
     return { stale: false, sourceVersion: repoVersion, repoVersion };
   }
   const sourceVersion = readPackageVersionSafe(path.join(resolvedSource, 'package.json'));
@@ -76,78 +76,8 @@ function assessSourceRootFreshness(sourceRoot: string, repoRoot: string = REPO_R
   return { stale, sourceVersion, repoVersion };
 }
 
-function readDeclaredDependencies(pkgJsonPath: string): string[] {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
-    return Object.keys(parsed.dependencies || {});
-  } catch {
-    return [];
-  }
-}
-
-function resolvePackageDir(nodeModulesPath: string, depName: string): string {
-  return path.join(nodeModulesPath, ...depName.split('/'));
-}
-
-function listMissingDependencies(nodeModulesPath: string, deps: string[]): string[] {
-  return deps.filter((depName: string) => !fileExists(resolvePackageDir(nodeModulesPath, depName)));
-}
-
-function copyDependencyFrom(sourceNodeModules: string, nodeModulesPath: string, depName: string): boolean {
-  const srcPkg = resolvePackageDir(sourceNodeModules, depName);
-  if (!fileExists(srcPkg)) return false;
-  const destPkg = resolvePackageDir(nodeModulesPath, depName);
-  try {
-    const realPkg = fs.realpathSync(srcPkg);
-    ensureDir(path.dirname(destPkg));
-    if (fileExists(destPkg)) fs.rmSync(destPkg, { recursive: true, force: true });
-    fs.cpSync(realPkg, destPkg, { recursive: true, dereference: true });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function linkOrCopyModuleTree(nodeModulesPath: string, sourceRoot: string = REPO_ROOT): void {
-  const rootNodeModules = path.join(sourceRoot, 'node_modules');
-  if (!fileExists(rootNodeModules)) return;
-  if (!fileExists(nodeModulesPath)) {
-    // Link first (instant, no 459 MB copy). A failed link must never fall through
-    // to a copy silently: on a network share or a locked-down box the copy can
-    // take minutes and, if it also fails, the caller sees "deps missing" and runs
-    // a full package-manager install instead. Each layer reports why it failed.
-    const linkErrors = [];
-    for (const type of ['junction', 'dir']) {
-      try {
-        fs.symlinkSync(rootNodeModules, nodeModulesPath, type);
-        return;
-      } catch (err) {
-        linkErrors.push(`${type}: ${(err as { code?: string })?.code || messageOf(err)}`);
-      }
-    }
-    try {
-      fs.cpSync(rootNodeModules, nodeModulesPath, { recursive: true, dereference: true });
-      return;
-    } catch (err) {
-      linkErrors.push(`copy: ${(err as { code?: string })?.code || messageOf(err)}`);
-    }
-    warn(`Could not materialize node_modules at ${nodeModulesPath} (${linkErrors.join('; ')})`);
-    return;
-  }
-  const deps = readDeclaredDependencies(path.join(sourceRoot, 'package.json'));
-  const webNodeModules = path.join(sourceRoot, 'apps', 'web', 'node_modules');
-  for (const depName of listMissingDependencies(nodeModulesPath, deps)) {
-    if (copyDependencyFrom(rootNodeModules, nodeModulesPath, depName)) continue;
-    copyDependencyFrom(webNodeModules, nodeModulesPath, depName);
-  }
-}
-
-function _tryLinkRootModules(nodeModulesPath: string, sourceRoot: string = REPO_ROOT): void {
-  linkOrCopyModuleTree(nodeModulesPath, sourceRoot);
-}
-
 function copyIfDifferent(src: string, dest: string): boolean {
-  if (path.resolve(src) === path.resolve(dest)) return false;
+  if (isSamePath(src, dest)) return false;
   let filesEqual = false;
   try {
     const destStat = fs.lstatSync(dest);
@@ -212,7 +142,7 @@ function copyRecursiveIfDifferent(src: string, dest: string): void {
 }
 
 function copyDirectoryFiles(srcDir: string, destDir: string): void {
-  if (!fileExists(srcDir) || path.resolve(srcDir) === path.resolve(destDir)) return;
+  if (!fileExists(srcDir) || isSamePath(srcDir, destDir)) return;
   ensureDir(destDir);
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
     if (entry.isFile()) {
@@ -226,14 +156,14 @@ function copyRuntimeAssets(assetsSrc: string, copyTree: (src: string, dest: stri
   for (const entry of fs.readdirSync(assetsSrc, { withFileTypes: true })) {
     if (entry.isFile() && entry.name.endsWith('.vsix')) {
       const destFile = path.join(SKILLS_DB_DIR, 'assets', entry.name);
-      if (path.resolve(path.join(assetsSrc, entry.name)) !== path.resolve(destFile)) {
+      if (!isSamePath(path.join(assetsSrc, entry.name), destFile)) {
         ensureDir(path.join(SKILLS_DB_DIR, 'assets'));
         copyFile(path.join(assetsSrc, entry.name), destFile);
       }
     } else if (entry.isDirectory() && entry.name === 'grammars') {
       const grammarsSrc = path.join(assetsSrc, 'grammars');
       const grammarsDest = path.join(SKILLS_DB_DIR, 'assets', 'grammars');
-      if (path.resolve(grammarsSrc) !== path.resolve(grammarsDest)) copyTree(grammarsSrc, grammarsDest);
+      if (!isSamePath(grammarsSrc, grammarsDest)) copyTree(grammarsSrc, grammarsDest);
     } else if (entry.isDirectory() && entry.name === 'models') {
       copyBundledModelAssets(path.join(assetsSrc, 'models'), path.join(SKILLS_DB_DIR, 'assets', 'models'));
     }
@@ -258,7 +188,11 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     return cliDest;
   }
 
-  const effectiveSrcDir = fileExists(path.join(sourceRoot, 'src')) ? path.join(sourceRoot, 'src') : SRC_DIR;
+  const sourceSrcDir = path.join(sourceRoot, 'src');
+  const compiledSrcSource = path.join(sourceRoot, 'dist', 'src');
+  const effectiveSrcDir = fileExists(sourceSrcDir)
+    ? sourceSrcDir
+    : (fileExists(compiledSrcSource) ? compiledSrcSource : SRC_DIR);
   const freshness = assessSourceRootFreshness(sourceRoot);
   if (freshness.stale) {
     warn(
@@ -272,7 +206,6 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
   const srcDist = path.join(sourceRoot, 'dist');
   const destDist = path.join(SKILLS_DB_DIR, 'dist');
   if (!fileExists(srcDist)) return cliDest;
-  const compiledSrcSource = path.join(srcDist, 'src');
   const staticCopies = ['mcp_tool_manifest.json', 'file_tools_launcher.sh'].map((staticFile) => ({
     staticFile,
     srcStatic: fileExists(path.join(effectiveSrcDir, staticFile))
@@ -288,7 +221,7 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     if (fileExists(item.srcStatic)) skipRelPaths.add(`src/${item.staticFile}`);
   }
   const upgradeVerify = require('./upgrade_verify');
-  if (path.resolve(srcDist) !== path.resolve(destDist)) {
+  if (!isSamePath(srcDist, destDist)) {
     copyTree(srcDist, destDist);
     upgradeVerify.pruneStaleDistArtifacts(srcDist, destDist);
     upgradeVerify.pruneRemovedMirrorFiles(srcDist, destDist, { skipRelPaths });
@@ -300,12 +233,12 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     if (fileExists(item.srcStatic)) copyIfDifferent(item.srcStatic, path.join(distSrcDest, item.staticFile));
   }
   const templatesDest = path.join(destDist, 'templates');
-  if (fileExists(templatesSrc) && path.resolve(templatesSrc) !== path.resolve(templatesDest)) {
+  if (fileExists(templatesSrc) && !isSamePath(templatesSrc, templatesDest)) {
     copyTree(templatesSrc, templatesDest);
     upgradeVerify.pruneRemovedMirrorFiles(templatesSrc, templatesDest);
   }
-  if (fileExists(path.join(sourceRoot, 'src', 'templates')) && path.resolve(sourceRoot) !== path.resolve(SKILLS_DB_DIR)) {
-    try { fs.writeFileSync(path.join(SKILLS_DB_DIR, '.package_root'), `${path.resolve(sourceRoot)}\n`, 'utf8'); } catch { /* best-effort */ }
+  if ((fileExists(path.join(sourceRoot, 'src', 'templates')) || fileExists(path.join(srcDist, 'templates'))) && !isSamePath(sourceRoot, SKILLS_DB_DIR)) {
+    try { fs.writeFileSync(path.join(SKILLS_DB_DIR, '.package_root'), `${path.resolve(sourceRoot)}\n`, 'utf8'); } catch (err) { require('@konoha/kernel').swallow(err, 'runtime_install:writePackageRoot'); }
   }
   const { pruneStaleRuntimeMirrors } = require('../../src/deploy_runtime_prune');
   const pruneRes = pruneStaleRuntimeMirrors(SKILLS_DB_DIR, path.join(srcDist, 'src'), effectiveSrcDir);
@@ -318,23 +251,23 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
   const sourceCliPath = fileExists(path.join(sourceRoot, 'dist', 'bin', 'cli.js'))
     ? path.join(sourceRoot, 'dist', 'bin', 'cli.js')
     : path.join(sourceRoot, 'bin', 'cli.js');
-  if (fileExists(sourceCliPath) && path.resolve(sourceCliPath) !== path.resolve(cliDest)) {
+  if (fileExists(sourceCliPath) && !isSamePath(sourceCliPath, cliDest)) {
     copyIfDifferent(sourceCliPath, cliDest);
   }
 
-  if (fileExists(pkgSrc) && path.resolve(pkgSrc) !== path.resolve(destPkgPath)) {
+  if (fileExists(pkgSrc) && !isSamePath(pkgSrc, destPkgPath)) {
     copyFile(pkgSrc, destPkgPath);
   }
 
   const patchesSrc = path.join(sourceRoot, 'patches');
   const patchesDest = path.join(SKILLS_DB_DIR, 'patches');
-  if (fileExists(patchesSrc) && path.resolve(patchesSrc) !== path.resolve(patchesDest)) {
+  if (fileExists(patchesSrc) && !isSamePath(patchesSrc, patchesDest)) {
     copyTree(patchesSrc, patchesDest);
   }
 
   const migrationsSrc = path.join(sourceRoot, 'migrations');
   const migrationsDest = path.join(SKILLS_DB_DIR, 'migrations');
-  if (fileExists(migrationsSrc) && path.resolve(migrationsSrc) !== path.resolve(migrationsDest)) {
+  if (fileExists(migrationsSrc) && !isSamePath(migrationsSrc, migrationsDest)) {
     copyTree(migrationsSrc, migrationsDest);
   }
 
@@ -349,7 +282,7 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     const wsSrc = path.join(sourceRoot, relWs);
     const wsDest = path.join(SKILLS_DB_DIR, relWs);
     if (!fileExists(path.join(wsSrc, 'package.json'))) continue;
-    if (path.resolve(wsSrc) === path.resolve(wsDest)) continue;
+    if (isSamePath(wsSrc, wsDest)) continue;
     ensureDir(wsDest);
     copyIfDifferent(path.join(wsSrc, 'package.json'), path.join(wsDest, 'package.json'));
     const wsSubSrc = path.join(wsSrc, sub);
@@ -434,7 +367,7 @@ function _syncWebBuildOutput(builtOutput: string, webBuildDest: string, destWebP
     return { ok: false, reason: `source declares v${srcMeta.version}, expected v${currentVersion}` };
   }
 
-  const sameDir = path.resolve(builtOutput) === path.resolve(webBuildDest);
+  const sameDir = isSamePath(builtOutput, webBuildDest);
   if (!sameDir) {
     try {
       fs.rmSync(webBuildDest, { recursive: true, force: true, maxRetries: 3 });
@@ -513,7 +446,7 @@ function buildWebUiOnDemand(webBuildDest: string, destWebPkg: string, currentVer
       warn(`ERROR: on-demand Web UI build produced no verifiable metadata at ${builtOutput} (${why}); run \`pnpm run build:web\``);
       return false;
     }
-    if (path.resolve(builtOutput) === path.resolve(webBuildDest)) return true;
+    if (isSamePath(builtOutput, webBuildDest)) return true;
     return _syncWebBuildOutput(builtOutput, webBuildDest, destWebPkg, currentVersion).ok;
   } catch (buildErr) {
     warn(`Could not build Web UI automatically: ${messageOf(buildErr)}`);
@@ -528,7 +461,7 @@ function installWebUiRuntime(copyTree: (src: string, dest: string) => void, sour
     webSrcDir = cwdWebDir;
   }
   const webDestDir = path.join(SKILLS_DB_DIR, 'apps', 'web');
-  if (fileExists(path.join(webSrcDir, 'package.json')) && path.resolve(webSrcDir) !== path.resolve(webDestDir)) {
+  if (fileExists(path.join(webSrcDir, 'package.json')) && !isSamePath(webSrcDir, webDestDir)) {
     copyTree(webSrcDir, webDestDir);
     info(`Web UI application installed to ${webDestDir}`);
   }
@@ -541,7 +474,7 @@ function installWebUiRuntime(copyTree: (src: string, dest: string) => void, sour
 
   let synced = false;
   if (webBuildSrc) {
-    if (path.resolve(webBuildSrc) !== path.resolve(webBuildDest) || !destState.needed) {
+    if (!isSamePath(webBuildSrc, webBuildDest) || !destState.needed) {
       const result = _syncWebBuildOutput(webBuildSrc, webBuildDest, destWebPkg, currentVersion);
       synced = result.ok;
       if (!result.ok) warn(`Web UI sync rejected: ${result.reason}`);
@@ -564,38 +497,11 @@ function installWebUiRuntime(copyTree: (src: string, dest: string) => void, sour
   }
 }
 
-function installMissingDependencies(deps: string[]): boolean {
-  const isWin = process.platform === 'win32';
-  const { env: childEnv } = deployUtils.resolveCompatibleNodeEnv(process.env);
-  const pmCandidates = [
-    { cmd: isWin ? 'pnpm.cmd' : 'pnpm', args: ['install', '--prod', '--no-frozen-lockfile'] },
-    { cmd: isWin ? 'npm.cmd' : 'npm', args: ['install', '--omit=dev', '--no-audit', '--no-fund'] }
-  ];
-  for (const pm of pmCandidates) {
-    try {
-      const res = isWin
-        ? spawnSync(`"${pm.cmd}" ${pm.args.join(' ')}`, {
-            cwd: SKILLS_DB_DIR, encoding: 'utf-8', timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', shell: true, windowsHide: true, env: childEnv
-          })
-        : spawnSync(pm.cmd, pm.args, {
-            cwd: SKILLS_DB_DIR, encoding: 'utf-8', timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', env: childEnv
-          });
-      if (res.status === 0 && listMissingDependencies(path.join(SKILLS_DB_DIR, 'node_modules'), deps).length === 0) return true;
-    } catch { /* best-effort package manager fallback */ }
-  }
-  return false;
-}
-
-function ensureRuntimeDependencies(sourceRoot = REPO_ROOT) {
-  const nodeModulesPath = path.join(SKILLS_DB_DIR, 'node_modules');
-  const deps = readDeclaredDependencies(path.join(sourceRoot, 'package.json'));
-  if (deps.length === 0 || listMissingDependencies(nodeModulesPath, deps).length === 0) return;
-
-  _tryLinkRootModules(nodeModulesPath, sourceRoot);
-  const stillMissing = listMissingDependencies(nodeModulesPath, deps);
-  if (stillMissing.length === 0) return;
-
-  installMissingDependencies(deps);
+function ensureRuntimeDependencies(sourceRoot = REPO_ROOT): void {
+  const { installRuntimePackageDependencies } = require('../../src/deploy_installer') as {
+    installRuntimePackageDependencies: (destDir: string, silent: boolean, sourceRoot?: string) => boolean;
+  };
+  installRuntimePackageDependencies(SKILLS_DB_DIR, false, sourceRoot);
 }
 
 function copyTreeEntry(entry: DirEntry, src: string, dest: string, copyTree: (src: string, dest: string) => void): void {
@@ -614,11 +520,26 @@ function copyTreeEntry(entry: DirEntry, src: string, dest: string, copyTree: (sr
   if (entry.isFile()) copyIfDifferent(s, d);
 }
 
+function assertRuntimeMirrorParityIfStrict(sourceRoot: string, options: InstallStageOptions): void {
+  if (!options.throwOnError) return;
+  if (isSamePath(sourceRoot, SKILLS_DB_DIR)) return;
+  if (!fileExists(path.join(sourceRoot, 'dist', 'src'))) return;
+  if (assessSourceRootFreshness(sourceRoot).stale) return;
+  const destVer = readPackageVersionSafe(path.join(SKILLS_DB_DIR, 'package.json'));
+  const srcVer = readPackageVersionSafe(path.join(sourceRoot, 'package.json'));
+  if (destVer && srcVer && isSimpleSemverNewer(destVer, srcVer)) return;
+  const { verifyRuntimeSyncParity } = require('./mirror_prune') as typeof import('./mirror_prune.js');
+  const parity = verifyRuntimeSyncParity(sourceRoot, SKILLS_DB_DIR);
+  if (!parity.ok) {
+    throw new Error(`Runtime mirror parity check failed (${parity.mismatches.length} mismatch(es)): ${parity.mismatches.slice(0, 5).join(', ')}`);
+  }
+}
+
 function installCliRuntime(options: InstallStageOptions = {}): void {
   const sourceRoot = resolveEffectiveSourceRoot(options);
   const skipNames = new Set(['.ruff_cache', '__pycache__', '.pytest_cache', '.DS_Store', 'node_modules', '.svelte-kit', 'build', 'dist']);
   const copyTree = (src: string, dest: string): void => {
-    if (path.resolve(src) === path.resolve(dest)) return;
+    if (isSamePath(src, dest)) return;
     ensureDir(dest);
     for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
       if (skipNames.has(entry.name)) continue;
@@ -630,6 +551,7 @@ function installCliRuntime(options: InstallStageOptions = {}): void {
     installWebUiRuntime(copyTree, sourceRoot);
     ensureRuntimeDependencies(sourceRoot);
     (require('../../src/deploy_installer') as { ensureWorkspaceLinksInRuntime: (dest: string, src: string) => void }).ensureWorkspaceLinksInRuntime(SKILLS_DB_DIR, sourceRoot);
+    assertRuntimeMirrorParityIfStrict(sourceRoot, options);
     return cliDest;
   } catch (err) {
     if (options.throwOnError) throw err;
@@ -659,11 +581,13 @@ function reconcileGlobalCommand(preferredPkgRoot?: string) {
   if (!fileExists(sourceCli) && !fileExists(packageCli)) return report;
 
   const homeDir = HOME;
-  const tmpRoot = path.resolve(os.tmpdir());
+  const tmpRoot = canonicalExistingPath(os.tmpdir());
+  const tmpPrefix = tmpRoot.endsWith(path.sep) ? tmpRoot : `${tmpRoot}${path.sep}`;
+  const isInsideTmp = (p: string) => { const c = canonicalExistingPath(p); return c === tmpRoot || c.startsWith(tmpPrefix); };
   if (
     process.env.KONOHA_TEST_SANDBOX === '1' ||
-    path.resolve(SKILLS_DB_DIR).startsWith(tmpRoot) ||
-    path.resolve(homeDir).startsWith(tmpRoot)
+    isInsideTmp(SKILLS_DB_DIR) ||
+    isInsideTmp(homeDir)
   ) {
     return report;
   }

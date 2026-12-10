@@ -6,8 +6,8 @@ Comprehensive implementation standards for **Angular 20+** (Standalone Component
 - **Package Manager**: `pnpm` exclusively (`pnpm dlx @angular/cli@latest new <path> --style=scss --routing=true --ssr=false`, `pnpm install`, `pnpm run start --open`).
 - **Reactivity**: Angular Signals (`signal()`, `computed()`, `effect()`) for state management and reactive filters.
 - **Components**: Standalone components (`standalone: true` or default in Angular 19/20+).
-- **Theme Engine**: Adaptive Dark & Light Mode semantic CSS variables (`--bg-canvas`, `--bg-surface`, `--text-primary`, `--accent-primary`).
-- **Motion Engine**: Official `motion` JS API (`animate`, `inView`, `scroll`, `stagger`, `spring`) inside `afterNextRender()` with `DestroyRef` cleanup — see `jonin-skill/motion-angular`.
+- **Theme Engine**: Adaptive Dark & Light Mode canonical OKLCH tokens (`--g1..--g4`, `--bg`, `--text`, `--glass-bg`, `--glass-border`, `--glass-blur`, `--glass-highlight`) with clean aliases.
+- **Motion & 3D Engine**: Official `motion` JS API (`animate`, `inView`, `scroll`, `stagger`, `spring`) plus FIRST-CLASS Three.js (`three`, `angular-three`, `THREE.Timer` + `THREE.PCFShadowMap`, CSS token reads via `getComputedStyle(...)`) inside `afterNextRender()` + `NgZone.runOutsideAngular()` with `DestroyRef` cleanup — see `jonin-skill/motion-angular`.
 - **Signature**: `<meta name="generator" content="Build by konoha">` in `src/index.html` and visible `Build by konoha` signature in `<footer>`.
 
 ---
@@ -15,9 +15,9 @@ Comprehensive implementation standards for **Angular 20+** (Standalone Component
 ## 🎨 Dynamic Storytelling & Visual Standards (Astra/Fable Direction)
 
 All generated Angular code must follow dynamic, domain-driven composition rather than a rigid boilerplate template:
-1. **Theme Strategy From The Brief**: Choose single or dual theme from the design brief; define semantic CSS variables and persist any user choice under a project-specific key.
+1. **Creative Direction & Analogous OKLCH Palette**: Be bold and unexpected per the 9-field brief (no SaaS/AI defaults). Use a 4-stop analogous OKLCH palette sharing one hue family across light and dark modes (chroma `<= 0.13` light / `<= 0.10` dark, lightness steps `>= 0.12`, tinted non-`#fff`/`#000` `--bg`, zero banned hues `234°–355°`, neon cyan, electric lime, `#3B82F6`).
 2. **Bespoke Hero Storytelling**: Compose the hero around the product domain (interactive workbench, kinetic typography stage, editorial split showcase, or 3D preview). Do not force a 4-slide hero carousel or 5 carousels per site unless requested.
-3. **Motion & 3D Spring Choreography**: Use `motion` spring physics (`jonin-skill/motion-angular`) for card elevation, shared layout indicators, dock magnification, and reduced-motion-safe scroll reveals.
+3. **JS-Driven Motion & 3D Spring Choreography**: Every animation/effect must be JS-driven (never CSS-only); use `motion` spring physics (`jonin-skill/motion-angular`) plus first-class Three.js (`three` / `angular-three`) reading CSS token colors via `getComputedStyle(...)` with `prefers-reduced-motion` support.
 4. **Domain-Scoped Data & Filters**: When building e-commerce or catalog apps, provide rich reactive datasets with search, category filters, and sorting using Angular `computed()`; for SaaS, dashboards, or portfolios, scope data structures to that specific domain.
 5. **Zero-Emoji Policy in UI**: Clean vector icons strictly from `@phosphor-icons/web` CSS classes or hand-exported inline SVGs. Emojis in buttons, navigation, and badges are strictly forbidden.
 6. **Konoha Generator Signature**: Mandatory `<meta name="generator" content="Build by konoha">` and footer signature `Build by konoha`.
@@ -26,79 +26,86 @@ All generated Angular code must follow dynamic, domain-driven composition rather
 
 ## 💻 Production-Ready Angular 19+ Component Templates
 
-### 1. `src/styles.scss` (4-Gradient Palette & Full Glassmorphism Directives)
+### 1. `src/styles.scss` (4-Stop Analogous OKLCH Palette & Single-Layer Glassmorphism)
 ```scss
-:root {
-  --bg-canvas: #0c0a0a;
-  --grad-1: #0284c7;
-  --grad-2: #0ea5e9;
-  --grad-3: #f43f5e;
-  --grad-4: #14b8a6;
-  --theme-primary: var(--grad-1);
+:root,
+[data-theme="light"] {
+  --bg: oklch(0.96 0.012 72);
+  --text: oklch(0.18 0.018 48);
+  --g1: oklch(0.76 0.11 76);
+  --g2: oklch(0.64 0.12 62);
+  --g3: oklch(0.52 0.12 48);
+  --g4: oklch(0.40 0.10 38);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 86%, var(--g1)) 76%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 14%, transparent);
+  --glass-blur: 20px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--bg) 72%, transparent), 0 14px 36px color-mix(in oklch, var(--text) 10%, transparent);
+
+  /* Canonical aliases */
+  --bg-canvas: var(--bg);
+  --text-primary: var(--text);
+  --bg-glass: var(--glass-bg);
+  --border-hairline: var(--glass-border);
+  --glass-specular: var(--glass-highlight);
+  --grad-1: var(--g1);
+  --grad-2: var(--g2);
+  --grad-3: var(--g3);
+  --grad-4: var(--g4);
+  --theme-primary: var(--grad-3);
   --theme-accent: var(--grad-4);
   --theme-gradient: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
-  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
-  --theme-glow: rgba(14, 165, 233, 0.35);
-  --theme-surface: rgba(18, 15, 16, 0.68);
-  --theme-border: rgba(244, 239, 236, 0.18);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in oklch, var(--grad-1) 20%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in oklch, var(--grad-2) 18%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in oklch, var(--grad-3) 16%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in oklch, var(--grad-4) 18%, transparent) 0%, transparent 50%);
+  --theme-surface: var(--glass-bg);
+  --theme-border: var(--glass-border);
 }
 
-[data-theme="obsidian"] {
-  --grad-1: #0284c7; --grad-2: #0ea5e9; --grad-3: #f43f5e; --grad-4: #14b8a6;
-  --theme-glow: rgba(14, 165, 233, 0.35);
+[data-theme="dark"] {
+  --bg: oklch(0.14 0.014 45);
+  --text: oklch(0.94 0.012 72);
+  --g1: oklch(0.32 0.08 40);
+  --g2: oklch(0.45 0.09 52);
+  --g3: oklch(0.58 0.095 64);
+  --g4: oklch(0.71 0.09 76);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+  --glass-blur: 24px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
 }
-[data-theme="aurora"] {
-  --grad-1: #059669; --grad-2: #10b981; --grad-3: #06b6d4; --grad-4: #3b82f6;
-  --theme-glow: rgba(5, 150, 105, 0.35);
-}
-[data-theme="sunset"] {
-  --grad-1: #e11d48; --grad-2: #f43f5e; --grad-3: #f97316; --grad-4: #f59e0b;
-  --theme-glow: rgba(225, 29, 72, 0.35);
-}
-[data-theme="ocean"] {
-  --grad-1: #0284c7; --grad-2: #06b6d4; --grad-3: #3b82f6; --grad-4: #14b8a6;
-  --theme-glow: rgba(2, 132, 199, 0.35);
-}
-[data-theme="forest"] {
-  --grad-1: #15803d; --grad-2: #16a34a; --grad-3: #10b981; --grad-4: #84cc16;
-  --theme-glow: rgba(21, 128, 61, 0.35);
-}
-[data-theme="volcano"] {
-  --grad-1: #dc2626; --grad-2: #ea580c; --grad-3: #f59e0b; --grad-4: #e11d48;
-  --theme-glow: rgba(220, 38, 38, 0.35);
-}
-[data-theme="sakura"] {
-  --grad-1: #e11d48; --grad-2: #fb7185; --grad-3: #f59e0b; --grad-4: #0ea5e9;
-  --theme-glow: rgba(225, 29, 72, 0.35);
-}
-[data-theme="cyberpunk"] {
-  --grad-1: #0ea5e9; --grad-2: #22d3ee; --grad-3: #14b8a6; --grad-4: #f59e0b;
-  --theme-glow: rgba(14, 165, 233, 0.35);
-}
-[data-theme="midnight"] {
-  --grad-1: #1e293b; --grad-2: #334155; --grad-3: #0ea5e9; --grad-4: #38bdf8;
-  --theme-glow: rgba(30, 41, 59, 0.35);
-}
-[data-theme="gold"] {
-  --grad-1: #d97706; --grad-2: #f59e0b; --grad-3: #fbbf24; --grad-4: #ea580c;
-  --theme-glow: rgba(217, 119, 6, 0.35);
+
+/* Optional brief-derived sage/emerald analogous OKLCH alternate */
+[data-theme="botanical-dark"] {
+  --bg: oklch(0.15 0.015 158);
+  --text: oklch(0.94 0.012 152);
+  --g1: oklch(0.32 0.075 148);
+  --g2: oklch(0.45 0.085 156);
+  --g3: oklch(0.58 0.095 164);
+  --g4: oklch(0.71 0.085 174);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+  --glass-blur: 24px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
 }
 
 body {
-  background-color: var(--bg-canvas);
+  background-color: var(--bg);
   background-image: var(--grad-ambient);
+  color: var(--text);
 }
 
 .glass-surface {
-  background: linear-gradient(145deg, var(--theme-surface), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid var(--theme-border);
-  box-shadow: var(--glass-specular);
+  background: linear-gradient(145deg, var(--glass-bg), color-mix(in oklch, var(--bg) 62%, transparent));
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-surface {
+    background: color-mix(in oklch, var(--bg) 92%, var(--g1));
+  }
 }
 
-/* Animate cards and glow accents using the 'motion' JS API (animate, stagger, spring, inView, scroll) inside afterNextRender + DestroyRef — never CSS @keyframes alone. */
+/* Animate cards and accents using the 'motion' JS API (animate, stagger, spring, inView, scroll) inside afterNextRender + DestroyRef — never CSS-only effects. Zero glass-on-glass, zero colored glow / neon outline. */
 ```
 
 ### 2. `theme-switcher.component.ts` (Optional — only when the brief has multiple themes)

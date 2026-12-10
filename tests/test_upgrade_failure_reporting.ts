@@ -378,6 +378,83 @@ check('marker helpers tolerate BOM, missing dir, non-object JSON, KONOHA_HOME, a
   }
 });
 
+check('executePackageInstall extracts stdout when stderr is whitespace, preserves multi-line ERR!/ETARGET, preserves per-candidate & github fallback errors, and avoids misleading runtime sync log', () => {
+  const mod = require('../dist/bin/commands/upgrade.js');
+  const { extractPackageManagerError } = require('../dist/bin/lib/upgrade_pm_error.js');
+  const makeBar = () => {
+    const steps: string[] = [];
+    return { steps, stopPulse() {}, logStep(m: string) { steps.push(m); } };
+  };
+
+  // Unit check: empty Buffer stderr (truthy in JS!) or whitespace-only stderr must not mask stdout errors.
+  assert.strictEqual(
+    extractPackageManagerError({ status: 1, stderr: Buffer.alloc(0), stdout: Buffer.from('error Received 404 on stdout\ninfo Visit https://yarnpkg.com/\n') }),
+    'error Received 404 on stdout'
+  );
+  assert.strictEqual(
+    extractPackageManagerError({ status: 1, stderr: '\n   \n', stdout: 'error stdout error detail\n' }),
+    'error stdout error detail'
+  );
+
+  // Whitespace-only stderr + stdout error extraction through executePackageInstall.
+  const wsBar = makeBar();
+  const wsRes = mod.executePackageInstall(
+    [{
+      name: 'yarn',
+      cmd: process.execPath,
+      args: ['-e', "process.stderr.write('\\n   \\n'); process.stdout.write('error Package konoha-mcp@2.2.28 failed on stdout\\ninfo Visit https://yarnpkg.com/en/docs/cli/global\\n'); process.exit(1)"]
+    }],
+    'konoha-mcp@9.9.9.tgz',
+    'v9.9.9',
+    false,
+    wsBar
+  );
+  assert.strictEqual(wsRes.ok, false);
+  assert.ok(wsRes.error && wsRes.error.includes('error Package konoha-mcp@2.2.28 failed on stdout'), `expected stdout error, got: ${wsRes.error}`);
+  assert.strictEqual(/exit status 1/.test(wsRes.error), false, `generic exit status 1 masked stdout: ${wsRes.error}`);
+
+  // Multi-line npm error extraction drops trailing log-path line and retains ERR!/ETARGET context.
+  const multiBar = makeBar();
+  const multiRes = mod.executePackageInstall(
+    [{
+      name: 'npm',
+      cmd: process.execPath,
+      args: ['-e', "console.error('npm warn using --force Recommended protections disabled.\\nnpm error code ETARGET\\nnpm error notarget No matching version found for konoha-mcp@2.2.28.\\nnpm error A complete log of this run can be found in: /tmp/npm-debug.log'); process.exit(1)"]
+    }],
+    'konoha-mcp@9.9.9.tgz',
+    'v9.9.9',
+    false,
+    multiBar
+  );
+  assert.strictEqual(multiRes.ok, false);
+  assert.ok(multiRes.error && multiRes.error.includes('npm error code ETARGET'), `missing ETARGET code: ${multiRes.error}`);
+  assert.ok(multiRes.error.includes('No matching version found for konoha-mcp@2.2.28'), `missing ETARGET detail: ${multiRes.error}`);
+  assert.strictEqual(multiRes.error.includes('/tmp/npm-debug.log'), false, `log path trailer leaked into summary: ${multiRes.error}`);
+
+  // Per-candidate error preservation (silent last candidate does not erase earlier E404) + GitHub fallback capture + no misleading sync log.
+  const comboBar = makeBar();
+  const ghProbe = "const t = process.argv[1]; if (t === 'konoha-mcp@9.9.9') { console.error('npm error code E404\\nnpm error 404 Not Found - konoha-mcp@9.9.9'); } else { console.error('npm error code EOF\\nnpm error path tokenizer.json'); } process.exit(1);";
+  const comboRes = mod.executePackageInstall(
+    [
+      { name: 'npm', cmd: process.execPath, args: ['-e', ghProbe, 'konoha-mcp@9.9.9'] },
+      { name: 'yarn', cmd: process.execPath, args: ['-e', "process.stderr.write('\\n'); process.exit(1);", 'konoha-mcp@9.9.9'] }
+    ],
+    'konoha-mcp@9.9.9',
+    'v9.9.9',
+    false,
+    comboBar
+  );
+  assert.strictEqual(comboRes.ok, false);
+  assert.ok(comboRes.error && comboRes.error.includes('npm: npm error code E404'), `npm candidate error lost: ${comboRes.error}`);
+  assert.ok(comboRes.error.includes('yarn: exit status 1'), `yarn candidate error missing: ${comboRes.error}`);
+  assert.ok(comboRes.error.includes('npm (github fallback): npm error code EOF'), `github fallback error lost: ${comboRes.error}`);
+  assert.strictEqual(
+    comboBar.steps.some((s) => /synchronizing local runtime files/i.test(s)),
+    false,
+    `failed install must not log misleading runtime sync message: ${JSON.stringify(comboBar.steps)}`
+  );
+});
+
 fs.rmSync(tempHome, { recursive: true, force: true });
 
 console.log(failures === 0 ? '\nupgrade failure reporting: OK' : `\nupgrade failure reporting: ${failures} failure(s)`);

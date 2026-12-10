@@ -78,17 +78,27 @@ let _conn: Database | null = null;
 let _connPath: string | null = null;
 
 function _ensureFkIndexes(conn: Database): void {
-  const ready = conn.prepare(
-    "SELECT 1 AS ok FROM sqlite_master WHERE type = 'index' AND name = 'idx_fk_code_edges_dst_sym'"
-  ).get();
-  if (ready) return;
+  const present = conn.prepare(
+    `SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND name IN (
+      'idx_fk_code_edges_dst_sym',
+      'idx_code_chunks_root_model_id',
+      'idx_code_edges_root_spec',
+      'idx_code_symbols_name_nocase',
+      'idx_code_files_rel'
+    )`
+  ).get() as { n?: number } | undefined;
+  if (present && Number(present.n) === 5) return;
   conn.exec([
     'CREATE INDEX IF NOT EXISTS idx_fk_code_refs_target_sym ON code_refs(target_symbol_id);',
     'CREATE INDEX IF NOT EXISTS idx_fk_code_chunks_sym ON code_chunks(symbol_id);',
     'CREATE INDEX IF NOT EXISTS idx_fk_code_edges_src_file ON code_edges(source_file_id);',
     'CREATE INDEX IF NOT EXISTS idx_fk_code_edges_dst_file ON code_edges(target_file_id);',
     'CREATE INDEX IF NOT EXISTS idx_fk_code_edges_src_sym ON code_edges(source_symbol_id);',
-    'CREATE INDEX IF NOT EXISTS idx_fk_code_edges_dst_sym ON code_edges(target_symbol_id);'
+    'CREATE INDEX IF NOT EXISTS idx_fk_code_edges_dst_sym ON code_edges(target_symbol_id);',
+    'CREATE INDEX IF NOT EXISTS idx_code_chunks_root_model_id ON code_chunks(root_hash, embedding_model, id);',
+    'CREATE INDEX IF NOT EXISTS idx_code_edges_root_spec ON code_edges(root_hash, specifier);',
+    'CREATE INDEX IF NOT EXISTS idx_code_symbols_name_nocase ON code_symbols(name COLLATE NOCASE);',
+    'CREATE INDEX IF NOT EXISTS idx_code_files_rel ON code_files(rel_path);'
   ].join('\n'));
 }
 
@@ -116,15 +126,20 @@ function openConnection(): Database {
 
 function closeConnection(): void {
   if (_conn) {
-    try {
-      _conn.close();
-    } catch (_) {
-      /* ignore close error during shutdown */
-    }
+    try { _conn.close(); } catch (_) { /* ignore close error during shutdown */ }
     _conn = null;
     _connPath = null;
   }
   vectorCache.invalidateVectorSlab();
+}
+
+if (typeof dbModule.registerDbCloseListener === 'function') {
+  dbModule.registerDbCloseListener((targetDbPath) => {
+    if (!_conn) return;
+    if (targetDbPath === null || (_connPath && _connPath !== ':memory:' && path.resolve(path.normalize(_connPath)) === targetDbPath)) {
+      closeConnection();
+    }
+  });
 }
 
 function computeRootHash(rootPath: unknown): string | null {

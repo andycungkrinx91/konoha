@@ -9,8 +9,10 @@ import contextBudget = require('@konoha/kernel');
 import runtimeState = require('@konoha/kernel');
 import clientDetection = require('./client_detection');
 import type SkillAuthzApi = require('@konoha/domain/skill_authorization');
+import type ProjectSkillIndexerApi = require('@konoha/domain/project_skill_indexer');
 import { loadWorkspacePackage } from '../workspace_pkg';
 const skillAuthz = loadWorkspacePackage<typeof SkillAuthzApi>('@konoha/domain/skill_authorization', 'domain');
+const { PROJECT_SKILL_SUBDIRS } = loadWorkspacePackage<typeof ProjectSkillIndexerApi>('@konoha/domain/project_skill_indexer', 'domain');
 import type KernelApi = require('@konoha/kernel');
 type Database = KernelApi.SqliteDatabase;
 
@@ -381,13 +383,7 @@ export function resolveFlowHashFromTask(flowHash: string | null | undefined, tas
 }
 
 // Workspace project skills are read from disk so unmigrated edits stay authoritative over DB.
-const PROJECT_SKILL_SUBDIRS = [
-  ['.agents', 'skills'], ['.agents', 'dev-skills'], ['.agent', 'skills'], ['skills'], ['.skills'],
-  ['.cursor', 'skills'], ['.gemini', 'skills'], ['.gemini', 'antigravity-cli', 'skills'],
-  ['.commandcode', 'skills'], ['.claude', 'skills'], ['.codex', 'skills'],
-  ['.omp', 'agent', 'skills'], ['.omp', 'skills'], ['.pi', 'agent', 'skills'], ['.pi', 'skills'],
-  ['.config', 'opencode', 'skills'], ['.opencode', 'skills'], ['docs', 'skills']
-];
+export { PROJECT_SKILL_SUBDIRS };
 
 export function getProjectSkillRoots(): string[] {
   const ws = runtimeState.getWorkspaceRoot() || process.env.KONOHA_WORKSPACE || process.env.WORKSPACE_ROOT;

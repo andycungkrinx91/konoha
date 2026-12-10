@@ -263,19 +263,45 @@ function killSignalIgnoringEsrch(pid: number, child: ChildProcess, signal: NodeJ
   }
 }
 
+function isProcessGroupAlive(pgid: number): boolean {
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException | null)?.code !== 'ESRCH';
+  }
+}
+
+async function waitForProcessGroupExit(pgid: number, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!isProcessGroupAlive(pgid)) return true;
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  return !isProcessGroupAlive(pgid);
+}
+
 /** Terminate the spawned dev server and any descendants cleanly across POSIX and Windows. */
 export async function terminateDevServerTree(
   child: ChildProcess,
   platform: NodeJS.Platform | string = process.platform
 ): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null || !child.pid) {
+  if (!child.pid) {
+    return;
+  }
+  const pgid = child.pid;
+  if (child.exitCode !== null || child.signalCode !== null) {
+    if (platform !== 'win32' && isProcessGroupAlive(pgid)) {
+      killSignalIgnoringEsrch(pgid, child, 'SIGKILL');
+      await waitForProcessGroupExit(pgid, 500);
+    }
     return;
   }
   if (platform === 'win32') {
     await new Promise<void>((resolve) => {
       execFile(
         'taskkill',
-        ['/F', '/T', '/PID', String(child.pid)],
+        ['/F', '/T', '/PID', String(pgid)],
         { windowsHide: true, timeout: 4000 },
         () => resolve()
       );
@@ -283,11 +309,17 @@ export async function terminateDevServerTree(
     await waitForChildExit(child, 500);
     return;
   }
-  killSignalIgnoringEsrch(child.pid, child, 'SIGTERM');
+  killSignalIgnoringEsrch(pgid, child, 'SIGTERM');
   const exitedGracefully = await waitForChildExit(child, 1200);
   if (!exitedGracefully) {
-    killSignalIgnoringEsrch(child.pid, child, 'SIGKILL');
+    killSignalIgnoringEsrch(pgid, child, 'SIGKILL');
     await waitForChildExit(child, 500);
+  }
+  // A package-manager wrapper (`npm`/`pnpm`) can exit immediately on SIGTERM while a
+  // detached grandchild HTTP server (`node server.js`) stays alive draining keep-alive sockets.
+  if (!(await waitForProcessGroupExit(pgid, 400))) {
+    killSignalIgnoringEsrch(pgid, child, 'SIGKILL');
+    await waitForProcessGroupExit(pgid, 500);
   }
 }
 

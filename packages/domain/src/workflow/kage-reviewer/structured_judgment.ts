@@ -12,7 +12,9 @@
  */
 
 import * as crypto from 'node:crypto';
-import { loadModelRouterHost } from '../../host_bridges.js';
+import { loadContextBudget, loadModelRouterHost } from '../../host_bridges.js';
+
+const contextBudget = loadContextBudget();
 
 export interface JudgmentUsage {
   prompt_tokens?: number;
@@ -148,7 +150,7 @@ async function judgeRoute({ prompt = '', candidates = [], projectPath = null }: 
   try {
     const answer = await _ask(
       'You route tasks between specialist agents. Answer with JSON only: {"agent": "<one of the given names>", "confidence": <0..1>, "reason": "<12 words max>"}.',
-      `Agents: ${names.join(', ')}\nProject: ${projectPath || 'unknown'}\nTask: ${String(prompt).slice(0, SJ_PROMPT_CHARS)}`
+      `Agents: ${names.join(', ')}\nProject: ${projectPath || 'unknown'}\nTask: ${contextBudget.slicePreservingHeadMiddleTail(String(prompt), SJ_PROMPT_CHARS, { markerLabel: 'task-cap' })}`
     );
     const verdict = answer && answer.json;
     const usage = answer ? answer.usage : null;
@@ -188,7 +190,7 @@ async function judgeDrift({ agent = 'worker', goal = '', plan = '', todos = [], 
   try {
     const answer = await _ask(
       'You audit whether an agent summary stays inside its goal and plan. Answer with JSON only: {"drift": true|false, "confidence": <0..1>, "reason": "<12 words max>"}.',
-      `Agent: ${agent}\nGoal: ${String(goal).slice(0, 400)}\nPlan: ${String(plan).slice(0, 400)}\nTodos:\n${todoList}\nSummary: ${summaryText.slice(0, SJ_PROMPT_CHARS)}`
+      `Agent: ${agent}\nGoal: ${contextBudget.slicePreservingHeadMiddleTail(String(goal), 400, { markerLabel: 'goal-cap' })}\nPlan: ${contextBudget.slicePreservingHeadMiddleTail(String(plan), 400, { markerLabel: 'plan-cap' })}\nTodos:\n${todoList}\nSummary: ${contextBudget.slicePreservingHeadMiddleTail(summaryText, SJ_PROMPT_CHARS, { markerLabel: 'summary-cap' })}`
     );
     const verdict = answer && answer.json;
     const usage = answer ? answer.usage : null;

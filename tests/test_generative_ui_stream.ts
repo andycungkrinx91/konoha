@@ -109,8 +109,20 @@ async function testChunkedHappyPathAndFourFrameworkParity(): Promise<void> {
     assert.ok(out.code.includes('kui-glass'), `${fw}: must apply glassmorphic kui-glass surface`);
     assert.ok(out.css.includes('--grad-1:') && out.css.includes('--grad-4:'), `${fw}: must include 4-gradient tokens`);
     assert.ok(out.css.includes('--grad-mesh:') && out.css.includes('--grad-ambient:'), `${fw}: must include mesh/ambient tokens`);
-    assert.ok(out.css.includes('backdrop-filter: blur(18px) saturate(180%)'), `${fw}: must include full glassmorphism blur+saturate`);
+    assert.ok(out.css.includes('prefers-color-scheme: dark') && out.css.includes('kui-scroll-progress'), `${fw}: must include system theme media query & scroll progress`);
+    assert.ok(out.css.includes('backdrop-filter: blur(var(--glass-blur, 20px)) saturate(180%)'), `${fw}: must include tokenized glassmorphism blur+saturate`);
+    assert.ok(out.css.includes('@supports not (backdrop-filter: blur(1px))'), `${fw}: must include @supports backdrop-filter solid fallback`);
     assert.ok(!out.code.includes('@openuidev') && !out.code.includes('lucide-'), `${fw}: must never emit openuidev or lucide-*`);
+    assert.ok(out.code.includes('aria-roledescription="carousel"') && out.code.includes('3400') && out.code.includes('ArrowLeft') && out.code.includes('ArrowRight'), `${fw}: must include accessible interactive 3400ms hero carousel`);
+    const motionMarkers: Record<string, string[]> = {
+      nextjs: ["'motion/react'", 'AnimatePresence', 'LayoutGroup', 'useScroll'],
+      sveltekit: ["'svelte/motion'", 'Spring', "'motion'", 'inView'],
+      nuxt: ["'motion-v'", 'AnimatePresence', "'motion'", 'useSpring'],
+      angular: ["'motion'", 'animate', 'afterNextRender', 'inView']
+    };
+    for (const marker of motionMarkers[fw] || []) {
+      assert.ok(out.code.includes(marker), `${fw}: missing Motion primitive "${marker}"`);
+    }
     assert.ok(out.htmlPreview.includes(`data-kui-target="${fw}"`), `${fw}: htmlPreview must identify target`);
 
     // Task A parity: list items, table columns/rows, and button action rendered in all 4 targets (including child nodes).

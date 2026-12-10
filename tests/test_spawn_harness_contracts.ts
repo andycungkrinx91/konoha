@@ -102,7 +102,10 @@ check('4. The omp harness invocation is one omp actually accepts', () => {
   // has omp installed the platform wrapper returns the ComSpec form, which is the
   // fix working, not the argv contract being tested here.
   const spec = spawner.buildRawHarnessInvocation('omp', { agent: 'genin', prompt: 'do the slice', readOnly: false });
-  assert.ok(spec && spec.command === 'omp', 'omp must map to the omp binary');
+  assert.ok(
+    spec && (spec.command === 'omp' || path.basename(spec.command).replace(/\.(cmd|exe|bat)$/i, '').toLowerCase() === 'omp'),
+    `omp must map to the omp binary (got ${spec && spec.command})`
+  );
   assert.ok(!spec.args.includes('--agent'), 'omp has no --agent flag; passing it makes every spawn exit 2');
   assert.strictEqual(spec.args[0], '-p', 'omp needs -p for non-interactive execution');
   assert.strictEqual(spec.args[spec.args.length - 1], 'do the slice', 'the prompt must be the trailing positional');
@@ -321,7 +324,7 @@ check('13. Windows `.cmd` harness shims are launched through ComSpec, not spawne
   assert.ok(line.includes('omp.cmd'), `the resolved shim path must be used: ${line}`);
   assert.ok(line.includes('"-p"'), `flags must stay separate argv tokens: ${line}`);
   assert.ok(!line.includes('\n'), `cmd.exe treats a newline as a command separator: ${line}`);
-  assert.ok(line.includes('line one line two'), `the prompt must survive flattened, not truncated: ${line}`);
+  assert.strictEqual(shim.stdinPayload, 'line one\nline two', `multiline prompts on Windows must travel via stdinPayload verbatim: ${JSON.stringify(shim)}`);
 
   const exe = probe(exeDir, 'do the slice');
   assert.strictEqual(exe.command, path.join(exeDir, 'claude.exe'), 'a real executable is spawned directly');

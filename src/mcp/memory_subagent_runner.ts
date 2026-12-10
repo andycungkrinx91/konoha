@@ -11,31 +11,26 @@ import { REMEDIATION_INVARIANT } from './remediation_contract';
 
 type AnyRec = Record<string, unknown>;
 type StrOpt = string | null | undefined;
-interface DbConnection {
-  prepare: (sql: string) => { get: (...params: unknown[]) => unknown; all: (...params: unknown[]) => unknown[] };
-  close: () => void;
-}
+interface DbConnection { prepare: (sql: string) => { get: (...params: unknown[]) => unknown; all: (...params: unknown[]) => unknown[] }; close: () => void; }
 interface AgentDbRow { name?: string; title?: string; purpose?: string; skills?: string; constraints_text?: string; instructions?: string; model?: string; }
 interface ParsedTaskOptions {
   task: unknown; context: unknown; constraints: unknown; skills: string[] | null;
   tasteDials: Record<string, number | undefined> | null; projectPath: string | null; taskDir: string | null;
   sessionId: string | null; flowHash: string | null; taskId: string | null; client: string | null;
   worktree: string | { worktree_path?: string } | null; isChildWorker?: boolean;
-  observedInputTokens?: unknown; agentInputTokenQuota?: unknown; piSubagentSupported?: boolean;
+  observedInputTokens?: unknown; agentInputTokenQuota?: unknown; piSubagentSupported?: boolean; retrievalOptions?: Record<string, unknown>;
 }
 interface AgentDbMetadata { title: string; purpose: string; agentConstraints: string; personaInstructions: string; skillsList: string[]; assignedModel: string; }
 interface PreparedAgentRun {
   earlyReturn?: string; agentName: string; opts: ParsedTaskOptions; dbAgentName: string; spawnClient: string;
   resolvedProjPath: string; resolvedSessionId: string; sdlcConfig: AnyRec; effTaskDir: string;
   steerCtx: { block?: string; pending: unknown[] }; meta: AgentDbMetadata; skillsList: string[];
-  instructions: string; skillsContent: string[]; soulBehaviorBlock: string; sharedRows: unknown[];
-  tasteSkillBlock: string; docDesignBlock: string;
+  instructions: string; skillsContent: string[]; soulBehaviorBlock: string; sharedRows: unknown[]; tasteSkillBlock: string; docDesignBlock: string;
 }
 interface ClientDetectionModule {
   detectActiveClient: () => string; resolveFirstSpawnClient: (c: StrOpt[], f?: string) => string;
   getSessionKey: (p: string, s: string) => string; getAndIncrementSessionTurn: (k: string) => number;
-  pickRawClient: (c: StrOpt[]) => string; resolveDetectedSpawnClient: (r: string, f?: string) => string;
-  getActiveSessionId: (p: string, c: string) => string;
+  pickRawClient: (c: StrOpt[]) => string; resolveDetectedSpawnClient: (r: string, f?: string) => string; getActiveSessionId: (p: string, c: string) => string;
 }
 
 function _requireModule<T>(candidates: readonly string[]): T {
@@ -54,24 +49,18 @@ const { buildDisciplineContract, COMPACT_REMINDER } = _requireModule<{
 }>(['./discipline_contract', '../../src/mcp/discipline_contract']);
 const { getDb } = _requireModule<{ getDb: () => DbConnection }>(['../../src/db']);
 const personaMemory = (require('@konoha/domain') as {
-  personaMemory: {
-    getFlowSkills: (flowHash: string) => unknown[];
-    getSoul: (opts: { agentName: string; projectPath: string }) => { behavior_directive?: string } | null;
-  };
+  personaMemory: { getFlowSkills: (flowHash: string) => unknown[]; getSoul: (opts: { agentName: string; projectPath: string }) => { behavior_directive?: string } | null };
 }).personaMemory;
 const clientDetection = _requireModule<ClientDetectionModule>(['./client_detection', '../../src/mcp/client_detection']);
 const { fuzzyResolveSkill, logToolCall } = _requireModule<{
-  fuzzyResolveSkill: (name: string, conn: DbConnection) => string | null;
-  logToolCall: (agentName: string, meta: string, res: string, dbAgentName: string) => void;
+  fuzzyResolveSkill: (name: string, conn: DbConnection) => string | null; logToolCall: (agentName: string, meta: string, res: string, dbAgentName: string) => void;
 }>(['./skills', '../../src/mcp/skills']);
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus } = _requireModule<{
   getResolvedTaskDir: (taskDir: string | null, projectPath: string, sessionId: string) => string;
   loadWorkflowStatus: (taskDir: string) => AnyRec; saveWorkflowStatus: (taskDir: string, status: AnyRec) => void;
 }>(['./workflow_common', '../../src/mcp/workflow_common']);
 const { prepareAgentTurnEnvelope } = (require('@konoha/kernel') as {
-  contextCompaction: {
-    prepareAgentTurnEnvelope: (opts: AnyRec) => { instructions: string; todoSync: { todos: unknown; walkthrough_steps: unknown; client_todo_directive: unknown }; quotaCheck: unknown };
-  };
+  contextCompaction: { prepareAgentTurnEnvelope: (opts: AnyRec) => { instructions: string; todoSync: { todos: unknown; walkthrough_steps: unknown; client_todo_directive: unknown }; quotaCheck: unknown } };
 }).contextCompaction;
 const { syncTodoAndWalkthrough, formatTodoSyncBlock, markAgentTodoInProgress } = _requireModule<{
   syncTodoAndWalkthrough: (...args: unknown[]) => unknown; formatTodoSyncBlock: (...args: unknown[]) => unknown; markAgentTodoInProgress: (...args: unknown[]) => unknown;
@@ -85,11 +74,13 @@ const { resolveTaskId, readSharedContext, formatSharedContextBlock, SC_MAX_BYTES
   resolveTaskId: (opts: { taskDir: string }) => string; readSharedContext: (opts: AnyRec) => unknown[];
   formatSharedContextBlock: (rows: unknown[], maxBytes: number) => string; SC_MAX_BYTES: number;
 }>(['./shared_context', '../../src/mcp/shared_context']);
-const { authorizeSkillAccess, lookupSkillTags, findUnauthorizedSkill } = _requireModule<{
+const { authorizeSkillAccess, lookupSkillTags, findUnauthorizedSkill, workflowKageSdlcReadiness } = require('@konoha/domain') as {
   authorizeSkillAccess: (opts: { skillName: string; tags: unknown; agentName: string }) => { authorized: boolean };
   lookupSkillTags: (conn: DbConnection, skillName: string) => unknown;
   findUnauthorizedSkill: (skills: string[], agentName: string, conn: DbConnection | null) => { denied: AnyRec } | null;
-}>(['@konoha/domain', '@konoha/domain']);
+  workflowKageSdlcReadiness: { isKonohaRepository: (projectPath: unknown) => boolean };
+};
+const isKonohaRepository = workflowKageSdlcReadiness?.isKonohaRepository || (() => false);
 
 export { _loadBaseProjectContext, buildSubagentMcpBlock };
 
@@ -263,18 +254,15 @@ function _detectPackageFramework(pkgPath: string): string | null {
 function _resolveJoninSkills(resolvedProjPath: string, instructions: string, context: unknown, currentSkills: string[]): string[] {
   const cleaned = currentSkills.filter((s) => !s.toLowerCase().startsWith('antislop'));
   if (cleaned.length > 0) return cleaned;
-  let targetFw = resolvedProjPath && fs.existsSync(resolvedProjPath)
-    ? _detectPackageFramework(path.join(resolvedProjPath, 'package.json'))
-    : null;
+  let targetFw = resolvedProjPath && fs.existsSync(resolvedProjPath) ? _detectPackageFramework(path.join(resolvedProjPath, 'package.json')) : null;
   if (!targetFw) {
     const combined = `${instructions} ${typeof context === 'string' ? context : ''}`.toLowerCase();
-    if (combined.includes('next') || combined.includes('react')) targetFw = 'nextjs';
-    else if (combined.includes('svelte')) targetFw = 'svelte';
-    else if (combined.includes('nuxt') || combined.includes('vue')) targetFw = 'nuxt';
-    else if (combined.includes('angular') || combined.includes('ng')) targetFw = 'angular';
-    else targetFw = 'nextjs';
+    targetFw = (combined.includes('next') || combined.includes('react')) ? 'nextjs'
+      : combined.includes('svelte') ? 'svelte'
+      : combined.includes('nuxt') ? 'nuxt'
+      : combined.includes('angular') ? 'angular' : 'nextjs';
   }
-  return ['jonin-skill', 'jonin-skill/reference-style-design', `jonin-skill/${targetFw}-code-expert`, `jonin-skill/${targetFw}-ui-expert`, 'jonin-skill/taste-skill-frontend-expert'];
+  return ['jonin-skill/reference-style-design', `jonin-skill/${targetFw}-ui-expert`, `jonin-skill/motion-${targetFw}`, `jonin-skill/${targetFw}-code-expert`, 'jonin-skill/taste-skill-frontend-expert', 'jonin-skill'];
 }
 
 function _buildTasteSkillBlock(tasteDials: Record<string, number | undefined> | null): string {
@@ -283,18 +271,18 @@ function _buildTasteSkillBlock(tasteDials: Record<string, number | undefined> | 
   const motDial = dials.motion_intensity !== undefined ? dials.motion_intensity : 7;
   const densDial = dials.visual_density !== undefined ? dials.visual_density : 6;
   return (
-    '### Taste-Skill Design Engine: Design Brief & Anti-Template Directives (First-Pass 6-Gate + Runtime Hygiene):\n' +
-    '- 1) Theme Toggle FIRST: Light/Dark/System `[data-theme-toggle]` (`light|dark|system`, `localStorage`, `matchMedia(\'(prefers-color-scheme: dark)\')`, 0-FOUC `<head>` script) + `--header-scrolled-bg`/`--header-scrolled-fg` across all 4 frameworks.\n' +
+    '### Taste-Skill Design Engine: Design Brief & Anti-Template Directives (First-Pass 6-Gate):\n' +
+    '- 1) Theme: Light/Dark/System [data-theme-toggle] (localStorage/matchMedia/0-FOUC <head>) + --header-scrolled-bg/--header-scrolled-fg (>=4.5:1).\n' +
     '- Anti-Template Gate: 9-field design brief + konoha.build_from_text first; 375/768/1440; zero emojis; Phosphor icons.\n' +
     `- Dials: DESIGN_VARIANCE=${varDial}/10 | MOTION_INTENSITY=${motDial}/10 | VISUAL_DENSITY=${densDial}/10\n` +
-    '- 4-gradient color system & full glassmorphism: 2) `:root` `--grad-1..--grad-4` (non-purple; ban purple/violet/indigo/fuchsia) + `--grad-mesh`/`--grad-ambient` (no screen washout). 3) ALL cards full glass (`blur(18px) saturate(180%)`, rgba, 1px border, `inset 0 1px 0`). 4) Full Framer Motion (`motion/react`, `motion-v`, `svelte/motion`, `motion` springs+stagger+scroll; no CSS-only effects). 5) Creative full-width `w-full` hero from `hero_layout_pattern` (`asymmetric-editorial-split|spatial-stage-spotlight|kinetic-type-curtain|bento-mosaic-showcase|cinematic-3d-carousel`; photographic `<img>` or frameless 3D; interactive `>=4`-slide carousel optional). 6) Compact frosted nav + mobile-only `data-bottom-dock` (`md:hidden`, zero drawer).\n' +
-    '- Hygiene: `THREE.Timer` + `PCFShadowMap` (no `THREE.Clock`), Next.js `<html data-scroll-behavior="smooth">`, `Build by konoha` meta+footer, pnpm, `rtk npx aislop scan --changes`.\n'
+    '- 4-gradient color system & full glassmorphism: 2) --g1..--g4/--grad-1..--grad-4 analogous OKLCH (C<=0.13 light/<=0.10 dark, monotonic L gap>=0.12, tinted --bg; ban 234-355deg, neon cyan C>0.14, electric lime, #3B82F6/blue-*, orange->pink/teal->purple/cyan->magenta, screen washout), applied var(--grad-mesh)/var(--grad-ambient). 3) Single blur (20px light/24px dark via --glass-blur + saturate(180%)), token-tinted --glass-bg, 1px --glass-border, inset 0 1px 0 var(--glass-highlight), @supports fallback, >=4.5:1 worst-case stop contrast (NO glass-on-glass stacking or neon glow; ban bg-white/bg-[var(--bg-surface)]). 4) Never CSS-only: JS-driven Motion/Three.js(WebGL ALLOWED)/Canvas/WAAPI/RAF/gsap with lifecycle cleanup & token-driven JS colors. 5) w-full hero_layout_pattern (<img>/3D). 6) Compact nav + md:hidden data-bottom-dock (no drawer).\n' +
+    '- Hygiene: Three.js allowed; ban ONLY THREE.Clock & PCFSoftShadowMap (use THREE.Timer+PCFShadowMap), <html data-scroll-behavior="smooth"> (Next.js), Build by konoha meta+footer, rtk npx aislop scan --changes.\n'
   );
 }
 
 const COMPACT_DOC_CORE = '[doc-design-core] document/spreadsheet/presentation/diagram_create, animation_export, FTS5 skills, T01-T20 light mode, AI <3.0%, CV>=0.85.\n';
 const _compactTasteCore = (full: string): string =>
-  `[taste-core] Light/Dark/System [data-theme-toggle] (light|dark|system, localStorage, matchMedia, 0-FOUC); ${(full.match(/- Dials:[^\n]+/)?.[0] || 'DESIGN_VARIANCE=8/10 | MOTION_INTENSITY=7/10 | VISUAL_DENSITY=6/10').replace(/^- Dials:\s*/, '')}; non-purple --grad-1..4; full glass; Framer Motion; creative full-width w-full <img>/3D hero (carousel optional); THREE.Timer+PCFShadowMap; aislop 0.\n`;
+  `[taste-core] Light/Dark/System [data-theme-toggle] (0-FOUC)+--header-scrolled-bg/fg; ${(full.match(/- Dials:[^\n]+/)?.[0] || 'DESIGN_VARIANCE=8/10 | MOTION_INTENSITY=7/10 | VISUAL_DENSITY=6/10').replace(/^- Dials:\s*/, '')}; analogous OKLCH --g1..4/--grad-1..4+var(--grad-mesh/ambient); single-blur glass (--glass-blur 20px/24px, token tint, @supports, no glass-on-glass, >=4.5:1); JS-driven Motion/Three.js allowed+lifecycle+token JS colors; w-full hero; THREE.Timer+PCFShadowMap; aislop 0.\n`;
 
 function _buildTokubetsuDocBlock(): string {
   return (
@@ -313,13 +301,17 @@ function _loadSkillsContent(skillsList: string[], agentName: string): string[] {
   try {
     skillConn = getDb();
     const queryStmt = skillConn.prepare('SELECT content, type FROM skills WHERE name = ?');
-    for (const skillName of skillsList.slice(0, 3)) {
-      if (!skillName) continue;
-      const resolved = fuzzyResolveSkill(skillName, skillConn) || skillName;
+    const seen = new Set<string>();
+    for (const skillName of skillsList) {
+      if (skillsContent.length >= 3) break;
+      const resolved = skillName ? (fuzzyResolveSkill(skillName, skillConn) || skillName) : '';
+      if (!resolved || seen.has(resolved)) continue;
+      seen.add(resolved);
       if (!authorizeSkillAccess({ skillName: resolved, tags: lookupSkillTags(skillConn, resolved), agentName }).authorized) continue;
       const row = queryStmt.get(resolved) as { content?: string; type?: string } | undefined;
       if (!row?.content) continue;
-      const preview = row.content.substring(0, 45).trim() + (row.content.length > 45 ? '... (Call konoha.get_skill)' : '');
+      const body = row.content.trim().replace(/^---[\s\S]*?---\s*/, '').trim() || row.content.trim();
+      const preview = body.substring(0, 320).trim() + (body.length > 320 ? '... (Call konoha.get_skill)' : '');
       skillsContent.push(`### ${row.type === 'skill' ? 'Skill' : 'Reference'}: ${resolved}\n\n${preview}`);
     }
   } catch (e) {
@@ -339,10 +331,14 @@ function _unsupportedSpawnError(raw: string): AnyRec | null {
 
 function _resolveSpawnDirective(params: {
   isChildWorker: boolean; client: string; agent: string; skills: string[];
-  projectPath: string; prompt: string; worktree?: unknown; piSubagentSupported?: boolean;
+  projectPath: string; prompt: string; worktreePath?: string; worktree?: unknown; piSubagentSupported?: boolean;
 }): { spawnDirective?: string; spawnError?: AnyRec } {
   if (params.isChildWorker) return { spawnDirective: undefined, spawnError: undefined };
-  const raw = buildSpawnDirective({ ...params, worktree: params.worktree || null });
+  const raw = buildSpawnDirective({
+    ...params,
+    worktreePath: params.worktreePath || undefined,
+    worktree: params.worktree || null
+  });
   const spawnError = _unsupportedSpawnError(raw);
   return spawnError ? { spawnDirective: undefined, spawnError } : { spawnDirective: raw || undefined, spawnError: undefined };
 }
@@ -369,11 +365,9 @@ function _buildTaskInstructions(opts: ParsedTaskOptions, dorResult: { ready?: bo
 function _assembleSystemPrompt(data: {
   dbAgentName: string; title: string; purpose: string; agentConstraints: string; personaInstructions: string;
   projectContextBlock: string; soulBehaviorBlock: string; tasteSkillBlock: string; docDesignBlock: string;
-  skillsList: string[]; skillsContent: string[]; effFlowHash: string | null; agentName: string; client: string;
-  resolvedProjPath: string; instructions: string; rawTask: string; isChildWorker?: boolean;
-  piSubagentSupported?: boolean; maxBytes?: number;
+  skillsList: string[]; skillsContent: string[]; effFlowHash: string | null; agentName: string; client: string; maxBytes?: number;
 }): string {
-  const { dbAgentName, title, purpose, agentConstraints, personaInstructions, projectContextBlock, soulBehaviorBlock, tasteSkillBlock, docDesignBlock, skillsList, skillsContent, effFlowHash, agentName, client, resolvedProjPath, instructions, isChildWorker = false, piSubagentSupported } = data;
+  const { dbAgentName, title, purpose, agentConstraints, personaInstructions, projectContextBlock, soulBehaviorBlock, tasteSkillBlock, docDesignBlock, skillsList, skillsContent, effFlowHash, agentName, client } = data;
   const staticHeader = (
     '[Konoha Token Preservation: Active - High-Efficiency Context]\n\n' +
     'IMPORTANT: The TASK INSTRUCTIONS at the bottom of this prompt are the complete, ' +
@@ -397,10 +391,6 @@ function _assembleSystemPrompt(data: {
 
   const effectiveClient = clientDetection.resolveFirstSpawnClient([client, getActiveClient(), clientDetection.detectActiveClient()], 'universal');
   const mcpBlock = buildSubagentMcpBlock(effectiveClient, agentName);
-  const { spawnDirective = '' } = _resolveSpawnDirective({
-    isChildWorker, client: effectiveClient, agent: dbAgentName, skills: skillsList,
-    projectPath: resolvedProjPath, prompt: data.rawTask || instructions, piSubagentSupported
-  });
   const compactTasteBlock = tasteSkillBlock ? _compactTasteCore(tasteSkillBlock) : '';
   type SlotMode = 'full' | 'compact' | 'omit';
   const renderSlot = (full: string, compact: string, mode: SlotMode, omitMarker: string): string =>
@@ -413,8 +403,7 @@ function _assembleSystemPrompt(data: {
     soulBehaviorBlock ? `${soulBehaviorBlock}\n` : '',
     tMode !== 'omit' ? renderSlot(tasteSkillBlock, compactTasteBlock, tMode, 'Invariant: [taste-block omitted: budget]') : '',
     dMode !== 'omit' ? renderSlot(docDesignBlock, COMPACT_DOC_CORE, dMode, 'Invariant: [doc-design-block omitted: budget]') : '',
-    `${mcpBlock}\n`,
-    spawnDirective ? `${spawnDirective}\n` : ''
+    `${mcpBlock}\n`
   ].join('');
   // Keep disciplines & skill preview; downgrade directives full -> compact core -> explicit omit marker (never silent drop).
   const requiredSkillReserve = Math.min(Buffer.byteLength(skillsSection, 'utf8'), MIN_SKILL_PREVIEW_BYTES);
@@ -439,7 +428,7 @@ function _assembleSystemPrompt(data: {
   if (disciplineBlock) prompt += `${disciplineBlock}\n`;
   const skillsBudget = ceilingBytes - Buffer.byteLength(prompt, 'utf8') - Buffer.byteLength(DIFF_FOOTER, 'utf8');
   if (Buffer.byteLength(skillsSection, 'utf8') > skillsBudget) {
-    skillsSection = skillsBudget > TRUNCATE_SUFFIX_LEN ? `${truncateAtBoundary(skillsSection, skillsBudget - TRUNCATE_SUFFIX_LEN)}\n` : '';
+    skillsSection = skillsBudget > TRUNCATE_SUFFIX_LEN ? `${sliceBytesPreservingHeadMiddleTail(skillsSection, skillsBudget - 1, { markerLabel: 'truncated' })}\n` : '';
   }
   return clampToBytes(prompt + skillsSection + DIFF_FOOTER, ceilingBytes);
 }
@@ -464,7 +453,10 @@ function _parseTaskOptions(task: unknown, context: unknown, constraints: unknown
       agentInputTokenQuota: opts.agentInputTokenQuota ?? opts.agent_input_token_quota,
       piSubagentSupported: typeof opts.piSubagentSupported === 'boolean'
         ? opts.piSubagentSupported
-        : (typeof opts.pi_subagent_supported === 'boolean' ? opts.pi_subagent_supported : undefined)
+        : (typeof opts.pi_subagent_supported === 'boolean' ? opts.pi_subagent_supported : undefined),
+      retrievalOptions: (opts.retrievalOptions && typeof opts.retrievalOptions === 'object'
+        ? opts.retrievalOptions
+        : (opts.retrieval_options && typeof opts.retrieval_options === 'object' ? opts.retrieval_options : undefined)) as Record<string, unknown> | undefined
     };
   }
   return {
@@ -477,12 +469,14 @@ function _parseTaskOptions(task: unknown, context: unknown, constraints: unknown
   };
 }
 
-function _buildFixedTailBlocks(dbAgentName: string, skillsList: string[], flowHash: string | null): string {
+function _buildFixedTailBlocks(dbAgentName: string, skillsList: string[], flowHash: string | null, isKonohaRepo = false): string {
   const dualBoundaryAnchor = (
     '## Critical Invariants & Non-Negotiables (Dual-Boundary Anchor)\n\n' +
     '- STRICT FACTUAL TRUTH: Never fabricate test results or simulated output.\n' +
-    '- NO-PUSH / COMMIT: Never git push, publish, or tag. Local author: `andycungkrinx91 <andy.silva270114@gmail.com>`.\n' +
-    '- PROXY GATEWAY: Preserve local OpenAI proxy (port 19999).\n' +
+    (isKonohaRepo
+      ? '- NO-PUSH / COMMIT: Never git push, publish, or tag. Local author: `andycungkrinx91 <andy.silva270114@gmail.com>`.\n' +
+        '- PROXY GATEWAY: Preserve local OpenAI proxy (port 19999).\n'
+      : '- NO-PUSH / COMMIT: Never git push, publish, or tag without explicit user authorization.\n') +
     '- BOUNDED & CODE INTEL: Use Konoha MCP bounded tools and `mcp__konoha__code_search`/`code_symbol`/`code_impact` (abs root); no shell cat/head/grep.\n' +
     '- RTK IS MANDATORY: Prefix shell and test runs with `rtk <command>`; fetch web pages with `rtk curl <url>`, never bare curl/wget/fetch.\n' +
     (RESEARCH_AGENTS.has(dbAgentName) ? buildResearchFetchRule(dbAgentName) : '') +
@@ -558,29 +552,19 @@ export function _prepareAgentRun(
   cd.getAndIncrementSessionTurn(cd.getSessionKey(resolvedProjPath, resolvedSessionId));
 
   if (typeof opts.task !== 'string' || !opts.task.trim() || /\b(read|check|load|process|open)\s+(prompt\.md|delegate\.md)\b/i.test(opts.task)) {
-    return {
-      earlyReturn: JSON.stringify({
-        status: 'error', reason: 'retired_file_ipc',
-        error: 'File-based IPC (delegate.md / prompt.md) is retired and rejected. Pass task instructions, context, constraints, and skills via direct structured MCP arguments.'
-      })
-    };
+    return { earlyReturn: JSON.stringify({ status: 'error', reason: 'retired_file_ipc', error: 'File-based IPC (delegate.md / prompt.md) is retired and rejected. Pass task instructions, context, constraints, and skills via direct structured MCP arguments.' }) };
   }
-
   const sdlcManager = _requireModule<{
-    getProjectSdlcConfig: (projectPath: string) => AnyRec;
-    checkReadiness: (task: string, projectPath: string) => { ready?: boolean; missing?: string[] };
-    getTask: (taskId: string) => { evidence?: AnyRec } | null;
-    updateTask: (taskId: string, patch: AnyRec) => void;
+    getProjectSdlcConfig: (projectPath: string) => AnyRec; checkReadiness: (task: string, projectPath: string) => { ready?: boolean; missing?: string[] };
+    getTask: (taskId: string) => { evidence?: AnyRec } | null; updateTask: (taskId: string, patch: AnyRec) => void;
   }>(['../workflow/kage-reviewer/sdlc_manager', '../../src/workflow/kage-reviewer/sdlc_manager']);
   const sdlcConfig = sdlcManager.getProjectSdlcConfig(resolvedProjPath);
   const dorResult = sdlcManager.checkReadiness(opts.task, resolvedProjPath);
   if (sdlcConfig.dor_mode === 'enforced' && !dorResult.ready) {
     return { earlyReturn: JSON.stringify({ status: 'blocked', phase: 'dor', message: 'DoR check failed in enforced mode.', missing: dorResult.missing, dor_result: dorResult }) };
   }
-
   let instructions = _buildTaskInstructions(opts, dorResult);
-  let dbAgentName = agentName.startsWith('mcp_') ? agentName.substring(4) : agentName;
-  dbAgentName = dbAgentName.replace(/_/g, '-');
+  const dbAgentName = (agentName.startsWith('mcp_') ? agentName.substring(4) : agentName).replace(/_/g, '-');
   const effTaskDir = getResolvedTaskDir(opts.taskDir, resolvedProjPath, resolvedSessionId);
   const steerCtx = consumeAdvisorSteerContext(effTaskDir, dbAgentName, { taskId: opts.taskId || null });
   if (steerCtx.block) instructions = `${steerCtx.block}\n\n${instructions}`;
@@ -588,12 +572,7 @@ export function _prepareAgentRun(
   const meta = _resolveAgentDbMetadata(dbAgentName);
   const { skillsList, deniedSkillBlock } = _resolveSkillsAndAuth(dbAgentName, opts, instructions, resolvedProjPath, meta.skillsList);
   if (deniedSkillBlock) {
-    return {
-      earlyReturn: JSON.stringify({
-        status: 'blocked', phase: 'skill_authorization', agent: dbAgentName, flow_hash: opts.flowHash || undefined,
-        project_path: resolvedProjPath, session_id: resolvedSessionId, ...deniedSkillBlock.denied
-      })
-    };
+    return { earlyReturn: JSON.stringify({ status: 'blocked', phase: 'skill_authorization', agent: dbAgentName, flow_hash: opts.flowHash || undefined, project_path: resolvedProjPath, session_id: resolvedSessionId, ...deniedSkillBlock.denied }) };
   }
 
   if (opts.taskId) {
@@ -635,9 +614,9 @@ export function _finalizeAgentRun(p: PreparedAgentRun, projectContextBlock: stri
   const sharedBlock = formatSharedContextBlock(p.sharedRows, SC_MAX_BYTES);
   const promptCeiling = PROMPT_CEILING_BYTES - (sharedBlock ? Buffer.byteLength(sharedBlock, 'utf8') + 2 : 0);
   const tailCeiling = promptCeiling - SYSTEM_PROMPT_FLOOR_BYTES;
-  const fixedTail = _buildFixedTailBlocks(p.dbAgentName, p.skillsList, p.opts.flowHash);
+  const fixedTail = _buildFixedTailBlocks(p.dbAgentName, p.skillsList, p.opts.flowHash, isKonohaRepository(p.resolvedProjPath));
   if (Buffer.byteLength(fixedTail + taskBlock, 'utf8') > tailCeiling) {
-    instructions = truncateAtBoundary(instructions, Math.max(0, tailCeiling - Buffer.byteLength(fixedTail, 'utf8') - 24));
+    instructions = clampToBytes(instructions, Math.max(0, tailCeiling - Buffer.byteLength(fixedTail, 'utf8') - 24));
     taskBlock = `## TASK INSTRUCTIONS\n\n${instructions}\n`;
   }
   const tailBlocks = `${fixedTail}${taskBlock}`;
@@ -646,8 +625,7 @@ export function _finalizeAgentRun(p: PreparedAgentRun, projectContextBlock: stri
     dbAgentName: p.dbAgentName, title: p.meta.title, purpose: p.meta.purpose, agentConstraints: p.meta.agentConstraints,
     personaInstructions: p.meta.personaInstructions, projectContextBlock, soulBehaviorBlock: p.soulBehaviorBlock,
     tasteSkillBlock: p.tasteSkillBlock, docDesignBlock: p.docDesignBlock, skillsList: p.skillsList, skillsContent: p.skillsContent,
-    effFlowHash: p.opts.flowHash, agentName: p.agentName, client: p.spawnClient, resolvedProjPath: p.resolvedProjPath,
-    instructions, rawTask: typeof p.opts.task === 'string' ? p.opts.task : '', isChildWorker, piSubagentSupported: p.opts.piSubagentSupported,
+    effFlowHash: p.opts.flowHash, agentName: p.agentName, client: p.spawnClient,
     maxBytes: promptCeiling - Buffer.byteLength(tailBlocks, 'utf8') - 2
   });
   const instruction = clampToBytes(`${systemPrompt}\n\n${tailBlocks}`.trim(), promptCeiling);
@@ -656,6 +634,7 @@ export function _finalizeAgentRun(p: PreparedAgentRun, projectContextBlock: stri
   const { spawnDirective, spawnError } = _resolveSpawnDirective({
     isChildWorker, client: p.spawnClient, agent: p.dbAgentName, skills: p.skillsList,
     projectPath: resolvedWorktreePath || p.resolvedProjPath, prompt: typeof p.opts.task === 'string' ? p.opts.task : '',
+    worktreePath: resolvedWorktreePath,
     worktree: p.opts.worktree, piSubagentSupported: p.opts.piSubagentSupported
   });
   if (spawnError && spawnError.code === 'SKILL_AUTHORIZATION_DENIED') {

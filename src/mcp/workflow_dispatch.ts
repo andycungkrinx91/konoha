@@ -10,7 +10,7 @@ import * as path from 'path';
 import * as crypto from 'crypto';
 import { executeAislopScan, executeAislopScanAsync } from './anti_slop';
 import type { AislopScanResult } from './anti_slop_types';
-import { CircuitBreaker } from '@konoha/kernel';
+import { CircuitBreaker, swallow } from '@konoha/kernel';
 import {
   MINIMUM_CONFIDENCE,
   AISLOP_GATE_TIMEOUT_MS,
@@ -31,7 +31,8 @@ function _isTempPath(candidate: unknown): boolean {
     if (resolved === tempRoot || resolved.startsWith(tempRoot + path.sep)) return true;
     // Keep honouring an explicit /tmp/ path even when TMPDIR is redirected.
     return /[\\/]tmp[\\/]/.test(resolved);
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'workflow_dispatch:is_temp_path');
     return false;
   }
 }
@@ -270,8 +271,23 @@ function _checkAdvisorPass(review: Record<string, unknown>, status: WorkflowStat
       : true);
 }
 
+const AKATSUKI_PASSING_DECISIONS = new Set(['passed', 'not_applicable']);
+
+function _isRecognizedPassingAkatsukiGate(gate: unknown): boolean {
+  if (!gate || typeof gate !== 'object') return false;
+  const g = gate as { passed?: unknown; decision?: unknown };
+  return g.passed === true && typeof g.decision === 'string' && AKATSUKI_PASSING_DECISIONS.has(g.decision);
+}
+
+function _isAkatsukiSkipped(status: WorkflowStatusLike | null | undefined): boolean {
+  if (!status || typeof status !== 'object') return false;
+  return status.skip_akatsuki_blue_mode === true
+    || status.skip_akatsuki_gate === true
+    || status.akatsuki_skipped === true;
+}
+
 function _checkAkatsukiGatePass(taskDir: string, review: Record<string, unknown>, status: WorkflowStatusLike): boolean {
-  if (status && status.skip_akatsuki_blue_mode === true) {
+  if (_isAkatsukiSkipped(status)) {
     return false;
   }
   const akatsukiPath = path.join(taskDir, 'akatsuki_review.json');
@@ -285,20 +301,23 @@ function _checkAkatsukiGatePass(taskDir: string, review: Record<string, unknown>
         return false;
       }
       return true;
-    } catch (_) {
+    } catch (err) {
+      swallow(err, 'workflow_dispatch:read_akatsuki_review');
       return false;
     }
   }
   if (review.akatsuki_reviewed !== undefined) return review.akatsuki_reviewed === true;
-  if (status.akatsuki_gate) return status.akatsuki_gate.passed !== false;
+  if (status.akatsuki_gate) return _isRecognizedPassingAkatsukiGate(status.akatsuki_gate);
+  if (status.akatsuki_final_gate) return _isRecognizedPassingAkatsukiGate(status.akatsuki_final_gate);
   try {
     const { runAkatsukiFinalGate } = require('../workflow/akatsuki/workflows') as typeof import('../workflow/akatsuki/workflows');
     const gateRes = runAkatsukiFinalGate((status && status.project_path) || process.cwd(), status, {
       taskDir,
       skip_if_not_applicable: false
     });
-    return Boolean(gateRes && gateRes.passed !== false);
-  } catch (_) {
+    return _isRecognizedPassingAkatsukiGate(gateRes);
+  } catch (err) {
+    swallow(err, 'workflow_dispatch:run_akatsuki_final_gate');
     return false;
   }
 }
@@ -410,6 +429,7 @@ function _evaluateReviewFile(taskDir: string, status: WorkflowStatusLike, tasks:
 }
 
 function _evaluateFallbackReview(status: WorkflowStatusLike): boolean {
+  if (_isAkatsukiSkipped(status)) return false;
   const review = (status.review || {}) as Record<string, unknown>;
   const confidence = review.confidence !== undefined ? review.confidence : (review.confidence_score !== undefined ? review.confidence_score : 0);
   const confidencePass = typeof confidence === 'number' && !isNaN(confidence) && confidence >= MINIMUM_CONFIDENCE;
@@ -418,7 +438,8 @@ function _evaluateFallbackReview(status: WorkflowStatusLike): boolean {
   const aiSlopPass = review.ai_slop_clean === true
     && typeof aiSlopFindings === 'number' && !isNaN(aiSlopFindings) && aiSlopFindings === 0;
   const advisorPass = _checkAdvisorPass(review, status);
-  const akatsukiGatePass = status.akatsuki_gate ? status.akatsuki_gate.passed !== false : true;
+  const akatsukiGate = status.akatsuki_gate || status.akatsuki_final_gate;
+  const akatsukiGatePass = _isRecognizedPassingAkatsukiGate(akatsukiGate);
 
   return Boolean(
     review.approved === true && advisorPass && confidencePass && aiSlopPass &&

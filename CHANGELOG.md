@@ -1,3 +1,19 @@
+## [2.2.29] - 2026-12-09
+
+### Fixed
+
+- **Interactive `/konoha` session enforcement, `spawn_pending` parent-write lock, and Gate 2 stop/settle guards across CLI harnesses (Issue #57)**:
+  - **Shared active-session tracker (`packages/domain/src/workflow/sannin-orchestrator/active_sessions.ts`, `packages/primitives/src/workflow_hook_snippet.ts`, `src/mcp/workflow_common.ts`, `packages/domain/src/workflow/sannin-orchestrator/workflow_reminder.ts`)**: `saveWorkflowStatus` and `workflow_reminder.js` persist lightweight active workflow state (`phase`, `spawn_pending`, `awaiting_human`, `completed`, `active_child_dispatches`) to `~/.konoha/runtime/active_sessions.json` (`KONOHA_HOME`-aware for sandboxed tests).
+  - **Claude Code & Command Code (`src/mcp_clients/claude_code_hooks.ts`, `src/mcp_clients/claude_code.ts`, `src/mcp_clients/command_code.ts`, `src/mcp_clients/command_code_hooks.ts`)**: interactive `/konoha` sessions enforce native/bash guardrails without requiring child-only env vars; `PreToolUse` blocks parent inline `Edit`/`Write`/`MultiEdit`/`write_file`/`edit_file` during `spawn_pending` while exempting active `Agent`/`Task` dispatches tracked via `PreToolUse`/`PostToolUse`; `Stop` hooks (`konoha-stop-gate.js` / `konoha-native-blocker-cc.js`) block premature completion until Gate 2 finishes while honoring `awaiting_human` pauses and `stop_hook_active` loop guards.
+  - **Pi, OMP & OpenCode (`src/pi_blocker_template.ts`, `src/omp_blocker_template.ts`, `src/omp_manager.ts`, `src/opencode_plugin_template.ts`, `src/opencode_manager.ts`)**: Pi registers `/konoha` via `pi.registerCommand`, blocks parent `write`/`edit` during `spawn_pending`, and enforces `agent_before_settle`; `ensureOmpSetup` now deploys/refreshes `~/.omp/agent/extensions/konoha-blocker.ts` with `/konoha` command registration, `code_search`, and `session_stop` Gate 2 guard (replacing stale `semble` extensions); `ensureOpenCodeSetup` deploys `~/.config/opencode/plugins/konoha.ts` enforcing `chat.message`, `command.execute.before`, `tool.execute.before`, and `tool.execute.after`.
+- **Jonin skill preview & `full_sdlc` website routing recovery (`src/mcp/build_spec_common.ts`, `src/mcp/memory_subagent_runner.ts`, `src/mcp/workflow_sannin_routing.ts`, `src/client_commands.ts`)**:
+  - Restored `fetchSkillPreview` from `40` to `260` characters (embedding `jonin-skill/reference-style-design` alongside framework UI/motion refs within `< 12,000` B) and `_loadSkillsContent` from `45` raw chars to `320` YAML-stripped characters (prioritizing `reference-style-design`, `<fw>-ui-expert`, and `motion-<fw>` within the `8,000`-byte subagent budget).
+  - Kept website/UI nouns and expanded `Run the Konoha workflow for:` prompts on `full_sdlc`, and tightened `KONOHA_COMMAND_BODY` against inline edits during `spawn_pending`.
+
+### Tests
+
+- Extended `tests/test_ownership_and_hook_scoping.ts`, `tests/test_omp_manager.ts`, `tests/test_opencode_lazy_tool_surface.ts`, `tests/test_build_spec_framework_parity.ts`, and `tests/test_command_routing_and_spawning.ts` to cover interactive Claude/CommandCode `PreToolUse`/`PostToolUse`/`Stop` enforcement, Pi/OMP/OpenCode extensions, `260`-char embedded skill previews, and `full_sdlc` website routing.
+
 ## [2.2.28] - 2026-12-06
 
 ### Changed

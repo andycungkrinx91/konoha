@@ -63,6 +63,15 @@ function closeInboxConnection(): void {
   _connPath = null;
 }
 
+if (typeof dbModule.registerDbCloseListener === 'function') {
+  dbModule.registerDbCloseListener((targetDbPath) => {
+    if (!_conn) return;
+    if (targetDbPath === null || (_connPath && _connPath !== ':memory:' && path.resolve(path.normalize(_connPath)) === targetDbPath)) {
+      closeInboxConnection();
+    }
+  });
+}
+
 function _db(): Database {
   const isOpen = Boolean(_conn && (_conn as { open?: boolean }).open !== false);
   if (isOpen && _conn && _connPath === dbModule.DB_PATH) return _conn;

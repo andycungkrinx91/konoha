@@ -26,6 +26,8 @@ function runTests() {
     assert.strictEqual(kCmd.targetAgent, null);
     assert.strictEqual(kCmd.cleanPrompt, 'build a fullstack billing service and React dashboard');
     assert.strictEqual(classifyExecutionTrack('/konoha build a fullstack billing service and React dashboard'), 'full_sdlc', '/konoha must preserve full_sdlc track for complex prompts');
+    assert.strictEqual(classifyExecutionTrack('landing page for bakery'), 'full_sdlc', 'website build nouns without verb must still route to full_sdlc');
+    assert.strictEqual(classifyExecutionTrack('Run the Konoha workflow for: landing page'), 'full_sdlc', 'expanded /konoha prompt header must preserve full_sdlc');
 
     const subCmd = parseKonohaCommandInvocation('/anbu fix race condition in webhook handler');
     assert.strictEqual(subCmd.invocationMode, 'direct_subagent');
@@ -50,6 +52,9 @@ function runTests() {
     const wfStep1 = JSON.parse(wfStep1Raw);
     assert.strictEqual(wfStep1.phase, 'execute', 'Direct subagent invocation must bypass explore/plan and enter execute directly');
     assert.strictEqual(wfStep1.agent, 'anbu', 'Direct subagent invocation must dispatch only the requested subagent');
+
+    fs.mkdirSync(path.join(tmpBase, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(tmpBase, 'src', 'webhook.js'), 'module.exports = {};\n', 'utf8');
 
     reportFromAgent({
       agentName: 'anbu',

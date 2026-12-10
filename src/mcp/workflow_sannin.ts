@@ -198,10 +198,24 @@ function routeByKeywordsWithPrompt(
   const promptLower = sanitizePromptForRouting(effectiveText);
   let bestAgent = _findBestAgentFromDb(promptLower);
 
+  const {
+    isSecurityAuditIntent,
+    hasNonScaffoldConstraint,
+    hasCodeMutationOrBuildIntent,
+    hasReadOnlyReviewIntent,
+    detectArtifactOutputIntent,
+    resolveSignalOverrideAgent
+  } = require('./gate1_refinement_router') as typeof import('./gate1_refinement_router');
   if (!bestAgent) {
-    if (/\b(c|c\+\+|clang|llvm|allocator|buffer overflow|memory leak|backend|devops|api|database|server|refactor|python|module|split)\b/i.test(promptLower)) {
+    if (isSecurityAuditIntent(effectiveText)) {
+      bestAgent = 'akatsuki';
+    } else if (detectArtifactOutputIntent(effectiveText).wantsReport && !hasCodeMutationOrBuildIntent(effectiveText)) {
+      bestAgent = 'tokubetsu-jonin';
+    } else if (hasReadOnlyReviewIntent(effectiveText)) {
+      bestAgent = 'genin';
+    } else if (/\b(c|c\+\+|clang|llvm|allocator|buffer overflow|memory leak|backend|devops|api|database|server|refactor|python|module|split)\b/i.test(promptLower)) {
       bestAgent = 'anbu';
-    } else if (/\b(frontend|ui|css|html|tailwind|component|react|vue|svelte|ecommerce|storefront|shop|catalog|website)\b/i.test(promptLower)) {
+    } else if (!hasNonScaffoldConstraint(effectiveText) && /\b(frontend|ui|css|html|tailwind|component|react|vue|svelte|ecommerce|storefront|shop|catalog|website)\b/i.test(promptLower)) {
       bestAgent = 'jonin';
     } else if (/\b(3d|blender|manifold|glb|gltf|three\.js|threejs|mesh|procedural 3d|spatial)\b/i.test(promptLower)) {
       bestAgent = 'yamanaka';
@@ -209,29 +223,11 @@ function routeByKeywordsWithPrompt(
       bestAgent = 'kage';
     }
   }
-  const systemsSignals = [
-    'buffer overflow', 'memory allocator', 'memory leak', 'allocator', 'segfault',
-    'core dump', 'valgrind', 'clang', 'c++'
-  ];
-  const writeSignals = ['prd', 'write a prd', 'technical doc', 'write the doc', 'draft the doc', 'write docs', 'author', 'write a spec'];
-  const securitySignals = [
-    'security audit', 'penetration test', 'pentest', 'red team', 'blue team',
-    'vulnerability scan', 'vuln scan', 'cve audit', 'owasp check', 'security review',
-    'exploit verification', 'guardian scan', 'security assessment', 'cve'
-  ];
-  const spatialSignals = ['text-to-3d', 'image-to-3d', 'blender headless', 'manifold-3d', 'export glb', '3d model'];
-  const signalTable: Array<[string[], string]> = [
-    [systemsSignals, 'anbu'],
-    [writeSignals, 'tokubetsu_jonin'],
-    [securitySignals, 'akatsuki'],
-    [spatialSignals, 'yamanaka']
-  ];
-  let overridden = false;
-  for (const [signals, agent] of signalTable) {
-    if (signals.some((sig) => hasWholePhrase(promptLower, sig))) {
-      bestAgent = agent;
-      overridden = true;
-    }
+  const signalAgent = resolveSignalOverrideAgent(promptLower, hasWholePhrase);
+  const overridden = Boolean(signalAgent);
+  if (signalAgent) bestAgent = signalAgent;
+  if (!overridden && detectArtifactOutputIntent(effectiveText).wantsReport && !isSecurityAuditIntent(effectiveText) && !hasCodeMutationOrBuildIntent(effectiveText)) {
+    bestAgent = 'tokubetsu-jonin';
   }
   if (options.precomputedAgent && !overridden) return options.precomputedAgent;
   return bestAgent;
@@ -502,7 +498,7 @@ function _prepareSanninDispatch(
   _parallelMod.recordSanninTaskStatusAndFlow({
     sdlcManager, taskId, effPrompt, sdlcConfig, dorResult, executionTrack, editDiscipline, flowHash,
     routedSkills, resolvedProjPath, resolvedSessionId, actClient, resolvedTaskDir,
-    route, invocationMode, directSubagent,
+    route, invocationMode, directSubagent, selectedAgent, parallelWorkstreams,
     loadStatus: loadWorkflowStatus as (dir: string) => AnyRec,
     saveStatus: saveWorkflowStatus as (dir: string, st: AnyRec) => void,
     initAdvisor: initAdvisorSessionSupervisor

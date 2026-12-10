@@ -207,21 +207,9 @@ function tokenEfficientGrep(args: AnyRec = {}): ToolResult {
   }
   const dirPath = args.dir || args.path || args.file_path || args.directory || args.dir_path || args.DirectoryPath || '.';
   const resolvedDir = resolveInputPath(dirPath);
+  const finalGlob = glob || file_glob || args.Glob;
 
-  let finalDir = resolvedDir;
-  let finalGlob = glob || file_glob || args.Glob;
-  try {
-    const stat = fs.statSync(resolvedDir);
-    if (stat.isFile()) {
-      finalDir = path.dirname(resolvedDir);
-      // Only search this specific file
-      finalGlob = path.basename(resolvedDir);
-    }
-  } catch (_) {
-    // Ignore error, let worker handle if missing
-  }
-
-  const payload: AnyRec = { pattern, dir: finalDir, workspace: getWorkspaceRoot() };
+  const payload: AnyRec = { pattern, dir: resolvedDir, workspace: getWorkspaceRoot() };
   if (finalGlob) payload.glob = finalGlob;
   const effIgnoreCase = ignore_case !== undefined ? ignore_case : CaseInsensitive;
   if (effIgnoreCase !== undefined) payload.ignore_case = effIgnoreCase;
@@ -231,9 +219,14 @@ function tokenEfficientGrep(args: AnyRec = {}): ToolResult {
 }
 
 function getFileStructure(args: AnyRec = {}): ToolResult {
-  const filePath = args.path || args.file_path || args.filepath || args.dir_path || args.dir || args.DirectoryPath || '.';
+  const filePath = args.path || args.file_path || args.filepath || args.FilePath || args.Path || args.dir_path || args.dir || args.DirectoryPath || '.';
   const resolved = resolveInputPath(filePath);
-  return { ...getGetFileStructureWorker()({ path: resolved, workspace: getWorkspaceRoot() } as AnyRec) };
+  const payload: AnyRec = { path: resolved, workspace: getWorkspaceRoot() };
+  if (args.page !== undefined) payload.page = args.page;
+  if (args.limit !== undefined) payload.limit = args.limit;
+  if (args.page_size !== undefined) payload.page_size = args.page_size;
+  if (args.max_entries !== undefined) payload.max_entries = args.max_entries;
+  return { ...getGetFileStructureWorker()(payload as AnyRec) };
 }
 
 function findFilesClean(args: AnyRec = {}): ToolResult {
@@ -321,6 +314,7 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
   save_project_context: (a) => runNodeSkillTool('save_project_context', a),
   query_project_memory: (a) => runNodeSkillTool('query_project_memory', a),
   web_search: (a) => runNodeSkillTool('web_search', a),
+  image_search: (a) => runNodeSkillTool('image_search', a),
   migrate_skills: (a) => runNodeSkillTool('migrate_skills', a),
   save_persona_memory: (a) => runNodeSkillTool('save_persona_memory', a),
   query_persona_memory: (a) => runNodeSkillTool('query_persona_memory', a),
@@ -343,7 +337,7 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
   qa_codify: (a) => require('./workflow/qa-automation/qa_tools').qaCodify(a),
   qa_e2e_run: (a) => require('./workflow/qa-automation/qa_tools').qaE2eRun(a),
   use_skills: (a) => runNodeSkillTool('use_skills', a),
-  anti_slop: (a) => runNodeSkillToolAsync('anti_slop', a),
+  anti_slop: (a) => runNodeSkillTool('anti_slop', a),
   get_soul: (a) => runNodeSkillTool('get_soul', a),
   document_create: (a) => runNodeSkillTool('document_create', a),
   spreadsheet_create: (a) => runNodeSkillTool('spreadsheet_create', a),
@@ -366,6 +360,7 @@ const ASYNC_TOOL_HANDLERS: Record<string, ToolHandler> = {
   chunin: (a) => runNodeSkillToolAsync('chunin', a),
   tokubetsu_jonin: (a) => runNodeSkillToolAsync('tokubetsu_jonin', a),
   genin: (a) => runNodeSkillToolAsync('genin', a),
+  report_from_agent: (a) => runNodeSkillToolAsync('report_from_agent', a),
   code_index: (a) => getCodeIntelTools().code_index_async(a),
   code_search: (a) => getCodeIntelTools().code_search_async(a),
   code_symbol: (a) => getCodeIntelTools().code_symbol_async(a),
@@ -373,7 +368,17 @@ const ASYNC_TOOL_HANDLERS: Record<string, ToolHandler> = {
   code_impact: (a) => getCodeIntelTools().code_impact_async(a),
   code_related: (a) => getCodeIntelTools().code_related_async(a),
   qa_e2e_run: (a) => require('./workflow/qa-automation/qa_tools').qaE2eRunAsync(a),
-  image_search: (a) => require('./mcp/image_search').runImageSearch(String(a.query || ''), Number(a.num_results) || 5, String(a.agent || '') || null)
+  anti_slop: (a) => runNodeSkillToolAsync('anti_slop', a),
+  web_search: (a) => runNodeSkillToolAsync('web_search', a),
+  image_search: (a) => runNodeSkillToolAsync('image_search', a),
+  website_ai_detector: (a) => runNodeSkillToolAsync('website_ai_detector', a),
+  docs_ai_detector: (a) => runNodeSkillToolAsync('docs_ai_detector', a),
+  document_create: (a) => runNodeSkillToolAsync('document_create', a),
+  spreadsheet_create: (a) => runNodeSkillToolAsync('spreadsheet_create', a),
+  presentation_create: (a) => runNodeSkillToolAsync('presentation_create', a),
+  diagram_create: (a) => runNodeSkillToolAsync('diagram_create', a),
+  diagram_export: (a) => runNodeSkillToolAsync('diagram_export', a),
+  animation_export: (a) => runNodeSkillToolAsync('animation_export', a)
 };
 
 function sanitizeValidationArgsForSchema(

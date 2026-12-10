@@ -245,17 +245,8 @@ runTest('6. ensureProjectKonohaGuardPlugin skips user repos and supports copied 
     fs.rmSync(userProject, { recursive: true, force: true });
   }
 
-  const fakeKonoha = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-guard-deploy-'));
+  const fakeKonoha = createTempKonohaFixture('konoha-guard-deploy-');
   try {
-    const dirType = process.platform === 'win32' ? 'junction' : 'dir';
-    if (fs.existsSync(path.join(REPO_ROOT, 'dist'))) {
-      fs.symlinkSync(path.join(REPO_ROOT, 'dist'), path.join(fakeKonoha, 'dist'), dirType);
-    }
-    fs.symlinkSync(path.join(REPO_ROOT, 'src'), path.join(fakeKonoha, 'src'), dirType);
-    fs.symlinkSync(path.join(REPO_ROOT, 'bin'), path.join(fakeKonoha, 'bin'), dirType);
-    fs.mkdirSync(path.join(fakeKonoha, 'scripts'), { recursive: true });
-    fs.writeFileSync(path.join(fakeKonoha, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.22' }));
-    fs.copyFileSync(GUARD_CLI, path.join(fakeKonoha, 'scripts', 'konoha_project_mcp_guard.ts'));
 
     // Materialize the plugin via ensureProjectKonohaGuardPlugin and verify copied nested CLI works
     const ensured = ensureProjectKonohaGuardPlugin(fakeKonoha);
@@ -317,6 +308,22 @@ runTest('7. Tracked .agents plugin copies match what the generator emits', () =>
     );
   }
 
+  const trackedGuard = require(path.join(trackedDir, 'guard.ts'));
+  assert.deepStrictEqual([...trackedGuard.SUPPORTED_HARNESSES], [...SUPPORTED_HARNESSES]);
+  assert.strictEqual(Object.keys(trackedGuard.interceptors).length, 8);
+  const trackedAgy = trackedGuard.interceptors.antigravity({ cwd: REPO_ROOT, tool_name: 'grep_search', tool_input: { SearchPath: REPO_ROOT, Query: 'runSannin' } });
+  assert.strictEqual(trackedAgy.decision, 'deny', 'tracked guard.ts antigravity interceptor must deny raw search');
+  assert.throws(
+    () => trackedGuard.interceptors.opencode({ cwd: REPO_ROOT, tool_name: 'Grep', tool_input: { pattern: 'x', path: REPO_ROOT } }),
+    /KONOHA_MCP_REQUIRED_SEARCH|rejected in the Konoha repository/i
+  );
+  const trackedEval = trackedGuard.evaluateProjectMcpGuardrail({ cwd: REPO_ROOT, tool_name: 'read_file', tool_input: { path: path.join(REPO_ROOT, 'src', 'server.js') } }, { harness: 'claude' });
+  assert.strictEqual(trackedEval.allowed, false);
+  const trackedHandled = trackedGuard.handleHarnessToolCall('claude', { cwd: REPO_ROOT, tool_name: 'read_file', tool_input: { path: path.join(REPO_ROOT, 'src', 'server.js') } });
+  assert.strictEqual(trackedHandled.evaluation.allowed, false);
+  assert.strictEqual(trackedHandled.response.hookSpecificOutput.permissionDecision, 'deny');
+  assert.ok(fs.readFileSync(path.join(trackedDir, 'guard.ts'), 'utf8').includes("'src', 'project_konoha_mcp_guardrail.ts'"), 'guard.ts must keep .ts source fallback');
+
   // The symlink that broke CI was one file in this directory. A walk over the
   // whole tracked tree is what stops the next hand-added mirror link: a mode
   // 120000 entry checks out on Windows as a text file holding the target path.
@@ -335,18 +342,9 @@ runTest('7. Tracked .agents plugin copies match what the generator emits', () =>
 });
 
 runTest('8. A stale symlink in the plugin dir is replaced, not written through', () => {
-  const fakeKonoha = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-guard-symlink-'));
+  const fakeKonoha = createTempKonohaFixture('konoha-guard-symlink-');
   const sentinel = path.join(fakeKonoha, 'sentinel.js');
   try {
-    const dirType = process.platform === 'win32' ? 'junction' : 'dir';
-    if (fs.existsSync(path.join(REPO_ROOT, 'dist'))) {
-      fs.symlinkSync(path.join(REPO_ROOT, 'dist'), path.join(fakeKonoha, 'dist'), dirType);
-    }
-    fs.symlinkSync(path.join(REPO_ROOT, 'src'), path.join(fakeKonoha, 'src'), dirType);
-    fs.symlinkSync(path.join(REPO_ROOT, 'bin'), path.join(fakeKonoha, 'bin'), dirType);
-    fs.mkdirSync(path.join(fakeKonoha, 'scripts'), { recursive: true });
-    fs.writeFileSync(path.join(fakeKonoha, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.22' }));
-    fs.copyFileSync(GUARD_CLI, path.join(fakeKonoha, 'scripts', 'konoha_project_mcp_guard.ts'));
 
     const dest = path.join(fakeKonoha, '.agents', 'plugins', 'konoha-mcp-guard', 'scripts', 'konoha_project_mcp_guard.ts');
     fs.mkdirSync(path.dirname(dest), { recursive: true });

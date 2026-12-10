@@ -12,7 +12,6 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { buildPiBlockerExtensionSource } from './pi_blocker_template';
 import { fileExists, readJsonSafe, ensureDirSafe } from './pi_fs_helpers';
 import { AISLOP_PACKAGE, getDeployableAgents, getDeployableAgentNames, spawnCommandSync } from '@konoha/kernel';
@@ -153,7 +152,10 @@ function deployPiContract(
   const explicitTarget = typeof targetFile === 'string' ? targetFile : opts.targetFile;
   try {
     const modExports = module.exports as { PI_AGENTS_MD?: string } | undefined;
-    const destFile = explicitTarget || (opts.home ? path.join(opts.home, '.pi', 'agent', 'AGENTS.md') : ((modExports && modExports.PI_AGENTS_MD) || PI_AGENTS_MD));
+    const destFile = explicitTarget
+      || (opts.agentDir
+        ? path.join(opts.agentDir, 'AGENTS.md')
+        : (opts.home ? path.join(opts.home, '.pi', 'agent', 'AGENTS.md') : ((modExports && modExports.PI_AGENTS_MD) || PI_AGENTS_MD)));
     ensureDirSafe(path.dirname(destFile));
     const existing = fileExists(destFile) ? fs.readFileSync(destFile, 'utf-8') : '';
     const sanitized = stripStalePiMandates(existing);
@@ -215,7 +217,7 @@ function deployPiRtkRule(silent = true): { ok: true; changed: boolean; path: str
   }
   try {
     ensureDirSafe(PI_AGENT_DIR);
-    const res = spawnSync(rtkCmd, ['init', '-g', '--agent', 'pi', '--auto-patch'], {
+    const res = spawnCommandSync(rtkCmd, ['init', '-g', '--agent', 'pi', '--auto-patch'], {
       encoding: 'utf-8',
       timeout: 30000,
       windowsHide: true
@@ -261,7 +263,7 @@ function _uninstallPiRtkExtension(): boolean {
   try {
     const rtkCmd = getRtkCommandSafe();
     if (rtkCmd) {
-      const res = spawnSync(rtkCmd, ['init', '-g', '--agent', 'pi', '--uninstall'], {
+      const res = spawnCommandSync(rtkCmd, ['init', '-g', '--agent', 'pi', '--uninstall'], {
         encoding: 'utf-8', timeout: 30000, windowsHide: true
       });
       return res.status === 0;
@@ -288,7 +290,8 @@ function deployPiBlockerExtension(
 ): { ok: true; changed: boolean; path: string } | { ok: false; reason: string; error: string } {
   const opts = typeof silent === 'object' && silent !== null ? silent : options;
   const isSilent = typeof silent === 'boolean' ? silent : (opts.silent !== false);
-  const targetExtDir = opts.home ? path.join(opts.home, '.pi', 'agent', 'extensions') : path.join(PI_AGENT_DIR, 'extensions');
+  const targetAgentDir = opts.agentDir || (opts.home ? path.join(opts.home, '.pi', 'agent') : PI_AGENT_DIR);
+  const targetExtDir = path.join(targetAgentDir, 'extensions');
   const targetExtFile = path.join(targetExtDir, 'konoha-blocker.ts');
   try {
     ensureDirSafe(targetExtDir);
@@ -319,8 +322,9 @@ function removePiBlockerExtension(silent = true): boolean {
   }
 }
 
-function isPiInstalled(): boolean {
-  if (fileExists(path.join(HOME, '.pi', 'agent'))) return true;
+function isPiInstalled(options: PiOptions = {}): boolean {
+  const agentDir = options.agentDir || (options.home ? path.join(options.home, '.pi', 'agent') : PI_AGENT_DIR);
+  if (fileExists(agentDir)) return true;
   try {
     const res = spawnCommandSync('pi', ['--version'], { encoding: 'utf-8', timeout: 8000 });
     return res.status === 0;
@@ -374,7 +378,8 @@ function ensureAdapterPackage(
 ): { ok: boolean; changed?: boolean; reason?: string; error?: string } {
   const opts = typeof silent === 'object' && silent !== null ? silent : options;
   const isSilent = typeof silent === 'boolean' ? silent : (opts.silent !== false);
-  const settingsPath = opts.settingsPath || (opts.home ? path.join(opts.home, '.pi', 'agent', 'settings.json') : PI_SETTINGS);
+  const agentDir = opts.agentDir || (opts.home ? path.join(opts.home, '.pi', 'agent') : PI_AGENT_DIR);
+  const settingsPath = opts.settingsPath || path.join(agentDir, 'settings.json');
   if (!fileExists(settingsPath)) {
     return { ok: false, reason: 'pi-settings-missing' };
   }
@@ -401,11 +406,28 @@ function registerPiMcp(
   const silent = typeof silentOrOptions === 'boolean' ? silentOrOptions : (silentOrOptions.silent !== false);
   const options: PiOptions = typeof silentOrOptions === 'object' && silentOrOptions !== null ? silentOrOptions : {};
   const targetDir = options.agentDir || (options.home ? path.join(options.home, '.pi', 'agent') : PI_AGENT_DIR);
-  const targetMcp = options.configPath || (options.home ? path.join(targetDir, 'mcp.json') : PI_MCP_CONFIG);
+  const targetMcp = options.configPath || path.join(targetDir, 'mcp.json');
 
   try {
     ensureDirSafe(targetDir);
-    const config = (fileExists(targetMcp) ? asObject(readJsonSafe(targetMcp)) : null) || {};
+    let config: Record<string, unknown> = {};
+    if (fileExists(targetMcp)) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(fs.readFileSync(targetMcp, 'utf-8'));
+      } catch (parseErr) {
+        const msg = `Existing Pi MCP config is invalid JSON (${targetMcp}): ${errMessage(parseErr)}`;
+        if (!silent) console.warn(`⚠ ${msg}`);
+        return { ok: false, reason: 'pi-mcp-config-corrupt', error: msg };
+      }
+      const parsedObj = asObject(parsed);
+      if (!parsedObj) {
+        const msg = `Existing Pi MCP config root must be a JSON object: ${targetMcp}`;
+        if (!silent) console.warn(`⚠ ${msg}`);
+        return { ok: false, reason: 'pi-mcp-config-corrupt', error: msg };
+      }
+      config = parsedObj;
+    }
     if (!asObject(config.mcpServers)) config.mcpServers = {};
     const servers = config.mcpServers as Record<string, unknown>;
 
@@ -490,11 +512,11 @@ function ensurePiSetup(options: PiOptions = {}): {
     skipDetection = false
   } = options;
 
-  if (!force && !skipDetection && !isPiInstalled()) {
+  if (!force && !skipDetection && !isPiInstalled(options)) {
     return { ok: false, reason: 'pi-not-installed' };
   }
   const agentDir = options.agentDir || (options.home ? path.join(options.home, '.pi', 'agent') : PI_AGENT_DIR);
-  const settingsPath = options.settingsPath || (options.home ? path.join(agentDir, 'settings.json') : PI_SETTINGS);
+  const settingsPath = options.settingsPath || path.join(agentDir, 'settings.json');
   ensureDirSafe(agentDir);
 
   if (!fileExists(settingsPath)) {
@@ -504,12 +526,13 @@ function ensurePiSetup(options: PiOptions = {}): {
       return { ok: false, reason: 'pi-settings-unavailable', error: errMessage(err) };
     }
   }
-  const adapter = ensureAdapterPackage(silent, { ...options, settingsPath });
-  const registration = registerPiMcp(pythonCmd, serverPath, { ...options, silent });
+  const adapter = ensureAdapterPackage(silent, { ...options, agentDir, settingsPath });
+  if (!adapter.ok) return adapter;
+  const registration = registerPiMcp(pythonCmd, serverPath, { ...options, agentDir, silent });
   if (!registration.ok) return registration;
   const rtk = deployPiRtkRule(silent);
-  const contract = deployPiContract(silent, null, options);
-  const blocker = deployPiBlockerExtension(silent, options);
+  const contract = deployPiContract(silent, null, { ...options, agentDir });
+  const blocker = deployPiBlockerExtension(silent, { ...options, agentDir });
   const piAgentsDir = path.join(agentDir, 'agents');
   ensureDirSafe(piAgentsDir);
   const deployedAgents = deployPiAgentProfiles(piAgentsDir, { silent });
@@ -546,9 +569,9 @@ function hasPiSubagentSupport(options: PiOptions = {}): boolean {
   return false;
 }
 
-function _readPiMcpServerFlags(): { mcpKonoha: boolean; mcpAislop: boolean } {
-  if (!fileExists(PI_MCP_CONFIG)) return { mcpKonoha: false, mcpAislop: false };
-  const config = asObject(readJsonSafe(PI_MCP_CONFIG));
+function _readPiMcpServerFlags(mcpConfigPath: string = PI_MCP_CONFIG): { mcpKonoha: boolean; mcpAislop: boolean } {
+  if (!fileExists(mcpConfigPath)) return { mcpKonoha: false, mcpAislop: false };
+  const config = asObject(readJsonSafe(mcpConfigPath));
   const servers = config ? asObject(config.mcpServers) : null;
   return {
     mcpKonoha: Boolean(servers && servers['konoha']),
@@ -556,17 +579,17 @@ function _readPiMcpServerFlags(): { mcpKonoha: boolean; mcpAislop: boolean } {
   };
 }
 
-function _isPiAdapterPackageInstalled(): boolean {
-  if (!fileExists(PI_SETTINGS)) return false;
-  const settings = asObject(readJsonSafe(PI_SETTINGS));
+function _isPiAdapterPackageInstalled(settingsPath: string = PI_SETTINGS): boolean {
+  if (!fileExists(settingsPath)) return false;
+  const settings = asObject(readJsonSafe(settingsPath));
   if (!settings || !Array.isArray(settings.packages)) return false;
   return _isAdapterPackagePresent(settings.packages);
 }
 
-function _readPiAgentsContent(): string {
-  if (!fileExists(PI_AGENTS_MD)) return '';
+function _readPiAgentsContent(agentsMdPath: string = PI_AGENTS_MD): string {
+  if (!fileExists(agentsMdPath)) return '';
   try {
-    return fs.readFileSync(PI_AGENTS_MD, 'utf-8');
+    return fs.readFileSync(agentsMdPath, 'utf-8');
   } catch (_) {
     return '';
   }
@@ -584,15 +607,21 @@ function readPiAgentProfileNames(agentsDir: string): string[] {
 }
 
 function getPiStatus(options: PiOptions = {}) {
-  const installed = isPiInstalled();
-  const { mcpKonoha, mcpAislop } = _readPiMcpServerFlags();
-  const adapterInstalled = _isPiAdapterPackageInstalled();
-  const subagentExtensionInstalled = hasPiSubagentSupport(options);
-  const blockerDeployed = fileExists(PI_BLOCKER_EXTENSION);
-  const agentsContent = _readPiAgentsContent();
-  const rtkRuleDeployed = fileExists(PI_RTK_EXTENSION) || agentsContent.includes(RTK_BLOCK_START);
-  const contractDeployed = agentsContent.includes('<!-- KONOHA-CONTRACT-START -->');
   const agentDir = options.agentDir || (options.home ? path.join(options.home, '.pi', 'agent') : PI_AGENT_DIR);
+  const mcpConfigPath = options.configPath || path.join(agentDir, 'mcp.json');
+  const settingsPath = options.settingsPath || path.join(agentDir, 'settings.json');
+  const agentsMdPath = options.targetFile || path.join(agentDir, 'AGENTS.md');
+  const blockerExtPath = path.join(agentDir, 'extensions', 'konoha-blocker.ts');
+  const rtkExtPath = path.join(agentDir, 'extensions', 'rtk.ts');
+
+  const installed = isPiInstalled(options);
+  const { mcpKonoha, mcpAislop } = _readPiMcpServerFlags(mcpConfigPath);
+  const adapterInstalled = _isPiAdapterPackageInstalled(settingsPath);
+  const subagentExtensionInstalled = hasPiSubagentSupport({ ...options, agentDir, settingsPath });
+  const blockerDeployed = fileExists(blockerExtPath);
+  const agentsContent = _readPiAgentsContent(agentsMdPath);
+  const rtkRuleDeployed = fileExists(rtkExtPath) || agentsContent.includes(RTK_BLOCK_START);
+  const contractDeployed = agentsContent.includes('<!-- KONOHA-CONTRACT-START -->');
   const agentProfiles = readPiAgentProfileNames(path.join(agentDir, 'agents'));
   const missingAgentProfiles = getDeployableAgentNames().filter((name) => !agentProfiles.includes(name));
 
@@ -609,7 +638,7 @@ function getPiStatus(options: PiOptions = {}) {
     agentProfiles,
     missingAgentProfiles,
     agentRosterComplete: missingAgentProfiles.length === 0,
-    configPath: PI_MCP_CONFIG
+    configPath: mcpConfigPath
   };
 }
 

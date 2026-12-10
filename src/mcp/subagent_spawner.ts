@@ -8,103 +8,38 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawn, spawnSync, type ChildProcessByStdio } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
-import { getDeployableAgentNames, normalizeAgentName } from '@konoha/kernel';
+import { getDeployableAgentNames, normalizeAgentName, swallow } from '@konoha/kernel';
 import { appendBounded, parseJsonlOutput } from './subagent_output';
 import {
-  HARNESS_PATH_ORDER,
-  HARNESS_BINARIES,
-  HARNESS_BINARY_CANDIDATES,
-  canonicalClientKey,
-  findExecutableOnPath,
-  resolveHarnessBinary,
-  resolveInstalledHarnessClient,
-  harnessInvocation,
-  buildHarnessCommand,
-  windowsKillInvocation,
-  mergeOpenCodeChildConfig,
-  resolveClaudeFallbackModels,
-  isModelNotFoundExit,
-  extractStructuredSpawnError,
-  serializeSpawnContext,
-  type HarnessCommandOptions,
-  type HarnessCommandSpec
+  HARNESS_PATH_ORDER, HARNESS_BINARIES, HARNESS_BINARY_CANDIDATES, canonicalClientKey,
+  findExecutableOnPath, resolveHarnessBinary, resolveInstalledHarnessClient, harnessInvocation,
+  buildHarnessCommand, windowsKillInvocation, mergeOpenCodeChildConfig, resolveClaudeFallbackModels,
+  isModelNotFoundExit, extractStructuredSpawnError, serializeSpawnContext,
+  type HarnessCommandOptions, type HarnessCommandSpec
 } from './subagent_spawner_harness';
 
 export {
-  HARNESS_PATH_ORDER,
-  HARNESS_BINARIES,
-  HARNESS_BINARY_CANDIDATES,
-  canonicalClientKey,
-  findExecutableOnPath,
-  resolveHarnessBinary,
-  resolveInstalledHarnessClient,
-  buildHarnessCommand,
-  windowsKillInvocation,
-  harnessInvocation as buildRawHarnessInvocation,
-  type HarnessCommandOptions,
-  type HarnessCommandSpec
+  HARNESS_PATH_ORDER, HARNESS_BINARIES, HARNESS_BINARY_CANDIDATES, canonicalClientKey,
+  findExecutableOnPath, resolveHarnessBinary, resolveInstalledHarnessClient, buildHarnessCommand,
+  windowsKillInvocation, harnessInvocation as buildRawHarnessInvocation,
+  type HarnessCommandOptions, type HarnessCommandSpec
 };
 
-interface SpawnDescriptor {
-  supported: boolean;
-  client: string;
-  tool?: string | null;
-  generic?: boolean;
-  headlessBin?: string;
-  error?: string;
-}
-
-export interface SpawnCapabilityResult {
-  ok: boolean;
-  client: string;
-  descriptor?: SpawnDescriptor;
-  payload?: Record<string, unknown>;
-}
-
+interface SpawnDescriptor { supported: boolean; client: string; tool?: string | null; generic?: boolean; headlessBin?: string; error?: string; }
+export interface SpawnCapabilityResult { ok: boolean; client: string; descriptor?: SpawnDescriptor; payload?: Record<string, unknown>; }
 export interface SpawnOptions {
-  agent?: string;
-  client?: string;
-  task?: string;
-  fullPrompt?: string;
-  context?: unknown;
-  constraints?: string | null;
-  skills?: string[];
-  projectPath?: string;
-  cwd?: string;
-  taskDir?: string | null;
-  sessionId?: string | null;
-  flowHash?: string | null;
-  taskId?: string | null;
-  autoReport?: boolean;
-  dispatchId?: string | null;
-  execute?: boolean;
-  harnessBin?: string;
-  pathEnv?: string;
-  timeoutMs?: number;
-  killGraceMs?: number;
-  signal?: AbortSignal;
-  piSubagentSupported?: boolean;
-  model?: string;
-  [key: string]: unknown;
+  agent?: string; client?: string; task?: string; fullPrompt?: string; context?: unknown; constraints?: string | null;
+  skills?: string[]; projectPath?: string; cwd?: string; taskDir?: string | null; sessionId?: string | null;
+  flowHash?: string | null; taskId?: string | null; autoReport?: boolean; dispatchId?: string | null;
+  execute?: boolean; harnessBin?: string; pathEnv?: string; timeoutMs?: number; killGraceMs?: number;
+  signal?: AbortSignal; piSubagentSupported?: boolean; model?: string; [key: string]: unknown;
 }
-
 type SpawnedChild = ChildProcessByStdio<Writable, Readable, Readable>;
-
 interface PreparedSpawnSpec {
-  normalizedAgent: string;
-  capability: SpawnCapabilityResult;
-  projectPath: string;
-  effectiveCwd: string;
-  readOnly: boolean;
-  timeoutMs: number;
-  graceMs: number;
-  useHarnessBinary: boolean;
-  command: string;
-  args: string[];
-  windowsVerbatimArguments?: boolean;
-  stdinPayload: string | null;
-  promptText?: string;
-  fullPromptText?: string;
+  normalizedAgent: string; capability: SpawnCapabilityResult; projectPath: string; effectiveCwd: string;
+  readOnly: boolean; timeoutMs: number; graceMs: number; useHarnessBinary: boolean; command: string; args: string[];
+  windowsVerbatimArguments?: boolean; stdinPayload: string | null; promptText?: string; fullPromptText?: string;
+  resolvedModel?: string | null; pendingSteerAck?: { taskDir: string; ackIds: string[] } | null;
 }
 
 function _requireModule<T>(candidates: readonly string[]): T {
@@ -229,7 +164,13 @@ export function validateSpawnCapability(client = 'cli', options: SpawnOptions = 
 function _killProcessTree(child: SpawnedChild, force: boolean): void {
   if (!child.pid || !Number.isInteger(child.pid) || child.pid <= 1) return;
   if (process.platform !== 'win32') {
-    child.kill(force ? 'SIGKILL' : 'SIGTERM');
+    const sig: NodeJS.Signals = force ? 'SIGKILL' : 'SIGTERM';
+    try {
+      process.kill(-child.pid, sig);
+    } catch (groupErr) {
+      swallow(groupErr, 'subagent_spawner:kill_process_group');
+      try { child.kill(sig); } catch (killErr) { swallow(killErr, 'subagent_spawner:kill_child_fallback'); }
+    }
     return;
   }
   const { command, args } = windowsKillInvocation(child.pid, force);
@@ -237,50 +178,92 @@ function _killProcessTree(child: SpawnedChild, force: boolean): void {
 }
 
 function terminateChildGracefully(child: SpawnedChild | null | undefined, graceMs = KILL_GRACE_MS): void {
-  if (!child || child.killed || child.exitCode !== null || child.signalCode !== null) return;
-  try { _killProcessTree(child, false); } catch { /* ignore ESRCH */ }
+  if (!child) return;
+  const alreadyExited = child.killed || child.exitCode !== null || child.signalCode !== null;
+  if (!alreadyExited) {
+    try { _killProcessTree(child, false); } catch (err) { swallow(err, 'subagent_spawner:sigterm_tree'); }
+  }
   const killTimer = setTimeout(() => {
+    if (process.platform !== 'win32' && child.pid && Number.isInteger(child.pid) && child.pid > 1) {
+      // Escalate to SIGKILL on the whole process group even if the leader exited,
+      // so grandchildren that trapped SIGTERM cannot survive as orphans.
+      try { process.kill(-child.pid, 'SIGKILL'); } catch (err) { swallow(err, 'subagent_spawner:sigkill_group'); }
+    }
     if (child.exitCode === null && child.signalCode === null) {
-      try { _killProcessTree(child, true); } catch { /* ignore ESRCH */ }
+      try { _killProcessTree(child, true); } catch (err) { swallow(err, 'subagent_spawner:sigkill_tree'); }
     }
   }, graceMs);
   if (typeof killTimer.unref === 'function') killTimer.unref();
 }
 
+function _killActiveChildren(force: boolean): void {
+  for (const child of activeChildren) {
+    if (child.exitCode !== null || child.signalCode !== null) continue;
+    try { _killProcessTree(child, force); } catch (err) { swallow(err, 'subagent_spawner:kill_active_child'); }
+  }
+}
+
 function registerParentShutdownHooks(): void {
   if (shutdownHooksRegistered) return;
   shutdownHooksRegistered = true;
-  const cleanup = (): void => {
-    for (const child of activeChildren) terminateChildGracefully(child, 50);
-  };
-  process.once('exit', cleanup);
-  process.once('SIGINT', cleanup);
-  process.once('SIGTERM', cleanup);
+  process.once('exit', () => _killActiveChildren(true));
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(sig, () => {
+      _killActiveChildren(false);
+      try { process.kill(process.pid, sig); } catch { process.exit(sig === 'SIGINT' ? 130 : 143); }
+    });
+  }
 }
 
 export function getActiveChildCount(): number {
   return activeChildren.size;
 }
 
-function _injectPendingAdvisorSteers(
+function _collectPendingAdvisorSteers(
   taskDir: string | null | undefined,
   normalizedAgent: string,
-  constraints: string | null
-): string | null {
-  if (!taskDir) return constraints;
+  constraints: string | null,
+  fullPrompt?: string | null
+): { constraints: string | null; pendingSteerAck: { taskDir: string; ackIds: string[] } | null } {
+  if (!taskDir) return { constraints, pendingSteerAck: null };
   try {
     const steering = _requireModule<{
-      peekPendingAdvisorSteers: (dir: string, agent: string) => Array<{ id: string }>;
-      acknowledgeAdvisorSteers: (dir: string, agent: string, ids: string[]) => void;
-      formatSteerInjectionBlock: (pending: Array<{ id: string }>) => string;
+      peekPendingAdvisorSteers: (dir: string, agent: string) => Array<{ id: string; directive?: string }>;
+      formatSteerInjectionBlock: (pending: Array<{ id: string; directive?: string }>) => string;
     }>(['../workflow/kage-reviewer/advisor_steering', '../../src/workflow/kage-reviewer/advisor_steering']);
     const pending = steering.peekPendingAdvisorSteers(taskDir, normalizedAgent);
-    if (pending.length === 0) return constraints;
-    const steerBlock = steering.formatSteerInjectionBlock(pending);
-    steering.acknowledgeAdvisorSteers(taskDir, normalizedAgent, pending.map((s) => s.id));
-    return [steerBlock, constraints].filter(Boolean).join('\n\n');
-  } catch {
-    return constraints;
+    if (pending.length === 0) return { constraints, pendingSteerAck: null };
+    const existingText = `${constraints || ''}\n${fullPrompt || ''}`;
+    const unseen = pending.filter((s) => {
+      const directive = typeof s.directive === 'string' ? s.directive.trim() : '';
+      if (s.id && existingText.includes(s.id)) return false;
+      if (directive && existingText.includes(directive)) return false;
+      return true;
+    });
+    const ackIds = pending.map((s) => s.id).filter(Boolean);
+    const pendingSteerAck = ackIds.length > 0 ? { taskDir, ackIds } : null;
+    if (unseen.length === 0) return { constraints, pendingSteerAck };
+    const steerBlock = steering.formatSteerInjectionBlock(unseen);
+    if (existingText.includes(steerBlock)) return { constraints, pendingSteerAck };
+    return { constraints: [steerBlock, constraints].filter(Boolean).join('\n\n'), pendingSteerAck };
+  } catch (err) {
+    swallow(err, 'subagent_spawner:collect_pending_steers');
+    return { constraints, pendingSteerAck: null };
+  }
+}
+
+function _acknowledgePendingAdvisorSteers(
+  ack: { taskDir: string; ackIds: string[] } | null | undefined,
+  normalizedAgent: string
+): void {
+  if (!ack || !ack.taskDir || !Array.isArray(ack.ackIds) || ack.ackIds.length === 0) return;
+  try {
+    const steering = _requireModule<{
+      acknowledgeAdvisorSteers: (dir: string, agent: string, ids: string[]) => void;
+    }>(['../workflow/kage-reviewer/advisor_steering', '../../src/workflow/kage-reviewer/advisor_steering']);
+    steering.acknowledgeAdvisorSteers(ack.taskDir, normalizedAgent, ack.ackIds);
+  } catch (err) {
+    swallow(err, 'subagent_spawner:acknowledge_steers');
   }
 }
 
@@ -306,21 +289,41 @@ function _prepareSpawnSpec(options: SpawnOptions): { ok: true; spec: PreparedSpa
   }
 
   const projectPath = options.projectPath ? path.resolve(options.projectPath) : process.cwd();
-  const workDir = options.cwd ? path.resolve(options.cwd) : projectPath;
-  const effectiveCwd = fs.existsSync(workDir) ? workDir : process.cwd();
+  const explicitCwd = typeof options.cwd === 'string' && options.cwd.trim() ? path.resolve(options.cwd) : null;
+  if (explicitCwd && !fs.existsSync(explicitCwd)) {
+    return {
+      ok: false,
+      payload: {
+        ok: false, status: 'error', agent: normalizedAgent, client: capability.client,
+        spawn_state: 'directive_only', error_code: 'WORKTREE_CWD_MISSING',
+        error: `Explicit spawn working directory does not exist: ${explicitCwd}`
+      }
+    };
+  }
+  const effectiveCwd = explicitCwd || (fs.existsSync(projectPath) ? projectPath : process.cwd());
   const readOnly = _isReadOnlySpawnTarget(normalizedAgent);
   const timeoutMs = typeof options.timeoutMs === 'number' && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
     ? options.timeoutMs : DEFAULT_TIMEOUT_MS;
   const graceMs = typeof options.killGraceMs === 'number' && Number.isFinite(options.killGraceMs) && options.killGraceMs > 0
     ? options.killGraceMs : KILL_GRACE_MS;
-  const mergedConstraints = _injectPendingAdvisorSteers(options.taskDir, normalizedAgent, options.constraints || null);
+  const { constraints: mergedConstraints, pendingSteerAck } = _collectPendingAdvisorSteers(
+    options.taskDir,
+    normalizedAgent,
+    options.constraints || null,
+    options.fullPrompt || null
+  );
   const useHarnessBinary = Boolean(options.execute || options.harnessBin);
 
   if (useHarnessBinary) {
     const basePrompt = options.task || '';
     const contextHeader: string[] = [];
     const serializedContext = serializeSpawnContext(options.context);
-    if (!options.fullPrompt && (serializedContext || options.taskDir || options.taskId || (options.skills && options.skills.length > 0))) {
+    const canonicalClient = canonicalClientKey(capability.client);
+    const lacksRoleFlag = canonicalClient === 'codex'
+      || canonicalClient === 'cursor'
+      || canonicalClient === 'commandcode'
+      || canonicalClient === 'antigravity';
+    if (!options.fullPrompt && (lacksRoleFlag || serializedContext || options.taskDir || options.taskId || (options.skills && options.skills.length > 0))) {
       contextHeader.push(`[Konoha Subagent] @${normalizedAgent} | mode=${readOnly ? 'read-only' : 'workspace-write'}`);
       if (options.taskId) contextHeader.push(`task_id=${options.taskId}`);
       if (options.taskDir) contextHeader.push(`task_dir=${options.taskDir}`);
@@ -333,7 +336,7 @@ function _prepareSpawnSpec(options: SpawnOptions): { ok: true; spec: PreparedSpa
     const fullPromptText = `${prefix}${baseFullPrompt}`.trim();
     const cmdSpec = buildHarnessCommand(capability.client, {
       agent: normalizedAgent, prompt: promptText, fullPrompt: fullPromptText,
-      harnessBin: options.harnessBin, readOnly,
+      harnessBin: options.harnessBin, pathEnv: options.pathEnv, readOnly,
       model: typeof options.model === 'string' ? options.model : undefined,
       projectPath, cwd: effectiveCwd
     });
@@ -345,7 +348,8 @@ function _prepareSpawnSpec(options: SpawnOptions): { ok: true; spec: PreparedSpa
       spec: {
         normalizedAgent, capability, projectPath, effectiveCwd, readOnly, timeoutMs, graceMs, useHarnessBinary: true,
         command: cmdSpec.command, args: cmdSpec.args, windowsVerbatimArguments: Boolean(cmdSpec.windowsVerbatimArguments),
-        stdinPayload: cmdSpec.stdinPayload ?? null, promptText, fullPromptText
+        stdinPayload: cmdSpec.stdinPayload ?? null, promptText, fullPromptText,
+        resolvedModel: cmdSpec.resolvedModel ?? null, pendingSteerAck
       }
     };
   }
@@ -355,6 +359,7 @@ function _prepareSpawnSpec(options: SpawnOptions): { ok: true; spec: PreparedSpa
     spec: {
       normalizedAgent, capability, projectPath, effectiveCwd, readOnly, timeoutMs, graceMs, useHarnessBinary: false,
       command: process.execPath, args: [WORKER_SCRIPT],
+      pendingSteerAck,
       stdinPayload: JSON.stringify({
         agent: normalizedAgent, task: options.task || '', context: options.context || null, constraints: mergedConstraints,
         skills: Array.isArray(options.skills) ? options.skills : [], projectPath, cwd: effectiveCwd,
@@ -409,7 +414,8 @@ function _resolveChildAutoReport(input: {
       dispatch_id: options.dispatchId || undefined, project_path: projectPath
     });
     return { autoReported: true, reportEvidence: JSON.parse(reportRaw) };
-  } catch {
+  } catch (err) {
+    swallow(err, 'subagent_spawner:auto_report');
     return { autoReported: false, reportEvidence };
   }
 }
@@ -418,7 +424,9 @@ function _writeChildStdin(child: SpawnedChild, stdinPayload: string | null): voi
   try {
     if (stdinPayload !== null) child.stdin.end(stdinPayload);
     else child.stdin.end();
-  } catch { /* ignore broken pipe on fast exit */ }
+  } catch (err) {
+    swallow(err, 'subagent_spawner:write_stdin');
+  }
 }
 
 function _beginLiveChildHeartbeat(spec: PreparedSpawnSpec, options: SpawnOptions): { kernel: typeof import('@konoha/kernel'); token: import('@konoha/kernel').LiveExecutionToken | null } | null {
@@ -438,9 +446,29 @@ function _beginLiveChildHeartbeat(spec: PreparedSpawnSpec, options: SpawnOptions
       source: 'subagent_spawner'
     });
     return { kernel, token };
-  } catch {
+  } catch (err) {
+    swallow(err, 'subagent_spawner:begin_heartbeat');
     return null;
   }
+}
+
+type LiveHeartbeat = { kernel: typeof import('@konoha/kernel'); token: import('@konoha/kernel').LiveExecutionToken | null } | null;
+
+function _endLiveChildHeartbeat(heartbeat: LiveHeartbeat, result: Record<string, unknown>): void {
+  if (!heartbeat?.token) return;
+  try {
+    const ok = Boolean(result.ok);
+    const detail = !ok ? { needsLook: true, detail: String(result.error || result.error_code || 'spawn failed').slice(0, 120) } : undefined;
+    heartbeat.kernel.endLiveToolExecution(heartbeat.token, ok, detail);
+  } catch (err) {
+    swallow(err, 'subagent_spawner:end_heartbeat');
+  }
+}
+
+function _destroyChildStreams(child: SpawnedChild): void {
+  try { child.stdin?.destroy(); } catch (err) { swallow(err, 'subagent_spawner:destroy_stdin'); }
+  try { child.stdout?.destroy(); } catch (err) { swallow(err, 'subagent_spawner:destroy_stdout'); }
+  try { child.stderr?.destroy(); } catch (err) { swallow(err, 'subagent_spawner:destroy_stderr'); }
 }
 
 function _spawnOnce(spec: PreparedSpawnSpec, options: SpawnOptions, childEnv: NodeJS.ProcessEnv, startedAt: number): Promise<Record<string, unknown>> {
@@ -455,22 +483,11 @@ function _spawnOnce(spec: PreparedSpawnSpec, options: SpawnOptions, childEnv: No
     const outState = { bytes: 0 };
     const errState = { bytes: 0 };
 
-    const endHeartbeat = (result: Record<string, unknown>): void => {
-      if (!heartbeat?.token) return;
-      try {
-        const ok = Boolean(result.ok);
-        heartbeat.kernel.endLiveToolExecution(
-          heartbeat.token,
-          ok,
-          !ok ? { needsLook: true, detail: String(result.error || result.error_code || 'spawn failed').slice(0, 120) } : undefined
-        );
-      } catch { /* ignore heartbeat failure */ }
-    };
-
     let child: SpawnedChild;
     try {
       child = spawn(command, args, {
         cwd: effectiveCwd, env: childEnv, shell: false, windowsHide: true,
+        detached: process.platform !== 'win32',
         ...(windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
         stdio: ['pipe', 'pipe', 'pipe']
       }) as SpawnedChild;
@@ -479,22 +496,30 @@ function _spawnOnce(spec: PreparedSpawnSpec, options: SpawnOptions, childEnv: No
         ok: false, status: 'error', agent: normalizedAgent, client: capability.client,
         error_code: 'SPAWN_LAUNCH_FAILED', error: spawnErr instanceof Error ? spawnErr.message : String(spawnErr)
       };
-      endHeartbeat(failPayload);
+      _endLiveChildHeartbeat(heartbeat, failPayload);
       resolve(failPayload);
       return;
+    }
+
+    child.stdin.on('error', () => { /* handled via child close/error */ });
+    if (child.pid && spec.pendingSteerAck) {
+      _acknowledgePendingAdvisorSteers(spec.pendingSteerAck, normalizedAgent);
+      spec.pendingSteerAck = null;
     }
 
     activeChildren.add(child);
     const childPid = child.pid;
     const onAbort = (): void => { aborted = true; terminateChildGracefully(child, graceMs); };
     let timeoutTimer: NodeJS.Timeout | null = null;
+    let closeFallbackTimer: NodeJS.Timeout | null = null;
     const finish = (result: Record<string, unknown>): void => {
       if (settled) return;
       settled = true;
       if (timeoutTimer) clearTimeout(timeoutTimer);
+      if (closeFallbackTimer) clearTimeout(closeFallbackTimer);
       options.signal?.removeEventListener('abort', onAbort);
       activeChildren.delete(child);
-      endHeartbeat(result);
+      _endLiveChildHeartbeat(heartbeat, result);
       resolve(result);
     };
 
@@ -513,6 +538,21 @@ function _spawnOnce(spec: PreparedSpawnSpec, options: SpawnOptions, childEnv: No
       });
     });
 
+    child.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
+      if (!timedOut && !aborted) return;
+      _destroyChildStreams(child);
+      closeFallbackTimer = setTimeout(() => {
+        if (settled) return;
+        const failed = _buildFailureExitResult({
+          aborted, timedOut, code, signal, elapsedMs: Date.now() - startedAt,
+          stdout: Buffer.concat(outChunks).toString('utf8'), stderr: Buffer.concat(errChunks).toString('utf8'),
+          normalizedAgent, client: capability.client, childPid, timeoutMs
+        });
+        if (failed) finish(failed);
+      }, 250);
+      if (typeof closeFallbackTimer.unref === 'function') closeFallbackTimer.unref();
+    });
+
     child.on('close', (code: number | null, signal: NodeJS.Signals | null) => {
       const elapsedMs = Date.now() - startedAt;
       const stdout = Buffer.concat(outChunks).toString('utf8');
@@ -527,9 +567,11 @@ function _spawnOnce(spec: PreparedSpawnSpec, options: SpawnOptions, childEnv: No
       const { autoReported, reportEvidence } = _resolveChildAutoReport({
         useHarnessBinary, options, normalizedAgent, client: capability.client, childPid, projectPath, parsed
       });
+      const resolvedOk = typeof parsed.ok === 'boolean' ? parsed.ok : true;
       finish({
-        ...parsed, ok: true, status: (typeof parsed.status === 'string' && parsed.status) || 'completed',
-        spawn_state: 'completed', agent: normalizedAgent, client: capability.client, child_pid: parsed.child_pid || childPid,
+        ...parsed, ok: resolvedOk,
+        status: (typeof parsed.status === 'string' && parsed.status) || (resolvedOk ? 'completed' : 'failed'),
+        spawn_state: resolvedOk ? 'completed' : 'failed', agent: normalizedAgent, client: capability.client, child_pid: parsed.child_pid || childPid,
         parent_pid: process.pid, effective_cwd: parsed.effective_cwd || effectiveCwd, read_only_enforced: readOnly,
         exit_code: 0, elapsed_ms: elapsedMs, jsonl_events: jsonl.events, raw_stdout: stdout, raw_stderr: stderr,
         auto_reported: autoReported, report_evidence: reportEvidence, task_context_received: Boolean(options.task)
@@ -554,37 +596,54 @@ async function _executeSpawnSpec(spec: PreparedSpawnSpec, options: SpawnOptions,
   }
 
   const modelIdx = spec.args.indexOf('--model');
-  const failedModel = modelIdx !== -1 ? spec.args[modelIdx + 1] : null;
+  const failedModel = spec.resolvedModel || (modelIdx !== -1 ? spec.args[modelIdx + 1] : null);
+  const combinedOutput = `${String(first.stdout || '')}\n${String(first.stderr || '')}`;
   const fallbacks = resolveClaudeFallbackModels(
     { model: typeof options.model === 'string' ? options.model : undefined, projectPath: spec.projectPath, cwd: spec.effectiveCwd },
     failedModel,
-    String(first.stdout || '')
+    combinedOutput
   );
   if (fallbacks.length === 0) return first;
 
-  const retryCmd = buildHarnessCommand(spec.capability.client, {
-    agent: spec.normalizedAgent,
-    prompt: spec.promptText ?? options.task ?? '',
-    fullPrompt: spec.fullPromptText ?? options.fullPrompt,
-    harnessBin: options.harnessBin,
-    readOnly: spec.readOnly,
-    model: fallbacks[0],
-    projectPath: spec.projectPath,
-    cwd: spec.effectiveCwd
-  });
-  if (!retryCmd) return first;
-  return _spawnOnce(
-    {
-      ...spec,
-      command: retryCmd.command,
-      args: retryCmd.args,
-      windowsVerbatimArguments: Boolean(retryCmd.windowsVerbatimArguments),
-      stdinPayload: retryCmd.stdinPayload ?? null
-    },
-    options,
-    childEnv,
-    Date.now()
-  );
+  let lastResult = first;
+  for (const fallbackModel of fallbacks) {
+    if (options.signal?.aborted) break;
+    const retryCmd = buildHarnessCommand(spec.capability.client, {
+      agent: spec.normalizedAgent,
+      prompt: spec.promptText ?? options.task ?? '',
+      fullPrompt: spec.fullPromptText ?? options.fullPrompt,
+      harnessBin: options.harnessBin,
+      pathEnv: options.pathEnv,
+      readOnly: spec.readOnly,
+      model: fallbackModel,
+      projectPath: spec.projectPath,
+      cwd: spec.effectiveCwd
+    });
+    if (!retryCmd) continue;
+    const attempt = await _spawnOnce(
+      {
+        ...spec,
+        command: retryCmd.command,
+        args: retryCmd.args,
+        windowsVerbatimArguments: Boolean(retryCmd.windowsVerbatimArguments),
+        stdinPayload: retryCmd.stdinPayload ?? null,
+        resolvedModel: retryCmd.resolvedModel ?? fallbackModel
+      },
+      options,
+      childEnv,
+      Date.now()
+    );
+    lastResult = attempt;
+    if (
+      attempt.ok ||
+      attempt.aborted ||
+      attempt.timed_out ||
+      !isModelNotFoundExit(String(attempt.stdout || ''), String(attempt.stderr || ''))
+    ) {
+      return attempt;
+    }
+  }
+  return lastResult;
 }
 
 export async function spawnSubagent(options: SpawnOptions = {}): Promise<Record<string, unknown>> {

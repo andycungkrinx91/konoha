@@ -7,6 +7,7 @@
 'use strict';
 
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 // Only reports that name UI surface files are audited: a backend report must not pull
 // unrelated HTML/CSS from the surrounding workspace into the 6-gate UI check.
@@ -169,7 +170,8 @@ export function checkTokubetsuDeliverables(
   filesCreated: string[] | null,
   filesModified: string[] | null,
   summary: string,
-  finalStatus: string
+  finalStatus: string,
+  projectPath: string | null = null
 ): { finalStatus: string; summary: string; rejections?: DeliverableRejectionDetail[] } {
   const { evaluateDeliverable } = require('./doc_quality_gate');
   const filesToCheck = [...(filesCreated || []), ...(filesModified || [])];
@@ -184,7 +186,10 @@ export function checkTokubetsuDeliverables(
     remediation_hints: string[];
   } | null = null;
   for (const f of filesToCheck) {
-    const evalRes = evaluateDeliverable(f);
+    const resolvedTarget = (typeof f === 'string' && projectPath && !path.isAbsolute(f))
+      ? path.resolve(projectPath, f)
+      : f;
+    const evalRes = evaluateDeliverable(resolvedTarget);
     if (!evalRes.passed && !failedDoc) failedDoc = evalRes;
   }
   if (failedDoc) {

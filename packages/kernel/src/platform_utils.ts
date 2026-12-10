@@ -84,6 +84,32 @@ function normalizePath(p: unknown): unknown {
   return normalized.replace(/\\/g, '/');
 }
 
+function canonicalExistingPath(targetPath: string): string {
+  const resolved = path.resolve(targetPath);
+  const realpath = fs.realpathSync.native || fs.realpathSync;
+  try {
+    return normPath(realpath(resolved));
+  } catch {
+    const tail: string[] = [];
+    let cur = resolved;
+    while (cur && cur !== path.dirname(cur)) {
+      try {
+        return normPath(path.join(realpath(cur), ...tail));
+      } catch {
+        tail.unshift(path.basename(cur));
+        cur = path.dirname(cur);
+      }
+    }
+    return normPath(resolved);
+  }
+}
+
+function isSamePath(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (normPath(path.resolve(a)) === normPath(path.resolve(b))) return true;
+  return canonicalExistingPath(a) === canonicalExistingPath(b);
+}
+
 function _removeExistingLink(linkPath: string): void {
   let stat: fs.Stats;
   try {
@@ -613,6 +639,8 @@ export {
   stripWinExtendedPrefix,
   normPath,
   normalizePath,
+  canonicalExistingPath,
+  isSamePath,
   safeSymlink,
   expandUser,
   uriToPath,

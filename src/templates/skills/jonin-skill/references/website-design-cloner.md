@@ -78,11 +78,20 @@ Synthesize clean, accessible, modern code matching the extracted structure.
   --font-sans: "Outfit", "Inter", system-ui, sans-serif;
   --font-mono: "Fira Code", monospace;
 
-  /* Extracted OKLCH Palette */
-  --color-brand-primary: oklch(58% 0.23 255);
-  --color-brand-accent:  oklch(68% 0.19 160);
-  --color-surface-dark:  oklch(14% 0.02 255);
-  --color-surface-card:  oklch(18% 0.03 255 / 80%);
+  /* Extracted Analogous OKLCH Palette (avoid 234-355deg banned hues, neon cyan C>0.14, electric lime, #3B82F6) */
+  --bg: oklch(0.14 0.014 45);
+  --text: oklch(0.94 0.012 72);
+  --g1: oklch(0.32 0.08 40);
+  --g2: oklch(0.45 0.09 52);
+  --g3: oklch(0.58 0.095 64);
+  --g4: oklch(0.71 0.09 76);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+  --glass-blur: 24px;
+  --color-brand-primary: var(--g3);
+  --color-brand-accent:  var(--g4);
+  --color-surface-dark:  var(--bg);
+  --color-surface-card:  var(--glass-bg);
 
   --radius-card: 1.25rem;
 }
@@ -99,8 +108,8 @@ export function HeroSection() {
       <div className="absolute top-1/4 left-1/2 -z-10 h-96 w-96 -translate-x-1/2 rounded-full bg-brand-primary/20 blur-3xl" />
       
       <div className="mx-auto max-w-7xl px-6 text-center">
-        <span className="inline-block rounded-full bg-brand-primary/10 px-4 py-1.5 text-xs font-semibold text-brand-accent backdrop-blur-md">
-          ✨ Replicated Design Template
+        <span className="inline-block rounded-full bg-[var(--glass-bg)] px-4 py-1.5 text-xs font-semibold text-brand-accent backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%]">
+          Replicated Design Template
         </span>
         
         <h1 className="mt-6 font-sans text-5xl font-extrabold tracking-tight sm:text-6xl">
@@ -115,7 +124,7 @@ export function HeroSection() {
           <button className="rounded-card bg-brand-primary px-6 py-3.5 font-medium text-white shadow-lg shadow-brand-primary/25 transition-all hover:scale-105">
             Get Started
           </button>
-          <button className="rounded-card border border-slate-700 bg-slate-800/50 px-6 py-3.5 font-medium text-slate-200 backdrop-blur-md hover:bg-slate-800">
+          <button className="rounded-card border border-[var(--glass-border)] bg-[var(--glass-bg)] px-6 py-3.5 font-medium text-[var(--text)] backdrop-blur-[var(--glass-blur)] backdrop-saturate-[180%]">
             View Live Demo
           </button>
         </div>

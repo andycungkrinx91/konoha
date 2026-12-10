@@ -37,6 +37,7 @@ tags:
 - **Tell:** blur/backdrop-filter on the navbar, cards, modals, and sidebar at the same time.
 - **Why:** blur removes texture and sits every surface in the same frosted layer, flattening hierarchy. When every surface is glass, nothing is foreground.
 - **Fix:** treat glass as an accent, not a character trait. Dose cap: at most 1-2 elements (R-10). The surface that needs the attention gets the glass; everything else stays solid.
+- **Jonin skill alignment (`jonin-skill` active):** When `jonin-skill` is active, its single-blur (`--glass-blur`: `20px` light / `24px` dark), token-tinted (`color-mix(in oklch, ...)`), non-stacked (NO glass stacked on glass), zero-neon-glow glass card contract with `@supports not (backdrop-filter: blur(1px))` solid fallback and verified WCAG AA contrast (`>= 4.5:1` against the worst-case gradient stop) takes precedence cleanly without violating R-10.
 
 ### Excessive Border Radius
 
@@ -73,6 +74,7 @@ tags:
 - **Tell:** 5-7 different colors on one page with no clear design system.
 - **Why:** a scattered palette has no hierarchy. When every element can be any color, nothing is distinguished.
 - **Fix:** cap the active palette at 2-3 core colors + 1 accent (R-29), and let one of the cores be the neutral base. Restraint is what makes the accent land.
+- **Jonin skill alignment (`jonin-skill` active):** When `jonin-skill` is active, its 4-stop analogous OKLCH palette (`--g1..--g4` / `--grad-1..--grad-4` sharing one hue family in light and dark modes, chroma `<= 0.13` light / `<= 0.10` dark, monotonic lightness steps `>= 0.12`, tinted non-`#fff`/`#000` `--bg`, zero banned `234°-355°` purple/indigo/magenta or neon cyan hues) takes precedence cleanly without violating R-29.
 
 ### Excessive Accent Color
 
@@ -334,7 +336,7 @@ Optional page-level checks. Not a gate.
 
 Run these alongside the core Delivery Gate when the task is UI work. All answers must be **yes**:
 
-- [ ] Is the palette derived from `DESIGN.md` or a written brand identity, not the default gradient set? (R-01, R-29)
+- [ ] Is the palette derived from `DESIGN.md` or a written brand identity, not the default gradient set? (R-01, R-29; or active `jonin-skill` 4-stop analogous OKLCH palette)
 - [ ] Is the accent used at the key moment only, not spread across every element? (core Part 3, one deliberate accent)
 - [ ] Is the copy free of decorative emoji scattered through headings, bullets, and buttons? (R-04)
 - [ ] Do section compositions vary according to the declared RHYTHM dial instead of repeating one template? (R-05)
@@ -342,7 +344,7 @@ Run these alongside the core Delivery Gate when the task is UI work. All answers
 - [ ] Is the space above the H1 clear of a pill badge holding a label the headline already says? (R-09)
 - [ ] Does every navigation item and interactive element have a real destination or behavior, or a visible "Coming soon" label? (R-24, R-26)
 - [ ] Does motion follow the declared MOTION dial and serve a written purpose, with no endless loops? (R-19)
-- [ ] Is glass, glow, shadow, and radius used at their dose caps, not as a page-wide default? (R-10, R-11, R-12, R-13)
+- [ ] Is glass, glow, shadow, and radius used at their dose caps, not as a page-wide default? (R-10, R-11, R-12, R-13; or active `jonin-skill` single-blur non-stacked zero-neon-glow glass card contract)
 - [ ] Is every colored dot and status light marking a real state, with no decorative glow or endless pulse? (R-13, R-19, R-31)
 - [ ] On an app screen, is the layout built around the decision the user makes there, rather than the sidebar plus stat row plus chart plus table default? (C-3, R-20)
 - [ ] Is every number, delta, feed entry, and table row real or a labelled placeholder, with no invented metrics? (R-17, R-18, R-38)

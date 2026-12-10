@@ -1,0 +1,335 @@
+/**
+ * Shared standalone-safe JavaScript helper snippet injected into client hooks,
+ * Pi/OMP extensions, and OpenCode plugins so all harnesses share identical
+ * `/konoha` session detection, `spawn_pending` parent-write blocking, and Gate 2
+ * stop/settle enforcement without runtime dependencies back into the repo.
+ */
+export function buildWorkflowHookHelperSource(): string {
+  return `
+const KONOHA_SLASH_RE = /^(?:\\/konoha|@konoha|\\/(?:@)?(?:sannin|kage|jonin|anbu|genin|chunin|tokubetsu[-_]jonin|akatsuki|yamanaka|advisor))(?::|\\s|$)/i;
+const TRUSTED_KONOHA_TASK_FILE_RE = /(?:^|\\/)(?:\\.konoha\\/tmp|konoha-tmp)\\/([a-zA-Z0-9_-]{1,32})\\/([a-zA-Z0-9._-]{1,64})\\/([a-zA-Z0-9._-]{1,96})\\/scratch\\/tasks\\/([a-zA-Z0-9._-]{1,96})\\/(walkthrough_todos\\.json|status\\.json|walkthrough\\.md|compact_checkpoint\\.json|plan\\.md|final_report\\.md)$/;
+
+function konohaIsSlashInvocation(rawText) {
+  if (typeof rawText !== 'string') return false;
+  const trimmed = rawText.trim();
+  if (!trimmed) return false;
+  const lines = trimmed.split(/\\r?\\n/).map(function (l) { return l.replace(/^>+\\s*/, '').trim(); }).filter(Boolean);
+  if (lines.length === 0) return false;
+  if (KONOHA_SLASH_RE.test(lines[0])) return true;
+  if (trimmed.indexOf('<USER_REQUEST>') !== -1 || trimmed.indexOf('--- message ---') !== -1) {
+    return lines.some(function (l) { return KONOHA_SLASH_RE.test(l); });
+  }
+  return false;
+}
+
+function konohaExtractText(content) {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.map(function (item) {
+    if (typeof item === 'string') return item;
+    if (item && typeof item === 'object') return String(item.text || item.content || '');
+    return '';
+  }).join(' ');
+}
+
+function konohaReadTranscriptStats(transcriptPath) {
+  const result = { hasKonoha: false, hasUserMessages: false };
+  if (typeof transcriptPath !== 'string' || !transcriptPath.trim()) return result;
+  const fullPath = transcriptPath.endsWith('transcript.jsonl')
+    ? transcriptPath.replace(/transcript\\.jsonl$/, 'transcript_full.jsonl')
+    : transcriptPath;
+  const target = fs.existsSync(fullPath) ? fullPath : transcriptPath;
+  if (!fs.existsSync(target)) return result;
+  try {
+    const lines = fs.readFileSync(target, 'utf8').split('\\n');
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      let row = null;
+      try { row = JSON.parse(line); } catch (_) { continue; }
+      if (!row || typeof row !== 'object') continue;
+      const msgObj = row.message && typeof row.message === 'object' ? row.message : null;
+      const isUser = row.type === 'USER_INPUT' || row.type === 'user' || row.role === 'user' || Boolean(msgObj && msgObj.role === 'user');
+      if (!isUser || row.isMeta === true) continue;
+      if (row.source && row.source !== 'USER_EXPLICIT' && row.source !== 'user') continue;
+      const txt = konohaExtractText(row.content !== undefined ? row.content : (row.text !== undefined ? row.text : (msgObj ? msgObj.content : '')));
+      if (txt && txt.trim()) {
+        result.hasUserMessages = true;
+        if (konohaIsSlashInvocation(txt)) {
+          result.hasKonoha = true;
+          return result;
+        }
+      }
+    }
+  } catch (_) { /* best-effort transcript read */ }
+  return result;
+}
+
+function konohaResolveActiveSessionsFile() {
+  const konohaHome = (typeof process !== 'undefined' && process.env && process.env.KONOHA_HOME)
+    ? path.resolve(process.env.KONOHA_HOME)
+    : path.join((typeof process !== 'undefined' && process.env && (process.env.HOME || process.env.USERPROFILE)) || os.homedir(), '.konoha');
+  return path.join(konohaHome, 'runtime', 'active_sessions.json');
+}
+
+function konohaNormalizeProject(rawPath) {
+  if (typeof rawPath !== 'string' || !rawPath.trim()) return '';
+  const resolved = path.resolve(rawPath.trim()).replace(/\\\\/g, '/').replace(/\\/+$/, '');
+  return (typeof process !== 'undefined' && process.platform === 'win32') ? resolved.toLowerCase() : resolved;
+}
+
+function konohaReadActiveSessionsStore() {
+  const filePath = konohaResolveActiveSessionsFile();
+  try {
+    if (!fs.existsSync(filePath) || fs.lstatSync(filePath).isSymbolicLink()) return { filePath, store: { sessions: {} } };
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (parsed && typeof parsed === 'object' && parsed.sessions && typeof parsed.sessions === 'object') {
+      return { filePath, store: { sessions: parsed.sessions } };
+    }
+  } catch (_) { /* fallback empty store */ }
+  return { filePath, store: { sessions: {} } };
+}
+
+function konohaWriteActiveSessionsStore(filePath, store) {
+  try {
+    if (fs.existsSync(filePath) && fs.lstatSync(filePath).isSymbolicLink()) return;
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const tmp = filePath + '.tmp.' + process.pid + '.' + Math.random().toString(36).slice(2, 8);
+    fs.writeFileSync(tmp, JSON.stringify(store, null, 2), { encoding: 'utf8', flag: 'wx' });
+    fs.renameSync(tmp, filePath);
+  } catch (_) { /* best-effort state write */ }
+}
+
+function konohaIsWorkflowRecordCompleted(rec) {
+  if (!rec || typeof rec !== 'object') return false;
+  if (rec.completed) return true;
+  if (rec.awaiting_human) return false;
+  return rec.phase === 'done' || rec.phase === 'complete' || rec.status === 'completed' || rec.status === 'done';
+}
+
+function konohaCompareWorkflowRecords(a, b, sid) {
+  const aHasTaskDir = (typeof a.task_dir === 'string' && a.task_dir.trim().length > 0) ? 1 : 0;
+  const bHasTaskDir = (typeof b.task_dir === 'string' && b.task_dir.trim().length > 0) ? 1 : 0;
+  if (bHasTaskDir !== aHasTaskDir) return bHasTaskDir - aHasTaskDir;
+  const aRealPhase = (a.phase && a.phase !== 'active') ? 1 : 0;
+  const bRealPhase = (b.phase && b.phase !== 'active') ? 1 : 0;
+  if (bRealPhase !== aRealPhase) return bRealPhase - aRealPhase;
+  const aExactSid = (sid && a.session_id === sid) ? 1 : 0;
+  const bExactSid = (sid && b.session_id === sid) ? 1 : 0;
+  if (bExactSid !== aExactSid) return bExactSid - aExactSid;
+  const aSpawn = a.spawn_pending ? 1 : 0;
+  const bSpawn = b.spawn_pending ? 1 : 0;
+  if (bSpawn !== aSpawn) return bSpawn - aSpawn;
+  return (b.updated_at || 0) - (a.updated_at || 0);
+}
+
+function konohaFindActiveWorkflow(cwd, sessionId, transcriptPath) {
+  const loaded = konohaReadActiveSessionsStore();
+  const now = Date.now();
+  const normCwd = konohaNormalizeProject(cwd);
+  const sid = typeof sessionId === 'string' ? sessionId.trim() : '';
+  const stats = transcriptPath ? konohaReadTranscriptStats(transcriptPath) : { hasKonoha: false, hasUserMessages: false };
+  const entries = Object.values(loaded.store.sessions || {}).filter(function (rec) {
+    if (!rec || typeof rec !== 'object' || typeof rec.updated_at !== 'number') return false;
+    const age = now - rec.updated_at;
+    if (age > 6 * 60 * 60 * 1000) return false;
+    return !konohaIsWorkflowRecordCompleted(rec);
+  });
+  const candidates = [];
+  const seenKeys = new Set();
+  function addCandidate(rec) {
+    const k = rec.key || (String(rec.task_dir || '') + '::' + String(rec.project_path || '') + '::' + String(rec.session_id || ''));
+    if (seenKeys.has(k)) return;
+    seenKeys.add(k);
+    candidates.push(rec);
+  }
+  let hasSessionMarker = false;
+  if (sid) {
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i].session_id === sid) {
+        addCandidate(entries[i]);
+        hasSessionMarker = true;
+      }
+    }
+  }
+  if (normCwd) {
+    for (let i = 0; i < entries.length; i++) {
+      const r = entries[i];
+      if (r.project_path !== normCwd) continue;
+      if (sid && r.session_id && r.session_id !== sid) continue;
+      if (!hasSessionMarker && stats.hasUserMessages && !stats.hasKonoha && !(r.spawn_pending && (now - r.updated_at) <= 30 * 60 * 1000 && !r.session_id)) {
+        continue;
+      }
+      addCandidate(r);
+    }
+  }
+  if (candidates.length === 0) return null;
+  candidates.sort(function (a, b) {
+    return konohaCompareWorkflowRecords(a, b, sid);
+  });
+  return candidates[0];
+}
+
+function konohaMarkSessionActive(cwd, sessionId) {
+  const normCwd = konohaNormalizeProject(cwd);
+  const sid = typeof sessionId === 'string' ? sessionId.trim() : '';
+  if (!normCwd && !sid) return;
+  const loaded = konohaReadActiveSessionsStore();
+  const key = 'sess:' + (normCwd || 'global') + '::' + (sid || 'default');
+  const now = Date.now();
+  const activeTasks = Object.values(loaded.store.sessions || {}).filter(function (rec) {
+    if (!rec || typeof rec !== 'object' || konohaIsWorkflowRecordCompleted(rec)) return false;
+    const isTaskRec = Boolean(typeof rec.task_dir === 'string' && rec.task_dir.trim()) || (typeof rec.key === 'string' && rec.key.indexOf('task:') === 0);
+    if (!isTaskRec) return false;
+    if (sid && rec.session_id) {
+      if (rec.session_id !== sid) return false;
+      return !normCwd || !rec.project_path || rec.project_path === normCwd;
+    }
+    if (normCwd && rec.project_path === normCwd) {
+      return !sid || !rec.session_id || rec.session_id === sid;
+    }
+    return Boolean(sid && rec.session_id === sid);
+  });
+  if (activeTasks.length > 0) {
+    for (let i = 0; i < activeTasks.length; i++) {
+      activeTasks[i].updated_at = now;
+      if (sid && !activeTasks[i].session_id) activeTasks[i].session_id = sid;
+      if (normCwd && !activeTasks[i].project_path) activeTasks[i].project_path = normCwd;
+    }
+    if (loaded.store.sessions[key] && !loaded.store.sessions[key].task_dir) {
+      delete loaded.store.sessions[key];
+    }
+    konohaWriteActiveSessionsStore(loaded.filePath, loaded.store);
+    return;
+  }
+  const prev = loaded.store.sessions[key];
+  if (prev && !konohaIsWorkflowRecordCompleted(prev)) {
+    prev.updated_at = now;
+  } else {
+    loaded.store.sessions[key] = {
+      key: key,
+      project_path: normCwd,
+      session_id: sid,
+      task_dir: '',
+      phase: 'active',
+      status: 'active',
+      spawn_pending: false,
+      awaiting_human: false,
+      completed: false,
+      pending_agents: [],
+      active_child_dispatches: 0,
+      last_child_started_at: 0,
+      updated_at: now
+    };
+  }
+  konohaWriteActiveSessionsStore(loaded.filePath, loaded.store);
+}
+
+function konohaAdjustChildDispatch(cwd, sessionId, delta) {
+  const loaded = konohaReadActiveSessionsStore();
+  const normCwd = konohaNormalizeProject(cwd);
+  const sid = typeof sessionId === 'string' ? sessionId.trim() : '';
+  const now = Date.now();
+  let changed = false;
+  for (const rec of Object.values(loaded.store.sessions || {})) {
+    if (!rec || rec.completed) continue;
+    const matchSid = sid && rec.session_id === sid;
+    const matchCwd = normCwd && rec.project_path === normCwd && (!sid || !rec.session_id || rec.session_id === sid);
+    if (!matchSid && !matchCwd) continue;
+    const prevCount = typeof rec.active_child_dispatches === 'number' ? rec.active_child_dispatches : 0;
+    rec.active_child_dispatches = Math.max(0, prevCount + delta);
+    if (delta > 0) rec.last_child_started_at = now;
+    rec.updated_at = now;
+    changed = true;
+  }
+  if (changed) konohaWriteActiveSessionsStore(loaded.filePath, loaded.store);
+}
+
+function konohaIsTrustedTaskFile(rawPath) {
+  if (typeof rawPath !== 'string' || !rawPath || rawPath.indexOf('\\0') !== -1) return false;
+  const trimmed = rawPath.trim().replace(/^file:\\/\\//i, '');
+  if (!trimmed || /(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$)/.test(trimmed)) return false;
+  let expanded = trimmed;
+  if (expanded.startsWith('~/') || expanded.startsWith('~\\\\')) {
+    const home = (typeof process !== 'undefined' && process.env && (process.env.HOME || process.env.USERPROFILE)) || os.homedir();
+    expanded = path.join(home, expanded.slice(2));
+  }
+  const normFwd = path.resolve(expanded).replace(/\\\\/g, '/');
+  if (!TRUSTED_KONOHA_TASK_FILE_RE.test(normFwd)) return false;
+  try {
+    if (fs.existsSync(expanded)) {
+      if (fs.lstatSync(expanded).isSymbolicLink()) return false;
+      if (!TRUSTED_KONOHA_TASK_FILE_RE.test(fs.realpathSync(expanded).replace(/\\\\/g, '/'))) return false;
+    }
+  } catch (_) { return false; }
+  return true;
+}
+
+function konohaIsSessionEnforced(input) {
+  const env = (typeof process !== 'undefined' && process.env) ? process.env : {};
+  if (env.KONOHA_MANAGED_CONTEXT === '1' || Boolean(env.KONOHA_TASK_ID) || env.KONOHA_ACTIVE_SESSION === '1') {
+    return true;
+  }
+  if (input && input.konoha_managed) return true;
+  const promptText = input ? (input.prompt || input.user_prompt || input.userPrompt || input.message || input.content || '') : '';
+  if (typeof promptText === 'string' && konohaIsSlashInvocation(promptText)) return true;
+  const tp = input ? (input.transcript_path || input.transcriptPath || '') : '';
+  if (tp && konohaReadTranscriptStats(tp).hasKonoha) return true;
+  const cwd = input ? (input.cwd || input.project_path || '') : '';
+  const sid = input ? (input.session_id || input.sessionId || '') : '';
+  return Boolean(konohaFindActiveWorkflow(cwd, sid, tp));
+}
+
+function konohaEvaluateWriteGuard(ctx) {
+  const env = (typeof process !== 'undefined' && process.env) ? process.env : {};
+  if (ctx && ctx.targetPath && konohaIsTrustedTaskFile(ctx.targetPath)) {
+    return { block: false };
+  }
+  const childAgent = String(env.KONOHA_CHILD_AGENT || (ctx && ctx.agentType) || '').trim().toLowerCase();
+  const isReadOnly = env.KONOHA_READ_ONLY === '1' || env.KONOHA_READONLY === '1' || childAgent === 'genin' || childAgent === 'chunin' || childAgent === 'advisor';
+  if (isReadOnly) {
+    return { block: true, reason: 'READ_ONLY_AGENT_WRITE_DENIED: Read-only agents (genin/chunin/advisor) cannot modify or create files.' };
+  }
+  const tp = (ctx && ctx.transcriptPath) || '';
+  const isNativeChild = Boolean(
+    env.KONOHA_IS_CHILD_WORKER === '1'
+    || (ctx && (ctx.agentId || ctx.agentType || ctx.subagentType))
+    || (typeof tp === 'string' && /[/\\\\]subagents[/\\\\]/i.test(tp))
+  );
+  if (isNativeChild) return { block: false };
+  const wf = konohaFindActiveWorkflow(ctx && ctx.cwd, ctx && ctx.sessionId, tp);
+  if (!wf || wf.completed) return { block: false };
+  const childCount = typeof wf.active_child_dispatches === 'number' ? wf.active_child_dispatches : 0;
+  const childRecent = typeof wf.last_child_started_at === 'number' && (Date.now() - wf.last_child_started_at) < 30 * 60 * 1000;
+  if (childCount > 0 && childRecent) return { block: false };
+  if (wf.spawn_pending) {
+    const agents = Array.isArray(wf.pending_agents) && wf.pending_agents.length > 0 ? wf.pending_agents.join(', ') : 'specialist subagents';
+    return {
+      block: true,
+      reason: 'MANDATORY KONOHA WORKFLOW VIOLATION: konoha.sannin returned spawn_pending (' + agents + '). Dispatch the specialist subagent using Agent/Task/subagent instead of writing project code inline!'
+    };
+  }
+  return { block: false };
+}
+
+function konohaEvaluateStopGuard(ctx) {
+  if (ctx && ctx.stopHookActive) return null;
+  const wf = konohaFindActiveWorkflow(ctx && ctx.cwd, ctx && ctx.sessionId, ctx && ctx.transcriptPath);
+  if (!wf || konohaIsWorkflowRecordCompleted(wf) || wf.awaiting_human) return null;
+  if (wf.spawn_pending) {
+    const agents = Array.isArray(wf.pending_agents) && wf.pending_agents.length > 0 ? wf.pending_agents.join(', ') : 'specialist subagents';
+    return {
+      block: true,
+      reason: 'KONOHA WORKFLOW INCOMPLETE (spawn_pending): Dispatch pending specialist subagents (' + agents + '), report via konoha.report_from_agent, and call konoha.sannin({ task_dir }) for Kage review and Gate 2 sign-off before concluding.'
+    };
+  }
+  if (wf.phase && wf.phase !== 'complete' && wf.phase !== 'done' && wf.phase !== 'active' && wf.task_dir) {
+    return {
+      block: true,
+      reason: 'KONOHA WORKFLOW INCOMPLETE (phase=' + wf.phase + '): Call konoha.sannin({ task_dir }) to complete Kage review and Gate 2 delivery sign-off before concluding.'
+    };
+  }
+  return null;
+}
+`;
+}

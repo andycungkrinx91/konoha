@@ -7,13 +7,14 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { fileExists, userBinDirs, swallow, quoteCmdArg, slicePreservingHeadMiddleTail } from '@konoha/kernel';
+import { fileExists, userBinDirs, swallow, quoteCmdArg, slicePreservingHeadMiddleTail, mapClientName } from '@konoha/kernel';
 
 export interface HarnessCommandOptions {
   agent?: string;
   prompt?: string;
   fullPrompt?: string;
   harnessBin?: string;
+  pathEnv?: string;
   readOnly?: boolean;
   model?: string;
   projectPath?: string;
@@ -25,6 +26,7 @@ export interface HarnessCommandSpec {
   args: string[];
   windowsVerbatimArguments?: boolean;
   stdinPayload?: string;
+  resolvedModel?: string | null;
 }
 
 /** Harness binaries in preference order paired with their registered client key. */
@@ -52,13 +54,14 @@ export const HARNESS_BINARY_CANDIDATES: Readonly<Record<string, readonly string[
 });
 
 export function canonicalClientKey(client?: string | null): string {
-  const key = typeof client === 'string' ? client.toLowerCase().trim() : '';
-  if (key === 'claudecode') return 'claude';
-  if (key === 'pi-dev' || key === 'pi.dev') return 'pi';
-  // `agy` is the Antigravity headless binary name, not a client identity: one
-  // client, one key, so no downstream switch can treat the alias as a stranger.
-  if (key === 'agy') return 'antigravity';
-  return key;
+  const raw = typeof client === 'string' ? client.trim() : '';
+  if (!raw) return '';
+  const lower = raw.toLowerCase();
+  if (lower === 'open-code' || lower.includes('open-code')) return 'opencode';
+  const mapped = (mapClientName(raw) || lower).toLowerCase();
+  if (mapped === 'claudecode') return 'claude';
+  if (mapped === 'unattributed' && lower !== 'unattributed') return lower;
+  return mapped;
 }
 
 function _isExecutableCandidate(candidate: string, isWindows: boolean): boolean {
@@ -66,7 +69,8 @@ function _isExecutableCandidate(candidate: string, isWindows: boolean): boolean 
     const stat = fs.statSync(candidate);
     // POSIX has no PATHEXT: a non-executable sibling file would turn a valid lookup into EACCES.
     return stat.isFile() && (isWindows || (stat.mode & 0o111) !== 0);
-  } catch {
+  } catch (err) {
+    swallow(err, 'subagent_spawner_harness:stat_executable');
     return false;
   }
 }
@@ -123,20 +127,21 @@ export function resolveInstalledHarnessClient(pathEnv?: string): string | null {
   return null;
 }
 
-function _windowsShimSpec(binPath: string, args: string[], stdinPayload?: string): HarnessCommandSpec {
+function _windowsShimSpec(binPath: string, args: string[], stdinPayload?: string, resolvedModel?: string | null): HarnessCommandSpec {
   const line = [binPath, ...args].map(quoteCmdArg).join(' ');
   return {
     command: process.env.ComSpec || 'cmd.exe',
     args: ['/d', '/s', '/c', `"${line}"`],
     windowsVerbatimArguments: true,
-    ...(stdinPayload !== undefined ? { stdinPayload } : {})
+    ...(stdinPayload !== undefined ? { stdinPayload } : {}),
+    ...(resolvedModel !== undefined ? { resolvedModel } : {})
   };
 }
 
-function _platformHarnessSpec(spec: HarnessCommandSpec): HarnessCommandSpec {
-  const command = path.isAbsolute(spec.command) ? spec.command : (findExecutableOnPath(spec.command) || spec.command);
+function _platformHarnessSpec(spec: HarnessCommandSpec, pathEnv?: string): HarnessCommandSpec {
+  const command = path.isAbsolute(spec.command) ? spec.command : (findExecutableOnPath(spec.command, pathEnv) || spec.command);
   if (process.platform !== 'win32' || !/\.(cmd|bat)$/i.test(command)) return { ...spec, command };
-  return _windowsShimSpec(command, spec.args, spec.stdinPayload);
+  return _windowsShimSpec(command, spec.args, spec.stdinPayload, spec.resolvedModel);
 }
 
 function _roleSystemPrompt(agent: string, readOnly: boolean): string {
@@ -347,7 +352,8 @@ function _parseStructuredErrorLine(line: string): string | null {
     if (typeof msg !== 'string' || !msg.trim()) return null;
     const prefix = status ? `[${String(status)}] ` : '';
     return `${prefix}${msg.trim()}`.slice(0, 320);
-  } catch {
+  } catch (err) {
+    swallow(err, 'subagent_spawner_harness:parse_structured_error');
     return null;
   }
 }
@@ -374,7 +380,8 @@ export function serializeSpawnContext(context: unknown, maxLen = 300): string {
   } else {
     try {
       raw = JSON.stringify(context);
-    } catch {
+    } catch (err) {
+      swallow(err, 'subagent_spawner_harness:serialize_context');
       raw = String(context);
     }
   }
@@ -390,7 +397,7 @@ export function mergeOpenCodeChildConfig(existingRaw: string | undefined, agent:
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         base = parsed as Record<string, unknown>;
       }
-    } catch { /* replace unparseable override with clean child block */ }
+    } catch (err) { swallow(err, 'subagent_spawner_harness:parse_opencode_config'); }
   }
   const existingAgents = (base.agent && typeof base.agent === 'object' && !Array.isArray(base.agent))
     ? (base.agent as Record<string, unknown>)
@@ -420,17 +427,30 @@ export function mergeOpenCodeChildConfig(existingRaw: string | undefined, agent:
 }
 
 export function harnessInvocation(client: string, options: HarnessCommandOptions = {}): HarnessCommandSpec | null {
-  const { agent = 'anbu', prompt, fullPrompt, harnessBin, readOnly } = options;
+  const { agent = 'anbu', prompt, fullPrompt, harnessBin, pathEnv, readOnly } = options;
   const canonicalClient = canonicalClientKey(client);
-  const resolvedBin = harnessBin ? { bin: harnessBin } : resolveHarnessBinary(canonicalClient);
-  const bin = resolvedBin?.bin || HARNESS_BINARIES[canonicalClient];
+  const resolvedBin = harnessBin
+    ? { bin: harnessBin, executablePath: harnessBin }
+    : resolveHarnessBinary(canonicalClient, pathEnv);
+  const bin = resolvedBin?.executablePath || resolvedBin?.bin || HARNESS_BINARIES[canonicalClient];
   if (!bin) return null;
-  const message = fullPrompt || prompt || '';
+  const lacksRoleFlag = canonicalClient === 'codex'
+    || canonicalClient === 'cursor'
+    || canonicalClient === 'commandcode'
+    || canonicalClient === 'antigravity';
+  const rawMessage = fullPrompt || prompt || '';
+  const message = (!fullPrompt && lacksRoleFlag && rawMessage)
+    ? `[Konoha Subagent] @${agent} | mode=${readOnly ? 'read-only' : 'workspace-write'}\n\n${rawMessage}`
+    : rawMessage;
   const rolePrompt = _roleSystemPrompt(agent, Boolean(readOnly));
   const explicitModel = typeof options.model === 'string' && options.model.trim() ? options.model.trim() : null;
-  const useStdinPrompt = process.platform === 'win32' && Buffer.byteLength(message, 'utf8') > 2000;
-  const withStdin = (args: string[]): HarnessCommandSpec =>
-    useStdinPrompt ? { command: bin, args, stdinPayload: message } : { command: bin, args };
+  const useStdinPrompt = process.platform === 'win32' && (Buffer.byteLength(message, 'utf8') > 2000 || /[\r\n]/.test(message));
+  const withStdin = (args: string[], resolvedModel: string | null = explicitModel): HarnessCommandSpec => ({
+    command: bin,
+    args,
+    ...(useStdinPrompt ? { stdinPayload: message } : {}),
+    ...(resolvedModel ? { resolvedModel } : {})
+  });
 
   switch (canonicalClient) {
     case 'claude': {
@@ -439,7 +459,7 @@ export function harnessInvocation(client: string, options: HarnessCommandOptions
       if (model) args.push('--model', model);
       if (readOnly) args.push('--disallowedTools', 'Write,Edit,Bash,NotebookEdit,Agent', '--permission-mode', 'plan');
       else args.push('--permission-mode', 'acceptEdits');
-      return withStdin(args);
+      return withStdin(args, model);
     }
     case 'codex':
       return withStdin([
@@ -495,7 +515,7 @@ export function harnessInvocation(client: string, options: HarnessCommandOptions
 
 export function buildHarnessCommand(client: string, options: HarnessCommandOptions = {}): HarnessCommandSpec | null {
   const spec = harnessInvocation(client, options);
-  return spec ? _platformHarnessSpec(spec) : null;
+  return spec ? _platformHarnessSpec(spec, options.pathEnv) : null;
 }
 
 export function windowsKillInvocation(pid: number | undefined, force = false): HarnessCommandSpec {

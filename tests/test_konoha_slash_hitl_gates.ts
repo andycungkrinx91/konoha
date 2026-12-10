@@ -44,6 +44,7 @@ const runtimeState = require(path.join(REPO, 'dist', 'src', 'mcp', 'runtime_stat
 const { KONOHA_COMMAND_BODY } = require(path.join(REPO, 'dist', 'src', 'client_commands.js'));
 const routing = require(path.join(REPO, 'dist', 'src', 'mcp', 'workflow_sannin_routing.js'));
 const gates = require(path.join(REPO, 'dist', 'src', 'mcp', 'workflow_gates.js'));
+const hitlPicker = require(path.join(REPO, 'dist', 'src', 'mcp', 'hitl_picker.js'));
 const server = require(path.join(REPO, 'dist', 'src', 'file_tools_mcp.js'));
 
 let rpcId = 1;
@@ -309,6 +310,55 @@ async function runTests() {
     if (prevConv !== undefined) process.env.ANTIGRAVITY_CONVERSATION_ID = prevConv;
     if (prevAgyExe === undefined) delete process.env.ANTIGRAVITY_AGENTAPI_EXE;
     else process.env.ANTIGRAVITY_AGENTAPI_EXE = prevAgyExe;
+
+    // Direct hitl_picker._normalizePickerClient unit checks: gemini/gemini-cli/gemini-* stay distinct from Antigravity while mapClientName aliases map cleanly.
+    assert.strictEqual(hitlPicker._normalizePickerClient('gemini'), 'gemini');
+    assert.strictEqual(hitlPicker._normalizePickerClient('gemini-cli'), 'gemini');
+    assert.strictEqual(hitlPicker._normalizePickerClient('GEMINI-2.5-PRO'), 'gemini');
+    assert.strictEqual(hitlPicker._normalizePickerClient('gemini-flash'), 'gemini');
+    assert.strictEqual(hitlPicker.resolvePickerBinding('gemini-cli').transport, 'chat_choice');
+    assert.strictEqual(hitlPicker.resolvePickerBinding('gemini-2.5-pro').transport, 'chat_choice');
+    assert.strictEqual(hitlPicker._normalizePickerClient('claude-code'), 'claudecode');
+    assert.strictEqual(hitlPicker._normalizePickerClient('agy'), 'antigravity');
+    assert.strictEqual(hitlPicker._normalizePickerClient('oh-my-pi'), 'omp');
+    assert.strictEqual(hitlPicker._normalizePickerClient('command-code'), 'commandcode');
+    assert.strictEqual(hitlPicker._normalizePickerClient('open-code'), 'opencode');
+    assert.strictEqual(hitlPicker._normalizePickerClient('pi-dev'), 'pi');
+    assert.strictEqual(hitlPicker._normalizePickerClient('openai-codex'), 'codex');
+    assert.strictEqual(hitlPicker._normalizePickerClient(''), '');
+    assert.strictEqual(hitlPicker._normalizePickerClient(null), '');
+    assert.strictEqual(hitlPicker._normalizePickerClient('custom-ide'), 'custom-ide');
+    assert.strictEqual(hitlPicker.resolvePickerBinding('custom-ide').transport, 'chat_choice');
+
+    // Terminal completeNode must never return paused_budget_exceeded even when finalOutput pushes turnTokensUsed past tokenBudget,
+    // while mid-flight budget pauses before node_complete (even with phase === 'done') must stay paused_budget_exceeded.
+    const { completeNode } = require(path.join(REPO, 'dist', 'src', 'mcp', 'langgraph', 'nodes', 'complete.js'));
+    const { formatGraphOutput } = require(path.join(REPO, 'dist', 'src', 'mcp', 'langgraph', 'index.js'));
+    const completeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-slash-complete-'));
+    try {
+      const doneRes = await completeNode({
+        taskDir: completeDir,
+        threadId: 'thread-terminal-budget',
+        turnTokensUsed: 8150,
+        tokenBudget: 8192,
+        status: { task_id: 'task_terminal_budget', phase: 'done', confidence: 100, tasks: [] }
+      });
+      assert.strictEqual(doneRes.budgetExceeded, false, 'completeNode must never trip budgetExceeded at __end__');
+      const formattedDone = formatGraphOutput(doneRes);
+      assert.strictEqual(formattedDone.status, 'completed');
+      assert.strictEqual(formattedDone.workflow_complete, true);
+      assert.strictEqual(formattedDone.next_action, 'Workflow complete.');
+    } finally {
+      tryRmSyncWithRetry(completeDir, { label: 'completeDir', maxRetries: 20, retryDelayMs: 100, ignoreRetryablePlatforms: ['win32'] });
+    }
+    const pausedPreComplete = formatGraphOutput({
+      phase: 'done',
+      budgetExceeded: true,
+      resumeNode: 'node_complete',
+      result: { status: 'paused_budget_exceeded', resume_node: 'node_complete', workflow_complete: false }
+    });
+    assert.strictEqual(pausedPreComplete.status, 'paused_budget_exceeded');
+    assert.strictEqual(pausedPreComplete.workflow_complete, false);
 
     console.log('test_konoha_slash_hitl_gates: PASS');
   } finally {

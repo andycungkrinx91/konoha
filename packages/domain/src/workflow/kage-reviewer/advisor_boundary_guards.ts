@@ -46,7 +46,7 @@ export function isInsideDir(targetPath: string, baseDir: string): boolean {
 function _matchesOwnedPattern(rel: string, pattern: unknown, effectiveBase: string): boolean {
   if (!rel || rel === '..' || rel.startsWith('../') || path.isAbsolute(rel)) return false;
   const rawPat = String(pattern || '').trim();
-  if (!rawPat) return true;
+  if (!rawPat) return false;
   const normPat = (path.isAbsolute(rawPat) ? normalizeRelPath(rawPat, effectiveBase) : rawPat)
     .replace(/\\/g, '/')
     .replace(/^\.\//, '');

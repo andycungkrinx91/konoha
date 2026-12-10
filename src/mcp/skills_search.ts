@@ -23,6 +23,7 @@ import {
 import type MigrateHelpersApi = require('@konoha/domain/migrate_helpers');
 import { loadWorkspacePackage } from '../workspace_pkg';
 const { shieldPromptInjection } = loadWorkspacePackage<typeof MigrateHelpersApi>('@konoha/domain/migrate_helpers', 'domain');
+import { swallow } from '@konoha/kernel';
 import type KernelApi = require('@konoha/kernel');
 type Database = KernelApi.SqliteDatabase;
 
@@ -50,6 +51,7 @@ interface SkillRow {
   line_count?: number;
   file_path?: string | null;
   rank?: number;
+  score?: number;
   redacted?: boolean;
   code?: string;
 }
@@ -65,7 +67,8 @@ function _toSkillRow(r: Record<string, unknown>): SkillRow {
     byte_size: typeof r.byte_size === 'number' ? r.byte_size : undefined,
     line_count: typeof r.line_count === 'number' ? r.line_count : undefined,
     file_path: typeof r.file_path === 'string' ? r.file_path : null,
-    rank: typeof r.rank === 'number' ? r.rank : undefined
+    rank: typeof r.rank === 'number' ? r.rank : undefined,
+    score: typeof r.score === 'number' && Number.isFinite(r.score) ? r.score : undefined
   };
 }
 
@@ -74,18 +77,33 @@ let yamlUtils: YamlUtilsMod;
 try {
   yamlUtils = require('@konoha/primitives') as YamlUtilsMod;
 } catch (_) {
-  try {
-    yamlUtils = require('@konoha/primitives') as YamlUtilsMod;
-  } catch (_2) {
-    yamlUtils = require(path.join(HOME, '.konoha', 'yaml_utils')) as YamlUtilsMod;
-  }
+  yamlUtils = require(path.join(HOME, '.konoha', 'yaml_utils')) as YamlUtilsMod;
 }
 
-const _SKILL_QUERY_CACHE = new Map<string, string>();
+interface CachedSkillQuery {
+  visibleRows: SkillRow[];
+  unsnippetedBaseline: number;
+}
+
+const _SKILL_QUERY_CACHE = new Map<string, CachedSkillQuery>();
 const MAX_QUERY_CACHE = 150;
 
 export function clearSkillQueryCache(): void {
   _SKILL_QUERY_CACHE.clear();
+}
+
+function _canonicalSkillName(name: string): string {
+  return String(name || '').replace(/@(?:global-generic|proj-[^/\s]+)/gi, '');
+}
+
+function _isProjectScopedRow(row: SkillRow): boolean {
+  if (typeof row.tags === 'string' && row.tags.includes('scope:project')) return true;
+  if (typeof row.name === 'string' && /@proj-/i.test(row.name)) return true;
+  return false;
+}
+
+function _isGlobalMirrorRow(row: SkillRow): boolean {
+  return typeof row.name === 'string' && /@global-generic/i.test(row.name);
 }
 
 function _fetchCandidateSkillRows(conn: Database | null, normKeyword: string, limit: number): SkillRow[] {
@@ -114,10 +132,17 @@ function _sortSkillRows(rows: SkillRow[], normKeyword: string): void {
   if (!rows || rows.length <= 1) return;
   const kwLower = normKeyword.toLowerCase();
   rows.sort((a, b) => {
-    const aExact = a.name.toLowerCase() === kwLower || Boolean(a.skill_name && a.skill_name.toLowerCase() === kwLower);
-    const bExact = b.name.toLowerCase() === kwLower || Boolean(b.skill_name && b.skill_name.toLowerCase() === kwLower);
+    const aCanon = _canonicalSkillName(a.name).toLowerCase();
+    const bCanon = _canonicalSkillName(b.name).toLowerCase();
+    const aExact = a.name.toLowerCase() === kwLower || aCanon === kwLower || Boolean(a.skill_name && a.skill_name.toLowerCase() === kwLower);
+    const bExact = b.name.toLowerCase() === kwLower || bCanon === kwLower || Boolean(b.skill_name && b.skill_name.toLowerCase() === kwLower);
     if (aExact && !bExact) return -1;
     if (!aExact && bExact) return 1;
+    if (aCanon === bCanon) {
+      const aProj = _isProjectScopedRow(a) ? 0 : (_isGlobalMirrorRow(a) ? 2 : 1);
+      const bProj = _isProjectScopedRow(b) ? 0 : (_isGlobalMirrorRow(b) ? 2 : 1);
+      if (aProj !== bProj) return aProj - bProj;
+    }
     if (a.type === 'skill' && b.type === 'reference') return -1;
     if (a.type === 'reference' && b.type === 'skill') return 1;
     return 0;
@@ -134,19 +159,28 @@ function _redactedRow(row: SkillRow): SkillRow {
     redacted: true,
     code: 'SKILL_AUTHORIZATION_DENIED',
     content: '',
-    rank: row.rank
+    rank: row.rank,
+    score: row.score
   };
 }
 
 function _collectVisibleRows(rows: SkillRow[], agentName: string | null, limit: number): SkillRow[] {
   const visible: SkillRow[] = [];
+  const seenBaseNames = new Set<string>();
+  const seenHashes = new Set<string>();
   for (const row of rows) {
+    if (!isSkillRowVisible(row)) continue;
+    const baseName = _canonicalSkillName(row.name).toLowerCase();
+    const hash = row.content ? contentHash(row.content) : '';
+    if (seenBaseNames.has(baseName) || (hash && seenHashes.has(hash))) continue;
+    seenBaseNames.add(baseName);
+    if (hash) seenHashes.add(hash);
+
     if (denyIfUnauthorized(row.name, row.tags, agentName)) {
-      if (isSkillRowVisible(row) && visible.length < limit) visible.push(_redactedRow(row));
-      if (visible.length >= limit) break;
-      continue;
+      visible.push(_redactedRow(row));
+    } else {
+      visible.push(row);
     }
-    if (isSkillRowVisible(row)) visible.push(row);
     if (visible.length >= limit) break;
   }
   return visible;
@@ -187,37 +221,64 @@ function _appendMirrorFallbacks(normKeyword: string, limit: number, agentName: s
   }
 }
 
-function _buildFindSkillResults(visibleRows: SkillRow[], trackingKey: string): Record<string, unknown>[] {
+function _buildFindSkillResults(visibleRows: SkillRow[], trackingKey: string, compact = false): Record<string, unknown>[] {
   const servedSet = getServedSkillsSet(trackingKey);
   const results: Record<string, unknown>[] = [];
   process.stderr.write(`  → Found ${visibleRows.length} matching skill/reference entries:\n`);
   for (const row of visibleRows) {
     process.stderr.write(`    - ${row.name} (${row.type}, ${row.byte_size} bytes)\n`);
     if (row.redacted) {
-      results.push({
-        id: row.name, name: row.name, type: row.type, score: 1.0, estimated_tokens: 0,
-        snippet: '[REDACTED]', content: '[REDACTED]', loaded: false, truncated: true, hash: null,
-        redacted: true, code: row.code, requires_lab: true,
-        hint: 'Red skill: only @akatsuki inside akatsuki-lab may retrieve it.'
-      });
+      results.push(compact
+        ? {
+            id: row.name, name: row.name, type: row.type, score: 1.0, estimated_tokens: 0,
+            snippet: '[REDACTED]', loaded: false, redacted: true, code: row.code, requires_lab: true
+          }
+        : {
+            id: row.name, name: row.name, type: row.type, score: 1.0, estimated_tokens: 0,
+            snippet: '[REDACTED]', content: '[REDACTED]', loaded: false, truncated: true, hash: null,
+            redacted: true, code: row.code, requires_lab: true,
+            hint: 'Red skill: only @akatsuki inside akatsuki-lab may retrieve it.'
+          });
       continue;
     }
     const shielded = shieldPromptInjection(row.content || '');
     const isAlreadyServed = servedSet.has(row.name);
     servedSet.add(row.name);
 
-    const snippet = extractSnippet(shielded, 150);
+    const snippet = extractSnippet(shielded, compact ? 80 : 150);
     const estTokens = Math.ceil(Buffer.byteLength(shielded, 'utf8') / 4);
-    const score = row.rank ? Math.round(Math.abs(row.rank) * 100) / 100 : 1.0;
+    const score = typeof row.score === 'number' && Number.isFinite(row.score)
+      ? Math.round(row.score * 1000) / 1000
+      : (row.rank ? Math.round(Math.abs(row.rank) * 100) / 100 : 1.0);
+    const hash = contentHash(shielded);
 
-    results.push({
-      id: row.name, name: row.name, type: row.type, score, estimated_tokens: estTokens,
-      snippet: isAlreadyServed ? '[LOADED]' : snippet, content: isAlreadyServed ? '[LOADED]' : snippet,
-      loaded: isAlreadyServed, truncated: true, hash: contentHash(shielded),
-      hint: `Use get_skill('${row.name}') for full content`
-    });
+    if (compact) {
+      results.push({
+        id: row.name, name: row.name, type: row.type, score, estimated_tokens: estTokens,
+        snippet: isAlreadyServed ? '[LOADED]' : snippet,
+        loaded: isAlreadyServed, hash
+      });
+    } else {
+      results.push({
+        id: row.name, name: row.name, type: row.type, score, estimated_tokens: estTokens,
+        snippet: isAlreadyServed ? '[LOADED]' : snippet, content: isAlreadyServed ? '[LOADED]' : snippet,
+        loaded: isAlreadyServed, truncated: true, hash,
+        hint: `Use get_skill('${row.name}') for full content`
+      });
+    }
   }
   return results;
+}
+
+function _resolveActiveWorkspaceKey(): string {
+  try {
+    const rt = require('@konoha/kernel') as VectorSearchMod;
+    if (typeof rt.getWorkspaceRoot === 'function') {
+      const ws = rt.getWorkspaceRoot();
+      if (ws) return String(ws);
+    }
+  } catch (err) { swallow(err, 'skills_search:resolve_workspace_root'); }
+  return process.env.KONOHA_WORKSPACE || process.env.WORKSPACE_ROOT || process.cwd();
 }
 
 export function findSkill(
@@ -227,7 +288,7 @@ export function findSkill(
   compactArg = false,
   ...rest: Array<string | null>
 ): string {
-  let limit = 3;
+  let rawLimit: unknown = 3;
   let agentName = agentNameArg;
   let compact = compactArg;
   let [taskId = null, flowHash = null] = rest;
@@ -236,27 +297,36 @@ export function findSkill(
     compact = limitArg.compact !== undefined ? limitArg.compact : compact;
     taskId = limitArg.taskId || limitArg.task_id || taskId;
     flowHash = limitArg.flowHash || limitArg.flow_hash || flowHash;
-    limit = limitArg.limit !== undefined ? limitArg.limit : 3;
+    rawLimit = limitArg.limit !== undefined ? limitArg.limit : 3;
   } else {
-    limit = limitArg;
+    rawLimit = limitArg;
   }
+  const parsedLimit = Number(rawLimit);
+  const limit = Math.min(Math.max(Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.floor(parsedLimit) : 3, 1), 10);
   process.stderr.write(`[mcp konoha] tool_call: find_skill(keyword='${keyword}', limit=${limit}, compact=${compact})\n`);
-  try { skillsSearchProject.autoMigrateProjectSkills(); } catch (_) { /* ignore */ }
+  try {
+    const migrated = skillsSearchProject.autoMigrateProjectSkills();
+    if (Array.isArray(migrated) && migrated.length > 0) clearSkillQueryCache();
+  } catch (err) { swallow(err, 'skills_search:auto_migrate_find'); }
 
   const normKeyword = normalizeLegacySkillName(keyword);
   const trackingKey = flowHash || taskId || 'default_session';
   const activeDbPath = String((db as { DB_PATH?: string }).DB_PATH || '');
-  const cacheKey = `${activeDbPath}:${process.cwd()}:${normKeyword}:${limit}:${compact}:${agentName || ''}:${trackingKey}`;
-  const cached = _SKILL_QUERY_CACHE.get(cacheKey);
-  if (cached !== undefined) {
-    logToolCall('find_skill', normKeyword || keyword, cached, agentName);
-    return cached;
-  }
+  const wsKey = _resolveActiveWorkspaceKey();
+  const cacheKey = `${activeDbPath}:${wsKey}:${normKeyword}:${limit}:${agentName || ''}`;
 
   const keywordDenied = denyIfUnauthorized(normKeyword, null, agentName);
   if (keywordDenied) {
     const res = JSON.stringify(keywordDenied);
     logToolCall('find_skill', keyword, res, agentName);
+    return res;
+  }
+
+  const cached = _SKILL_QUERY_CACHE.get(cacheKey);
+  if (cached !== undefined) {
+    const results = _buildFindSkillResults(cached.visibleRows, trackingKey, compact);
+    const res = JSON.stringify({ found: results.length, query: normKeyword, results });
+    logToolCall('find_skill', normKeyword || keyword, res, agentName, Math.max(Buffer.byteLength(res, 'utf8'), cached.unsnippetedBaseline));
     return res;
   }
 
@@ -276,16 +346,16 @@ export function findSkill(
       return res;
     }
 
-    const results = _buildFindSkillResults(visibleRows, trackingKey);
     const unsnippetedBaseline = visibleRows.reduce((acc, r) => acc + (Number(r.byte_size) || 0), 0);
-    const res = JSON.stringify({ found: results.length, query: normKeyword, results });
-    logToolCall('find_skill', normKeyword, res, agentName, Math.max(Buffer.byteLength(res, 'utf8'), unsnippetedBaseline));
-
     if (_SKILL_QUERY_CACHE.size >= MAX_QUERY_CACHE) {
       const firstKey = _SKILL_QUERY_CACHE.keys().next().value;
       if (firstKey !== undefined) _SKILL_QUERY_CACHE.delete(firstKey);
     }
-    _SKILL_QUERY_CACHE.set(cacheKey, res);
+    _SKILL_QUERY_CACHE.set(cacheKey, { visibleRows, unsnippetedBaseline });
+
+    const results = _buildFindSkillResults(visibleRows, trackingKey, compact);
+    const res = JSON.stringify({ found: results.length, query: normKeyword, results });
+    logToolCall('find_skill', normKeyword, res, agentName, Math.max(Buffer.byteLength(res, 'utf8'), unsnippetedBaseline));
     return res;
   } finally {
     if (conn) {
@@ -313,7 +383,10 @@ export function listSkills(
   options: ListSkillsOptions = {}
 ): string {
   process.stderr.write(`[mcp konoha] tool_call: list_skills(fields=${JSON.stringify(fields)})\n`);
-  try { skillsSearchProject.autoMigrateProjectSkills(); } catch (_) { /* ignore */ }
+  try {
+    const migrated = skillsSearchProject.autoMigrateProjectSkills();
+    if (Array.isArray(migrated) && migrated.length > 0) clearSkillQueryCache();
+  } catch (err) { swallow(err, 'skills_search:auto_migrate_list'); }
 
   const explicitFields = Boolean(fields && Array.isArray(fields) && fields.length > 0);
   const effFields = explicitFields ? (fields as string[]) : ['name', 'type', 'size'];

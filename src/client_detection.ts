@@ -270,8 +270,12 @@ function _parseTranscriptLine(line: string): string | null {
   return null;
 }
 
+function _isDirectTranscriptFile(fpath: string): boolean {
+  return (/(?:^|[\\/])agent-transcripts(?:$|[\\/])/.test(fpath) || /(?:^|[\\/])\.?claude(?:$|[\\/])/i.test(fpath)) && fpath.endsWith('.jsonl');
+}
+
 function _detectFromTranscriptFile(fpath: string, convDir: string): string | null {
-  const isDirectTranscript = (/(?:^|[\\/])agent-transcripts(?:$|[\\/])/.test(fpath) || /(?:^|[\\/])\.?claude(?:$|[\\/])/i.test(fpath)) && fpath.endsWith('.jsonl');
+  const isDirectTranscript = _isDirectTranscriptFile(fpath);
   const transcriptPath = isDirectTranscript ? fpath : path.join(convDir, '.system_generated', 'logs', 'transcript.jsonl');
   if (!fs.existsSync(transcriptPath)) return null;
 
@@ -290,7 +294,7 @@ function resolveSessionIdForPath(fpath: string, convId: string | null | undefine
   const parts = path.normalize(fpath).split(path.sep);
   const idx = parts.indexOf('agent-transcripts');
   if (idx !== -1 && idx + 1 < parts.length) return parts[idx + 1];
-  if (parts.includes('claude')) return path.parse(fpath).name;
+  if (parts.some((p) => { const lp = p.toLowerCase(); return lp === '.claude' || lp === 'claude'; })) return path.parse(fpath).name;
   return null;
 }
 
@@ -320,7 +324,7 @@ function _saveActiveSession(fpath: string, convId: string | null | undefined): v
       )
     `).run();
 
-    const actClient = runtimeState.getActiveClient() || 'unknown';
+    const actClient = detectActiveClient() || 'unknown';
     const wsRoot = runtimeState.getWorkspaceRoot() || 'unknown';
     const pHash = computeAndSaveProjectHash(wsRoot);
 
@@ -348,8 +352,10 @@ function _detectFromSessionDb(): string | null {
   try {
     conn = getDb();
     const row = conn.prepare(`
-      SELECT session_id, transcript_path FROM active_sessions WHERE client = ? AND workspace_root = ?
-    `).get(runtimeState.getActiveClient() || 'unknown', wsRoot) as { session_id?: string; transcript_path?: string } | undefined;
+      SELECT session_id, transcript_path FROM active_sessions
+      WHERE client = ? AND workspace_root = ?
+      ORDER BY last_active_at DESC LIMIT 1
+    `).get(detectActiveClient() || 'unknown', wsRoot) as { session_id?: string; transcript_path?: string } | undefined;
     if (row?.transcript_path && fs.existsSync(row.transcript_path)) {
       const lines = fs.readFileSync(row.transcript_path, 'utf8').split(/\r?\n/).filter(Boolean);
       for (let i = lines.length - 1; i >= 0; i--) {
@@ -434,19 +440,20 @@ function detectActiveAgent(): string | null {
 
     const { client, convId } = _resolveConvIdForActiveClient();
     const existingFiles = _collectBrainFiles(client, convId);
-    const visitedDirs = new Set<string>();
+    const visitedKeys = new Set<string>();
 
     for (const fpath of existingFiles) {
       const convDir = path.normalize(resolveConvDir(fpath));
-      if (visitedDirs.has(convDir)) continue;
-      visitedDirs.add(convDir);
+      const visitKey = _isDirectTranscriptFile(fpath) ? path.normalize(fpath) : convDir;
+      if (visitedKeys.has(visitKey)) continue;
+      visitedKeys.add(visitKey);
 
       const detected = _detectFromTranscriptFile(fpath, convDir);
       if (detected) {
         _saveActiveSession(fpath, convId);
         return detected;
       }
-      if (visitedDirs.size >= 15) break;
+      if (visitedKeys.size >= 15) break;
     }
 
     const dbDetected = _detectFromSessionDb();

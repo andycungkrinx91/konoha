@@ -35,6 +35,9 @@ type ElementLike = {
   getBoundingClientRect: () => { width: number; height: number; top: number; left: number; right: number; bottom: number };
   getAttribute: (name: string) => string | null;
   querySelectorAll?: (s: string) => ArrayLike<ElementLike>;
+  parentElement?: ElementLike | null;
+  closest?: (s: string) => ElementLike | null;
+  textContent?: string | null;
   complete?: boolean;
   naturalWidth?: number;
   click?: () => void;
@@ -48,6 +51,7 @@ declare const window: {
     backdropFilter?: string;
     webkitBackdropFilter?: string;
     fontSize: string;
+    fontWeight?: string;
     backgroundColor: string;
     backgroundImage?: string;
     borderTopColor?: string;
@@ -282,60 +286,118 @@ async function auditHeroDomInPage(page: PlaywrightPageLike): Promise<{
   });
 }
 
+function evaluateChromeAndPaletteInBrowser(): {
+  bottomDockFixedFrosted: boolean;
+  domIssues: string[];
+} {
+  const doc = document;
+  const win = window;
+  const domIssues: string[] = [];
+
+  const parseRgb = (raw: string): { r: number; g: number; b: number; a: number } | null => {
+    const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\)/i.exec(raw || '');
+    if (!m) return null;
+    return { r: Number(m[1]) / 255, g: Number(m[2]) / 255, b: Number(m[3]) / 255, a: m[4] !== undefined ? Number(m[4]) : 1 };
+  };
+  const isBannedCssColor = (raw: string): boolean => {
+    const p = parseRgb(raw);
+    if (!p) return false;
+    const { r, g, b } = p;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min, l = (max + min) / 2;
+    if (delta < 0.06 || l < 0.07 || l > 0.96) return false;
+    const sat = delta / Math.max(0.0001, 1 - Math.abs(2 * l - 1));
+    if (sat < 0.2) return false;
+    let hue = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+    hue = ((hue * 60) % 360 + 360) % 360;
+    if (hue >= 234 && hue <= 355) return true;
+    if (hue >= 210 && hue < 234 && sat >= 0.45 && delta >= 0.15) return true;
+    if (hue >= 180 && hue <= 215 && sat >= 0.72 && delta >= 0.55) return true;
+    return hue >= 75 && hue <= 135 && sat >= 0.65 && delta >= 0.45;
+  };
+
+  const styledEls = doc.querySelectorAll('body, header, nav, main, section, article, button, a, footer, div');
+  for (let i = 0; i < Math.min(styledEls.length, 160); i += 1) {
+    const cs = win.getComputedStyle(styledEls[i]);
+    const stops = (cs.backgroundImage || '').match(/rgba?\([^)]+\)/gi) || [];
+    const badColor = [cs.backgroundColor, cs.color, cs.borderTopColor || '', ...stops].find(isBannedCssColor);
+    if (badColor) {
+      domIssues.push(`Runtime Playwright check: detected banned color (${badColor}) in DOM styles`);
+      break;
+    }
+  }
+
+  const relLum = (r: number, g: number, b: number): number => {
+    const lin = (c: number): number => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const bodyCs = win.getComputedStyle(doc.body as unknown);
+  const bodyBg = parseRgb(bodyCs.backgroundColor) || { r: 0.05, g: 0.05, b: 0.05, a: 1 };
+  const bgStopsRaw = (bodyCs.backgroundImage || '').match(/rgba?\([^)]+\)/gi) || [];
+  const bgStops = bgStopsRaw.map(parseRgb).filter((x): x is { r: number; g: number; b: number; a: number } => Boolean(x));
+  const backdropSamples = bgStops.length > 0 ? bgStops : [bodyBg];
+  const cardBlurSet = new Set<string>();
+  const cardSel = 'article, .glass-card, .product-card, .feature-card, .bento-tile';
+
+  for (const card of Array.from(doc.querySelectorAll(cardSel))) {
+    const cs = win.getComputedStyle(card);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+    const bf = cs.backdropFilter || cs.webkitBackdropFilter || '';
+    const bm = /blur\(\s*([^)]+)\s*\)/i.exec(bf);
+    if (bm) cardBlurSet.add(bm[1].trim());
+    const parentCard = card.parentElement && card.parentElement.closest ? card.parentElement.closest(cardSel) : null;
+    if (parentCard && /blur\(/i.test(win.getComputedStyle(parentCard).backdropFilter || win.getComputedStyle(parentCard).webkitBackdropFilter || '')) {
+      domIssues.push('Runtime Playwright check: detected glass-on-glass stacking inside a glass card');
+      break;
+    }
+    const fg = parseRgb(cs.color);
+    const bg = parseRgb(cs.backgroundColor);
+    if (!fg || !bg || (card.textContent || '').trim().length === 0) continue;
+    const l1 = relLum(fg.r, fg.g, fg.b);
+    const minRatio = backdropSamples.reduce((best, sample) => {
+      const sr = sample.a * sample.r + (1 - sample.a) * bodyBg.r;
+      const sg = sample.a * sample.g + (1 - sample.a) * bodyBg.g;
+      const sb = sample.a * sample.b + (1 - sample.a) * bodyBg.b;
+      const bgLum = relLum(bg.a * bg.r + (1 - bg.a) * sr, bg.a * bg.g + (1 - bg.a) * sg, bg.a * bg.b + (1 - bg.a) * sb);
+      const ratio = (Math.max(l1, bgLum) + 0.05) / (Math.min(l1, bgLum) + 0.05);
+      return Math.min(best, ratio);
+    }, Infinity);
+    const fpx = parseFloat(cs.fontSize || '16');
+    const minReq = fpx >= 24 || (fpx >= 18.66 && Number(cs.fontWeight || '400') >= 700) ? 3.0 : 4.5;
+    if (minRatio < minReq) {
+      domIssues.push(`Runtime Playwright check: glass card text contrast ${minRatio.toFixed(2)}:1 below WCAG AA ${minReq}:1`);
+      break;
+    }
+  }
+  if (cardBlurSet.size > 1) {
+    domIssues.push(`Runtime Playwright check: varying glass blur radii (${Array.from(cardBlurSet).join(', ')}) violate single-blur rule`);
+  }
+
+  const dockEl = doc.querySelector('[data-bottom-dock], nav[aria-label*="dock" i], nav[aria-label*="bottom" i], .bottom-dock');
+  let bottomDockFixedFrosted = false;
+  if (!dockEl) {
+    domIssues.push('Runtime Playwright check: missing rendered bottom menu dock');
+  } else {
+    const dockCss = win.getComputedStyle(dockEl);
+    const blurVal = dockCss.backdropFilter || dockCss.webkitBackdropFilter || '';
+    bottomDockFixedFrosted = dockCss.position === 'fixed' && /blur\(/i.test(blurVal) && dockEl.getBoundingClientRect().height > 0;
+    if (!bottomDockFixedFrosted) domIssues.push('Runtime Playwright check: bottom menu dock must use position: fixed and frosted backdrop-filter blur');
+  }
+
+  for (const navEl of Array.from(doc.querySelectorAll('nav a, nav button'))) {
+    const fontPx = parseFloat(win.getComputedStyle(navEl).fontSize || '14');
+    if (fontPx >= 24) {
+      domIssues.push(`Runtime Playwright check: nav item font-size ${fontPx}px violates < 24px compact cap`);
+      break;
+    }
+  }
+  return { bottomDockFixedFrosted, domIssues };
+}
+
 async function auditChromeAndPaletteDomInPage(page: PlaywrightPageLike): Promise<{
   bottomDockFixedFrosted: boolean;
   domIssues: string[];
 }> {
-  return await page.evaluate(() => {
-    const doc = document;
-    const win = window;
-    const domIssues: string[] = [];
-
-    const isPurpleCssColor = (raw: string): boolean => {
-      const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(raw || '');
-      if (!m) return false;
-      const [r, g, b] = [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255];
-      const max = Math.max(r, g, b);
-      const delta = max - Math.min(r, g, b);
-      const l = (max + Math.min(r, g, b)) / 2;
-      if (delta < 0.06 || l < 0.08 || l > 0.96) return false;
-      if (delta / Math.max(0.0001, 1 - Math.abs(2 * l - 1)) < 0.2) return false;
-      let hue = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
-      hue = ((hue * 60) % 360 + 360) % 360;
-      return (hue >= 241 && hue <= 338) || (hue >= 236 && hue < 241 && r >= 0.3 && b >= 0.7);
-    };
-
-    const styledEls = doc.querySelectorAll('body, header, nav, main, section, article, button, a, footer, div');
-    for (let i = 0; i < Math.min(styledEls.length, 160); i += 1) {
-      const cs = win.getComputedStyle(styledEls[i]);
-      const stops = (cs.backgroundImage || '').match(/rgba?\([^)]+\)/gi) || [];
-      const badColor = [cs.backgroundColor, cs.color, cs.borderTopColor || '', ...stops].find(isPurpleCssColor);
-      if (badColor) {
-        domIssues.push(`Runtime Playwright check: detected computed purple/violet/indigo color (${badColor}) in DOM styles`);
-        break;
-      }
-    }
-
-    const dockEl = doc.querySelector('[data-bottom-dock], nav[aria-label*="dock" i], nav[aria-label*="bottom" i], .bottom-dock');
-    let bottomDockFixedFrosted = false;
-    if (!dockEl) {
-      domIssues.push('Runtime Playwright check: missing rendered bottom menu dock');
-    } else {
-      const dockCss = win.getComputedStyle(dockEl);
-      const blurVal = dockCss.backdropFilter || dockCss.webkitBackdropFilter || '';
-      bottomDockFixedFrosted = dockCss.position === 'fixed' && /blur\(/i.test(blurVal) && dockEl.getBoundingClientRect().height > 0;
-      if (!bottomDockFixedFrosted) domIssues.push('Runtime Playwright check: bottom menu dock must use position: fixed and frosted backdrop-filter blur');
-    }
-
-    for (const navEl of Array.from(doc.querySelectorAll('nav a, nav button'))) {
-      const fontPx = parseFloat(win.getComputedStyle(navEl).fontSize || '14');
-      if (fontPx >= 24) {
-        domIssues.push(`Runtime Playwright check: nav item font-size ${fontPx}px violates < 24px compact cap`);
-        break;
-      }
-    }
-    return { bottomDockFixedFrosted, domIssues };
-  });
+  return await page.evaluate(evaluateChromeAndPaletteInBrowser);
 }
 
 async function readPageThemeSnapshot(page: PlaywrightPageLike): Promise<{

@@ -4,9 +4,10 @@ import type { DoctorContext } from '../lib/cli_types.js';
 
 const fs = require('fs');
 const path = require('path');
-const { fileExists, ensureDir } = require('@konoha/kernel');
+const { fileExists, ensureDir, swallow, isSamePath } = require('@konoha/kernel');
 const { copyFile } = require('../lib/prompt');
 const {
+  PROJECT_ROOT,
   SRC_DIR,
   DIST_SRC_DIR,
   TEMPLATES_DIR,
@@ -16,10 +17,41 @@ const {
   FILE_TOOLS_LAUNCHER_PATH
 } = require('../lib/paths');
 const deployUtils = require('../../src/deploy_utils');
-const { installFileTools, syncRuntimeSubdirectories } = require('../../src/deploy_installer');
-const { copyRuntimeAssets, copyRecursive } = require('../lib/runtime_install');
+const { installFileTools, installRuntimePackageDependencies, listBrokenOrStaleDependencies, syncRuntimeSubdirectories, ensureWorkspaceLinksInRuntime } = require('../../src/deploy_installer');
+const { assessSourceRootFreshness, copyRuntimeAssets, copyRecursive, installCliRuntime } = require('../lib/runtime_install');
+const { pruneRemovedMirrorFiles, pruneStaleDistArtifacts, verifyRuntimeSyncParity } = require('../lib/mirror_prune');
 const { smokeTestKonohaFilesMcp } = require('../lib/runtime_mcp');
 const { checkPython } = require('../lib/runtime_lifecycle');
+
+function isUsableDoctorSourceRoot(candidate: string): boolean {
+  if (!candidate) return false;
+  if (isSamePath(candidate, SKILLS_DB_DIR)) return false;
+  const resolved = path.resolve(candidate);
+  if (!fileExists(path.join(resolved, 'dist', 'src')) || !fileExists(path.join(resolved, 'package.json'))) return false;
+  const vsRunning = assessSourceRootFreshness(resolved);
+  if (vsRunning.stale) return false;
+  const vsInstalled = assessSourceRootFreshness(resolved, SKILLS_DB_DIR);
+  return !vsInstalled.stale;
+}
+
+function resolveAuthoritativeDoctorSourceRoot(): string | null {
+  const candidates: string[] = [];
+  if (process.env.KONOHA_UPGRADE_SOURCE_ROOT) candidates.push(process.env.KONOHA_UPGRADE_SOURCE_ROOT);
+  candidates.push(PROJECT_ROOT);
+  const markerPath = path.join(SKILLS_DB_DIR, '.package_root');
+  if (fileExists(markerPath)) {
+    try {
+      const recorded = fs.readFileSync(markerPath, 'utf-8').trim();
+      if (recorded) candidates.push(recorded);
+    } catch (err) {
+      swallow(err, 'doctor_runtime#resolveAuthoritativeDoctorSourceRoot:marker');
+    }
+  }
+  for (const cand of candidates) {
+    if (isUsableDoctorSourceRoot(cand)) return path.resolve(cand);
+  }
+  return null;
+}
 
 function updateOutdatedFileContent(srcPath: string, destPath: string, label: string, context: DoctorContext): void {
   try {
@@ -77,9 +109,12 @@ function checkAndRepairFile(srcName: string, destPath: string, label: string, co
   restoreMissingFile(srcPath, destPath, { srcExists, label, context });
 }
 
-function repairCoreModules(context: DoctorContext): void {
+function repairCoreModules(context: DoctorContext, sourceRoot: string | null = resolveAuthoritativeDoctorSourceRoot()): void {
   try {
-    const compiledDir = fileExists(DIST_SRC_DIR) ? DIST_SRC_DIR : SRC_DIR;
+    const compiledDir = sourceRoot ? path.join(sourceRoot, 'dist', 'src') : (fileExists(DIST_SRC_DIR) ? DIST_SRC_DIR : SRC_DIR);
+    const sourceStaticDir = sourceRoot
+      ? (fileExists(path.join(sourceRoot, 'src', 'mcp_tool_manifest.json')) ? path.join(sourceRoot, 'src') : compiledDir)
+      : (fileExists(path.join(SRC_DIR, 'mcp_tool_manifest.json')) ? SRC_DIR : compiledDir);
     const runtimeDistSrc = path.join(SKILLS_DB_DIR, 'dist', 'src');
     const entries = fs.readdirSync(compiledDir, { withFileTypes: true });
     for (const entry of entries) {
@@ -87,8 +122,8 @@ function repairCoreModules(context: DoctorContext): void {
         checkAndRepairFile(entry.name, path.join(runtimeDistSrc, entry.name), `Runtime Module (${entry.name})`, context, compiledDir);
       }
     }
-    if (fileExists(path.join(SRC_DIR, 'mcp_tool_manifest.json'))) {
-      checkAndRepairFile('mcp_tool_manifest.json', path.join(runtimeDistSrc, 'mcp_tool_manifest.json'), 'Runtime Module (mcp_tool_manifest.json)', context, SRC_DIR);
+    if (fileExists(path.join(sourceStaticDir, 'mcp_tool_manifest.json'))) {
+      checkAndRepairFile('mcp_tool_manifest.json', path.join(runtimeDistSrc, 'mcp_tool_manifest.json'), 'Runtime Module (mcp_tool_manifest.json)', context, sourceStaticDir);
     }
   } catch (e) {
     context.record('Runtime Modules', 'FAILED', messageOf(e));
@@ -110,32 +145,76 @@ function hasRuntimeGrammars(pkgGrammarsDir: string, grammarsDest: string): boole
   });
 }
 
-function repairFileToolsSubsystem(context: DoctorContext): void {
+function syncAndVerifyRuntimeParity(sourceRoot: string, context: DoctorContext): void {
+  const srcDist = path.join(sourceRoot, 'dist');
+  const destDist = path.join(SKILLS_DB_DIR, 'dist');
+  const skipRelPaths = new Set<string>();
+  if (fileExists(path.join(sourceRoot, 'src', 'templates')) || fileExists(path.join(srcDist, 'templates'))) skipRelPaths.add('templates');
+  for (const staticFile of ['mcp_tool_manifest.json', 'file_tools_launcher.sh']) {
+    if (fileExists(path.join(sourceRoot, 'src', staticFile)) || fileExists(path.join(srcDist, 'src', staticFile))) {
+      skipRelPaths.add(`src/${staticFile}`);
+    }
+  }
+  if (fileExists(srcDist) && fileExists(destDist)) {
+    pruneStaleDistArtifacts(srcDist, destDist);
+    pruneRemovedMirrorFiles(srcDist, destDist, { skipRelPaths });
+  }
+  ensureWorkspaceLinksInRuntime(SKILLS_DB_DIR, sourceRoot);
+  let parity = verifyRuntimeSyncParity(sourceRoot, SKILLS_DB_DIR);
+  let parityRepaired = false;
+  if (!parity.ok) {
+    installCliRuntime({ sourceRoot, throwOnError: false });
+    parity = verifyRuntimeSyncParity(sourceRoot, SKILLS_DB_DIR);
+    parityRepaired = parity.ok;
+  }
+  if (parity.ok) {
+    context.record(
+      'Runtime Mirror Parity',
+      parityRepaired ? 'REPAIRED' : 'HEALTHY',
+      parityRepaired
+        ? `Repaired ${parity.checked} runtime file(s) from ${sourceRoot}`
+        : `${parity.checked} runtime file(s) verified byte-identical`
+    );
+    if (parityRepaired) context.incrementRepairs();
+  } else {
+    context.record(
+      'Runtime Mirror Parity',
+      'FAILED',
+      `${parity.mismatches.length} mismatch(es) remain: ${parity.mismatches.slice(0, 3).join(', ')}`
+    );
+    context.markError();
+  }
+}
+
+function repairFileToolsSubsystem(context: DoctorContext, sourceRoot: string | null = resolveAuthoritativeDoctorSourceRoot()): void {
+  const compiledDir = sourceRoot ? path.join(sourceRoot, 'dist', 'src') : (fileExists(DIST_SRC_DIR) ? DIST_SRC_DIR : SRC_DIR);
+  const sourceSrcDir = sourceRoot
+    ? (fileExists(path.join(sourceRoot, 'src')) ? path.join(sourceRoot, 'src') : compiledDir)
+    : (fileExists(SRC_DIR) ? SRC_DIR : compiledDir);
+  const staticDirFor = (name: string) => fileExists(path.join(sourceSrcDir, name)) ? sourceSrcDir : compiledDir;
   const runtimeDistSrc = path.join(SKILLS_DB_DIR, 'dist', 'src');
-  checkAndRepairFile('file_tools_mcp.js', FILE_TOOLS_MCP_PATH, 'File Tools MCP (file_tools_mcp.js)', context);
-  checkAndRepairFile('file_tools_router.js', FILE_TOOLS_ROUTER_PATH, 'File Tools Router (file_tools_router.js)', context);
-  checkAndRepairFile('file_tools_launcher.js', path.join(runtimeDistSrc, 'file_tools_launcher.js'), 'File Tools Launcher (file_tools_launcher.js)', context);
-  checkAndRepairFile('tools_savings_logger.js', path.join(runtimeDistSrc, 'tools_savings_logger.js'), 'Tools Savings Logger (tools_savings_logger.js)', context);
-  checkAndRepairFile('file_tools_launcher.sh', FILE_TOOLS_LAUNCHER_PATH, 'File Tools Launcher (file_tools_launcher.sh)', context, fileExists(path.join(SRC_DIR, 'file_tools_launcher.sh')) ? SRC_DIR : DIST_SRC_DIR);
-  checkAndRepairFile('mcp_tool_manifest.json', path.join(runtimeDistSrc, 'mcp_tool_manifest.json'), 'MCP Tool Manifest (mcp_tool_manifest.json)', context, fileExists(path.join(SRC_DIR, 'mcp_tool_manifest.json')) ? SRC_DIR : DIST_SRC_DIR);
+  checkAndRepairFile('file_tools_mcp.js', FILE_TOOLS_MCP_PATH, 'File Tools MCP (file_tools_mcp.js)', context, compiledDir);
+  checkAndRepairFile('file_tools_router.js', FILE_TOOLS_ROUTER_PATH, 'File Tools Router (file_tools_router.js)', context, compiledDir);
+  checkAndRepairFile('file_tools_launcher.js', path.join(runtimeDistSrc, 'file_tools_launcher.js'), 'File Tools Launcher (file_tools_launcher.js)', context, compiledDir);
+  checkAndRepairFile('tools_savings_logger.js', path.join(runtimeDistSrc, 'tools_savings_logger.js'), 'Tools Savings Logger (tools_savings_logger.js)', context, compiledDir);
+  checkAndRepairFile('file_tools_launcher.sh', FILE_TOOLS_LAUNCHER_PATH, 'File Tools Launcher (file_tools_launcher.sh)', context, staticDirFor('file_tools_launcher.sh'));
+  checkAndRepairFile('mcp_tool_manifest.json', path.join(runtimeDistSrc, 'mcp_tool_manifest.json'), 'MCP Tool Manifest (mcp_tool_manifest.json)', context, staticDirFor('mcp_tool_manifest.json'));
 
   if (fileExists(FILE_TOOLS_LAUNCHER_PATH) && process.platform !== 'win32') {
-    try { fs.chmodSync(FILE_TOOLS_LAUNCHER_PATH, 0o755); } catch { /* intentional fallback */ }
+    try { fs.chmodSync(FILE_TOOLS_LAUNCHER_PATH, 0o755); } catch (err) { swallow(err, 'doctor_runtime#repairFileToolsSubsystem:chmod'); }
   }
 
   deployUtils.writeNodeExecPathRecord();
   deployUtils.writePythonCmdRecord(checkPython());
 
-  const pkgAssetsDir = path.join(path.resolve(SRC_DIR, '..'), 'assets');
+  const pkgRoot = sourceRoot || path.resolve(SRC_DIR, '..');
+  const pkgAssetsDir = path.join(pkgRoot, 'assets');
   const pkgGrammarsDir = path.join(pkgAssetsDir, 'grammars');
   const grammarsDest = path.join(SKILLS_DB_DIR, 'assets', 'grammars');
   // Measure grammar presence before syncRuntimeSubdirectories() copies assets/grammars.
   const hadGrammars = hasRuntimeGrammars(pkgGrammarsDir, grammarsDest);
 
-  const effectiveSyncSrc = fileExists(SRC_DIR)
-    ? SRC_DIR
-    : (process.env.KONOHA_UPGRADE_SOURCE_ROOT ? path.join(process.env.KONOHA_UPGRADE_SOURCE_ROOT, 'src') : SRC_DIR);
-  const syncedSubdirs = syncRuntimeSubdirectories(effectiveSyncSrc, SKILLS_DB_DIR);
+  const syncedSubdirs = syncRuntimeSubdirectories(sourceSrcDir, SKILLS_DB_DIR);
   if (syncedSubdirs > 0) {
     context.record('Runtime Subdirectories', 'REPAIRED', `Synced ${syncedSubdirs} outdated or missing file(s)`);
     context.incrementRepairs();
@@ -143,7 +222,7 @@ function repairFileToolsSubsystem(context: DoctorContext): void {
     context.record('Runtime Subdirectories', 'HEALTHY', 'All runtime subdirectories verified');
   }
 
-  if (fileExists(pkgAssetsDir) && path.resolve(pkgAssetsDir) !== path.resolve(path.join(SKILLS_DB_DIR, 'assets'))) {
+  if (fileExists(pkgAssetsDir) && !isSamePath(pkgAssetsDir, path.join(SKILLS_DB_DIR, 'assets'))) {
     copyRuntimeAssets(pkgAssetsDir, copyRecursive);
     context.record(
       'Runtime Grammars (assets/grammars)',
@@ -153,6 +232,10 @@ function repairFileToolsSubsystem(context: DoctorContext): void {
         : 'Restored runtime assets and grammars from package'
     );
     if (!hadGrammars) context.incrementRepairs();
+  }
+
+  if (sourceRoot) {
+    syncAndVerifyRuntimeParity(sourceRoot, context);
   }
 
   purgeInvalidRuntimeMirrors(context);
@@ -199,10 +282,10 @@ function purgeInvalidRuntimeMirrors(context: DoctorContext): void {
   }
 }
 
-function installMissingFileTools(context: DoctorContext): void {
+function installMissingFileTools(context: DoctorContext, sourceRoot: string | null = null): void {
   if (fileExists(FILE_TOOLS_MCP_PATH)) return;
   try {
-    installFileTools(true);
+    installFileTools(true, null, sourceRoot ? { sourceRoot } : undefined);
     if (fileExists(FILE_TOOLS_MCP_PATH)) {
       context.record('File Tools MCP (konoha)', 'REPAIRED', 'Installed konoha MCP server and Python helpers');
       context.incrementRepairs();
@@ -223,20 +306,20 @@ interface SmokeResult {
   toolCount?: number;
 }
 
-function retryRefreshLauncher(context: DoctorContext, fileToolsSmoke: SmokeResult, directSmoke: SmokeResult): void {
+function retryRefreshLauncher(context: DoctorContext, fileToolsSmoke: SmokeResult, directSmoke: SmokeResult, sourceRoot: string | null = null): void {
   context.record('konoha MCP smoke test', 'WARNING', `Launcher failed (${fileToolsSmoke.error}); direct node OK (${directSmoke.toolCount} tools)`);
   try {
-    installFileTools(true);
+    installFileTools(true, null, sourceRoot ? { sourceRoot } : undefined);
     const retry = smokeTestKonohaFilesMcp(true);
     if (retry.ok) {
       context.record('konoha launcher', 'REPAIRED', 'Launcher script refreshed');
       context.incrementRepairs();
     }
-  } catch { /* intentional fallback */ }
+  } catch (err) { swallow(err, 'doctor_runtime#retryRefreshLauncher'); }
 }
 
-function testAndRepairFileToolsSmoke(context: DoctorContext): void {
-  installMissingFileTools(context);
+function testAndRepairFileToolsSmoke(context: DoctorContext, sourceRoot: string | null = null): void {
+  installMissingFileTools(context, sourceRoot);
 
   const fileToolsSmoke = smokeTestKonohaFilesMcp(true);
   if (fileToolsSmoke.ok) {
@@ -246,11 +329,11 @@ function testAndRepairFileToolsSmoke(context: DoctorContext): void {
 
   const directSmoke = smokeTestKonohaFilesMcp(false);
   if (directSmoke.ok) {
-    retryRefreshLauncher(context, fileToolsSmoke, directSmoke);
+    retryRefreshLauncher(context, fileToolsSmoke, directSmoke, sourceRoot);
     return;
   }
 
-  if (installFileTools(true)) {
+  if (installFileTools(true, null, sourceRoot ? { sourceRoot } : undefined)) {
     const repairedSmoke = smokeTestKonohaFilesMcp(true);
     if (repairedSmoke.ok) {
       context.record('konoha MCP smoke test', 'REPAIRED', 'Synced runtime subdirectories and verified MCP smoke test');
@@ -266,10 +349,71 @@ function testAndRepairFileToolsSmoke(context: DoctorContext): void {
   context.markError();
 }
 
+function resolveDependencyRepairSourceRoot(): string {
+  const localRoot = fileExists(path.join(path.resolve(SRC_DIR, '..'), 'package.json'))
+    ? path.resolve(SRC_DIR, '..')
+    : path.resolve(DIST_SRC_DIR, '..', '..');
+  if (!isSamePath(localRoot, SKILLS_DB_DIR)) return localRoot;
+  const markerPath = path.join(SKILLS_DB_DIR, '.package_root');
+  if (!fileExists(markerPath)) return localRoot;
+  try {
+    const recorded = fs.readFileSync(markerPath, 'utf-8').trim();
+    if (
+      recorded &&
+      !isSamePath(recorded, SKILLS_DB_DIR) &&
+      fileExists(path.join(recorded, 'package.json')) &&
+      fileExists(path.join(recorded, 'node_modules'))
+    ) {
+      return path.resolve(recorded);
+    }
+  } catch { /* fall back to localRoot */ }
+  return localRoot;
+}
+
+function checkAndRepairRuntimeDependencies(context: DoctorContext): void {
+  const pkgPath = path.join(SKILLS_DB_DIR, 'package.json');
+  if (!fileExists(pkgPath)) return;
+  let declaredDeps: string[] = [];
+  try {
+    declaredDeps = Object.keys((JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as { dependencies?: Record<string, string> }).dependencies || {});
+  } catch {
+    declaredDeps = [];
+  }
+  if (declaredDeps.length === 0) return;
+  const brokenBefore = listBrokenOrStaleDependencies(SKILLS_DB_DIR, pkgPath, declaredDeps);
+  if (brokenBefore.length === 0) {
+    context.record('Runtime Dependencies (node_modules)', 'HEALTHY', 'All runtime and transitive dependencies verified');
+    return;
+  }
+  const sourceRoot = resolveDependencyRepairSourceRoot();
+  installRuntimePackageDependencies(SKILLS_DB_DIR, false, sourceRoot);
+  const brokenAfter = listBrokenOrStaleDependencies(SKILLS_DB_DIR, pkgPath, declaredDeps);
+  if (brokenAfter.length === 0) {
+    context.record('Runtime Dependencies (node_modules)', 'REPAIRED', `Repaired broken/missing dependencies: ${brokenBefore.join(', ')}`);
+    context.incrementRepairs();
+    return;
+  }
+  context.record('Runtime Dependencies (node_modules)', 'FAILED', `Unresolved dependencies: ${brokenAfter.join(', ')}`);
+  context.markError();
+}
+
+function testServerMcpSmoke(context: DoctorContext): void {
+  const serverSmoke = smokeTestKonohaFilesMcp(false, { serverPath: path.join(SKILLS_DB_DIR, 'dist', 'src', 'server.js') });
+  if (serverSmoke.ok) {
+    context.record('konoha server MCP smoke test', 'HEALTHY', `${serverSmoke.toolCount} tools via server.js`);
+    return;
+  }
+  context.record('konoha server MCP smoke test', 'FAILED', serverSmoke.error || 'server.js failed to boot');
+  context.markError();
+}
+
 function checkAndRepairRuntimeFiles(context: DoctorContext): void {
-  repairCoreModules(context);
-  repairFileToolsSubsystem(context);
-  testAndRepairFileToolsSmoke(context);
+  const sourceRoot = resolveAuthoritativeDoctorSourceRoot();
+  repairCoreModules(context, sourceRoot);
+  repairFileToolsSubsystem(context, sourceRoot);
+  checkAndRepairRuntimeDependencies(context);
+  testAndRepairFileToolsSmoke(context, sourceRoot);
+  testServerMcpSmoke(context);
 }
 
 /**

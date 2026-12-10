@@ -127,16 +127,63 @@ function _loadManifestToolCatalog(): string[] {
   return names;
 }
 
+const BOUNDED_FILE_HEAD_TOOLS = [
+  'read_file_head',
+  'read_file_range',
+  'file_info'
+];
+
+const CORE_SUBAGENT_TAIL_TOOLS = [
+  'get_file_structure',
+  'find_files_clean',
+  'find_skill',
+  'get_skill',
+  'use_skills',
+  'code_search',
+  'code_symbol',
+  'code_impact',
+  'sannin',
+  'report_from_agent',
+  'qa_codify',
+  'qa_e2e_run'
+];
+
+const ROLE_SUBAGENT_TOOLS: Record<string, readonly string[]> = {
+  jonin: ['build_from_text', 'build_from_source', 'website_ai_detector'],
+  anbu: ['get_task_evidence', 'get_slop_findings', 'anti_slop'],
+  'tokubetsu-jonin': ['document_create', 'spreadsheet_create', 'presentation_create', 'diagram_create', 'animation_export', 'diagram_export', 'docs_ai_detector'],
+  chunin: ['web_search', 'image_search'],
+  akatsuki: ['akatsuki_init', 'anti_slop'],
+  kage: ['get_task_evidence', 'get_slop_findings', 'check_readiness'],
+  genin: ['code_context', 'code_related', 'code_status'],
+  yamanaka: ['image_search', 'diagram_create', 'animation_export']
+};
+
 export function buildSubagentMcpBlock(client: string | null = null, agentName: string | null = null, options: Record<string, unknown> = {}): string {
   const policy = resolveSubagentToolPolicy({ client, ...options });
   if (!policy.attached) return buildNotAttachedNote(client);
   const normAgent = (agentName || '').toLowerCase().replace(/_/g, '-');
   const catalog = _loadManifestToolCatalog();
-  const tools = catalog.map((name) => `- \`mcp__konoha__${name}\``);
+  const catalogSet = new Set(catalog);
+  const boundedGrepTool = catalog.find((name) => name.endsWith('_efficient_grep'));
+  const coreSubagentTools = [
+    ...BOUNDED_FILE_HEAD_TOOLS,
+    ...(boundedGrepTool ? [boundedGrepTool] : []),
+    ...CORE_SUBAGENT_TAIL_TOOLS
+  ];
+  const featuredSet = new Set<string>();
+  for (const name of [...coreSubagentTools, ...(ROLE_SUBAGENT_TOOLS[normAgent] || [])]) {
+    if (catalogSet.has(name)) featuredSet.add(name);
+  }
+  const tools = Array.from(featuredSet).map((name) => `- \`mcp__konoha__${name}\``);
   tools.push('- `mcp__aislop__aislop_scan`');
   tools.push('- `mcp__aislop__aislop_why`');
   if (['jonin', 'anbu'].includes(normAgent)) {
     tools.push('- `mcp__aislop__aislop_fix`');
+  }
+  const extraTools = catalog.filter((name) => !featuredSet.has(name));
+  if (extraTools.length > 0) {
+    tools.push(`- Other manifest tools (prefix \`mcp__konoha__\`): ${extraTools.join(', ')}`);
   }
 
   let boundaries = (

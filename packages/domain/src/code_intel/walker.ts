@@ -8,6 +8,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { swallow } from '@konoha/kernel';
 import { MAX_FILE_BYTES, MAX_FILES_PER_ROOT, isExcludedDir, isExcludedFile } from './config';
 import { detectLanguage, detectContentKind, type ContentKind } from './parser';
 
@@ -94,14 +95,7 @@ function _globToRegExp(pattern: string, anchored: boolean): RegExp {
   return new RegExp(re);
 }
 
-function _parseIgnoreFile(filePath: string, baseRelDir: string): IgnoreRule[] {
-  let content = '';
-  try {
-    if (!fs.existsSync(filePath)) return [];
-    content = fs.readFileSync(filePath, 'utf8');
-  } catch {
-    return [];
-  }
+function _parseIgnoreContent(content: string, baseRelDir: string): IgnoreRule[] {
   const rules: IgnoreRule[] = [];
   for (const rawLine of content.split('\n')) {
     const line = rawLine.replace(/\r$/, '').trim();
@@ -123,6 +117,28 @@ function _parseIgnoreFile(filePath: string, baseRelDir: string): IgnoreRule[] {
     });
   }
   return rules;
+}
+
+function _parseIgnoreFile(filePath: string, baseRelDir: string): IgnoreRule[] {
+  let content = '';
+  try {
+    if (!fs.existsSync(filePath)) return [];
+    content = fs.readFileSync(filePath, 'utf8');
+  } catch (err) {
+    swallow(err, 'code_intel_walker:parse_ignore_sync');
+    return [];
+  }
+  return _parseIgnoreContent(content, baseRelDir);
+}
+
+async function _parseIgnoreFileAsync(filePath: string, baseRelDir: string): Promise<IgnoreRule[]> {
+  try {
+    const content = await fs.promises.readFile(filePath, 'utf8');
+    return _parseIgnoreContent(content, baseRelDir);
+  } catch (err) {
+    swallow(err, 'code_intel_walker:parse_ignore_async');
+    return [];
+  }
 }
 
 function _ruleMatches(rule: IgnoreRule, relPath: string, isDir: boolean): boolean {
@@ -156,6 +172,21 @@ function _collectDirRules(
     ..._parseIgnoreFile(path.join(absDir, '.gitignore'), relDir),
     ..._parseIgnoreFile(path.join(absDir, '.konohaignore'), relDir)
   ];
+  return local.length > 0 ? [...parentRules, ...local] : parentRules;
+}
+
+async function _collectDirRulesAsync(
+  absDir: string,
+  relDir: string,
+  parentRules: IgnoreRule[],
+  respectGitignore: boolean
+): Promise<IgnoreRule[]> {
+  if (!respectGitignore) return parentRules;
+  const [gitRules, konohaRules] = await Promise.all([
+    _parseIgnoreFileAsync(path.join(absDir, '.gitignore'), relDir),
+    _parseIgnoreFileAsync(path.join(absDir, '.konohaignore'), relDir)
+  ]);
+  const local = [...gitRules, ...konohaRules];
   return local.length > 0 ? [...parentRules, ...local] : parentRules;
 }
 
@@ -349,7 +380,7 @@ async function walkAsync(root: string, options: WalkOptions = {}): Promise<WalkR
     const frame = acc.stack.pop();
     if (!frame) continue;
     const absDir = frame.relDir ? path.join(root, frame.relDir) : root;
-    const rules = _collectDirRules(absDir, frame.relDir, frame.rules, respectGitignore);
+    const rules = await _collectDirRulesAsync(absDir, frame.relDir, frame.rules, respectGitignore);
     const entries = await _readDirAsync(root, frame.relDir, acc);
     if (!entries) continue;
     await _drainDirAsync({ entries, relDir: frame.relDir, rules }, ctx, acc, pace);

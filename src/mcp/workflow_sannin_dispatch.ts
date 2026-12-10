@@ -33,6 +33,9 @@ export interface WorkstreamSpec {
   tasteDials?: unknown;
   worktree?: string | null;
   worktree_path?: string | null;
+  owned_files?: string[];
+  ownedFiles?: string[];
+  goal?: string | null;
 }
 
 export interface SharedDispatchOptions {
@@ -45,6 +48,9 @@ export interface SharedDispatchOptions {
   context?: string | null;
   constraints?: string | null;
   tasteDials?: unknown;
+  owned_files?: string[];
+  ownedFiles?: string[];
+  goal?: string | null;
 }
 
 export type ResolveRoutedSkillsFn = ((task: string, agent: string | undefined) => string[]) | null | undefined;
@@ -117,6 +123,18 @@ function _requireModule<T>(candidates: readonly string[]): T {
   throw new Error(`Module unreachable (tried ${candidates.join(', ')})`);
 }
 
+function _mergeTextFields(shared: unknown, specific: unknown): string | null {
+  const toStr = (v: unknown): string => {
+    if (typeof v === 'string') return v.trim();
+    if (Array.isArray(v)) return v.map((x) => String(x || '').trim()).filter(Boolean).join('\n');
+    return '';
+  };
+  const parts = [toStr(shared), toStr(specific)].filter(Boolean);
+  if (parts.length === 0) return null;
+  if (parts.length === 2 && parts[0] === parts[1]) return parts[0];
+  return parts.join('\n\n');
+}
+
 function _buildSliceArgs(
   ws: WorkstreamSpec,
   sharedOptions: SharedDispatchOptions,
@@ -132,16 +150,28 @@ function _buildSliceArgs(
   } = sharedOptions;
   const agent = ws.agent || ws.name;
   const task = ws.task || ws.prompt || ws.instructions || `Execute ${ws.domain || agent} slice.`;
-  const context = ws.context || sharedOptions.context || null;
-  const constraints = ws.constraints || sharedOptions.constraints || null;
+  const context = _mergeTextFields(sharedOptions.context, ws.context);
+  const constraints = _mergeTextFields(sharedOptions.constraints, ws.constraints);
   const skills = Array.isArray(ws.skills) && ws.skills.length > 0
     ? ws.skills
     : (ws.routed_skills || (typeof resolveRoutedSkillsFn === 'function' ? resolveRoutedSkillsFn(task, agent) : []));
   const tasteDials = ws.taste_dials || ws.tasteDials || sharedOptions.tasteDials || null;
   const worktree = ws.worktree || ws.worktree_path || null;
+  const ownedFiles = Array.isArray(ws.owned_files)
+    ? ws.owned_files
+    : (Array.isArray(ws.ownedFiles)
+      ? ws.ownedFiles
+      : (Array.isArray(sharedOptions.owned_files)
+        ? sharedOptions.owned_files
+        : (Array.isArray(sharedOptions.ownedFiles) ? sharedOptions.ownedFiles : undefined)));
+  const goal = ws.goal || sharedOptions.goal || undefined;
   return {
     agent,
-    options: { task, context, constraints, skills, tasteDials, projectPath, taskDir, sessionId, flowHash, taskId, client, worktree }
+    options: {
+      task, context, constraints, skills, tasteDials, projectPath, taskDir, sessionId, flowHash, taskId, client, worktree,
+      ...(ownedFiles ? { owned_files: ownedFiles, ownedFiles } : {}),
+      ...(goal ? { goal } : {})
+    }
   };
 }
 
@@ -181,10 +211,15 @@ export async function dispatchParallelSlicesAsync(
     './memory_subagent_async',
     '../../src/mcp/memory_subagent_async'
   ]);
+  const { runSpecialistAgentGraphAsync } = _requireModule<typeof import('./langgraph/agent_graphs')>([
+    './langgraph/agent_graphs',
+    '../../src/mcp/langgraph/agent_graphs'
+  ]);
   const settled = await Promise.allSettled(
     workstreams.map(async (ws) => {
       const { agent, options } = _buildSliceArgs(ws, sharedOptions, resolveRoutedSkillsFn);
-      const raw = await runMcpAgentAsync(agent, options);
+      const graphRun = agent ? await runSpecialistAgentGraphAsync(agent, options, (a, o) => runMcpAgentAsync(a, o)) : null;
+      const raw = graphRun ? graphRun.rawOutput : await runMcpAgentAsync(agent, options);
       return _parseSliceOutput(agent, raw);
     })
   );
@@ -310,6 +345,8 @@ export interface RecordTaskContext {
   route: SanninRouterMod.RouteDecision;
   invocationMode: string;
   directSubagent: string | null;
+  selectedAgent?: string | null;
+  parallelWorkstreams?: Array<{ agent: string; domain: string; ready_to_dispatch: boolean; task?: string }>;
   loadStatus: (dir: string) => Record<string, unknown>;
   saveStatus: (dir: string, st: Record<string, unknown>) => void;
   initAdvisor: (opts: { client?: string; status?: Record<string, unknown>; goal?: string; todos?: TodoItemShape[] }) => unknown;
@@ -319,10 +356,13 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
   const {
     sdlcManager, taskId, effPrompt, sdlcConfig, dorResult, executionTrack, editDiscipline, flowHash,
     routedSkills, resolvedProjPath, resolvedSessionId, actClient, resolvedTaskDir,
-    route, invocationMode, directSubagent, loadStatus, saveStatus, initAdvisor
+    route, invocationMode, directSubagent, selectedAgent, parallelWorkstreams, loadStatus, saveStatus, initAdvisor
   } = ctx;
   try {
     const existingTask = sdlcManager.getTask(taskId);
+    const normSelected = typeof selectedAgent === 'string' && selectedAgent.trim()
+      ? selectedAgent.trim().replace(/_/g, '-')
+      : '';
     const nextEvidence = {
       ...(existingTask && existingTask.evidence && typeof existingTask.evidence === 'object' ? existingTask.evidence : {}),
       execution_track: executionTrack,
@@ -332,7 +372,8 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
       active_skills: routedSkills,
       route_mode: route ? route.mode : undefined,
       invocation_mode: invocationMode,
-      direct_subagent: directSubagent || undefined
+      direct_subagent: directSubagent || undefined,
+      selected_agent: normSelected || undefined
     };
     const nextStatus = (sdlcConfig.dor_mode === 'enforced' && !dorResult.ready)
       ? 'blocked'
@@ -366,6 +407,13 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
     st.edit_discipline = editDiscipline || 'standard';
     st.invocation_mode = invocationMode || 'konoha_orchestrator';
     if (directSubagent) st.direct_subagent = directSubagent.replace(/_/g, '-');
+    if (normSelected) {
+      st.selected_agent = normSelected;
+      if (!st.assigned_agent || st.assigned_agent === 'sannin') st.assigned_agent = normSelected;
+    }
+    if (Array.isArray(parallelWorkstreams) && parallelWorkstreams.length > 0 && !Array.isArray(st.parallel_workstreams)) {
+      st.parallel_workstreams = parallelWorkstreams;
+    }
     st.session_id = resolvedSessionId;
     st.project_path = resolvedProjPath;
     if (actClient && actClient !== 'unattributed' && actClient !== 'unknown') st.client = actClient;

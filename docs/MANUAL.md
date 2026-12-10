@@ -1,12 +1,12 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.28**
+**Version of record: 2.2.29**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.28 |
-| Code reference | `package.json` version `2.2.28` on branch `feat/v2.2.28` (release `2026-12-06`; tag `v2.2.28` pending) |
-| Release | **2.2.28** — 2026-12-06. Release record: [CHANGELOG.md](../CHANGELOG.md). Registry: `npm` currently serves `konoha-mcp@2.2.27`; install `2.2.28` from source per Section 2.6 |
+| Manual version | 2.2.29 |
+| Code reference | `package.json` version `2.2.29` on branch `feat/v2.2.29` (release `2026-12-09`; tag `v2.2.29` pending) |
+| Release | **2.2.29** — 2026-12-09. Release record: [CHANGELOG.md](../CHANGELOG.md). Registry: `npm` currently serves `konoha-mcp@2.2.28`; install `2.2.29` from source per Section 2.6 |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
@@ -19,7 +19,7 @@ bump. Whenever a statement rests on source
 inspection rather than live execution, or when a platform constraint prevented exercising a path directly, the text names
 the exact file, line, and substitute evidence.
 
-This manual documents release 2.2.28. The registry currently serves `konoha-mcp@2.2.27`, so the install path here is *from source*, not `npm install -g`.
+This manual documents release 2.2.29. The registry currently serves `konoha-mcp@2.2.28`, so the install path here is *from source*, not `npm install -g`.
 Section 2.6 gives the exact commands.
 
 ## Surfaces and their legend
@@ -138,9 +138,9 @@ All state stays on your machine. Outbound network traffic occurs only when you e
 
 ### 1.5 What this manual does not cover
 
-- The Web UI `/3d` route. It exists in the router but is excluded from the documented route set for 2.2.28.
+- The Web UI `/3d` route. It exists in the router but is excluded from the documented route set for 2.2.29.
 - Yamanaka 3D and 2D studio pipelines beyond the CLI surface (see the note below and [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md)).
-- Anything released after 2.2.28.
+- Anything released after 2.2.29.
 - Fixes for defects found during verification. Chapter 13 records the defects; the manual documents behaviour as it
   is, not as it should be.
 
@@ -246,11 +246,11 @@ request, on manual dispatch, and nightly at 02:00 UTC. Locally, all three enviro
 
 ### 2.6 Installing 2.2.28 from source
 
-The npm registry currently serves up to `2.2.27`, so build and install release `2.2.28` locally from a clone:
+The npm registry currently serves up to `2.2.28`, so build and install release `2.2.28` locally from a clone:
 
 ```bash
 git clone <repo> konoha && cd konoha
-git checkout feat/v2.2.28            # the tree this manual describes
+git checkout feat/v2.2.29            # the tree this manual describes
 pnpm pack                             # produces konoha-mcp-2.2.28.tgz
 npm install -g ./konoha-mcp-2.2.28.tgz
 konoha version                        # Current Version: 2.2.28
@@ -272,7 +272,7 @@ konoha test          # exercises the MCP tool surface end to end
 `konoha status` on a healthy fresh install lists ten skill roots with seventeen skills each. `konoha test` ends with
 `All tests passed`.
 
-One caveat about `konoha version`: it also compares against the npm registry dist-tag, and when your installed release is ahead of `konoha-mcp@2.2.27` the
+One caveat about `konoha version`: it also compares against the npm registry dist-tag, and when your installed release is ahead of `konoha-mcp@2.2.28` the
 message "You are already running the latest version" is misleading — 2.2.28 is newer than the registry, not equal to
 it. Do not use it as proof of freshness (13.1).
 
@@ -444,7 +444,7 @@ Workflow surfaces by harness (Brief, Plan approval, Todo):
 
 | Client | Plan approval control | Todo control | Notes |
 |:---|:---|:---|:---|
-| Antigravity | native `ask_question` card | `task_boundary` + `task.md` | IDE bundle carries the question renderer; a live MCP session exposing it is unverified here |
+| Antigravity | native `ask_question` card | `task_boundary` + `task.md` (`update_steps` on CLI) | IDE renders the question card; CLI uses `update_steps` |
 | OMP | native `ask` HTML form | `todo_write` | full native surface |
 | Claude Code | native `AskUserQuestion` | `TodoWrite` | full native surface |
 | OpenCode | numbered prompt in the chat | `todowrite` | `/konoha` runs under the `konoha-workflow` agent |
@@ -957,11 +957,11 @@ rules that keep the client honest. Eight clients are supported, plus the shared 
 | Cursor | `~/.cursor/mcp.json` | `~/.cursor/rules/` | also `cli-config.json`, `hooks.json` |
 | Claude Code | `~/.claude.json` (`mcpServers`) | `~/.claude/CLAUDE.md` | `settings.json` carries permission config |
 | Codex | `~/.codex/config.toml` | `~/.codex/CODEX.md` and `AGENTS.md` | TOML, not JSON |
-| OpenCode | `~/.config/opencode/opencode.json` | `~/.opencode/AGENTS.md` | `~/.opencode/` also holds a mirror |
-| Command Code | `~/.commandcode/mcp.json` | `~/.commandcode/AGENTS.md` | `settings.json` |
+| OpenCode | `~/.config/opencode/opencode.json` | `~/.opencode/AGENTS.md` | `~/.config/opencode/plugins/konoha.ts` enforcement plugin; `~/.opencode/` also holds a mirror |
+| Command Code | `~/.commandcode/mcp.json` | `~/.commandcode/AGENTS.md` | `settings.json` (`PreToolUse`, `PostToolUse`, `Stop`, `SessionStart`) |
 | Antigravity | `~/.gemini/antigravity-ide/mcp_config.json` | `~/.gemini/GEMINI.md` | status reports `~/.gemini/config/mcp_config.json` |
-| Pi | `~/.pi/agent/mcp.json` | `~/.pi/agent/AGENTS.md` | `extensions/` and `skills/` present |
-| OMP | `~/.omp/agent/mcp.json` | `~/.omp/agent/AGENTS.md` | contract block in `AGENTS.md` |
+| Pi | `~/.pi/agent/mcp.json` | `~/.pi/agent/AGENTS.md` | `extensions/konoha-blocker.ts` registers `/konoha`, `write`/`edit` guard, and `agent_before_settle` |
+| OMP | `~/.omp/agent/mcp.json` | `~/.omp/agent/AGENTS.md` | `extensions/konoha-blocker.ts` (`session_stop` + `write`/`edit` guard) and contract in `AGENTS.md` |
 | shared | — | `~/.agents/AGENTS.md` | `agents.yaml`, `rules/`, `skills/` |
 
 Every client also receives `SOUL.md` (15.7 KB in a fresh install) and a `skills/` and `agents/` directory. That
@@ -1022,8 +1022,7 @@ template the client expands with your argument, not a server route:
 | Codex and OMP | `~/.codex/prompts/konoha.md` (one file serves both) |
 
 A client whose config root is absent is skipped and named in `konoha doctor` under *Slash Command Coverage*;
-nothing is created for it. Pi and Antigravity are reported as unsupported there — Pi loads commands only through
-its extension packaging, and Antigravity has no prompt directory. A `konoha.md` you wrote yourself is never
+nothing is created for it. File-based command deployment reports Pi and Antigravity as unsupported because neither uses a Markdown prompt directory; Pi registers `/konoha` directly through its managed `extensions/konoha-blocker.ts` extension (`pi.registerCommand`), and Antigravity loads commands from installed plugins. A `konoha.md` you wrote yourself is never
 overwritten; the deployer leaves it alone and says so. Ownership is the `generated_by: konoha` line in the file's
 frontmatter, not the body text, so editing the body does not turn your own copy into a user-owned file, and quoting
 the template in a file of your own does not make it Konoha's.
@@ -1291,7 +1290,7 @@ YAML is what the next command reads, and the database catches up on the next sav
 | OpenCode | `task(subagent_type="<agent>", description="…", prompt="…")` |
 | Codex | `spawn_agent(agent_type="<agent>", message="…")` |
 | Pi | `subagent(agent="<agent>", task="…")` *(only when `pi-subagents` is installed; otherwise `UNSUPPORTED_NATIVE_SPAWN`)* |
-| Antigravity | `invoke_subagent({ TypeName: "<agent>", Role: "<agent> specialist", Prompt: "…", Workspace: "share"\|"inherit" })` *(`inherit` for read-only `@genin`/`@kage`)* |
+| Antigravity | `invoke_subagent({ TypeName: "<agent>", Role: "<agent> specialist", Prompt: "…", Workspace: "share"\|"inherit" })` *(`inherit` for read-only `@genin`/`@chunin`/`@advisor`/`@kage` or pre-isolated `worktree_path`)* |
 
 Every form is followed by the same sentence: report structured outcomes via `konoha.report_from_agent`. The
 CLI fallback is
@@ -1299,7 +1298,7 @@ CLI fallback is
 
 Client identity is inferred, so `--client` is only needed to override it. OMP exports PI's variable names verbatim (`PI_SESSION_FILE`, `PI_CODING_AGENT_DIR`) and no `OMP_*` marker of its own, so detection reads the state directory those variables point at: a path under `~/.omp/` is OMP, a path under `~/.pi/` is Pi. A session that resolves to `pi` without the `pi-subagents` extension still fails closed with `UNSUPPORTED_NATIVE_SPAWN`; passing `--client cli --execute` selects the installed harness instead.
 
-The harness binary is resolved to its absolute path on `PATH` (`PATHEXT`-aware on Windows) before spawning. On Windows the npm/pnpm-installed CLIs are `.cmd` shims, and Node refuses to spawn those without a shell, so `--execute` routes them through `ComSpec /d /s /c` with an unquoted command line. `cmd.exe` treats a newline as a command separator, so on that one route a multi-line task reaches the child with its newlines collapsed to spaces; every other platform passes the task text verbatim.
+The harness binary is resolved to its absolute path on `PATH` (`PATHEXT`-aware on Windows) before spawning. On Windows the npm/pnpm-installed CLIs are `.cmd` shims, and Node refuses to spawn those without a shell, so `--execute` routes them through `ComSpec /d /s /c` with an unquoted command line. When a Windows `.cmd`/`.bat` prompt contains `\r`/`\n` or exceeds `2000` bytes, `buildHarnessCommand` sets `useStdinPrompt: true` so the child reads it from `stdin` instead of letting `cmd.exe` flatten lines; short single-line prompts pass as arguments.
 
 Three rules constrain what can be delegated:
 

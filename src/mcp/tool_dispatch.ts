@@ -1,5 +1,6 @@
 'use strict';
 
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { getCanonicalAgentNames, normalizeAgentName, swallow } from '@konoha/kernel';
@@ -133,7 +134,8 @@ function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): str
     if (!keyDenied.authorized) {
       return JSON.stringify(authorizationDeniedResult(keyDenied, String(keyword)));
     }
-    const limit = Math.min(parseInt(String(args.limit || 3), 10), 5);
+    const parsedLimit = parseInt(String(args.limit ?? 3), 10);
+    const limit = Math.min(Math.max(Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 3, 1), 10);
     const compact = Boolean(args.compact);
     const taskId = opt(args.task_id || args.taskId);
     const flowHash = opt(args.flow_hash || args.flowHash);
@@ -143,13 +145,17 @@ function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): str
     const authz = require('@konoha/domain');
     for (const skillName of _skillTargetNames(toolName, args)) {
       const result = authz.authorizeSkillAccess({ skillName, agentName: agent });
-      if (!result.authorized) {
-        return JSON.stringify(authz.authorizationDeniedResult(result, skillName));
-      }
+      if (!result.authorized) return JSON.stringify(authz.authorizationDeniedResult(result, skillName));
     }
   }
   if (toolName === 'list_skills') {
-    return listSkills(agent, (args.fields as string[] | undefined) || null);
+    return listSkills(agent, (args.fields as string[] | undefined) || null, {
+      limit: typeof args.limit === 'number' ? args.limit : undefined,
+      offset: typeof args.offset === 'number' ? args.offset : undefined,
+      type: opt(args.type) || undefined,
+      filter: opt(args.filter) || undefined,
+      include_references: args.include_references !== undefined ? Boolean(args.include_references) : undefined
+    });
   }
   if (toolName === 'get_skill') {
     return getSkill(String(args.name || ''), agent, {
@@ -165,6 +171,7 @@ function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): str
     return useSkills(skillsArg, agent, {
       tokenBudget: (args.token_budget || args.tokenBudget || args.budget || 0) as number,
       section: opt(args.section) || undefined,
+      full: Boolean(args.full || args.forceFull),
       taskId: opt(args.task_id || args.taskId),
       sessionId: opt(args.session_id || args.sessionId) || clientDetection.getActiveSessionId(),
       flowHash: opt(args.flow_hash || args.flowHash)
@@ -226,8 +233,17 @@ function _dispatchAgentDelegation(
   toolName: string,
   args: AnyRec,
   callerIdentity: string,
-  agentRunner: AgentRunner = runMcpAgent
+  agentRunner: AgentRunner = runMcpAgent,
+  useSpecialistGraph = false
 ): string | Promise<string> | null {
+  const delegatable = getCanonicalAgentNames().filter((n) => n !== 'sannin');
+  if (!delegatable.includes(normalizeAgentName(toolName))) return null;
+
+  if (useSpecialistGraph) {
+    const { dispatchSpecialistFromMcpArgs } = require('./langgraph/agent_graphs') as typeof import('./langgraph/agent_graphs');
+    return dispatchSpecialistFromMcpArgs(toolName, args, { callerIdentity, projectPath: String(runtimeState.getWorkspaceRoot() || ''), flowHash: _resolveFlowHash(args, args.task_dir), runner: agentRunner as (a: string, o: Record<string, unknown>) => Promise<string> });
+  }
+
   if (toolName === 'akatsuki') {
     const akatsukiExplicitLab = Boolean(
       args.workflow_type || args.standalone || args.authorized !== undefined || args.execute_workflow || args.run_workflow
@@ -240,22 +256,14 @@ function _dispatchAgentDelegation(
     }
   }
 
-  const delegatable = getCanonicalAgentNames().filter((n) => n !== 'sannin');
-  if (!delegatable.includes(normalizeAgentName(toolName))) return null;
-
   let extraContext = args.context;
   let extraConstraints = args.constraints;
   if (toolName === 'yamanaka' && (args.preset !== undefined || args.mode !== undefined)) {
     try {
-      const { resolveYamanakaPreset } = require('../workflow/yamanaka/presets') as typeof import('../workflow/yamanaka/presets');
-      const resolved = resolveYamanakaPreset(args.preset, args);
-      const presetSummary = `Yamanaka Studio Preset: ${resolved.preset?.id || 'none'} | Mode: ${resolved.mode} | Quality: ${resolved.quality_preset} | Polycount: ${resolved.target_polycount ?? 'default'} | Texture: ${resolved.texture_resolution}px | Archetype: ${resolved.archetype} | Profile: ${resolved.profile} | Compute: ${resolved.compute}`;
-      extraConstraints = typeof extraConstraints === 'string' && extraConstraints.trim()
-        ? `${extraConstraints.trim()}\n${presetSummary}`
-        : presetSummary;
-      if (typeof extraContext === 'string' && extraContext.trim()) {
-        extraContext = `${extraContext.trim()}\n${presetSummary}`;
-      }
+      const { applyYamanakaPresetConstraints } = require('./langgraph/agent_graphs') as typeof import('./langgraph/agent_graphs');
+      const applied = applyYamanakaPresetConstraints(args, extraContext, extraConstraints);
+      extraContext = applied.context;
+      extraConstraints = applied.constraints;
     } catch (err) {
       return JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
     }
@@ -346,7 +354,9 @@ function _dispatchMemory(toolName: string, args: AnyRec, agent: string): string 
   }
   if (toolName === 'migrate_skills') {
     const migrateModule = require('../migrate');
-    return JSON.stringify(migrateModule.migrate_skills(args));
+    const out = migrateModule.migrate_skills(args);
+    if (typeof skillsMod.clearSkillQueryCache === 'function') skillsMod.clearSkillQueryCache();
+    return JSON.stringify(out);
   }
   return null;
 }
@@ -358,6 +368,21 @@ async function _dispatchMemoryAsync(toolName: string, args: AnyRec, agent: strin
 
 const { dispatchPersonaMemory } = require('./persona_memory_dispatch') as typeof import('./persona_memory_dispatch');
 
+function _resolveServerEntryPath(): string {
+  const ext = path.extname(__filename) === '.ts' ? '.ts' : '.js';
+  const primary = path.resolve(__dirname, '..', `server${ext}`);
+  return fs.existsSync(primary) ? primary : path.resolve(__dirname, '..', ext === '.ts' ? 'server.js' : 'server.ts');
+}
+
+function _spawnServerTool(toolName: string, payload: AnyRec, agent: string, timeout: number, maxBuffer: number): ReturnType<typeof spawnSync> {
+  return spawnSync(process.execPath, [_resolveServerEntryPath(), '--tool', toolName, JSON.stringify(payload || {})], {
+    encoding: 'utf-8',
+    timeout,
+    maxBuffer,
+    env: { ...process.env, KONOHA_DISPATCH_AGENT: agent || 'none' }
+  });
+}
+
 function _dispatchAuditAndDetectors(toolName: string, args: AnyRec, agent: string): string | null {
   if (toolName === 'get_task_evidence' || toolName === 'get_slop_findings') {
     const sdlcManager = require('../workflow/kage-reviewer/sdlc_manager');
@@ -367,33 +392,21 @@ function _dispatchAuditAndDetectors(toolName: string, args: AnyRec, agent: strin
     if (!task) return JSON.stringify({ error: `Task not found: ${taskId}` });
     if (toolName === 'get_task_evidence') {
       const ev = task.evidence || {};
-      return JSON.stringify({
-        task_id: task.id,
-        status: task.status,
-        evidence: ev,
-        total_reports: Object.keys(ev).length,
-        updated_at: task.updated_at
-      });
+      return JSON.stringify({ task_id: task.id, status: task.status, evidence: ev, total_reports: Object.keys(ev).length, updated_at: task.updated_at });
     }
     return JSON.stringify({ task_id: task.id, status: task.status, slop_result: task.slop_result || {}, slop_cycles: task.slop_cycles || 0, updated_at: task.updated_at });
   }
-  if (toolName === 'anti_slop') {
-    return runAntiSlopAudit(args, agent);
-  }
+  if (toolName === 'anti_slop') return runAntiSlopAudit(args, agent);
+  if (toolName === 'qa_codify') return JSON.stringify(require('../workflow/qa-automation/qa_tools').qaCodify(args));
+  if (toolName === 'qa_e2e_run') return JSON.stringify(require('../workflow/qa-automation/qa_tools').qaE2eRun(args));
   if (toolName === 'website_ai_detector') {
     const target = args.target || args.path || args.url || args.site;
     if (!target) return JSON.stringify({ error: 'Missing required argument: target (site directory path or http(s) URL)' });
     const syncRes = runWebsiteAiDetectorSync(String(target), agent);
     if (syncRes !== null) return syncRes;
-    const serverJsPath = path.resolve(__dirname, '..', 'server.js');
-    const res = spawnSync(process.execPath, [serverJsPath, '--tool', 'website_ai_detector', JSON.stringify({ ...args, target: String(target) })], {
-      encoding: 'utf-8',
-      timeout: 30000,
-      maxBuffer: 10 * 1024 * 1024,
-      env: { ...process.env, KONOHA_DISPATCH_AGENT: agent }
-    });
+    const res = _spawnServerTool('website_ai_detector', { ...args, target: String(target) }, agent, 30000, 10 * 1024 * 1024);
     if (res.error) return JSON.stringify({ error: res.error.message || String(res.error) });
-    return (res.stdout || '').trim() || (res.stderr || '').trim() || JSON.stringify({ status: 'error', message: 'No output from website_ai_detector' });
+    return String(res.stdout || '').trim() || String(res.stderr || '').trim() || JSON.stringify({ status: 'error', message: 'No output from website_ai_detector' });
   }
   if (toolName === 'docs_ai_detector') {
     const target = args.file_path || args.target || args.path || args.file;
@@ -490,13 +503,7 @@ function executeToolSync(toolName: string, args: AnyRec = {}): string {
   }
 
   if (['web_search', 'image_search', 'document_create', 'spreadsheet_create', 'presentation_create', 'diagram_create', 'diagram_export', 'animation_export'].includes(toolName)) {
-    const serverJsPath = path.resolve(__dirname, '..', 'server.js');
-    const res = spawnSync(process.execPath, [serverJsPath, '--tool', toolName, JSON.stringify(boundedArgs || {})], {
-      encoding: 'utf-8',
-      timeout: 60000,
-      maxBuffer: 15 * 1024 * 1024, env: { ...process.env, KONOHA_DISPATCH_AGENT: agent || 'none' }
-    });
-    return _formatSpawnToolOutput(res, toolName);
+    return _formatSpawnToolOutput(_spawnServerTool(toolName, boundedArgs, agent, 60000, 15 * 1024 * 1024), toolName);
   }
 
   return _executeToolInternal(toolName, boundedArgs, agent, _resolveCallAgent(toolName, boundedArgs, agent));
@@ -507,6 +514,9 @@ async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: str
     // The scanner runs a subprocess for up to 60s; awaiting it keeps every other
     // JSON-RPC response flowing instead of freezing the whole MCP event loop.
     return await antiSlop.runAntiSlopAuditAsync(args as antiSlop.AntiSlopAuditArgs, agent);
+  }
+  if (toolName === 'qa_e2e_run') {
+    return JSON.stringify(await require('../workflow/qa-automation/qa_tools').qaE2eRunAsync(args));
   }
   if (toolName === 'web_search') {
     const parsedNum = parseInt(String(args.num_results || 5), 10);
@@ -520,17 +530,13 @@ async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: str
     const parsedLimit = parseInt(String(args.num_results || 5), 10);
     return await runImageSearch(String(args.query || ''), Math.min(Math.max(Number.isFinite(parsedLimit) ? parsedLimit : 5, 1), 50), agent || null);
   }
-  const docEngineMethod = {
-    document_create: 'documentCreate',
-    spreadsheet_create: 'spreadsheetCreate',
-    presentation_create: 'presentationCreate',
-    diagram_create: 'diagramCreate',
-    diagram_export: 'diagramExport',
-    animation_export: 'animationExport'
-  }[toolName];
+  const docEngineMethod = ({
+    document_create: 'documentCreate', spreadsheet_create: 'spreadsheetCreate',
+    presentation_create: 'presentationCreate', diagram_create: 'diagramCreate',
+    diagram_export: 'diagramExport', animation_export: 'animationExport'
+  } as Record<string, string>)[toolName];
   if (docEngineMethod) {
-    const docEngine = require('../workflow/tokubetsu-scribe/document_engine');
-    return JSON.stringify(await docEngine[docEngineMethod](args));
+    return JSON.stringify(await require('../workflow/tokubetsu-scribe/document_engine')[docEngineMethod](args));
   }
   if (toolName === 'website_ai_detector') {
     const target = args.target || args.path || args.url || args.site;
@@ -545,40 +551,23 @@ async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: str
   return null;
 }
 
-function _inspectToolResultState(text: string): {
-  needsLook: boolean;
-  waitingForUser: boolean;
-  handoffTarget: string;
-  detail: string;
-} {
+function _inspectToolResultState(text: string): { needsLook: boolean; waitingForUser: boolean; handoffTarget: string; detail: string } {
+  const empty = { needsLook: false, waitingForUser: false, handoffTarget: '', detail: '' };
+  const trimmed = text.trimStart();
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return empty;
   try {
-    const parsed = JSON.parse(text) as {
-      error?: unknown;
-      status?: unknown;
-      ok?: unknown;
-      hitl_gate?: unknown;
-      assigned_agent?: unknown;
-      delegated_to?: unknown;
-    } | null;
-    if (!parsed || typeof parsed !== 'object') {
-      return { needsLook: false, waitingForUser: false, handoffTarget: '', detail: '' };
-    }
+    const parsed = JSON.parse(trimmed) as { error?: unknown; status?: unknown; ok?: unknown; hitl_gate?: unknown; assigned_agent?: unknown; delegated_to?: unknown } | null;
+    if (!parsed || typeof parsed !== 'object') return empty;
     const statusStr = String(parsed.status || '').toLowerCase();
-    const waitingForUser = statusStr === 'pending_plan_approval'
-      || statusStr === 'pending_human_signoff'
-      || Boolean(parsed.hitl_gate);
+    const waitingForUser = statusStr === 'pending_plan_approval' || statusStr === 'pending_human_signoff' || Boolean(parsed.hitl_gate);
     const needsLook = Boolean(parsed.error) || parsed.status === 'error' || parsed.ok === false;
     const rawTarget = String(parsed.delegated_to || parsed.assigned_agent || '').trim();
     const detail = String(parsed.hitl_gate || parsed.status || parsed.error || '').slice(0, 120);
-    return {
-      needsLook,
-      waitingForUser,
-      handoffTarget: rawTarget ? normalizeAgentName(rawTarget) : '',
-      detail
-    };
+    return { needsLook, waitingForUser, handoffTarget: rawTarget ? normalizeAgentName(rawTarget) : '', detail };
   } catch (err) {
     swallow(err, 'mcp.tool_dispatch.inspect_result_state');
-    return { needsLook: false, waitingForUser: false, handoffTarget: '', detail: '' };
+    const detail = err instanceof Error ? err.message.slice(0, 120) : 'malformed json result';
+    return { ...empty, needsLook: true, detail };
   }
 }
 
@@ -647,7 +636,7 @@ async function executeTool(toolName: string, args: AnyRec = {}): Promise<string>
         detail: String(boundedArgs.task || boundedArgs.prompt || boundedArgs.instructions || '').slice(0, 120)
       });
     }
-    const delegationRes = await _dispatchAgentDelegation(toolName, boundedArgs, agent, runMcpAgentAsync);
+    const delegationRes = await _dispatchAgentDelegation(toolName, boundedArgs, agent, runMcpAgentAsync, true);
     if (delegationRes !== null) {
       return recordOutcome(typeof delegationRes === 'object' ? JSON.stringify(delegationRes) : delegationRes as string);
     }
@@ -673,10 +662,10 @@ async function executeTool(toolName: string, args: AnyRec = {}): Promise<string>
 function validateManifestArguments(toolName: string, args: AnyRec): AnyRec {
   const fileTools = require('../file_tools_router');
   const normalized = fileTools.normalizeToolArguments(toolName, args);
-  for (const k of Object.keys(args)) {
-    delete args[k];
+  if (args && typeof args === 'object' && !Array.isArray(args) && normalized && typeof normalized === 'object' && !Array.isArray(normalized)) {
+    for (const k of Object.keys(args)) delete args[k];
+    Object.assign(args, normalized);
   }
-  Object.assign(args, normalized);
   const manifestTools = (fileTools.MCP_MANIFEST && fileTools.MCP_MANIFEST.tools) || [];
   const schema = manifestTools.find((t: { name: string }) => t.name === toolName)?.inputSchema;
   const validationCopy = (normalized && typeof normalized === 'object' && !Array.isArray(normalized))

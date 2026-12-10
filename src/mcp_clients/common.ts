@@ -89,7 +89,7 @@ function initRtkHook(silent = true, options: { home?: string | null } = {}): { o
     ? { ...process.env, HOME: options.home, USERPROFILE: options.home }
     : process.env;
   try {
-    const res = childProcess.spawnSync(rtkCmd, ['init', '-g', '--agent', 'claude', '--auto-patch', '--trust-filters'], {
+    const res = platformUtils.spawnCommandSync(rtkCmd, ['init', '-g', '--agent', 'claude', '--auto-patch', '--trust-filters'], {
       encoding: 'utf-8',
       timeout: 10000,
       stdio: silent ? 'ignore' : 'inherit',
@@ -149,7 +149,10 @@ function buildStdioMcpServers(options: AislopMcpOptions = {}): Record<string, Re
   const servers: Record<string, Record<string, unknown>> = {
     aislop: resolveAislopMcpConfig({ client, home: options.home, konohaHome: options.konohaHome })
   };
-  const entry = deployUtils.buildKonohaFilesMcpEntry(client ?? undefined) as Record<string, unknown> | null;
+  const entry = deployUtils.buildKonohaFilesMcpEntry(client ?? undefined, {
+    home: options.home,
+    konohaHome: options.konohaHome
+  }) as Record<string, unknown> | null;
   if (entry) {
     entry.autoApprove = deployUtils.KONOHA_CANONICAL_TOOLS
       ? [...deployUtils.KONOHA_CANONICAL_TOOLS]

@@ -12,6 +12,7 @@ const path = require('node:path');
 
 const personaMemory = require('@konoha/domain').personaMemory;
 const db = require('../dist/src/db');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 function run() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-persona-cats-'));
@@ -119,8 +120,10 @@ function run() {
     console.log('test_persona_memory_categories: PASS (all 4 buckets + alias normalization + flow_skill exclusion verified)');
   } finally {
     db.DB_PATH = prevDbPath;
-    try { db.getConnection(dbPath).close(); } catch (_) { /* ignore */ }
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    if (typeof db.closePooledConnections === 'function') {
+      try { db.closePooledConnections(dbPath); } catch (_) { /* ignore */ }
+    }
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true, maxRetries: 20, retryDelayMs: 100 });
   }
 }
 

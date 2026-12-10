@@ -20,6 +20,23 @@ interface DispatchState {
   tokenBudget?: number;
 }
 
+function _markStatusSteersDelivered(status: Record<string, any>, delivered: Array<Record<string, any>>): void {
+  if (!Array.isArray(status?.advisor_steers) || !Array.isArray(delivered) || delivered.length === 0) return;
+  const deliveredById = new Map<string, string>();
+  for (const d of delivered) {
+    if (d && typeof d.id === 'string' && d.id) {
+      deliveredById.set(d.id, typeof d.delivered_at === 'string' ? d.delivered_at : new Date().toISOString());
+    }
+  }
+  if (deliveredById.size === 0) return;
+  for (const s of status.advisor_steers) {
+    if (s && typeof s === 'object' && typeof s.id === 'string' && deliveredById.has(s.id) && s.status === 'pending') {
+      s.status = 'delivered';
+      s.delivered_at = deliveredById.get(s.id);
+    }
+  }
+}
+
 async function dispatchNode(state: DispatchState): Promise<unknown> {
   const taskDir = state.taskDir || '';
   if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
@@ -69,7 +86,8 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
     const parallelDispatches = parsed.map((d) => {
       const assignedAgent = d.agent || status.assigned_agent;
       const skills = d.skills || status.routed_skills || status.skills || [];
-      const steerCtx = consumeAdvisorSteerContext(taskDir, assignedAgent, { taskId: d.task_id });
+      const steerCtx = consumeAdvisorSteerContext(taskDir, assignedAgent, { taskId: d.task_id, workflowStatus: status });
+      _markStatusSteersDelivered(status, steerCtx.pending);
       const taskPrompt = [d.task || state.prompt || '', formatBriefBlock(status.brief), steerCtx.block]
         .filter(Boolean)
         .join('\n\n');
@@ -141,7 +159,8 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
     const assignedAgent = parsed.agent || status.assigned_agent;
     parsed.skills = status.routed_skills || status.skills || [];
     parsed.turn_budget = state.tokenBudget || 8192;
-    const steerCtx = consumeAdvisorSteerContext(taskDir, assignedAgent, { taskId: parsed.task_id });
+    const steerCtx = consumeAdvisorSteerContext(taskDir, assignedAgent, { taskId: parsed.task_id, workflowStatus: status });
+    _markStatusSteersDelivered(status, steerCtx.pending);
     const taskPrompt = [parsed.task || state.prompt || '', formatBriefBlock(parsed.brief || status.brief), steerCtx.block]
       .filter(Boolean)
       .join('\n\n');

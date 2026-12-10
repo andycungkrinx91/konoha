@@ -83,5 +83,8 @@ export async function completeNode(state: CompleteNodeState): Promise<Record<str
     client_todo_directive: todoSync.client_todo_directive,
     result: finalOutput
   };
-  return budget.finalizeNodeResult(state, payload, '__end__', { source: finalOutput });
+  const finalized = budget.finalizeNodeResult(state, payload, '__end__', { source: finalOutput });
+  // `node_complete` is terminal (`__end__`): there is no next node to resume,
+  // so finishing here must never trip `paused_budget_exceeded`.
+  return { ...finalized, budgetExceeded: false };
 }

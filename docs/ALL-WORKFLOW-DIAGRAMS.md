@@ -1,6 +1,7 @@
 # 🌊 Konoha Complete Workflows Architecture & Flow Diagrams
 
-This document defines all active architectural workflows within **Konoha** (`konoha-mcp`, v2.2.28 strict TypeScript monorepo: `packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `282` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`) using native, responsive, and publication-ready **Mermaid** diagrams rendered in the canonical **Tokubetsu-Jonin Light Design Standard** (pure white canvas `#FFFFFF`, dark slate typography `#0F172A`, unified 4-color gradient-wash shapes across blue, orange, green, and red, and zero dark backgrounds).
+This document defines all active architectural workflows within **Konoha** (`konoha-mcp`, v2.2.29 strict TypeScript monorepo: `packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `282` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`) using native, responsive, and publication-ready **Mermaid** diagrams rendered in the canonical **Tokubetsu-Jonin Light Design Standard** (pure white canvas `#FFFFFF`, dark slate typography `#0F172A`, unified 4-color gradient-wash shapes across blue, orange, green, and red, and zero dark backgrounds).
+> **v2.2.29 Harness & UI Enforcement Update:** Interactive `/konoha` sessions persist state to `~/.konoha/runtime/active_sessions.json` so `PreToolUse` / `tool_call` / `tool.execute.before` block parent inline writes during `spawn_pending` (exempting active `Agent`/`Task`/`subagent` children), `Stop` / `session_stop` / `agent_before_settle` enforce Gate 2 completion (allowing `awaiting_human` pauses), Pi registers `/konoha` in `konoha-blocker.ts`, OMP deploys `konoha-blocker.ts`, OpenCode deploys `plugins/konoha.ts`, and `build_from_text` / `memory_subagent_runner` restore `260`/`320`-char frontmatter-stripped Jonin skill previews.
 
 ---
 
@@ -1272,7 +1273,7 @@ flowchart TD
 
 ```mermaid
 ---
-title: Yamanaka Text-to-3D Generation Pipeline & Agentic Blender Refinement (v2.2.28)
+title: Yamanaka Text-to-3D Generation Pipeline & Agentic Blender Refinement (v2.2.29)
 config:
   theme: base
   themeVariables:
@@ -1351,7 +1352,7 @@ flowchart TD
 
 ```mermaid
 ---
-title: Yamanaka Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline (v2.2.28)
+title: Yamanaka Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline (v2.2.29)
 config:
   theme: base
   themeVariables:

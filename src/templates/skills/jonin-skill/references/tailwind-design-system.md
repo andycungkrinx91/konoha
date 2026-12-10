@@ -14,26 +14,38 @@
 @import "tailwindcss";
 
 @theme {
-  /* Shared Base */
-  --color-surface: #fafafa;
-  --color-surface-elevated: #ffffff;
-  --color-text-primary: #18181b;
-  --color-text-secondary: #52525b;
-  --font-sans: "Inter", "Outfit", ui-sans-serif, system-ui, sans-serif;
+  /* Shared Analogous OKLCH Warm Amber/Terracotta/Ochre Palette (C <= 0.13 light, monotonic L step >= 0.12) */
+  --bg: oklch(0.96 0.012 72);
+  --text: oklch(0.18 0.018 48);
+  --g1: oklch(0.76 0.11 76);
+  --g2: oklch(0.64 0.12 62);
+  --g3: oklch(0.52 0.12 48);
+  --g4: oklch(0.40 0.10 38);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 86%, var(--g1)) 76%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 14%, transparent);
+  --glass-blur: 20px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--bg) 72%, transparent), 0 14px 36px color-mix(in oklch, var(--text) 10%, transparent);
+
+  /* Canonical Aliases */
+  --color-surface: var(--bg);
+  --color-surface-elevated: color-mix(in oklch, var(--bg) 90%, var(--g1));
+  --color-text-primary: var(--text);
+  --color-text-secondary: color-mix(in oklch, var(--text) 68%, var(--bg));
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Clash Display", ui-sans-serif, system-ui, sans-serif;
   --radius-card: 1.5rem;
 
-  --color-brand: #0284c7;   /* strictly non-purple brand color */
-  --color-brand-foreground: #ffffff;
-  --color-accent: #14b8a6;
-  --grad-1: #f59e0b;
-  --grad-2: #f43f5e;
-  --grad-3: #0ea5e9;
-  --grad-4: #14b8a6;
-  --gradient-primary: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
-  --gradient-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
-  --color-glow: rgba(14, 165, 233, 0.15);
-  --color-glow-accent: rgba(20, 184, 166, 0.1);
+  --color-brand: var(--g3);
+  --color-brand-foreground: var(--bg);
+  --color-accent: var(--g2);
+  --grad-1: var(--g1);
+  --grad-2: var(--g2);
+  --grad-3: var(--g3);
+  --grad-4: var(--g4);
+  --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in oklch, var(--grad-1) 20%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in oklch, var(--grad-2) 18%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in oklch, var(--grad-3) 16%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in oklch, var(--grad-4) 18%, transparent) 0%, transparent 50%);
+  --gradient-primary: var(--grad-mesh);
+  --gradient-ambient: var(--grad-ambient);
 }
 ```
 
@@ -49,10 +61,10 @@ Never deliver flat, basic designs. Use premium aesthetics:
 2. **Icons**: ALWAYS use Phosphor Icons (`@phosphor-icons/react` for Next.js, `@phosphor-icons/web` CSS classes for SvelteKit/Nuxt/Angular) — never a Lucide package (AI-scaffold fingerprint). **Icons follow the brief's color system** (solid brand, muted, or 4-stop gradient) — pick one treatment and apply it consistently. For a gradient treatment, define an SVG `<linearGradient>` from the project's CSS variables and apply it via `stroke="url(#theme-gradient)"`. Do not hallucinate raw SVGs.
    ```css
    @theme {
-     --gradient-primary: linear-gradient(135deg, #f59e0b 0%, #f43f5e 34%, #0ea5e9 68%, #14b8a6 100%);
+     --gradient-primary: linear-gradient(135deg, var(--g1) 0%, var(--g2) 34%, var(--g3) 68%, var(--g4) 100%);
    }
    ```
-2. **Full Glassmorphism**: Use layered frosted glass (`bg-white/70 backdrop-blur-xl backdrop-saturate-150 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_16px_40px_rgba(0,0,0,0.2)]`) with verified WCAG AA `>= 4.5:1` contrast.
+2. **Single-Layer Glassmorphism**: Use one system-wide blur (`backdrop-filter: blur(var(--glass-blur)) saturate(180%)` — `20px` light / `24px` dark), token-tinted `--glass-bg` (`color-mix(in oklch, ...)`), consistent `1px` `--glass-border`, `inset 0 1px 0` `--glass-highlight`, `@supports not (backdrop-filter: blur(1px))` solid fallback, zero glass-on-glass stacking, zero colored glow/neon outline, and verified WCAG AA `>= 4.5:1` contrast against the worst-case gradient stop.
 3. **Typography**: Use tracking (letter-spacing) tight on headers (`tracking-tight`) and relaxed leading on body (`leading-relaxed`). Use font-weights deliberately (`font-medium`, `font-semibold`).
 4. **Shadows**: Use soft, high-fidelity light shadows.
    ```html
@@ -96,30 +108,37 @@ Example:
 For repeated non-component utilities, use `@utility`:
 
 ```css
-@utility neon-text {
-  color: var(--color-brand);
-  text-shadow: 0 0 1rem color-mix(in srgb, var(--color-brand), transparent 50%);
+@utility gradient-text {
+  background-image: var(--grad-mesh);
+  background-clip: text;
+  color: transparent;
 }
 
 @utility glass-panel {
-  background: linear-gradient(145deg, rgba(18, 15, 16, 0.68), rgba(12, 10, 10, 0.56));
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid rgba(244, 239, 236, 0.18);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+  background: linear-gradient(145deg, var(--glass-bg), color-mix(in oklch, var(--bg) 62%, transparent));
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight);
   border-radius: var(--radius-card);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-panel {
+    background: color-mix(in oklch, var(--bg) 92%, var(--g1));
+  }
 }
 ```
 
 ## Animations and Transitions
 
 - Use 150-300ms for micro-interactions (`duration-300`) and 300-500ms for larger entrances.
-- Prefer `transform` and `opacity` animations over animating width/height/layout.
+- Prefer `transform` and `opacity` animations driven by JS (`motion/react`, `motion-v`, `svelte/motion`, `motion` JS API, WAAPI, RAF, or Three.js/WebGL; CSS is supporting only — never CSS-only `:hover` or `transition:` alone).
 - Respect `prefers-reduced-motion`:
   ```html
-  <div class="transition-all duration-300 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+  <div class="motion-reduce:transition-none motion-reduce:transform-none">
   ```
-- **3D Modals & Carousels (MANDATORY)**: All modals, popups, and carousels MUST use 3D animations (e.g., flipping, tilting, depth scaling) to feel immersive. However, performance must not drop. Achieve this exclusively using native CSS 3D transforms (`perspective`, `rotateX`, `rotateY`, `scale`, `translateZ`) combined with `will-change: transform`. Do not use heavy JS physics for basic entrances. Example: a modal entrance should use `scale-95 rotate-x-12 opacity-0` transitioning to `scale-100 rotate-x-0 opacity-100` with `duration-500 ease-out`.
+- **3D Modals & Carousels (JS-Driven)**: Drive modal, popup, and carousel depth (`perspective(1200px)`, `rotateX`, `rotateY`, `scale`, `translateZ`) via `motion` spring physics, `AnimatePresence`, WAAPI, or Three.js/WebGL with `prefers-reduced-motion` fallbacks and deterministic lifecycle cleanup.
 - **Alert Dialogs (SweetAlert2)**: For all system alerts, warnings, and simple confirmation dialogs, ALWAYS use `sweetalert2` (or its framework wrapper like `sweetalert2-react-content`). You MUST customize the SweetAlert2 popup to use a 3D animation entrance (via `showClass` and CSS transforms) and apply the active theme's gradient (`var(--gradient-primary)`) to its confirm buttons and borders.
 
 ## Output Conventions for the Jonin
@@ -147,79 +166,22 @@ To resolve low contrast issues in dark mode across multiple gradient-themed desi
    </svg>
    ```
 
-2. **Contrast Theme Overrides in CSS**:
-   Define specific overrides under `.dark` and combination rules (like `html.dark.theme-nebula`) to supply brighter/lighter variants of primary and accent colors specifically when dark mode is enabled:
+2. **Analogous OKLCH Dark Mode Contrast Overrides in CSS**:
+   Define `[data-theme="dark"]` overrides using the **same analogous OKLCH hue family** (`C <= 0.10`, monotonic lightness steps `>= 0.12`, tinted non-`#000` `--bg`, `--glass-blur: 24px`) — never introduce banned `234°–355°` hues, neon cyan (`C > 0.14`), electric lime, `#3B82F6`, or `orange->pink`/`teal->purple` jumps:
    ```css
-   .dark {
-     --color-primary-start: #e2cfa7; /* Brighter gold variant */
-     --color-primary-end: #b29168;
-     --color-primary-glow: rgba(226, 207, 167, 0.2);
+   [data-theme="dark"] {
+     --bg: oklch(0.14 0.014 45);
+     --text: oklch(0.94 0.012 72);
+     --g1: oklch(0.32 0.08 40);
+     --g2: oklch(0.45 0.09 52);
+     --g3: oklch(0.58 0.095 64);
+     --g4: oklch(0.71 0.09 76);
+     --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+     --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+     --glass-blur: 24px;
+     --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
+     --color-primary-start: var(--g1);
+     --color-primary-end: var(--g4);
    }
-   html.dark.theme-obsidian {
-     --color-gold-400: #38bdf8;
-     --color-gold-500: #0ea5e9;
-     --color-gold-600: #14b8a6;
-     --color-primary-start: #38bdf8;
-     --color-primary-end: #14b8a6;
-   }
-   html.dark.theme-aurora {
-     --color-gold-400: #34d399; /* High contrast bright teal */
-     --color-gold-500: #10b981;
-     --color-gold-600: #22d3ee;
-     --color-primary-start: #34d399;
-     --color-primary-end: #22d3ee;
-   }
-   html.dark.theme-sunset {
-     --color-gold-400: #fb7185; /* High contrast bright rose */
-/* ... (omitted) ... */
-
-   html.dark.theme-ocean {
-     --color-gold-400: #60a5fa; /* High contrast bright blue */
-     --color-gold-500: #3b82f6;
-     --color-gold-600: #2dd4bf;
-     --color-primary-start: #60a5fa;
-     --color-primary-end: #2dd4bf;
-   }
-   html.dark.theme-forest {
-     --color-gold-400: #4ade80; /* High contrast bright green */
-     --color-gold-500: #22c55e;
-     --color-gold-600: #34d399;
-     --color-primary-start: #4ade80;
-     --color-primary-end: #34d399;
-   }
-   html.dark.theme-volcano {
-     --color-gold-400: #f87171; /* High contrast bright red */
-     --color-gold-500: #ef4444;
-     --color-gold-600: #fb923c;
-     --color-primary-start: #f87171;
-     --color-primary-end: #fb923c;
-   }
-   html.dark.theme-sakura {
-     --color-gold-400: #fb7185; /* High contrast bright coral-rose */
-     --color-gold-500: #f43f5e;
-     --color-gold-600: #f59e0b;
-     --color-primary-start: #fb7185;
-     --color-primary-end: #f59e0b;
-   }
-   html.dark.theme-cyberpunk {
-     --color-gold-400: #22d3ee; /* High contrast bright cyan */
-     --color-gold-500: #0ea5e9;
-     --color-gold-600: #14b8a6;
-     --color-primary-start: #22d3ee;
-     --color-primary-end: #14b8a6;
-   }
-   html.dark.theme-midnight {
-     --color-gold-400: #38bdf8; /* High contrast sky accent */
-     --color-gold-500: #0284c7;
-     --color-gold-600: #94a3b8;
-     --color-primary-start: #38bdf8;
-     --color-primary-end: #94a3b8;
-   }
-   html.dark.theme-gold {
-     --color-gold-400: #fbbf24; /* High contrast bright amber */
-     --color-gold-500: #f59e0b;
-     --color-gold-600: #fde047;
-     --color-primary-start: #fbbf24;
-     --color-primary-end: #fde047;
-   }
+   ```
 ```

@@ -1,4 +1,4 @@
-# Konoha MCP Security Architecture & Ingress Controls (v2.2.28)
+# Konoha MCP Security Architecture & Ingress Controls (v2.2.29)
 
 ## 1. Overview & Threat Model
 
@@ -233,9 +233,9 @@ Delegation runs other coding harnesses as child processes, so the launch path is
 
 ---
 
-## 14. Guardrail Denial & Human-in-the-Loop Resolution (v2.2.23)
+## 14. Guardrail Denial & Human-in-the-Loop Resolution (v2.2.23, hardened v2.2.29)
 
-The project guardrail intercepts every harness `PreToolUse` call and denies native reads, searches, globs, outlines, and unwrapped shell inside a Konoha checkout. Each denial presents two choices: switch to the Konoha tool, or record a scoped, expiring exception. No silent bypass.
+The project guardrail intercepts harness `PreToolUse` / extension `tool_call` / `tool.execute.before` calls and denies native reads, searches, globs, outlines, and unwrapped shell commands inside a Konoha checkout. Starting in `v2.2.29`, client hooks and plugins (`Claude Code`, `Command Code`, `Pi`, `OMP`, and `OpenCode`) also persist active `/konoha` session state in `~/.konoha/runtime/active_sessions.json` (`packages/domain/src/workflow/sannin-orchestrator/active_sessions.ts`), enforce native/bash guardrails during interactive `/konoha` chats without requiring child-only environment variables, block parent inline `Edit`/`Write` calls while `status: "spawn_pending"` (exempting active `Agent`/`Task`/`subagent` dispatches), and block premature `Stop` / `session_stop` / `agent_before_settle` exits until Gate 2 sign-off completes (while allowing `awaiting_human` HITL pauses). Each denial presents two choices: switch to the Konoha tool, or record a scoped, expiring exception. No silent bypass.
 
 ### 14.1 Hooks stay fail-closed; the prompt is a separate front end
 
@@ -266,7 +266,7 @@ Every denial carries a code, and every code maps to the Konoha route that satisf
 
 ```mermaid
 flowchart TD
-  A["PreToolUse hook: 8 harnesses"] --> B["evaluateProjectMcpGuardrail()"]
+  A["PreToolUse / Stop / Extension Hooks: 8 harnesses"] --> B["evaluateProjectMcpGuardrail() & active_sessions"]
   B -->|allowed| C["Allow: Konoha MCP route"]
   B -->|denied| D["Deny: code + named alternative"]
   D --> E{"HITL menu"}

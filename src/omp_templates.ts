@@ -6,6 +6,7 @@ export interface OmpAgentSpec {
   delegationKeywords?: string;
   purpose?: string;
   instructions?: string;
+  skills?: unknown[];
   title?: string;
   [key: string]: unknown;
 }
@@ -111,7 +112,15 @@ export function generateOmpSubagentMd(agent: OmpAgentSpec): string {
   const readOnly = isReadOnlyAgent(agent);
   const router = isRouterAgent(agent);
   const rawInstructions = typeof agent.instructions === 'string' ? agent.instructions.trim() : '';
-  const body = rawInstructions || `Operate strictly as @${agent.name} (${rawDesc}).`;
+  const skillNames = Array.isArray(agent.skills)
+    ? agent.skills.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+    : [];
+  const skillList = skillNames.map((s) => `"${s}"`).join(', ');
+  const loadingInstruction = skillList && !rawInstructions.includes('konoha.use_skills')
+    ? `MANDATORY FIRST ACTION before writing code: Call konoha.use_skills({ skills: [${skillList}] }) or konoha.get_skill to load your assigned domain guidelines into context. NEVER skip loading your assigned skills.`
+    : '';
+  const baseBody = rawInstructions || `Operate strictly as @${agent.name} (${rawDesc}).`;
+  const body = loadingInstruction ? `${loadingInstruction} ${baseBody}` : baseBody;
   const lines = [
     '---',
     `name: ${agent.name}`,

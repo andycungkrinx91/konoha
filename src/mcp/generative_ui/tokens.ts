@@ -165,24 +165,26 @@ export function buildGenerativeUiThemeTokens(
   const palette = buildSpecCommon.generateRandomGradientPalette(cleanSeed);
   const tokens = buildSpecCommon.UNIFIED_MODERN_UI_TOKENS;
   const isDark = theme !== 'light';
-  const bgCanvas = isDark ? tokens.base_ink : tokens.base_bone;
-  const fgPrimary = isDark ? tokens.base_bone : tokens.base_ink;
-  const fgMuted = isDark ? '#c2b9b4' : '#524b47';
-  const bgGlass = isDark ? tokens.glass_background_dark : tokens.glass_background_light;
-  const borderHairline = isDark ? tokens.glass_border : '1px solid rgba(12, 10, 10, 0.14)';
-  const glassSpecular = isDark
-    ? tokens.glass_specular_highlight
-    : 'inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1)';
+  const mode = isDark ? palette.dark : palette.light;
+  const bgCanvas = mode.bg;
+  const fgPrimary = mode.text;
+  const fgMuted = `color-mix(in srgb, ${mode.text} ${isDark ? 72 : 68}%, ${mode.bg})`;
+  const bgGlass = mode.glassBg;
+  const borderHairline = mode.glassBorder;
+  const glassSpecular = `inset 0 1px 0 ${mode.glassHighlight}, 0 14px 36px color-mix(in srgb, ${mode.bg} 78%, transparent)`;
+  const darkSpecular = `inset 0 1px 0 ${palette.dark.glassHighlight}, 0 16px 40px color-mix(in srgb, ${palette.dark.bg} 76%, transparent)`;
 
-  const headerScrolledBg = isDark ? 'rgba(12, 10, 10, 0.92)' : 'rgba(244, 239, 236, 0.92)';
-  const headerScrolledFg = isDark ? tokens.base_bone : tokens.base_ink;
+  const headerScrolledBg = mode.headerScrolledBg;
+  const headerScrolledFg = mode.headerScrolledFg;
   const cssVariables: Record<string, string> = {
     ...palette.css_variables,
     '--bg-canvas': bgCanvas,
     '--fg-primary': fgPrimary,
     '--fg-muted': fgMuted,
     '--bg-glass': bgGlass,
-    '--border-hairline': borderHairline.replace(/^1px\s+solid\s+/i, ''),
+    '--border-hairline': borderHairline,
+    '--glass-blur': mode.glassBlur,
+    '--glass-highlight': mode.glassHighlight,
     '--glass-specular': glassSpecular,
     '--header-scrolled-bg': headerScrolledBg,
     '--header-scrolled-fg': headerScrolledFg
@@ -191,13 +193,32 @@ export function buildGenerativeUiThemeTokens(
   const cssStylesheet = [
     palette.css_tokens_block,
     `:root, [data-theme="${isDark ? 'dark' : 'light'}"] {`,
+    `  --g1: ${mode.colors[0]}; --g2: ${mode.colors[1]}; --g3: ${mode.colors[2]}; --g4: ${mode.colors[3]};`,
+    `  --bg: ${bgCanvas}; --text: ${fgPrimary};`,
     `  --bg-canvas: ${bgCanvas};`,
     `  --fg-primary: ${fgPrimary};`,
     `  --fg-muted: ${fgMuted};`,
     `  --bg-glass: ${bgGlass};`,
+    `  --border-hairline: ${borderHairline};`,
+    `  --glass-blur: ${mode.glassBlur};`,
+    `  --glass-highlight: ${mode.glassHighlight};`,
     `  --glass-specular: ${glassSpecular};`,
     `  --header-scrolled-bg: ${headerScrolledBg};`,
     `  --header-scrolled-fg: ${headerScrolledFg};`,
+    `}`,
+    `@media (prefers-color-scheme: dark) {`,
+    `  :root:not([data-theme="light"]) {`,
+    `    --bg-canvas: ${palette.dark.bg};`,
+    `    --fg-primary: ${palette.dark.text};`,
+    `    --fg-muted: color-mix(in srgb, ${palette.dark.text} 72%, ${palette.dark.bg});`,
+    `    --bg-glass: ${palette.dark.glassBg};`,
+    `    --border-hairline: ${palette.dark.glassBorder};`,
+    `    --glass-blur: ${palette.dark.glassBlur};`,
+    `    --glass-highlight: ${palette.dark.glassHighlight};`,
+    `    --glass-specular: ${darkSpecular};`,
+    `    --header-scrolled-bg: ${palette.dark.headerScrolledBg};`,
+    `    --header-scrolled-fg: ${palette.dark.headerScrolledFg};`,
+    `  }`,
     `}`,
     `.kui-root {`,
     `  background-color: var(--bg-canvas);`,
@@ -205,8 +226,12 @@ export function buildGenerativeUiThemeTokens(
     `  color: var(--fg-primary);`,
     `  font-family: system-ui, -apple-system, sans-serif;`,
     `}`,
+    `.kui-scroll-progress {`,
+    `  position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 60;`,
+    `  background: var(--grad-mesh); transform-origin: left center;`,
+    `}`,
     `.kui-glass {`,
-    `  background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));`,
+    `  background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent)), var(--grad-ambient);`,
     `  ${tokens.glass_surface};`,
     `  -webkit-${tokens.glass_surface};`,
     `  border: 1px solid var(--border-hairline);`,
@@ -214,11 +239,20 @@ export function buildGenerativeUiThemeTokens(
     `  border-radius: 18px;`,
     `  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1), border-color 280ms ease;`,
     `}`,
-    `.kui-glass[data-kui-component="card"]:hover, .kui-glass[data-kui-component="metric"]:hover { transform: translateY(-2px) scale(1.015); }`,
-    `.kui-hero-stage { width: 100%; border-radius: 0; border: 0; perspective: 1200px; transform-style: preserve-3d; }`,
-    `.kui-header-scrolled { background: var(--header-scrolled-bg); color: var(--header-scrolled-fg); }`,
-    `.kui-nav-pill { min-height: 44px; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }`,
+    `.kui-hero-stage { width: 100%; border-radius: 0; border: 0; perspective: 1200px; transform-style: preserve-3d; overflow: hidden; }`,
+    `.kui-slides { position: relative; perspective: 1200px; transform-style: preserve-3d; }`,
+    `.kui-slide { width: 100%; }`,
+    `.kui-carousel-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }`,
+    `.kui-dots { display: flex; align-items: center; gap: 8px; }`,
+    `.kui-dot { width: 28px; height: 10px; border-radius: 999px; border: 1px solid var(--border-hairline); background: var(--bg-glass); cursor: pointer; }`,
+    `.kui-dot[aria-selected="true"] { background: var(--grad-mesh); }`,
+    `.kui-ctrl-btn { min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 12px; background: var(--bg-glass); ${tokens.glass_surface}; border: 1px solid var(--border-hairline); box-shadow: var(--glass-specular); color: var(--fg-primary); cursor: pointer; }`,
+    `.kui-header-scrolled { background: var(--header-scrolled-bg); color: var(--header-scrolled-fg); ${tokens.glass_surface}; border-bottom: 1px solid var(--border-hairline); }`,
+    `.kui-nav-pill { position: relative; min-height: 44px; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-hairline); background: var(--bg-glass); ${tokens.glass_surface}; box-shadow: var(--glass-specular); color: var(--fg-primary); }`,
+    `.kui-nav-pill-active { position: absolute; inset: 0; border-radius: inherit; background: var(--grad-mesh); opacity: 0.22; pointer-events: none; }`,
     `.kui-drag-target { touch-action: none; }`,
+    `[data-bottom-dock] { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 65; display: flex; gap: 8px; padding: 6px 10px; border-radius: 999px; background: var(--bg-glass); ${tokens.glass_surface}; border: 1px solid var(--border-hairline); box-shadow: var(--glass-specular); }`,
+    `@supports not (backdrop-filter: blur(1px)) { .kui-glass, .kui-ctrl-btn, .kui-header-scrolled, .kui-nav-pill, [data-bottom-dock] { background: var(--bg-canvas); } }`,
     `@media (min-width: 768px) { [data-bottom-dock] { display: none; } }`,
     `@media (prefers-reduced-motion: reduce) { .kui-root * { animation: none !important; transition: none !important; } }`
   ].join('\n');

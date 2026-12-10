@@ -313,8 +313,8 @@ function runBatches21To24() {
     ['mcp/sannin_keyword_scoring', 6], ['mcp/langgraph/nodes/execute', null], ['pi_manager', 27], ['pi_workflow_mandate', null],
     ['mcp/workflow_runner', 13], ['mcp/workflow_completion', 4], ['mcp/workflow_gates', 16],
     ['mcp/workflow_sannin_dispatch', 5], ['mcp/workflow', 44], ['workflow/kage-reviewer/sdlc_manager', 28], ['mcp/memory_reporting', 14],
-    ['codex_manager', 16], ['codex_manager_helpers', null], ['opencode_manager', 9],
-    ['omp_manager', 21], ['mcp_clients_manager', 37], ['mcp_clients/claude_code', 19], ['antigravity_manager', 16]
+    ['codex_manager', 16], ['codex_manager_helpers', null], ['opencode_manager', 10],
+    ['omp_manager', 22], ['mcp_clients_manager', 37], ['mcp_clients/claude_code', 19], ['antigravity_manager', 16]
   ];
   for (const [modRel, expectedKeyCount] of countSpecs) {
     const distMod = assertPureTsCompiled(modRel);

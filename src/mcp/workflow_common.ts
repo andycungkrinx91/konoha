@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as crypto from 'crypto';
 import clientDetection = require('./client_detection');
 import { getConfigValue, swallow } from '@konoha/kernel';
+import { syncActiveSessionFromWorkflowStatus } from '@konoha/domain';
 import {
   WORKFLOW_PHASES,
   HITL_GATES,
@@ -188,6 +189,11 @@ export function saveWorkflowStatus(taskDir: string, status: unknown): void {
   try {
     fs.writeFileSync(tmpPath, JSON.stringify(status, null, 2), { encoding: 'utf8', flag: 'wx' });
     fs.renameSync(tmpPath, statusPath);
+    try {
+      syncActiveSessionFromWorkflowStatus(path.resolve(taskDir), status);
+    } catch (syncErr) {
+      swallow(syncErr, 'workflow_common.syncActiveSessionFromWorkflowStatus');
+    }
   } catch (err) {
     try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch (_) { /* ignore */ }
     throw err;
@@ -208,7 +214,11 @@ export function isPentestTask(taskObj: unknown): boolean {
   const text = (typeof taskObj === 'string'
     ? taskObj
     : `${(taskObj as { task?: string }).task || ''} ${(taskObj as { agent?: string }).agent || ''}`).toLowerCase();
-  return ['pentest', 'penetration test', 'penetration testing', 'vulnerability scan', 'security audit', 'security test', 'vuln scan', 'devsecops'].some((k) => text.includes(k));
+  if (['pentest', 'penetration test', 'penetration testing', 'vulnerability scan', 'security audit', 'security review', 'security scan', 'security test', 'vuln scan', 'devsecops', 'zero cve', 'cve audit'].some((k) => text.includes(k))) {
+    return true;
+  }
+  const { isSecurityAuditIntent } = require('./gate1_refinement_router') as typeof import('./gate1_refinement_router');
+  return isSecurityAuditIntent(text);
 }
 
 export function isCleanValidation(validationList: unknown[] | null | undefined, isPentest = false, allowEmpty = true): boolean {
@@ -232,31 +242,99 @@ export function isCleanValidation(validationList: unknown[] | null | undefined, 
   });
 }
 
+const TASK_HEADING_RE = /^#{1,6}\s+(?:tasks?|execution|plan|action\s+plan|todos?|workstreams?|implementation\s+(?:tasks?|steps?))\b/i;
+const NON_TASK_HEADING_RE = /^#{1,6}\s+(?:verification|acceptance\s+criteria|target\s+deliverables|overview|architecture|risks?|refinement|notes?)\b/i;
+
+function _checkboxStatus(mark: string): string {
+  const m = mark.toLowerCase();
+  if (m === 'x') return 'completed';
+  if (m === '/') return 'in_progress';
+  return 'pending';
+}
+
+function _stripParallelGroup(rawTask: string): { task: string; parallelGroup: string | null } {
+  const pgMatch = rawTask.match(/\s+parallel_group:([A-Za-z0-9_-]+)$/i);
+  if (pgMatch && pgMatch.index !== undefined) {
+    return { task: rawTask.slice(0, pgMatch.index).trim(), parallelGroup: pgMatch[1] };
+  }
+  return { task: rawTask.trim(), parallelGroup: null };
+}
+
 export function workflowParseTasks(planContent: string | null | undefined): ParsedWorkflowTask[] {
   const tasks: ParsedWorkflowTask[] = [];
   const lines = (planContent || '').split(/\r?\n/);
+  let inTaskSection = false;
   for (let idx = 0; idx < lines.length; idx++) {
     const line = lines[idx].trim();
-    const match = line.match(/^- \[([A-Za-z0-9_-]+)\]:\s*(.+)$/);
-    if (match) {
-      const agent = match[1].replace(/_/g, '-');
-      let rawTask = match[2].trim();
-      let parallelGroup: string | null = null;
-      const pgMatch = rawTask.match(/\s+parallel_group:([A-Za-z0-9_-]+)$/i);
-      if (pgMatch && pgMatch.index !== undefined) {
-        parallelGroup = pgMatch[1];
-        rawTask = rawTask.slice(0, pgMatch.index).trim();
-      }
+    if (!line) continue;
+    if (line.startsWith('#')) {
+      inTaskSection = TASK_HEADING_RE.test(line) && !NON_TASK_HEADING_RE.test(line);
+      continue;
+    }
+
+    const legacyMatch = line.match(/^- \[([A-Za-z0-9_-]+)\]:\s*(.+)$/);
+    if (legacyMatch) {
+      const { task, parallelGroup } = _stripParallelGroup(legacyMatch[2]);
       tasks.push({
         id: `task-${tasks.length + 1}`,
-        agent,
-        task: rawTask,
+        agent: legacyMatch[1].replace(/_/g, '-'),
+        task,
         parallel_group: parallelGroup,
         line: idx + 1,
         status: 'pending',
         result: '',
         validation: []
       });
+      continue;
+    }
+
+    const cbParenMatch = line.match(/^- \[([ xX/])\]\s+(?:\*\*([A-Za-z0-9_.-]+)\*\*\s*)?\(\s*`?@?([A-Za-z0-9_-]+)`?\s*\)\s*:\s*(.+)$/);
+    if (cbParenMatch) {
+      const { task, parallelGroup } = _stripParallelGroup(cbParenMatch[4]);
+      tasks.push({
+        id: cbParenMatch[2] || `task-${tasks.length + 1}`,
+        agent: cbParenMatch[3].replace(/_/g, '-'),
+        task,
+        parallel_group: parallelGroup,
+        line: idx + 1,
+        status: _checkboxStatus(cbParenMatch[1]),
+        result: '',
+        validation: []
+      });
+      continue;
+    }
+
+    const cbAgentMatch = line.match(/^- \[([ xX/])\]\s+`?@([A-Za-z0-9_-]+)`?\s*:\s*(.+)$/);
+    if (cbAgentMatch) {
+      const { task, parallelGroup } = _stripParallelGroup(cbAgentMatch[3]);
+      tasks.push({
+        id: `task-${tasks.length + 1}`,
+        agent: cbAgentMatch[2].replace(/_/g, '-'),
+        task,
+        parallel_group: parallelGroup,
+        line: idx + 1,
+        status: _checkboxStatus(cbAgentMatch[1]),
+        result: '',
+        validation: []
+      });
+      continue;
+    }
+
+    if (inTaskSection) {
+      const cbBareMatch = line.match(/^- \[([ xX/])\]\s+(.+)$/);
+      if (cbBareMatch) {
+        const { task, parallelGroup } = _stripParallelGroup(cbBareMatch[2]);
+        tasks.push({
+          id: `task-${tasks.length + 1}`,
+          agent: 'anbu',
+          task,
+          parallel_group: parallelGroup,
+          line: idx + 1,
+          status: _checkboxStatus(cbBareMatch[1]),
+          result: '',
+          validation: []
+        });
+      }
     }
   }
   return tasks;

@@ -1,7 +1,7 @@
 'use strict';
 
 import type SoulMod = require('@konoha/domain');
-import { sliceBytesPreservingHeadMiddleTail } from '@konoha/kernel';
+import { sliceBytesPreservingHeadMiddleTail, swallow } from '@konoha/kernel';
 
 type AnyRec = Record<string, unknown>;
 
@@ -91,9 +91,6 @@ const { buildSpawnDirective, buildParallelSpawnDirective } = _requireModule<{
   buildSpawnDirective: (opts: Record<string, unknown>) => string;
   buildParallelSpawnDirective: (opts: Record<string, unknown>) => string;
 }>(['./lazy_subagent', '../../src/mcp/lazy_subagent']);
-const skillAuthorization = _requireModule<{
-  authorizeSkillAccess: (opts: { skillName: string; agentName: string }) => { authorized: boolean };
-}>(['@konoha/domain', '@konoha/domain']);
 
 function buildWordPattern(words: readonly string[]): RegExp {
   const escaped = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -313,11 +310,32 @@ interface DelegationEnvelopeInput {
 function _prepareDelegationEnvelope({ agentName = '', projectPath = null, prompt = '', routedSkills = [] }: DelegationEnvelopeInput = {}): EnvelopePrep {
   const resolvedAgentName = agentName || '';
   const resolvedProjectPath = projectPath ?? undefined;
-  const isAllowed = (s: string) => skillAuthorization.authorizeSkillAccess({ skillName: s, agentName: resolvedAgentName }).authorized;
-  const permitted = Array.isArray(routedSkills) ? routedSkills.filter(isAllowed) : [];
-  const blocked = Array.isArray(routedSkills) ? routedSkills.filter((s) => !isAllowed(s)) : [];
+  const rawSkills = Array.isArray(routedSkills) ? routedSkills : [];
+  let dbConn: (SoulMod.SkillQueryConnLike & { close?: () => void }) | null = null;
+  if (rawSkills.length > 0 && typeof soul.lookupSkillTags === 'function') {
+    try {
+      const dbMod = _requireModule<{ getDb: () => SoulMod.SkillQueryConnLike & { close?: () => void } }>(['../db', '../../src/db']);
+      dbConn = dbMod.getDb();
+    } catch (err) { swallow(err, 'sannin_router:open_skills_db'); }
+  }
+  const permitted: string[] = [];
+  const blocked: string[] = [];
+  try {
+    for (const s of rawSkills) {
+      const tags = dbConn && typeof soul.lookupSkillTags === 'function'
+        ? soul.lookupSkillTags(dbConn, s)
+        : undefined;
+      if (soul.authorizeSkillAccess({ skillName: s, tags, agentName: resolvedAgentName }).authorized) {
+        permitted.push(s);
+      } else {
+        blocked.push(s);
+      }
+    }
+  } finally {
+    try { dbConn?.close?.(); } catch (err) { swallow(err, 'sannin_router:close_skills_db'); }
+  }
   const skills = permitted.slice(0, MAX_ENVELOPE_SKILLS);
-  const droppedSkills = permitted.filter((s) => !skills.includes(s)).concat(blocked);
+  const droppedSkills = permitted.filter((s) => !skills.includes(s));
   const soulSnippet = buildSoulSnippet(resolvedAgentName, resolvedProjectPath ?? null);
   const recall = buildRecallSnippet(resolvedAgentName, resolvedProjectPath ?? null, prompt || '');
   return { agentName: resolvedAgentName, skills, droppedSkills, blocked, soul: soulSnippet, recall };
@@ -345,6 +363,7 @@ function _finalizeDelegationEnvelope(prep: EnvelopePrep, codeIntelBlock: CodeInt
     agent: prep.agentName,
     skills: prep.skills,
     dropped_skills: prep.droppedSkills,
+    blocked_skills: prep.blocked,
     soul: prep.soul || null,
     recall: prep.recall,
     ...(codeIntelBlock ? { code_intel: codeIntelBlock } : {}),

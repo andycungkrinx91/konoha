@@ -180,19 +180,37 @@ function _isDanglingOperator(words: string[], i: number): boolean {
   if (i === 0 || i === words.length - 1) return true;
   const prevW = words[i - 1].toUpperCase();
   const nextW = words[i + 1].toUpperCase();
+  if (prevW === '(' || prevW.endsWith('(') || nextW === ')' || nextW.startsWith(')')) return true;
   return ['AND', 'OR', 'NOT'].includes(prevW) || ['AND', 'OR', 'NOT'].includes(nextW);
 }
 
 function _sanitizeWord(words: string[], i: number): string {
   const w = words[i];
-  const wUpper = w.toUpperCase();
-  if (['AND', 'OR', 'NOT'].includes(wUpper)) {
-    return _isDanglingOperator(words, i) ? w.toLowerCase() : wUpper;
-  }
-  if (wUpper === 'NEAR') {
-    return w.toLowerCase();
+  const match = w.match(/^(\(*)([a-zA-Z]+)(\)*)$/);
+  if (match) {
+    const [, lead, core, trail] = match;
+    const coreUpper = core.toUpperCase();
+    if (['AND', 'OR', 'NOT'].includes(coreUpper)) {
+      const dangling = Boolean(lead) || Boolean(trail) || _isDanglingOperator(words, i);
+      return `${lead}${dangling ? core.toLowerCase() : coreUpper}${trail}`;
+    }
+    if (coreUpper === 'NEAR') {
+      return `${lead}${core.toLowerCase()}${trail}`;
+    }
   }
   return w;
+}
+
+function _hasBalancedParens(text: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === '(') depth += 1;
+    else if (text[i] === ')') {
+      depth -= 1;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
 }
 
 function sanitizeFts5Query(query: unknown): string {
@@ -205,11 +223,17 @@ function sanitizeFts5Query(query: unknown): string {
   if ((q.match(/"/g) || []).length % 2 !== 0) {
     q = q.replace(/"/g, ' ');
   }
-  if ((q.match(/\(/g) || []).length !== (q.match(/\)/g) || []).length) {
+  q = q.replace(/"\s*"/g, ' ');
+  if (!_hasBalancedParens(q)) {
     q = q.replace(/[()]/g, ' ');
   }
   q = q.replace(/(?<![a-zA-Z0-9])\*/g, ' ');
   q = q.replace(/\*(?=[a-zA-Z0-9])/g, ' ');
+  let prev = '';
+  while (prev !== q) {
+    prev = q;
+    q = q.replace(/\(\s*(?:(?:AND|OR|NOT)\b\s*)*\)/gi, ' ');
+  }
 
   for (let i = 0; i < nears.length; i++) {
     q = q.replace(`__NEAR_PLACEHOLDER_${i}__`, nears[i]);
@@ -332,6 +356,7 @@ interface PooledEntry {
   inodeIdentity: string | null;
   activeLeases: number;
   idleTimer: NodeJS.Timeout | null;
+  retired?: boolean;
 }
 
 const MAX_POOLED_CONNECTIONS = 16;
@@ -357,9 +382,17 @@ function _clearEntryTimer(entry: PooledEntry): void {
   }
 }
 
-function _destroyPooledEntry(entry: PooledEntry): void {
+function _retirePooledEntry(entry: PooledEntry): void {
   _clearEntryTimer(entry);
-  _pooledConnections.delete(entry.key);
+  entry.retired = true;
+  if (_pooledConnections.get(entry.key) === entry) {
+    _pooledConnections.delete(entry.key);
+  }
+}
+
+function _destroyPooledEntry(entry: PooledEntry): void {
+  _retirePooledEntry(entry);
+  if (entry.activeLeases > 0) return;
   try {
     if (entry.conn.open) entry.conn.close();
   } catch (err) {
@@ -383,11 +416,34 @@ function _scheduleIdleClose(entry: PooledEntry): void {
   entry.idleTimer.unref();
 }
 
+type DbCloseListener = (resolvedDbPath: string | null) => void;
+const _dbCloseListeners = new Set<DbCloseListener>();
+
+function registerDbCloseListener(listener: DbCloseListener): () => void {
+  if (typeof listener === 'function') {
+    _dbCloseListeners.add(listener);
+  }
+  return () => {
+    _dbCloseListeners.delete(listener);
+  };
+}
+
+function _notifyDbCloseListeners(resolvedDbPath: string | null): void {
+  for (const listener of Array.from(_dbCloseListeners)) {
+    try {
+      listener(resolvedDbPath);
+    } catch (err) {
+      swallow(err, 'db#closeListener');
+    }
+  }
+}
+
 function closePooledConnections(dbPath: string | null = null): void {
   if (dbPath === null) {
     for (const entry of Array.from(_pooledConnections.values())) {
       _destroyPooledEntry(entry);
     }
+    _notifyDbCloseListeners(null);
     return;
   }
   const resolved = path.resolve(path.normalize(dbPath));
@@ -396,6 +452,7 @@ function closePooledConnections(dbPath: string | null = null): void {
       _destroyPooledEntry(entry);
     }
   }
+  _notifyDbCloseListeners(resolved);
 }
 
 function setPoolIdleMs(ms: number): void {
@@ -433,8 +490,16 @@ function _wrapPooledLease(entry: PooledEntry): Database {
     if (released) return;
     released = true;
     entry.activeLeases = Math.max(0, entry.activeLeases - 1);
-    if (entry.conn.inTransaction || !entry.conn.open) {
+    if (entry.retired) {
+      if (entry.activeLeases === 0) _destroyPooledEntry(entry);
+      return;
+    }
+    if (!entry.conn.open) {
       _destroyPooledEntry(entry);
+      return;
+    }
+    if (entry.conn.inTransaction) {
+      if (entry.activeLeases === 0) _destroyPooledEntry(entry);
       return;
     }
     if (entry.inodeIdentity === null) {
@@ -472,7 +537,13 @@ function acquirePooledConnection(dbPath: string | null = null, loadVector = true
   const targetPath = path.resolve(path.normalize(rawPath));
   const key = `${targetPath}::vec=${loadVector ? 1 : 0}`;
   let entry = _pooledConnections.get(key);
-  if (entry && !_isPooledEntryValid(entry)) {
+  if (entry && entry.conn.open && entry.conn.inTransaction) {
+    if (entry.activeLeases > 0) {
+      return getConnection(targetPath, loadVector);
+    }
+    _destroyPooledEntry(entry);
+    entry = undefined;
+  } else if (entry && !_isPooledEntryValid(entry)) {
     _destroyPooledEntry(entry);
     entry = undefined;
   }
@@ -513,6 +584,7 @@ const dbExports = {
   },
   acquirePooledConnection,
   closePooledConnections,
+  registerDbCloseListener,
   setPoolIdleMs,
   backupDatabase,
   getConnection,

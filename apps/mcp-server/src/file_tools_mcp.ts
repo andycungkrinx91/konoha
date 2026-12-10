@@ -455,7 +455,7 @@ function createMcpSession(opts: { syncGlobals?: boolean } = {}) {
           toolErrored = true;
           outcome = { text: JSON.stringify({ error: `Tool execution failed: ${(err as Error).message}` }), isError: true };
         } finally {
-          liveActivityState.endLiveToolExecution(liveToken, true, toolErrored ? { needsLook: true, detail: `${toolName} failed` } : undefined);
+          liveActivityState.endLiveToolExecution(liveToken, !toolErrored, toolErrored ? { needsLook: true, detail: `${toolName} failed` } : undefined);
         }
         const { text } = outcome;
         const isError = outcome.isError;
@@ -616,16 +616,6 @@ function setupStdioMcpListener(handles: DaemonHandles): void {
   });
   const orphanGuard = mcpOrphanGuard.startStdioOrphanGuard();
 
-  const scheduler = createRequestScheduler({
-    serializedTools: [...WORKFLOW_GRAPH_TOOLS],
-    handleRequest: stdioSession.handleRequest,
-    writeLine: (obj: unknown) => process.stdout.write(`${JSON.stringify(obj)}\n`),
-    onIdleClose: () => {
-      dbFacade.closePooledConnections();
-      process.exit(0);
-    }
-  });
-
   const cleanupRuntimeResources = (): void => {
     try {
       liveActivityState.clearLiveAgentPid(process.pid);
@@ -639,6 +629,16 @@ function setupStdioMcpListener(handles: DaemonHandles): void {
     }
   };
 
+  const scheduler = createRequestScheduler({
+    serializedTools: [...WORKFLOW_GRAPH_TOOLS],
+    handleRequest: stdioSession.handleRequest,
+    writeLine: (obj: unknown) => process.stdout.write(`${JSON.stringify(obj)}\n`),
+    onIdleClose: () => {
+      cleanupRuntimeResources();
+      process.exit(0);
+    }
+  });
+
   process.once('exit', cleanupRuntimeResources);
   for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     const onSignal = (): void => {
@@ -649,7 +649,6 @@ function setupStdioMcpListener(handles: DaemonHandles): void {
   }
 
   rl.on('close', () => {
-    cleanupRuntimeResources();
     orphanGuard.stop();
     if (handles.pollInterval) clearInterval(handles.pollInterval);
     if (handles.watcher) handles.watcher.close();

@@ -9,61 +9,28 @@ import platformUtils = require('@konoha/kernel');
 import agentContract = require('./agent_contract');
 import agentManager = require('./agent_manager');
 import agentFileSafety = require('@konoha/domain');
+import { GENIN_BLOCKED_TOOLS, ADVISOR_EXTRA_BLOCKED_TOOLS } from './mcp/genin_guard';
+import { buildOpenCodePluginSource } from './opencode_plugin_template';
 
 const { ensureClientAislopConfig, buildClientAislopEnv } = aislopConfig;
 const { resolveAislopMcpBinary } = common;
-const { spawnSync } = require('child_process') as typeof import('child_process');
 
 interface PathsLib {
-  HOME: string;
-  OPENCODE_DIR: string;
-  OPENCODE_CONFIG: string;
-  OPENCODE_LEGACY_DIR: string;
-  FILE_TOOLS_MCP_PATH: string;
-  SKILLS_DB_DIR: string;
-  SERVER_PATH: string;
+  HOME: string; OPENCODE_DIR: string; OPENCODE_CONFIG: string; OPENCODE_LEGACY_DIR: string;
+  FILE_TOOLS_MCP_PATH: string; SKILLS_DB_DIR: string; SERVER_PATH: string;
 }
-
-const {
-  HOME,
-  OPENCODE_DIR,
-  OPENCODE_CONFIG,
-  OPENCODE_LEGACY_DIR,
-
-  FILE_TOOLS_MCP_PATH,
-  SKILLS_DB_DIR,
-
-  SERVER_PATH
-} = configAccess.loadBinLib<PathsLib>('paths');
-
-const { fileExists, ensureDir, isCommandAvailable, fileExistsCached, getRtkCommand, isRtkInstalled } = platformUtils;
+const { HOME, OPENCODE_DIR, OPENCODE_CONFIG, OPENCODE_LEGACY_DIR, FILE_TOOLS_MCP_PATH, SKILLS_DB_DIR, SERVER_PATH } = configAccess.loadBinLib<PathsLib>('paths');
+const { fileExists, ensureDir, isCommandAvailable, fileExistsCached, getRtkCommand, isRtkInstalled, spawnCommandSync } = platformUtils;
 const { buildMainAgentContract } = agentContract;
 const { loadAgents, generateAgentsMd } = agentManager;
-const {
-  writeManagedFileSafe,
-  snapshotNonKonohaRuleFiles,
-  restoreNonKonohaRuleFiles
-} = agentFileSafety;
+const { writeManagedFileSafe, snapshotNonKonohaRuleFiles, restoreNonKonohaRuleFiles } = agentFileSafety;
 
 interface OpenCodeOptions {
-  configPath?: string;
-  home?: string;
-  konohaHome?: string;
-  silent?: boolean;
-  force?: boolean;
-  [key: string]: unknown;
+  configPath?: string; home?: string; konohaHome?: string;
+  silent?: boolean; force?: boolean; strict?: boolean; [key: string]: unknown;
 }
-
-interface OpenCodeAgentLike {
-  name?: string;
-  instructions?: string;
-  skills?: string[];
-  [key: string]: unknown;
-}
-
-interface OpenCodePermission {
-  [key: string]: string;
-}
+interface OpenCodeAgentLike { name?: string; instructions?: string; skills?: string[]; [key: string]: unknown; }
+interface OpenCodePermission { [key: string]: string; }
 
 /**
  * Auto-install oh-my-opencode-slim if available and not yet installed.
@@ -109,8 +76,16 @@ function readOpenCodeConfig(options: OpenCodeOptions = {}): Record<string, any> 
   const configPath = getOpenCodeConfigPath(options);
   if (!fileExists(configPath)) return {};
   try {
-    return JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-  } catch {
+    const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      if (options.strict) {
+        throw new Error(`Invalid OpenCode JSON root (expected object): ${configPath}`);
+      }
+      return {};
+    }
+    return parsed;
+  } catch (err) {
+    if (options.strict) throw err;
     return {};
   }
 }
@@ -189,21 +164,25 @@ function _configureAislopMcpServer(config: Record<string, any>, options: OpenCod
   };
 }
 
+const DEFAULT_OPENCODE_PERMISSIONS: Record<string, string> = {
+  read: 'allow', edit: 'allow', glob: 'allow', grep: 'allow',
+  list: 'allow', bash: 'allow', task: 'allow', todowrite: 'allow',
+  question: 'allow', webfetch: 'allow', websearch: 'allow',
+  lsp: 'allow', skill: 'allow', mcp: 'allow'
+};
+
+function _applyDefaultOpenCodePermissions(permissionObj: unknown): Record<string, string> {
+  const perm = permissionObj && typeof permissionObj === 'object' && !Array.isArray(permissionObj)
+    ? permissionObj as Record<string, string>
+    : {};
+  for (const [k, v] of Object.entries(DEFAULT_OPENCODE_PERMISSIONS)) {
+    if (perm[k] === undefined) perm[k] = v;
+  }
+  return perm;
+}
+
 function _configureOpenCodePermissions(config: Record<string, any>): void {
-  if (!config.permission || typeof config.permission !== 'object') {
-    config.permission = {};
-  }
-  const defaultPerm: Record<string, string> = {
-    read: 'allow', edit: 'allow', glob: 'allow', grep: 'allow',
-    list: 'allow', bash: 'allow', task: 'allow', todowrite: 'allow',
-    question: 'allow', webfetch: 'allow', websearch: 'allow',
-    lsp: 'allow', skill: 'allow', mcp: 'allow'
-  };
-  for (const [k, v] of Object.entries(defaultPerm)) {
-    if (config.permission[k] === undefined) {
-      config.permission[k] = v;
-    }
-  }
+  config.permission = _applyDefaultOpenCodePermissions(config.permission);
 }
 
 function _buildOpenCodeAgentPermission(agent: OpenCodeAgentLike | null = null): OpenCodePermission {
@@ -265,6 +244,29 @@ function _configureKonohaLazyToolSurface(config: Record<string, any>): void {
   }
 }
 
+const READONLY_DENIED_AISLOP_TOOLS = Object.freeze(['aislop_fix', 'aislop_baseline']);
+
+function _buildOpenCodeAgentTools(agent: OpenCodeAgentLike | null = null): Record<string, boolean> | undefined {
+  const { isReadOnlyAgent } = agentFileSafety;
+  if (!isReadOnlyAgent(agent)) return undefined;
+  const tools: Record<string, boolean> = {};
+  for (const tool of GENIN_BLOCKED_TOOLS) {
+    tools[`konoha_${tool}`] = false;
+  }
+  const normName = String(agent?.name || '').trim().toLowerCase().replace(/^@/, '').replace(/_/g, '-');
+  if (normName === 'advisor') {
+    for (const tool of ADVISOR_EXTRA_BLOCKED_TOOLS) {
+      if (tool.startsWith('aislop_')) continue;
+      tools[`konoha_${tool}`] = false;
+    }
+  }
+  for (const tool of READONLY_DENIED_AISLOP_TOOLS) {
+    tools[tool] = false;
+    tools[`aislop_${tool}`] = false;
+  }
+  return tools;
+}
+
 function _registerNinjaAgents(config: Record<string, any>): void {
   const { getRoleDescription } = agentFileSafety;
   const { getDeployableAgents } = require('@konoha/kernel') as typeof import('@konoha/kernel');
@@ -276,11 +278,13 @@ function _registerNinjaAgents(config: Record<string, any>): void {
     for (const agent of agents) {
       if (!agent?.name || agent.name.startsWith('mcp_') || agent.name.startsWith('cli-test-')) continue;
       const desc = getRoleDescription(agent);
+      const readOnlyTools = _buildOpenCodeAgentTools(agent);
       agentMap[agent.name] = {
         description: desc,
         prompt: agent.instructions || `Execute ${agent.name} workflow using konoha MCP tools.`,
         mode: 'subagent',
-        permission: _buildOpenCodeAgentPermission(agent)
+        permission: _buildOpenCodeAgentPermission(agent),
+        ...(readOnlyTools ? { tools: readOnlyTools } : {})
       };
     }
     config.agent = agentMap;
@@ -300,21 +304,6 @@ function _loadOpenCodeSettingsSafe(sPath: string, options: OpenCodeOptions): Rec
     if (!options.silent) console.warn(`Invalid JSON in ${sPath}: ${(err as Error).message}`);
     return null;
   }
-}
-
-const DEFAULT_OPENCODE_PERMISSIONS: Record<string, string> = {
-  read: 'allow', edit: 'allow', glob: 'allow', grep: 'allow',
-  list: 'allow', bash: 'allow', task: 'allow', todowrite: 'allow',
-  question: 'allow', webfetch: 'allow', websearch: 'allow',
-  lsp: 'allow', skill: 'allow', mcp: 'allow'
-};
-
-function _applyDefaultOpenCodePermissions(permissionObj: unknown): Record<string, string> {
-  const perm = permissionObj && typeof permissionObj === 'object' ? permissionObj as Record<string, string> : {};
-  for (const [k, v] of Object.entries(DEFAULT_OPENCODE_PERMISSIONS)) {
-    if (perm[k] === undefined) perm[k] = v;
-  }
-  return perm;
 }
 
 function _syncSingleSettingsFile(sPath: string, options: OpenCodeOptions = {}): void {
@@ -355,7 +344,7 @@ function registerOpenCodeMcp(pythonCmd: string, serverPath: string, silent: bool
   }
   let config: Record<string, any>;
   try {
-    config = readOpenCodeConfig(options);
+    config = readOpenCodeConfig({ ...options, strict: true });
   } catch (error) {
     if (!silent) console.warn(`Invalid OpenCode JSON; leaving it unchanged: ${(error as Error).message}`);
     return { ok: false, reason: 'invalid-config' };
@@ -388,6 +377,10 @@ function generateOpenCodeSubagentMd(agent: OpenCodeAgentLike): string {
   const desc = getRoleDescription(agent).replace(/"/g, '\\"').replace(/\r?\n/g, ' ').trim();
   const perm = _buildOpenCodeAgentPermission(agent);
   const permLines = Object.entries(perm).map(([k, v]) => `  ${k}: ${v}`);
+  const readOnlyTools = _buildOpenCodeAgentTools(agent);
+  const toolLines = readOnlyTools
+    ? ['tools:', ...Object.entries(readOnlyTools).map(([k, v]) => `  ${k}: ${v}`)]
+    : [];
 
   let instructions = String(agent.instructions || '').trim();
   if (instructions && !instructions.endsWith('.')) instructions += '.';
@@ -406,6 +399,7 @@ function generateOpenCodeSubagentMd(agent: OpenCodeAgentLike): string {
     AGENT_OWNERSHIP_MARKER,
     'permission:',
     ...permLines,
+    ...toolLines,
     '---',
     ''
   ];
@@ -499,7 +493,7 @@ function deployOpenCodeRules(silent: boolean | OpenCodeOptions = true, options: 
 function _runBestEffortOpenCodeRtkInit(rtkCmd: string | null | undefined, isSilent: boolean): void {
   if (!rtkCmd) return;
   try {
-    spawnSync(rtkCmd, ['init', '-g', '--opencode', '--auto-patch', '--trust-filters'], {
+    spawnCommandSync(rtkCmd, ['init', '-g', '--opencode', '--auto-patch', '--trust-filters'], {
       encoding: 'utf-8',
       timeout: 10000,
       stdio: isSilent ? 'ignore' : 'inherit',
@@ -557,6 +551,23 @@ function deployOpenCodeRtkRule(silent: boolean | OpenCodeOptions = true, options
   return { ok: deployed > 0 };
 }
 
+function deployOpenCodePlugin(silent: boolean | OpenCodeOptions = true, options: OpenCodeOptions = {}): { ok: boolean; path?: string } {
+  const opts = typeof silent === 'object' && silent !== null ? silent : options;
+  const isSilent = typeof silent === 'boolean' ? silent : (opts.silent !== false);
+  const home = opts.home || process.env.HOME || process.env.USERPROFILE;
+  const openCodeDir = opts.home ? path.join(opts.home, '.config', 'opencode') : (home && home !== HOME ? path.join(home, '.config', 'opencode') : OPENCODE_DIR);
+  const pluginPath = path.join(openCodeDir, 'plugins', 'konoha.ts');
+  try {
+    ensureDir(path.dirname(pluginPath));
+    fs.writeFileSync(pluginPath, buildOpenCodePluginSource(), 'utf8');
+    if (!isSilent) process.stderr.write(`  ✓ Deployed Konoha enforcement plugin to OpenCode: ${pluginPath}\n`);
+    return { ok: true, path: pluginPath };
+  } catch (err) {
+    if (!isSilent) console.warn(`⚠ Failed to deploy OpenCode plugin: ${err instanceof Error ? err.message : String(err)}`);
+    return { ok: false };
+  }
+}
+
 // Status Checking
 
 function getOpenCodeStatus(): Record<string, unknown> {
@@ -581,13 +592,16 @@ function getOpenCodeStatus(): Record<string, unknown> {
 
 // Cleanup
 
-function removeOpenCodeConfig(silent = true): void {
-  if (!fileExists(OPENCODE_CONFIG)) {
+function removeOpenCodeConfig(silent: boolean | OpenCodeOptions = true, options: OpenCodeOptions = {}): void {
+  const opts = typeof silent === 'object' && silent !== null ? silent : options;
+  const isSilent = typeof silent === 'boolean' ? silent : (opts.silent !== false);
+  const configPath = getOpenCodeConfigPath(opts);
+  if (!fileExists(configPath)) {
     return;
   }
 
   try {
-    const config = readOpenCodeConfig();
+    const config = readOpenCodeConfig({ ...opts, strict: true });
 
     // Remove MCP servers
     if (config.mcp) {
@@ -597,13 +611,18 @@ function removeOpenCodeConfig(silent = true): void {
     }
 
     // OpenCode has no RTK hook integration — nothing to remove there
+    const openCodeDir = opts.home ? path.join(opts.home, '.config', 'opencode') : OPENCODE_DIR;
+    const pluginFile = path.join(openCodeDir, 'plugins', 'konoha.ts');
+    if (fileExists(pluginFile)) fs.unlinkSync(pluginFile);
 
-    writeOpenCodeConfig(config);
+    writeOpenCodeConfig(config, opts);
 
-    if (!silent) {
+    if (!isSilent) {
       process.stderr.write('  ✓ Removed Konoha config from OpenCode\n');
     }
-  } catch { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+  } catch (err) {
+    if (!isSilent) console.warn(`  ⚠ Could not remove OpenCode config (leaving unchanged): ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 // Main Setup Function
@@ -642,19 +661,14 @@ function ensureOpenCodeSetup(options: OpenCodeOptions = {}): Record<string, unkn
   // Deploy the shared contract and RTK rule (OpenCode has no RTK hook).
   const contractRule = deployOpenCodeRules(silent, options);
   const rtkRule = deployOpenCodeRtkRule(silent, options);
+  const plugin = deployOpenCodePlugin(silent, options);
   ensureClientAislopConfig('opencode', { home: options.home, konohaHome: options.konohaHome, force, silent });
 
-  return { ok: true, contractRule, rtkRule };
+  return { ok: true, contractRule, rtkRule, plugin };
 }
 
 export {
-  isOpenCodeInstalled,
-  isRtkInstalled,
-  getOpenCodeStatus,
-  registerOpenCodeMcp,
-  ensureOpenCodeSetup,
-  removeOpenCodeConfig,
-  deployOpenCodeRules,
-  deployOpenCodeRtkRule,
-  generateOpenCodeSubagentMd
+  isOpenCodeInstalled, isRtkInstalled, getOpenCodeStatus, registerOpenCodeMcp,
+  ensureOpenCodeSetup, removeOpenCodeConfig, deployOpenCodeRules,
+  deployOpenCodeRtkRule, deployOpenCodePlugin, generateOpenCodeSubagentMd
 };

@@ -262,12 +262,85 @@ function testCliTestAndWebPreflight(): void {
   }
 }
 
+function testBrokenDependencyNotMaskedAsUninitialized(): void {
+  console.log('\n=== 5. Issue #58: Broken node_modules Dependency Error Not Masked ===');
+  const home = isolateHome();
+  try {
+    const fakeKonoha = home.konohaDir;
+    fs.mkdirSync(fakeKonoha, { recursive: true });
+    for (const rel of ['dist', 'packages', 'apps', 'package.json']) {
+      fs.cpSync(path.join(ROOT, rel), path.join(fakeKonoha, rel), { recursive: true, dereference: true });
+    }
+    const nm = path.join(fakeKonoha, 'node_modules');
+    const scope = path.join(nm, '@konoha');
+    fs.mkdirSync(scope, { recursive: true });
+    for (const entry of fs.readdirSync(path.join(ROOT, 'node_modules'))) {
+      if (entry === '@konoha' || entry === '.pnpm' || entry === 'langsmith') continue;
+      if (entry === '@langchain') continue;
+      fs.symlinkSync(path.join(ROOT, 'node_modules', entry), path.join(nm, entry), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    if (fs.existsSync(path.join(ROOT, 'node_modules', '.pnpm'))) {
+      fs.symlinkSync(path.join(ROOT, 'node_modules', '.pnpm'), path.join(nm, '.pnpm'), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    fs.mkdirSync(path.join(nm, '@langchain'), { recursive: true });
+    const coreReal = fs.realpathSync(path.join(ROOT, 'node_modules', '@langchain', 'core'));
+    fs.cpSync(coreReal, path.join(nm, '@langchain', 'core'), { recursive: true, dereference: true });
+    fs.mkdirSync(path.join(nm, '@langchain', 'core', 'node_modules'), { recursive: true });
+    for (const pkgName of fs.readdirSync(path.join(fakeKonoha, 'packages'))) {
+      fs.symlinkSync(path.join(fakeKonoha, 'packages', pkgName), path.join(scope, pkgName), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    for (const appName of fs.readdirSync(path.join(fakeKonoha, 'apps'))) {
+      fs.symlinkSync(path.join(fakeKonoha, 'apps', appName), path.join(scope, appName), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    const lcDir = path.join(nm, '@langchain');
+    for (const lcPkg of fs.readdirSync(path.join(ROOT, 'node_modules', '@langchain'))) {
+      if (lcPkg === 'core') continue;
+      fs.symlinkSync(path.join(ROOT, 'node_modules', '@langchain', lcPkg), path.join(lcDir, lcPkg), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+
+    const cliEnv = { ...home.env(), KONOHA_HOME: fakeKonoha, KONOHA_TEST_SANDBOX: '1' };
+    delete cliEnv.NODE_PATH;
+    const statusCmdPath = path.join(fakeKonoha, 'dist', 'bin', 'commands', 'status.js');
+    const runStatusCase = (requireTarget: string) => {
+      fs.writeFileSync(statusCmdPath, `exports.cmdStatus = () => { require(${JSON.stringify(requireTarget)}); };\n`, 'utf8');
+      return spawnSync(process.execPath, [path.join(fakeKonoha, 'dist', 'bin', 'cli.js'), 'status'], {
+        cwd: home.home,
+        env: cliEnv,
+        encoding: 'utf8',
+        timeout: 15000
+      });
+    };
+
+    const langsmithRes = runStatusCase(path.join(nm, '@langchain', 'core', 'context.cjs'));
+    const langsmithOut = (langsmithRes.stdout || '') + (langsmithRes.stderr || '');
+    assert.notStrictEqual(langsmithRes.status, 0, 'broken langsmith dependency must fail CLI command');
+    assert.ok(!langsmithOut.includes('Runtime not initialized'), `Must NOT mask missing node_modules dep as uninitialized runtime:\n${langsmithOut}`);
+    assert.ok(langsmithOut.includes('langsmith') && langsmithOut.includes('incomplete'), `Must surface langsmith error & remediation:\n${langsmithOut}`);
+
+    rmSyncWithRetry(path.join(nm, '@langchain'), { recursive: true, force: true });
+    const coreRes = runStatusCase(path.join(fakeKonoha, 'dist', 'src', 'mcp', 'langgraph', 'index.js'));
+    const coreOut = (coreRes.stdout || '') + (coreRes.stderr || '');
+    assert.notStrictEqual(coreRes.status, 0, 'missing @langchain/langgraph must fail CLI command');
+    assert.ok(!coreOut.includes('Runtime not initialized'), `Must NOT mask missing @langchain/langgraph as uninitialized runtime:\n${coreOut}`);
+    assert.ok(coreOut.includes('@langchain/langgraph') && coreOut.includes('incomplete'), `Must surface @langchain/langgraph error & remediation:\n${coreOut}`);
+
+    const uninitRes = runStatusCase(path.join(fakeKonoha, 'dist', 'src', 'missing_runtime_entry.js'));
+    const uninitOut = (uninitRes.stdout || '') + (uninitRes.stderr || '');
+    assert.notStrictEqual(uninitRes.status, 0, 'missing runtime module must fail CLI command');
+    assert.ok(uninitOut.includes('Runtime not initialized'), `Missing internal runtime module must still report Runtime not initialized:\n${uninitOut}`);
+    console.log('  ✓ Broken @langchain/core -> langsmith/run_trees error surfaces cleanly instead of "Runtime not initialized"');
+  } finally {
+    home.cleanup();
+  }
+}
+
 function run(): void {
   console.log('Running test_cli_surface merged suite...');
   testCanonicalSubcommands();
   testConfigCli();
   testImpliedFlagsDocs();
   testCliTestAndWebPreflight();
+  testBrokenDependencyNotMaskedAsUninitialized();
   console.log('\nAll test_cli_surface assertions passed cleanly!');
 }
 

@@ -133,17 +133,24 @@ async function runTests(): Promise<void> {
 
     const childBody = `
       const argvText = process.argv.slice(2).join('\\n');
-      console.log(JSON.stringify({
-        type: 'result',
-        status: 'completed',
-        summary: JSON.stringify({
-          agent: process.env.KONOHA_CHILD_AGENT,
-          client: process.env.KONOHA_CHILD_CLIENT,
-          taskDir: process.env.KONOHA_TASK_DIR,
-          taskId: process.env.KONOHA_TASK_ID,
-          prompt: argvText
-        })
-      }));
+      let stdinText = '';
+      process.stdin.setEncoding('utf8');
+      process.stdin.on('data', (chunk) => { stdinText += chunk; });
+      process.stdin.on('end', () => {
+        const prompt = [argvText, stdinText].filter(Boolean).join('\\n');
+        console.log(JSON.stringify({
+          type: 'result',
+          status: 'completed',
+          summary: JSON.stringify({
+            agent: process.env.KONOHA_CHILD_AGENT,
+            client: process.env.KONOHA_CHILD_CLIENT,
+            taskDir: process.env.KONOHA_TASK_DIR,
+            taskId: process.env.KONOHA_TASK_ID,
+            prompt
+          })
+        }));
+      });
+      process.stdin.resume();
     `;
     for (const binName of ['claude', 'codex', 'opencode', 'omp', 'agent', 'commandcode', 'agy', 'pi']) {
       makeMockBin(allBinDir, binName, childBody);

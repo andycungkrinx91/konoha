@@ -48,18 +48,12 @@ function isIsolationEnabled(env: NodeJS.ProcessEnv = process.env): boolean | nul
 
 function _git(cwd: string, args: string[], options: { timeoutMs?: number; input?: string; env?: NodeJS.ProcessEnv } = {}) {
   const res = spawnSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    timeout: options.timeoutMs || GIT_TIMEOUT_MS,
-    input: options.input,
+    cwd, encoding: 'utf8', timeout: options.timeoutMs || GIT_TIMEOUT_MS, input: options.input,
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true' }
   });
   return {
-    ok: res.status === 0 && !res.error,
-    code: res.status,
-    stdout: (res.stdout || '').trim(),
-    stderr: (res.stderr || '').trim(),
-    error: res.error ? res.error.message : null
+    ok: res.status === 0 && !res.error, code: res.status,
+    stdout: (res.stdout || '').trim(), stderr: (res.stderr || '').trim(), error: res.error ? res.error.message : null
   };
 }
 
@@ -68,19 +62,13 @@ function resolveRepoRoot(projectPath: string | null | undefined): string | null 
   const cwd = path.resolve(projectPath);
   if (!fs.existsSync(cwd)) return null;
   const res = _git(cwd, ['rev-parse', '--show-toplevel']);
-  if (!res.ok || !res.stdout) return null;
-  return path.resolve(res.stdout);
+  return res.ok && res.stdout ? path.resolve(res.stdout) : null;
 }
 
 function getIsolationState(projectPath: string | null | undefined, env: NodeJS.ProcessEnv = process.env) {
-  const flag = isIsolationEnabled(env);
-  if (flag === false) {
-    return { feature: 'worktree_isolation', enabled: false, repo_root: null, reason: 'disabled' };
-  }
+  if (isIsolationEnabled(env) === false) return { feature: 'worktree_isolation', enabled: false, repo_root: null, reason: 'disabled' };
   const repoRoot = resolveRepoRoot(projectPath);
-  if (!repoRoot) {
-    return { feature: 'worktree_isolation', enabled: false, repo_root: null, reason: 'not_git_repo' };
-  }
+  if (!repoRoot) return { feature: 'worktree_isolation', enabled: false, repo_root: null, reason: 'not_git_repo' };
   return { feature: 'worktree_isolation', enabled: true, repo_root: repoRoot, reason: null };
 }
 
@@ -94,7 +82,7 @@ function _worktreeBaseDir(repoRoot: string, env: NodeJS.ProcessEnv = process.env
     if (fs.existsSync(gitignorePath) && /^\/?\.konoha\/?\s*$/m.test(fs.readFileSync(gitignorePath, 'utf8'))) {
       return path.join(repoRoot, '.konoha', 'worktrees');
     }
-  } catch { /* fall through to tmp */ }
+  } catch (err) { swallow(err, 'worktree_isolation:read_gitignore'); }
   const name = path.basename(repoRoot).replace(/[^A-Za-z0-9._-]/g, '_');
   const id = crypto.createHash('sha256').update(normCase(repoRoot)).digest('hex').slice(0, 8);
   return path.join(os.tmpdir(), 'konoha-worktrees', `${name}-${id}`);
@@ -221,9 +209,7 @@ function readPorcelainStatus(worktreePath: string) {
 function fileSha256(filePath: string): string | null {
   try {
     return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
-  } catch {
-    return null;
-  }
+  } catch (err) { swallow(err, 'worktree_isolation:sha256'); return null; }
 }
 
 function _hasConflictMarkersInFile(abs: string): boolean {
@@ -231,9 +217,7 @@ function _hasConflictMarkersInFile(abs: string): boolean {
     const stat = fs.statSync(abs);
     if (!stat.isFile() || stat.size > 1024 * 1024) return false;
     return CONFLICT_MARKER_REGEX.test(fs.readFileSync(abs, 'utf8'));
-  } catch {
-    return false;
-  }
+  } catch (err) { swallow(err, 'worktree_isolation:conflict_scan'); return false; }
 }
 
 function syntaxGateForFiles(worktreePath: string, files: string[]) {
@@ -272,10 +256,25 @@ function syntaxGateForFiles(worktreePath: string, files: string[]) {
   return { ok: failed.length === 0, checked, failed };
 }
 
+function _realOrAncestor(targetPath: string): string {
+  const abs = path.resolve(targetPath);
+  const tail: string[] = [];
+  let cur = abs;
+  while (true) {
+    try { return path.join(fs.realpathSync(cur), ...tail); } catch (err) {
+      swallow(err, 'worktree_isolation:realpath');
+      const parent = path.dirname(cur);
+      if (parent === cur) return abs;
+      tail.unshift(path.basename(cur));
+      cur = parent;
+    }
+  }
+}
+
 function assertBelongsToWorktree(filePath: string, worktreePath: string) {
   if (!worktreePath || !filePath) return { ok: false, reason: 'missing_path' };
-  const root = normCase(worktreePath);
-  const target = normCase(path.resolve(filePath));
+  const root = normCase(_realOrAncestor(worktreePath));
+  const target = normCase(_realOrAncestor(filePath));
   const sep = path.sep;
   const inside = target === root || target.startsWith(root.endsWith(sep) ? root : root + sep);
   return { ok: inside, reason: inside ? null : 'outside_worktree', file: target, worktree: root };
@@ -434,23 +433,21 @@ function removeAgentWorktree(options?: { repoRoot?: string; worktreePath?: strin
   return out;
 }
 
-/**
- * The instruction channel. Worktree creation alone isolates nothing: the
- * client must be told, in the dispatch payload and in the subagent prompt, to
- * work inside the worktree and commit there. These strings are asserted by
- * tests (control (l)).
- */
+/** Instruction channel: agents must operate and commit inside their worktree (control (l)). */
 const WORKTREE_COMMIT_INSTRUCTION = 'Commit your work on your branch before reporting completion: `git add -A && git commit -m "<summary>"`';
 
 function buildWorktreeDirective(workspace: WorktreeRecord | null | undefined): string {
   if (!workspace || !workspace.worktree_path) return '';
+  const mainCheckout = workspace.main_checkout || workspace.repo_root || '';
+  const branch = typeof workspace.branch === 'string' ? workspace.branch.trim() : '';
+  const baseSha = typeof workspace.base_sha === 'string' ? workspace.base_sha.trim().slice(0, 12) : '';
   return [
     '### 🔒 WORKTREE ISOLATION (mandatory)',
     `- Operate ONLY inside ${workspace.worktree_path} — treat it as the working directory for every read, write and command (cd into it first).`,
-    `- Do NOT read or write files in the main checkout (${workspace.main_checkout || workspace.repo_root}); another agent may be editing it concurrently.`,
-    `- Your branch is ${workspace.branch} (base ${String(workspace.base_sha || '').slice(0, 12)}). Work on it; do not switch branches.`,
+    mainCheckout ? `- Do NOT read or write files in the main checkout (${mainCheckout}); another agent may be editing it concurrently.` : '- Do NOT read or write files in the main checkout; another agent may be editing it concurrently.',
+    ...(branch ? [`- Your branch is ${branch}${baseSha ? ` (base ${baseSha})` : ''}. Work on it; do not switch branches.`] : (baseSha ? [`- Work on the worktree branch (base ${baseSha}); do not switch branches.`] : [])),
     `- ${WORKTREE_COMMIT_INSTRUCTION}. Uncommitted work in the worktree is NOT merged back.`,
-    `- The orchestrator merges the commit(s) on ${workspace.branch} after a syntax check; if that check fails the branch is returned to you for a fix.`
+    branch ? `- The orchestrator merges the commit(s) on ${branch} after a syntax check; if that check fails the branch is returned to you for a fix.` : '- The orchestrator merges your worktree commit(s) after a syntax check; if that check fails the branch is returned to you for a fix.'
   ].join('\n');
 }
 
@@ -636,18 +633,18 @@ function mergeBackParallelGroup(options?: { status: StatusState; groupName: stri
     }
     const res = integrateDispatchWorktree({ status, dispatchId: task.dispatch_id as string, env });
     results.push({ task_id: task.id, dispatch_id: task.dispatch_id, ...res, workspace: undefined });
-    if (!res.ok && !res.skipped) {
-      blockedReason = `${task.id}:${res.reason}`;
+    if (!res.ok) {
+      blockedReason = `${task.id}:${res.reason || 'merge_failed'}`;
       status.worktree_merge_failures = status.worktree_merge_failures || [];
       status.worktree_merge_failures.push({ group: groupName, task_id: task.id, dispatch_id: task.dispatch_id, reason: res.reason, at: new Date().toISOString() });
     }
   }
-  const ok = !blockedReason && results.every((r) => Boolean(r.ok || r.skipped));
+  const ok = !blockedReason && results.every((r) => Boolean(r.ok));
   return {
     ok,
     group: groupName,
     results,
-    failed: results.filter((r) => !r.ok && !r.skipped),
+    failed: results.filter((r) => !r.ok),
     reason: ok ? null : 'merge_back_failed'
   };
 }

@@ -1,8 +1,8 @@
 # Konoha Canonical API Snapshot
 
-**Document Version:** 2.2.28  
+**Document Version:** 2.2.29  
 **Date:** 2026-11-17  
-**Status:** Machine-Readable & Authoritative Architecture Snapshot (v2.2.28)
+**Status:** Machine-Readable & Authoritative Architecture Snapshot (v2.2.29)
 
 ---
 
@@ -16,15 +16,15 @@ All tools (58 active) are served through the `konoha` MCP server over stdio JSON
 | `read_file_range` | `path?: string, file_path?: string, filepath?: string, start_line?: number, end_line?: number` | Read a bounded inclusive line range. Use the outline first for large files, read ranges aligned to symbols, never re-read overlapping ranges. | Line-numbered text content |
 | `file_info` | `path?: string, file_path?: string, filepath?: string` | Return file metadata. | JSON metadata object |
 | `token_efficient_grep` | `pattern: string, dir?: string, path?: string, file_path?: string, filepath?: string, glob?: string, file_glob?: string, ignore_case?: boolean, max_matches?: number` | Search text with a bounded result count. | JSON match array with line numbers |
-| `get_file_structure` | `path?: string, dir?: string, dir_path?: string` | Return a compact class and function signature map. Use the outline first for large files, read ranges aligned to symbols, never re-read overlapping ranges. | ASCII directory tree |
+| `get_file_structure` | `path?: string, dir?: string, dir_path?: string, page?: number, limit?: number, page_size?: number` | Return a compact class and function signature map. Use the outline first for large files, read ranges aligned to symbols, never re-read overlapping ranges. | ASCII directory tree |
 | `find_files_clean` | `pattern?: string, dir?: string, path?: string, limit?: number` | Find files while skipping build and VCS noise. Call on the workspace root (dir='.') or parent directory first when a path is unknown or missing (exists: false). | JSON file list object |
 | `website_ai_detector` | `target?: string, path?: string, url?: string` | Scan a website directory, file, or URL for AI-generation fingerprints. | Heuristic score object |
 | `docs_ai_detector` | `file_path?: string, target?: string` | Scan a document for AI-generation fingerprints and return a 0-100 score. | Heuristic score object (0-100) |
 | `get_resolved_task_dir` | `task_dir?: string` | Resolve an isolated task directory. | Absolute path string |
 | `find_skill` | `keyword: string, limit?: number, agent?: string, compact?: boolean, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Search indexed skills across repositories. | JSON array of matched skills & snippets |
-| `list_skills` | `agent?: string, fields?: array` | List indexed skills. | JSON array of skill records |
+| `list_skills` | `agent?: string, fields?: array, limit?: number, offset?: number, type?: string, filter?: string, include_references?: boolean` | List indexed skills. | JSON array of skill records |
 | `get_skill` | `name: string, agent?: string, token_budget?: number, section?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Retrieve a skill or reference by name. | Markdown skill text with section metadata |
-| `use_skills` | `skills?: any, skill?: string, names?: any, name?: string, agent?: string, token_budget?: number, budget?: number, section?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Activate skill(s) by name from DB with mirror fallback. | Skill activation & guidelines JSON |
+| `use_skills` | `skills?: any, skill?: string, names?: any, name?: string, agent?: string, token_budget?: number, budget?: number, section?: string, full?: boolean, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Activate skill(s) by name from DB with mirror fallback. | Skill activation & guidelines JSON |
 | `optimize_report` | `keyword?: string, agent?: string` | Analyze skill token footprint. | Formatted skill token analysis |
 | `build_from_source` | `name: string, source_dir: string, framework: string, taste_dials?: object` | Return a source-fidelity build specification. | Structured JSON specification |
 | `build_from_text` | `name: string, description: string, framework: string, taste_dials?: object` | Return a text-driven build specification. | Structured JSON specification |

@@ -248,9 +248,9 @@ Whenever generating or modifying Next.js frontend code, execute this pipeline to
 
 Visual direction comes from the 9-field design brief — no fixed palette, theme count, carousel count, or dataset size.
 
-1. **Palette & Type**: Define a project-specific 4-gradient token set in `@theme` (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, surfaces, text, luminous hairline borders) from the brief, with full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` tokens, `1px` hairline border, specular `inset 0 1px 0` inner-glow) and WCAG AA contrast (`>= 4.5:1`). Single or multi-theme follows the brief.
+1. **Creative Direction, OKLCH Palette & Single-Layer Glass**: Be bold and unexpected per the 9-field brief (no SaaS/AI defaults). Emit canonical tokens ONCE per mode (`--g1..--g4`, `--bg`, `--text`, `--glass-bg`, `--glass-border`, `--glass-blur` `20px` light / `24px` dark, `--glass-highlight`) + aliases (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--bg-canvas`, `--text-primary`, `--bg-glass`, `--border-hairline`) using a 4-stop analogous OKLCH palette (same hue family light/dark, chroma `<= 0.13` light / `<= 0.10` dark, monotonic lightness steps `>= 0.12`, tinted non-`#fff`/`#000` `--bg`). Ban hues `234°–355°` (purple/violet/indigo/fuchsia/magenta/lavender/lilac/orchid/periwinkle/royal blue/hot pink), neon cyan (`185°–215°`, `C > 0.14`), electric lime, `#3B82F6`, and banned combos (`orange->pink`, `teal->purple`, `cyan->magenta`, complementary pairs). Enforce single-layer glassmorphism (`backdrop-filter: blur(var(--glass-blur)) saturate(180%)`, `color-mix(in oklch, ...)` `--glass-bg`, `@supports not (backdrop-filter: blur(1px))` fallback, **NO glass stacked on glass**, **no colored glow / no neon outline**, real tonal backdrop, and `>= 4.5:1` contrast against worst-case gradient stop).
 2. **Theme Control**: Optional. Add a switcher only when multiple themes exist, and persist the choice under the project's own key — never a shared house key.
-3. **Imagery & Motion**: Choose hero treatment, carousel usage, and hover choreography from the brief. 3D tilt, glow, and gradient treatments are options, not requirements.
+3. **JS-Driven Motion & First-Class Three.js**: Every animation and visual effect MUST be JS-driven (never CSS-only; use `motion/react`, WAAPI, RAF, Canvas, SVG scripting, or first-class Three.js via `three` / `@react-three/fiber` inside `'use client'` + `useEffect` mount/cleanup with `THREE.Timer` + `THREE.PCFShadowMap`, banning `THREE.Clock` / `PCFSoftShadowMap`). Read palette values via `getComputedStyle(...)` — NEVER hardcode colors in JS.
 4. **Custom Styled SVG/CSS Logo**: Inline SVG built from the project's token colors, paired with typography matching the actual project name.
 5. **Data Volume**: Dataset size follows the brief's real content. Never generate a fixed-size filler catalog.
 6. **Zero-Emoji Policy in UI**: Vector icons from `@phosphor-icons/react` or hand-exported inline SVGs. Emojis in buttons, navigation, or badges are forbidden.
@@ -260,39 +260,71 @@ Visual direction comes from the 9-field design brief — no fixed palette, theme
 
 ## 💻 Production-Ready Next.js App Router Component Templates
 
-### 1. `app/globals.css` (Tailwind v4 Project Tokens, 4-Gradient & Full Glassmorphism)
+### 1. `app/globals.css` (Tailwind v4 Project Tokens, 4-Stop Analogous OKLCH & Single-Layer Glassmorphism)
 ```css
 @import "tailwindcss";
 
 :root,
-[data-theme="dark"] {
-  --bg-canvas: #0c0a0a;
-  --bg-glass: rgba(18, 15, 16, 0.68);
-  --grad-1: var(--theme-grad-1, #f59e0b);
-  --grad-2: var(--theme-grad-2, #f43f5e);
-  --grad-3: var(--theme-grad-3, #0ea5e9);
-  --grad-4: var(--theme-grad-4, #14b8a6);
+[data-theme="light"] {
+  --bg: oklch(0.96 0.012 72);
+  --text: oklch(0.18 0.018 48);
+  --g1: oklch(0.76 0.11 76);
+  --g2: oklch(0.64 0.12 62);
+  --g3: oklch(0.52 0.12 48);
+  --g4: oklch(0.40 0.10 38);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 86%, var(--g1)) 76%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 14%, transparent);
+  --glass-blur: 20px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--bg) 72%, transparent), 0 14px 36px color-mix(in oklch, var(--text) 10%, transparent);
+
+  /* Canonical aliases (defined once) */
+  --bg-canvas: var(--bg);
+  --text-primary: var(--text);
+  --bg-glass: var(--glass-bg);
+  --border-hairline: var(--glass-border);
+  --glass-specular: var(--glass-highlight);
+  --grad-1: var(--g1);
+  --grad-2: var(--g2);
+  --grad-3: var(--g3);
+  --grad-4: var(--g4);
   --theme-primary: var(--grad-3);
   --theme-accent: var(--grad-4);
   --theme-gradient: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
-  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
-  --theme-glow: rgba(14, 165, 233, 0.35);
-  --theme-surface: var(--bg-glass);
-  --theme-border: rgba(244, 239, 236, 0.18);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in oklch, var(--grad-1) 20%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in oklch, var(--grad-2) 18%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in oklch, var(--grad-3) 16%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in oklch, var(--grad-4) 18%, transparent) 0%, transparent 50%);
+  --theme-surface: var(--glass-bg);
+  --theme-border: var(--glass-border);
+}
+
+[data-theme="dark"] {
+  --bg: oklch(0.14 0.014 45);
+  --text: oklch(0.94 0.012 72);
+  --g1: oklch(0.32 0.08 40);
+  --g2: oklch(0.45 0.09 52);
+  --g3: oklch(0.58 0.095 64);
+  --g4: oklch(0.71 0.09 76);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+  --glass-blur: 24px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
 }
 
 body {
-  background-color: var(--bg-canvas);
+  background-color: var(--bg);
   background-image: var(--grad-ambient);
+  color: var(--text);
 }
 
 .glass-surface {
-  background: linear-gradient(145deg, var(--theme-surface), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid var(--theme-border);
-  box-shadow: var(--glass-specular);
+  background: linear-gradient(145deg, var(--glass-bg), color-mix(in oklch, var(--bg) 62%, transparent));
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-surface {
+    background: color-mix(in oklch, var(--bg) 92%, var(--g1));
+  }
 }
 ```
 
@@ -384,9 +416,10 @@ export function HeroBanner({ slides, autoplayMs = 6000 }: { slides: SlideItem[];
       aria-label="Featured showcase banner"
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      className="relative w-full overflow-hidden bg-zinc-950 text-white min-h-[75dvh] flex items-center"
+      className="relative w-full overflow-hidden bg-[var(--bg)] text-[var(--text)] min-h-[75dvh] flex items-center"
       style={{
         perspective: '1200px',
+        backgroundImage: 'var(--grad-ambient)',
       }}
     >
       {/* Full-Width Photographic Banner with Framer Motion Spring Depth */}
@@ -404,21 +437,21 @@ export function HeroBanner({ slides, autoplayMs = 6000 }: { slides: SlideItem[];
             alt={slide.title}
             className="w-full h-full object-cover opacity-55 brightness-90"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent" />
+          <div className="absolute inset-0 bg-[linear-gradient(to_top,var(--bg),color-mix(in_oklch,var(--bg)_40%,transparent),transparent)]" />
         </motion.div>
       </AnimatePresence>
 
       {/* Content Overlay */}
       <div className="relative z-10 w-full px-6 md:px-14 py-16 flex flex-col justify-between min-h-[75dvh]">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wider uppercase bg-white/10 backdrop-blur-md border border-white/20 text-white mb-6">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wider uppercase glass-surface text-[var(--text)] mb-6">
             <Sparkle className="w-3.5 h-3.5" style={{ color: 'var(--theme-accent)' }} />
             <span>{slide.tag}</span>
           </div>
           <h1 className="text-4xl md:text-6xl font-bold tracking-tight max-w-3xl leading-[1.1] mb-4">
             {slide.title}
           </h1>
-          <p className="text-base md:text-lg text-zinc-300 max-w-xl mb-8">
+          <p className="text-base md:text-lg text-[var(--text-muted)] max-w-xl mb-8">
             {slide.subtitle}
           </p>
 
@@ -427,52 +460,62 @@ export function HeroBanner({ slides, autoplayMs = 6000 }: { slides: SlideItem[];
             {slide.specs.map((spec, i) => (
               <div
                 key={i}
-                className="px-4 py-2 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 flex flex-col"
+                className="px-4 py-2 rounded-xl glass-surface flex flex-col"
               >
-                <span className="text-[11px] uppercase tracking-wider text-zinc-400 font-medium">{spec.label}</span>
-                <span className="text-sm font-bold text-white">{spec.value}</span>
+                <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-medium">{spec.label}</span>
+                <span className="text-sm font-bold text-[var(--text)]">{spec.value}</span>
               </div>
             ))}
           </div>
         </div>
 
         {/* Carousel Navigation & Controls */}
-        <div className="flex items-center justify-between pt-6 border-t border-white/10">
+        <div className="flex items-center justify-between pt-6 border-t border-[var(--glass-border)]">
           <div className="flex items-center gap-2">
             {slides.map((_, idx) => (
-              <button
+              <motion.button
                 key={idx}
+                whileTap={{ scale: 0.9 }}
                 onClick={() => setCurrent(idx)}
                 aria-label={`Go to slide ${idx + 1}`}
-                className={`h-2 rounded-full transition-all ${
-                  current === idx ? 'w-8 bg-white' : 'w-2 bg-white/30 hover:bg-white/60'
+                className={`h-2 rounded-full ${
+                  current === idx ? 'w-8 bg-[var(--text)]' : 'w-2 bg-[color-mix(in_oklch,var(--text)_35%,transparent)]'
                 }`}
               />
             ))}
           </div>
 
           <div className="flex items-center gap-2">
-            <button
+            <motion.button
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.94 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 24 }}
               onClick={() => setIsPlaying(!isPlaying)}
               aria-label={isPlaying ? 'Pause carousel' : 'Play carousel'}
-              className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md flex items-center justify-center text-white transition-all"
+              className="w-11 h-11 rounded-full glass-surface flex items-center justify-center text-[var(--text)]"
             >
               {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-            </button>
-            <button
+            </motion.button>
+            <motion.button
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.94 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 24 }}
               onClick={() => setCurrent((prev) => (prev - 1 + slides.length) % slides.length)}
               aria-label="Previous slide"
-              className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md flex items-center justify-center text-white transition-all"
+              className="w-11 h-11 rounded-full glass-surface flex items-center justify-center text-[var(--text)]"
             >
               <CaretLeft className="w-5 h-5" />
-            </button>
-            <button
+            </motion.button>
+            <motion.button
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.94 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 24 }}
               onClick={() => setCurrent((prev) => (prev + 1) % slides.length)}
               aria-label="Next slide"
-              className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md flex items-center justify-center text-white transition-all"
+              className="w-11 h-11 rounded-full glass-surface flex items-center justify-center text-[var(--text)]"
             >
               <CaretRight className="w-5 h-5" />
-            </button>
+            </motion.button>
           </div>
         </div>
       </div>

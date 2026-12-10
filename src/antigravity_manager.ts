@@ -12,21 +12,12 @@ import aislopConfig = require('@konoha/kernel');
 import agentFileSafety = require('@konoha/domain');
 
 const { getCanonicalAgentNames } = canonicalAgents;
-const {
-  buildAgentJson,
-  ensureAntigravityAgents,
-  buildDefineSubagentArgs,
-  removeAntigravityAgents
-} = antigravityAgents;
+const { buildAgentJson, ensureAntigravityAgents, buildDefineSubagentArgs, removeAntigravityAgents } = antigravityAgents;
 const { getRtkCommand, isRtkInstalled } = platformUtils;
 const { ensureRtkInstalled, refreshRtk } = rtkInstaller;
 const { KONOHA_CANONICAL_TOOLS, resolveCompatibleNode } = deployUtils;
 const { ensureClientAislopConfig } = aislopConfig;
-const {
-  writeManagedFileSafe,
-  snapshotNonKonohaRuleFiles,
-  restoreNonKonohaRuleFiles
-} = agentFileSafety;
+const { writeManagedFileSafe, snapshotNonKonohaRuleFiles, restoreNonKonohaRuleFiles } = agentFileSafety;
 
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 const ANTIGRAVITY_AGENTS_GLOBAL = path.join(HOME, '.gemini', 'antigravity-cli', 'agents');
@@ -61,11 +52,7 @@ function detectAntigravityIde(options: AnyRec = {}): AnyRec {
   }
 
   const ideState = path.join(home as string, '.gemini', 'antigravity-ide');
-  const ideMarkers = [
-    path.join(ideState, 'brain'),
-    path.join(ideState, 'settings.json'),
-    path.join(ideState, 'extensions'),
-  ];
+  const ideMarkers = [path.join(ideState, 'brain'), path.join(ideState, 'settings.json'), path.join(ideState, 'extensions')];
   if (ideMarkers.some(exists)) {
     return { present: true, source: 'state-directory', path: ideState, reason: 'Antigravity IDE state detected' };
   }
@@ -131,8 +118,18 @@ function deployAntigravityRtkRule(silent: boolean | AnyRec = true, options: AnyR
   const rtkCmd = getRtkCommand();
   if (rtkCmd) {
     try {
-      childProcess.spawnSync(rtkCmd, ['init', '--agent', 'antigravity', '--auto-patch', '--trust-filters'], { encoding: 'utf-8', timeout: 10000, stdio: isSilent ? 'ignore' : 'inherit', windowsHide: true });
-    } catch { /* ignore */ }
+      if (!fs.existsSync(home)) fs.mkdirSync(home, { recursive: true });
+      platformUtils.spawnCommandSync(rtkCmd, ['init', '-g', '--agent', 'antigravity', '--auto-patch', '--trust-filters'], {
+        encoding: 'utf-8',
+        timeout: 10000,
+        stdio: isSilent ? 'ignore' : 'inherit',
+        windowsHide: true,
+        cwd: home,
+        env: { ...process.env, HOME: home, USERPROFILE: home }
+      });
+    } catch (err) {
+      platformUtils.swallow(err, 'antigravity_manager#deployAntigravityRtkRule');
+    }
   }
   restoreNonKonohaRuleFiles(protectedSnaps);
   // `__dirname` is `dist` once compiled, so the template is resolved from both roots.
@@ -447,10 +444,10 @@ function ensureAntigravityPermissions(silent: boolean | AnyRec = true, options: 
   const konohaToolGrants = (KONOHA_CANONICAL_TOOLS || []).map(t => 'mcp(konoha/' + t + ')');
   const requiredGrants = [
     'command(rtk)', 'command(rtk *)', 'command(rtk:*)', 'command(node dist/bin/cli.js)', 'command(node bin/cli.js)', 'command(konoha)', 'command(konoha *)',
-    'command(node "' + path.join(home, '.konoha', 'prompt_hook.js') + '")',
-    'command("' + process.execPath + '" "' + path.join(home, '.konoha', 'prompt_hook.js') + '")',
-    'command("' + process.execPath + '" "' + path.join(home, '.konoha', 'antigravity_subagent_hook.js') + '")',
-    'command("' + process.execPath + '" "' + path.join(home, '.konoha', 'antigravity_tool_sanitize_hook.js') + '")',
+    'command(node "' + path.join(home, '.konoha', 'dist', 'src', 'prompt_hook.js') + '")',
+    'command("' + process.execPath + '" "' + path.join(home, '.konoha', 'dist', 'src', 'prompt_hook.js') + '")',
+    'command("' + process.execPath + '" "' + path.join(home, '.konoha', 'dist', 'src', 'antigravity_subagent_hook.js') + '")',
+    'command("' + process.execPath + '" "' + path.join(home, '.konoha', 'dist', 'src', 'antigravity_tool_sanitize_hook.js') + '")',
     'mcp(aislop/aislop_scan)', 'mcp(aislop/aislop_fix)', 'mcp(aislop/aislop_why)', 'mcp(aislop/aislop_baseline)', 'mcp(aislop/*)',
     ...konohaToolGrants,
     'mcp(konoha/optimize_report)',
@@ -490,23 +487,26 @@ function ensureAntigravityPermissions(silent: boolean | AnyRec = true, options: 
   return { ok: true, updatedCount };
 }
 
-function _removeAntigravityMcpServers(mcpConfigPath: string, silent: boolean): void {
+function _removeAntigravityMcpServers(mcpConfigPath: string, silent: boolean, options: AnyRec = {}): void {
   if (!fs.existsSync(mcpConfigPath)) return;
   try {
     const config = JSON.parse(fs.readFileSync(mcpConfigPath, 'utf8'));
     if (!config?.mcpServers) return;
     let changed = false;
-    for (const name of ['konoha', 'aislop', 'skills-db', 'semble']) {
+    for (const name of ['konoha', 'aislop', 'skills-db', 'konoha-files', 'semble']) {
       if (config.mcpServers[name]) {
         delete config.mcpServers[name];
         changed = true;
       }
     }
     if (changed) {
+      backupMgr().ensureBackupBeforeModify(mcpConfigPath, { client: 'antigravity', scope: 'global', ...options });
       fs.writeFileSync(mcpConfigPath, JSON.stringify(config, null, 2) + '\n', 'utf8');
-      if (!silent) process.stderr.write('✓ Removed Konoha MCP servers from ~/.gemini/config/mcp_config.json\n');
+      if (!silent) process.stderr.write(`✓ Removed Konoha MCP servers from ${mcpConfigPath}\n`);
     }
-  } catch { /* intentional best-effort fallback */ }
+  } catch (err) {
+    if (err && /backup/i.test((err as Error).message)) throw err;
+  }
 }
 
 const ANTIGRAVITY_KONOHA_HOOK_SCRIPTS = ['prompt_hook.js', 'antigravity_subagent_hook.js', 'antigravity_tool_sanitize_hook.js'];
@@ -545,7 +545,7 @@ function _cleanHooksContainer(container: AnyRec): boolean {
   return changed;
 }
 
-function _removeAntigravityHooks(hooksPath: string, silent: boolean): void {
+function _removeAntigravityHooks(hooksPath: string, silent: boolean, options: AnyRec = {}): void {
   if (!fs.existsSync(hooksPath)) return;
   try {
     const config = JSON.parse(fs.readFileSync(hooksPath, 'utf8')) as AnyRec;
@@ -559,10 +559,12 @@ function _removeAntigravityHooks(hooksPath: string, silent: boolean): void {
       changed = true;
     }
     if (changed) {
+      backupMgr().ensureBackupBeforeModify(hooksPath, { client: 'antigravity', scope: 'global', ...options });
       fs.writeFileSync(hooksPath, JSON.stringify(config, null, 2) + '\n', 'utf8');
       if (!silent) process.stderr.write(`✓ Removed Konoha hooks from ${hooksPath}\n`);
     }
   } catch (err) {
+    if (err && /backup/i.test((err as Error).message)) throw err;
     require('@konoha/kernel').swallow(err, 'antigravity_manager#_removeAntigravityHooks');
     if (!silent) {
       process.stderr.write(`! Failed to clean Konoha hooks in ${hooksPath}: ${err instanceof Error ? err.message : String(err)}\n`);
@@ -572,10 +574,19 @@ function _removeAntigravityHooks(hooksPath: string, silent: boolean): void {
 
 function removeAntigravityConfig(silent = true, options: AnyRec = {}): AnyRec {
   const home = options.home || process.env.HOME || os.homedir();
-  const mcpConfigPath = options.configPath || path.join(home, '.gemini', 'config', 'mcp_config.json');
+  const mcpTargets = options.configPath && !options.home
+    ? [options.configPath]
+    : Array.from(new Set([
+        options.configPath || path.join(home, '.gemini', 'config', 'mcp_config.json'),
+        path.join(home, '.gemini', 'antigravity-cli', 'mcp_config.json'),
+        path.join(home, '.gemini', 'antigravity-ide', 'mcp_config.json'),
+        path.join(home, '.gemini', 'antigravity', 'mcp_config.json')
+      ]));
   const hooksPath = options.hooksPath || path.join(home, '.gemini', 'config', 'hooks.json');
-  _removeAntigravityMcpServers(mcpConfigPath, silent);
-  _removeAntigravityHooks(hooksPath, silent);
+  for (const target of mcpTargets) {
+    _removeAntigravityMcpServers(target, silent, options);
+  }
+  _removeAntigravityHooks(hooksPath, silent, options);
   removeAntigravityAgents({ home });
   return { ok: true };
 }
@@ -611,15 +622,12 @@ function _writeTargetAntigravityMcp(mcpConfigPath: string, isPrimary: boolean, s
   } catch (_) { /* best-effort */ }
 }
 
-function _appendAntigravityProjectConfigs(): void {
-  // Global-only harness configuration invariant: never write `.gemini/` or `GEMINI.md` into project directories.
-}
-
 function ensureAntigravitySetup(options: AnyRec = {}): AnyRec {
   const { silent = true } = options;
   const home = options.home || process.env.HOME || os.homedir();
   const targetPaths = [
     options.configPath || path.join(home, '.gemini', 'config', 'mcp_config.json'),
+    path.join(home, '.gemini', 'antigravity-cli', 'mcp_config.json'),
     path.join(home, '.gemini', 'antigravity-ide', 'mcp_config.json'),
     path.join(home, '.gemini', 'antigravity', 'mcp_config.json')
   ];
@@ -640,19 +648,18 @@ function ensureAntigravitySetup(options: AnyRec = {}): AnyRec {
     const agentManager = require('./agent_manager') as typeof import('./agent_manager');
     const { loadAgents, generateGeminiMd, generateAgentsMd, injectManagedConfig } = agentManager;
     const agents = loadAgents();
-    const geminiMd = path.join(home, ".gemini", "GEMINI.md");
-    const agentsMd = path.join(home, ".agents", "AGENTS.md");
-    const geminiConfigMd = path.join(home, ".gemini", "config", "GEMINI.md");
-    const geminiConfigAgentsMd = path.join(home, ".gemini", "config", "AGENTS.md");
-    fs.mkdirSync(path.dirname(geminiMd), { recursive: true });
-    fs.writeFileSync(geminiMd, injectManagedConfig(geminiMd, generateGeminiMd(agents), 'KONOHA', { client: 'antigravity', scope: 'global', ...options }), "utf8");
-    fs.mkdirSync(path.dirname(agentsMd), { recursive: true });
-    fs.writeFileSync(agentsMd, injectManagedConfig(agentsMd, generateAgentsMd(agents), 'KONOHA', { client: 'antigravity', scope: 'global', ...options }), "utf8");
-    if (fs.existsSync(geminiConfigMd)) {
-      fs.writeFileSync(geminiConfigMd, injectManagedConfig(geminiConfigMd, generateGeminiMd(agents), 'KONOHA', { client: 'antigravity', scope: 'global', ...options }), "utf8");
-    }
-    if (fs.existsSync(geminiConfigAgentsMd)) {
-      fs.writeFileSync(geminiConfigAgentsMd, injectManagedConfig(geminiConfigAgentsMd, generateAgentsMd(agents), 'KONOHA', { client: 'antigravity', scope: 'global', ...options }), "utf8");
+    const geminiContent = generateGeminiMd(agents);
+    const agentsContent = generateAgentsMd(agents);
+    const mdTargets: Array<[string, string, boolean]> = [
+      [path.join(home, '.gemini', 'GEMINI.md'), geminiContent, true],
+      [path.join(home, '.agents', 'AGENTS.md'), agentsContent, true],
+      [path.join(home, '.gemini', 'config', 'GEMINI.md'), geminiContent, false],
+      [path.join(home, '.gemini', 'config', 'AGENTS.md'), agentsContent, false]
+    ];
+    for (const [mdPath, mdBody, createAlways] of mdTargets) {
+      if (!createAlways && !fs.existsSync(mdPath)) continue;
+      if (createAlways) fs.mkdirSync(path.dirname(mdPath), { recursive: true });
+      fs.writeFileSync(mdPath, injectManagedConfig(mdPath, mdBody, 'KONOHA', { client: 'antigravity', scope: 'global', ...options }), 'utf8');
     }
     ensureAntigravityAgents(agents as Parameters<typeof ensureAntigravityAgents>[0], options as { home?: string });
   } catch (err) {

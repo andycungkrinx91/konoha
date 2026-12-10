@@ -74,6 +74,7 @@ import * as workflowQaCodify from './workflow/qa-automation/qa_codify.js';
 import * as workflowQaRetention from './workflow/qa-automation/qa_retention.js';
 import * as workflowQaRunner from './workflow/qa-automation/qa_runner.js';
 import * as workflowQaTools from './workflow/qa-automation/qa_tools.js';
+import * as workflowSanninActiveSessions from './workflow/sannin-orchestrator/active_sessions.js';
 import * as workflowSanninReminder from './workflow/sannin-orchestrator/workflow_reminder.js';
 import * as workflowDocChromiumUtils from './workflow/tokubetsu-scribe/chromium_utils.js';
 import * as workflowDocDesignTokens from './workflow/tokubetsu-scribe/design_tokens.js';
@@ -236,6 +237,7 @@ export {
   workflowQaRetention,
   workflowQaRunner,
   workflowQaTools,
+  workflowSanninActiveSessions,
   workflowSanninReminder,
   workflowDocChromiumUtils,
   workflowDocDesignTokens,
@@ -467,6 +469,7 @@ export { SOUL_SCHEMA_VERSION, SOUL_MIGRATION_ID, SOUL_RENDER_MAX_WORDS, UNIVERSA
 export { SKILL_AUTHORIZATION_DENIED, LAB_DB_ISOLATION_VIOLATION, RED_SKILLS, RED_SKILL_ROOTS, RED_MODE_AGENTS, RED_SKILL_PREFIXES, RED_SKILL_TAGS, classifySkill, authorizeSkillAccess, authorizationDeniedResult, lookupSkillTags, findUnauthorizedSkill, getMainDbPath, getLabDbDir, isLabDbPath, assertLabDbPath } from './skill_authorization.js';
 export { SCOPE, NAME_PREFIX, readSkillPackage, resolveSkillPackages, getSkillPackageDirs } from './skill_package_resolver.js';
 export { backupOnce, resolveSoulSource, syncSoulAcrossClients } from './soul_sync.js';
+export { resolveKonohaHomeDir, resolveActiveSessionsPath, normalizeSessionProjectPath, upsertActiveWorkflowSession, syncActiveSessionFromWorkflowStatus } from './workflow/sannin-orchestrator/active_sessions.js';
 
 // Type aliases for host modules migrated off src/* re-export shims.
 export type { AgentStatBucket, AgentStatsResult, PruneAgentStatsResult } from './agent_stats.js';

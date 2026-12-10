@@ -26,10 +26,9 @@ function resolveTextSkills(displayFramework: string, description: string): strin
 }
 
 function assembleTextDirectives(options: TextDirectivesOptions): string[] {
-  const { displayFramework, name, description, frameworkSpec, validatedDials } = options;
+  const { displayFramework, name, frameworkSpec, validatedDials } = options;
   const directives = [
-    `Build ${displayFramework} '${name}': '${description}'.`,
-    `Scaffold: '${frameworkSpec.scaffold_command || ''}'. Routing: ${frameworkSpec.routing}`,
+    `Routing: ${frameworkSpec.routing}`,
     `Brief & Taste-Skill: author 9 design_brief fields first; DESIGN_VARIANCE=${validatedDials.design_variance}/10, MOTION_INTENSITY=${validatedDials.motion_intensity}/10, VISUAL_DENSITY=${validatedDials.visual_density}/10; Anti-Template Gate (zero unrequested commerce/SaaS/cart/pricing/testimonials, fresh layout, 375/768/1440, 0 em/en-dash, reduced-motion, framework-native).`,
     `Tooling: konoha.web_search + @chunin REA; konoha dev / konoha run dev; independent package.json (rtk pnpm add --silent); scripts 'pnpm dev', 'pnpm lint', 'pnpm build', 'pnpm start'${displayFramework === 'SvelteKit' ? ", 'pnpm check'" : ''} (0 errors/warnings).`,
     ...buildSpecCommon.humanBuiltFingerprintDirectives('build_from_text'),

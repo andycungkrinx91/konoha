@@ -55,8 +55,8 @@ Use GSAP when you need highly coordinated timeline sequences, path tracing, or w
 - **ScrollTrigger**: The industry standard for complex scroll-based animations.
 - **DrawSVG / MorphSVG**: Use for advanced SVG path drawing and morphing (requires Club GreenSock, use open-source alternatives if unavailable).
 
-#### 3. Native CSS Scroll-Driven Animations
-Where possible, leverage modern native CSS to tie animations to scroll position on the compositor thread for zero-JS performance.
+#### 3. Native CSS Scroll-Driven Animations (Supporting Layer)
+When targeting Jonin UI gates, CSS `animation-timeline: view()` is **supporting only** and MUST pair with a JS-driven motion/SVG engine (`motion/react`, `motion-v`, `svelte/motion`, `motion` JS API, WAAPI, `requestAnimationFrame`, or SVG path scripting via `getTotalLength`/`getPointAtLength` — never CSS-only).
 ```css
 @keyframes slide-in {
   from { opacity: 0; transform: translateY(100px); }
@@ -103,8 +103,8 @@ Gunakan Framer Motion untuk animasi komponen deklaratif, animasi layout, dan int
 #### 2. GSAP 3
 Gunakan GSAP untuk urutan timeline yang sangat terkoordinasi atau saat bekerja di luar ekosistem React. Plugin `ScrollTrigger` sangat berguna untuk merangkai aksi kompleks berdasarkan posisi scroll.
 
-#### 3. CSS Scroll-Driven Animations Native
-Manfaatkan CSS modern (`animation-timeline: view()`) untuk mengikat animasi ke posisi scroll langsung di compositor thread tanpa JavaScript sama sekali. Ini memberikan performa terbaik untuk efek paralaks dan reveal.
+#### 3. CSS Scroll-Driven Animations Native (Lapisan Pendukung)
+Untuk build dengan gate UI Jonin, `animation-timeline: view()` bersifat **pendukung saja** dan WAJIB dipadukan dengan mesin gerak/SVG berbasis JS (`motion/react`, `motion-v`, `svelte/motion`, `motion` JS API, WAAPI, `requestAnimationFrame`, atau skrip SVG — bukan CSS-only).
 
 #### 4. Manipulasi SVG
 - Selalu optimasi SVG (buang tag tidak perlu) sebelum dianimasikan.

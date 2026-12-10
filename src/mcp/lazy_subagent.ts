@@ -134,8 +134,10 @@ const CLIENT_SPAWN: Record<string, { tool: string; headlessBin: string; generic?
     tool: 'invoke_subagent',
     headlessBin: 'agy',
     args: (d) => {
-      const readOnly = isReadOnlyAgent(d.agent);
-      const ws = !readOnly && d.worktreePath ? 'share' : 'inherit';
+      const readOnly = isReadOnlyAgent(d.agent) || d.agent === 'kage';
+      // When Konoha already prepared a worktree, inherit the parent workspace so
+      // Antigravity does not provision a second isolated checkout on top of it.
+      const ws = (readOnly || d.worktreePath) ? 'inherit' : 'share';
       return `invoke_subagent({ TypeName: "${d.agent}", Role: "${d.agent} specialist", Prompt: ${d.taskArg}, Workspace: "${ws}" })`;
     }
   },
@@ -256,8 +258,8 @@ type BuildSpawnDirectiveInput = {
   projectPath?: string;
   prompt?: string;
   taskDir?: string;
-  worktreePath?: string;
-  worktree?: { worktree_path?: string };
+  worktreePath?: string | null;
+  worktree?: string | { worktree_path?: string } | null;
   piSubagentSupported?: boolean;
   home?: string;
   agentDir?: string;
@@ -267,7 +269,7 @@ type BuildSpawnDirectiveInput = {
 function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
   const { client, agent, skills, projectPath, prompt, taskDir, worktreePath, worktree,
     piSubagentSupported, home, agentDir, settingsPath } = input;
-  const resolvedWt = worktreePath || (worktree && worktree.worktree_path) || null;
+  const resolvedWt = worktreePath || (typeof worktree === 'string' ? worktree : worktree?.worktree_path) || null;
   const resolveOpts: SpawnOptions = {};
   if (typeof piSubagentSupported === 'boolean') resolveOpts.piSubagentSupported = piSubagentSupported;
   if (home) resolveOpts.home = home;
@@ -332,8 +334,8 @@ type ParallelDispatch = {
   skills?: string[] | string;
   domain?: string;
   phase?: string;
-  worktree_path?: string;
-  worktree?: { worktree_path?: string };
+  worktree_path?: string | null;
+  worktree?: string | { worktree_path?: string } | null;
 };
 
 function buildParallelSpawnDirective(input: {
@@ -398,7 +400,7 @@ function buildParallelSpawnDirective(input: {
 
   for (const d of validDispatches) {
     const ag = _safeAgentToken(d.agent || d.name);
-    const wtPath = d.worktree_path || (d.worktree && d.worktree.worktree_path) || null;
+    const wtPath = d.worktree_path || (typeof d.worktree === 'string' ? d.worktree : d.worktree?.worktree_path) || null;
     const taskArg = spawnTaskArg(d.task || d.prompt || '', wtPath);
     const callStr = desc.args({ client, agent: ag, projectPath, prompt: d.task || d.prompt || '', taskArg, worktreePath: wtPath });
     lines.push(`- **@${ag}** (${d.domain || d.phase || 'slice'}): \`${callStr}\`${wtPath ? ` [Worktree: \`${wtPath}\`]` : ''}`);

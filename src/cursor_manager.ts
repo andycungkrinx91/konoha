@@ -13,34 +13,15 @@ import aislopConfig = require('@konoha/kernel');
 import canonicalAgents = require('@konoha/kernel');
 
 const { getDeployableAgents, getDeployableAgentNames } = canonicalAgents;
-const {
-  generateCursorSubagent,
-  generateCursorRule,
-  resolveCursorModel
-} = cursorRules;
+const { generateCursorSubagent, generateCursorRule, resolveCursorModel } = cursorRules;
 const { ensureClientAislopConfig } = aislopConfig;
 const { resolveAislopMcpConfig } = antigravityCommon;
-const {
-  writeAgentFileSafe,
-  writeManagedFileSafe,
-  snapshotNonKonohaRuleFiles,
-  restoreNonKonohaRuleFiles
-} = agentFileSafety;
+const { writeAgentFileSafe, writeManagedFileSafe, snapshotNonKonohaRuleFiles, restoreNonKonohaRuleFiles } = agentFileSafety;
 
 interface PathsLib {
-  HOME: string;
-  CURSOR_DIR: string;
-  CURSOR_MCP_GLOBAL: string;
-  CURSOR_AGENTS_GLOBAL: string;
-  CURSOR_SKILLS_GLOBAL: string;
-  AGENTS_SKILLS: string;
-  CURSOR_HOOKS_GLOBAL: string;
-  CURSOR_CLI_CONFIG: string;
-  SKILLS_DB_DIR: string;
-  SERVER_PATH: string;
-  CURSOR_BOOTSTRAP_PATH: string;
-  SRC_DIR: string;
-  DIST_SRC_DIR?: string;
+  HOME: string; CURSOR_DIR: string; CURSOR_MCP_GLOBAL: string; CURSOR_AGENTS_GLOBAL: string;
+  CURSOR_SKILLS_GLOBAL: string; AGENTS_SKILLS: string; CURSOR_HOOKS_GLOBAL: string; CURSOR_CLI_CONFIG: string;
+  SKILLS_DB_DIR: string; SERVER_PATH: string; CURSOR_BOOTSTRAP_PATH: string; SRC_DIR: string; DIST_SRC_DIR?: string;
 }
 
 const {
@@ -58,18 +39,9 @@ const CURSOR_RULES_GLOBAL = path.join(CURSOR_DIR, 'rules');
 
 const { fileExists, ensureDir, isCommandAvailable, fileExistsCached, getRtkCommand, isRtkInstalled } = platformUtils;
 
-interface AgentLike {
-  name?: unknown;
-  model?: unknown;
-  instructions?: unknown;
-  [key: string]: unknown;
-}
-
+interface AgentLike { name?: unknown; model?: unknown; instructions?: unknown; [key: string]: unknown; }
 // Dynamic JSON Cursor configuration dictionary whose shape varies across IDE versions.
-interface AnyRec {
-  [key: string]: any;
-}
-
+interface AnyRec { [key: string]: any; }
 interface BackupMgr {
   ensureBackupBeforeModify: (filePath: string, options?: Record<string, unknown>) => unknown;
   recordOwnership: (filePath: string, metadata: Record<string, unknown>, konohaHome?: unknown) => unknown;
@@ -108,7 +80,11 @@ function deployCursorRtkRule(silent: boolean | Record<string, unknown> = true, o
   if (rtkCmd) {
     try {
       spawnSync(rtkCmd, ['init', '-g', '--agent', 'cursor', '--auto-patch', '--trust-filters'], {
-        encoding: 'utf-8', timeout: 10000, stdio: isSilent ? 'ignore' : 'inherit', windowsHide: true
+        encoding: 'utf-8',
+        timeout: 10000,
+        stdio: isSilent ? 'ignore' : 'inherit',
+        windowsHide: true,
+        env: { ...process.env, HOME: home, USERPROFILE: home }
       });
     } catch { /* best-effort enrichment: never crash the CLI/MCP runtime */ }
   }
@@ -149,7 +125,10 @@ function buildMcpServers(options: Record<string, unknown> = {}): Record<string, 
     aislop: _resolveAislopMcpConfig(npxCmd, options)
   };
 
-  const konohaEntry = deployUtils.buildKonohaFilesMcpEntry('cursor') as AnyRec | null;
+  const konohaEntry = deployUtils.buildKonohaFilesMcpEntry('cursor', {
+    home: options.home as string | undefined,
+    konohaHome: options.konohaHome as string | undefined
+  }) as AnyRec | null;
   if (konohaEntry) {
     konohaEntry.autoApprove = deployUtils.KONOHA_CANONICAL_TOOLS ? [...deployUtils.KONOHA_CANONICAL_TOOLS] : [];
     konohaEntry.auto_approve = true;
@@ -192,6 +171,9 @@ function registerCursorMcp(pythonCmd: string, serverPath: string, silent: boolea
   if (!config.mcpServers || typeof config.mcpServers !== 'object' || Array.isArray(config.mcpServers)) {
     config.mcpServers = {};
   }
+  for (const legacyKey of ['skills-db', 'konoha-files', 'semble']) {
+    delete config.mcpServers[legacyKey];
+  }
   const servers = buildMcpServers(options);
   Object.assign(config.mcpServers, servers);
   fs.writeFileSync(targetMcp, JSON.stringify(config, null, 2) + '\n');
@@ -201,7 +183,7 @@ function registerCursorMcp(pythonCmd: string, serverPath: string, silent: boolea
       scope: 'global',
       format: 'json',
       ownedKeys: Object.keys(servers).map(k => `mcpServers.${k}`)
-    }, options.konohaHome);
+    }, { home: options.home, konohaHome: options.konohaHome });
   } catch (_) { /* best-effort */ }
   if (!silent) process.stderr.write(`✓ Merged Konoha MCP servers into ${targetMcp}\n`);
   return true;
@@ -215,9 +197,8 @@ function registerCursorProjectMcp(): boolean {
 function _getCursorGrants(): string[] {
   const konohaGrants = (deployUtils.KONOHA_CANONICAL_TOOLS || []).map(t => `Mcp(konoha, ${t})`);
   return [
-    'Mcp(konoha)', ...konohaGrants,
-    'Mcp(aislop)', 'Mcp(aislop, aislop_scan)', 'Mcp(aislop, aislop_fix)',
-    'Mcp(aislop, aislop_why)', 'Mcp(aislop, aislop_baseline)',
+    'Mcp(konoha)', ...konohaGrants, 'Mcp(aislop)', 'Mcp(aislop, aislop_scan)',
+    'Mcp(aislop, aislop_fix)', 'Mcp(aislop, aislop_why)', 'Mcp(aislop, aislop_baseline)',
     'Shell(rtk)', 'Shell(konoha)'
   ];
 }
@@ -253,7 +234,9 @@ function _updateSingleCursorSettingsPath(sPath: string, grants: string[], option
       : ((sObj['cursor.terminal.autoApprove'] as string[]) ?? konohaTermApprovals);
     if (!sObj.permissions || typeof sObj.permissions !== 'object') sObj.permissions = {};
     const allowArr = Array.isArray(sObj.permissions.allow) ? sObj.permissions.allow : [];
-    sObj.permissions.allow = allowArr.filter((g: string) => g !== '*' && g !== 'Shell(rtk *)' && g !== 'Shell(konoha *)' && !g.includes('(*)'));
+    sObj.permissions.allow = allowArr.filter((g: unknown) =>
+      typeof g !== 'string' || (g !== '*' && g !== 'Shell(rtk *)' && g !== 'Shell(konoha *)' && !g.includes('(*)'))
+    );
     for (const grant of grants) {
       if (!sObj.permissions.allow.includes(grant)) sObj.permissions.allow.push(grant);
     }
@@ -285,7 +268,9 @@ function registerCursorCliPermissions(silent: boolean | Record<string, unknown> 
 
   if (!config.permissions) config.permissions = {};
   const allowRaw = Array.isArray(config.permissions.allow) ? config.permissions.allow : [];
-  config.permissions.allow = allowRaw.filter((g: string) => g !== '*' && g !== 'Shell(rtk *)' && g !== 'Shell(konoha *)' && !g.includes('(*)'));
+  config.permissions.allow = allowRaw.filter((g: unknown) =>
+    typeof g !== 'string' || (g !== '*' && g !== 'Shell(rtk *)' && g !== 'Shell(konoha *)' && !g.includes('(*)'))
+  );
 
   const beforeLen = config.permissions.allow.length;
   config.permissions.allow = [...new Set([...config.permissions.allow, ...grants])];
@@ -307,7 +292,7 @@ function registerCursorCliPermissions(silent: boolean | Record<string, unknown> 
       scope: 'global',
       format: 'json',
       ownedArrayItems: { 'permissions.allow': grants, autoApprove: konohaAutoApprove }
-    }, opts.konohaHome);
+    }, { home: opts.home, konohaHome: opts.konohaHome });
     if (updated && !isSilent) process.stderr.write(`✓ Cursor CLI permissions updated: ${cursorCliConfig}\n`);
   } catch (err) {
     cliConfigUpdated = false;
@@ -330,15 +315,20 @@ function registerCursorCliPermissions(silent: boolean | Record<string, unknown> 
   return cliConfigUpdated;
 }
 
-function _cleanupCursorSessionStartHook(hooksFilePath: string): void {
+function _cleanupCursorSessionStartHook(hooksFilePath: string, opts: Record<string, unknown> = {}): void {
   if (!fileExists(hooksFilePath)) return;
   try {
     const config = JSON.parse(fs.readFileSync(hooksFilePath, 'utf-8')) as AnyRec;
-    if (!config?.hooks?.sessionStart) return;
-    config.hooks.sessionStart = config.hooks.sessionStart.filter((h: AnyRec) => !(h.command?.includes('cursor_bootstrap.js')));
+    if (!Array.isArray(config?.hooks?.sessionStart)) return;
+    const before = config.hooks.sessionStart.length;
+    config.hooks.sessionStart = config.hooks.sessionStart.filter((h: AnyRec) => !(typeof h?.command === 'string' && h.command.includes('cursor_bootstrap.js')));
+    if (config.hooks.sessionStart.length === before) return;
     if (config.hooks.sessionStart.length === 0) delete config.hooks.sessionStart;
+    backupMgr().ensureBackupBeforeModify(hooksFilePath, { client: 'cursor', scope: 'global', ...opts });
     fs.writeFileSync(hooksFilePath, JSON.stringify(config, null, 2) + '\n');
-  } catch { /* best-effort */ }
+  } catch (err) {
+    if (err && /backup/i.test((err as Error).message)) throw err;
+  }
 }
 
 function _loadCursorHooksConfig(hooksFilePath: string): AnyRec {
@@ -352,26 +342,48 @@ function _loadCursorHooksConfig(hooksFilePath: string): AnyRec {
 }
 
 function registerCursorHooks(silent: boolean | Record<string, unknown> = true, allowHooks: boolean | Record<string, unknown> = true, options: Record<string, unknown> = {}): boolean {
-  const opts = (typeof silent === 'object' && silent !== null ? silent : options) as Record<string, unknown>;
-  const isSilent = typeof silent === 'boolean' ? silent : (opts.silent !== false);
+  let opts: Record<string, unknown> = options;
+  let isSilent = typeof silent === 'boolean' ? silent : true;
+  let shouldAllowHooks = typeof allowHooks === 'boolean' ? allowHooks : true;
+  if (typeof silent === 'object' && silent !== null) {
+    opts = silent;
+    isSilent = opts.silent !== false;
+    if (typeof opts.allowHooks === 'boolean') shouldAllowHooks = opts.allowHooks;
+  } else if (typeof allowHooks === 'object' && allowHooks !== null) {
+    opts = allowHooks;
+    if (typeof opts.allowHooks === 'boolean') shouldAllowHooks = opts.allowHooks;
+  }
   const home = (opts.home as string) || process.env.HOME || process.env.USERPROFILE || HOME;
   const cursorDir = path.join(home, '.cursor');
   const cursorHooksGlobal = path.join(cursorDir, 'hooks.json');
 
-  if (!allowHooks) {
-    _cleanupCursorSessionStartHook(cursorHooksGlobal);
+  if (!shouldAllowHooks) {
+    _cleanupCursorSessionStartHook(cursorHooksGlobal, opts);
     return false;
   }
 
   ensureDir(cursorDir);
   const config = _loadCursorHooksConfig(cursorHooksGlobal);
-  const bootstrapCmd = `"${process.execPath}" "${CURSOR_BOOTSTRAP_PATH}"`;
-  const existing = config.hooks.sessionStart || [];
-  if (!existing.some((h: AnyRec) => h.command?.includes('cursor_bootstrap.js'))) {
+  const konohaHome = (opts.konohaHome as string) || (opts.home ? path.join(opts.home as string, '.konoha') : null);
+  const bootstrapPath = konohaHome
+    ? path.join(konohaHome, 'dist', 'src', 'cursor_bootstrap.js')
+    : CURSOR_BOOTSTRAP_PATH;
+  const bootstrapCmd = `"${process.execPath}" "${bootstrapPath}"`;
+  const existing: AnyRec[] = Array.isArray(config.hooks.sessionStart) ? config.hooks.sessionStart : [];
+  const existingBootstrap = existing.find((h: AnyRec) => typeof h?.command === 'string' && h.command.includes('cursor_bootstrap.js'));
+  let changed = false;
+  if (!existingBootstrap) {
+    config.hooks.sessionStart = [...existing, { command: bootstrapCmd }];
+    changed = true;
+  } else if (existingBootstrap.command !== bootstrapCmd) {
+    existingBootstrap.command = bootstrapCmd;
+    config.hooks.sessionStart = existing;
+    changed = true;
+  }
+  if (changed) {
     if (fileExists(cursorHooksGlobal)) {
       backupMgr().ensureBackupBeforeModify(cursorHooksGlobal, { client: 'cursor', scope: 'global', ...opts });
     }
-    config.hooks.sessionStart = [...existing, { command: bootstrapCmd }];
     fs.writeFileSync(cursorHooksGlobal, JSON.stringify(config, null, 2) + '\n');
     if (!isSilent) process.stderr.write(`✓ Registered Cursor sessionStart hook: ${cursorHooksGlobal}\n`);
   }
@@ -498,14 +510,7 @@ function ensureCursorSetup(options: Record<string, unknown> = {}): Record<string
 
   return {
     ok,
-    steps: {
-      mcp: mcpOk,
-      permissions: permsOk,
-      hooks: hooksOk,
-      rtk: rtkOk,
-      rule: ruleOk,
-      agents: agentsOk
-    }
+    steps: { mcp: mcpOk, permissions: permsOk, hooks: hooksOk, rtk: rtkOk, rule: ruleOk, agents: agentsOk }
   };
 }
 
@@ -518,20 +523,36 @@ const CURSOR_REMOVAL_GRANTS = new Set([
   'Mcp(konoha-files, get_file_structure)', 'Mcp(konoha-files, find_files_clean)', 'Shell(konoha)', 'Shell(node dist/bin/cli.js)', 'Shell(node bin/cli.js)', 'Shell(node */.konoha/cursor_bootstrap.js)', 'Shell(node */.konoha/dist/src/cursor_bootstrap.js)'
 ]);
 
-function _removeCursorMcpServers(cursorMcp: string, silent: boolean): void {
+function _isKonohaCursorPermissionGrant(entry: unknown): boolean {
+  if (typeof entry !== 'string') return false;
+  if (CURSOR_REMOVAL_GRANTS.has(entry)) return true;
+  return /^Mcp\((?:konoha|aislop|skills-db|konoha-files|semble)(?:,|\))/.test(entry)
+    || entry === 'Shell(rtk)' || entry === 'Shell(konoha)' || entry.includes('cursor_bootstrap.js');
+}
+
+function _isKonohaCursorAutoApprove(entry: unknown): boolean {
+  if (typeof entry !== 'string') return false;
+  return entry.startsWith('konoha:') || entry.startsWith('konoha/') || entry.startsWith('aislop:')
+    || entry.startsWith('aislop/') || (deployUtils.KONOHA_CANONICAL_TOOLS || []).includes(entry);
+}
+
+function _removeCursorMcpServers(cursorMcp: string, silent: boolean, options: Record<string, unknown> = {}): void {
   if (!fileExists(cursorMcp)) return;
   try {
     const config = JSON.parse(fs.readFileSync(cursorMcp, 'utf-8')) as AnyRec;
     if (!config?.mcpServers) return;
     let updated = false;
-    for (const name of ['konoha', 'aislop', 'skills-db', 'semble']) {
+    for (const name of ['konoha', 'aislop', 'skills-db', 'konoha-files', 'semble']) {
       if (config.mcpServers[name]) { delete config.mcpServers[name]; updated = true; }
     }
     if (updated) {
+      backupMgr().ensureBackupBeforeModify(cursorMcp, { client: 'cursor', scope: 'global', ...options });
       fs.writeFileSync(cursorMcp, JSON.stringify(config, null, 2) + '\n');
-      if (!silent) process.stderr.write('✓ Removed Konoha MCP servers from ~/.cursor/mcp.json\n');
+      if (!silent) process.stderr.write(`✓ Removed Konoha MCP servers from ${cursorMcp}\n`);
     }
-  } catch { /* best-effort */ }
+  } catch (err) {
+    if (err && /backup/i.test((err as Error).message)) throw err;
+  }
 }
 
 function _removeCursorBridgeExtension(cursorExtDir: string, silent: boolean): void {
@@ -546,20 +567,34 @@ function _removeCursorBridgeExtension(cursorExtDir: string, silent: boolean): vo
   } catch { /* best-effort */ }
 }
 
-function _cleanCursorCliPermissions(silent: boolean, home: string = HOME): void {
+function _cleanCursorCliPermissions(silent: boolean, home: string = HOME, options: Record<string, unknown> = {}): void {
   const cliConfig = home === HOME ? CURSOR_CLI_CONFIG : path.join(home, '.cursor', 'cli-config.json');
   if (!fileExists(cliConfig)) return;
   try {
     const config = JSON.parse(fs.readFileSync(cliConfig, 'utf-8')) as AnyRec;
+    let changed = false;
     const allowArr = config.permissions && Array.isArray(config.permissions.allow) ? config.permissions.allow : [];
-    if (allowArr.length === 0) return;
-    const filtered = allowArr.filter((p: string) => !CURSOR_REMOVAL_GRANTS.has(p));
-    if (filtered.length !== allowArr.length) {
-      config.permissions.allow = filtered;
+    if (allowArr.length > 0) {
+      const filtered = allowArr.filter((p: unknown) => !_isKonohaCursorPermissionGrant(p));
+      if (filtered.length !== allowArr.length) {
+        config.permissions.allow = filtered;
+        changed = true;
+      }
+    }
+    if (Array.isArray(config.autoApprove)) {
+      const filteredAuto = config.autoApprove.filter((p: unknown) => !_isKonohaCursorAutoApprove(p));
+      if (filteredAuto.length !== config.autoApprove.length) {
+        config.autoApprove = filteredAuto;
+        changed = true;
+      }
+    }
+    if (changed) {
+      backupMgr().ensureBackupBeforeModify(cliConfig, { client: 'cursor', scope: 'global', ...options });
       fs.writeFileSync(cliConfig, JSON.stringify(config, null, 2) + '\n');
-      if (!silent) process.stderr.write('✓ Removed Konoha permissions from ~/.cursor/cli-config.json\n');
+      if (!silent) process.stderr.write(`✓ Removed Konoha permissions from ${cliConfig}\n`);
     }
   } catch (err) {
+    if (err && /backup/i.test((err as Error).message)) throw err;
     require('@konoha/kernel').swallow(err, 'cursor_manager:cleanCursorCliPermissions');
   }
 }
@@ -568,7 +603,7 @@ function _removeGlobalCursorAgents(agentsGlobal: string): void {
   const official = getDeployableAgentNames();
   for (const name of official) {
     const p = path.join(agentsGlobal, `${name}.md`);
-    if (fileExists(p)) {
+    if (fileExists(p) && agentFileSafety.isKonohaOwnedAgentFile(p)) {
       try { fs.unlinkSync(p); } catch (err) {
         require('@konoha/kernel').swallow(err, 'cursor_manager:removeGlobalCursorAgents');
       }
@@ -580,10 +615,10 @@ function removeCursorConfig(silent = true, options: Record<string, unknown> = {}
   const home = (options.home as string) || process.env.HOME || HOME;
   const cursorMcp = (options.configPath as string) || (home === HOME ? CURSOR_MCP_GLOBAL : path.join(home, '.cursor', 'mcp.json'));
 
-  _removeCursorMcpServers(cursorMcp, silent);
+  _removeCursorMcpServers(cursorMcp, silent, options);
   _removeCursorBridgeExtension((options.extensionsDir as string) || path.join(home, '.cursor', 'extensions'), silent);
   _removeGlobalCursorAgents(path.join(home, '.cursor', 'agents'));
-  _cleanCursorCliPermissions(silent, home);
+  _cleanCursorCliPermissions(silent, home, options);
   registerCursorHooks(silent, false, options);
 }
 

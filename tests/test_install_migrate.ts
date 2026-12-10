@@ -232,6 +232,7 @@ function runUpgradeTimeoutBudgets(): void {
   const SOURCES: Record<string, string> = {
     upgrade: path.join(ROOT, 'bin', 'commands', 'upgrade.ts'),
     install: path.join(ROOT, 'bin', 'lib', 'runtime_install.ts'),
+    deployInstaller: path.join(ROOT, 'src', 'deploy_installer.ts'),
     runtimeShims: path.join(ROOT, 'bin', 'lib', 'runtime_shims.ts'),
     mcp: path.join(ROOT, 'bin', 'lib', 'runtime_mcp.ts'),
     paths: path.join(ROOT, 'bin', 'lib', 'paths.ts'),
@@ -394,7 +395,7 @@ function runUpgradeTimeoutBudgets(): void {
   expectTimeout('upgrade', /^      timeout: \d+,$/, 60000, 'installed version read');
   expectTimeout('upgrade', /spawnOptions = \{.*timeout: (?:\d+|INSTALL_BUILD_MIGRATE_TIMEOUT_MS)/, SLOW_NETWORK_MS, 'package install', { allowConstant: true });
   expectTimeout('install', /execSync\('(pnpm|npm) run build'.*timeout: (?:\d+|INSTALL_BUILD_MIGRATE_TIMEOUT_MS)/, SLOW_NETWORK_MS, 'web build', { allowConstant: true });
-  expectTimeout('install', /timeout: (?:\d+|INSTALL_BUILD_MIGRATE_TIMEOUT_MS), stdio: 'ignore'/, SLOW_NETWORK_MS, 'runtime dependency install', { allowConstant: true });
+  expectTimeout('deployInstaller', /timeout: (?:\d+|INSTALL_BUILD_MIGRATE_TIMEOUT_MS), stdio: 'ignore'/, SLOW_NETWORK_MS, 'runtime dependency install', { allowConstant: true });
   expectTimeout('init', /safeTimeoutMs: (?:INSTALL_BUILD_MIGRATE_TIMEOUT_MS|\d+)/, SLOW_NETWORK_MS, 'init migration budget', { allowConstant: true });
   expectNeverLiteralBudget('runtimeLifecycle', /timeout: (?:120000|180000|60000)\b/, 'runtime lifecycle migrate uses no sub-canonical literal');
   expectTimeout('uiBuild', /execSync\(pmCmd,.*timeout:/, SLOW_NETWORK_MS, 'apps/web install', { allowConstant: true });
@@ -418,6 +419,7 @@ function runUpgradeTimeoutBudgets(): void {
   const approved = [SLOW_NETWORK_MS, SHORT_GUARD_MS, 30000, 180000];
   expectNoStrayBudget('upgrade', approved);
   expectNoStrayBudget('install', approved);
+  expectNoStrayBudget('deployInstaller', [...approved, 5000]);
   expectNoStrayBudget('runtimeShims', approved);
   expectNoStrayBudget('mcp', approved);
 

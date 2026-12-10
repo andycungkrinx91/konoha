@@ -192,9 +192,12 @@ function getDocumentationFiles(version) {
         replaceInFile('docs/MANUAL.md', new RegExp(`\\*\\*Version of record: ${esc(oldV)}\\*\\*`, 'g'), `**Version of record: ${newV}**`);
         replaceInFile('docs/MANUAL.md', new RegExp(`\\| Manual version \\| ${esc(oldV)} \\|`, 'g'), `| Manual version | ${newV} |`);
         replaceInFile('docs/MANUAL.md', new RegExp(`\\| Code reference \\| \\x60package\\.json\\x60 version \\x60${esc(oldV)}\\x60`, 'g'), `| Code reference | \x60package.json\x60 version \x60${newV}\x60`);
-        replaceInFile('docs/MANUAL.md', new RegExp(`tagged \\x60v${esc(oldV)}\\x60`, 'g'), `tagged \x60v${newV}\x60`);
-        replaceInFile('docs/MANUAL.md', new RegExp(`\\*\\*${esc(oldV)} unreleased\\*\\*`, 'g'), `**${newV} unreleased**`);
-        replaceInFile('docs/MANUAL.md', new RegExp(`Because ${esc(oldV)} is not on the registry`, 'g'), `Because ${newV} is not on the registry`);
+        const full = path.join(ROOT_DIR, 'docs/MANUAL.md');
+        let text = fs.readFileSync(full, 'utf8');
+        text = text.replace(new RegExp(`tagged \\x60v${esc(oldV)}\\x60`, 'g'), `tagged \x60v${newV}\x60`);
+        text = text.replace(new RegExp(`\\*\\*${esc(oldV)} unreleased\\*\\*`, 'g'), `**${newV} unreleased**`);
+        text = text.replace(new RegExp(`Because ${esc(oldV)} is not on the registry`, 'g'), `Because ${newV} is not on the registry`);
+        fs.writeFileSync(full, text, 'utf8');
         return 1;
       }
     },

@@ -202,7 +202,8 @@ function _delegationGuard(state: AnyRec, status: AnyRec, taskDir: string): AnyRe
       spawn_state: t.spawn_state || 'directive_only',
       spawn_directive: t.spawn_directive || null,
       cli_fallback: t.result?.cli_fallback || t.result?.spawn_error?.cli_fallback || null,
-      spawn_error: t.spawn_error || t.result?.spawn_error || null
+      spawn_error: t.spawn_error || t.result?.spawn_error || null,
+      ...(t.result?.reason ? { rejection_reason: t.result.reason } : {})
     }));
   const payload = {
     status,
@@ -346,6 +347,28 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
     const g2Res = applyGate2Choice(choiceObj, status, taskDir, sdlcManager);
     if (g2Res && g2Res.signed_off) {
       return createPassResult(status, taskDir, state, g2Res);
+    }
+    if (g2Res && g2Res.blocked) {
+      const blockErr = (typeof g2Res.error === 'string' && g2Res.error) || 'Advisor remediation limit exceeded (7 cycles). Manual developer intervention required.';
+      status.phase = 'error';
+      status.gateVerdict = 'circuit_open';
+      status.hitl_gate = null;
+      const payload = _attachTodoSync(status, state, taskDir, {
+        status,
+        phase: 'error',
+        gateVerdict: 'circuit_open',
+        circuitOpen: true,
+        circuitState: 'OPEN',
+        delegationPending: false,
+        hitlPending: false,
+        hitlStage: null,
+        hitlChoice: null,
+        hitlRefinement: null,
+        error: blockErr,
+      });
+      return finalizeNodeResult(state, payload, 'node_error', {
+        source: { verdict: 'blocked', choiceObj, g2Res },
+      });
     }
     if (g2Res && g2Res.remediation) {
       status.phase = 'remediate';

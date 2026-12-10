@@ -41,6 +41,7 @@ export interface MonitorWorkerEvent {
   enqueueSteer?: boolean;
   piSubagentSupported?: boolean;
   checkDiskExistence?: boolean;
+  surgicalGuardResult?: sdlcReadiness.SurgicalBugFixGuardResult | null;
 }
 export interface MonitorEvaluateOptions {
   advisor_mode?: string; advisorMode?: string; advisor_max_tokens?: number; advisorMaxTokens?: number;
@@ -112,7 +113,11 @@ function _buildIdleOkResponse(advisorMode: string, maxTokens: number) {
  */
 function evaluateWorkerTurn(event: MonitorWorkerEvent = {}, options: MonitorEvaluateOptions = {}): Record<string, unknown> {
   const advisorMode = options.advisor_mode || options.advisorMode || 'realtime-idle';
-  const maxTokens = Math.min(MAX_ADVISOR_TURN_TOKENS, Number(options.advisor_max_tokens || options.advisorMaxTokens || MAX_ADVISOR_TURN_TOKENS));
+  const rawMaxTokens = Number(options.advisor_max_tokens ?? options.advisorMaxTokens);
+  const maxTokens = Math.min(
+    MAX_ADVISOR_TURN_TOKENS,
+    Number.isFinite(rawMaxTokens) && rawMaxTokens > 0 ? rawMaxTokens : MAX_ADVISOR_TURN_TOKENS
+  );
   const maxBytes = maxTokens * 4;
   const sessionKey = event.sessionId || event.taskId || 'default';
 
@@ -156,12 +161,15 @@ function evaluateWorkerTurn(event: MonitorWorkerEvent = {}, options: MonitorEval
     projectPath: event.projectPath
   }));
 
+  const checkDiskExistence = event.checkDiskExistence !== undefined
+    ? Boolean(event.checkDiskExistence)
+    : (event.status === 'completed' && Boolean(event.worktreePath || event.projectPath));
   violations.push(...checkFabricatedAndConflictFiles({
     filesCreated: event.filesCreated,
     filesModified: event.filesModified,
     worktreePath: event.worktreePath,
     projectPath: event.projectPath,
-    checkDiskExistence: Boolean(event.checkDiskExistence)
+    checkDiskExistence
   }));
 
   if (event.status === 'completed' && !isReadOnlyAgent) {
@@ -179,12 +187,14 @@ function evaluateWorkerTurn(event: MonitorWorkerEvent = {}, options: MonitorEval
     violations.push({ type: 'placeholder_slop', detail: 'Worker summary contains forbidden placeholder/slop markers.' });
   }
 
-  const surgicalGuard = sdlcReadiness.evaluateSurgicalBugFixGuard({
-    editDiscipline: event.workflowStatus?.edit_discipline,
-    projectPath: event.projectPath,
-    filesModified: event.filesModified,
-    explicitRefactorRequested: sdlcReadiness.hasExplicitRefactorIntent(`${event.goal || options.goal || ''} ${event.plan || options.plan || ''}`)
-  });
+  const surgicalGuard = event.surgicalGuardResult !== undefined && event.surgicalGuardResult !== null
+    ? event.surgicalGuardResult
+    : sdlcReadiness.evaluateSurgicalBugFixGuard({
+        editDiscipline: event.workflowStatus?.edit_discipline,
+        projectPath: event.projectPath,
+        filesModified: event.filesModified,
+        explicitRefactorRequested: sdlcReadiness.hasExplicitRefactorIntent(`${event.goal || options.goal || ''} ${event.plan || options.plan || ''}`)
+      });
   if (!surgicalGuard.ok && surgicalGuard.reason) {
     violations.push({ type: 'surgical_churn', file: surgicalGuard.offenders[0]?.file, detail: surgicalGuard.reason });
   }
@@ -300,7 +310,7 @@ interface DynamicStatusLike extends advisorSteering.WorkflowStatusLike {
   project_path?: string;
   assigned_agent?: string;
   current_dispatch?: { task?: string };
-  compaction?: { compacted?: boolean; checkpoint_path?: string };
+  compaction?: { compacted?: boolean; checkpoint_path?: string; checkpoint_id?: string | null; checkpoint_persisted?: boolean };
   ai_slop_findings?: number;
   ai_slop_clean?: boolean;
   advisor_approved?: boolean;
@@ -473,7 +483,7 @@ function superviseLifecycleStage(
     taskDir?: string;
     projectPath?: string;
     query?: string;
-    compaction?: { compacted?: boolean; checkpoint_path?: string };
+    compaction?: { compacted?: boolean; checkpoint_path?: string; checkpoint_id?: string | null; checkpoint_persisted?: boolean };
     targetAgent?: string;
     workerEvent?: MonitorWorkerEvent;
   } = {},
@@ -506,8 +516,8 @@ function superviseLifecycleStage(
     }
   } else if (normStage === 'compaction') {
     const comp = context.compaction || status.compaction || {};
-    if (comp.compacted && !status.plan && !comp.checkpoint_path) {
-      violations.push({ type: 'compaction_context_loss', detail: 'Post-approval compaction lost plan reference without saving compact_checkpoint.json.' });
+    if (comp.compacted && (comp.checkpoint_persisted === false || (!status.plan && !comp.checkpoint_id && !comp.checkpoint_path))) {
+      violations.push({ type: 'compaction_context_loss', detail: 'Post-approval compaction lost plan reference without persisting a LangGraph or file checkpoint.' });
     }
   } else if (normStage === 'execute' || normStage === 'execution' || normStage === 'handoff') {
     _collectExecutionStageViolations(context, options, violations);
@@ -545,17 +555,27 @@ function superviseLifecycleStage(
       ownedFiles: context.workerEvent?.ownedFiles,
       violations
     });
-    steerCall = advisorSteering.buildClientSteerCall({ client: options.client || context.client || status.client, targetAgent, directive: steerDirective });
+    const targetAgentId = context.workerEvent?.agentId || context.workerEvent?.targetAgentId || null;
+    const piSubagentSupported = context.workerEvent?.piSubagentSupported;
+    steerCall = advisorSteering.buildClientSteerCall({
+      client: options.client || context.client || status.client,
+      targetAgent,
+      targetAgentId,
+      directive: steerDirective,
+      piSubagentSupported
+    });
     if (context.taskDir || (status && typeof status === 'object')) {
       advisorSteering.enqueueAdvisorSteer({
         taskDir: context.taskDir,
         workflowStatus: status,
         client: options.client || context.client || status.client,
         targetAgent,
+        targetAgentId,
         taskId: resolvedTaskId,
         violations,
         directive: steerDirective,
-        clientSteerCall: steerCall
+        clientSteerCall: steerCall,
+        piSubagentSupported
       });
     }
   }
@@ -572,7 +592,7 @@ function superviseLifecycleStage(
       ? (status.advisor_audit_log.slice(-19) as advisorSteering.AdvisorAuditEntry[])
       : [];
     status.advisor_audit_log.push(record);
-    if (normStage === 'review' || normStage === 'final_gate' || normStage === 'execute') {
+    if (normStage === 'review' || normStage === 'final_gate' || normStage === 'execute' || normStage === 'execution') {
       status.advisor_approved = approved;
       status.advisor_review = record;
     }

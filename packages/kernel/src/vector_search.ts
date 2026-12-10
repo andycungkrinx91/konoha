@@ -70,21 +70,28 @@ const FTS_MULTILINGUAL_SYNONYMS: Record<string, string[]> = {
 };
 
 function scanQuantizedChunks(conn: BackfillConnectionLike, queryVec: Float32Array, candidateK: number): ChunkTuple[] | null {
-  try {
-    conn.prepare("SELECT vector_quantize('skill_chunks', 'embedding');").get();
-    const qBlob = Buffer.from(queryVec.buffer, queryVec.byteOffset, queryVec.byteLength);
-    const sql = `
-      SELECT c.skill_name, c.chunk_index, c.chunk_text, v.distance
-      FROM vector_quantize_scan('skill_chunks', 'embedding', ?, ?) AS v
-      JOIN skill_chunks AS c ON c.rowid = v.rowid
-      ORDER BY v.distance ASC
-    `;
+  const qBlob = Buffer.from(queryVec.buffer, queryVec.byteOffset, queryVec.byteLength);
+  const sql = `
+    SELECT c.skill_name, c.chunk_index, c.chunk_text, v.distance
+    FROM vector_quantize_scan('skill_chunks', 'embedding', ?, ?) AS v
+    JOIN skill_chunks AS c ON c.rowid = v.rowid
+    ORDER BY v.distance ASC
+  `;
+  const runScan = (): ChunkTuple[] => {
     const rows = conn.prepare(sql).all(qBlob, candidateK);
     return rows.map((r) => [
       String(r.skill_name || ''), Number(r.chunk_index || 0), String(r.chunk_text || ''), 1.0 - Number(r.distance || 0)
     ]);
+  };
+  try {
+    return runScan();
   } catch (_) {
-    return null;
+    try {
+      conn.prepare("SELECT vector_quantize('skill_chunks', 'embedding');").get();
+      return runScan();
+    } catch (_2) {
+      return null;
+    }
   }
 }
 
@@ -283,16 +290,15 @@ function searchFtsSkills(conn: BackfillConnectionLike, query: string, candidateK
 }
 
 function scanCachedVectorSkills(conn: BackfillConnectionLike, query: string, candidateK: number): string[] {
-  const chunkCountRow = conn.prepare('SELECT COUNT(*) as cnt FROM skill_chunks').get();
-  if (!chunkCountRow || Number(chunkCountRow.cnt || 0) <= 0) return [];
-
   const norm = normalizeForEmbedding(query);
   const textHash = hashNormalizedText(norm);
   const cacheKey = makeEmbedCacheKey(textHash, EMBED_MODEL_REPO);
-  if (!_EMBED_CACHE.has(cacheKey)) return [];
-
   const queryVec = _EMBED_CACHE.get(cacheKey);
   if (!queryVec) return [];
+
+  const hasChunk = conn.prepare('SELECT 1 FROM skill_chunks WHERE embedding IS NOT NULL LIMIT 1').get();
+  if (!hasChunk) return [];
+
   const vecChunks = scanNearestChunks(conn, queryVec, candidateK);
   const seen = new Set<string>();
   const vecSkillNames: string[] = [];
@@ -394,15 +400,15 @@ async function collectHybridVectorMap(
   const vecSkillMap = new Map<string, VecSkillEntry>();
   const vecSkillNames: string[] = [];
   if (!isSemanticSearchEnabled()) return { vecSkillMap, vecSkillNames };
-  let chunkCountRow: Record<string, unknown> | undefined;
+  let hasChunkRow: Record<string, unknown> | undefined;
   try {
-    chunkCountRow = conn.prepare('SELECT COUNT(*) as cnt FROM skill_chunks WHERE embedding IS NOT NULL').get();
+    hasChunkRow = conn.prepare('SELECT 1 FROM skill_chunks WHERE embedding IS NOT NULL LIMIT 1').get();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (/no such table/i.test(message)) return { vecSkillMap, vecSkillNames };
     throw err;
   }
-  if (!chunkCountRow || Number(chunkCountRow.cnt || 0) <= 0) return { vecSkillMap, vecSkillNames };
+  if (!hasChunkRow) return { vecSkillMap, vecSkillNames };
   const queryVec = await embedText(cleanQuery);
   if (!queryVec) return { vecSkillMap, vecSkillNames };
   const nearestChunks = scanNearestChunks(conn, queryVec, candidateK);

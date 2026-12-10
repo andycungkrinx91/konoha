@@ -2,6 +2,7 @@
 
 import fs = require('fs');
 import path = require('path');
+import { mapClientName } from '@konoha/kernel';
 import type SdlcManagerMod = require('../workflow/kage-reviewer/sdlc_manager');
 
 interface ClientTodoToolSpec {
@@ -100,7 +101,8 @@ const CLIENT_TODO_TOOLS: Readonly<Record<string, ClientTodoToolSpec>> = Object.f
   codex: { tool: 'update_plan', artifact: null },
   omp: { tool: 'todo_write', artifact: null },
   pi: { tool: 'todo_write', artifact: null },
-  commandcode: { tool: 'TodoWrite', artifact: 'TODO.md' }
+  commandcode: { tool: 'TodoWrite', artifact: 'TODO.md' },
+  gemini: { tool: 'write_todos', artifact: 'TODO.md' }
 });
 
 const PHASE_WALKTHROUGH: readonly PhaseWalkthroughTemplate[] = Object.freeze([
@@ -210,6 +212,11 @@ function _buildNativeTodoPayload({
   }));
   if (key === 'antigravity') {
     const taskMdPath = options.taskDir ? path.join(options.taskDir, 'task.md') : 'task.md';
+    const cliSteps = todos.map((t) => ({
+      id: t.id,
+      step: `[${t.id}] (@${t.agent}) ${t.content}`,
+      status: toClientStatus(t.status)
+    }));
     return {
       TaskName: activeStepTitle,
       TaskStatus: progressSummary,
@@ -217,7 +224,17 @@ function _buildNativeTodoPayload({
       Mode: 'EXECUTION',
       task_md_path: taskMdPath,
       task_md_content: markdownChecklist,
-      cli_fallback: `If task_boundary is unavailable, mirror checklist into ${taskMdPath} / TODO.md.`
+      cli_tool: 'update_steps',
+      update_steps_payload: {
+        summary: `${activeStepTitle} (${progressSummary})`,
+        steps: cliSteps
+      },
+      cli_fallback: `On Antigravity CLI use \`update_steps\` with \`native_payload.update_steps_payload\`; if neither task_boundary nor update_steps is available, mirror checklist into ${taskMdPath} / TODO.md.`
+    };
+  }
+  if (key === 'gemini') {
+    return {
+      todos: compactItems.map(({ id, content, status, priority }) => ({ id, description: content, content, status, priority }))
     };
   }
   if (key === 'codex') {
@@ -244,15 +261,21 @@ function _buildNativeTodoPayload({
   return { todos: compactItems };
 }
 
+function _normalizeTodoClientKey(client?: string | null): string {
+  const raw = String(client || '').toLowerCase().trim();
+  if (!raw) return '';
+  if (raw === 'gemini' || raw === 'gemini-cli' || raw.startsWith('gemini-')) return 'gemini';
+  const mapped = mapClientName(raw);
+  return mapped ? mapped.toLowerCase() : raw;
+}
+
 function buildClientTodoDirective(
   client = '',
   todos: TodoItem[] = [],
   walkthroughSteps: WalkthroughStep[] = [],
   options: { taskDir?: string } = {}
 ): TodoDirective {
-  const aliases: Record<string, string> = { claude: 'claudecode', agy: 'antigravity', 'antigravity-cli': 'antigravity', 'gemini-cli': 'gemini' };
-  const raw = String(client || '').toLowerCase().trim();
-  const key = aliases[raw] || raw;
+  const key = _normalizeTodoClientKey(client);
   const spec = CLIENT_TODO_TOOLS[key] || { tool: 'TodoWrite', artifact: 'TODO.md' };
   const completedCount = todos.filter((t) => t.status === 'completed').length;
   const activeStep = walkthroughSteps.find((s) => s.status === 'in_progress') || walkthroughSteps[0];

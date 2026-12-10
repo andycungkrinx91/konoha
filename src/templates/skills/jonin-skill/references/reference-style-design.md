@@ -10,7 +10,7 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
 ## 1. Layout Rhythm & Asymmetric Bento Architecture
 - **Container & Section Breathing Room**: `1300px` max-width centered container (`padding-inline: clamp(1.25rem, 3vw, 2.5rem)`) paired with generous `160px-200px` (`clamp(10rem, 14vw, 12.5rem)`) vertical chapter rhythm.
 - **3-Column Bento / Masonry Matrix**: `333x303px` base module cells with featured `665x635px` (`2x2` span) focal showcases; clean 2-col tablet (`768px`) and single-col fluid (`375px`) collapse without horizontal overflow.
-- **Negative Space Discipline**: Generous quiet fields around typography and 3D/artwork viewports; crisp `1px` hairline dividers (`rgba(244, 239, 236, 0.14)`).
+- **Negative Space Discipline**: Generous quiet fields around typography and 3D/artwork viewports; crisp `1px` hairline dividers (`var(--glass-border)`).
 
 ## 2. Editorial Display Typography & 20+ Font Pool
 - **Display Scale**: `120px / 90px / 60px` (`clamp(3.25rem, 8vw, 7.5rem)`), tight line-height (`1.04-1.08`), aggressive editorial tracking (`-4px` to `-6px`).
@@ -18,31 +18,41 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
 - **Anti-Monoculture Rule**: NEVER lock builds to 1 default typeface. Pick a display + body pairing per build from the `20+` font pool in `src/mcp/build_spec_common.ts` (`CURATED_FONT_POOL`). The pick is seeded from the project name (`createSeededRandom`, mulberry32 over an FNV hash), so one project always gets the same pairing and two projects still differ:
   - `Syne` + `Plus Jakarta Sans`, `Cormorant Garamond` + `Inter Variable`, `Instrument Serif` + `DM Sans`, `Clash Display` + `Satoshi`, `Space Grotesk` + `Geist`, `Fraunces` + `Manrope`, `Playfair Display` + `Work Sans`, `Bodoni Moda` + `Figtree`, `Boska` + `Outfit`, `Unbounded` + `Karla`, `Cabinet Grotesk` + `Switzer`, `Bricolage Grotesque` + `Onest`, `Newsreader` + `Sora`, `Young Serif` + `Be Vietnam Pro`, `Gloock` + `Archivo`, `Erode` + `Sentient`, `Cinzel` + `Lato`, `Libre Baskerville` + `Public Sans`, `Bebas Neue` + `Rubik`, `Oswald` + `Source Sans 3`, `DM Serif Display` + `Plus Jakarta Sans`, `Prata` + `Albert Sans`.
 
-## 3. Palette, 4-Gradient Color System & Full Glassmorphism
-- **Dark-First Foundation**: Base Ink `#0c0a0a`, Bone Ink `#f4efec`, WCAG AA contrast `>= 4.5:1` verified on all text/icon surfaces.
-- **4-Gradient Color System (Ambient Canvas, Mesh, Hero & Accent Surfaces)**: Generate a distinct 4-stop / 4-color harmonized gradient palette (`colors: [c1, c2, c3, c4]`) per build inside `design_tokens.gradient_palette`, bind `--grad-1`..`--grad-4`, `--grad-mesh` (4-stop linear gradient), and `--grad-ambient` (4-point layered radial mesh), and paint ambient canvas/mesh/hero/accent surfaces so frosted glass refracts real depth. Never ship flat single-color or 2-stop stock shells.
-- **Uniform Glassmorphism Across ALL & Nested Cards**: Enforce identical frosted-glass styling across every card (`product`, `feature`, `bento`, `metric`, `content` **and any nested/inner card**), nav, and dock — same `backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` glass background, consistent `1px` luminous hairline border, specular `inset 0 1px 0` inner-glow, and `>= 4.5:1` contrast. Ban plain white/opaque cards and ad-hoc per-card corner tints.
+## 3. Creative Direction, 4-Stop Analogous OKLCH Palette & Single-Layer Glassmorphism
+- **Creative Direction**: Be as creative, bold, and unexpected as possible in layout, motion, interaction, and visual effects tailored to the brief; reject SaaS/AI template defaults, with no restrictions on effect types, choreography, or composition beyond the technical, color, and glass guardrails.
+- **Tinted Non-`#fff`/`#000` Foundation & 4-Stop Analogous OKLCH Palette**: Define canonical tokens `--g1..--g4`, `--bg`, `--text`, `--glass-bg`, `--glass-border`, `--glass-blur` (`20px` light, `24px` dark), and `--glass-highlight` ONCE per mode, aliasing `--grad-1: var(--g1)`..`--grad-4: var(--g4)`, `--grad-mesh`, `--grad-ambient`, `--bg-canvas: var(--bg)`, `--text-primary: var(--text)`, `--bg-glass: var(--glass-bg)`, and `--border-hairline: var(--glass-border)` without duplication. Keep `--g1..--g4` in one analogous OKLCH hue family across both light and dark modes (chroma `<= 0.13` light / `<= 0.10` dark, monotonic lightness steps `>= 0.12` gap, tinted non-`#fff`/`#000` `--bg`). Never use `background-blend-mode: screen` washout, flat single-color, or 2-stop stock shells.
+- **Single-Layer Glassmorphism Across Surfaces (Zero Glass-on-Glass)**: Enforce one blur radius system-wide (`backdrop-filter: blur(var(--glass-blur)) saturate(180%)` — `20px` light / `24px` dark, never varied per card), translucent `--glass-bg` derived from `--bg`/`--g1` via `color-mix(in oklch, ...)` (never pure white/black `rgba`), consistent `1px` `--glass-border`, `inset 0 1px 0` `--glass-highlight`, `@supports not (backdrop-filter: blur(1px))` solid fallback, real tonal variation behind glass, **no colored glow / no neon outline**, and **NO glass stacked on glass**. Verify WCAG AA text contrast (`>= 4.5:1` / `>= 3:1` large) against the worst-case gradient stop behind each card in both modes. Ban plain opaque `bg-white` cards and ad-hoc corner tints.
   ```css
   body {
-    background-color: var(--bg-canvas);
+    background-color: var(--bg);
     background-image: var(--grad-ambient);
-    color: var(--fg-primary);
+    color: var(--text);
   }
   .artistic-glass {
-    background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
-    backdrop-filter: blur(18px) saturate(180%);
-    -webkit-backdrop-filter: blur(18px) saturate(180%);
-    border: 1px solid var(--border-hairline);
-    box-shadow: var(--glass-specular);
+    background: linear-gradient(145deg, var(--glass-bg), color-mix(in oklch, var(--bg) 62%, transparent));
+    backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-highlight);
     border-radius: 22px;
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    .artistic-glass {
+      background: color-mix(in oklch, var(--bg) 92%, var(--g1));
+    }
   }
   ```
 - **3 Theme Modes & Scrolled-Header Contrast (`light`, `dark`, `system`)**: Zero-FOUC inline `<head>` script resolves `localStorage.getItem('konoha-theme') || 'system'` + `window.matchMedia('(prefers-color-scheme: dark)')` before first paint. Sticky/scrolled headers must bind explicit contrast-checked `--header-scrolled-bg` and `--header-scrolled-fg` tokens (`>= 4.5:1` on text, links, buttons across `light`, `dark`, and `system`; never inherit un-checked tokens).
 
-## 4. Motion Choreography, Full-Width Hero, Runtime Hygiene & Mobile-Only Dock
-- **Zero Purple Policy Across All 4 Frameworks**: Strictly prohibit ALL purple, violet, indigo, fuchsia, and magenta colors (`#6366f1`, `#4f46e5`, `#8b5cf6`, `#7c3aed`, `#a855f7`, `#d946ef`, `#ec4899`, `bg-purple-*`, `bg-violet-*`, `bg-indigo-*`, `from-indigo-*`, `bg-fuchsia-*`) in CSS tokens, gradients, Tailwind utilities, SVG fills, and 3D lighting across Next.js, SvelteKit, Nuxt, and Angular.
+## 4. JS-Driven Motion, First-Class Three.js, Full-Width Hero & Mobile-Only Dock
+- **Banned Hues & Color Combinations Across All 4 Frameworks**: Strictly prohibit hues `255°–355°` and `234°–255°` (`purple`, `violet`, `indigo`, `magenta`, `fuchsia`, `orchid`, `hot pink`, `lavender`, `lilac`, `periwinkle`, `royal blue`), neon cyan (`185°–215°`, chroma `> 0.14`), electric lime, default SaaS blue (`#3B82F6` & neighbors), and banned combos (`orange->pink`, `teal->purple`, `cyan->magenta`, complementary pairs) in CSS tokens, Tailwind utilities, SVG fills, and Three.js shaders/materials across Next.js, SvelteKit, Nuxt, and Angular.
 - **Timing Curve, Drag Touch Safety & Hover**: Expo-out / spring physics across `200ms / 400ms / 600ms / 1000ms` tiers with smooth `scale(1.07)` GPU-composited image/card hover. Apply `touch-action: none` on every `@use-gesture` or drag target so runtime gesture warnings never fire.
-- **Full Framer Motion Choreography Across All Surfaces (NOT CSS Effects Alone)**: Never ship bare CSS `transition:` or `@keyframes` hover effects by themselves. Every interactive page, card (`product`, `feature`, `bento`, `metric`, `content`), chart, and table row MUST use full physics-based Motion choreography combining spring physics + staggered reveals + `AnimatePresence`/shared-layout transitions + scroll timelines (`motion/react` `motion.*`, `AnimatePresence`, `LayoutGroup`/`layoutId`, `useScroll`, `useTransform`, `useSpring` in Next.js; `svelte/motion` `Spring`+`Tween` + `motion` `animate`/`stagger`/`inView`/`scroll` + `flip` in SvelteKit; `motion-v` `<Motion>`/`<AnimatePresence>` + `motion` in Nuxt; `motion` JS API `animate`/`stagger`/`spring`/`inView`/`scroll` inside `afterNextRender` + `DestroyRef` in Angular) with `@media (prefers-reduced-motion: reduce)` fallbacks.
+- **JS-Driven Choreography Across ALL 5 Surface Categories (NEVER CSS-Only)**: Every animation and visual effect MUST be driven by JS (`motion/react` on Next.js, `svelte/motion` + `motion` on SvelteKit, `motion-v` + `motion` on Nuxt, `motion` JS API + Signals on Angular, Web Animations API, `requestAnimationFrame`, Canvas, WebGL/Three.js, or SVG scripting; CSS is supporting only) and read palette values from CSS variable tokens (`getComputedStyle` or `var(--...)`) — NEVER hardcode colors in JS, with `@media (prefers-reduced-motion: reduce)` guards:
+  1. **Cards** (`product`, `feature`, `bento`, `metric`, `content` — single-layer glass, never stacked): spring entrance/reveal, hover tilt/elevation, tap feedback.
+  2. **Banners**: full-width `w-full` stage + Motion entrance stagger + scroll parallax (`useScroll`/`useTransform`/`scroll()`).
+  3. **Carousels**: `AnimatePresence` / spring slide transitions (`3400ms`, `perspective: 1200px`, keyboard/swipe/pause — never bare CSS `transition:`).
+  4. **Scroll effects**: mandatory `useScroll`/`useTransform`/`whileInView` or `scroll()`/`inView()`/`IntersectionObserver` + scroll progress bar.
+  5. **Menu & dock effects**: Motion active-pill morphing (`layoutId` or spring glide), `AnimatePresence`/spring popover & dock magnification, and `--header-scrolled-bg`/`--header-scrolled-fg` scrolled glass transition.
 - **Creative Hero Architecture Variety (`hero_layout_pattern`, Carousel Optional)**: Never lock every build to one carousel template. Seed `design_tokens.hero_layout_pattern` across creative full-width `w-full` compositions (`asymmetric-editorial-split`, `spatial-stage-spotlight`, `kinetic-type-curtain`, `bento-mosaic-showcase`, or `cinematic-3d-carousel` when multi-slide fits). Hero stages MUST span full width (`width: 100%`, zero `max-width` box, zero inset side-column card, zero rounded card frame) and render either a real photographic `<img>` / `<picture>` (`object-cover`) or a frameless transparent `.glb` / 3D canvas (no opaque/white panel; ban SVG-only placeholder hero cards). When using `cinematic-3d-carousel`, ship minimum `4` slides, `aria-roledescription="carousel"`, `perspective: 1200px`, prev/next/dot (`role="tab"`) buttons, `ArrowLeft`/`ArrowRight`, swipe, pause, and `3400ms` interval.
 - **Route Page-Transition Animation**: Expanding `1000ms cubic-bezier(.63, 0, .22, 1)` wipe/veil across route navigations:
   - Next.js: `app/template.tsx` (`motion/react` `AnimatePresence` / curtain overlay)
@@ -79,7 +89,7 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
 ## 6. Reference Style Board Template (Mandatory Pre-Code Deliverable)
 Author a project-tailored **Reference Style Board** inside your workspace design brief before scaffolding any route or component:
 1. **Selected Font Pair (`CURATED_FONT_POOL`)**: Record chosen display face (`-4px..-6px` tracking, `120/90/60px` scale) + body face (`16/26px`).
-2. **Seeded 4-Color Gradient (`c1..c4`)**: Record exact light/dark surface tokens, Ink `#0c0a0a`, Bone `#f4efec`, and computed WCAG AA contrast ratios (`>= 4.5:1`). The pick is seeded from the project name, so a rerun of the same build reproduces the same palette.
+2. **Seeded 4-Stop Analogous OKLCH Palette (`--g1..--g4`)**: Record exact light/dark `--bg`, `--text`, `--g1..--g4`, `--glass-bg`, `--glass-border`, `--glass-blur`, `--glass-highlight`, and computed WCAG AA contrast ratios (`>= 4.5:1`) against the worst-case gradient stop. The pick is seeded from the project name, so a rerun of the same build reproduces the same palette.
 3. **Bento Grid & Hero Pattern Map**: Record chosen `hero_layout_pattern` (`w-full` split/spatial/curtain/bento stage, or multi-slide `>= 4`-slide `3400ms` carousel if warranted), seeded desktop nav (`desktop_nav_pattern`), featured `665x635` (`2x2`) centerpiece, and `333x303` animated glassmorphic cards inside `1300px` max width (`160px-200px` section padding).
 4. **Yamanaka 3D Asset & Poster Contract**: Document `primary_glb_path`, scroll-progress rotation/camera spline, `IntersectionObserver` lazy mount, and static WebP/AVIF poster fallback for WebGL-off/reduced-motion clients.
 5. **Transition & Error Route Map**: Map the `1000ms cubic-bezier(.63, 0, .22, 1)` page transition curtain and distinct `404` / `500` error compositions across routes.
@@ -99,51 +109,71 @@ Include an inline synchronous `<head>` theme resolver in every framework root sh
   })();
 </script>
 ```
-Define semantic CSS variables for both `[data-theme="dark"]` (Ink `#0c0a0a` ground, Bone `#f4efec` foreground) and `[data-theme="light"]` (Bone `#f4efec` ground, Ink `#0c0a0a` foreground), wired directly to the 4-color build gradient (`--grad-1..--grad-4`):
+Define canonical tokens `--g1..--g4`, `--bg`, `--text`, `--glass-bg`, `--glass-border`, `--glass-blur` (`20px` light, `24px` dark), and `--glass-highlight` ONCE per mode (tinted non-`#fff`/`#000` `--bg`, warm amber/terracotta/ochre analogous OKLCH stops with chroma `<= 0.13` light / `<= 0.10` dark and monotonic lightness steps `>= 0.12`), with clean aliases (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--bg-canvas`, `--text-primary`, `--bg-glass`, `--border-hairline`) and zero duplication:
 ```css
 :root, [data-theme="light"] {
-  --bg-canvas: #f4efec;
-  --bg-surface: #ffffff;
-  --bg-glass: rgba(255, 255, 255, 0.72);
-  --fg-primary: #0c0a0a;
-  --fg-muted: #524b47;
-  --border-hairline: rgba(12, 10, 10, 0.14);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
-  --header-scrolled-bg: rgba(244, 239, 236, 0.92);
-  --header-scrolled-fg: #0c0a0a;
-  --grad-1: #f59e0b;
-  --grad-2: #f43f5e;
-  --grad-3: #0ea5e9;
-  --grad-4: #14b8a6;
+  --bg: oklch(0.96 0.012 72);
+  --text: oklch(0.18 0.018 48);
+  --g1: oklch(0.76 0.11 76);
+  --g2: oklch(0.64 0.12 62);
+  --g3: oklch(0.52 0.12 48);
+  --g4: oklch(0.40 0.10 38);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 86%, var(--g1)) 76%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 14%, transparent);
+  --glass-blur: 20px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--bg) 72%, transparent), 0 14px 36px color-mix(in oklch, var(--text) 10%, transparent);
+  --header-scrolled-bg: color-mix(in oklch, var(--bg) 92%, var(--g1));
+  --header-scrolled-fg: var(--text);
+
+  /* Canonical aliases */
+  --bg-canvas: var(--bg);
+  --text-primary: var(--text);
+  --fg-primary: var(--text);
+  --fg-muted: color-mix(in oklch, var(--text) 68%, var(--bg));
+  --bg-glass: var(--glass-bg);
+  --border-hairline: var(--glass-border);
+  --glass-specular: var(--glass-highlight);
+  --grad-1: var(--g1);
+  --grad-2: var(--g2);
+  --grad-3: var(--g3);
+  --grad-4: var(--g4);
   --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
-  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in oklch, var(--grad-1) 20%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in oklch, var(--grad-2) 18%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in oklch, var(--grad-3) 16%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in oklch, var(--grad-4) 18%, transparent) 0%, transparent 50%);
 }
 [data-theme="dark"] {
-  --bg-canvas: #0c0a0a;
-  --bg-surface: #171414;
-  --bg-glass: rgba(18, 15, 16, 0.68);
-  --fg-primary: #f4efec;
-  --fg-muted: #b6ada7;
-  --border-hairline: rgba(244, 239, 236, 0.18);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
-  --header-scrolled-bg: rgba(12, 10, 10, 0.92);
-  --header-scrolled-fg: #f4efec;
+  --bg: oklch(0.14 0.014 45);
+  --text: oklch(0.94 0.012 72);
+  --g1: oklch(0.32 0.08 40);
+  --g2: oklch(0.45 0.09 52);
+  --g3: oklch(0.58 0.095 64);
+  --g4: oklch(0.71 0.09 76);
+  --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+  --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+  --glass-blur: 24px;
+  --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
+  --header-scrolled-bg: color-mix(in oklch, var(--bg) 92%, var(--g1));
+  --header-scrolled-fg: var(--text);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg-canvas: #0c0a0a;
-    --bg-surface: #171414;
-    --bg-glass: rgba(18, 15, 16, 0.68);
-    --fg-primary: #f4efec;
-    --fg-muted: #b6ada7;
-    --border-hairline: rgba(244, 239, 236, 0.18);
-    --header-scrolled-bg: rgba(12, 10, 10, 0.92);
-    --header-scrolled-fg: #f4efec;
+    --bg: oklch(0.14 0.014 45);
+    --text: oklch(0.94 0.012 72);
+    --g1: oklch(0.32 0.08 40);
+    --g2: oklch(0.45 0.09 52);
+    --g3: oklch(0.58 0.095 64);
+    --g4: oklch(0.71 0.09 76);
+    --glass-bg: color-mix(in oklch, color-mix(in oklch, var(--bg) 84%, var(--g1)) 74%, transparent);
+    --glass-border: color-mix(in oklch, var(--text) 18%, transparent);
+    --glass-blur: 24px;
+    --glass-highlight: inset 0 1px 0 color-mix(in oklch, var(--text) 20%, transparent), 0 16px 40px color-mix(in oklch, var(--bg) 52%, transparent);
+    --header-scrolled-bg: color-mix(in oklch, var(--bg) 92%, var(--g1));
+    --header-scrolled-fg: var(--text);
   }
 }
 ```
 
-## 8. 3D Model (.glb) Scroll-Driven Lazy Hydration, Frameless Stage & Zero Runtime Deprecations
+## 8. First-Class Three.js / WebGL, `.glb` Scroll-Driven Lazy Hydration & Zero Runtime Deprecations
+- Three.js (`three`, `@react-three/fiber`, `@tresjs/core`, `@threlte/core`, `angular-three`) + WebGL + Canvas are FIRST-CLASS supported across Next.js, Nuxt, SvelteKit, and Angular. Mount and clean up inside each framework's idiomatic lifecycle (`useEffect`, `onMounted`/`onBeforeUnmount`, `onMount`/`$effect`, `afterNextRender` + `NgZone.runOutsideAngular()` + `DestroyRef`), and read colors from CSS variables via `getComputedStyle(document.documentElement)` (NEVER hardcode hex/RGB colors in JS or shader strings).
 - Always source `primary_glb_path` from `@yamanaka` (verified watertight `.glb`, clean UV/normal maps, `<= 15MB`), rendered frameless and transparent inside full-width hero stages (no card box, border, opaque canvas background, or white panel; alpha transparent WebGLRenderer).
 - Ban deprecated `THREE.Clock` and removed `THREE.PCFSoftShadowMap` across all runtimes (never use R3F `state.clock` or bare `<Canvas shadows>` on `three@0.187+`); use `THREE.Timer` or `requestAnimationFrame` delta timing + `THREE.PCFShadowMap`, set `<html data-scroll-behavior="smooth">` whenever CSS enables `scroll-behavior: smooth`, and enforce `touch-action: none` on drag/`@use-gesture` canvas targets.
 - Lazy-import `three` (`0.187.0`, plus `GLTFLoader` / `DRACOLoader`) with a frameless static high-resolution poster fallback (`loading="eager"`) when `prefers-reduced-motion` is `reduce` or WebGL is unavailable; dispose renderer/geometry/materials deterministically on unmount.

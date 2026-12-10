@@ -20,7 +20,9 @@ const SINGLE_SLASH_FILE_PATTERN = new RegExp(
 const BACKSLASH_PATH_PATTERN = /(?:^|(?<=[\s(`"'[{=:,]))(?:[a-zA-Z]:)?(?:\\[\w.~-]+){2,}|(?:^|(?<=[\s(`"'[{=:,]))[\w.~-]+(?:\\[\w.~-]+)+/g;
 
 // Exclusion and temporal-deferral clauses stop at punctuation or contrast/transition conjunctions.
-const EXPLICIT_EXCLUSION_PATTERN = /\b(?:do\s+not|don't|does\s+not|doesn't|did\s+not|didn't|must\s+not|mustn't|should\s+not|shouldn't|will\s+not|won't|cannot|can't|never|avoid|skip|exclude|excluding|without|except|instead\s+of|rather\s+than)\b(?:(?!(?:\b(?:but|however|then)\b))[^.,;\n)\]])*/gi;
+// Declarative bug-symptom phrases (e.g. "cannot authenticate", "doesn't load", "did not return")
+// are intentionally excluded here so bug reports retain their domain keywords.
+const EXPLICIT_EXCLUSION_PATTERN = /\b(?:do\s+not|don't|must\s+not|mustn't|should\s+not|shouldn't|never|avoid|skip|exclude|excluding|without|except|instead\s+of|rather\s+than)\b(?:(?!(?:\b(?:but|however|then)\b))[^.,;\n)\]])*/gi;
 const DEFERRAL_CLAUSE_PATTERN = /\b(?:before|prior\s+to|ahead\s+of|until)\b(?:(?!(?:\b(?:but|however|then)\b))[^.,;\n)\]])*/gi;
 const CLAUSE_LEADING_NO_PATTERN = /(?:^|(?<=[.,;([\n:—–])\s*)no\s+(?!longer\b|op\b)(?:(?!(?:\b(?:but|however|then)\b))[^.,;\n)\]])+/gi;
 const CLAUSE_LEADING_NOT_PATTERN = /(?:^|(?<=[.,;([\n:—–])\s*)not\s+(?!found\b|defined\b|working\b|returning\b|loading\b|matching\b|null\b|empty\b|valid\b|authorized\b|authenticated\b)(?:(?!(?:\b(?:but|however|then)\b))[^.,;\n)\]])+/gi;

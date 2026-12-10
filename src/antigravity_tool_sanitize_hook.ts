@@ -82,21 +82,24 @@ function _checkRunCommandViolation(rawArgs: Record<string, unknown>): { category
   if (checkCommandGuardrails) {
     return checkCommandGuardrails(cmdStr);
   }
-  for (const segment of cmdStr.split(/(?:&&|\|\||[;|\r\n])/)) {
-    const firstWord = _extractSegmentCommand(segment);
-    if (FORBIDDEN_SHELL_CMDS.includes(firstWord)) {
-      return {
-        category: 'read-bypass',
-        reason: `Shell command '${firstWord}' is DISABLED (including via 'rtk'). Use 'konoha' MCP tools instead: call find_files_clean on the workspace root (dir=".") when a path is missing/unknown, or use read_file_head, read_file_range, token_efficient_grep, get_file_structure, or code_search.`
-      };
+  for (const chain of cmdStr.split(/(?:&&|\|\||[;\r\n])/)) {
+    for (const stage of chain.split('|')) {
+      const firstWord = _extractSegmentCommand(stage);
+      if (FORBIDDEN_SHELL_CMDS.includes(firstWord)) {
+        return {
+          category: 'read-bypass',
+          reason: `Shell command '${firstWord}' is DISABLED (including via 'rtk'). Use 'konoha' MCP tools instead: call find_files_clean on the workspace root (dir=".") when a path is missing/unknown, or use read_file_head, read_file_range, token_efficient_grep, get_file_structure, or code_search.`
+        };
+      }
     }
   }
   return null;
 }
 
 async function main(): Promise<void> {
+  let payload: Record<string, unknown> | null = null;
   try {
-    const payload = await readStdinJson();
+    payload = await readStdinJson();
     if (!payload) {
       respond({ decision: 'allow' });
       return;
@@ -142,7 +145,11 @@ async function main(): Promise<void> {
       }
     }
 
-    const FORBIDDEN_TOOLS = ['view_file', 'grep_search', 'list_dir', 'find_by_name', 'Read', 'Grep', 'Glob', 'Search'];
+    const FORBIDDEN_TOOLS = [
+      'read_file', 'view_file', 'grep_search', 'list_dir', 'find_by_name',
+      'file_search', 'view_file_outline', 'view_symbol',
+      'Read', 'ReadFile', 'View', 'Grep', 'Glob', 'Search'
+    ];
     if (FORBIDDEN_TOOLS.includes(name)) {
       respond({
         decision: 'deny',
@@ -163,7 +170,15 @@ async function main(): Promise<void> {
     }
 
     respond({ decision: 'allow' });
-  } catch {
+  } catch (err) {
+    process.stderr.write(`[konoha-hook] antigravity_tool_sanitize_hook error: ${err instanceof Error ? err.message : String(err)}\n`);
+    if (payload && isKonohaSessionActive(payload)) {
+      respond({
+        decision: 'deny',
+        reason: 'Konoha Enforcement: Tool sanitization check failed inside an active Konoha workflow; failing closed.'
+      });
+      return;
+    }
     respond({ decision: 'allow' });
   }
 }

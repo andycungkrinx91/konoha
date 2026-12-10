@@ -61,15 +61,57 @@ export async function remediateNode(
   }
 
   status.phase = 'execute';
-  status.assigned_agent = 'anbu';
+  let pendingAgent = '';
+  let resetCount = 0;
   if (Array.isArray(status.tasks)) {
     for (const rawTask of status.tasks) {
-      const t = rawTask as { status?: string; needs_remediation?: unknown };
+      const t = rawTask as { status?: string; needs_remediation?: unknown; agent?: string };
       if (t.status !== 'completed' || t.needs_remediation) {
         t.status = 'pending';
+        resetCount++;
+        if (!pendingAgent && typeof t.agent === 'string' && t.agent.trim()) pendingAgent = t.agent.trim();
       }
     }
   }
+  const fallbackAgent = typeof status.selected_agent === 'string' && status.selected_agent !== 'sannin'
+    ? status.selected_agent
+    : (typeof status.assigned_agent === 'string' && status.assigned_agent !== 'sannin' ? status.assigned_agent : 'anbu');
+  if (resetCount === 0) {
+    const tasksList = Array.isArray(status.tasks) ? status.tasks : [];
+    const reasonParts: string[] = [];
+    if (typeof status.remediation_reason === 'string' && status.remediation_reason.trim()) {
+      reasonParts.push(status.remediation_reason.trim());
+    }
+    if (typeof status.remediation_feedback === 'string' && status.remediation_feedback.trim()) {
+      reasonParts.push(status.remediation_feedback.trim());
+    }
+    if (typeof status.ai_slop_findings === 'number' && status.ai_slop_findings > 0) {
+      reasonParts.push(`ai_slop_findings=${status.ai_slop_findings}`);
+    }
+    if (typeof status.ai_slop_error === 'string' && status.ai_slop_error.trim()) {
+      reasonParts.push(status.ai_slop_error.trim());
+    }
+    const advisorRev = status.advisor_review as { violations?: Array<{ detail?: string; type?: string }> } | undefined;
+    if (advisorRev && Array.isArray(advisorRev.violations) && advisorRev.violations.length > 0) {
+      const vText = advisorRev.violations
+        .slice(0, 3)
+        .map((v) => String(v?.detail || v?.type || '').trim())
+        .filter(Boolean)
+        .join('; ');
+      if (vText) reasonParts.push(vText);
+    }
+    const summaryReason = reasonParts.filter(Boolean).join(' | ') || 'review gate requirements not yet satisfied';
+    tasksList.push({
+      id: `remediation_${currentCycles}`,
+      agent: fallbackAgent,
+      task: `Remediate review gate findings (cycle ${currentCycles}): ${summaryReason}`,
+      status: 'pending',
+      priority: 'high'
+    });
+    status.tasks = tasksList;
+    pendingAgent = fallbackAgent;
+  }
+  status.assigned_agent = pendingAgent || fallbackAgent;
   const clientStr = state.client || (typeof status.client === 'string' ? status.client : '');
   const todoSync = todoSyncMod.syncTodoAndWalkthrough(status, { client: clientStr, taskDir });
   if (taskDir) workflowCommon.saveWorkflowStatus(taskDir, status);

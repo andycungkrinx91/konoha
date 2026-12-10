@@ -78,6 +78,11 @@ if (process.argv.includes('--embed-health')) {
   process.exit(0);
 }
 
+if (process.argv.includes('--repair-deps-child')) {
+  runDependencyRepairChild();
+  process.exit(0);
+}
+
 require('./helpers/isolate_db.ts');
 
 function runEmbeddingHealthChild(): void {
@@ -318,12 +323,95 @@ function testDoctorGrammarRepair(): void {
   }
 }
 
+function runDependencyRepairChild(): void {
+  const konohaHome = String(process.env.KONOHA_HOME || '');
+  assert.ok(konohaHome, 'KONOHA_HOME must be set for dependency repair child');
+  const { checkAndRepairRuntimeFiles } = require(path.join(konohaHome, 'dist', 'bin', 'commands', 'doctor_runtime.js'));
+  const { SKILLS_DB_DIR } = require(path.join(konohaHome, 'dist', 'bin', 'lib', 'paths.js'));
+  const records: Array<{ component: string; status: string; details: string }> = [];
+  let repairs = 0;
+  let errors = 0;
+  checkAndRepairRuntimeFiles({
+    record: (component: string, status: string, details: string) => records.push({ component, status, details }),
+    incrementRepairs: () => { repairs += 1; },
+    markError: () => { errors += 1; }
+  });
+  const depRow = records.find((r) => r.component === 'Runtime Dependencies (node_modules)');
+  const srvRow = records.find((r) => r.component === 'konoha server MCP smoke test');
+  assert.ok(depRow && depRow.status === 'REPAIRED', `Expected REPAIRED Runtime Dependencies, got ${JSON.stringify(depRow)}`);
+  assert.ok(srvRow && srvRow.status === 'HEALTHY', `Expected HEALTHY server smoke test after repair, got ${JSON.stringify(srvRow)}`);
+  assert.strictEqual(errors, 0, `Expected 0 errors after repair, got ${errors} (${JSON.stringify(records)})`);
+  assert.ok(repairs >= 1, 'Expected repairs >= 1');
+  const resolved = require.resolve('langsmith/run_trees', {
+    paths: [path.join(SKILLS_DB_DIR, 'node_modules', '@langchain', 'core')]
+  });
+  const realNm = fs.realpathSync(path.join(SKILLS_DB_DIR, 'node_modules'));
+  assert.ok(fs.realpathSync(resolved).startsWith(realNm + path.sep), `Expected langsmith inside mirror node_modules, got ${resolved}`);
+}
+
+function testDoctorDependencyRepairAndServerSmoke(): void {
+  console.log('\n=== 5. Doctor Runtime Dependency Repair & Server Smoke ===');
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-doctor-deps-'));
+  try {
+    const konohaDir = path.join(tmpHome, '.konoha');
+    fs.mkdirSync(konohaDir, { recursive: true });
+    for (const rel of ['dist', 'packages', 'apps', 'package.json', 'migrations', 'patches', 'assets']) {
+      fs.cpSync(path.join(ROOT, rel), path.join(konohaDir, rel), { recursive: true, dereference: true });
+    }
+    fs.copyFileSync(path.join(ROOT, 'src', 'mcp_tool_manifest.json'), path.join(konohaDir, 'dist', 'src', 'mcp_tool_manifest.json'));
+    fs.copyFileSync(path.join(ROOT, 'src', 'file_tools_launcher.sh'), path.join(konohaDir, 'dist', 'src', 'file_tools_launcher.sh'));
+    fs.writeFileSync(path.join(konohaDir, '.package_root'), `${ROOT}\n`, 'utf8');
+
+    const nm = path.join(konohaDir, 'node_modules');
+    const scope = path.join(nm, '@konoha');
+    fs.mkdirSync(scope, { recursive: true });
+    for (const entry of fs.readdirSync(path.join(ROOT, 'node_modules'))) {
+      if (entry === '@konoha' || entry === '.pnpm' || entry === 'langsmith' || entry === '@langchain') continue;
+      const srcEntry = path.join(ROOT, 'node_modules', entry);
+      if (entry.startsWith('@') && fs.statSync(srcEntry).isDirectory()) {
+        const destScope = path.join(nm, entry);
+        fs.mkdirSync(destScope, { recursive: true });
+        for (const subPkg of fs.readdirSync(srcEntry)) {
+          fs.symlinkSync(path.join(srcEntry, subPkg), path.join(destScope, subPkg), process.platform === 'win32' ? 'junction' : 'dir');
+        }
+      } else {
+        fs.symlinkSync(srcEntry, path.join(nm, entry), process.platform === 'win32' ? 'junction' : 'dir');
+      }
+    }
+    for (const pkgName of fs.readdirSync(path.join(konohaDir, 'packages'))) {
+      fs.symlinkSync(path.join(konohaDir, 'packages', pkgName), path.join(scope, pkgName), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    for (const appName of fs.readdirSync(path.join(konohaDir, 'apps'))) {
+      fs.symlinkSync(path.join(konohaDir, 'apps', appName), path.join(scope, appName), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    fs.mkdirSync(path.join(nm, '@langchain'), { recursive: true });
+    const coreReal = fs.realpathSync(path.join(ROOT, 'node_modules', '@langchain', 'core'));
+    fs.cpSync(coreReal, path.join(nm, '@langchain', 'core'), { recursive: true, dereference: true });
+    for (const lcPkg of fs.readdirSync(path.join(ROOT, 'node_modules', '@langchain'))) {
+      if (lcPkg === 'core') continue;
+      fs.symlinkSync(path.join(ROOT, 'node_modules', '@langchain', lcPkg), path.join(nm, '@langchain', lcPkg), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+
+    const childEnv = { ...process.env, HOME: tmpHome, USERPROFILE: tmpHome, KONOHA_HOME: konohaDir };
+    delete (childEnv as Record<string, string | undefined>).NODE_PATH;
+    execFileSync(process.execPath, [__filename, '--repair-deps-child'], {
+      cwd: ROOT,
+      env: childEnv,
+      stdio: 'inherit'
+    });
+    console.log('  ✓ Doctor detected missing langsmith/run_trees, repaired @langchain/core from .package_root, and verified server.js MCP smoke');
+  } finally {
+    rmSyncWithRetry(tmpHome, { recursive: true, force: true });
+  }
+}
+
 function run(): void {
   console.log('Running test_doctor_surface merged suite...');
   testDoctor3dIsolation();
   testDoctorClientCoverage();
   testDoctorEmbeddingHealth();
   testDoctorGrammarRepair();
+  testDoctorDependencyRepairAndServerSmoke();
   console.log('\nAll test_doctor_surface assertions passed cleanly!');
 }
 

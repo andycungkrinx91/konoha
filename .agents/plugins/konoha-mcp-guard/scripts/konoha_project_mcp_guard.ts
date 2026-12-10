@@ -77,24 +77,33 @@ interface HitlModuleApi {
  * scripts/, symlinked, or copied inside .agents/plugins/konoha-mcp-guard/scripts/.
  */
 function _resolveSrcModule<T>(relativePath: string): T {
+  const fileNames = relativePath.endsWith('.js')
+    ? [relativePath, relativePath.replace(/\.js$/, '.ts')]
+    : [relativePath];
+  const subDirs = [path.join('dist', 'src'), 'dist', 'src'];
+  const tryRoot = (root: string): T | null => {
+    for (const sub of subDirs) {
+      for (const fileName of fileNames) {
+        const candidate = path.join(root, sub, fileName);
+        if (fs.existsSync(candidate)) return require(candidate) as T;
+      }
+    }
+    return null;
+  };
   const staticRoots = [
     path.resolve(__dirname, '..'),
     path.resolve(__dirname, '..', '..', '..', '..'),
     path.resolve(__dirname, '..', '..')
   ];
   for (const root of staticRoots) {
-    for (const sub of [path.join('dist', 'src'), 'dist', 'src']) {
-      const candidate = path.join(root, sub, relativePath);
-      if (fs.existsSync(candidate)) return require(candidate) as T;
-    }
+    const hit = tryRoot(root);
+    if (hit) return hit;
   }
   for (const startDir of [__dirname, process.cwd()]) {
     let dir = path.resolve(startDir);
     for (let depth = 0; depth < 16 && dir; depth++) {
-      for (const sub of [path.join('dist', 'src'), 'dist', 'src']) {
-        const candidate = path.join(dir, sub, relativePath);
-        if (fs.existsSync(candidate)) return require(candidate) as T;
-      }
+      const hit = tryRoot(dir);
+      if (hit) return hit;
       const parent = path.dirname(dir);
       if (parent === dir) break;
       dir = parent;

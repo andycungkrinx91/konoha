@@ -32,8 +32,15 @@ export interface FileInfoResult {
 }
 
 function countLines(filePath: string): number {
-  const content = fs.readFileSync(filePath, 'utf8');
-  return (content.match(/\n/g) || []).length + (content.endsWith('\n') ? 0 : 1);
+  const buf = fs.readFileSync(filePath);
+  if (buf.length === 0) return 0;
+  let newlines = 0;
+  let pos = 0;
+  while ((pos = buf.indexOf(0x0A, pos)) !== -1) {
+    newlines++;
+    pos++;
+  }
+  return buf[buf.length - 1] === 0x0A ? newlines : newlines + 1;
 }
 
 function _buildMissingFileInfo(filePath: string, args: FileInfoArgs): FileInfoResult {

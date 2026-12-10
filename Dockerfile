@@ -1,4 +1,4 @@
-# Konoha MCP Orchestrator — Production Docker Container (v2.2.28)
+# Konoha MCP Orchestrator — Production Docker Container (v2.2.29)
 FROM node:24-slim AS base
 
 ENV NODE_ENV=production \

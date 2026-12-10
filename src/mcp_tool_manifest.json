@@ -27,7 +27,7 @@
           "max_lines": {
             "type": "number",
             "minimum": 1,
-            "maximum": 200
+            "maximum": 150
           }
         },
         "anyOf": [
@@ -194,6 +194,20 @@
           },
           "dir_path": {
             "type": "string"
+          },
+          "page": {
+            "type": "number",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "page_size": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000
           }
         },
         "anyOf": [
@@ -376,6 +390,28 @@
             "items": {
               "type": "string"
             }
+          },
+          "limit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "offset": {
+            "type": "number",
+            "minimum": 0
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "skill",
+              "reference"
+            ]
+          },
+          "filter": {
+            "type": "string"
+          },
+          "include_references": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -426,18 +462,14 @@
         "type": "object",
         "properties": {
           "skills": {
-            "description": "Skill name, comma-separated names, or array of skill names to load."
+            "description": "Skill name(s) to load."
           },
           "skill": {
-            "type": "string",
-            "description": "Alias for skills (single skill name)."
+            "type": "string"
           },
-          "names": {
-            "description": "Alias for skills (array or comma-separated names)."
-          },
+          "names": {},
           "name": {
-            "type": "string",
-            "description": "Alias for skills (single skill name)."
+            "type": "string"
           },
           "agent": {
             "type": "string"
@@ -446,25 +478,25 @@
             "type": "number"
           },
           "budget": {
-            "type": "number",
-            "description": "Alias for token_budget."
+            "type": "number"
           },
           "section": {
             "type": "string"
+          },
+          "full": {
+            "type": "boolean"
           },
           "task_id": {
             "type": "string"
           },
           "session_id": {
-            "type": "string",
-            "description": "Session identifier."
+            "type": "string"
           },
           "client": {
             "type": "string"
           },
           "flow_hash": {
-            "type": "string",
-            "description": "Flow hash identifier for turn-by-turn skill binding."
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -1108,13 +1140,13 @@
             "type": "number",
             "minimum": 1,
             "maximum": 5,
-            "description": "Queries per level in the deep-research loop (default 3, max 5)."
+            "description": "Queries per level (default 3, max 5)."
           },
           "depth": {
             "type": "number",
             "minimum": 1,
             "maximum": 3,
-            "description": "Levels to recurse (default 2, max 3). nextBreadth = ceil(breadth / 2)."
+            "description": "Recursion depth (default 2, max 3)."
           },
           "output_mode": {
             "type": "string",
@@ -1122,11 +1154,11 @@
               "report",
               "concise"
             ],
-            "description": "Report keeps citations and follow-ups; concise returns learnings only."
+            "description": "report = citations; concise = learnings."
           },
           "use_knowledge_cache": {
             "type": "boolean",
-            "description": "Retrieve the top-5 stored references before searching the web (default true)."
+            "description": "Check top-5 cached refs first (default true)."
           }
         },
         "additionalProperties": false
@@ -1696,25 +1728,25 @@
         "properties": {
           "project_path": {
             "type": "string",
-            "description": "Base directory (defaults to workspace root)."
+            "description": "Workspace root (default: cwd)."
           },
           "files": {
-            "description": "Specific files or comma-separated file paths to audit."
+            "description": "Files or comma-separated paths."
           },
           "changed_files": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Changed file paths to audit."
+            "description": "Changed file paths."
           },
           "task_id": {
             "type": "string",
-            "description": "Associated SDLC task ID."
+            "description": "SDLC task ID."
           },
           "strict": {
             "type": "boolean",
-            "description": "Enforce zero tolerance for any slop pattern."
+            "description": "Zero-tolerance slop check."
           },
           "gate_stage": {
             "type": "string",
@@ -1722,7 +1754,7 @@
               "intermediate",
               "final"
             ],
-            "description": "intermediate = changed + 1-hop imports; final = full repo scan."
+            "description": "intermediate = changed+1-hop; final = full repo."
           }
         },
         "additionalProperties": false
@@ -1736,23 +1768,23 @@
         "properties": {
           "flow_path": {
             "type": "string",
-            "description": "Path to the flow JSON file."
+            "description": "Flow JSON path."
           },
           "out_path": {
             "type": "string",
-            "description": "Path where the generated Playwright test file should be written."
+            "description": "Output Playwright test path."
           },
           "name": {
             "type": "string",
-            "description": "Descriptive test title for the generated test case."
+            "description": "Test case title."
           },
           "lang": {
             "type": "string",
-            "description": "Target language: 'ts' or 'js' (auto-detected if omitted)."
+            "description": "'ts' or 'js' (auto if omitted)."
           },
           "skip_verification": {
             "type": "boolean",
-            "description": "Optional flag to bypass batch pre-verification (for testing/mocking)."
+            "description": "Bypass batch pre-verification."
           }
         },
         "required": [
@@ -1771,27 +1803,27 @@
         "properties": {
           "project_path": {
             "type": "string",
-            "description": "Root path of the project containing the Playwright suite."
+            "description": "Playwright project root."
           },
           "grep": {
             "type": "string",
-            "description": "Filter test cases to run by title pattern."
+            "description": "Title filter pattern."
           },
           "last_failed": {
             "type": "boolean",
-            "description": "Only run tests that failed in the previous run."
+            "description": "Re-run failed tests only."
           },
           "max_failures": {
             "type": "integer",
-            "description": "Stop test run after N failures (default 1 during remediation)."
+            "description": "Stop after N failures (default 1)."
           },
           "headed": {
             "type": "boolean",
-            "description": "Run the project's local Playwright Chromium with a visible window when not in CI."
+            "description": "Run headed Chromium locally."
           },
           "timeout_ms": {
             "type": "integer",
-            "description": "Timeout budget in milliseconds for async QA execution."
+            "description": "Timeout in ms."
           }
         },
         "required": [
@@ -1808,15 +1840,15 @@
         "properties": {
           "agent_name": {
             "type": "string",
-            "description": "Agent archetype (e.g. 'sannin', 'kage', 'jonin')."
+            "description": "Agent archetype (e.g. 'sannin')."
           },
           "project_path": {
             "type": "string",
-            "description": "Optional project path to check for workspace-specific SOUL.md override."
+            "description": "Workspace path for SOUL.md override."
           },
           "raw": {
             "type": "boolean",
-            "description": "Return raw markdown content instead of structured JSON."
+            "description": "Return raw markdown."
           }
         },
         "additionalProperties": false
@@ -2014,15 +2046,15 @@
         "properties": {
           "input_path": {
             "type": "string",
-            "description": "Source SVG file path. Ignored when html_content is given."
+            "description": "Source SVG path."
           },
           "html_content": {
             "type": "string",
-            "description": "HTML/CSS/JS animation body; takes precedence over input_path"
+            "description": "HTML animation body (overrides input_path)"
           },
           "output_path": {
             "type": "string",
-            "description": "Destination file path (.webp, .gif or .png)"
+            "description": "Output path (.webp/.gif/.png)"
           },
           "format": {
             "type": "string",
@@ -2031,27 +2063,27 @@
               "gif",
               "png"
             ],
-            "description": "Target format (default: inferred from output_path, else webp)"
+            "description": "Format (default: from output_path or webp)"
           },
           "duration_ms": {
             "type": "number",
-            "description": "Requested duration in ms; rounded up to a whole 2.4 s edge period (default 3000)"
+            "description": "Duration in ms, 2.4s loop-aligned (default 3000)"
           },
           "duration_sec": {
             "type": "number",
-            "description": "Requested duration in seconds; same loop alignment"
+            "description": "Duration in seconds (2.4s aligned)"
           },
           "fps": {
             "type": "number",
-            "description": "Frame rate for capture (default: 15)"
+            "description": "Frame rate (default 15)"
           },
           "width": {
             "type": "number",
-            "description": "Viewport width when the source declares none (default 1600)"
+            "description": "Viewport width (default 1600)"
           },
           "height": {
             "type": "number",
-            "description": "Viewport height when the source declares none (default 900)"
+            "description": "Viewport height (default 900)"
           }
         },
         "required": [
@@ -2150,7 +2182,7 @@
         "properties": {
           "root": {
             "type": "string",
-            "description": "Repo root (default: cwd)."
+            "description": "Repo root."
           },
           "force": {
             "type": "boolean"
@@ -2188,7 +2220,7 @@
           },
           "root": {
             "type": "string",
-            "description": "Repo root (default: cwd)."
+            "description": "Repo root."
           },
           "limit": {
             "type": "number",
@@ -2223,7 +2255,7 @@
           },
           "root": {
             "type": "string",
-            "description": "Repo root (default: cwd)."
+            "description": "Repo root."
           }
         },
         "required": [
@@ -2243,7 +2275,7 @@
           },
           "root": {
             "type": "string",
-            "description": "Repo root (default: cwd)."
+            "description": "Repo root."
           },
           "start_line": {
             "type": "number",
@@ -2271,7 +2303,7 @@
           },
           "root": {
             "type": "string",
-            "description": "Repo root (default: cwd)."
+            "description": "Repo root."
           },
           "max_depth": {
             "type": "number",
@@ -2304,7 +2336,7 @@
           },
           "root": {
             "type": "string",
-            "description": "Repo root (default: cwd)."
+            "description": "Repo root."
           },
           "limit": {
             "type": "number",
@@ -2333,7 +2365,7 @@
         "properties": {
           "root": {
             "type": "string",
-            "description": "Repo root (default: cwd)."
+            "description": "Repo root."
           }
         },
         "additionalProperties": false
@@ -2347,7 +2379,7 @@
         "properties": {
           "root": {
             "type": "string",
-            "description": "Repo root (default: cwd)."
+            "description": "Repo root."
           }
         },
         "additionalProperties": false
