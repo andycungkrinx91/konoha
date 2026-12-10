@@ -60,7 +60,7 @@
   <PageHero
     title="Yamanaka Headless Forma 3D Setup"
     badgeText={`Headless Forma 3D (${statusData?.toolchain?.components?.forma_3d?.mode || 'forma-3d'})`}
-    description="Pure headless Forma 3D (forma-3d / forma-mcp) watertight geometry kernel, artistic studio refinement, and pure-script 2D/3D image & video rendering — zero Blender dependency."
+    description="Pure headless Forma 3D (forma-3d / forma-mcp) watertight geometry kernel, artistic studio refinement, and pure-script 2D/3D image & video rendering with zero Blender dependency."
   >
     {#snippet actions()}
       <div class="flex items-center gap-3">

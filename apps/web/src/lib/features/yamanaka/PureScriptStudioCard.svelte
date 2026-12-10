@@ -62,7 +62,7 @@
         Pure-Script 2D &amp; 3D Creative Engine
       </h2>
       <p class="text-xs" style="color: var(--am-ink-2);">
-        Generate 2D/3D images and cinematic videos directly from pure script — powered by headless Forma 3D (zero Blender).
+        Generate 2D/3D images and cinematic videos directly from pure script, powered by headless Forma 3D (zero Blender).
       </p>
     </div>
     <span class="am-well-pill px-2.5 py-0.5 text-[11px] font-bold" style="color: var(--am-ink-2);">
