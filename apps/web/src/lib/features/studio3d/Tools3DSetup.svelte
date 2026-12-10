@@ -28,7 +28,7 @@
     if (installing) return;
     installing = true;
     showLogModal = true;
-    installLogs = ['Initiating OS-aware Blender and DCC-MCP toolchain installer...'];
+    installLogs = ['Initiating headless Forma 3D (forma-3d / forma-mcp) toolchain installer...'];
 
     try {
       const res = await apiRequest('/api/v1/3d/setup/install', {
@@ -49,36 +49,6 @@
     }
   }
 
-  async function launchBlenderGui() {
-    try {
-      const res = await apiRequest('/api/v1/3d/setup/blender/launch', {
-        method: 'POST',
-        body: JSON.stringify({ gui: true })
-      });
-      if (res.session?.running) {
-        toast.success(`Live Blender session active (PID ${res.session.pid})`);
-      } else {
-        toast.warning(res.session?.reason || 'Could not launch Blender GUI');
-      }
-      await loadStatus();
-    } catch (err: unknown) {
-      toast.error('Failed to launch Blender: ' + getErrorMessage(err, String(err)));
-    }
-  }
-
-  async function terminateBlender() {
-    try {
-      await apiRequest('/api/v1/3d/setup/blender/close', {
-        method: 'POST',
-        body: JSON.stringify({})
-      });
-      toast.success('Live Blender session closed cleanly.');
-      await loadStatus();
-    } catch (err: unknown) {
-      toast.error('Failed to close Blender session: ' + getErrorMessage(err, String(err)));
-    }
-  }
-
   onMount(() => {
     loadStatus();
   });
@@ -88,9 +58,9 @@
   <Studio3DNav active="setup" />
   <!-- Console Page Hero -->
   <PageHero
-    title="Yamanaka 3D Toolchain Setup"
-    badgeText={`Forma ${statusData?.toolchain?.components?.forma_3d?.mode || 'forma-3d'} -> Blender ${statusData?.toolchain?.components?.blender?.version || 'runtime'}`}
-    description="Two-stage 3D toolchain: Stage 1 Forma (forma-3d / forma-mcp) watertight geometry & zero-GPU studio preview, followed by Stage 2 Blender LTS + DCC-MCP finisher polish."
+    title="Yamanaka Headless Forma 3D Setup"
+    badgeText={`Headless Forma 3D (${statusData?.toolchain?.components?.forma_3d?.mode || 'forma-3d'})`}
+    description="Pure headless Forma 3D (forma-3d / forma-mcp) watertight geometry kernel, artistic studio refinement, and pure-script 2D/3D image & video rendering — zero Blender dependency."
   >
     {#snippet actions()}
       <div class="flex items-center gap-3">
@@ -213,78 +183,35 @@
       </div>
     </div>
 
-    <!-- Component 2: Blender (version detected at runtime) -->
+    <!-- Component 2: Watertight Three.js / Manifold Kernel -->
     <div class="glass-card-3d p-6 rounded-[5px] border flex flex-col justify-between" style="background-color: var(--color-surface); border-color: var(--color-border);">
       <div>
         <div class="flex items-center justify-between mb-3">
-          <span class="text-xs font-bold uppercase tracking-wider text-accent-themed">DCC Suite</span>
-          {#if statusData?.toolchain?.components?.blender?.ready_state === 'Ready'}
-            <span class="px-2 py-0.5 text-[10px] font-extrabold rounded badge-status-success">Ready</span>
-          {:else}
-            <span class="px-2 py-0.5 text-[10px] font-extrabold rounded badge-status-warning">Not Installed</span>
-          {/if}
+          <span class="text-xs font-bold uppercase tracking-wider text-accent-themed">Mesh Kernel</span>
+          <span class="px-2 py-0.5 text-[10px] font-extrabold rounded badge-status-success">
+            {statusData?.toolchain?.components?.manifold_3d?.ready_state || 'Ready'}
+          </span>
         </div>
-        <h3 class="text-base font-extrabold" style="color: var(--color-text);">Blender {statusData?.toolchain?.components?.blender?.version || 'Not detected'}</h3>
-        <p class="text-xs mt-1" style="color: var(--color-text-muted);">Detected local installation with Principled BSDF v2, weighted normals and EEVEE/Workbench render engines.</p>
+        <h3 class="text-base font-extrabold" style="color: var(--color-text);">Headless Watertight Mesh</h3>
+        <p class="text-xs mt-1" style="color: var(--color-text-muted);">Zero-Blender headless Forma 3D refinement paired with deterministic Three.js + Manifold-3D verification.</p>
       </div>
-      <div class="mt-6 pt-3 border-t text-[11px] font-mono truncate" style="border-color: var(--color-border); color: var(--color-text-muted);" title={statusData?.toolchain?.components?.blender?.path || 'None'}>
-        Path: {statusData?.toolchain?.components?.blender?.path || 'not resolved'}
+      <div class="mt-6 pt-3 border-t text-[11px] font-mono truncate" style="border-color: var(--color-border); color: var(--color-text-muted);">
+        three@{statusData?.toolchain?.components?.three?.version || 'bundled'} · manifold-3d@{statusData?.toolchain?.components?.manifold_3d?.version || 'bundled'}
       </div>
     </div>
 
-    <!-- Component 3: DCC-MCP-Blender -->
+    <!-- Component 3: Pure-Script 2D/3D Media Renderer -->
     <div class="glass-card-3d p-6 rounded-[5px] border flex flex-col justify-between" style="background-color: var(--color-surface); border-color: var(--color-border);">
       <div>
         <div class="flex items-center justify-between mb-3">
-          <span class="text-xs font-bold uppercase tracking-wider text-accent-themed">Agentic Bridge</span>
-          {#if statusData?.toolchain?.components?.dcc_mcp_blender?.ready_state === 'Ready'}
-            <span class="px-2 py-0.5 text-[10px] font-extrabold rounded badge-status-success">Ready</span>
-          {:else}
-            <span class="px-2 py-0.5 text-[10px] font-extrabold rounded badge-status-warning">Not Installed</span>
-          {/if}
+          <span class="text-xs font-bold uppercase tracking-wider text-accent-themed">Creative Studio</span>
+          <span class="px-2 py-0.5 text-[10px] font-extrabold rounded badge-status-success">Unlocked</span>
         </div>
-        <h3 class="text-base font-extrabold" style="color: var(--color-text);">DCC-MCP-Blender</h3>
-        <p class="text-xs mt-1" style="color: var(--color-text-muted);">Python bridge verified inside Blender enabling autonomous 6-step agentic refinement streaming.</p>
+        <h3 class="text-base font-extrabold" style="color: var(--color-text);">Pure-Script 2D &amp; 3D Media</h3>
+        <p class="text-xs mt-1" style="color: var(--color-text-muted);">Generates 2D images, 2D cinematic videos, 3D Forma renders, and 3D 360° orbital showcase videos directly from script.</p>
       </div>
       <div class="mt-6 pt-3 border-t text-[11px] font-mono" style="border-color: var(--color-border); color: var(--color-text-muted);">
-        Package: dcc-mcp-blender@{statusData?.toolchain?.components?.dcc_mcp_blender?.version || 'not installed'}
-      </div>
-    </div>
-  </div>
-
-  <!-- Live Blender Session Control Card -->
-  <div class="glass-card-3d p-6 rounded-[5px] border" style="background-color: var(--color-surface); border-color: var(--color-border);">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <div class="flex items-center gap-2">
-          <h3 class="text-sm font-bold" style="color: var(--color-text);">
-            Agentic Blender Session: {statusData?.live_session?.running ? `Running (PID ${statusData.live_session.pid})` : 'Inactive'}
-          </h3>
-        </div>
-        <p class="text-xs mt-1" style="color: var(--color-text-muted);">
-          System-wide singleton session. You can launch a visible GUI window for interactive inspection or terminate lingering sessions.
-        </p>
-      </div>
-
-      <div class="flex items-center gap-3">
-        {#if statusData?.live_session?.running}
-          <button
-            type="button"
-            onclick={terminateBlender}
-            class="btn-3d px-3 py-1.5 rounded-[5px] text-xs font-bold badge-status-danger hover:bg-red-500/20 transition-all cursor-pointer"
-          >
-            Terminate Session
-          </button>
-        {:else}
-          <button
-            type="button"
-            onclick={launchBlenderGui}
-            class="btn-3d px-3 py-1.5 rounded-[5px] text-xs font-bold border transition-all cursor-pointer"
-            style="background-color: var(--color-surface); border-color: var(--color-border); color: var(--color-text);"
-          >
-            Launch GUI Session
-          </button>
-        {/if}
+        Modes: 2d_image · 2d_video · 3d_image · 3d_video
       </div>
     </div>
   </div>

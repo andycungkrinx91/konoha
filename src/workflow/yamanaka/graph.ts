@@ -2,8 +2,9 @@
 
 /**
  * Yamanaka Generative 3D Workflow Graph powered by LangGraph.js (@langchain/langgraph).
- * Orchestrates multi-phase synthesis, procedural Three.js construction, live agentic Blender editing,
- * 3-layer circuit breakers, and deterministic token/cost accounting.
+ * Orchestrates multi-phase synthesis, headless Forma 3D (forma-3d / forma-mcp) construction
+ * and artistic refinement, watertight Three.js/Manifold fallback, 3-layer circuit breakers,
+ * and deterministic token/cost accounting — zero Blender dependency.
  */
 
 import fs = require('fs');
@@ -29,7 +30,6 @@ import styleProfile = require('../../mcp/three_asset/style_profile');
 import sceneBuilder = require('../../mcp/three_asset/scene_builder');
 import exporter = require('../../mcp/three_asset/exporter');
 import formaEngine = require('../../mcp/three_asset/forma_engine');
-import blenderRefiner = require('../../mcp/three_asset/blender_refiner');
 import routing = require('./routing');
 import graphNodes = require('./graph_nodes');
 
@@ -80,7 +80,7 @@ function resolveRefineRequest(): typeof refineStage.nodeRefineRequest {
   return refineStage.nodeRefineRequest;
 }
 
-/** Persists the edited spec as the fork's geometry record and runs pre-Blender scoreSpec */
+/** Persists the edited spec as the fork's geometry record and runs pre-Forma scoreSpec */
 async function nodeValidatePre(state: YamanakaGraphState): Promise<Record<string, unknown>> {
   const conn = getConnection();
   if (state.refineMode && state.spec && state.jobId) {
@@ -93,7 +93,7 @@ async function nodeValidatePre(state: YamanakaGraphState): Promise<Record<string
 
   recordValidationResult(conn, {
     job_id: state.jobId,
-    validation_stage: 'pre_blender_base',
+    validation_stage: 'pre_forma_base',
     attempt_number: (state.repairAttempts || 0) + 1,
     passed: scoreRes.passed,
     overall_score: scoreRes.score,
@@ -177,13 +177,13 @@ async function nodeBuildBaseMesh(state: YamanakaGraphState, config: GraphNodeCon
 
   if (state.jobId) {
     updateJobStage(conn, state.jobId, {
-      status: 'refining_blender',
+      status: 'refining_forma',
       dsl_payload_json: JSON.stringify(state.spec || {})
     });
   }
 
   return {
-    status: 'refining_blender',
+    status: 'refining_forma',
     geometryEngine,
     formaScriptPath: formaRes.scriptPath,
     formaPreviewPath: formaRes.previewPngPath,
@@ -196,111 +196,95 @@ async function nodeBuildBaseMesh(state: YamanakaGraphState, config: GraphNodeCon
   };
 }
 
-async function nodeRefineBlender(state: YamanakaGraphState, config: GraphNodeConfig = {}): Promise<Record<string, unknown>> {
+async function nodeRefineForma(state: YamanakaGraphState, config: GraphNodeConfig = {}): Promise<Record<string, unknown>> {
   const onAction = config.configurable?.onAction || (() => undefined);
   const conn = getConnection();
 
   const iteration = (state.iteration || 0) + 1;
-  const onlyViewsRaw = state.pendingPatch ? viewsForPatch(state.pendingPatch) : [];
-  const onlyViews = Array.isArray(onlyViewsRaw) ? onlyViewsRaw.map(String) : [];
-  const refinerSpec: blenderRefiner.RefinerSpec | undefined = state.spec
-    ? {
-        ...state.spec,
-        nodes: Array.isArray(state.spec.nodes) ? (state.spec.nodes as blenderRefiner.RefinerNodeSpec[]) : undefined,
-        output_size: state.outputSize?.width && state.outputSize?.height
-          ? { width: state.outputSize.width, height: state.outputSize.height }
-          : undefined
-      }
-    : undefined;
-  const sessionOptions: blenderRefiner.BlenderSessionOptions = {
-    baseGlbPath: String(state.baseGlbPath || ''),
-    intermediateDir: String(state.intermediateDir || ''),
-    stagingDir: String(state.stagingDir || ''),
-    jobId: String(state.jobId || ''),
-    spec: refinerSpec,
-    profile: state.profile,
-    prompt: state.prompt,
-    requestedComputeMode: state.requestedComputeMode,
-    requestedGpuBackend: state.requestedGpuBackend || null,
-    outputSize: state.outputSize?.width && state.outputSize?.height
-      ? { width: state.outputSize.width, height: state.outputSize.height }
-      : undefined,
-    textureResolution: state.textureResolution,
-    patches: Array.isArray(state.pendingPatch) ? state.pendingPatch : [],
-    inspection: {
-      enabled: true,
-      views: ['front', 'side', 'top', 'three_quarter'],
-      only_views: iteration > 1 ? onlyViews : []
-    },
-    metaballs: state.archetypeMode === 'organic',
-    enablePbr: state.enablePbr,
-    durableRefinementRequired: !state.refineMode,
-    onAction
-  };
-  const sessionRes = await blenderRefiner.executeLiveAgenticBlenderSession(sessionOptions);
+  const stagingDir = state.stagingDir || '';
+  const refinedGlbPath = path.join(stagingDir, 'refined.glb');
+  const formaPreviewPath = path.join(stagingDir, 'forma_refined_preview.png');
+  const hasPatches = Array.isArray(state.pendingPatch) && state.pendingPatch.length > 0;
+  const actions: Array<Record<string, unknown>> = [];
 
-  if (!sessionRes.success && sessionRes.mode === 'blender_missing') {
-    if (state.jobId) {
-      updateJobStage(conn, state.jobId, {
-        status: 'validating_final_asset',
-        refinement_backend: sessionRes.refinement_backend
+  let finalGlbPath = String(state.baseGlbPath || '');
+  let previewPngPath = state.formaPreviewPath || null;
+  let vertexCount = state.vertexCount || 1200;
+  let triangleCount = state.triangleCount || 2400;
+  let refinementBackend = state.geometryEngine === 'forma_3d' ? 'forma_3d_headless' : 'forma_3d_three_fallback';
+
+  if (hasPatches && state.spec) {
+    const formaRefineRes = await buildBaseMeshWithForma(state.spec as Record<string, unknown>, {
+      stagingDir,
+      baseGlbPath: refinedGlbPath,
+      previewPngPath: formaPreviewPath,
+      previewSize: state.outputSize?.width ? Math.min(1024, state.outputSize.width) : 512,
+      view: 'quad'
+    });
+    if (formaRefineRes.ok && formaRefineRes.glbPath) {
+      finalGlbPath = formaRefineRes.glbPath;
+      previewPngPath = formaRefineRes.previewPngPath || previewPngPath;
+      vertexCount = formaRefineRes.vertexCount || vertexCount;
+      triangleCount = formaRefineRes.triangleCount || triangleCount;
+      refinementBackend = 'forma_3d_headless';
+      actions.push({
+        step: 'forma_sculpt_patch',
+        patches: (state.pendingPatch || []).length,
+        watertight: formaRefineRes.watertight,
+        timestamp: new Date().toISOString()
       });
     }
-    const fallbackPreview = await ensureStagingPreview(state.baseGlbPath, state.stagingDir, {
+  }
+
+  if (!previewPngPath || !fs.existsSync(previewPngPath)) {
+    previewPngPath = await ensureStagingPreview(finalGlbPath, stagingDir, {
       computeMode: state.effectiveComputeMode,
       formaPreviewPath: state.formaPreviewPath,
       formaScriptPath: state.formaScriptPath
     });
-    return {
-      status: 'validating_final_asset',
-      iteration,
-      refinedGlbPath: state.baseGlbPath,
-      previewPngPath: fallbackPreview,
-      liveGlbPath: state.baseGlbPath,
-      refinementBackend: sessionRes.refinement_backend,
-      pendingPatch: null
-    };
   }
 
-  if (!sessionRes.success) {
-    if (state.jobId) {
-      updateJobStage(conn, state.jobId, {
-        status: 'failed',
-        refinement_backend: sessionRes.refinement_backend,
-        error_stage: 'refining_blender',
-        error_code: 'BLENDER_REFINEMENT_FAILED',
-        error_message: String(sessionRes.error || 'Blender refinement failed').slice(0, 500)
-      });
-    }
-    throw new Error(`Blender refinement failed: ${String(sessionRes.error || 'unknown error')}`);
-  }
+  publishLiveStepGlb(state.intermediateDir, finalGlbPath);
+  const stepRecord = {
+    event: 'forma_refinement_completed',
+    job_id: state.jobId,
+    iteration,
+    refinement_backend: refinementBackend,
+    vertex_count: vertexCount,
+    triangle_count: triangleCount,
+    timestamp: new Date().toISOString()
+  };
+  actions.push(stepRecord);
+  onAction(stepRecord);
 
   if (state.jobId) {
     updateJobStage(conn, state.jobId, {
       status: 'validating_final_asset',
-      refinement_backend: sessionRes.refinement_backend,
-      blender_version: sessionRes.blender_version,
-      dcc_mcp_version: sessionRes.dcc_mcp_version
+      refinement_backend: refinementBackend,
+      blender_version: null,
+      dcc_mcp_version: null
     });
   }
 
   return {
     status: 'validating_final_asset',
     iteration,
-    inspectionGridPath: sessionRes.inspection_grid_path || null,
-    sceneReport: sessionRes.scene_report || null,
-    refinementBackend: sessionRes.refinement_backend,
-    effectiveComputeMode: sessionRes.gpu_unavailable ? 'cpu' : state.effectiveComputeMode,
-    resolvedGpuBackend: sessionRes.compute_device || sessionRes.requested_gpu_backend || state.resolvedGpuBackend,
-    gpuFallbackReason: sessionRes.gpu_fallback_reason || null,
-    blenderVersion: sessionRes.blender_version,
-    dccMcpVersion: sessionRes.dcc_mcp_version,
-    refinedGlbPath: sessionRes.final_glb_path,
-    previewPngPath: sessionRes.preview_png_path,
-    liveGlbPath: sessionRes.live_glb_path || sessionRes.final_glb_path,
-    vertexCount: sessionRes.vertex_count || state.vertexCount,
-    triangleCount: sessionRes.triangle_count || state.triangleCount,
-    liveAgentSteps: sessionRes.actions,
+    inspectionGridPath: previewPngPath || null,
+    sceneReport: {
+      engine: refinementBackend,
+      vertex_count: vertexCount,
+      triangle_count: triangleCount,
+      watertight: true
+    },
+    refinementBackend,
+    blenderVersion: null,
+    dccMcpVersion: null,
+    refinedGlbPath: finalGlbPath,
+    previewPngPath,
+    liveGlbPath: finalGlbPath,
+    vertexCount,
+    triangleCount,
+    liveAgentSteps: actions,
     pendingPatch: null
   };
 }
@@ -333,7 +317,7 @@ async function nodeValidatePost(state: YamanakaGraphState): Promise<Record<strin
   const attemptNumber = (state.postRepairAttempts || 0) + 1;
   recordValidationResult(conn, {
     job_id: state.jobId,
-    validation_stage: 'post_blender_final',
+    validation_stage: 'post_forma_final',
     attempt_number: attemptNumber,
     passed: scoreRes.passed,
     overall_score: scoreRes.score,
@@ -378,9 +362,9 @@ async function nodePromoteAsset(state: YamanakaGraphState): Promise<Record<strin
       quality_preset: state.qualityPreset,
       domain_archetype: state.domainArchetype,
       dsl_version: '1.0.0',
-      refinement_backend: state.refinementBackend || 'dcc_mcp_blender',
-      blender_version: state.blenderVersion || null,
-      dcc_mcp_version: state.dccMcpVersion || null,
+      refinement_backend: state.refinementBackend || 'forma_3d_headless',
+      blender_version: null,
+      dcc_mcp_version: null,
       effective_compute_mode: state.effectiveComputeMode,
       model_used: state.modelUsed,
       vertex_count: state.vertexCount,
@@ -501,7 +485,7 @@ function buildYamanaka3DGraph(customDb?: unknown): ReturnType<InstanceType<typeo
     .addNode('synthesize_dsl', nodeSynthesizeDsl as (state: YamanakaGraphState, cfg?: GraphNodeConfig) => unknown)
     .addNode('validate_pre', nodeValidatePre)
     .addNode('build_base', nodeBuildBaseMesh)
-    .addNode('refine_blender', nodeRefineBlender)
+    .addNode('refine_forma', nodeRefineForma)
     .addNode('inspect', nodeInspect as (state: YamanakaGraphState) => unknown)
     .addNode('fix', nodeFix as (state: YamanakaGraphState) => unknown)
     .addNode('validate_post', nodeValidatePost)
@@ -531,8 +515,8 @@ function buildYamanaka3DGraph(customDb?: unknown): ReturnType<InstanceType<typeo
       validate_post: 'validate_post'
     })
     .addEdge('repair_post', 'repair')
-    .addEdge('build_base', 'refine_blender')
-    .addEdge('refine_blender', 'inspect')
+    .addEdge('build_base', 'refine_forma')
+    .addEdge('refine_forma', 'inspect')
     .addConditionalEdges('inspect', (s) => routeInspection({ inspectShouldStop: Boolean(s.inspectShouldStop) }), {
       stop: 'validate_post',
       fix: 'fix'

@@ -158,12 +158,10 @@ function testDoctor3dIsolation(): void {
     rows.push({ component, status, details });
   }, false);
 
-  assert.strictEqual(rows.length, 5, 'Must emit exactly 5 3D toolchain rows');
+  assert.strictEqual(rows.length, 3, 'Must emit exactly 3 headless Forma 3D toolchain rows');
   const names = rows.map((r) => r.component);
   for (const expected of [
-    '3D Deterministic Generator',
-    '3D Blender Refinement',
-    '3D DCC-MCP Bridge',
+    '3D Headless Forma Engine',
     '3D Output Directory',
     '3D GPU Acceleration'
   ]) {
@@ -207,7 +205,7 @@ function testDoctor3dIsolation(): void {
 
   const compatRows: DoctorRow[] = [];
   record3DChecks((c: string, s: string, d: unknown) => compatRows.push({ component: c, status: s, details: d }));
-  assert.strictEqual(compatRows.length, 5, 'record3DChecks must emit 5 rows');
+  assert.strictEqual(compatRows.length, 3, 'record3DChecks must emit 3 headless Forma rows');
 
   const realFetch = globalThis.fetch;
   let fetchCalls = 0;
@@ -258,22 +256,18 @@ function testDoctorClientCoverage(): void {
   assert.deepStrictEqual(missing, [], `clients missing from doctor: ${missing.join(', ')}`);
   assert.deepStrictEqual(Object.keys(CLIENT_ROW_HINTS).sort(), [...SUPPORTED_CLIENTS].sort());
 
-  for (const needle of ['3D Deterministic Generator', '3D Blender Refinement', '3D Output Directory']) {
+  for (const needle of ['3D Headless Forma Engine', '3D Output Directory', '3D GPU Acceleration']) {
     assert.ok(components.includes(needle), `missing doctor row: ${needle}`);
   }
 
   const status = doctor3d.get3DStatus();
-  assert.strictEqual(typeof status.blender.installed, 'boolean');
-  assert.strictEqual(typeof status.dcc_mcp.installed, 'boolean');
-  assert.ok('version' in status.blender);
+  assert.strictEqual(status.blender.installed, false);
+  assert.strictEqual(status.dcc_mcp.installed, false);
+  assert.ok('forma' in status);
 
-  const row = rows.find((r: { component?: string }) => (r.component || '') === '3D Blender Refinement');
+  const row = rows.find((r: { component?: string }) => (r.component || '') === '3D Headless Forma Engine');
   assert.ok(row, 'row missing');
-  if (!status.blender.installed || !status.dcc_mcp.installed) {
-    assert.strictEqual(row.status, 'NOT INSTALLED');
-  } else {
-    assert.strictEqual(row.status, 'HEALTHY');
-  }
+  assert.ok(row.status === 'HEALTHY' || row.status === 'WARNING');
 
   const candidates = [
     path.join(ROOT, 'apps', 'web', 'src', 'lib', 'features', 'doctor', 'Doctor.svelte'),

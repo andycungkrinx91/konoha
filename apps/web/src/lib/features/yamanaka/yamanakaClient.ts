@@ -58,3 +58,39 @@ export async function startAnimeRenderJob(
 export async function listAnimeRenderJobs(): Promise<{ success: boolean; jobs: AnimeRenderJobSummary[] }> {
   return apiRequest('/api/v1/yamanaka/anime/jobs');
 }
+
+export interface CreativeGeneratePayload {
+  prompt: string;
+  output_type: '2d_image' | '2d_video' | '3d_image' | '3d_video';
+  art_style?: string;
+  width?: number;
+  height?: number;
+  fps?: number;
+  duration_sec?: number;
+}
+
+export interface CreativeGenerateResponse {
+  success: boolean;
+  job_id: string;
+  engine: string;
+  output_type: '2d_image' | '2d_video' | '3d_image' | '3d_video';
+  art_style: string;
+  image_url?: string | null;
+  svg_url?: string | null;
+  video_url?: string | null;
+  script_url?: string | null;
+  glb_path?: string | null;
+  forma_script_path?: string | null;
+  blender_used: boolean;
+  warnings?: string[];
+  error?: string;
+}
+
+export async function generateCreativePureScript(
+  payload: CreativeGeneratePayload
+): Promise<CreativeGenerateResponse> {
+  return apiRequest('/api/v1/yamanaka/creative/generate', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}

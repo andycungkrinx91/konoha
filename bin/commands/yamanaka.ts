@@ -52,6 +52,8 @@ interface ParsedYamanakaArgs {
   run: boolean;
   preset?: string;
   mode?: string;
+  outputType?: string;
+  artStyle?: string;
   quality?: string;
   compute?: string;
   polycount?: string;
@@ -90,6 +92,8 @@ ${C.bold}PRESETS${C.reset}
 ${C.bold}OPTIONS${C.reset}
   --preset <name>       Preset id (product_shot, character, room, logo_3d, cinematic)
   --mode <2d|3d>        Target rendering mode override
+  --output-type <type>  Pure-script target (2d_image, 2d_video, 3d_image, 3d_video)
+  --style <name>        Art direction (makoto_shinkai, ghibli_painterly, cyberpunk_noir, ukiyo_e_ink, dark_fantasy_cel, synthwave_vector, surrealist_dreamscape)
   --quality <level>     Quality level override (low, normal, high, ultra)
   --compute <mode>      Compute device preference (auto, cpu, gpu)
   --polycount <n>       Target mesh triangle count override
@@ -128,6 +132,14 @@ function parseYamanakaArgs(args: string[] = []): ParsedYamanakaArgs {
       result.mode = args[++i];
     } else if (arg.startsWith('--mode=')) {
       result.mode = arg.slice('--mode='.length);
+    } else if (arg === '--output-type' && args[i + 1]) {
+      result.outputType = args[++i];
+    } else if (arg.startsWith('--output-type=')) {
+      result.outputType = arg.slice('--output-type='.length);
+    } else if (arg === '--style' && args[i + 1]) {
+      result.artStyle = args[++i];
+    } else if (arg.startsWith('--style=')) {
+      result.artStyle = arg.slice('--style='.length);
     } else if (arg === '--quality' && args[i + 1]) {
       result.quality = args[++i];
     } else if (arg.startsWith('--quality=')) {
@@ -223,15 +235,28 @@ async function cmdYamanaka(args: string[] = []): Promise<void> {
       enable_pbr: resolved.enable_pbr
     });
 
-    if (parsed.run && resolved.mode === '3d') {
-      const result = await graphMod.runYamanaka3DGraph(graphInputs);
+    if (parsed.run) {
+      const workflowsMod = requireSrcModule<{
+        dispatchYamanakaCreativeWorkflow: (opts: Record<string, unknown>) => Promise<Record<string, unknown>>;
+      }>('workflow/yamanaka/workflows');
+      const result = await workflowsMod.dispatchYamanakaCreativeWorkflow({
+        ...graphInputs,
+        prompt: parsed.prompt,
+        mode: resolved.mode,
+        output_type: parsed.outputType,
+        art_style: parsed.artStyle,
+        preset: parsed.preset
+      });
       if (parsed.json) {
-        process.stdout.write(`${JSON.stringify({ ok: true, preset: resolved.preset?.id ?? null, mode: resolved.mode, result }, null, 2)}\n`);
+        process.stdout.write(`${JSON.stringify({ ok: Boolean(result.success), preset: resolved.preset?.id ?? null, mode: resolved.mode, result }, null, 2)}\n`);
         return;
       }
-      header('Yamanaka 3D Generation Complete');
-      log(`  Preset: ${resolved.preset?.id ?? 'none'}  Mode: ${resolved.mode}  Status: ${String(result.status ?? 'done')}`);
-      if (result.output_path) log(`  Output: ${String(result.output_path)}`);
+      header('Yamanaka Pure-Script Creative Generation Complete');
+      log(`  Preset: ${resolved.preset?.id ?? 'none'}  Type: ${String(result.output_type ?? resolved.mode)}  Style: ${String(result.art_style ?? 'auto')}`);
+      if (result.image_path) log(`  Image:  ${String(result.image_path)}`);
+      if (result.svg_path) log(`  SVG:    ${String(result.svg_path)}`);
+      if (result.video_path) log(`  Video:  ${String(result.video_path)}`);
+      if (result.glb_path) log(`  3D GLB: ${String(result.glb_path)}`);
       log('');
       return;
     }

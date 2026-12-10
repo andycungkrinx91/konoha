@@ -115,7 +115,7 @@ export type Synthesize2DArtResult =
       attemptedModels: string[];
     };
 
-const MAX_SVG_BYTES = 48_000;
+const MAX_SVG_BYTES = 256_000;
 const DANGEROUS_TAG_RE = /<(script|iframe|object|embed|foreignObject|audio|video|applet|meta|link|base)\b[^>]*>[\s\S]*?<\/\1>|<(script|iframe|object|embed|foreignObject|audio|video|applet|meta|link|base)\b[^>]*\/?>/gi;
 const EVENT_HANDLER_ATTR_RE = /\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
 const EXTERNAL_URI_ATTR_RE = /\s+(?:xlink:)?href\s*=\s*(?:"\s*(?:https?:|javascript:|vbscript:|data:(?!image\/(?:png|jpeg|webp);base64,))[^"]*"|'\s*(?:https?:|javascript:|vbscript:|data:(?!image\/(?:png|jpeg|webp);base64,))[^']*')/gi;

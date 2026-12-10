@@ -938,104 +938,32 @@
     },
     {
       "name": "yamanaka",
-      "description": "Delegate generative 3D and spatial asset work to Yamanaka.",
+      "description": "Pure-script 2D/3D art, video, and headless Forma 3D.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "task": {
-            "type": "string"
-          },
-          "context": {
-            "type": "string"
-          },
-          "constraints": {
-            "type": "string"
-          },
-          "skills": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "taste_dials": {
-            "type": "object"
-          },
-          "project_path": {
-            "type": "string"
-          },
-          "task_dir": {
-            "type": "string"
-          },
-          "prompt": {
-            "type": "string"
-          },
-          "instructions": {
-            "type": "string"
-          },
-          "task_id": {
-            "type": "string"
-          },
-          "session_id": {
-            "type": "string"
-          },
-          "client": {
-            "type": "string"
-          },
-          "flow_hash": {
-            "type": "string"
-          },
-          "source_mode": {
-            "type": "string",
-            "enum": [
-              "text_to_3d",
-              "image_to_3d"
-            ],
-            "description": "Text prompt or reference image."
-          },
-          "image_path": {
-            "type": "string",
-            "description": "Reference image path for image_to_3d."
-          },
-          "target_polycount": {
-            "type": "number",
-            "description": "Target triangle budget."
-          },
-          "texture_resolution": {
-            "type": "number",
-            "enum": [
-              512,
-              1024,
-              2048,
-              4096
-            ],
-            "description": "PBR texture resolution."
-          },
-          "compute": {
-            "type": "string",
-            "enum": [
-              "auto",
-              "gpu",
-              "cpu"
-            ],
-            "description": "Compute device preference."
-          },
-          "preset": {
-            "type": "string",
-            "enum": [
-              "product_shot",
-              "character",
-              "room",
-              "logo_3d",
-              "cinematic"
-            ]
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "2d",
-              "3d"
-            ]
-          }
+          "task": { "type": "string" },
+          "context": { "type": "string" },
+          "constraints": { "type": "string" },
+          "skills": { "type": "array", "items": { "type": "string" } },
+          "taste_dials": { "type": "object" },
+          "project_path": { "type": "string" },
+          "task_dir": { "type": "string" },
+          "prompt": { "type": "string" },
+          "instructions": { "type": "string" },
+          "task_id": { "type": "string" },
+          "session_id": { "type": "string" },
+          "client": { "type": "string" },
+          "flow_hash": { "type": "string" },
+          "source_mode": { "type": "string", "enum": ["text_to_3d", "image_to_3d"] },
+          "image_path": { "type": "string" },
+          "target_polycount": { "type": "number" },
+          "texture_resolution": { "type": "number", "enum": [512, 1024, 2048, 4096] },
+          "compute": { "type": "string", "enum": ["auto", "gpu", "cpu"] },
+          "preset": { "type": "string", "enum": ["product_shot", "character", "room", "logo_3d", "cinematic"] },
+          "mode": { "type": "string", "enum": ["2d", "3d"] },
+          "output_type": { "type": "string", "enum": ["2d_image", "2d_video", "3d_image", "3d_video"] },
+          "art_style": { "type": "string" }
         },
         "additionalProperties": false
       }

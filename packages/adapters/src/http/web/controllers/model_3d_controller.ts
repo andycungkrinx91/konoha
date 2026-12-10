@@ -24,8 +24,9 @@ const computeSelector = requireHostModule<any>('mcp/three_asset/compute_selector
 const specSchema = requireHostModule<any>('mcp/three_asset/spec_schema');
 const styleProfile = requireHostModule<any>('mcp/three_asset/style_profile');
 const qualityLevels = requireHostModule<any>('mcp/three_asset/quality_levels');
-const blenderInstaller = requireHostModule<any>('mcp/three_asset/blender_installer');
-const blenderRefiner = requireHostModule<any>('mcp/three_asset/blender_refiner');
+const formaEngine = requireHostModule<any>('mcp/three_asset/forma_engine');
+const formaInstaller = requireHostModule<any>('forma_installer');
+const doctor3d = requireHostModule<any>('doctor_3d');
 const modelRouter = requireHostModule<any>('mcp/three_asset/model_router');
 const storageManager = requireHostModule<any>('mcp/three_asset/storage_manager');
 const outputSize = requireHostModule<any>('mcp/three_asset/output_size');
@@ -53,15 +54,9 @@ const {
   resolveQualityLevel,
   expandLevelOptions
 } = qualityLevels;
-const {
-  getToolchainStatus,
-  installAllTools
-} = blenderInstaller;
-const {
-  getLiveBlenderStatus,
-  closeLiveBlenderSession,
-  ensureLiveBlenderSession
-} = blenderRefiner;
+const { getFormaStatus } = formaEngine;
+const { ensureFormaInstalled } = formaInstaller;
+const { get3DStatus } = doctor3d;
 const {
   discoverAll3DModels
 } = modelRouter;
@@ -129,20 +124,36 @@ function _broadcastJobEvent(jobId: string, eventData: AnyRec): void {
   }
 }
 
+function _buildFormaToolchainSummary(): AnyRec {
+  const forma = getFormaStatus();
+  const status3d = get3DStatus();
+  return {
+    engine: 'forma_3d_headless',
+    blender_removed: true,
+    ready: Boolean(forma?.available || (status3d?.threeVer && status3d?.manifoldVer)),
+    components: {
+      forma_3d: forma,
+      three: { installed: Boolean(status3d?.threeVer), version: status3d?.threeVer || null, ready_state: status3d?.threeVer ? `Ready (${status3d.threeVer})` : 'Missing' },
+      manifold_3d: { installed: Boolean(status3d?.manifoldVer), version: status3d?.manifoldVer || null, ready_state: status3d?.manifoldVer ? `Ready (${status3d.manifoldVer})` : 'Missing' }
+    }
+  };
+}
+
 async function _handleGetSetupStatus(res: ServerResponse): Promise<unknown> {
   try {
     const conn = getConnection();
     try {
       const hardware = detectComputeHardware();
-      const toolchain = getToolchainStatus();
-      const liveSession = getLiveBlenderStatus();
+      const toolchain = _buildFormaToolchainSummary();
       const telemetry = get3DTokenTelemetry(conn, 'all');
 
       return sendJson(res, 200, {
         success: true,
+        engine: 'forma_3d_headless',
+        blender_removed: true,
         hardware,
         toolchain,
-        live_session: liveSession,
+        live_session: { running: false, removed: true, mode: 'forma_3d_headless' },
         telemetry
       });
     } finally {
@@ -153,20 +164,18 @@ async function _handleGetSetupStatus(res: ServerResponse): Promise<unknown> {
   }
 }
 
-async function _handleInstallTools(req: IncomingMessage, res: ServerResponse): Promise<unknown> {
+async function _handleInstallTools(_req: IncomingMessage, res: ServerResponse): Promise<unknown> {
   try {
-    const logs: unknown[] = [];
-    const onProgress = (p: unknown): void => {
-      logs.push(p);
-    };
-
-    const installRes = (await installAllTools({ onProgress })) as AnyRec;
-    const updatedStatus = getToolchainStatus();
-    const errors = (installRes.errors as unknown[]) || [];
+    const logs: string[] = ['Checking headless Forma 3D (forma-3d / forma-mcp) managed toolchain...'];
+    const installRes = (await ensureFormaInstalled()) as AnyRec;
+    logs.push(`Forma 3D installer result: ${String(installRes.mode || 'checked')} (${String(installRes.reason || 'ok')})`);
+    const updatedStatus = _buildFormaToolchainSummary();
+    const errors = installRes.ok ? [] : [String(installRes.error || installRes.reason || 'Forma 3D install warning')];
 
     return sendJson(res, 200, {
-      success: errors.length === 0,
-      components: installRes.components,
+      success: Boolean(installRes.ok || updatedStatus.ready),
+      engine: 'forma_3d_headless',
+      components: updatedStatus.components,
       updated_status: updatedStatus,
       errors,
       logs
@@ -629,20 +638,20 @@ async function handleModel3DRoutes(req: IncomingMessage & { _res?: ServerRespons
     return _handleGetModels(res);
   }
   if (pathname === '/api/v1/3d/setup/blender/launch' && method === 'POST') {
-    try {
-      const session = await ensureLiveBlenderSession({ gui: true });
-      return sendJson(res, 200, { success: true, session });
-    } catch (err) {
-      return sendSafeError(res, err, 'model3d#blender_launch');
-    }
+    return sendJson(res, 410, {
+      success: false,
+      removed: true,
+      engine: 'forma_3d_headless',
+      error: 'Blender has been removed from Yamanaka. Headless Forma 3D is active.'
+    });
   }
   if (pathname === '/api/v1/3d/setup/blender/close' && method === 'POST') {
-    try {
-      const closeRes = closeLiveBlenderSession();
-      return sendJson(res, 200, { success: true, ...(closeRes as AnyRec) });
-    } catch (err) {
-      return sendSafeError(res, err, 'model3d#blender_close');
-    }
+    return sendJson(res, 410, {
+      success: false,
+      removed: true,
+      engine: 'forma_3d_headless',
+      error: 'Blender has been removed from Yamanaka. Headless Forma 3D is active.'
+    });
   }
 
   if (pathname === '/api/v1/3d/upload-image' && method === 'POST') {

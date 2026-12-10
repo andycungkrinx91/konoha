@@ -56,6 +56,7 @@ import {
   handleUploadSourceImages,
   validateSourceImageRefs
 } from './yamanaka_source_images';
+import { handleYamanakaCreativeRoutes } from './yamanaka_creative_routes';
 
 const { sendSafeError, sendJson, parseBody } = common;
 const { COMPUTE_MODES, detectComputeHardware } = computeSelector;
@@ -648,6 +649,9 @@ function createYamanakaStudioController(deps: StudioControllerDeps = {}) {
   ): Promise<boolean> {
     const [parsedUrl, pathname, method] = routeArgs as [URL, string, string];
     if (!pathname.startsWith('/api/v1/yamanaka')) return false;
+    if (pathname.startsWith('/api/v1/yamanaka/creative')) {
+      return await handleYamanakaCreativeRoutes(req, res, pathname, method);
+    }
 
     if (pathname === '/api/v1/yamanaka/capabilities' && method === 'GET') return handleGetCapabilities(state, res);
     if (pathname === '/api/v1/yamanaka/presets' && method === 'GET') return handleGetPresets(res);
