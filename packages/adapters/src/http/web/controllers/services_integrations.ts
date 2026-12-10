@@ -13,6 +13,24 @@ const {
 
 let lastTelegramPingTime = 0;
 
+function _syncTelegramTwoWayRuntime(enabled: boolean, mode: string, botToken: string): { pollerRunning: boolean; workerRunning: boolean } {
+  const poller = require('../../../telegram/poller.js');
+  const { queueWorker } = require('@konoha/domain') as {
+    queueWorker?: { startWorker?: (o?: { unref?: boolean }) => void; stopWorker?: () => void; isWorkerRunning?: () => boolean };
+  };
+  if (enabled && mode === 'two_way' && botToken) {
+    require('../../../telegram/notifier.js');
+    if (process.env.KONOHA_DISABLE_TELEGRAM_POLLER !== '1') {
+      poller.startPoller();
+      queueWorker?.startWorker?.({ unref: true });
+    }
+  }
+  return {
+    pollerRunning: Boolean(poller.isPollerRunning()),
+    workerRunning: Boolean(queueWorker?.isWorkerRunning?.())
+  };
+}
+
 async function handleTelegramRoutes(
   req: IncomingMessage,
   res: ServerResponse,
@@ -24,12 +42,14 @@ async function handleTelegramRoutes(
     try {
       const tgConfig = require('../../../telegram/config.js');
       const poller = require('../../../telegram/poller.js');
+      const { queueWorker } = require('@konoha/domain') as { queueWorker?: { isWorkerRunning?: () => boolean } };
       const cfg = tgConfig.getTelegramConfig();
       const maskedToken = cfg.bot_token ? `${cfg.bot_token.slice(0, 8)}...` : '';
       return sendJson(res, 200, {
         ok: true, ...cfg, bot_token: maskedToken, bot_token_masked: maskedToken,
         webhook_secret: cfg.webhook_secret ? '******' : '', has_token: Boolean(cfg.bot_token),
-        poller_running: poller.isPollerRunning()
+        poller_running: poller.isPollerRunning(),
+        worker_running: Boolean(queueWorker?.isWorkerRunning?.())
       });
     } catch (err) { return sendSafeError(res, err, 'services_integrations#fail'); }
   }
@@ -39,16 +59,12 @@ async function handleTelegramRoutes(
       const poller = require('../../../telegram/poller.js');
       const body = await parseBody(req);
       const updated = tgConfig.saveTelegramConfig(body);
-      if (updated.enabled && updated.mode === 'two_way' && updated.bot_token) {
-        await poller.stopPoller();
-        poller.startPoller();
-      } else {
-        await poller.stopPoller();
-      }
+      await poller.stopPoller();
+      const rt = _syncTelegramTwoWayRuntime(Boolean(updated.enabled), updated.mode, updated.bot_token);
       const maskedToken = updated.bot_token ? `${updated.bot_token.slice(0, 8)}...` : '';
       const maskedConfig = { ...updated, bot_token: maskedToken, bot_token_masked: maskedToken, webhook_secret: updated.webhook_secret ? '******' : '', has_token: Boolean(updated.bot_token) };
-      broadcastEvent('telegram_updated', { action: 'config', config: maskedConfig, poller_running: poller.isPollerRunning() });
-      return sendJson(res, 200, { ok: true, config: maskedConfig, poller_running: poller.isPollerRunning() });
+      broadcastEvent('telegram_updated', { action: 'config', config: maskedConfig, poller_running: rt.pollerRunning, worker_running: rt.workerRunning });
+      return sendJson(res, 200, { ok: true, config: maskedConfig, poller_running: rt.pollerRunning, worker_running: rt.workerRunning });
     } catch (err) { return sendSafeError(res, err, 'services_integrations#fail'); }
   }
   if (method === 'POST' && pathname === '/api/v1/telegram/test') {
@@ -67,9 +83,10 @@ async function handleTelegramRoutes(
       const poller = require('../../../telegram/poller.js');
       tgConfig.setTelegramEnabled(true);
       const cfg = tgConfig.getTelegramConfig();
-      if (cfg.mode === 'two_way' && cfg.bot_token) { await poller.stopPoller(); poller.startPoller(); }
-      broadcastEvent('telegram_updated', { action: 'enable', poller_running: poller.isPollerRunning() });
-      return sendJson(res, 200, { ok: true, enabled: 1, poller_running: poller.isPollerRunning() });
+      await poller.stopPoller();
+      const rt = _syncTelegramTwoWayRuntime(Boolean(cfg.enabled), cfg.mode, cfg.bot_token);
+      broadcastEvent('telegram_updated', { action: 'enable', poller_running: rt.pollerRunning, worker_running: rt.workerRunning });
+      return sendJson(res, 200, { ok: true, enabled: 1, poller_running: rt.pollerRunning, worker_running: rt.workerRunning });
     } catch (err) { return sendSafeError(res, err, 'services_integrations#fail'); }
   }
   if (method === 'POST' && pathname === '/api/v1/telegram/disable') {
@@ -78,8 +95,8 @@ async function handleTelegramRoutes(
       const poller = require('../../../telegram/poller.js');
       tgConfig.setTelegramEnabled(false);
       await poller.stopPoller();
-      broadcastEvent('telegram_updated', { action: 'disable' });
-      return sendJson(res, 200, { ok: true, enabled: 0 });
+      broadcastEvent('telegram_updated', { action: 'disable', poller_running: false });
+      return sendJson(res, 200, { ok: true, enabled: 0, poller_running: false });
     } catch (err) { return sendSafeError(res, err, 'services_integrations#fail'); }
   }
   return false;

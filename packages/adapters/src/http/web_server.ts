@@ -588,6 +588,33 @@ function createWebServer(options: CreateWebServerOptions = {}): WebServerInstanc
     handleWebServerRequest(req, res, ctx).catch((err: Error) => _onServerError(err, res));
   });
 
+  let telegramRuntimeStarted = false;
+  const startTelegramBackgroundRuntime = (): void => {
+    if (process.env.KONOHA_DISABLE_TELEGRAM_POLLER === '1') return;
+    try {
+      require('../telegram/notifier.js');
+      const tgCfg = (require('../telegram/config.js') as typeof import('../telegram/config')).getTelegramConfig();
+      if (tgCfg.enabled && tgCfg.mode === 'two_way' && tgCfg.bot_token) {
+        (require('../telegram/poller.js') as typeof import('../telegram/poller')).startPoller();
+        const { queueWorker } = require('@konoha/domain') as { queueWorker?: { startWorker?: (o?: { unref?: boolean }) => void } };
+        queueWorker?.startWorker?.({ unref: true });
+        telegramRuntimeStarted = true;
+      }
+    } catch (err) {
+      const { swallow } = require('@konoha/kernel') as { swallow: (e: unknown, c: string) => void };
+      swallow(err, 'web_server#startTelegramBackgroundRuntime');
+    }
+  };
+  const stopTelegramBackgroundRuntime = async (): Promise<void> => {
+    if (!telegramRuntimeStarted) return;
+    telegramRuntimeStarted = false;
+    try {
+      await (require('../telegram/poller.js') as typeof import('../telegram/poller')).stopPoller();
+      const { queueWorker } = require('@konoha/domain') as { queueWorker?: { stopWorker?: () => void } };
+      queueWorker?.stopWorker?.();
+    } catch { /* best-effort shutdown */ }
+  };
+
   const instance: WebServerInstance = {
     server,
     port,
@@ -599,11 +626,13 @@ function createWebServer(options: CreateWebServerOptions = {}): WebServerInstanc
     start: async (): Promise<StartResult> => {
       const res = await _startServer(server, port, host, ctx.sessionToken, instance);
       activityWatcher.start();
+      startTelegramBackgroundRuntime();
       return res;
     },
     stop: (): Promise<void> => new Promise(resolve => {
       clearInterval(rotationTimer);
       activityWatcher.stop();
+      void stopTelegramBackgroundRuntime();
       const srv = server as typeof server & { closeIdleConnections?: () => void; closeAllConnections?: () => void };
       if (typeof srv.closeIdleConnections === 'function') srv.closeIdleConnections();
       if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections();

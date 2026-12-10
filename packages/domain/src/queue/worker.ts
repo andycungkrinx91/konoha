@@ -51,6 +51,40 @@ function resolveAgyBin(): string {
   return 'agy';
 }
 
+function resolveExecutableOnPath(binName: string): string | null {
+  try {
+    const lookupCmd = process.platform === 'win32' ? 'where' : 'which';
+    const whichRes = spawnSync(lookupCmd, [binName], { encoding: 'utf8' });
+    if (whichRes.status === 0 && whichRes.stdout.trim()) {
+      const firstLine = whichRes.stdout.trim().split(/\r?\n/)[0].trim();
+      if (firstLine && fs.existsSync(firstLine)) return firstLine;
+    }
+  } catch (err) {
+    loadKernel().swallow(err, `worker#resolveExecutableOnPath:${binName}`);
+  }
+  return null;
+}
+
+export function resolveClientCliInvocation(client: string | undefined, prompt: string): { bin: string; args: string[] } {
+  const norm = String(client || '').trim().toLowerCase();
+  const candidates: Record<string, { bin: string; args: string[] }> = {
+    claudecode: { bin: 'claude', args: ['-p', prompt] },
+    claude: { bin: 'claude', args: ['-p', prompt] },
+    codex: { bin: 'codex', args: ['exec', prompt] },
+    cursor: { bin: 'cursor-agent', args: ['-p', prompt] },
+    opencode: { bin: 'opencode', args: ['run', prompt] },
+    commandcode: { bin: 'cmd', args: ['-p', prompt] },
+    pi: { bin: 'pi', args: ['-p', prompt] },
+    omp: { bin: 'omp', args: ['-p', prompt] }
+  };
+  const target = candidates[norm];
+  if (target) {
+    const resolved = resolveExecutableOnPath(target.bin);
+    if (resolved) return { bin: resolved, args: target.args };
+  }
+  return { bin: resolveAgyBin(), args: ['-p', prompt, '--effort', 'low', '--print-timeout', '45m'] };
+}
+
 function sanitizeExecutionEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const allowedExact = new Set([
     'PATH',
@@ -103,7 +137,7 @@ const AGENT_NAME_MAP: Record<string, string> = {
   'tokubetsu-jonin': 'Scribe Tokubetsu Jonin',
   sannin: 'Master Orchestrator Sannin',
   akatsuki: 'Security Specialist Akatsuki',
-  yamanaka: '3D Specialist Yamanaka'
+  yamanaka: '2D & 3D Art Specialist Yamanaka'
 };
 
 async function finalizeTaskResult(
@@ -167,12 +201,12 @@ async function finalizeTaskResult(
   } catch (_) { /* best effort: webhook dispatch must not crash queue worker */ }
 }
 
-export function startWorker(options?: { intervalMs?: number }): void {
+export function startWorker(options?: { intervalMs?: number; unref?: boolean }): void {
   if (workerRunning) return;
   const intervalMs = options?.intervalMs ?? 2500;
   workerRunning = true;
   workerTimer = setInterval(pollAndExecute, intervalMs);
-  if (typeof workerTimer.unref === 'function') workerTimer.unref();
+  if (options?.unref !== false && typeof workerTimer.unref === 'function') workerTimer.unref();
 }
 
 export function stopWorker(): void {
@@ -472,15 +506,14 @@ function runShellCommand(cwd: string, cmd: string): Promise<{ ok: boolean; outpu
 async function runAiCodingTask(task: PromptQueueTask, prompt: string): Promise<void> {
   const startTime = Date.now();
   const execCwd = task.workspace_root || process.cwd();
-  const agyBin = resolveAgyBin();
-  const agyArgs = ['-p', prompt, '--effort', 'low', '--print-timeout', '45m'];
+  const { bin: cliBin, args: cliArgs } = resolveClientCliInvocation(task.client, prompt);
   const execEnv = Object.assign(sanitizeExecutionEnv(), {
     KONOHA_TASK_ID: task.id || '',
     KONOHA_SESSION_ID: task.session_id || '',
     KONOHA_WORKSPACE: execCwd
   });
 
-  const { stdout, stderr, exitError } = await runHeadlessCli(agyBin, agyArgs, execCwd, execEnv);
+  const { stdout, stderr, exitError } = await runHeadlessCli(cliBin, cliArgs, execCwd, execEnv);
   const duration = formatDuration(Date.now() - startTime);
   const output = (stdout || stderr || (exitError ? exitError.message : '')).trim();
   const isSuccess = !exitError;

@@ -129,13 +129,31 @@ async function cmdTelegram(args: string[] = []): Promise<void> {
   }
 
   if (sub === 'start-poller') {
+    const cfg = tgConfig.getTelegramConfig();
+    if (!cfg.enabled || cfg.mode !== 'two_way' || !cfg.bot_token) {
+      error('Cannot start Telegram poller: ensure Telegram is enabled, mode is "two_way", and bot_token is configured.');
+      info('Example: konoha telegram config --token <token> --chat-id <id> --mode two_way --enable');
+      process.exitCode = 1;
+      return;
+    }
+    const worker = require('../../src/queue/worker');
     tgPoller.startPoller();
-    success('Telegram polling listener started.');
+    worker.startWorker({ unref: false });
+    success('Telegram two-way polling listener and autonomous queue worker started. Press Ctrl+C to exit.');
+    await new Promise<void>((resolve) => {
+      const stop = async (): Promise<void> => {
+        worker.stopWorker();
+        await tgPoller.stopPoller();
+        resolve();
+      };
+      process.once('SIGINT', () => { void stop(); });
+      process.once('SIGTERM', () => { void stop(); });
+    });
     return;
   }
 
   if (sub === 'stop-poller') {
-    tgPoller.stopPoller();
+    await tgPoller.stopPoller();
     success('Telegram polling listener stopped.');
     return;
   }

@@ -68,11 +68,19 @@ function _rowToTelegramConfig(row: Record<string, unknown> | undefined): Telegra
   };
 }
 
+function _openTelegramDb() {
+  const conn = dbModule.getConnection();
+  if (typeof dbModule.ensureSchema === 'function') {
+    dbModule.ensureSchema(conn);
+  }
+  return conn;
+}
+
 /**
  * Loads the persisted Telegram configuration row, decrypting credentials.
  */
 function getTelegramConfig(): TelegramConfigRecord {
-  const conn = dbModule.getConnection();
+  const conn = _openTelegramDb();
   try {
     const row = conn.prepare('SELECT * FROM telegram_config WHERE id = 1').get();
     return _rowToTelegramConfig(row);
@@ -92,7 +100,7 @@ function saveTelegramConfig({
   chat_id,
   webhook_secret
 }: SaveTelegramConfigInput = {}): TelegramConfigRecord {
-  const conn = dbModule.getConnection();
+  const conn = _openTelegramDb();
   try {
     const row = conn.prepare('SELECT * FROM telegram_config WHERE id = 1').get() as Record<string, unknown> | undefined;
     const now = new Date().toISOString();
@@ -107,15 +115,15 @@ function saveTelegramConfig({
     const isMaskedToken = typeof bot_token === 'string' && (bot_token.includes('...') || bot_token === '***' || /^\*+$/.test(bot_token));
     const encryptedToken = bot_token !== undefined && !isMaskedToken
       ? vault.encryptSecret(asText(bot_token).trim())
-      : (existingRawToken ? vault.encryptSecret(existingRawToken) : existingRawToken);
+      : (existingRawToken ? (vault.isEncrypted(existingRawToken) ? existingRawToken : vault.encryptSecret(existingRawToken)) : existingRawToken);
 
     const newChatId = chat_id !== undefined ? asText(chat_id).trim() : asText(row?.chat_id);
 
     const existingRawSecret = typeof row?.webhook_secret === 'string' ? row.webhook_secret : '';
-    const isMaskedSecret = typeof webhook_secret === 'string' && webhook_secret.includes('***');
+    const isMaskedSecret = typeof webhook_secret === 'string' && (webhook_secret.includes('***') || /^\*+$/.test(webhook_secret));
     const encryptedSecret = webhook_secret !== undefined && !isMaskedSecret
       ? vault.encryptSecret(asText(webhook_secret).trim())
-      : (existingRawSecret ? vault.encryptSecret(existingRawSecret) : existingRawSecret);
+      : (existingRawSecret ? (vault.isEncrypted(existingRawSecret) ? existingRawSecret : vault.encryptSecret(existingRawSecret)) : existingRawSecret);
 
     conn.prepare(`
       INSERT INTO telegram_config (
@@ -142,13 +150,16 @@ function saveTelegramConfig({
  * Toggles Telegram integration enabled state and returns the updated record.
  */
 function setTelegramEnabled(enabled: boolean): TelegramConfigRecord {
-  const conn = dbModule.getConnection();
+  const conn = _openTelegramDb();
   try {
     const now = new Date().toISOString();
     conn.prepare(`
-      UPDATE telegram_config
-      SET enabled = ?, updated_at = ?
-      WHERE id = 1
+      INSERT INTO telegram_config (
+        id, enabled, mode, transport, bot_token, chat_id, webhook_secret, updated_at
+      ) VALUES (1, ?, 'one_way', 'polling', '', '', '', ?)
+      ON CONFLICT(id) DO UPDATE SET
+        enabled = excluded.enabled,
+        updated_at = excluded.updated_at
     `).run(enabled ? 1 : 0, now);
     const row = conn.prepare('SELECT * FROM telegram_config WHERE id = 1').get();
     return _rowToTelegramConfig(row);
@@ -161,7 +172,7 @@ function setTelegramEnabled(enabled: boolean): TelegramConfigRecord {
  * Records the timestamp of the most recent outbound Telegram notification.
  */
 function recordLastNotified(): void {
-  const conn = dbModule.getConnection();
+  const conn = _openTelegramDb();
   try {
     const now = new Date().toISOString();
     conn.prepare(`
