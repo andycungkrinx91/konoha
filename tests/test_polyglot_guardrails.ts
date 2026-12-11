@@ -225,7 +225,7 @@ function run() {
 
   // Verify buildGuardrailCheckerSource exports self-contained function
   const source = buildGuardrailCheckerSource();
-  assert.ok(source.startsWith('function checkCommandGuardrails(command) {'));
+  assert.match(source, /^function checkCommandGuardrails\(command(?:,\s*options)?\)\s*\{/);
   const recreatedFn = new Function(source + '\nreturn checkCommandGuardrails;')();
   assert.strictEqual(typeof recreatedFn, 'function');
   assert.strictEqual(recreatedFn('python -c "exit()"').category, 'interpreter-bypass');
@@ -234,6 +234,8 @@ function run() {
   assert.strictEqual(recreatedFn('iptables -F').category, 'destructive-network');
   assert.strictEqual(recreatedFn('reboot').category, 'destructive-sys');
   assert.strictEqual(recreatedFn('pnpm test'), null);
+  assert.strictEqual(recreatedFn('git status', { requireRtk: true }).category, 'rtk-required');
+  assert.strictEqual(recreatedFn('rtk git status', { requireRtk: true }), null);
   console.log('✓ buildGuardrailCheckerSource produces self-contained, eval-safe executable source');
 
   console.log('\nAll test_polyglot_guardrails tests passed cleanly!');

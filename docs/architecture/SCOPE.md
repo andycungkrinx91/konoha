@@ -25,7 +25,7 @@ Runner numbers come directly from inspecting `tests/run_all.ts` rather than coun
 | Native `code_*` tools | `8` | `node -e "console.log(require('./src/mcp_tool_manifest.json').tools.filter(t=>t.name.startsWith('code_')).length)"` |
 | SQLite schema & tables | `v11`, `53` base / `37` declared | `node tests/test_schema_traceability.ts` |
 | Layer boundaries | `9` packages, `19` ws / `28` cross-domain edges | `node scripts/check_layers.ts --enforce` |
-| Web UI sources (`apps/web/`) | `138` `.svelte`, `63` `.ts` (`53` in `apps/web/src/`) | `git ls-files apps/web \| grep -c '\.svelte$'` and `git ls-files apps/web \| grep -c '\.ts$'` |
+| Web UI sources (`apps/web/`) | `139` `.svelte`, `63` `.ts` (`53` in `apps/web/src/`) | `git ls-files apps/web \| grep -c '\.svelte$'` and `git ls-files apps/web \| grep -c '\.ts$'` |
 | Tracked `.ts` files in `tests/` | `487` (`417` top-level + `70` nested) | `git ls-files tests \| grep -c '\.ts$'` |
 | `tests/test_*.ts` / `*.test.ts` / `verify_*.ts` | `411` / `3` / `1` (`2` overlap `test_*.test.ts`) | `ls -1 tests/test_*.ts \| wc -l`, `ls -1 tests/*.test.ts \| wc -l`, `ls -1 tests/verify_*.ts \| wc -l` |
 | Non-suite top-level `.ts` in `tests/` | `4` | `node -e "const fs=require('fs'); console.log(fs.readdirSync('tests').filter(f=>f.endsWith('.ts')&&!(f==='run_all.ts'?0:(f.endsWith('.test.ts')||f.startsWith('test_')||f.startsWith('verify_')))).length)"` |

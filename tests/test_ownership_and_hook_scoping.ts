@@ -548,7 +548,7 @@ function runTests() {
     assert.strictEqual(checkCommandGuardrails('rtk git status', { requireRtk: true }), null, 'Strict RTK mode must allow rtk git status');
 
     const claudeRtkBashScript = path.join(hookBinDir, 'konoha-bash-guard-rtk.js');
-    fs.writeFileSync(claudeRtkBashScript, buildClaudeCodeBashGuardSource(), { mode: 0o755 });
+    fs.writeFileSync(claudeRtkBashScript, buildClaudeCodeBashGuardSource(), 'utf8');
     const rawGitClaude = JSON.parse(
       runHook(claudeRtkBashScript, {
         tool_name: 'Bash',
@@ -594,7 +594,7 @@ function runTests() {
     assert.match(ccPromptOut.hookSpecificOutput.additionalContext, /spawn_pending/i);
 
     const cursorHookScript = path.join(hookBinDir, 'konoha-cursor-hook.js');
-    fs.writeFileSync(cursorHookScript, buildCursorEnforcementHookSource(), { mode: 0o755 });
+    fs.writeFileSync(cursorHookScript, buildCursorEnforcementHookSource(), 'utf8');
     const cursorProj = path.join(tmpBase, 'proj_cursor');
     fs.mkdirSync(cursorProj, { recursive: true });
     const cursorSubmit = JSON.parse(
