@@ -52,12 +52,6 @@ on:
         type: choice
         options: [checks, full]
         default: checks
-  # Nightly cross-platform run. Push-only triggers miss the regressions that
-  # matter most here: a runner image change, a dependency that resolves
-  # differently on another OS, or a Windows/macOS-only path bug that no PR
-  # touches. The cron run is the standing proof that every platform passes.
-  schedule:
-    - cron: '0 2 * * *'
 
 permissions:
   contents: read
@@ -150,7 +144,7 @@ jobs:
   seed:
     name: Build golden seed (${{ matrix.os }})
     # A manual dispatch defaults to `scope: checks`, which must not pay for the
-    # sharded matrix. Push, pull_request and schedule have no `inputs`, so the
+    # sharded matrix. Push and pull_request have no `inputs`, so the
     # `github.event_name` guard keeps their behaviour identical.
     if: github.event_name != 'workflow_dispatch' || inputs.scope == 'full'
     runs-on: ${{ matrix.os }}

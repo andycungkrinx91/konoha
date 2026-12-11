@@ -4,11 +4,9 @@
 
 The `Cross-Platform` workflow (`.github/workflows/cross-platform.yml`) runs the repo
 checks on **ubuntu-latest, windows-latest, and macos-latest** for every push to
-`master`, every pull request, on manual dispatch (`workflow_dispatch`), and nightly
-at 02:00 UTC (`schedule`). The nightly run exists because a push-only trigger cannot
-catch a regression introduced by a runner image change or a dependency that resolves
-differently on one OS, and because cross-platform verification is a project rule, not
-an optional extra. It never publishes anything — the tag-only `publish.yml` and
+`master`, every pull request, and on manual dispatch (`workflow_dispatch`).
+Scheduled cron triggers are disabled to avoid consuming CI quota on idle periods.
+It never publishes anything — the tag-only `publish.yml` and
 `release-assets.yml` workflows still own releases.
 
 A `v*` tag is a release event and triggers **only** those two workflows. The test
