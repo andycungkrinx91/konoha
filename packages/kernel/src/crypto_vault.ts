@@ -9,6 +9,14 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
+import { zeroBuffer, zeroBuffers } from '@konoha/primitives';
+import {
+  PREFIX_V3,
+  buildVaultCredentialAad,
+  decryptV3Envelope,
+  encryptV3Envelope,
+  type VaultAadCryptoOptions
+} from './crypto_vault_v3.js';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
@@ -27,7 +35,7 @@ let cachedLegacyMasterInput: string | null = null;
 const autoCreatedSecretPaths = new Set<string>();
 const MEMORY_VAULT_KEY_DIR = path.join(os.tmpdir(), `konoha-vault-mem-${process.pid}`);
 
-const KNOWN_SECRET_TABLES = ['bridges', 'webhooks', 'telegram_config'];
+const KNOWN_SECRET_TABLES = ['vault_credentials', 'bridges', 'webhooks', 'telegram_config'];
 const NON_SECRET_CORPUS_TABLES = new Set([
   'skills',
   'skill_chunks',
@@ -40,7 +48,7 @@ const NON_SECRET_CORPUS_TABLES = new Set([
   'tool_calls',
   'audit_log'
 ]);
-const ENCRYPTED_V2_ENVELOPE_RE = /\benc:v2:[0-9a-f]{32}:[0-9a-f]{24}:[0-9a-f]{32}:(?:[0-9a-f]{2})+\b/i;
+const ENCRYPTED_V2_ENVELOPE_RE = /\benc:v[23]:[0-9a-f]{32}:[0-9a-f]{24}:[0-9a-f]{32}:(?:[0-9a-f]{2})+\b/i;
 const MAX_SCAN_FILE_BYTES = 16 * 1024 * 1024;
 
 interface ParsedEnvelope {
@@ -65,8 +73,8 @@ function _isMemoryDbPath(dbPath: string): boolean {
   return dbPath === ':memory:' || dbPath.startsWith('file::memory:');
 }
 
-function getKeyFilePath(): string {
-  const rawDbPath = _resolveRawDbPath();
+function getKeyFilePath(dbPath?: string): string {
+  const rawDbPath = dbPath || _resolveRawDbPath();
   if (_isMemoryDbPath(rawDbPath)) {
     return path.join(MEMORY_VAULT_KEY_DIR, '.vault_key');
   }
@@ -74,8 +82,8 @@ function getKeyFilePath(): string {
 }
 
 /** Return the per-install KDF salt path persisted next to `.vault_key`. */
-function getSaltFilePath(): string {
-  return path.join(path.dirname(getKeyFilePath()), '.vault_salt');
+function getSaltFilePath(dbPath?: string): string {
+  return path.join(path.dirname(getKeyFilePath(dbPath)), '.vault_salt');
 }
 
 function _readValidatedHexSecretFile(filePath: string, byteLength: number, label: 'key' | 'salt'): Buffer {
@@ -93,7 +101,9 @@ function _readValidatedHexSecretFile(filePath: string, byteLength: number, label
 }
 
 function _hasValidEncryptedV2Value(text: string): boolean {
-  return text.length >= 100 && text.includes(PREFIX_V2) && ENCRYPTED_V2_ENVELOPE_RE.test(text);
+  return text.length >= 100
+    && (text.includes(PREFIX_V2) || text.includes(PREFIX_V3))
+    && ENCRYPTED_V2_ENVELOPE_RE.test(text);
 }
 
 function _containsEncryptedV2InJsonValue(value: unknown, depth = 0): boolean {
@@ -119,7 +129,8 @@ function _scanFileForPrefixV2(filePath: string): boolean {
       return false;
     }
     const buf = fs.readFileSync(filePath);
-    return buf.includes(PREFIX_V2) && ENCRYPTED_V2_ENVELOPE_RE.test(buf.toString('latin1'));
+    const hasPrefix = buf.includes(PREFIX_V2) || buf.includes(PREFIX_V3);
+    return hasPrefix && ENCRYPTED_V2_ENVELOPE_RE.test(buf.toString('latin1'));
   } catch {
     return false;
   }
@@ -158,10 +169,10 @@ function _tableContainsEncryptedV2(conn: ReadonlyDbProbeConn, tableName: string)
     const whereClause = chunk
       .map((col) => {
         const safeCol = `"${col.name.replace(/"/g, '""')}"`;
-        return `(typeof(${safeCol}) = 'text' AND length(${safeCol}) >= 100 AND instr(${safeCol}, ?) > 0)`;
+        return `(typeof(${safeCol}) = 'text' AND length(${safeCol}) >= 100 AND (instr(${safeCol}, ?) > 0 OR instr(${safeCol}, ?) > 0))`;
       })
       .join(' OR ');
-    const params = chunk.map(() => PREFIX_V2);
+    const params = chunk.flatMap(() => [PREFIX_V2, PREFIX_V3]);
     const rows = conn.prepare(`SELECT ${selectCols} FROM ${safeTable} WHERE ${whereClause} LIMIT 50`).all(...params);
     if (rows.some(_rowHasValidEncryptedV2)) return true;
   }
@@ -226,7 +237,7 @@ function _configFileContainsEncryptedV2(configPath: string): boolean {
   } catch {
     return false;
   }
-  if (!rawConfig.includes(PREFIX_V2)) {
+  if (!rawConfig.includes(PREFIX_V2) && !rawConfig.includes(PREFIX_V3)) {
     return false;
   }
   try {
@@ -237,12 +248,12 @@ function _configFileContainsEncryptedV2(configPath: string): boolean {
   }
 }
 
-function _findExistingEncryptedV2Source(secretFilePath: string): string | null {
+function _findExistingEncryptedV2Source(secretFilePath: string, dbPath?: string): string | null {
   const siblingConfig = path.join(path.dirname(secretFilePath), 'config.json');
   if (_configFileContainsEncryptedV2(siblingConfig)) {
     return `config file ${siblingConfig}`;
   }
-  return _findEncryptedV2InSqliteDb(_resolveRawDbPath());
+  return _findEncryptedV2InSqliteDb(dbPath || _resolveRawDbPath());
 }
 
 function _formatMissingSecretError(
@@ -278,12 +289,17 @@ function markKeyRestored(keyFilePath?: string): void {
   autoCreatedSecretPaths.delete(target);
 }
 
-function _getOrCreateHexSecretFile(filePath: string, byteLength: number, label: 'key' | 'salt'): Buffer {
+function _getOrCreateHexSecretFile(
+  filePath: string,
+  byteLength: number,
+  label: 'key' | 'salt',
+  dbPath?: string
+): Buffer {
   if (fs.existsSync(filePath)) {
     return _readValidatedHexSecretFile(filePath, byteLength, label);
   }
 
-  const existingSource = _findExistingEncryptedV2Source(filePath);
+  const existingSource = _findExistingEncryptedV2Source(filePath, dbPath);
   if (existingSource) {
     throw new Error(_formatMissingSecretError(filePath, label, existingSource));
   }
@@ -325,15 +341,16 @@ function _getLegacyMasterVaultKey(): Buffer | null {
   if (cachedLegacyMasterKey && cachedLegacyMasterInput === masterKey) {
     return cachedLegacyMasterKey;
   }
+  zeroBuffer(cachedLegacyMasterKey);
   cachedLegacyMasterKey = _deriveMasterKeyWithSalt(masterKey, LEGACY_SALT);
   cachedLegacyMasterInput = masterKey;
   return cachedLegacyMasterKey;
 }
 
-function getVaultKey(): Buffer {
+function getVaultKey(dbPath?: string): Buffer {
   const masterKey = process.env.KONOHA_MASTER_KEY || '';
-  const keyFilePath = getKeyFilePath();
-  const saltFilePath = getSaltFilePath();
+  const keyFilePath = getKeyFilePath(dbPath);
+  const saltFilePath = getSaltFilePath(dbPath);
   const scopeKey = masterKey ? `master:${saltFilePath}:${masterKey}` : `file:${keyFilePath}`;
 
   if (cachedKey && cachedKeyScope === scopeKey) {
@@ -341,18 +358,27 @@ function getVaultKey(): Buffer {
   }
 
   if (masterKey) {
-    const installSalt = _getOrCreateHexSecretFile(saltFilePath, SALT_LENGTH, 'salt');
-    cachedKey = _deriveMasterKeyWithSalt(masterKey, installSalt);
-    cachedKeyScope = scopeKey;
-    return cachedKey;
+    const installSalt = _getOrCreateHexSecretFile(saltFilePath, SALT_LENGTH, 'salt', dbPath);
+    try {
+      const derived = _deriveMasterKeyWithSalt(masterKey, installSalt);
+      zeroBuffer(cachedKey);
+      cachedKey = derived;
+      cachedKeyScope = scopeKey;
+      return cachedKey;
+    } finally {
+      zeroBuffer(installSalt);
+    }
   }
 
-  cachedKey = _getOrCreateHexSecretFile(keyFilePath, KEY_LENGTH, 'key');
+  const nextKey = _getOrCreateHexSecretFile(keyFilePath, KEY_LENGTH, 'key', dbPath);
+  zeroBuffer(cachedKey);
+  cachedKey = nextKey;
   cachedKeyScope = scopeKey;
   return cachedKey;
 }
 
 function resetVaultKeyCache(): void {
+  zeroBuffers(cachedKey, cachedLegacyMasterKey);
   cachedKey = null;
   cachedKeyScope = null;
   cachedLegacyMasterKey = null;
@@ -360,7 +386,8 @@ function resetVaultKeyCache(): void {
 }
 
 function isEncrypted(value: unknown): boolean {
-  return typeof value === 'string' && (value.startsWith(PREFIX_V1) || value.startsWith(PREFIX_V2));
+  return typeof value === 'string'
+    && (value.startsWith(PREFIX_V1) || value.startsWith(PREFIX_V2) || value.startsWith(PREFIX_V3));
 }
 
 function isLegacyV1(value: unknown): boolean {
@@ -390,14 +417,23 @@ function _parseEncryptedEnvelope(str: string): ParsedEnvelope | null {
 }
 
 function _decryptEnvelopeWithKey(envelope: ParsedEnvelope, vaultKey: Buffer): string {
-  const key = envelope.isV2 ? _deriveV2Key(vaultKey, envelope.salt as Buffer) : vaultKey;
-  const decipher = crypto.createDecipheriv(ALGORITHM, key, envelope.iv);
-  decipher.setAuthTag(envelope.tag);
-  const decrypted = Buffer.concat([decipher.update(envelope.ciphertext), decipher.final()]);
-  return decrypted.toString('utf8');
+  const derivedSubkey = envelope.isV2 ? _deriveV2Key(vaultKey, envelope.salt as Buffer) : null;
+  const key = derivedSubkey || vaultKey;
+  let decrypted: Buffer | null = null;
+  try {
+    const decipher = crypto.createDecipheriv(ALGORITHM, key, envelope.iv);
+    decipher.setAuthTag(envelope.tag);
+    decrypted = Buffer.concat([decipher.update(envelope.ciphertext), decipher.final()]);
+    return decrypted.toString('utf8');
+  } finally {
+    zeroBuffers(derivedSubkey, decrypted);
+  }
 }
 
 function _decryptDetailed(str: string): DecryptDetailedResult {
+  if (str.startsWith(PREFIX_V3)) {
+    throw new Error('Crypto vault key unavailable or corrupted: enc:v3 payload requires decryptSecretWithAad with matching AAD');
+  }
   const envelope = _parseEncryptedEnvelope(str);
   if (!envelope) {
     throw new Error('Crypto vault key unavailable or corrupted: malformed encrypted payload');
@@ -409,24 +445,28 @@ function _decryptDetailed(str: string): DecryptDetailedResult {
   const missingSecretForV2 = envelope.isV2 && !fs.existsSync(activeSecretPath);
 
   let primaryError: unknown;
-  if (!missingSecretForV2) {
-    try {
-      const primaryKey = getVaultKey();
-      return { plaintext: _decryptEnvelopeWithKey(envelope, primaryKey), usedLegacySalt: false };
-    } catch (err) {
-      primaryError = err;
+  try {
+    if (!missingSecretForV2) {
+      try {
+        const primaryKey = getVaultKey();
+        return { plaintext: _decryptEnvelopeWithKey(envelope, primaryKey), usedLegacySalt: false };
+      } catch (err) {
+        primaryError = err;
+      }
+    } else {
+      primaryError = new Error(_formatMissingSecretError(activeSecretPath, activeSecretLabel));
     }
-  } else {
-    primaryError = new Error(_formatMissingSecretError(activeSecretPath, activeSecretLabel));
-  }
 
-  const legacyKey = _getLegacyMasterVaultKey();
-  if (legacyKey) {
-    try {
-      return { plaintext: _decryptEnvelopeWithKey(envelope, legacyKey), usedLegacySalt: true };
-    } catch (_) {
-      // Fall through and surface primary decryption error.
+    const legacyKey = _getLegacyMasterVaultKey();
+    if (legacyKey) {
+      try {
+        return { plaintext: _decryptEnvelopeWithKey(envelope, legacyKey), usedLegacySalt: true };
+      } catch (_) {
+        // Fall through and surface primary decryption error.
+      }
     }
+  } finally {
+    zeroBuffers(envelope.salt, envelope.iv, envelope.tag, envelope.ciphertext);
   }
 
   if (envelope.isV2) {
@@ -463,13 +503,18 @@ function encryptSecret(plainText: unknown): string {
 
   const vaultKey = getVaultKey();
   const salt = crypto.randomBytes(16);
-  const key = _deriveV2Key(vaultKey, salt);
   const iv = crypto.randomBytes(IV_LENGTH);
-  const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-  const ciphertext = Buffer.concat([cipher.update(str, 'utf8'), cipher.final()]);
-  const tag = cipher.getAuthTag();
-
-  return `${PREFIX_V2}${salt.toString('hex')}:${iv.toString('hex')}:${tag.toString('hex')}:${ciphertext.toString('hex')}`;
+  const plainBuf = Buffer.from(str, 'utf8');
+  let key: Buffer | null = null;
+  try {
+    key = _deriveV2Key(vaultKey, salt);
+    const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
+    const ciphertext = Buffer.concat([cipher.update(plainBuf), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `${PREFIX_V2}${salt.toString('hex')}:${iv.toString('hex')}:${tag.toString('hex')}:${ciphertext.toString('hex')}`;
+  } finally {
+    zeroBuffers(salt, key, iv, plainBuf);
+  }
 }
 
 function decryptSecret(cipherText: unknown): string {
@@ -483,6 +528,32 @@ function decryptSecret(cipherText: unknown): string {
   return _decryptDetailed(str).plaintext;
 }
 
+function encryptSecretWithAad(
+  plaintext: string,
+  aad: string,
+  options?: VaultAadCryptoOptions
+): string {
+  const vaultKey = options?.key ?? getVaultKey(options?.dbPath);
+  return encryptV3Envelope(plaintext, aad, vaultKey);
+}
+
+function decryptSecretWithAad(
+  ciphertext: string,
+  aad: string,
+  options?: VaultAadCryptoOptions
+): string {
+  if (!options?.key) {
+    const masterKey = process.env.KONOHA_MASTER_KEY || '';
+    const activeLabel: 'key' | 'salt' = masterKey ? 'salt' : 'key';
+    const activePath = masterKey ? getSaltFilePath(options?.dbPath) : getKeyFilePath(options?.dbPath);
+    if (!fs.existsSync(activePath)) {
+      throw new Error(_formatMissingSecretError(activePath, activeLabel));
+    }
+  }
+  const vaultKey = options?.key ?? getVaultKey(options?.dbPath);
+  return decryptV3Envelope(ciphertext, aad, vaultKey);
+}
+
 function maskSecret(value: unknown, visibleCount = 8): string {
   if (!value) return '';
   const plain = decryptSecret(value);
@@ -491,12 +562,16 @@ function maskSecret(value: unknown, visibleCount = 8): string {
   return `${plain.slice(0, visibleCount)}...`;
 }
 
+export type { VaultAadCryptoOptions };
 export {
   getKeyFilePath,
   getSaltFilePath,
   isLegacyV1,
   encryptSecret,
   decryptSecret,
+  buildVaultCredentialAad,
+  encryptSecretWithAad,
+  decryptSecretWithAad,
   isEncrypted,
   maskSecret,
   getVaultKey,

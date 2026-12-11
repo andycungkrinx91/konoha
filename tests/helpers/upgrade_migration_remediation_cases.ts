@@ -508,7 +508,7 @@ function testDirectV25TransitionBridgeAndShimShadowing(): void {
     const uv = dbAfter.prepare('PRAGMA user_version').get();
     const row = dbAfter.prepare('SELECT id, project_hash, session_id FROM persona_memories WHERE id = ?').get('upgtst25');
     dbAfter.close();
-    assert.strictEqual(uv.user_version, 11);
+    assert.strictEqual(uv.user_version, 12);
     assert.strictEqual(row.id, 'upgtst25');
 
     const localBin = path.join(mockHome, '.local', 'bin');

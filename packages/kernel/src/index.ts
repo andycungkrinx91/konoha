@@ -205,6 +205,9 @@ export {
   getSaltFilePath,
   encryptSecret,
   decryptSecret,
+  buildVaultCredentialAad,
+  encryptSecretWithAad,
+  decryptSecretWithAad,
   isEncrypted,
   isLegacyV1,
   maskSecret,
@@ -213,6 +216,7 @@ export {
   markSaltRestored,
   markKeyRestored
 } from './crypto_vault.js';
+export type { VaultAadCryptoOptions } from './crypto_vault.js';
 
 export {
   CURRENT_SCHEMA_VERSION,
@@ -532,6 +536,47 @@ export * from './config_access.js';
 export * from './canonical_agents.js';
 export * from './circuit_breaker.js';
 export * from './chunin_knowledge_ddl.js';
+export { VAULT_SCHEMA_TABLES, VAULT_V12_DDL, applyVaultSchema } from './vault_schema_ddl.js';
+export {
+  getPassphraseVerifierPath,
+  createDefaultOsKeychainAdapter,
+  setVaultKeyMode,
+  initializePassphraseMode,
+  unlockVaultWithPassphrase,
+  lockVault,
+  isVaultLocked,
+  getVaultKeyStatus,
+  resolveVaultMasterKey,
+  resetVaultKeyProviderState
+} from './vault_key_provider.js';
+export type {
+  VaultKeychainAdapter,
+  VaultKeyProviderOptions,
+  VaultKeyProviderStatus
+} from './vault_key_provider.js';
+export {
+  normalizeVaultCredentialName,
+  createVaultCredential,
+  getVaultCredentialMeta,
+  listVaultCredentialsMeta,
+  decryptVaultCredentialPayload,
+  updateVaultCredentialMetaAndPolicy,
+  rotateVaultCredentialSecret,
+  rekeyVaultCredentials,
+  deleteVaultCredential,
+  recordVaultAudit,
+  listVaultAudit,
+  listVaultPolicies,
+  upsertVaultPolicy,
+  deleteVaultPolicy,
+  getVaultStoreCounts
+} from './vault_store.js';
+export type {
+  VaultStoreStatement,
+  VaultStoreConnection,
+  VaultStoreKeyOptions,
+  VaultAuditInput
+} from './vault_store.js';
 
 // Flat re-exports for host modules migrated off src/* re-export shims.
 export { main, runAislopScanPayload } from './aislop_scan_runner.js';

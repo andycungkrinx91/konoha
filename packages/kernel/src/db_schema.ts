@@ -19,6 +19,7 @@ import {
 } from './db_migration_safety';
 import { hasCanonicalMemoryBrainLayout, applyMemoryBrainMigration } from './memory_brain_ddl';
 import { applyChuninKnowledgeSchema } from './chunin_knowledge_ddl';
+import { applyVaultSchema } from './vault_schema_ddl';
 import { _renameLegacyClaudeHarnessLabel, _mergeLegacyAgyClientRows, _ensurePersonaMemoriesAdditiveColumns } from './db_schema_repairs';
 import { swallow } from './swallowed_error';
 import { applyProfileVocabularyMigration } from './three_asset_profile_migration';
@@ -34,14 +35,15 @@ interface SqlRow {
   [key: string]: unknown;
 }
 
-const CURRENT_SCHEMA_VERSION = 11;
+const CURRENT_SCHEMA_VERSION = 12;
 const _ensuredSchemaInodes = new Map<string, string>();
 const REQUIRED_FAST_SCHEMA_TABLES = [
   'skills', 'skills_fts', 'persona_memories', 'persona_memories_fts',
   'memory_audit_events', 'memory_relations',
   'projects', 'active_sessions', 'tool_calls', 'agents', 'prompt_queue',
   'provider_usage',
-  'bridges', 'sdlc_tasks', 'sdlc_contracts', 'code_edges', 'assets', 'generation_jobs'
+  'bridges', 'sdlc_tasks', 'sdlc_contracts', 'code_edges', 'assets', 'generation_jobs',
+  'vault_credentials', 'vault_policies', 'vault_audit'
 ];
 
 // Kept in sync with CORE_SCHEMA_DDL (`agents`) in src/schema_ddl.ts so older
@@ -582,6 +584,8 @@ function setupSchema(conn: DbSchemaConnection, backupDatabaseFn: BackupDatabaseF
     applyMemoryBrainMigration(conn);
     // Migration v11: Chunin research knowledge store (FTS5 + vector column).
     applyChuninKnowledgeSchema(conn);
+    // Migration v12: Encrypted Credentials Vault (credentials, policies, audit).
+    applyVaultSchema(conn);
     _verifyPostMigrationOrThrow(conn);
 
     setUserVersion(conn, CURRENT_SCHEMA_VERSION);
@@ -636,7 +640,8 @@ function validateCanonicalSchema(conn: DbSchemaConnection): { valid: boolean; er
       'memory_audit_events', 'memory_relations', 'telegram_config', 'webhooks', 'prompt_queue',
       'telegram_session_targets', 'schema_migrations', 'generation_jobs', 'assets',
       'asset_files', 'validation_results', 'llm_requests_3d',
-      'code_index_roots', 'code_files', 'code_symbols', 'code_refs', 'code_chunks', 'code_edges'
+      'code_index_roots', 'code_files', 'code_symbols', 'code_refs', 'code_chunks', 'code_edges',
+      'vault_credentials', 'vault_policies', 'vault_audit'
     ];
     for (const req of requiredTables) {
       if (!tables.has(req)) errors.push(`Required canonical table '${req}' is missing`);
