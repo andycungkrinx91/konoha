@@ -1,4 +1,4 @@
-# 🍃 Konoha LangGraph.js Production StateGraph Workflow (v2.2.31)
+# 🍃 Konoha LangGraph.js Production StateGraph Workflow (v2.2.32)
 
 Technical specification and operational guide for the LangGraph.js cyclic StateGraph orchestration engine, parallel git worktree execution, Real-Time Idle `@advisor` worker guard, native walkthrough/TODO synchronization, per-turn token budget governor, and OMP-style multi-client HITL gates.
 
@@ -6,7 +6,7 @@ Technical specification and operational guide for the LangGraph.js cyclic StateG
 
 ## 🏗️ StateGraph Architecture Overview
 
-In Konoha `v2.2.31`, all multi-step engineering tasks and `/konoha <prompt>` invocations run on a compiled, cyclic TypeScript LangGraph.js StateGraph (`src/mcp/langgraph/index.ts`) with persistent SQLite checkpoints via `KonohaCheckpointSaver` (`packages/domain/src/langgraph_checkpointer.ts`, wrapped by `src/mcp/langgraph/checkpointer.ts`). Every specialist agent graph (`kage`, `akatsuki`, `anbu`, `jonin`, `genin`, `chunin`, `tokubetsu_jonin`, `yamanaka`) executes a real `@langchain/core` (`RunnableSequence` + `PromptTemplate`) pipeline (`src/mcp/langgraph/agent_chains.ts`) inside its domain node, and Gate 1 protects against stale workspace `PLAN.md` hijacking via `workspacePlanMatchesPrompt()` (`src/mcp/gate1_plan_compiler.ts`).
+In Konoha `v2.2.32`, all multi-step engineering tasks and `/konoha <prompt>` invocations run on a compiled, cyclic TypeScript LangGraph.js StateGraph (`src/mcp/langgraph/index.ts`) with persistent SQLite checkpoints via `KonohaCheckpointSaver` (`packages/domain/src/langgraph_checkpointer.ts`, wrapped by `src/mcp/langgraph/checkpointer.ts`). Every specialist agent graph (`kage`, `akatsuki`, `anbu`, `jonin`, `genin`, `chunin`, `tokubetsu_jonin`, `yamanaka`) executes a real `@langchain/core` (`RunnableSequence` + `PromptTemplate`) pipeline (`src/mcp/langgraph/agent_chains.ts`) inside its domain node, and Gate 1 protects against stale workspace `PLAN.md` hijacking via `workspacePlanMatchesPrompt()` (`src/mcp/gate1_plan_compiler.ts`).
 
 ### Dual-Track Execution Model
 1. **Branch B (Fast-Track / Single-Slice Tasks)**: Direct single-domain requests or slash shortcuts (`/jonin`, `/anbu`, `/genin`, etc.) dispatch with a compact delegation envelope and client-native `spawn_directive`.

@@ -1,14 +1,14 @@
 # Konoha Architecture Capability Map
 
-**Document Version:** 2.2.31  
-**Date:** 2026-12-10  
-**Status:** Canonical Reference (v2.2.31 Branch Audit)  
+**Document Version:** 2.2.32  
+**Date:** 2026-12-11  
+**Status:** Canonical Reference (v2.2.32 Branch Audit)  
 
 ---
 
 ## 1. Overview & System Blueprint
 
-Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.31 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `289` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `410` `.ts` modules/shims in `src/` and `70` in `bin/`).
+Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.32 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `290` `.ts` files in `packages/` and `73` `.ts` + `139` `.svelte` files in `apps/`, alongside `410` `.ts` modules/shims in `src/` and `70` in `bin/`).
 
 ```text
                                 KONOHA ARCHITECTURE
@@ -376,7 +376,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 * **Purpose:** Production state-machine orchestrator mapping Konoha's canonical workflow into a LangGraph.js `StateGraph` model with two authoritative HITL gates, thread identity isolation, hard token budget governor, and circuit breaker loop cap.
 * **Canonical Specification:** `docs/ARCHITECTURE.md` (Section: *LangGraph.js Workflow Orchestration Engine*).
-* **Runtime Status:** **Active Production Orchestration Engine in v2.2.31** (`src/mcp/langgraph/`). Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.1` (`RunnableSequence` + `PromptTemplate` specialist chains in `agent_chains.ts`), `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, with custom `node:sqlite` checkpointer (`KonohaCheckpointSaver`) and backward-compatible facade preservation via `src/mcp/workflow.ts`.
+* **Runtime Status:** **Active Production Orchestration Engine in v2.2.32** (`src/mcp/langgraph/`). Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.1` (`RunnableSequence` + `PromptTemplate` specialist chains in `agent_chains.ts`), `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, with custom `node:sqlite` checkpointer (`KonohaCheckpointSaver`) and backward-compatible facade preservation via `src/mcp/workflow.ts`.
 * **Mapping Invariants:**
   - One-to-one node preservation for the 8 canonical phases (`route`, `explore`, `plan`, `research`, `execute`, `document`, `review`, `synthesize`) plus Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`).
   - Thread identity and state channels partitioned per client, project hash, and session ID; zero cross-session or cross-client checkpoint leakage.
@@ -388,7 +388,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 ### 2.20 Generative 3D & GPU Telemetry (`src/mcp/three_asset/`, `src/workflow/yamanaka/`) — *Planned Post-`2.2` / UI-Hidden in `2.2.*`*
 
 * **Purpose:** Unlocked 2D & 3D generative art — pure-script `2d_image`, `2d_video`, `3d_image`, and `3d_video` synthesis across 7 cinematic art profiles (`src/workflow/yamanaka/creative_studio.ts`) plus headless Forma 3D (`forma-3d` / `forma-mcp`) watertight `.glb` generation and refinement with Three.js + Manifold-3D fallback (zero Blender dependency).
-* **Release Status (`v2.2.31`):** Backend APIs, Pure-Script Creative Studio (`/api/v1/yamanaka/creative/*`), and Headless Forma 3D Graph modules ship in-tree and Web UI navigation exposes **Yamanaka Studio** (`/yamanaka` Pure-Script 2D/3D Studio + 2D Anime Studio, `/3d/maker` 3D Studio, `/3d/setup` Headless Forma 3D Setup).
+* **Release Status (`v2.2.32`):** Backend APIs, Pure-Script Creative Studio (`/api/v1/yamanaka/creative/*`), and Headless Forma 3D Graph modules ship in-tree and Web UI navigation exposes **Yamanaka Studio** (`/yamanaka` Pure-Script 2D/3D Studio + 2D Anime Studio, `/3d/maker` 3D Studio, `/3d/setup` Headless Forma 3D Setup).
 * **Canonical Implementation:** `src/workflow/yamanaka/{graph,graph_nodes,state_annotation,workflows,creative_studio}.ts`, `src/mcp/three_asset/{forma_engine,asset_handoff,spec_schema,style_profile,compute_selector,exporter,geometry_quality,image_relief,scene_builder,scene_csg,storage_manager,svg_extruder,db_3d_schema,db_3d_promotion}.ts`, `apps/web/src/lib/features/yamanaka/{PureScriptStudioCard.svelte,YamanakaStudio.svelte,yamanakaClient.ts}`, `apps/web/src/lib/features/studio3d/{ThreeViewportScene.svelte,Tools3DSetup.svelte,animeStudioShaders.ts}`, `packages/adapters/src/http/web/controllers/{model_3d_controller,yamanaka_studio_controller,yamanaka_creative_routes}.ts`, `src/doctor_3d.ts`, `packages/kernel/src/gpu_telemetry.ts`.
 * **Entry Points:**
   - MCP Tool: `yamanaka` (`output_type`: `2d_image|2d_video|3d_image|3d_video`, `art_style`, `source_mode`, `image_path`, `target_polycount`, `texture_resolution`, `compute`).

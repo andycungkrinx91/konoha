@@ -638,7 +638,7 @@ check('executePackageInstall runs PMs in neutral cwd, retries EALLOWSCRIPTS / in
   }
 });
 
-check('cross-OS PM candidates and spawn env enforce 600s fetch-timeout and single-stream concurrency', () => {
+check('cross-OS PM candidates and spawn env enforce 1800s fetch-timeout and single-stream concurrency', () => {
   const {
     buildResilientPmInstallArgs,
     buildPmSpawnEnv,
@@ -648,25 +648,25 @@ check('cross-OS PM candidates and spawn env enforce 600s fetch-timeout and singl
   } = require('../dist/bin/lib/upgrade_pm.js');
   const { extractPackageManagerError } = require('../dist/bin/lib/upgrade_pm_error.js');
 
-  assert.strictEqual(PM_FETCH_TIMEOUT_MS, 600000);
+  assert.strictEqual(PM_FETCH_TIMEOUT_MS, 1800000);
   assert.strictEqual(PM_NETWORK_CONCURRENCY, 1);
 
   const pnpmArgs = buildResilientPmInstallArgs('pnpm', 'konoha-mcp@2.2.31');
-  assert.ok(pnpmArgs.includes('--fetch-timeout=600000'), 'pnpm args must include --fetch-timeout=600000');
+  assert.ok(pnpmArgs.includes('--fetch-timeout=1800000'), 'pnpm args must include --fetch-timeout=1800000');
   assert.ok(pnpmArgs.includes('--network-concurrency=1'), 'pnpm args must include --network-concurrency=1');
   assert.strictEqual(pnpmArgs[pnpmArgs.length - 1], 'konoha-mcp@2.2.31');
 
   const npmArgs = buildResilientPmInstallArgs('npm', 'konoha-mcp@2.2.31');
-  assert.ok(npmArgs.includes('--fetch-timeout=600000'), 'npm args must include --fetch-timeout=600000');
+  assert.ok(npmArgs.includes('--fetch-timeout=1800000'), 'npm args must include --fetch-timeout=1800000');
   assert.ok(npmArgs.includes('--maxsockets=1'), 'npm args must include --maxsockets=1');
   assert.strictEqual(npmArgs[npmArgs.length - 1], 'konoha-mcp@2.2.31');
 
   const yarnArgs = buildResilientPmInstallArgs('yarn', 'konoha-mcp@2.2.31');
-  assert.ok(yarnArgs.includes('--network-timeout') && yarnArgs.includes('600000'), 'yarn args must include --network-timeout 600000');
+  assert.ok(yarnArgs.includes('--network-timeout') && yarnArgs.includes('1800000'), 'yarn args must include --network-timeout 1800000');
   assert.ok(yarnArgs.includes('--network-concurrency') && yarnArgs.includes('1'), 'yarn args must include --network-concurrency 1');
 
   const env = buildPmSpawnEnv({ PATH: process.env.PATH || '' });
-  assert.strictEqual(env.npm_config_fetch_timeout, '600000');
+  assert.strictEqual(env.npm_config_fetch_timeout, '1800000');
   assert.strictEqual(env.npm_config_maxsockets, '1');
   assert.strictEqual(env.npm_config_network_concurrency, '1');
 
@@ -678,7 +678,7 @@ check('cross-OS PM candidates and spawn env enforce 600s fetch-timeout and singl
     { isWin: false, spawnEnv: env }
   );
   assert.strictEqual(retries.length, 1, 'pnpm timeout without resilient flags must schedule a retry');
-  assert.ok(retries[0].args.includes('--fetch-timeout=600000'));
+  assert.ok(retries[0].args.includes('--fetch-timeout=1800000'));
   assert.ok(retries[0].args.includes('--network-concurrency=1'));
 
   const extracted = extractPackageManagerError({ status: 1, stderr: pnpmTimeoutOutput, stdout: '' });

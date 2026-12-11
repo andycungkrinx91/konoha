@@ -1,8 +1,8 @@
-# Konoha MCP Security Architecture & Ingress Controls (v2.2.31)
+# Konoha MCP Security Architecture & Ingress Controls (v2.2.32)
 
 ## 1. Overview & Threat Model
 
-Konoha MCP orchestrates eight AI coding clients: Antigravity, Cursor, Claude Code, Codex, OpenCode, Command Code, Pi, and OMP. Supply-chain and ingress controls were hardened in 2.2.1 after audit findings; every section below states the control as it stands in 2.2.31, and the version in each heading marks when that control was introduced.
+Konoha MCP orchestrates eight AI coding clients: Antigravity, Cursor, Claude Code, Codex, OpenCode, Command Code, Pi, and OMP. Supply-chain and ingress controls were hardened in 2.2.1 after audit findings; every section below states the control as it stands in 2.2.32, and the version in each heading marks when that control was introduced.
 
 ---
 

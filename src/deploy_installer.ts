@@ -9,7 +9,7 @@ interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string;
 
 const _deployPaths = loadBinLib<DeployPathsLib>('paths');
 const { HOME, SRC_DIR, DIST_SRC_DIR, TEMPLATES_DIR, SKILLS_DB_DIR, FILE_TOOLS_MCP_PATH, FILE_TOOLS_LAUNCHER_JS, FILE_TOOLS_LAUNCHER_PATH } = _deployPaths;
-const INSTALL_BUILD_MIGRATE_TIMEOUT_MS = Number(_deployPaths.INSTALL_BUILD_MIGRATE_TIMEOUT_MS) || 900000;
+const INSTALL_BUILD_MIGRATE_TIMEOUT_MS = Number(_deployPaths.INSTALL_BUILD_MIGRATE_TIMEOUT_MS) || 1800000;
 
 function readPackageVersion(pkgJsonPath: string): string | null {
   try {
@@ -416,12 +416,12 @@ function installRuntimePackageDependencies(destDir: string, silent: boolean, sou
 
   const isWin = process.platform === 'win32';
   const pmCandidates = [
-    { cmd: isWin ? 'pnpm.cmd' : 'pnpm', args: ['install', '--prod', '--no-frozen-lockfile', '--fetch-timeout=600000', '--network-concurrency=1', '--fetch-retries=5'] },
-    { cmd: isWin ? 'npm.cmd' : 'npm', args: ['install', '--omit=dev', '--no-audit', '--no-fund', '--fetch-timeout=600000', '--fetch-retries=5', '--maxsockets=1'] }
+    { cmd: isWin ? 'pnpm.cmd' : 'pnpm', args: ['install', '--prod', '--no-frozen-lockfile', '--fetch-timeout=1800000', '--network-concurrency=1', '--fetch-retries=5'] },
+    { cmd: isWin ? 'npm.cmd' : 'npm', args: ['install', '--omit=dev', '--no-audit', '--no-fund', '--fetch-timeout=1800000', '--fetch-retries=5', '--maxsockets=1'] }
   ];
   const { env: nodeEnv } = resolveCompatibleNodeEnv(process.env);
   const { env: childEnv, detection } = applyOnnxComputeInstallEnv({
-    ...nodeEnv, npm_config_fetch_timeout: '600000', npm_config_fetch_retries: '5', npm_config_maxsockets: '1', npm_config_network_concurrency: '1'
+    ...nodeEnv, npm_config_fetch_timeout: '1800000', npm_config_fetch_retries: '5', npm_config_maxsockets: '1', npm_config_network_concurrency: '1'
   });
   const envAttempts: NodeJS.ProcessEnv[] = detection.mode === 'cuda' ? [childEnv, forceOnnxCpuInstallEnv(childEnv)] : [childEnv];
   for (const pm of pmCandidates) {

@@ -4,7 +4,7 @@
 $ErrorActionPreference = 'Stop'
 
 $PkgSpec = if ($env:KONOHA_PKG_SPEC) { $env:KONOHA_PKG_SPEC } else { 'konoha-mcp@latest' }
-$FetchTimeoutMs = if ($env:KONOHA_FETCH_TIMEOUT_MS) { $env:KONOHA_FETCH_TIMEOUT_MS } else { '600000' }
+$FetchTimeoutMs = if ($env:KONOHA_FETCH_TIMEOUT_MS) { $env:KONOHA_FETCH_TIMEOUT_MS } else { '1800000' }
 $SkipInit = if ($env:KONOHA_SKIP_INIT) { $env:KONOHA_SKIP_INIT } else { '0' }
 
 $env:npm_config_fetch_timeout = $FetchTimeoutMs

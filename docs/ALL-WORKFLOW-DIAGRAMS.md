@@ -1,6 +1,7 @@
 # 🌊 Konoha Complete Workflows Architecture & Flow Diagrams
 
-All active **Konoha** workflows are mapped below (`konoha-mcp`, v2.2.31 strict TypeScript monorepo: `289` `.ts` files in `packages/`, `73` `.ts` + `139` `.svelte` in `apps/`). Every Mermaid diagram follows the **Tokubetsu-Jonin Light Design Standard** — `#FFFFFF` canvas, `#0F172A` ink, and zero dark fills.
+All active **Konoha** workflows are mapped below (`konoha-mcp`, v2.2.32 strict TypeScript monorepo: `290` `.ts` files in `packages/`, `73` `.ts` + `139` `.svelte` in `apps/`). Every Mermaid diagram follows the **Tokubetsu-Jonin Light Design Standard** — `#FFFFFF` canvas, `#0F172A` ink, and zero dark fills.
+> **v2.2.32 ONNX Compute Fallback & Hardened Memory/Retrieval Update:** Adds NVIDIA CUDA 12+ auto-detection (`packages/kernel/src/onnx_compute.ts`) with automatic CPU fallback (`ONNXRUNTIME_NODE_INSTALL=skip`) across `konoha upgrade`, `scripts/install.{sh,ps1}`, runtime installs, and `konoha doctor` (Fixes #62); fixes FTS5 `MATCH ?` binding & `rowid` joins, restores live MiniLM cross-encoder reranking, adds hybrid FTS5 + Granite vector recall (`rememberAsync`/`recallAsync`), U-curve `orderForZeroLostInTheMiddle()` memory ordering, and atomic tool-call preservation in `compactConversationHistory()`.
 > **v2.2.31 Telegram, LangChain & Headless Forma Yamanaka Update:** Restores automatic Telegram two-way poller + `queueWorker` + `telegram/notifier` boot lifecycle in `konoha ui start` and persistent CLI foreground runners (`konoha telegram start-poller` / `konoha queue start-worker`), wires `@langchain/core` (`RunnableSequence` + `PromptTemplate`) inside every specialist LangGraph node with stale workspace `PLAN.md` non-hijacking, removes Blender from Yamanaka in favor of headless Forma 3D (`refine_forma`), and unlocks the pure-script 4-mode Creative Studio (`2d_image`, `2d_video`, `3d_image`, `3d_video`) across `/yamanaka` Web UI, CLI, and MCP.
 > **v2.2.30 Upgrade Hardening Update:** `konoha upgrade --yes` puts the owning PM first across `npm`, `pnpm`, and `yarn` (`bin/lib/upgrade_pm.ts`). It spawns inside `os.tmpdir()` with clean env (`npm_config_min_release_age=0`, `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`), tries registry specs first, then validated direct `.tgz` URLs (`bin/lib/upgrade_registry.ts`), and finally `github:andycungkrinx91/konoha#<tag>` (`bin/commands/upgrade.ts`).
 > **v2.2.29 Harness & UI Enforcement Update:** `/konoha` sessions persist state to `~/.konoha/runtime/active_sessions.json` (`spawn_pending` blocks parent writes while exempting active child dispatches). `Stop` / `session_stop` / `agent_before_settle` enforce Gate 2. Pi and OMP load `konoha-blocker.ts`, OpenCode loads `plugins/konoha.ts`, and Jonin skill previews keep `260`/`320` stripped characters.
@@ -1275,7 +1276,7 @@ flowchart TD
 
 ```mermaid
 ---
-title: Yamanaka Text-to-3D Generation Pipeline & Headless Forma 3D Refinement (v2.2.31)
+title: Yamanaka Text-to-3D Generation Pipeline & Headless Forma 3D Refinement (v2.2.32)
 config:
   theme: base
   themeVariables:
@@ -1354,7 +1355,7 @@ flowchart TD
 
 ```mermaid
 ---
-title: Yamanaka Image-to-3D Upload, Relief Mesh & Headless Forma 3D Refinement Pipeline (v2.2.31)
+title: Yamanaka Image-to-3D Upload, Relief Mesh & Headless Forma 3D Refinement Pipeline (v2.2.32)
 config:
   theme: base
   themeVariables:

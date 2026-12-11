@@ -1,6 +1,6 @@
 # Yamanaka 3D Generative Asset & Headless Forma 3D Workflow
 
-**Konoha MCP Version:** v2.2.31  
+**Konoha MCP Version:** v2.2.32  
 **Scope:** Generative 3D asset synthesis (`text_to_3d`, `image_to_3d`, `dsl_direct`, `refine_mode`), Stage-1 & Stage-2 headless Forma 3D (`forma-3d` / `forma-mcp`, `wrong-nebula/forma`) watertight geometry and zero-GPU studio preview construction (with Three.js + Manifold-3D fallback), pure-script `3d_image` / `3d_video` turntable rendering (`src/workflow/yamanaka/creative_studio.ts`), and 3D storage promotion — **zero Blender dependency**  
 **Editable Diagram Source:** [yamanaka-3d-workflow.drawio](diagrams/yamanaka-3d-workflow.drawio)  
 **Primary Modules:** `src/workflow/yamanaka/graph.ts`, `src/workflow/yamanaka/creative_studio.ts`, `src/workflow/yamanaka/*_stage.ts`, `src/mcp/three_asset/*`  

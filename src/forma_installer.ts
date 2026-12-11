@@ -27,7 +27,7 @@ export interface FormaInstallerOptions {
   timeoutMs?: number;
 }
 
-const DEFAULT_INSTALL_TIMEOUT_MS = 180000;
+const DEFAULT_INSTALL_TIMEOUT_MS = 1800000;
 
 export function getFormaToolsPrefix(customPrefix?: string): string {
   if (customPrefix) return path.resolve(customPrefix);
@@ -115,7 +115,7 @@ function runNpmInstallForma(pkgSpec: string, silent: boolean, options: FormaInst
       npmCmd,
       [
         'install', '--prefix', prefixDir, '--no-audit', '--no-fund',
-        '--fetch-timeout=600000', '--fetch-retries=5', '--maxsockets=1',
+        '--fetch-timeout=1800000', '--fetch-retries=5', '--maxsockets=1',
         pkgSpec
       ],
       {
@@ -124,7 +124,7 @@ function runNpmInstallForma(pkgSpec: string, silent: boolean, options: FormaInst
         windowsHide: true,
         env: {
           ...process.env,
-          npm_config_fetch_timeout: '600000',
+          npm_config_fetch_timeout: '1800000',
           npm_config_fetch_retries: '5',
           npm_config_maxsockets: '1',
           npm_config_network_concurrency: '1'

@@ -57,22 +57,22 @@ function testUpgradeForcedSyncAndPmFlags() {
   const pnpmArgs = buildResilientPmInstallArgs('pnpm', 'konoha-mcp@2.2.31');
   assert.ok(
     pnpmArgs.includes('add') && pnpmArgs.includes('--global') && pnpmArgs.includes('--force') &&
-    pnpmArgs.includes('--fetch-timeout=600000') && pnpmArgs.includes('--network-concurrency=1'),
-    'pnpm global upgrade must pass --force with resilient 600s fetch timeout and concurrency=1'
+    pnpmArgs.includes('--fetch-timeout=1800000') && pnpmArgs.includes('--network-concurrency=1'),
+    'pnpm global upgrade must pass --force with resilient 1800s fetch timeout and concurrency=1'
   );
   const npmArgs = buildResilientPmInstallArgs('npm', 'konoha-mcp@2.2.31');
   assert.ok(
     npmArgs.includes('install') && npmArgs.includes('--global') && npmArgs.includes('--force') &&
     npmArgs.includes('--prefer-online') && npmArgs.includes('--no-cache') &&
-    npmArgs.includes('--fetch-timeout=600000') && npmArgs.includes('--maxsockets=1'),
-    'npm global upgrade must pass --force --prefer-online --no-cache with resilient 600s fetch timeout and maxsockets=1'
+    npmArgs.includes('--fetch-timeout=1800000') && npmArgs.includes('--maxsockets=1'),
+    'npm global upgrade must pass --force --prefer-online --no-cache with resilient 1800s fetch timeout and maxsockets=1'
   );
   const yarnArgs = buildResilientPmInstallArgs('yarn', 'konoha-mcp@2.2.31');
   assert.ok(
     yarnArgs.includes('global') && yarnArgs.includes('add') && yarnArgs.includes('--force') &&
-    yarnArgs.includes('--network-timeout') && yarnArgs.includes('600000') &&
+    yarnArgs.includes('--network-timeout') && yarnArgs.includes('1800000') &&
     yarnArgs.includes('--network-concurrency') && yarnArgs.includes('1'),
-    'yarn global upgrade must pass --force with resilient 600s network timeout and concurrency=1'
+    'yarn global upgrade must pass --force with resilient 1800s network timeout and concurrency=1'
   );
   assert.ok(
     upgradeSrc.includes("cmdInit(['--yes', '--force'],") &&

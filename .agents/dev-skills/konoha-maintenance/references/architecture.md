@@ -1,4 +1,4 @@
-# 🍃 Konoha System Architecture & MCP Server Specifications (v2.2.30)
+# 🍃 Konoha System Architecture & MCP Server Specifications (v2.2.32)
 
 Technical specification of the Konoha MCP Server architecture, 58 canonical tools, TypeScript runtime + `@konoha/contracts` layer model, Svelte 5 / SvelteKit 3 Web Console (`apps/web/`), parallel worktree isolation, Real-Time Idle `@advisor`, and dynamic website builder invariants.
 

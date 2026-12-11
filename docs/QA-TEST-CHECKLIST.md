@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **This file is a versioned verification log, not a live test plan.** Only the sections for the current release are instructions; every other section records what was run at the time, against the code as it was then. A row that cites `agent-browser` or the Docker browser workspace is history — both were retired in 2.2.23 and headed QA now runs the host's own Playwright. Read a `PASS` from an older section as evidence about that release, never as validation of the current tree.
 
-Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.31). This checklist defines the mandatory QA verification sections:
+Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.32). This checklist defines the mandatory QA verification sections:
 1. **Section 1: TUI & CLI Subsystem Verification** (Terminal UI, subcommands, flags, edge cases, symlink safety, and runtime error parity).
 2. **Section 2: Web UI & Browser Automation QA** (Playwright test suite, Playwright flow verification, SvelteKit application tabs, responsive layout, theme toggle, and token-safe execution).
 
@@ -18,7 +18,7 @@ Every command must execute with clean output, valid exit codes (0 for success, n
 | Command | Subcommands / Flags | Expected Behavior | Verification Status |
 | :--- | :--- | :--- | :--- |
 | `konoha` | (bare invocation) | Renders Kyubi ASCII art splash screen, version banner, and interactive main menu. | `PASS` (verified) |
-| `konoha version` | `-v`, `--version` | Displays `2.2.31`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
+| `konoha version` | `-v`, `--version` | Displays `2.2.32`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
 | `konoha akatsuki status` | - | Displays Akatsuki security controls, engine, mode (blue/red), env (docker/lxc), lab status, and tools inventory. | `PASS` (verified) |
 | `konoha akatsuki mode` | `[blue|red]` | Switch between defensive Blue-Team and offensive Red-Team mode (automates lab setup in red mode). | `PASS` (verified) |
 | `konoha akatsuki env` | `[docker|lxc]` | View or set container execution engine environment (`docker` / `lxc`). | `PASS` (verified) |
@@ -123,7 +123,7 @@ Results from the Linux x64 run on 2026-11-08. A `PASS` here means the command wa
 
 ### 1.4 Migration Robustness, Safe Timeouts & Skill RAG Retrieval Invariant (v2.2.3)
 
-- **Safe Timeout Normalization & Zero-NaN Invariant**: `bin/lib/paths.ts` exports `MIGRATION_TIMEOUT_MS` (900000 ms since 2.2.20, resolved from `install_build_migrate_timeout_ms`; it was 180000 in v2.2.3). `bin/commands/migrate.ts`, `bin/commands/init.ts`, `bin/commands/doctor.ts`, and `bin/lib/runtime.ts` implement defensive timeout normalization using `Number.isFinite()`, guaranteeing that a subprocess timeout is always an unsigned positive integer. This permanently eliminates the Node.js `ERR_OUT_OF_RANGE: Received NaN` crash when executing `konoha migrate --rebuild-embeddings` or `konoha embed`.
+- **Safe Timeout Normalization & Zero-NaN Invariant**: `bin/lib/paths.ts` exports `MIGRATION_TIMEOUT_MS` (1800000 ms since 2.2.32, resolved from `install_build_migrate_timeout_ms`; it was 900000 in 2.2.20 and 180000 in v2.2.3). `bin/commands/migrate.ts`, `bin/commands/init.ts`, `bin/commands/doctor.ts`, and `bin/lib/runtime.ts` implement defensive timeout normalization using `Number.isFinite()`, guaranteeing that a subprocess timeout is always an unsigned positive integer. This permanently eliminates the Node.js `ERR_OUT_OF_RANGE: Received NaN` crash when executing `konoha migrate --rebuild-embeddings` or `konoha embed`.
 - **Primary SQLite FTS5 & Neural RAG Retrieval**: In `src/mcp/skills.ts`, skill discovery and loading (`find_skill`, `get_skill`, `use_skills`) query the SQLite database (`konoha.db`) and dense vector embeddings first, then merge the project's own skill tree. `getSkillReadRoots()` in `src/mcp/skills_common.ts` supplies `.agents/skills` and sixteen sibling locations (`PROJECT_SKILL_SUBDIRS`) ahead of the client mirrors, and `findSkill`/`listSkills` in `src/mcp/skills_search.ts` de-duplicate the merged rows on skill name. A project skill therefore resolves before and without migration; `konoha migrate` buys ranked FTS5 search and ONNX reranking, not access.
 - **Dual-Source Regression Coverage**: `tests/test_project_skills_dual_source.ts` points `KONOHA_DB_PATH` at a directory so `getDb` fails with `unable to open database file`, then asserts the unmigrated project skill still resolves through `find_skill`, `get_skill`, and `list_skills`. It is the guard that keeps `migrate_skills` an optimisation rather than a prerequisite.
 - **Workflow Skill Directives**: Sannin router dispatches across all active phases (`explore`, `plan`, `research`, `execute`, `document`) enforce the skill retrieval invariant:

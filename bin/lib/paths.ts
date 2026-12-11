@@ -66,7 +66,7 @@ const SERVER_PATH = path.join(KONOHA_RUNTIME_SRC_DIR, 'server.js');
 const MIGRATE_PATH = path.join(KONOHA_RUNTIME_SRC_DIR, 'migrate.js');
 
 /**
- * Migration timeout: 900s (15 minutes) default for FTS5 + neural vector
+ * Migration timeout: 1800s (30 minutes) default for FTS5 + neural vector
  * embedding generation. Resolved from `~/.konoha/config.json` so a slow machine
  * can raise it without editing source.
  */
@@ -75,7 +75,7 @@ const MIGRATION_TIMEOUT_MS = Number(getConfigValue('install_build_migrate_timeou
 /**
  * Canonical budget for every install / build / migrate / embed subprocess.
  * Slow-network package manager operations, web builds, index migrations and
- * neural vector embedding generation all share a single 15-minute ceiling so no
+ * neural vector embedding generation all share a single 30-minute ceiling so no
  * long-running provisioning step can hang the CLI indefinitely.
  */
 const INSTALL_BUILD_MIGRATE_TIMEOUT_MS = Number(getConfigValue('install_build_migrate_timeout_ms'));
