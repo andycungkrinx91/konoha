@@ -665,22 +665,30 @@ export async function runYamanakaCreativeStudio(
     fs.mkdirSync(framesDir, { recursive: true });
     fs.writeFileSync(storyboardPath, JSON.stringify(storyboardSpec, null, 2));
 
-    const totalFrames = Math.max(24, Math.min(180, Math.round(fps * durationSec)));
+    const requestedFrames = Math.round(fps * durationSec);
+    const totalFrames = Math.max(24, Math.min(180, requestedFrames));
+    const effectiveDurationSec = Number((totalFrames / fps).toFixed(2));
+    if (totalFrames < requestedFrames) {
+      warnings.push(`Frame count capped at ${totalFrames} (${effectiveDurationSec}s at ${fps} fps; requested ${durationSec}s).`);
+    }
     const canvas = createCanvas(width, height);
     const ctx = canvas.getContext('2d');
     const posterPath = path.join(outputDir, 'poster.png');
-
-    for (let f = 0; f < totalFrames; f++) {
-      renderCinematic2DFrame(ctx, width, height, style, prompt, f / Math.max(1, totalFrames - 1), seed);
-      const buf = canvas.toBuffer('image/png');
-      fs.writeFileSync(path.join(framesDir, `frame_${String(f).padStart(4, '0')}.png`), buf);
-      if (f === Math.floor(totalFrames / 2)) fs.writeFileSync(posterPath, buf);
-    }
-
     const videoPath = path.join(outputDir, 'video.mp4');
-    const enc = encodeFramesToMp4(path.join(framesDir, 'frame_%04d.png'), videoPath, fps);
+    let enc: { ok: boolean; error?: string };
+    try {
+      for (let f = 0; f < totalFrames; f++) {
+        renderCinematic2DFrame(ctx, width, height, style, prompt, f / Math.max(1, totalFrames - 1), seed);
+        const buf = canvas.toBuffer('image/png');
+        fs.writeFileSync(path.join(framesDir, `frame_${String(f).padStart(4, '0')}.png`), buf);
+        if (f === Math.floor(totalFrames / 2)) fs.writeFileSync(posterPath, buf);
+      }
+      enc = encodeFramesToMp4(path.join(framesDir, 'frame_%04d.png'), videoPath, fps);
+    } finally {
+      try { fs.rmSync(framesDir, { recursive: true, force: true }); } catch { /* best-effort temp frame cleanup */ }
+    }
     if (!enc.ok) warnings.push(`MP4 encoding skipped: ${enc.error}`);
-    fs.writeFileSync(scriptPath, JSON.stringify({ job_id: jobId, output_type: outputType, prompt, art_style: style.id, width, height, fps, duration_sec: durationSec, total_frames: totalFrames }, null, 2));
+    fs.writeFileSync(scriptPath, JSON.stringify({ job_id: jobId, output_type: outputType, prompt, art_style: style.id, width, height, fps, duration_sec: effectiveDurationSec, total_frames: totalFrames }, null, 2));
 
     return buildCreativeVideoResult({
       engine: 'yamanaka_pure_script_2d',
@@ -695,7 +703,7 @@ export async function runYamanakaCreativeStudio(
       width,
       height,
       fps,
-      duration_sec: durationSec,
+      duration_sec: effectiveDurationSec,
       frame_count: totalFrames,
       warnings
     }, enc);
@@ -748,18 +756,28 @@ export async function runYamanakaCreativeStudio(
   // 3d_video: 360-degree pure-script cinematic orbital showcase MP4
   const framesDir = path.join(outputDir, 'frames_3d');
   fs.mkdirSync(framesDir, { recursive: true });
-  const totalFrames = Math.max(24, Math.min(180, Math.round(fps * durationSec)));
+  const requestedFrames3d = Math.round(fps * durationSec);
+  const totalFrames = Math.max(24, Math.min(180, requestedFrames3d));
+  const effectiveDurationSec3d = Number((totalFrames / fps).toFixed(2));
+  if (totalFrames < requestedFrames3d) {
+    warnings.push(`3D frame count capped at ${totalFrames} (${effectiveDurationSec3d}s at ${fps} fps; requested ${durationSec}s).`);
+  }
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
-  for (let f = 0; f < totalFrames; f++) {
-    const angle = (f / totalFrames) * Math.PI * 2;
-    renderPureScript3DTurntableFrame(ctx, width, height, specObj, style, angle);
-    fs.writeFileSync(path.join(framesDir, `frame_${String(f).padStart(4, '0')}.png`), canvas.toBuffer('image/png'));
-  }
   const videoPath = path.join(outputDir, 'turntable_3d.mp4');
-  const enc = encodeFramesToMp4(path.join(framesDir, 'frame_%04d.png'), videoPath, fps);
+  let enc: { ok: boolean; error?: string };
+  try {
+    for (let f = 0; f < totalFrames; f++) {
+      const angle = (f / totalFrames) * Math.PI * 2;
+      renderPureScript3DTurntableFrame(ctx, width, height, specObj, style, angle);
+      fs.writeFileSync(path.join(framesDir, `frame_${String(f).padStart(4, '0')}.png`), canvas.toBuffer('image/png'));
+    }
+    enc = encodeFramesToMp4(path.join(framesDir, 'frame_%04d.png'), videoPath, fps);
+  } finally {
+    try { fs.rmSync(framesDir, { recursive: true, force: true }); } catch { /* best-effort temp frame cleanup */ }
+  }
   if (!enc.ok) warnings.push(`3D MP4 encoding skipped: ${enc.error}`);
-  fs.writeFileSync(scriptPath, JSON.stringify({ job_id: jobId, output_type: outputType, prompt, art_style: style.id, glb_path: glbPath, forma_script_path: formaScriptPath, video_path: enc.ok ? videoPath : null, fps, duration_sec: durationSec }, null, 2));
+  fs.writeFileSync(scriptPath, JSON.stringify({ job_id: jobId, output_type: outputType, prompt, art_style: style.id, glb_path: glbPath, forma_script_path: formaScriptPath, video_path: enc.ok ? videoPath : null, fps, duration_sec: effectiveDurationSec3d, total_frames: totalFrames }, null, 2));
 
   return buildCreativeVideoResult({
     engine: 'forma_3d_headless',
@@ -775,7 +793,7 @@ export async function runYamanakaCreativeStudio(
     width,
     height,
     fps,
-    duration_sec: durationSec,
+    duration_sec: effectiveDurationSec3d,
     frame_count: totalFrames,
     warnings
   }, enc);

@@ -2,6 +2,12 @@
 
 const layout = require('./drawio_flow_layout.ts');
 const FRAME_SCRIPT = require('./drawio_flow_frame_script.ts');
+const {
+  resolvePageTheme,
+  renderTokubetsuHeader,
+  renderTokubetsuFooterAndRoster,
+  computeChromeContentTransform
+} = require('./drawio_flow_chrome.ts');
 
 /** Helpers the layout module needs from this file (lazy: CANVAS is defined below). */
 function layoutHelpers() {
@@ -570,31 +576,24 @@ function svgForPage(page, options) {
     parts.push(revealGroup(steps.get(edge.id) || 0, inner, edge.id, 'edge'));
   }
 
-  // Bottom-centre caption only: the page label itself, with its drawio tab
-  // number stripped and no version suffix. No top header is drawn anywhere.
-  const footerY = page.pageHeight - 16;
-  const caption = String(page.name).replace(/^\s*\d+\s*[.)-]?\s*/, '');
-  const footer = `<text x="${num(page.pageWidth / 2)}" y="${num(footerY)}" text-anchor="middle" fill="${KIT_INK}"`
-    + ` font-family="${FONT_SANS}" font-size="22" font-weight="800" letter-spacing="0.02em">`
-    + `${esc(caption)}</text>`;
-
-  // Centre the drawing itself on the viewBox centre, minus half the reserved caption
-  // band on wide pages so the caption sits below the drawing instead of inside it.
-  // contentBounds() walks page vertices only, so the caption never biases the aim.
+  // Unified Tokubetsu-Jonin visual chrome: bold top header + status pill badge +
+  // bottom Ninja Roster bar + monospace footer, with the drawio topology scaled
+  // cleanly into the safe interior band so zero elements collide.
+  const theme = resolvePageTheme(page.name);
+  const version = String(options.version || '2.2.31');
+  const headerChrome = renderTokubetsuHeader(page.pageWidth, page.name, version, theme);
+  const footerChrome = renderTokubetsuFooterAndRoster(page.pageWidth, page.pageHeight, theme);
   const bounds = contentBounds(page);
-  const cx = bounds ? (bounds.minX + bounds.maxX) / 2 : page.pageWidth / 2;
-  const cy = bounds ? (bounds.minY + bounds.maxY) / 2 : page.pageHeight / 2;
-  const shiftX = page.pageWidth / 2 - cx;
-  const shiftY = page.pageHeight / 2 - cy - insets.bottomCaption / 2;
-  // The caption stays pinned to the page edge, outside that band.
-  const footerShift = insets.bottomCaption > 0 ? ` translate(0 ${num(insets.bottomCaption / 2)})` : '';
+  const contentTransform = computeChromeContentTransform(page.pageWidth, page.pageHeight, bounds);
   return {
     steps: total,
     svg: `<svg width="${num(page.pageWidth * scale)}" height="${num(page.pageHeight * scale)}"`
       + ` viewBox="0 0 ${page.pageWidth} ${page.pageHeight}" xmlns="http://www.w3.org/2000/svg">`
       + `<defs>${kitDefs(markerColors)}</defs>${kitBackground(page)}`
-      + `<g transform="translate(${num(shiftX)} ${num(shiftY)})">${parts.join('')}</g>`
-      + `<g transform="translate(${num(shiftX)} 0)${footerShift}">${footer}</g></svg>`
+      + headerChrome
+      + `<g transform="${contentTransform}">${parts.join('')}</g>`
+      + footerChrome
+      + `</svg>`
   };
 }
 

@@ -28,14 +28,14 @@ function generateTelegramHtml() {
   const topTrackContainer = `
     <g transform="translate(50, 115)">
       <rect width="1100" height="225" rx="14" fill="${C.containerBg}" stroke="${C.azure}" stroke-width="1.5" />
-      <text x="24" y="28" font-family="'Inter', sans-serif" font-size="12" font-weight="700" fill="${C.slateDark}">OUTBOUND TASK STATUS REPORTER &amp; WEBHOOK ENGINE (src/telegram/notifier.ts &amp; src/webhook_manager.ts)</text>
+      <text x="24" y="28" font-family="'Inter', sans-serif" font-size="12" font-weight="700" fill="${C.slateDark}">OUTBOUND TASK STATUS REPORTER &amp; WEBHOOK ENGINE (packages/adapters/src/telegram &amp; webhook_manager.ts)</text>
     </g>
   `;
 
   const bottomTrackContainer = `
     <g transform="translate(50, 415)">
       <rect width="1100" height="260" rx="14" fill="${C.containerBg}" stroke="${C.violet}" stroke-width="1.5" />
-      <text x="24" y="28" font-family="'Inter', sans-serif" font-size="12" font-weight="700" fill="${C.slateDark}">INBOUND LONG POLLING DAEMON &amp; COMMAND ROUTER (src/telegram/poller.ts &amp; session_manager.ts)</text>
+      <text x="24" y="28" font-family="'Inter', sans-serif" font-size="12" font-weight="700" fill="${C.slateDark}">INBOUND LONG POLLING DAEMON &amp; COMMAND ROUTER (packages/adapters/src/telegram/poller.ts &amp; session_manager.ts)</text>
     </g>
   `;
 

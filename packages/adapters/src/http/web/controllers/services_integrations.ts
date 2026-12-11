@@ -23,7 +23,11 @@ function _syncTelegramTwoWayRuntime(enabled: boolean, mode: string, botToken: st
     if (process.env.KONOHA_DISABLE_TELEGRAM_POLLER !== '1') {
       poller.startPoller();
       queueWorker?.startWorker?.({ unref: true });
+    } else {
+      queueWorker?.stopWorker?.();
     }
+  } else {
+    queueWorker?.stopWorker?.();
   }
   return {
     pollerRunning: Boolean(poller.isPollerRunning()),
@@ -95,8 +99,9 @@ async function handleTelegramRoutes(
       const poller = require('../../../telegram/poller.js');
       tgConfig.setTelegramEnabled(false);
       await poller.stopPoller();
-      broadcastEvent('telegram_updated', { action: 'disable', poller_running: false });
-      return sendJson(res, 200, { ok: true, enabled: 0, poller_running: false });
+      const rt = _syncTelegramTwoWayRuntime(false, 'one_way', '');
+      broadcastEvent('telegram_updated', { action: 'disable', poller_running: rt.pollerRunning, worker_running: rt.workerRunning });
+      return sendJson(res, 200, { ok: true, enabled: 0, poller_running: rt.pollerRunning, worker_running: rt.workerRunning });
     } catch (err) { return sendSafeError(res, err, 'services_integrations#fail'); }
   }
   return false;
