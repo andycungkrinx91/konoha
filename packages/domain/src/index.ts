@@ -469,7 +469,7 @@ export { SOUL_SCHEMA_VERSION, SOUL_MIGRATION_ID, SOUL_RENDER_MAX_WORDS, UNIVERSA
 export { SKILL_AUTHORIZATION_DENIED, LAB_DB_ISOLATION_VIOLATION, RED_SKILLS, RED_SKILL_ROOTS, RED_MODE_AGENTS, RED_SKILL_PREFIXES, RED_SKILL_TAGS, classifySkill, authorizeSkillAccess, authorizationDeniedResult, lookupSkillTags, findUnauthorizedSkill, getMainDbPath, getLabDbDir, isLabDbPath, assertLabDbPath } from './skill_authorization.js';
 export { SCOPE, NAME_PREFIX, readSkillPackage, resolveSkillPackages, getSkillPackageDirs } from './skill_package_resolver.js';
 export { backupOnce, resolveSoulSource, syncSoulAcrossClients } from './soul_sync.js';
-export { resolveKonohaHomeDir, resolveActiveSessionsPath, normalizeSessionProjectPath, upsertActiveWorkflowSession, syncActiveSessionFromWorkflowStatus } from './workflow/sannin-orchestrator/active_sessions.js';
+export { resolveKonohaHomeDir, resolveActiveSessionsPath, normalizeSessionProjectPath, normalizeSessionClient, upsertActiveWorkflowSession, resolveLatestActiveTaskDir, syncActiveSessionFromWorkflowStatus } from './workflow/sannin-orchestrator/active_sessions.js';
 
 // Type aliases for host modules migrated off src/* re-export shims.
 export type { AgentStatBucket, AgentStatsResult, PruneAgentStatsResult } from './agent_stats.js';

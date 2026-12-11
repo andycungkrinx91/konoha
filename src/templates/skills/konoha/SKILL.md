@@ -12,6 +12,16 @@ tags:
 
 # 🍃 Konoha MCP Tools Orchestrator Skill (v2.2.32)
 
+> **MANDATORY `/konoha` EXECUTION WORKFLOW (DO NOT SKIP):**
+> Whenever this skill or `/konoha <prompt>` is invoked on ANY client (Antigravity, Claude Code, Cursor, OpenCode, Command Code, Codex, Pi, OMP), execute these steps immediately in order — NEVER answer or edit code inline by skipping Sannin:
+>
+> 1. **Load Skills First:** Call `konoha.find_skill` and `konoha.get_skill` for the task domain BEFORE planning or editing code.
+> 2. **Triage via `konoha.sannin`:** Call `konoha.sannin({ prompt: "/konoha <user request>", project_path: "<workspace root>" })` (ALWAYS preserve the `/konoha ` prefix). For website/UI builds, also call `konoha.build_from_text` (or `build_from_source`) after Gate 1.
+> 3. **Fail-Closed HITL Gates (Gate 1 & Gate 2):** Whenever `konoha.sannin` returns `status: "awaiting_human"` (or `hitlPending: true` / `hitl_gate`), STOP immediately, invoke `picker.tool` with `picker.call` (or display `picker.preview` / `picker.url`), wait for the user's answer, and resume ONLY via `konoha.sannin({ task_dir, choice, refinement })` with the user's exact answer verbatim.
+> 4. **Mandatory Lazy Spawning & Delegation:** Whenever `konoha.sannin` returns `status: "spawn_pending"`, you MUST spawn EVERY listed specialist using its exact `spawn_directive` (client native subagent tool: `Agent` / `Task` / `task` / `spawn_agent` / `subagent` / `define_subagent`+`invoke_subagent`, or CLI fallback `rtk konoha run-agent ... --execute`). NEVER write project code inline while `spawn_pending` is active.
+> 5. **Bounded Tools & RTK:** Use `konoha.code_search`, `konoha.find_files_clean`, `konoha.read_file_head`, `konoha.read_file_range`, and `konoha.token_efficient_grep` (never raw `cat`/`grep`/`find`/`ls`). On Claude Code, if a `mcp__konoha__*` tool is deferred, load it via `ToolSearch` instead of falling back to native `Read`. Prefix shell commands with `rtk <cmd>`.
+> 6. **Report, Anti-Slop & Gate 2:** Record specialist evidence via `konoha.report_from_agent({ task_dir, agent_name, status, summary, validation })`, run `aislop_scan` / `konoha.anti_slop` (scan-only, 0 actionable findings, 100/100; fix manually), then call `konoha.sannin({ task_dir })` for Kage review (>=98% confidence) and Gate 2 delivery sign-off before concluding.
+
 Runtime guide for the **Konoha MCP Tools Orchestrator**, native Tree-sitter + FTS5 + Granite/MiniLM code-intelligence engine, and multi-agent coordination server.
 
 Konoha serves ALL 58 canonical tools through standard MCP protocols across 8 supported AI coding clients (Antigravity, Cursor, Claude, OpenCode, Command Code, Codex, Pi, OMP). All 58 canonical MCP tools (58 total in manifest) are formally declared in `src/mcp_tool_manifest.json` and dispatched via `src/mcp/tool_dispatch.ts` across 9 specialists:

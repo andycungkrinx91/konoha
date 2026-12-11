@@ -59,15 +59,15 @@ const sessionId = (input && (input.session_id || input.sessionId)) || '';
 const transcriptPath = (input && (input.transcript_path || input.transcriptPath)) || '';
 const isChildDispatcher = toolName === 'Agent' || toolName === 'Task';
 if (isChildDispatcher) {
-  if (konohaIsSessionEnforced(input)) {
-    konohaAdjustChildDispatch(cwd, sessionId, eventName === 'PostToolUse' ? -1 : 1);
+  if (konohaIsSessionEnforced({ ...input, client: 'claudecode' })) {
+    konohaAdjustChildDispatch(cwd, sessionId, eventName === 'PostToolUse' ? -1 : 1, 'claudecode');
   }
   process.exit(0);
 }
 if (eventName === 'PostToolUse') {
   process.exit(0);
 }
-const isKonohaManaged = konohaIsSessionEnforced(input);
+const isKonohaManaged = konohaIsSessionEnforced({ ...input, client: 'claudecode' });
 if (!isKonohaManaged) {
   process.exit(0);
 }
@@ -77,6 +77,7 @@ if (WRITE_TOOLS.has(toolName)) {
   const writeCheck = konohaEvaluateWriteGuard({
     cwd,
     sessionId,
+    client: 'claudecode',
     transcriptPath,
     agentId: input && input.agent_id,
     agentType: input && input.agent_type,
@@ -106,7 +107,7 @@ if ((toolName === 'Read' || toolName === 'View' || toolName === 'ReadFile' || !t
   }) + '\\n');
   process.exit(0);
 }
-const reason = "⚠️ MANDATORY RULE VIOLATION: Using built-in/native file tools (Read, Glob, Grep, View, ReadFile, ls, cat, find — even with rtk) is STRICTLY FORBIDDEN inside Konoha-managed workflows! Call konoha MCP find_files_clean on the workspace root when a path is missing/unknown, or use read_file_head, read_file_range, token_efficient_grep, get_file_structure, or code_search. Retry using ONLY konoha MCP tools.";
+const reason = "⚠️ MANDATORY RULE VIOLATION: Using built-in/native file tools (Read, Glob, Grep, View, ReadFile, ls, cat, find — even with rtk) is STRICTLY FORBIDDEN inside Konoha-managed workflows! Call konoha MCP find_files_clean on the workspace root when a path is missing/unknown, or use read_file_head, read_file_range, token_efficient_grep, get_file_structure, or code_search (if a konoha MCP tool is deferred in Claude Code, load it first via ToolSearch, e.g. select:mcp__konoha__read_file_head,mcp__konoha__read_file_range). Retry using ONLY konoha MCP tools.";
 process.stdout.write(JSON.stringify({
   decision: 'block',
   reason,
@@ -124,6 +125,7 @@ function buildClaudeCodeStopGateSource(): string {
 const verdict = konohaEvaluateStopGuard({
   cwd: (input && (input.cwd || input.project_path)) || process.cwd(),
   sessionId: (input && (input.session_id || input.sessionId)) || '',
+  client: 'claudecode',
   transcriptPath: (input && (input.transcript_path || input.transcriptPath)) || '',
   stopHookActive: Boolean(input && input.stop_hook_active)
 });
@@ -225,7 +227,7 @@ function registerClaudeCodeNativeBlocker(options: ClaudeHookOptions = {}): void 
 function buildClaudeCodeBashGuardSource(): string {
   const checkerLiteral = guardrails.buildGuardrailCheckerSource();
   return `${_buildClaudeHookPreamble(`const checkCommandGuardrails = ${checkerLiteral};`)}
-const isKonohaManaged = konohaIsSessionEnforced(input);
+const isKonohaManaged = konohaIsSessionEnforced({ ...input, client: 'claudecode' });
 if (!isKonohaManaged) {
   process.exit(0);
 }

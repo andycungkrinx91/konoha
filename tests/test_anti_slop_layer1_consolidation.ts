@@ -366,3 +366,24 @@ test("CLI fallback mirrors disabled knip and security audit settings into --igno
     rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('info-severity advisories (e.g. knip/skipped) with score 100 do not fail the aislop gate', () => {
+  const infoOnly = executeAislopScan(process.cwd(), {
+    mockOutput: {
+      score: 100,
+      findings: [{ rule: 'knip/skipped', severity: 'info', message: 'knip skipped (no entry points)' }]
+    }
+  });
+  assert.strictEqual(infoOnly.pass, true, `info-only finding with score 100 must pass: ${JSON.stringify(infoOnly)}`);
+  assert.strictEqual(infoOnly.ok, true);
+  assert.strictEqual(infoOnly.total_issues, 0);
+
+  const realWarning = executeAislopScan(process.cwd(), {
+    mockOutput: {
+      score: 100,
+      findings: [{ rule: 'ai-slop/unused', severity: 'warning', message: 'unused export' }]
+    }
+  });
+  assert.strictEqual(realWarning.pass, false, 'Real warning findings must still fail the strict gate');
+  assert.strictEqual(realWarning.warnings, 1);
+});

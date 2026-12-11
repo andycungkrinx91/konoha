@@ -359,6 +359,17 @@ function applyAgentReportToTodos(
     if (mergedChanged.length > 0) {
       (workflowStatus as Record<string, unknown>).changed_files = mergedChanged;
     }
+    if (finalStatus === 'completed' && Array.isArray((workflowStatus as Record<string, unknown>).spawn_pending)) {
+      const prevSpawns = (workflowStatus as Record<string, unknown>).spawn_pending as Array<Record<string, unknown>>;
+      const completedTaskId = String(task.id || '').trim();
+      (workflowStatus as Record<string, unknown>).spawn_pending = prevSpawns.filter((sp) => {
+        if (!sp || typeof sp !== 'object') return false;
+        const spTaskId = String(sp.task_id || sp.taskId || '').trim();
+        if (completedTaskId && spTaskId && spTaskId === completedTaskId) return false;
+        if (!spTaskId && cleanAgent && String(sp.agent || '').replace(/_/g, '-').toLowerCase() === cleanAgent) return false;
+        return true;
+      });
+    }
   } else if (finalStatus === 'in_progress') {
     task.status = 'in_progress';
     if (updateData.summary) task.result = updateData.summary;
@@ -456,6 +467,33 @@ function syncTodoAndWalkthrough(
   };
 }
 
+function resolveInferredReportTaskDir(opts: {
+  projectPath: string;
+  sessionId?: string | null;
+  client?: string | null;
+  cleanAgent: string;
+  loadStatusFn: (dir: string) => Record<string, unknown>;
+  validateDispatchFn: (status: Record<string, unknown>) => boolean;
+}): string {
+  if (!opts.projectPath) return '';
+  try {
+    const { resolveLatestActiveTaskDir } = require('@konoha/domain') as typeof import('@konoha/domain');
+    const cd = require('./client_detection') as typeof import('./client_detection');
+    const activeSid = opts.sessionId || cd.getActiveSessionId(opts.projectPath) || '';
+    const activeClient = opts.client || cd.detectActiveClient() || '';
+    const inferred = resolveLatestActiveTaskDir({ projectPath: opts.projectPath, sessionId: activeSid, client: activeClient });
+    if (!inferred || !fs.existsSync(path.join(inferred, 'status.json'))) return '';
+    const inferredStatus = opts.loadStatusFn(inferred);
+    const inferredTasks = Array.isArray(inferredStatus.tasks) ? (inferredStatus.tasks as Array<Record<string, unknown>>) : [];
+    const hasPending = inferredTasks.some(
+      (t) => t && t.status !== 'completed' && String(t.agent || '').replace(/_/g, '-').toLowerCase() === opts.cleanAgent
+    );
+    return hasPending && opts.validateDispatchFn(inferredStatus) ? inferred : '';
+  } catch {
+    return '';
+  }
+}
+
 export = {
   CLIENT_TODO_TOOLS,
   PHASE_WALKTHROUGH,
@@ -465,5 +503,6 @@ export = {
   formatTodoSyncBlock,
   markAgentTodoInProgress,
   applyAgentReportToTodos,
+  resolveInferredReportTaskDir,
   syncTodoAndWalkthrough
 };

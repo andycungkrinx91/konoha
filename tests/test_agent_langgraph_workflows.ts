@@ -230,6 +230,17 @@ async function runTests(): Promise<void> {
       assert.ok(compiledPlan && !compiledPlan.includes('Unrelated Old Lazy Spawning Task'), 'ensureCompiledGate1Plan must NOT hijack new task with unrelated stale workspace PLAN.md');
       assert.ok(compiledPlan!.toLowerCase().includes('telegram'), 'Compiled PLAN.md must include telegram requirement from prompt');
       assert.ok(compiledPlan!.toLowerCase().includes('forma 3d'), 'Compiled PLAN.md must include Forma 3D requirement from prompt');
+
+      const { workspacePlanMatchesPrompt } = require('../dist/src/mcp/gate1_refinement_router') as {
+        workspacePlanMatchesPrompt: (plan: string, prompt: string) => boolean;
+      };
+      const oldBumpPlan = '# PLAN — v2.2.32 Version Bump, Docs/Diagrams/Assets/Skills Audit & ~/.konoha Sync\n\nUpdate v2.2.31 to 2.2.32 across all client docs and skills.\n';
+      const newSpawnBugPrompt = '/konoha wait after we update into v2.2.31 and 2.2.32 the workflow and agent spawn in all client harness not working please fix them all ensure zero bug';
+      assert.strictEqual(
+        workspacePlanMatchesPrompt(oldBumpPlan, newSpawnBugPrompt),
+        false,
+        'Version-bump PLAN.md must NOT falsely match an unrelated bug-fix prompt that mentions v2.2.31/2.2.32 and client'
+      );
     } finally {
       rmSyncWithRetry(stalePlanProj, { recursive: true, force: true });
     }

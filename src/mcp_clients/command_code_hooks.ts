@@ -21,7 +21,7 @@ const sessionId = (input && (input.session_id || input.sessionId)) || process.en
 const transcriptPath = (input && (input.transcript_path || input.transcriptPath)) || '';
 if (eventName === 'Stop') {
   const verdict = konohaEvaluateStopGuard({
-    cwd, sessionId, transcriptPath, stopHookActive: Boolean(input && input.stop_hook_active)
+    cwd, sessionId, client: 'commandcode', transcriptPath, stopHookActive: Boolean(input && input.stop_hook_active)
   });
   if (verdict && verdict.block) {
     process.stdout.write(JSON.stringify({ decision: 'block', reason: verdict.reason }) + '\\n');
@@ -30,19 +30,19 @@ if (eventName === 'Stop') {
 }
 const toolName = String((input && (input.tool_name || input.tool_display_name)) || '');
 if (toolName === 'Task' || toolName === 'Agent' || toolName === 'task' || toolName === 'agent') {
-  if (konohaIsSessionEnforced(input)) {
-    konohaAdjustChildDispatch(cwd, sessionId, eventName === 'PostToolUse' ? -1 : 1);
+  if (konohaIsSessionEnforced({ ...input, client: 'commandcode' })) {
+    konohaAdjustChildDispatch(cwd, sessionId, eventName === 'PostToolUse' ? -1 : 1, 'commandcode');
   }
   process.exit(0);
 }
-if (eventName === 'PostToolUse' || !konohaIsSessionEnforced(input)) {
+if (eventName === 'PostToolUse' || !konohaIsSessionEnforced({ ...input, client: 'commandcode' })) {
   process.exit(0);
 }
 const ti = (input && (input.tool_input || input.input)) || {};
 const WRITE_TOOLS = ['write_file', 'edit_file', 'Write', 'Edit', 'MultiEdit', 'WRITE', 'EDIT'];
 if (WRITE_TOOLS.indexOf(toolName) !== -1) {
   const writeCheck = konohaEvaluateWriteGuard({
-    cwd, sessionId, transcriptPath,
+    cwd, sessionId, client: 'commandcode', transcriptPath,
     agentId: input && input.agent_id,
     agentType: input && input.agent_type,
     subagentType: input && input.subagent_type,

@@ -8,6 +8,8 @@ export function buildWorkflowHookHelperSource(): string {
   return `
 const KONOHA_SLASH_RE = /^(?:\\/konoha|@konoha|\\/(?:@)?(?:sannin|kage|jonin|anbu|genin|chunin|tokubetsu[-_]jonin|akatsuki|yamanaka|advisor))(?::|\\s|$)/i;
 const KONOHA_EXPANDED_COMMAND_RE = /^Run the Konoha workflow for:/i;
+const KONOHA_XML_COMMAND_RE = /<command-name>\\s*\\/(?:@)?(?:konoha|sannin|kage|jonin|anbu|genin|chunin|tokubetsu[-_]jonin|akatsuki|yamanaka|advisor)\\s*<\\/command-name>|<command-message>\\s*(?:konoha|sannin|kage|jonin|anbu|genin|chunin|tokubetsu[-_]jonin|akatsuki|yamanaka|advisor)\\s*<\\/command-message>/i;
+const KONOHA_SKILL_BANNER_RE = /Base directory for this skill:[^\\n]*\\/skills\\/konoha\\b/i;
 const TRUSTED_KONOHA_TASK_FILE_RE = /(?:^|\\/)(?:\\.konoha\\/tmp|konoha-tmp)\\/([a-zA-Z0-9_-]{1,32})\\/([a-zA-Z0-9._-]{1,64})\\/([a-zA-Z0-9._-]{1,96})\\/scratch\\/tasks\\/([a-zA-Z0-9._-]{1,96})\\/(walkthrough_todos\\.json|status\\.json|walkthrough\\.md|compact_checkpoint\\.json|plan\\.md|final_report\\.md)$/;
 const KONOHA_LIVE_WORKFLOW_REMINDER = [
   '[konoha] ACTIVE WORKFLOW ENFORCEMENT:',
@@ -22,6 +24,7 @@ function konohaIsSlashInvocation(rawText) {
   if (typeof rawText !== 'string') return false;
   const trimmed = rawText.trim();
   if (!trimmed) return false;
+  if (KONOHA_XML_COMMAND_RE.test(trimmed) || KONOHA_SKILL_BANNER_RE.test(trimmed)) return true;
   const lines = trimmed.split(/\\r?\\n/).map(function (l) { return l.replace(/^>+\\s*/, '').trim(); }).filter(Boolean);
   if (lines.length === 0) return false;
   if (KONOHA_SLASH_RE.test(lines[0]) || KONOHA_EXPANDED_COMMAND_RE.test(lines[0])) return true;
@@ -109,14 +112,49 @@ function konohaWriteActiveSessionsStore(filePath, store) {
   } catch (_) { /* best-effort state write */ }
 }
 
+function konohaNormalizeClient(rawClient) {
+  const c = typeof rawClient === 'string' ? rawClient.trim().toLowerCase() : '';
+  if (!c || c === 'generic' || c === 'universal' || c === 'unattributed' || c === 'unknown') return '';
+  if (c === 'claude' || c === 'claudecode' || c === 'claude-code') return 'claudecode';
+  if (c === 'command-code' || c === 'commandcode') return 'commandcode';
+  if (c === 'open-code' || c === 'opencode') return 'opencode';
+  if (c === 'agy' || c === 'antigravity') return 'antigravity';
+  if (c === 'cursor-agent' || c === 'cursor') return 'cursor';
+  return c;
+}
+
+function konohaInferClientFromTaskDir(taskDir) {
+  if (typeof taskDir !== 'string' || !taskDir) return '';
+  const m = taskDir.replace(/\\\\/g, '/').match(/(?:^|\\/)(?:\\.konoha\\/tmp|konoha-tmp)\\/([a-zA-Z0-9_-]{2,32})\\//);
+  return m && m[1] ? konohaNormalizeClient(m[1]) : '';
+}
+
+function konohaIsTaskRecordMissingOnDisk(rec) {
+  const td = rec && typeof rec.task_dir === 'string' ? rec.task_dir.trim() : '';
+  if (!td) return false;
+  try {
+    return !fs.existsSync(path.join(td, 'status.json'));
+  } catch (_) {
+    return false;
+  }
+}
+
 function konohaIsWorkflowRecordCompleted(rec) {
   if (!rec || typeof rec !== 'object') return false;
   if (rec.completed) return true;
   if (rec.awaiting_human) return false;
-  return rec.phase === 'done' || rec.phase === 'complete' || rec.status === 'completed' || rec.status === 'done';
+  return (
+    rec.phase === 'done'
+    || rec.phase === 'complete'
+    || rec.phase === 'error'
+    || rec.status === 'completed'
+    || rec.status === 'done'
+    || rec.status === 'error'
+    || rec.status === 'failed'
+  );
 }
 
-function konohaCompareWorkflowRecords(a, b, sid) {
+function konohaCompareWorkflowRecords(a, b, sid, normClient) {
   const aHasTaskDir = (typeof a.task_dir === 'string' && a.task_dir.trim().length > 0) ? 1 : 0;
   const bHasTaskDir = (typeof b.task_dir === 'string' && b.task_dir.trim().length > 0) ? 1 : 0;
   if (bHasTaskDir !== aHasTaskDir) return bHasTaskDir - aHasTaskDir;
@@ -126,23 +164,32 @@ function konohaCompareWorkflowRecords(a, b, sid) {
   const aExactSid = (sid && a.session_id === sid) ? 1 : 0;
   const bExactSid = (sid && b.session_id === sid) ? 1 : 0;
   if (bExactSid !== aExactSid) return bExactSid - aExactSid;
-  const aSpawn = a.spawn_pending ? 1 : 0;
-  const bSpawn = b.spawn_pending ? 1 : 0;
-  if (bSpawn !== aSpawn) return bSpawn - aSpawn;
+  if (normClient) {
+    const aRecClient = konohaNormalizeClient(a.client) || konohaInferClientFromTaskDir(a.task_dir);
+    const bRecClient = konohaNormalizeClient(b.client) || konohaInferClientFromTaskDir(b.task_dir);
+    const aExactClient = aRecClient === normClient ? 1 : 0;
+    const bExactClient = bRecClient === normClient ? 1 : 0;
+    if (bExactClient !== aExactClient) return bExactClient - aExactClient;
+  }
   return (b.updated_at || 0) - (a.updated_at || 0);
 }
 
-function konohaFindActiveWorkflow(cwd, sessionId, transcriptPath) {
+function konohaFindActiveWorkflow(cwd, sessionId, transcriptPath, client) {
   const loaded = konohaReadActiveSessionsStore();
   const now = Date.now();
   const normCwd = konohaNormalizeProject(cwd);
   const sid = typeof sessionId === 'string' ? sessionId.trim() : '';
+  const normClient = konohaNormalizeClient(client);
   const stats = transcriptPath ? konohaReadTranscriptStats(transcriptPath) : { hasKonoha: false, hasUserMessages: false };
   const entries = Object.values(loaded.store.sessions || {}).filter(function (rec) {
     if (!rec || typeof rec !== 'object' || typeof rec.updated_at !== 'number') return false;
     const age = now - rec.updated_at;
     if (age > 6 * 60 * 60 * 1000) return false;
-    return !konohaIsWorkflowRecordCompleted(rec);
+    if (konohaIsWorkflowRecordCompleted(rec)) return false;
+    if (konohaIsTaskRecordMissingOnDisk(rec)) return false;
+    const recClient = konohaNormalizeClient(rec.client) || konohaInferClientFromTaskDir(rec.task_dir);
+    if (normClient && recClient && recClient !== normClient) return false;
+    return true;
   });
   const candidates = [];
   const seenKeys = new Set();
@@ -174,22 +221,25 @@ function konohaFindActiveWorkflow(cwd, sessionId, transcriptPath) {
   }
   if (candidates.length === 0) return null;
   candidates.sort(function (a, b) {
-    return konohaCompareWorkflowRecords(a, b, sid);
+    return konohaCompareWorkflowRecords(a, b, sid, normClient);
   });
   return candidates[0];
 }
 
-function konohaMarkSessionActive(cwd, sessionId) {
+function konohaMarkSessionActive(cwd, sessionId, client, explicitKonoha) {
   const normCwd = konohaNormalizeProject(cwd);
   const sid = typeof sessionId === 'string' ? sessionId.trim() : '';
+  const normClient = konohaNormalizeClient(client);
   if (!normCwd && !sid) return;
   const loaded = konohaReadActiveSessionsStore();
   const key = 'sess:' + (normCwd || 'global') + '::' + (sid || 'default');
   const now = Date.now();
   const activeTasks = Object.values(loaded.store.sessions || {}).filter(function (rec) {
-    if (!rec || typeof rec !== 'object' || konohaIsWorkflowRecordCompleted(rec)) return false;
+    if (!rec || typeof rec !== 'object' || konohaIsWorkflowRecordCompleted(rec) || konohaIsTaskRecordMissingOnDisk(rec)) return false;
     const isTaskRec = Boolean(typeof rec.task_dir === 'string' && rec.task_dir.trim()) || (typeof rec.key === 'string' && rec.key.indexOf('task:') === 0);
     if (!isTaskRec) return false;
+    const recClient = konohaNormalizeClient(rec.client) || konohaInferClientFromTaskDir(rec.task_dir);
+    if (normClient && recClient && recClient !== normClient) return false;
     if (sid && rec.session_id) {
       if (rec.session_id !== sid) return false;
       return !normCwd || !rec.project_path || rec.project_path === normCwd;
@@ -202,6 +252,7 @@ function konohaMarkSessionActive(cwd, sessionId) {
   if (activeTasks.length > 0) {
     for (let i = 0; i < activeTasks.length; i++) {
       activeTasks[i].updated_at = now;
+      if (normClient && !activeTasks[i].client) activeTasks[i].client = normClient;
       if (sid && !activeTasks[i].session_id) activeTasks[i].session_id = sid;
       if (normCwd && !activeTasks[i].project_path) activeTasks[i].project_path = normCwd;
     }
@@ -214,14 +265,18 @@ function konohaMarkSessionActive(cwd, sessionId) {
   const prev = loaded.store.sessions[key];
   if (prev && !konohaIsWorkflowRecordCompleted(prev)) {
     prev.updated_at = now;
+    if (normClient && !prev.client) prev.client = normClient;
+    if (explicitKonoha) prev.explicit_konoha = true;
   } else {
     loaded.store.sessions[key] = {
       key: key,
+      client: normClient,
       project_path: normCwd,
       session_id: sid,
       task_dir: '',
       phase: 'active',
       status: 'active',
+      explicit_konoha: Boolean(explicitKonoha !== false),
       spawn_pending: false,
       awaiting_human: false,
       completed: false,
@@ -234,14 +289,17 @@ function konohaMarkSessionActive(cwd, sessionId) {
   konohaWriteActiveSessionsStore(loaded.filePath, loaded.store);
 }
 
-function konohaAdjustChildDispatch(cwd, sessionId, delta) {
+function konohaAdjustChildDispatch(cwd, sessionId, delta, client) {
   const loaded = konohaReadActiveSessionsStore();
   const normCwd = konohaNormalizeProject(cwd);
   const sid = typeof sessionId === 'string' ? sessionId.trim() : '';
+  const normClient = konohaNormalizeClient(client);
   const now = Date.now();
   let changed = false;
   for (const rec of Object.values(loaded.store.sessions || {})) {
-    if (!rec || rec.completed) continue;
+    if (!rec || rec.completed || konohaIsTaskRecordMissingOnDisk(rec)) continue;
+    const recClient = konohaNormalizeClient(rec.client) || konohaInferClientFromTaskDir(rec.task_dir);
+    if (normClient && recClient && recClient !== normClient) continue;
     const matchSid = sid && rec.session_id === sid;
     const matchCwd = normCwd && rec.project_path === normCwd && (!sid || !rec.session_id || rec.session_id === sid);
     if (!matchSid && !matchCwd) continue;
@@ -286,7 +344,29 @@ function konohaIsSessionEnforced(input) {
   if (tp && konohaReadTranscriptStats(tp).hasKonoha) return true;
   const cwd = input ? (input.cwd || input.project_path || '') : '';
   const sid = input ? (input.session_id || input.sessionId || '') : '';
-  return Boolean(konohaFindActiveWorkflow(cwd, sid, tp));
+  const client = input ? (input.client || '') : '';
+  return Boolean(konohaFindActiveWorkflow(cwd, sid, tp, client));
+}
+
+function konohaCheckPendingWorkflowBlock(wf, mode) {
+  if (wf.spawn_pending) {
+    const agents = Array.isArray(wf.pending_agents) && wf.pending_agents.length > 0 ? wf.pending_agents.join(', ') : 'specialist subagents';
+    return {
+      block: true,
+      reason: mode === 'write'
+        ? 'MANDATORY KONOHA WORKFLOW VIOLATION: konoha.sannin returned spawn_pending (' + agents + '). Dispatch the specialist subagent using Agent/Task/subagent instead of writing project code inline!'
+        : 'KONOHA WORKFLOW INCOMPLETE (spawn_pending): Dispatch pending specialist subagents (' + agents + '), report via konoha.report_from_agent({ task_dir, ... }), and call konoha.sannin({ task_dir }) for Kage review and Gate 2 sign-off before concluding.'
+    };
+  }
+  if (wf.phase === 'active' && !wf.task_dir && wf.explicit_konoha) {
+    return {
+      block: true,
+      reason: mode === 'write'
+        ? 'MANDATORY KONOHA WORKFLOW VIOLATION: /konoha workflow has not been triaged yet. Call konoha.find_skill + konoha.sannin({ prompt: "/konoha ...", project_path }) and complete Gate 1 + specialist spawning before modifying project files!'
+        : 'KONOHA WORKFLOW NOT STARTED: You received a /konoha request but never called konoha.sannin({ prompt: "/konoha ...", project_path }). Call konoha.find_skill + konoha.sannin now to execute Gate 1, specialist spawning, Kage review, and Gate 2 before concluding.'
+    };
+  }
+  return null;
 }
 
 function konohaEvaluateWriteGuard(ctx) {
@@ -306,32 +386,20 @@ function konohaEvaluateWriteGuard(ctx) {
     || (typeof tp === 'string' && /[/\\\\]subagents[/\\\\]/i.test(tp))
   );
   if (isNativeChild) return { block: false };
-  const wf = konohaFindActiveWorkflow(ctx && ctx.cwd, ctx && ctx.sessionId, tp);
-  if (!wf || wf.completed) return { block: false };
+  const wf = konohaFindActiveWorkflow(ctx && ctx.cwd, ctx && ctx.sessionId, tp, ctx && ctx.client);
+  if (!wf || konohaIsWorkflowRecordCompleted(wf)) return { block: false };
   const childCount = typeof wf.active_child_dispatches === 'number' ? wf.active_child_dispatches : 0;
   const childRecent = typeof wf.last_child_started_at === 'number' && (Date.now() - wf.last_child_started_at) < 30 * 60 * 1000;
   if (childCount > 0 && childRecent) return { block: false };
-  if (wf.spawn_pending) {
-    const agents = Array.isArray(wf.pending_agents) && wf.pending_agents.length > 0 ? wf.pending_agents.join(', ') : 'specialist subagents';
-    return {
-      block: true,
-      reason: 'MANDATORY KONOHA WORKFLOW VIOLATION: konoha.sannin returned spawn_pending (' + agents + '). Dispatch the specialist subagent using Agent/Task/subagent instead of writing project code inline!'
-    };
-  }
-  return { block: false };
+  return konohaCheckPendingWorkflowBlock(wf, 'write') || { block: false };
 }
 
 function konohaEvaluateStopGuard(ctx) {
   if (ctx && ctx.stopHookActive) return null;
-  const wf = konohaFindActiveWorkflow(ctx && ctx.cwd, ctx && ctx.sessionId, ctx && ctx.transcriptPath);
+  const wf = konohaFindActiveWorkflow(ctx && ctx.cwd, ctx && ctx.sessionId, ctx && ctx.transcriptPath, ctx && ctx.client);
   if (!wf || konohaIsWorkflowRecordCompleted(wf) || wf.awaiting_human) return null;
-  if (wf.spawn_pending) {
-    const agents = Array.isArray(wf.pending_agents) && wf.pending_agents.length > 0 ? wf.pending_agents.join(', ') : 'specialist subagents';
-    return {
-      block: true,
-      reason: 'KONOHA WORKFLOW INCOMPLETE (spawn_pending): Dispatch pending specialist subagents (' + agents + '), report via konoha.report_from_agent, and call konoha.sannin({ task_dir }) for Kage review and Gate 2 sign-off before concluding.'
-    };
-  }
+  const pendingBlock = konohaCheckPendingWorkflowBlock(wf, 'stop');
+  if (pendingBlock) return pendingBlock;
   if (wf.phase && wf.phase !== 'complete' && wf.phase !== 'done' && wf.phase !== 'active' && wf.task_dir) {
     return {
       block: true,

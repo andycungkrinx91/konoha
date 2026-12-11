@@ -86,12 +86,16 @@ function shouldSkipHookReminder(env: NodeJS.ProcessEnv): boolean {
         ? parsed.task_dir
         : (typeof parsed.taskDir === 'string' ? parsed.taskDir : '');
       if (taskDir || sessionId || projectPath) {
+        const hookClient = detectActiveHookClient(env);
+        const explicitKonoha = typeof userPrompt === 'string' && /^\s*(?:>\s*)?(?:\/konoha|@konoha|Run the Konoha workflow for:|<command-name>\s*\/konoha\s*<\/command-name>|<command-message>\s*konoha\s*<\/command-message>)/i.test(userPrompt);
         upsertActiveWorkflowSession({
           ...(taskDir ? { taskDir } : {}),
+          ...(hookClient && hookClient !== 'generic' ? { client: hookClient } : {}),
           projectPath,
           sessionId,
           phase: 'active',
           status: 'active',
+          ...(explicitKonoha ? { explicitKonoha: true } : {}),
           preserveWorkflowFieldsIfPresent: true
         });
       }

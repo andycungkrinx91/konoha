@@ -34,7 +34,7 @@ const personaMemory = require('@konoha/domain').personaMemory;
 const { getWorkspaceRoot, swallow } = require('@konoha/kernel');
 const { logToolCall } = require('./skills');
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus, VALIDATION_EVIDENCE_PATTERN } = workflowCommon;
-const { applyAgentReportToTodos, syncTodoAndWalkthrough } = todoSync;
+const { applyAgentReportToTodos, resolveInferredReportTaskDir, syncTodoAndWalkthrough } = todoSync;
 
 export interface ValidationAssessment {
   verified: boolean;
@@ -477,11 +477,14 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
   }
 
   let safeTaskDir = '';
-  if (opts.taskDir) {
-    try {
-      safeTaskDir = getResolvedTaskDir(opts.taskDir, pPath);
-    } catch (err) {
-      return JSON.stringify({ status: 'error', message: (err as Error).message });
+  const targetTaskDir = opts.taskDir || resolveInferredReportTaskDir({
+    projectPath: pPath, sessionId: opts.sessionId, client: opts.client, cleanAgent,
+    loadStatusFn: (d) => loadWorkflowStatus(d) as WorkflowStatus,
+    validateDispatchFn: (st) => !_resolveWorkflowDispatch(st as WorkflowStatus, opts.dispatchId, cleanAgent, opts.taskId ? opts.taskId.trim() : null).error
+  });
+  if (targetTaskDir) {
+    try { safeTaskDir = getResolvedTaskDir(targetTaskDir, pPath); } catch (err) {
+      if (opts.taskDir) return JSON.stringify({ status: 'error', message: (err as Error).message });
     }
   }
   const safeOpts = safeTaskDir ? { ...opts, taskDir: safeTaskDir } : opts;
