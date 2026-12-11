@@ -54,7 +54,7 @@ export function refreshRtk(silent = true): RtkInstallResult {
     const available = spawnSync(cargo, ['--version'], { encoding: 'utf-8', timeout: 5000, windowsHide: true });
     if (available.status !== 0) return { ok: false, reason: 'cargo-not-installed' };
     const result = spawnSync(cargo, ['install', '--git', String(getConfigValue('rtk_install_url') || ''), '--locked'], {
-      encoding: 'utf-8', timeout: 900000, stdio: silent ? 'ignore' : 'inherit', windowsHide: true
+      encoding: 'utf-8', timeout: 1800000, stdio: silent ? 'ignore' : 'inherit', windowsHide: true
     });
     if (result.status !== 0) return { ok: false, reason: 'rtk-refresh-failed' };
     _appendUserCargoPath();
@@ -69,11 +69,11 @@ function _tryBrewInstallRtk(silent: boolean): boolean {
     const brewAvail = spawnSync('brew', ['--version'], { encoding: 'utf-8', timeout: 5000 });
     if (brewAvail.status !== 0) return false;
     let result = spawnSync('brew', ['install', 'rtk'], {
-      encoding: 'utf-8', timeout: 900000, stdio: silent ? 'ignore' : 'inherit'
+      encoding: 'utf-8', timeout: 1800000, stdio: silent ? 'ignore' : 'inherit'
     });
     if (result.status !== 0) {
       result = spawnSync('brew', ['install', 'rtk-ai/tap/rtk'], {
-        encoding: 'utf-8', timeout: 900000, stdio: silent ? 'ignore' : 'inherit'
+        encoding: 'utf-8', timeout: 1800000, stdio: silent ? 'ignore' : 'inherit'
       });
     }
     return result.status === 0;
@@ -87,7 +87,7 @@ function _tryCargoInstallRtk(silent: boolean, cargo: string): boolean {
     const available = spawnSync(cargo, ['--version'], { encoding: 'utf-8', timeout: 5000, windowsHide: true });
     if (available.status !== 0) return false;
     const result = spawnSync(cargo, ['install', '--git', String(getConfigValue('rtk_install_url') || ''), '--locked'], {
-      encoding: 'utf-8', timeout: 900000, stdio: silent ? 'ignore' : 'inherit', windowsHide: true
+      encoding: 'utf-8', timeout: 1800000, stdio: silent ? 'ignore' : 'inherit', windowsHide: true
     });
     return result.status === 0;
   } catch (error) {
@@ -99,7 +99,7 @@ function _tryCargoInstallRtk(silent: boolean, cargo: string): boolean {
 function _executeVerifiedInstallScript(verifiedScript: string, silent: boolean): boolean {
   try {
     const scriptRes = spawnSync('sh', [verifiedScript], {
-      encoding: 'utf-8', timeout: 900000, stdio: silent ? 'ignore' : 'inherit', windowsHide: true
+      encoding: 'utf-8', timeout: 1800000, stdio: silent ? 'ignore' : 'inherit', windowsHide: true
     });
     return scriptRes.status === 0;
   } catch {

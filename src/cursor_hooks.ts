@@ -86,8 +86,9 @@ function emit(payload) {
 
 if (eventName === 'beforeSubmitPrompt') {
   const promptText = String(input.prompt || input.user_prompt || input.message || '');
-  if (konohaIsSlashInvocation(promptText) || konohaIsSessionEnforced({ cwd, session_id: sessionId, transcript_path: transcriptPath, prompt: promptText })) {
-    konohaMarkSessionActive(cwd, sessionId);
+  if (konohaIsSlashInvocation(promptText) || konohaIsSessionEnforced({ cwd, session_id: sessionId, transcript_path: transcriptPath, prompt: promptText, client: 'cursor' })) {
+    const isExplicit = /^\\s*(?:\\/konoha|@konoha|Run the Konoha workflow for:)/i.test(promptText);
+    konohaMarkSessionActive(cwd, sessionId, 'cursor', isExplicit);
     emit({ continue: true, additional_context: KONOHA_LIVE_WORKFLOW_REMINDER });
     process.exit(0);
   }
@@ -99,6 +100,7 @@ if (eventName === 'stop') {
   const verdict = konohaEvaluateStopGuard({
     cwd,
     sessionId,
+    client: 'cursor',
     transcriptPath,
     stopHookActive: Boolean(input.stop_hook_active)
   });
@@ -111,8 +113,8 @@ if (eventName === 'stop') {
 const toolName = String(input.tool_name || input.tool || '');
 const isChildDispatcher = toolName === 'Task' || toolName === 'Agent' || toolName === 'task' || toolName === 'agent';
 if (isChildDispatcher && (eventName === 'preToolUse' || eventName === 'postToolUse')) {
-  if (konohaIsSessionEnforced({ cwd, session_id: sessionId, transcript_path: transcriptPath })) {
-    konohaAdjustChildDispatch(cwd, sessionId, eventName === 'postToolUse' ? -1 : 1);
+  if (konohaIsSessionEnforced({ cwd, session_id: sessionId, transcript_path: transcriptPath, client: 'cursor' })) {
+    konohaAdjustChildDispatch(cwd, sessionId, eventName === 'postToolUse' ? -1 : 1, 'cursor');
   }
   process.exit(0);
 }
@@ -122,7 +124,8 @@ const enforced = konohaIsSessionEnforced({
   cwd,
   session_id: sessionId,
   transcript_path: transcriptPath,
-  prompt: input.prompt
+  prompt: input.prompt,
+  client: 'cursor'
 });
 if (!enforced) {
   if (eventName === 'beforeShellExecution' || eventName === 'beforeReadFile') {
@@ -160,6 +163,7 @@ if (eventName === 'preToolUse') {
     const writeCheck = konohaEvaluateWriteGuard({
       cwd,
       sessionId,
+      client: 'cursor',
       transcriptPath,
       agentId: input.agent_id,
       agentType: input.agent_type,

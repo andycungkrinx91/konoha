@@ -34,7 +34,7 @@ const personaMemory = require('@konoha/domain').personaMemory;
 const { getWorkspaceRoot, swallow } = require('@konoha/kernel');
 const { logToolCall } = require('./skills');
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus, VALIDATION_EVIDENCE_PATTERN } = workflowCommon;
-const { applyAgentReportToTodos, syncTodoAndWalkthrough } = todoSync;
+const { applyAgentReportToTodos, resolveInferredReportTaskDir, syncTodoAndWalkthrough } = todoSync;
 
 export interface ValidationAssessment {
   verified: boolean;
@@ -70,6 +70,7 @@ interface ParsedReportOptions extends AnyRec {
   projectPath: string | null;
   taskDir: string | null;
   dispatchId: string | null;
+  sessionId: string | null;
   validation: unknown[] | null;
   taskId: string | null;
   goal: string | null;
@@ -102,6 +103,7 @@ function _parseReportOptions(agentName: unknown, summary: unknown, status: unkno
       projectPath: (opts.projectPath || opts.project_path || null) as string | null,
       taskDir: (opts.taskDir || opts.task_dir || null) as string | null,
       dispatchId: (opts.dispatchId || opts.dispatch_id || null) as string | null,
+      sessionId: (opts.sessionId || opts.session_id || null) as string | null,
       validation: (opts.validation || null) as unknown[] | null,
       taskId: (opts.taskId || opts.task_id || null) as string | null,
       goal: (opts.goal || null) as string | null,
@@ -120,6 +122,7 @@ function _parseReportOptions(agentName: unknown, summary: unknown, status: unkno
     filesCreated: filesCreated as string[] | null, filesModified: filesModified as string[] | null,
     learnings: learnings as string[] | null, projectPath: projectPath as string | null,
     taskDir: taskDir as string | null, dispatchId: dispatchId as string | null,
+    sessionId: null,
     validation: validation as unknown[] | null, taskId: taskId as string | null,
     goal: null, plan: null, todos: null, agentId: null, ownedFiles: null, worktree: null, client: null,
     uiSurface: null, uiOptOut: false
@@ -244,20 +247,21 @@ function saveSingleLearning(l: unknown, cleanAgent: string, pPath: string): stri
   const content = rawContent.trim();
   if (!content) return null;
   try {
-    if (personaMemory.memoryContentExists({ content, agentName: cleanAgent, projectPath: pPath, dbPath: db.DB_PATH })) {
-      return null;
-    }
     const cd = require('./client_detection');
     const sessId = cd.getActiveSessionId(pPath);
     const memoryType = explicitType || classifyLearningMemoryType(content);
-    const domain = memoryType === 'episodic' ? 'session' : 'persona';
+    const effectiveSessionId = memoryType === 'episodic' ? (sessId || '') : '';
+    if (personaMemory.memoryContentExists({ content, agentName: cleanAgent, projectPath: pPath, sessionId: effectiveSessionId, dbPath: db.DB_PATH })) {
+      return null;
+    }
+    const domain = memoryType === 'episodic' ? (effectiveSessionId ? 'session' : 'episodic') : (pPath ? 'project' : 'persona');
     const title = explicitTitle || `${cleanAgent} ${memoryType}`;
     return personaMemory.saveMemory({
       agentName: cleanAgent, content, title,
       memoryType, domain,
       sourceType: 'agent_report', creatorAgent: cleanAgent,
       verificationStatus: 'confirmed', confidence: 0.95,
-      importance: memoryType === 'rule' ? 3 : 2, projectPath: pPath, sessionId: sessId, dbPath: db.DB_PATH
+      importance: memoryType === 'rule' ? 3 : 2, projectPath: pPath, sessionId: effectiveSessionId, dbPath: db.DB_PATH
     });
   } catch (e) {
     process.stderr.write(`[mcp report_from_agent] Error saving learning: ${(e as Error).message}\n`);
@@ -473,11 +477,14 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
   }
 
   let safeTaskDir = '';
-  if (opts.taskDir) {
-    try {
-      safeTaskDir = getResolvedTaskDir(opts.taskDir, pPath);
-    } catch (err) {
-      return JSON.stringify({ status: 'error', message: (err as Error).message });
+  const targetTaskDir = opts.taskDir || resolveInferredReportTaskDir({
+    projectPath: pPath, sessionId: opts.sessionId, client: opts.client, cleanAgent,
+    loadStatusFn: (d) => loadWorkflowStatus(d) as WorkflowStatus,
+    validateDispatchFn: (st) => !_resolveWorkflowDispatch(st as WorkflowStatus, opts.dispatchId, cleanAgent, opts.taskId ? opts.taskId.trim() : null).error
+  });
+  if (targetTaskDir) {
+    try { safeTaskDir = getResolvedTaskDir(targetTaskDir, pPath); } catch (err) {
+      if (opts.taskDir) return JSON.stringify({ status: 'error', message: (err as Error).message });
     }
   }
   const safeOpts = safeTaskDir ? { ...opts, taskDir: safeTaskDir } : opts;
@@ -555,7 +562,7 @@ function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
   });
   if (wfError) return JSON.stringify({ status: 'error', message: wfError });
 
-  const savedIds = advisorInterrupted
+  const savedIds = (advisorInterrupted || finalStatus === 'rejected')
     ? []
     : _saveLearnings(cleanAgent, pPath, verified, allLearnings, {
         summary: reportSummary, validation: opts.validation, filesCreated: opts.filesCreated, filesModified: opts.filesModified
@@ -607,23 +614,18 @@ function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
     receiptRemediation = String(result.advisor_directive || 'Address advisor violations and re-report with verified evidence.');
   }
 
-  // Cross-agent context: publish this finding so sibling specialists dispatched
-  // later in the same task start from it instead of re-deriving it.
-  try {
-    sharedContext.recordFinding({
-      agent: cleanAgent,
-      taskId: sharedContext.resolveTaskId({ taskDir: safeTaskDir || opts.taskDir || undefined, workflowStatus }),
-      status: finalStatus,
-      summary: reportSummary,
-      learnings: allLearnings,
-      filesCreated: opts.filesCreated || [],
-      filesModified: opts.filesModified || [],
-      verified,
-      projectPath: pPath,
-      sessionId: (opts.sessionId || (workflowStatus as SyncStatusBoundary | null)?.session_id || undefined) as string | undefined
-    });
-  } catch (e) {
-    process.stderr.write(`[mcp report_from_agent] shared context skipped: ${(e as Error).message}\n`);
+  if (finalStatus !== 'rejected') {
+    try {
+      const cd = require('./client_detection');
+      const resolvedSessionId = (opts.sessionId || (workflowStatus as SyncStatusBoundary | null)?.session_id || cd.getActiveSessionId(pPath) || undefined) as string | undefined;
+      sharedContext.recordFinding({
+        agent: cleanAgent,
+        taskId: sharedContext.resolveTaskId({ taskDir: safeTaskDir || opts.taskDir || undefined, workflowStatus }),
+        status: finalStatus, summary: reportSummary, learnings: allLearnings,
+        filesCreated: opts.filesCreated || [], filesModified: opts.filesModified || [],
+        verified: verified && !advisorInterrupted, projectPath: pPath, sessionId: resolvedSessionId
+      });
+    } catch (e) { process.stderr.write(`[mcp report_from_agent] shared context skipped: ${(e as Error).message}\n`); }
   }
 
   let recordId: string | null = null;

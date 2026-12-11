@@ -95,14 +95,23 @@ function scanQuantizedChunks(conn: BackfillConnectionLike, queryVec: Float32Arra
   }
 }
 
+function readAlignedFloat32Vector(buf: Uint8Array, dim: number): Float32Array {
+  if (buf.byteOffset % 4 === 0) {
+    return new Float32Array(buf.buffer, buf.byteOffset, dim);
+  }
+  const aligned = new Uint8Array(buf.byteLength);
+  aligned.set(buf);
+  return new Float32Array(aligned.buffer, 0, dim);
+}
+
 function scanInMemoryChunks(conn: BackfillConnectionLike, queryVec: Float32Array, candidateK: number): ChunkTuple[] {
   const rows = conn.prepare('SELECT rowid AS rid, embedding FROM skill_chunks WHERE embedding IS NOT NULL').all();
   if (!rows || !rows.length) return [];
   const scored: Array<[unknown, number]> = [];
   for (const r of rows) {
     const buf = r.embedding;
-    if (!Buffer.isBuffer(buf) || buf.length !== VECTOR_DIMENSION * 4) continue;
-    const vec = new Float32Array(buf.buffer, buf.byteOffset, VECTOR_DIMENSION);
+    if (!(buf instanceof Uint8Array) || buf.byteLength !== VECTOR_DIMENSION * 4) continue;
+    const vec = readAlignedFloat32Vector(buf, VECTOR_DIMENSION);
     scored.push([r.rid, cosineSimilarity(queryVec, vec)]);
   }
   scored.sort((a, b) => b[1] - a[1]);
@@ -156,7 +165,7 @@ function _scoreChunkTokenHits(chunkText: string, tokens: string[]): number {
 }
 
 function getFtsChunkCandidates(conn: BackfillConnectionLike, query: string, candidateK: number): ChunkCandidate[] {
-  const cleanQ = query.replace(/[^a-zA-Z0-9_\-\s]/g, ' ').trim();
+  const cleanQ = query.replace(/[^\p{L}\p{N}_\s-]/gu, ' ').trim();
   if (!cleanQ) return [];
   const tokenSet = extractTokenSet(cleanQ);
   const tokens = tokenSet.size > 0
@@ -266,7 +275,7 @@ function extractTokenSet(cleanQ: string): Set<string> {
 }
 
 function searchFtsSkills(conn: BackfillConnectionLike, query: string, candidateK: number): string[] {
-  const cleanQ = query.replace(/[^a-zA-Z0-9_\-\s]/g, ' ').trim();
+  const cleanQ = query.replace(/[^\p{L}\p{N}_\s-]/gu, ' ').trim();
   if (!cleanQ) return [];
   const tokenSet = extractTokenSet(cleanQ);
   if (tokenSet.size === 0) return [];
@@ -549,7 +558,7 @@ async function findSkillHybrid(
   let results = populateHybridSkillResults(conn, poolCandidates);
   const useRerank = options.rerank !== false && isSemanticSearchEnabled() && results.length > 1;
   if (useRerank) {
-    const rerankCap = Math.min(results.length, Math.max(1, Number(options.rerankLimit) || 20));
+    const rerankCap = Math.min(results.length, Math.max(topK, Number(options.rerankLimit) || 20));
     const rerankInputs = results.slice(0, rerankCap).map((r) => ({
       ...r,
       content: r.matched_chunk || [r.skill_name || r.name, r.tags].filter(Boolean).join(' — ')
@@ -567,7 +576,11 @@ async function findSkillHybrid(
         score: Number((0.55 * baseScore + 0.45 * rrScore).toFixed(3))
       };
     });
-    results = [...reranked, ...results.slice(rerankCap)];
+    const tail = results.slice(rerankCap).map((r) => ({
+      ...r,
+      score: Number((0.55 * Number(r.score || 0)).toFixed(3))
+    }));
+    results = [...reranked, ...tail];
   }
 
   sortSkillSearchResults(results, cleanQuery.toLowerCase());

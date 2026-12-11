@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.31-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.31"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.32-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.32"></a>
   <a href="https://github.com/andycungkrinx91/konoha/actions/workflows/cross-platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/andycungkrinx91/konoha/cross-platform.yml?branch=master&label=cross-platform%20CI&style=for-the-badge&logo=githubactions&logoColor=white" alt="Cross-platform CI on master"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License: MIT"></a>
   <a href="docs/SETUP-CLI.md"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2024.0.0-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js >= 24.0.0"></a>
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.31%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
+  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.32%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
   <a href="https://socket.dev/npm/package/konoha-mcp"><img src="https://img.shields.io/badge/Socket%20score-82%20(license%2070)-blue?style=for-the-badge&logo=socketdotio&logoColor=white" alt="Socket score 82, license category 70"></a>
   <a href="docs/QA-AUTOMATION.md"><img src="https://img.shields.io/badge/QA-Playwright%20E2E-10b981?style=for-the-badge&logo=vitest&logoColor=white" alt="QA automation"></a>
   <a href="docs/TELEGRAM_INTEGRATION_GUIDE.md"><img src="https://img.shields.io/badge/Telegram-Dual--Mode%20Remote-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram remote"></a>
@@ -73,20 +73,26 @@ Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/archit
 
 | Mode | Command | Notes |
 |:---|:---|:---|
-| Persistent install | `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user && npm i -g konoha-mcp@latest` | **`allow-scripts` needs npm 11+; it fails on npm 10.** It permits the transitive `onnxruntime-node`/`protobufjs` postinstall scripts, which download the CUDA execution-provider binaries from NuGet **without checksum verification** — approve them only if you accept that unverified download, then `konoha` lands on PATH (one-shot alternative: `npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest`). Konoha itself ships no install-time lifecycle script; runtime setup is explicit. |
-| In-place upgrade | `konoha upgrade` | Reinstalls across `npm`/`pnpm`/`yarn` with the owning package manager ordered first (Stage 1 registry spec -> Stage 2 validated `.tgz` URL -> Stage 3 `github:andycungkrinx91/konoha#<tag>` under neutral `tmpdir` isolation) and re-runs the runtime lifecycle. Exits non-zero when no installer is available or when the PATH-resolved binary still reports the old version. |
+| Auto-detect install (CPU or CUDA GPU) | `curl -fsSL https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.sh \| bash` | Probes NVIDIA CUDA 12+ before installing. On CPU-only hosts (or non-CUDA Intel/AMD iGPUs), skips `onnxruntime-node`'s NuGet CUDA download (`ONNXRUNTIME_NODE_INSTALL=skip`) and uses the bundled CPU runtime; on CUDA 12+ hosts, keeps GPU install enabled with automatic CPU fallback if NuGet resets. Windows PowerShell: `irm https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.ps1 \| iex`. |
+| Persistent install (CPU-only / default) | `ONNXRUNTIME_NODE_INSTALL=skip npm i -g --ignore-scripts konoha-mcp@latest` | Works on both npm 10 and npm 11+ with zero `allow-scripts` config required: `onnxruntime-node` ships prebuilt CPU binaries for Linux, macOS, and Windows. |
+| Persistent install (Linux x64 NVIDIA CUDA 12) | `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user && npm i -g konoha-mcp@latest` | **`allow-scripts` needs npm 11+; it fails on npm 10.** Only needed when you explicitly want `onnxruntime-node` to download CUDA 12 execution-provider binaries from NuGet (unverified download; one-shot: `npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest`). Konoha itself ships no install-time lifecycle script. |
+| In-place upgrade | `konoha upgrade` | Auto-detects CPU vs NVIDIA CUDA (`ONNXRUNTIME_NODE_INSTALL=skip` on CPU-only hosts, automatic CPU fallback on CUDA NuGet reset), reinstalls across `npm`/`pnpm`/`yarn` with 600 s fetch timeout and single-stream concurrency, and re-runs the runtime lifecycle. |
 | Ephemeral run | `npm exec --yes --package=konoha-mcp@latest -- konoha --version` | No persistent install. `pnpm dlx konoha-mcp` works the same way. |
 
-`npx -g` is not valid syntax. Use one of the three forms above.
+`npx -g` is not valid syntax. Use one of the forms above.
 
 ### 2.1 First four commands
 
 ```bash
-# Allow ONNX/protobuf postinstall scripts (required by npm 11+ global installs), then install:
-npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
-npm i -g konoha-mcp@latest
-# (Or one-shot without persisting user npm config:
-#  npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest)
+# Option A: Auto-detect CPU or NVIDIA CUDA GPU (recommended on Linux/macOS):
+curl -fsSL https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.sh | bash
+
+# Option B: Direct npm install on CPU-only hosts (works on npm 10 & npm 11+):
+ONNXRUNTIME_NODE_INSTALL=skip npm i -g --ignore-scripts konoha-mcp@latest
+
+# Option C: Direct npm install on Linux x64 WITH NVIDIA CUDA 12 GPU (npm 11+):
+# npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+# npm i -g konoha-mcp@latest
 
 # 1. Create ~/.konoha, the SQLite FTS5 database, and the skill index.
 #    Add --no-embed on CI or containers without ONNX support.

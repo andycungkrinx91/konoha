@@ -97,22 +97,31 @@ function dispatchPersonaMemory(
     const content = args.content || '';
     const action = args.action || 'create';
     if (action === 'withdraw' && args.target_id) {
-      return JSON.stringify(personaMemory.withdrawMemory({
-        id: args.target_id, reason: args.reason || content, actor: targetAgent || agent
-      }));
+      try {
+        return JSON.stringify(personaMemory.withdrawMemory({
+          id: args.target_id, reason: args.reason || content, actor: targetAgent || agent
+        }));
+      } catch (e) {
+        return JSON.stringify({ error: `Failed to withdraw memory: ${e instanceof Error ? e.message : String(e)}` });
+      }
     }
     if (action === 'correct' && args.target_id) {
       if (!content) return JSON.stringify({ error: 'content is required to correct a memory.' });
-      return JSON.stringify(personaMemory.correctMemory({
-        id: args.target_id, newContent: content, title: args.title, reason: args.reason || '',
-        actor: targetAgent || agent, evidenceRef: args.source_ref || '', sourceType: args.source_type
-      }));
+      try {
+        return JSON.stringify(personaMemory.correctMemory({
+          id: args.target_id, newContent: content, title: args.title, reason: args.reason || '',
+          actor: targetAgent || agent, evidenceRef: args.source_ref || '', sourceType: args.source_type
+        }));
+      } catch (e) {
+        return JSON.stringify({ error: `Failed to correct memory: ${e instanceof Error ? e.message : String(e)}` });
+      }
     }
     if (!targetAgent || !content) return JSON.stringify({ error: 'agent_name and content are required.' });
     try {
+      const parsedImportance = Math.min(Math.max(parseInt(String(args.importance ?? 1), 10) || 1, 1), 10);
       const saved = personaMemory.remember({
         agentName: targetAgent, content, title: args.title || '', memoryType: args.memory_type || 'rule',
-        tags: args.tags || '', importance: parseInt(String(args.importance || 1), 10),
+        tags: args.tags || '', importance: parsedImportance,
         domain: args.domain, sourceType: args.source_type || 'agent', sourceRef: args.source_ref || '',
         creatorAgent: targetAgent, verificationStatus: args.verification_status,
         confidence: args.confidence,
@@ -130,20 +139,24 @@ function dispatchPersonaMemory(
   if (toolName === 'query_persona_memory') {
     const targetAgent = args.agent_name || agent;
     const projectPath = args.project_path || runtimeState.getWorkspaceRoot();
+    const effLimit = Math.min(Math.max(parseInt(String(args.limit ?? 5), 10) || 5, 1), 10);
     return _queryOrList(personaMemory.queryMemories, 'query', {
       agentName: targetAgent, query: args.query || '', memoryType: args.memory_type,
       domain: args.domain, confirmedOnly: Boolean(args.confirmed_only), includeInactive: Boolean(args.include_inactive),
+      excludeDomains: args.domain ? undefined : ['shared_task'],
       projectPath, sessionId: args.session_id || clientDetection.getActiveSessionId(projectPath),
-      allSessions: Boolean(args.all_sessions || args.allSessions), limit: Math.min(Math.max(parseInt(String(args.limit || 5), 10), 1), 10)
+      allSessions: Boolean(args.all_sessions || args.allSessions), limit: effLimit
     }, targetAgent, boundPersonaMemories);
   }
   if (toolName === 'list_persona_memories') {
     const projectPath = args.project_path || runtimeState.getWorkspaceRoot();
+    const effLimit = Math.min(Math.max(parseInt(String(args.limit ?? 10), 10) || 10, 1), 20);
     return _queryOrList(personaMemory.listMemories, 'list', {
       agentName: args.agent_name, memoryType: args.memory_type,
       domain: args.domain, confirmedOnly: Boolean(args.confirmed_only), includeInactive: Boolean(args.include_inactive),
+      excludeDomains: args.domain ? undefined : ['shared_task'],
       projectPath, sessionId: args.session_id || clientDetection.getActiveSessionId(projectPath),
-      allSessions: Boolean(args.all_sessions || args.allSessions), limit: Math.min(Math.max(parseInt(String(args.limit || 10), 10), 1), 20)
+      allSessions: Boolean(args.all_sessions || args.allSessions), limit: effLimit
     }, null, boundPersonaMemories);
   }
   if (toolName === 'delete_persona_memory') {

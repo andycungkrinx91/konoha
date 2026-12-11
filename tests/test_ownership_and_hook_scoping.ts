@@ -641,14 +641,19 @@ function runTests() {
     const openCodeSrc = buildOpenCodePluginSource();
     assert.ok(openCodeSrc.includes('experimental.chat.system.transform'), 'OpenCode plugin must inject live workflow reminder');
     assert.ok(openCodeSrc.includes('requireRtk: true'), 'OpenCode plugin must enforce RTK prefix');
+    assert.ok(openCodeSrc.includes('options?: { requireRtk?: boolean }'), 'OpenCode plugin must type checkCommandGuardrails 2nd options param (no TS2554)');
 
     const piSrc = buildPiBlockerExtensionSource();
     assert.ok(piSrc.includes('KONOHA_LIVE_WORKFLOW_REMINDER'), 'Pi extension must inject live workflow reminder');
     assert.ok(piSrc.includes('requireRtk: true'), 'Pi extension must enforce RTK prefix');
+    assert.ok(piSrc.includes('options?: { requireRtk?: boolean }'), 'Pi extension must type checkCommandGuardrails 2nd options param (no TS2554)');
+    assert.ok(!piSrc.includes('pi.on("before_agent_start", (event: unknown) => {\n    onPromptEvent(event)'), 'Pi before_agent_start must not reset settleRetryCount');
 
     const ompSrc = buildOmpBlockerExtensionSource();
     assert.ok(ompSrc.includes('KONOHA_LIVE_WORKFLOW_REMINDER'), 'OMP extension must inject live workflow reminder');
     assert.ok(ompSrc.includes('requireRtk: true'), 'OMP extension must enforce RTK prefix');
+    assert.ok(ompSrc.includes('options?: { requireRtk?: boolean }'), 'OMP extension must type checkCommandGuardrails 2nd options param (no TS2554)');
+    assert.ok(!ompSrc.includes('pi.on("before_agent_start", (event: unknown) => {\n    onPromptEvent(event)'), 'OMP before_agent_start must not reset stopRetryCount');
 
     console.log('PASS: test_ownership_and_hook_scoping.js');
   } finally {

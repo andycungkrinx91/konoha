@@ -337,7 +337,8 @@ function _loadPersistedMemories(absRoot: string, queryText: string, sessionId?: 
     if (Array.isArray(qMems) && qMems.length > 0) return qMems as Array<Record<string, unknown>>;
     const listed = personaMemory.listMemories({
       projectPath: absRoot,
-      allSessions: true,
+      sessionId,
+      allSessions: false,
       limit: 3,
       excludeDomains: ['shared_task'],
       dbPath: dbPath || personaMemory.DB_PATH
@@ -350,11 +351,8 @@ function _loadPersistedMemories(absRoot: string, queryText: string, sessionId?: 
 
 function _truncateTextStrict(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
-  if (maxChars <= 16) return text.slice(0, maxChars);
-  const sliced = text.slice(0, maxChars - 14);
-  const cut = sliced.lastIndexOf('\n');
-  const clean = cut > Math.floor(maxChars * 0.5) ? sliced.slice(0, cut) : sliced;
-  return `${clean.trimEnd()}\n...[bounded]`;
+  const { slicePreservingHeadMiddleTail } = loadKernel();
+  return slicePreservingHeadMiddleTail(text, maxChars, { markerLabel: 'bounded' });
 }
 
 function _formatUnifiedContext({
@@ -399,10 +397,17 @@ function _formatUnifiedContext({
     lines.push(`- LSP (${lspEnrich.server}): ${refCount} refs${hover}`);
   }
   if (memories && memories.length > 0) {
-    lines.push('- Persisted Memory:');
-    for (const m of memories.slice(0, 2)) {
-      const c = String(m.content || '').replace(/\s+/g, ' ').trim().slice(0, 140);
-      lines.push(`  - [${m.memory_type || 'memory'}] ${c}`);
+    const safeMems = memories.filter((m) => String(m.verification_status || 'confirmed').toLowerCase() !== 'disputed');
+    if (safeMems.length > 0) {
+      const { slicePreservingHeadMiddleTail } = loadKernel();
+      lines.push('- Persisted Memory:');
+      for (const m of safeMems.slice(0, 2)) {
+        const rawC = String(m.content || '').replace(/\s+/g, ' ').trim();
+        const c = rawC.length > 140 ? slicePreservingHeadMiddleTail(rawC, 140, { markerLabel: 'trimmed' }) : rawC;
+        const verif = String(m.verification_status || 'confirmed').toLowerCase();
+        const badge = verif === 'inferred' ? ' [INFERRED]' : (verif === 'unverified' ? ' [UNVERIFIED]' : '');
+        lines.push(`  - [${m.memory_type || 'memory'}${badge}] ${c}`);
+      }
     }
   }
   const text = _truncateTextStrict(`${lines.join('\n')}\n`, cap);

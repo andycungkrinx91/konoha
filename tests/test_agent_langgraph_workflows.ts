@@ -230,6 +230,46 @@ async function runTests(): Promise<void> {
       assert.ok(compiledPlan && !compiledPlan.includes('Unrelated Old Lazy Spawning Task'), 'ensureCompiledGate1Plan must NOT hijack new task with unrelated stale workspace PLAN.md');
       assert.ok(compiledPlan!.toLowerCase().includes('telegram'), 'Compiled PLAN.md must include telegram requirement from prompt');
       assert.ok(compiledPlan!.toLowerCase().includes('forma 3d'), 'Compiled PLAN.md must include Forma 3D requirement from prompt');
+
+      const { workspacePlanMatchesPrompt } = require('../dist/src/mcp/gate1_refinement_router') as {
+        workspacePlanMatchesPrompt: (plan: string, prompt: string) => boolean;
+      };
+      const oldBumpPlan = '# PLAN — v2.2.32 Version Bump, Docs/Diagrams/Assets/Skills Audit & ~/.konoha Sync\n\nUpdate v2.2.31 to 2.2.32 across all client docs and skills.\n';
+      const newSpawnBugPrompt = '/konoha wait after we update into v2.2.31 and 2.2.32 the workflow and agent spawn in all client harness not working please fix them all ensure zero bug';
+      assert.strictEqual(
+        workspacePlanMatchesPrompt(oldBumpPlan, newSpawnBugPrompt),
+        false,
+        'Version-bump PLAN.md must NOT falsely match an unrelated bug-fix prompt that mentions v2.2.31/2.2.32 and client'
+      );
+
+      // Edge-case regressions for 2-token and 1-token prompts (CI run 48744797065)
+      const customBodyBothMatchPlan = '# Custom Plan\n\n## Tasks\n- [ ] Patch token expiry bug\n';
+      assert.strictEqual(
+        workspacePlanMatchesPrompt(customBodyBothMatchPlan, 'Fix token expiry bug'),
+        true,
+        '2-token prompt where both domain tokens match in plan body must return true even with generic heading'
+      );
+
+      const customBodySingleMatchPlan = '# Custom Plan\n\n## Tasks\n- [ ] Rotate token cache key\n';
+      assert.strictEqual(
+        workspacePlanMatchesPrompt(customBodySingleMatchPlan, 'Fix token expiry bug'),
+        false,
+        '2-token prompt where only 1 of 2 domain tokens matches in body and not in heading must return false'
+      );
+
+      const oneTokenBodyOnlyPlan = '# Custom Plan\n\n## Tasks\n- [ ] Add telemetry collector\n';
+      assert.strictEqual(
+        workspacePlanMatchesPrompt(oneTokenBodyOnlyPlan, 'Fix telemetry'),
+        false,
+        '1-token prompt matching only in plan body (not heading) must return false'
+      );
+
+      const oneTokenHeadingPlan = '# Telemetry Fix Plan\n\n## Tasks\n- [ ] Repair collector flush\n';
+      assert.strictEqual(
+        workspacePlanMatchesPrompt(oneTokenHeadingPlan, 'Fix telemetry'),
+        true,
+        '1-token prompt matching in plan heading must return true'
+      );
     } finally {
       rmSyncWithRetry(stalePlanProj, { recursive: true, force: true });
     }

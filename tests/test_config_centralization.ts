@@ -77,11 +77,11 @@ function check() {
 
     // The install build/migrate ceiling must come from config too: 2.2.19
     // hardcoded 900000 in four places, so a slow proxy could not be accommodated.
-    run(['config', 'set', 'install_build_migrate_timeout_ms', '1800000'], env);
+    run(['config', 'set', 'install_build_migrate_timeout_ms', '2400000'], env);
     const timeout = execFileSync(process.execPath, ['-e',
       "process.stdout.write(String(require('./dist/bin/lib/paths').INSTALL_BUILD_MIGRATE_TIMEOUT_MS))"
     ], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...env } });
-    assert.strictEqual(timeout.trim(), '1800000', 'INSTALL_BUILD_MIGRATE_TIMEOUT_MS must read the user override');
+    assert.strictEqual(timeout.trim(), '2400000', 'INSTALL_BUILD_MIGRATE_TIMEOUT_MS must read the user override');
     const runtimeInstall = fs.readFileSync(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_install.js'), 'utf8');
     assert.ok(
       !/timeout:\s*900000\b/.test(runtimeInstall),

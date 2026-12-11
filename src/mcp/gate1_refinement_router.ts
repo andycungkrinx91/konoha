@@ -380,15 +380,18 @@ export function buildDomainSpecializedTasks(opts: {
 }
 
 const PLAN_STOP_WORDS = new Set([
-  'about', 'after', 'again', 'agent', 'agents', 'already', 'also', 'because', 'before',
-  'being', 'build', 'change', 'changes', 'check', 'code', 'create', 'current', 'deep',
-  'ensure', 'every', 'feature', 'file', 'files', 'find', 'finding', 'from', 'full',
-  'have', 'here', 'into', 'just', 'konoha', 'make', 'more', 'need', 'needs', 'only',
-  'other', 'please', 'project', 'prompt', 'properly', 'really', 'report', 'reported',
-  'rule', 'rules', 'should', 'some', 'task', 'tasks', 'that', 'their', 'them', 'then',
-  'there', 'these', 'they', 'this', 'using', 'version', 'want', 'what', 'when', 'where',
-  'which', 'while', 'whole', 'will', 'with', 'work', 'workflow', 'workflows', 'your'
+  'about', 'after', 'again', 'agent', 'agents', 'already', 'also', 'always', 'because', 'before',
+  'being', 'broken', 'build', 'change', 'changes', 'check', 'client', 'clients', 'code', 'create',
+  'current', 'deep', 'ensure', 'every', 'feature', 'file', 'files', 'find', 'finding', 'fixed',
+  'fixing', 'from', 'full', 'have', 'here', 'into', 'issue', 'issues', 'just', 'konoha', 'make',
+  'more', 'need', 'needs', 'never', 'only', 'other', 'please', 'project', 'prompt', 'properly',
+  'really', 'report', 'reported', 'rule', 'rules', 'should', 'some', 'still', 'task', 'tasks',
+  'that', 'their', 'them', 'then', 'there', 'these', 'they', 'this', 'update', 'updated', 'using',
+  'version', 'wait', 'want', 'what', 'when', 'where', 'which', 'while', 'whole', 'will', 'with',
+  'work', 'working', 'workflow', 'workflows', 'your', 'zero'
 ]);
+
+const VERSION_TOKEN_RE = /^v?\d+\.\d+(?:\.\d+)?(?:-[a-z0-9.]+)?$/i;
 
 function _extractDomainTokens(text: string): string[] {
   const cleaned = String(text || '')
@@ -398,7 +401,7 @@ function _extractDomainTokens(text: string): string[] {
   const unique: string[] = [];
   for (const tok of matches) {
     const norm = tok.replace(/^[._/-]+|[._/-]+$/g, '');
-    if (norm.length < 4 || PLAN_STOP_WORDS.has(norm) || /^\d+$/.test(norm)) continue;
+    if (norm.length < 4 || PLAN_STOP_WORDS.has(norm) || /^\d+$/.test(norm) || VERSION_TOKEN_RE.test(norm)) continue;
     if (!unique.includes(norm)) unique.push(norm);
   }
   return unique;
@@ -410,15 +413,20 @@ function _extractDomainTokens(text: string): string[] {
  */
 export function workspacePlanMatchesPrompt(planContent: string, rawPrompt: string): boolean {
   const promptTokens = _extractDomainTokens(rawPrompt);
-  if (promptTokens.length === 0) return true;
+  if (promptTokens.length === 0) return false;
   const planLower = String(planContent || '').toLowerCase();
+  const firstHeading = (String(planContent || '').match(/^#\s+(.+)$/m)?.[1] || '').toLowerCase();
   let hits = 0;
+  let headingHits = 0;
   for (const tok of promptTokens) {
     if (planLower.includes(tok)) hits += 1;
+    if (firstHeading && firstHeading.includes(tok)) headingHits += 1;
   }
   const ratio = hits / promptTokens.length;
-  if (promptTokens.length <= 3) return hits >= 1;
-  return hits >= 2 && ratio >= 0.35;
+  if (promptTokens.length === 1) return hits >= 1 && (!firstHeading || headingHits >= 1);
+  if (promptTokens.length === 2) return hits === 2 || (hits >= 1 && (!firstHeading || headingHits >= 1));
+  if (promptTokens.length === 3) return hits >= 2;
+  return hits >= 2 && ratio >= 0.45;
 }
 
 /**

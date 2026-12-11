@@ -468,6 +468,9 @@ function _parseProjectRow(row: Record<string, unknown>): ProjectProfileRecord {
   return res;
 }
 
+const _STACK_PROBE_CACHE = new Map<string, number>();
+const STACK_PROBE_TTL_MS = 5 * 60 * 1000;
+
 function getProjectProfile(projectPathOrHash: string, dbPath: DbOrPath = null): ProjectProfileRecord | null {
   if (typeof projectPathOrHash !== 'string' || !projectPathOrHash.trim()) return null;
 
@@ -479,7 +482,12 @@ function getProjectProfile(projectPathOrHash: string, dbPath: DbOrPath = null): 
     initMemoryTables(conn);
     let row = conn.prepare('SELECT * FROM projects WHERE project_hash = ? OR project_path = ?').get(pHash, target);
     if (row && (row.framework === 'Unknown' || row.styling === 'Standard CSS')) {
-      row = _refreshSingleProjectRow(conn, row) || row;
+      const probeKey = `${String(row.project_hash || pHash)}::${String(row.updated_at || '')}`;
+      const lastProbed = _STACK_PROBE_CACHE.get(probeKey) || 0;
+      if (Date.now() - lastProbed > STACK_PROBE_TTL_MS) {
+        _STACK_PROBE_CACHE.set(probeKey, Date.now());
+        row = _refreshSingleProjectRow(conn, row) || row;
+      }
     }
     return row ? _parseProjectRow(row) : null;
   } finally {
@@ -504,6 +512,18 @@ function listProjects(limit: number | string = 50, dbPath: DbOrPath = null): Pro
   }
 }
 
+function _deleteProjectAssociatedMemories(conn: Database, pHash: string): void {
+  conn.prepare('DELETE FROM persona_memories WHERE project_hash = ?').run(pHash);
+  try {
+    conn.prepare(`
+      DELETE FROM memory_relations
+      WHERE project_hash = ?
+         OR source_memory_id NOT IN (SELECT id FROM persona_memories)
+         OR target_memory_id NOT IN (SELECT id FROM persona_memories)
+    `).run(pHash);
+  } catch { /* memory_relations may not exist on pre-v8 DB */ }
+}
+
 function deleteProject(projectPathOrHash: string, deleteAssociatedMemories = true, dbPath: DbOrPath = null): boolean {
   if (typeof projectPathOrHash !== 'string' || !projectPathOrHash.trim()) return false;
   const target = projectPathOrHash.trim();
@@ -514,9 +534,8 @@ function deleteProject(projectPathOrHash: string, deleteAssociatedMemories = tru
     initMemoryTables(conn);
     const tx = conn.transaction(() => {
       const res = conn.prepare('DELETE FROM projects WHERE project_hash = ? OR project_path = ?').run(pHash, target);
-      const deleted = res.changes > 0;
-      if (deleteAssociatedMemories) conn.prepare('DELETE FROM persona_memories WHERE project_hash = ?').run(pHash);
-      return deleted;
+      if (deleteAssociatedMemories) _deleteProjectAssociatedMemories(conn, pHash);
+      return res.changes > 0;
     });
     return tx();
   } finally {
@@ -531,6 +550,13 @@ function _deleteAssociatedMemories(conn: Database, options: PruneProjectsOptions
   } else {
     conn.prepare("DELETE FROM persona_memories WHERE project_hash IS NOT NULL AND project_hash != ''").run();
   }
+  try {
+    conn.prepare(`
+      DELETE FROM memory_relations
+      WHERE source_memory_id NOT IN (SELECT id FROM persona_memories)
+         OR target_memory_id NOT IN (SELECT id FROM persona_memories)
+    `).run();
+  } catch { /* memory_relations may not exist on pre-v8 DB */ }
 }
 
 function pruneAllProjects(options: PruneProjectsOptions = {}, dbPath: DbOrPath = null): { deleted: number } {

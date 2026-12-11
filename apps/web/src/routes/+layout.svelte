@@ -32,7 +32,7 @@
 
   registerViewTransitions(onNavigate);
 
-  let health = $state({ status: 'checking', port: 1404, version: '2.2.31' });
+  let health = $state({ status: 'checking', port: 1404, version: '2.2.32' });
   let yoloMode = $state(false);
   let yoloLoading = $state(false);
 

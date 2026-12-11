@@ -119,7 +119,16 @@ function recordFinding(options: RecordFindingOptions = {}): string | null {
   const status = String(options.status || 'completed').trim();
   const summary = _clip(options.summary, SC_SNIPPET_CHARS);
   if (!summary) return null;
-  const learnings = Array.isArray(options.learnings) ? options.learnings.filter(Boolean) : [];
+  const extractLearningText = (entry: unknown): string => {
+    if (typeof entry === 'string') return entry.trim();
+    if (entry && typeof entry === 'object' && typeof (entry as { content?: unknown }).content === 'string') {
+      return String((entry as { content: string }).content).trim();
+    }
+    return '';
+  };
+  const learnings = Array.isArray(options.learnings)
+    ? options.learnings.map(extractLearningText).filter(Boolean)
+    : [];
   const files = _fileCount(options.filesCreated, options.filesModified);
   const content = _clip(
     `${agent} · ${status} · ${summary}${files > 0 ? ` · files=${files}` : ''}${learnings.length > 0 ? ` · learnings=${_clip(learnings.join('; '), 120)}` : ''}`,

@@ -195,7 +195,8 @@ function _getOrInitPipeline(
   setPromise: (p: Promise<ModelSession | null> | null) => void
 ): Promise<ModelSession | null> {
   if (!isSemanticSearchEnabled()) return Promise.resolve(null);
-  const desiredCache = _resolveHfCacheOverride() ?? _resolveBundledModelsDir() ?? _defaultCacheDir;
+  const resolvedNow = _resolveCachedRepoLocation(_resolveCacheSearchDirs(), repo);
+  const desiredCache = resolvedNow?.cacheDir ?? _resolveHfCacheOverride() ?? _resolveBundledModelsDir() ?? _defaultCacheDir;
 
   if (currentPromise) {
     return currentPromise.then((existing) => {
@@ -522,7 +523,7 @@ export async function rerank(
 
   const scored = documents.map((doc, idx) => {
     const base = typeof doc === 'string' ? { text: doc } : { ...doc };
-    return { ...base, rerank_score: Number(_sigmoid(logits[idx]).toFixed(6)) };
+    return { ...base, index: idx, rerank_score: Number(_sigmoid(logits[idx]).toFixed(6)) };
   });
   scored.sort((a, b) => b.rerank_score - a.rerank_score);
   return scored.slice(0, topK).map((doc, r) => ({ ...doc, rank: r + 1 }));

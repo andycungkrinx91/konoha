@@ -11,13 +11,15 @@ interface ParagraphState {
 }
 
 export function splitLongBlock(block: string, maxLen: number, overlap: number): string[] {
+  const safeMax = Math.max(1, Math.floor(maxLen));
+  const safeOverlap = Math.max(0, Math.min(Math.floor(overlap), safeMax - 1));
   const pieces: string[] = [];
   let start = 0;
   while (start < block.length) {
-    const end = start + maxLen;
+    const end = start + safeMax;
     pieces.push(block.substring(start, end));
     if (end >= block.length) break;
-    start = end - overlap;
+    start = end - safeOverlap;
   }
   return pieces;
 }
@@ -26,9 +28,18 @@ export function partitionSections(lines: string[]): string[] {
   const sections: string[] = [];
   let currentLines: string[] = [];
   const headingRegex = /^#{1,6}\s+/;
+  let activeFence: string | null = null;
 
   for (const line of lines) {
-    if (headingRegex.test(line) && currentLines.length > 0) {
+    const fenceMatch = line.trimStart().match(/^(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (!activeFence) activeFence = marker;
+      else if (activeFence === marker) activeFence = null;
+      currentLines.push(line);
+      continue;
+    }
+    if (!activeFence && headingRegex.test(line) && currentLines.length > 0) {
       sections.push(currentLines.join('\n').trim());
       currentLines = [line];
     } else {
@@ -136,11 +147,11 @@ export function reciprocalRankFusion(
   rankLists: string[][],
   k = 60
 ): Array<[string, number]> {
-  const scores: Record<string, number> = {};
+  const scores = new Map<string, number>();
   for (const rList of rankLists) {
     rList.forEach((key, rank) => {
-      scores[key] = (scores[key] || 0.0) + 1.0 / (k + rank + 1);
+      scores.set(key, (scores.get(key) || 0.0) + 1.0 / (k + rank + 1));
     });
   }
-  return Object.entries(scores).sort((a, b) => b[1] - a[1]);
+  return Array.from(scores.entries()).sort((a, b) => b[1] - a[1]);
 }

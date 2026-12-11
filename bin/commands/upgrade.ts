@@ -145,7 +145,7 @@ function runCandidateWithRetries(
   const seenKeys = new Set<string>();
   const makeKey = (a: string[], opts: Record<string, unknown>) => {
     const envObj = (opts.env || {}) as NodeJS.ProcessEnv;
-    return JSON.stringify([a, envObj.PNPM_HOME || '', envObj.PATH || '']);
+    return JSON.stringify([a, envObj.PNPM_HOME || '', envObj.PATH || '', envObj.ONNXRUNTIME_NODE_INSTALL || '']);
   };
   seenKeys.add(makeKey(currentArgs, currentOpts));
 
@@ -678,9 +678,9 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
         error('  Files appear locked by a running process; close Konoha/IDE terminals, then:');
       }
       error('  Recovery: install directly, then re-run this command:');
-      error(`    pnpm add -g ${pkgTarget} --fetch-timeout=600000 --network-concurrency=1`);
+      error(`    pnpm add -g ${pkgTarget} --fetch-timeout=1800000 --network-concurrency=1`);
       error(`    # or via npm:`);
-      error(`    npm install -g ${pkgTarget} --fetch-timeout=600000 --maxsockets=1`);
+      error(`    npm install -g ${pkgTarget} --fetch-timeout=1800000 --maxsockets=1`);
       error('    konoha upgrade --yes');
     }
     process.exit(1);

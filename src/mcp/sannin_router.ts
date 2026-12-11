@@ -241,17 +241,26 @@ interface RecallMemory {
   content?: string;
   memory_type?: string;
   title?: string;
+  verification_status?: string;
 }
 
 function buildRecallSnippet(agentName: string, projectPath: string | null, query: string): string[] {
   try {
     const { queryProjectMemory } = require('./memory_project_context');
+    const { slicePreservingHeadMiddleTail } = require('@konoha/kernel') as typeof import('@konoha/kernel');
     const raw = queryProjectMemory(query, projectPath, agentName, null, MAX_RECALL_ITEMS);
     const parsed = JSON.parse(raw) as { memories?: RecallMemory[] };
-    const memories = Array.isArray(parsed.memories) ? parsed.memories.slice(0, MAX_RECALL_ITEMS) : [];
+    const memories = (Array.isArray(parsed.memories) ? parsed.memories : [])
+      .filter((m) => String(m.verification_status || 'confirmed').toLowerCase() !== 'disputed')
+      .slice(0, MAX_RECALL_ITEMS);
     return memories.map((m) => {
-      const snippet = (m.content || '').replace(/\s+/g, ' ').trim().substring(0, RECALL_SNIPPET_CHARS);
-      return `- [${m.memory_type || 'memory'}] ${m.title || 'untitled'}: ${snippet}`;
+      const normalized = (m.content || '').replace(/\s+/g, ' ').trim();
+      const snippet = normalized.length > RECALL_SNIPPET_CHARS
+        ? slicePreservingHeadMiddleTail(normalized, RECALL_SNIPPET_CHARS, { markerLabel: 'trimmed' })
+        : normalized;
+      const verif = String(m.verification_status || 'confirmed').toLowerCase();
+      const badge = verif === 'inferred' ? ' [INFERRED]' : (verif === 'unverified' ? ' [UNVERIFIED]' : '');
+      return `- [${m.memory_type || 'memory'}${badge}] ${m.title || 'untitled'}: ${snippet}`;
     });
   } catch (_) {
     return [];

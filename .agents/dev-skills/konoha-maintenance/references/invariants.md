@@ -1,4 +1,4 @@
-# 🍃 Konoha Cardinal Maintenance Invariants (v2.2.30)
+# 🍃 Konoha Cardinal Maintenance Invariants (v2.2.32)
 
 Loaded on demand from `konoha-maintenance`. Each rule already shipped as a bug once; the code reference in each rule is the guard.
 

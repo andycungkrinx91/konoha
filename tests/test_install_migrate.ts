@@ -226,7 +226,7 @@ function runMigrateFallback(): void {
 
 function runUpgradeTimeoutBudgets(): void {
   console.log('\n=== 3. Upgrade, Install & Migrate Timeout Budgets ===');
-  const SLOW_NETWORK_MS = 900000;
+  const SLOW_NETWORK_MS = 1800000;
   const SHORT_GUARD_MS = 60000;
 
   const SOURCES: Record<string, string> = {

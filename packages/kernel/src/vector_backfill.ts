@@ -204,7 +204,12 @@ async function backfillAllEmbeddings(
   }
 
   const existingIndexed = new Set(
-    conn.prepare('SELECT DISTINCT skill_name FROM skill_chunks WHERE embedding IS NOT NULL')
+    conn.prepare(`
+      SELECT skill_name
+      FROM skill_chunks
+      GROUP BY skill_name
+      HAVING COUNT(*) > 0 AND SUM(CASE WHEN embedding IS NULL THEN 1 ELSE 0 END) = 0
+    `)
       .all()
       .map((r) => String(r.skill_name || ''))
       .filter(Boolean)

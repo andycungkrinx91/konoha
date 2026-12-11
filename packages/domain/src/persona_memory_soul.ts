@@ -14,7 +14,7 @@ import {
   seedSoulArchetypes
 } from './soul_seeds.js';
 
-const { dbFacade } = loadKernel();
+const { dbFacade, slicePreservingHeadMiddleTail } = loadKernel();
 
 const SOUL_RENDER_MAX_WORDS = 120;
 
@@ -23,6 +23,9 @@ export interface SoulMemoryItem {
   content?: string;
   session_id?: string | null;
   project_hash?: string | null;
+  verification_status?: string;
+  confidence?: number;
+  provenance?: { verification_status?: string; confidence?: number; source_ref?: string };
 }
 
 export interface SoulProjectProfile {
@@ -71,15 +74,52 @@ export interface ParsedSoul {
   source?: string;
 }
 
+/**
+ * Mitigate LLM "Lost-in-the-Middle" attention decay for ranked memory lists:
+ * places the top-ranked items at the primacy (start) and recency (end) positions
+ * (`[0, 2, 4, ..., 3, 1]`) when >= 3 items are rendered. Leaves 1-2 item lists untouched.
+ */
+function orderForZeroLostInTheMiddle<T>(items: readonly T[]): T[] {
+  if (items.length <= 2) return [...items];
+  const head: T[] = [];
+  const tail: T[] = [];
+  items.forEach((item, idx) => {
+    if (idx % 2 === 0) head.push(item);
+    else tail.unshift(item);
+  });
+  return [...head, ...tail];
+}
+
+function _verificationBadge(m: SoulMemoryItem): string {
+  const status = String(m.verification_status || m.provenance?.verification_status || 'confirmed').toLowerCase().trim();
+  if (status === 'inferred') return ' [INFERRED]';
+  if (status === 'unverified') return ' [UNVERIFIED]';
+  return '';
+}
+
+function _isDisputedMemory(m: SoulMemoryItem): boolean {
+  const status = String(m.verification_status || m.provenance?.verification_status || 'confirmed').toLowerCase().trim();
+  return status === 'disputed';
+}
+
+function _clipMemoryPreservingTail(text: string, maxChars: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxChars) return trimmed;
+  return slicePreservingHeadMiddleTail(trimmed, maxChars, { markerLabel: 'trimmed' });
+}
+
 function formatMemoriesForPrompt(memories: SoulMemoryItem[] | null | undefined, maxItems = 2): string {
   if (!memories || !memories.length) return '';
+  const safe = memories.filter((m) => m && !_isDisputedMemory(m) && (m.content || '').trim());
+  if (!safe.length) return '';
+  const ordered = orderForZeroLostInTheMiddle(safe.slice(0, maxItems));
   const lines = ['### Agent Persona Memory & Learned Rules:'];
-  for (const m of memories.slice(0, maxItems)) {
+  for (const m of ordered) {
     const mtype = (m.memory_type || 'rule').toUpperCase();
-    const content = (m.content || '').trim();
-    const shortC = content.length > 120 ? content.substring(0, 120) + '...' : content;
+    const shortC = _clipMemoryPreservingTail(m.content || '', 120);
     const scopeBadge = m.session_id ? ' [SESSION]' : (m.project_hash ? ' [PROJECT]' : '');
-    lines.push(`- [${mtype}${scopeBadge}] ${shortC}`);
+    const verifBadge = _verificationBadge(m);
+    lines.push(`- [${mtype}${scopeBadge}${verifBadge}] ${shortC}`);
   }
   return lines.join('\n') + '\n\n';
 }
@@ -106,13 +146,13 @@ function formatProjectContextForPrompt(
     if (compact) {
       lines.push(`- **Stack**: \`${name}\` (${fw} • ${styling} • ${pm})`);
       if (summary) {
-        const shortS = summary.length > 100 ? summary.substring(0, 100) + '...' : summary;
+        const shortS = _clipMemoryPreservingTail(summary, 100);
         lines.push(`- **Invariants**: ${shortS}`);
       }
     } else {
       lines.push(`- **Stack**: ${name} (\`${pPath}\`) | Framework: \`${fw}\` | Styling: \`${styling}\` | PM: \`${pm}\``);
       if (summary) {
-        const shortS = summary.length > 120 ? summary.substring(0, 120) + '...' : summary;
+        const shortS = _clipMemoryPreservingTail(summary, 120);
         lines.push(`- **Invariants**: ${shortS}`);
       }
     }
@@ -122,6 +162,7 @@ function formatProjectContextForPrompt(
     const seen = new Set<string>();
     const uniqueMems: SoulMemoryItem[] = [];
     for (const m of memories) {
+      if (!m || _isDisputedMemory(m)) continue;
       const c = (m.content || '').trim();
       if (c && !seen.has(c)) {
         seen.add(c);
@@ -129,12 +170,13 @@ function formatProjectContextForPrompt(
       }
     }
     const maxItems = compact ? 1 : maxMemories;
-    for (const m of uniqueMems.slice(0, maxItems)) {
+    const ordered = orderForZeroLostInTheMiddle(uniqueMems.slice(0, maxItems));
+    for (const m of ordered) {
       const mtype = (m.memory_type || 'rule').toUpperCase();
-      const content = (m.content || '').trim();
       const maxChar = compact ? 80 : 100;
-      const shortC = content.length > maxChar ? content.substring(0, maxChar) + '...' : content;
-      lines.push(`- [${mtype}] ${shortC}`);
+      const shortC = _clipMemoryPreservingTail(m.content || '', maxChar);
+      const verifBadge = _verificationBadge(m);
+      lines.push(`- [${mtype}${verifBadge}] ${shortC}`);
     }
   }
 
@@ -487,6 +529,7 @@ export {
   SOUL_RENDER_MAX_WORDS,
   UNIVERSAL_ADHD_STANDARD,
   UNIVERSAL_STE100_STANDARD,
+  orderForZeroLostInTheMiddle,
   formatMemoriesForPrompt,
   formatProjectContextForPrompt,
   resolveSoulPath,

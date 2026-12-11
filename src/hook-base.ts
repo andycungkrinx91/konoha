@@ -134,11 +134,14 @@ function extractUserPromptText(raw: string): string {
 
 const STRICT_KONOHA_INVOCATION_RE = /^\s*(?:>\s*)?(\/(?:konoha|sannin|genin|kage|chunin|jonin|anbu|tokubetsu-jonin|tokubetsu_jonin|akatsuki|yamanaka)|\/?@(?:konoha|sannin|genin|kage|chunin|jonin|anbu|tokubetsu-jonin|tokubetsu_jonin|akatsuki|yamanaka))(?=$|[\s:,!?.])/i;
 const EXPANDED_KONOHA_COMMAND_RE = /^\s*(?:>\s*)?Run the Konoha workflow for:/i;
+const XML_KONOHA_COMMAND_RE = /<command-name>\s*\/(?:@)?(?:konoha|sannin|genin|kage|chunin|jonin|anbu|tokubetsu-jonin|tokubetsu_jonin|akatsuki|yamanaka)\s*<\/command-name>|<command-message>\s*(?:konoha|sannin|genin|kage|chunin|jonin|anbu|tokubetsu-jonin|tokubetsu_jonin|akatsuki|yamanaka)\s*<\/command-message>/i;
+const SKILL_KONOHA_BANNER_RE = /Base directory for this skill:[^\n]*\/skills\/konoha\b/i;
 
 const KONOHA_COMMAND_PREFIX_RE = STRICT_KONOHA_INVOCATION_RE;
 
 function isKonohaInvocationPrompt(promptText: unknown): boolean {
   if (!promptText || typeof promptText !== 'string') return false;
+  if (XML_KONOHA_COMMAND_RE.test(promptText) || SKILL_KONOHA_BANNER_RE.test(promptText)) return true;
   const clean = extractUserPromptText(promptText);
   return STRICT_KONOHA_INVOCATION_RE.test(clean) || EXPANDED_KONOHA_COMMAND_RE.test(clean);
 }

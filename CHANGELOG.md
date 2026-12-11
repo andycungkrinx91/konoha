@@ -1,3 +1,25 @@
+## [2.2.32] - 2026-12-11
+
+### Fixed
+
+- **Installer & upgrade CPU/GPU ONNX compute auto-detection and automatic CPU fallback (Fixes #62) (`packages/kernel/src/onnx_compute.ts`, `packages/kernel/src/index.ts`, `bin/lib/upgrade_pm.ts`, `bin/commands/upgrade.ts`, `bin/commands/doctor_runtime.ts`, `src/deploy_installer.ts`, `scripts/install.sh`, `scripts/install.ps1`)**:
+  - Added deterministic NVIDIA CUDA 12+ capability probing (`detectCudaCapability`, `applyOnnxComputeInstallEnv`, `forceOnnxCpuInstallEnv`, `isOnnxCudaPostinstallError`) that respects explicit user overrides (`ONNXRUNTIME_NODE_INSTALL`, `npm_config_onnxruntime_node_install`, `KONOHA_ONNX_COMPUTE`) and sets `ONNXRUNTIME_NODE_INSTALL=skip` on CPU-only, non-CUDA iGPU, and CUDA < 12 hosts so `onnxruntime-node` postinstall never fails trying to fetch NuGet CUDA binaries.
+  - Wired automatic CPU fallback retries into `konoha upgrade` (`buildPmSpawnEnv` + `buildInstallRetryAttempts` across `npm`, `pnpm`, `yarn`) and runtime dependency installs (`installRuntimePackageDependencies` with concurrency=1) when CUDA NuGet downloads hit transient `ECONNRESET` / socket resets, and raised the default install/upgrade/migrate/fetch timeout to **1800s (`1800000` ms)** across `bin/lib/config_defaults.ts`, `bin/lib/upgrade_pm.ts`, `bin/commands/upgrade.ts`, `src/deploy_installer.ts`, `src/forma_installer.ts`, `src/rtk_installer.ts`, and `scripts/install.{sh,ps1}`.
+  - Added cross-OS auto-detect installers (`scripts/install.sh`, `scripts/install.ps1`) and an `ONNX Compute Mode` diagnostic check in `konoha doctor`.
+- **Deep Project, Episodic, Long-Term Memory & Retrieval Hardening (`packages/domain/src/memory_brain*.ts`, `packages/domain/src/persona_memory*.ts`, `packages/kernel/src/vector_*.ts`, `packages/adapters/src/bridge/request_budget.ts`, `packages/domain/src/code_intel/{query,vector_cache,genin_retrieval}.ts`, `src/mcp/{sannin_router,memory_project_context,shared_context,persona_memory_dispatch}.ts`)**:
+  - **FTS5 SQL binding & agent-scoped recall (`memory_brain.ts`)**: fixed inverted `WHERE` / `MATCH ?` placeholder binding, joined `persona_memories_fts` by `m.rowid = f.rowid` (fixing hyphenated `tokubetsu-jonin` FTS crashes), added stopword filtering, 12-token caps, `LIKE` symbol fallback, token-coverage scoring, and empty-result returns on unmatched specific queries to eliminate unrelated-row hallucinations.
+  - **True hybrid vector + lexical recall & live cross-encoder reranking (`vector_pipeline.ts`, `memory_brain_semantic.ts`, `persona_memory.ts`)**: attached `index: idx` on `rerank()` outputs (fixing no-op reranking), fixed ONNX model disposal/reload thrashing on fallback cache directories, added `rememberAsync()` and lazy scoped `backfillMemoryEmbeddings()`, and fused expanded lexical + cosine vector hits via RRF + cross-encoder reranking.
+  - **Zero Lost-in-the-Middle & atomic compaction (`persona_memory_soul.ts`, `request_budget.ts`, `memory_project_context.ts`, `genin_retrieval.ts`)**: added U-curve `orderForZeroLostInTheMiddle()` ordering, `[INFERRED]` / `[UNVERIFIED]` provenance badges, `disputed` status filtering, and tail-preserving `slicePreservingHeadMiddleTail`; hardened `compactConversationHistory()` to keep all leading `system` prompts, the initial `user` goal, atomic `assistant(tool_calls)` + `tool` pairs, strict role alternation, and secret redaction on middle anchors.
+  - **Project/session isolation, lifecycle & vector integrity (`persona_memory_items.ts`, `persona_memory_projects.ts`, `memory_brain_{lifecycle,maintenance,graph,export}.ts`, `sannin_router.ts`, `shared_context.ts`, `persona_memory_dispatch.ts`, `code_intel/{query,vector_cache}.ts`, `vector_{search,chunker,backfill}.ts`)**: scoped `memoryContentExists` by project/session, fixed ISO-8601 prune cutoffs and `flow_skill` counts, added secret & cycle guards in `correctMemory`/`supersedeMemory`, fixed live-row re-fetch and newest-first revert ordering in maintenance runs, aligned `Float32Array` buffer views (`byteOffset % 4`), fixed full-pool rerank sorting before `.slice(0, limit)`, removed `allSessions: true` episodic leaks in `@genin`, and blocked rejected reports from persisting learnings/findings.
+
+### Tests
+
+- Added `tests/test_onnx_compute_install.ts` and `tests/test_memory_retrieval_hardening.ts` covering GPU/CPU ONNX detection, upgrade retry fallback, FTS5 binding, hybrid recall, cross-encoder reranking, U-curve ordering, atomic tool-call compaction, and memory isolation invariants.
+
+### Docs & Assets
+
+- Updated `README.md`, `docs/*`, `docs/ARCHITECTURE.md`, `docs/ALL-WORKFLOW-DIAGRAMS.md`, `docs/SETUP-CLI.md`, `docs/VPS-INSTALL.md`, `docs/SECURITY.md`, `docs/MANUAL.md`, `docs/MANUAL.pdf`, `docs/architecture/*`, `docs/diagrams/*.drawio`, `assets/*.webp`, `assets/*.png`, `src/templates/skills/*` (synced via `scripts/sync_skills.ts`), and `.agents/dev-skills/konoha-maintenance/*` for `v2.2.32`.
+
 ## [2.2.31] - 2026-12-10
 
 ### Fixed

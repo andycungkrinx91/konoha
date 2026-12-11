@@ -2,7 +2,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { swallow } = require('@konoha/kernel');
+const {
+  swallow,
+  applyOnnxComputeInstallEnv,
+  forceOnnxCpuInstallEnv,
+  isOnnxCudaPostinstallError
+} = require('@konoha/kernel');
 
 const { getConfigValue } = require('./config_defaults');
 const { buildWinCmdInvocation } = require('./runtime_shims');
@@ -37,7 +42,7 @@ const PNPM_BIN_DIR_PATH_RE = /ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH|ERR_PNPM_NO_GL
 const PNPM_MATURE_AGE_RE = /ERR_PNPM_NO_MATURE_MATCHING_VERSION|minimumReleaseAge/i;
 const NETWORK_TIMEOUT_RE = /TimeoutError|aborted due to timeout|ETIMEDOUT|ESOCKETTIMEDOUT|ECONNRESET|ERR_PNPM_FETCH_|error \(23\)/i;
 
-export const PM_FETCH_TIMEOUT_MS = 600000;
+export const PM_FETCH_TIMEOUT_MS = 1800000;
 export const PM_FETCH_RETRIES = 5;
 export const PM_FETCH_RETRY_MIN_MS = 10000;
 export const PM_FETCH_RETRY_MAX_MS = 120000;
@@ -130,6 +135,9 @@ export function buildPmSpawnEnv(
   env.npm_config_fetch_retry_maxtimeout = String(PM_FETCH_RETRY_MAX_MS);
   env.npm_config_maxsockets = String(PM_NETWORK_CONCURRENCY);
   env.npm_config_network_concurrency = String(PM_NETWORK_CONCURRENCY);
+
+  const { env: onnxEnv } = applyOnnxComputeInstallEnv(env);
+  Object.assign(env, onnxEnv);
 
   if (extraPathDir && extraPathDir.trim()) {
     const cleanDir = extraPathDir.trim();
@@ -320,6 +328,17 @@ export function buildInstallRetryAttempts(
   const raw = `${attempt.rawOutput || ''}\n${attempt.error || ''}`;
   const pmName = String(pm.name || path.basename(pm.cmd)).toLowerCase();
   const variants: InstallRetryVariant[] = [];
+  const onnxAlreadySkipped = String(
+    context.spawnEnv.ONNXRUNTIME_NODE_INSTALL || context.spawnEnv.npm_config_onnxruntime_node_install || ''
+  ).trim().toLowerCase() === 'skip';
+
+  if (isOnnxCudaPostinstallError(raw) && !onnxAlreadySkipped) {
+    variants.push({
+      labelSuffix: 'ONNX CPU fallback retry (ONNXRUNTIME_NODE_INSTALL=skip)',
+      args: [...args],
+      env: forceOnnxCpuInstallEnv(context.spawnEnv)
+    });
+  }
 
   if (pmName.includes('npm') && !pmName.includes('pnpm')) {
     let nextArgs = [...args];
@@ -364,7 +383,7 @@ export function buildInstallRetryAttempts(
       if (!retryArgs.some((a) => a.startsWith('--fetch-timeout='))) retryArgs.push(`--fetch-timeout=${PM_FETCH_TIMEOUT_MS}`);
       if (!retryArgs.some((a) => a.startsWith('--network-concurrency='))) retryArgs.push(`--network-concurrency=${PM_NETWORK_CONCURRENCY}`);
       variants.push({
-        labelSuffix: 'fetch-timeout=600000 + network-concurrency=1 retry',
+        labelSuffix: `fetch-timeout=${PM_FETCH_TIMEOUT_MS} + network-concurrency=1 retry`,
         args: retryArgs
       });
     }
@@ -372,7 +391,7 @@ export function buildInstallRetryAttempts(
 
   if (pmName.includes('yarn') && NETWORK_TIMEOUT_RE.test(raw) && !args.includes('--network-timeout')) {
     variants.push({
-      labelSuffix: 'network-timeout=600000 + network-concurrency=1 retry',
+      labelSuffix: `network-timeout=${PM_FETCH_TIMEOUT_MS} + network-concurrency=1 retry`,
       args: [...args, '--network-timeout', String(PM_FETCH_TIMEOUT_MS), '--network-concurrency', String(PM_NETWORK_CONCURRENCY)]
     });
   }

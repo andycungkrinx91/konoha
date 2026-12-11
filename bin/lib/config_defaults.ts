@@ -55,11 +55,11 @@ const CONFIG_FILE = path.join(HOME, '.konoha', 'config.json');
  */
 const CONFIG_DEFAULTS: Readonly<Record<string, ConfigValue>> = Object.freeze({
   // install / upgrade / migrate
-  migrate_time_budget_seconds: 900,
+  migrate_time_budget_seconds: 1800,
   advisor_mode: null,
   spinners: true,
   offline_search: false,
-  install_build_migrate_timeout_ms: 900000,
+  install_build_migrate_timeout_ms: 1800000,
   git_timeout_ms: 30000,
   sqlite_busy_timeout_ms: 5000,
   inference_timeout_ms: 900000,

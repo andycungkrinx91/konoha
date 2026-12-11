@@ -162,9 +162,10 @@ function _failScan(rule: string, message: string, resolvedCfg: AislopResolvedCon
 }
 
 function _buildParsedScanResult(parsed: { findings?: SlopFinding[]; diagnostics?: SlopFinding[]; score?: unknown }): AislopScanResult {
-  const findings = Array.isArray(parsed.findings)
+  const rawFindings = Array.isArray(parsed.findings)
     ? parsed.findings
     : (Array.isArray(parsed.diagnostics) ? parsed.diagnostics : []);
+  const findings = rawFindings.filter((f) => f && f.severity !== 'info' && f.level !== 'info');
   const score = typeof parsed.score === 'number' ? parsed.score : 100;
   const errors = findings.filter((f) => f.severity === 'error' || f.level === 'error').length;
   const warnings = findings.filter((f) => f.severity === 'warning' || f.level === 'warning').length;

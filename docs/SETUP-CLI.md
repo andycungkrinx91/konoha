@@ -67,21 +67,25 @@ Konoha has three distinct modes. They are not interchangeable, and no mode perfo
 
 | Mode | Command | Behavior |
 |:---|:---|:---|
-| **Persistent global install** | `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user` then `npm i -g konoha-mcp@latest` (or one-shot `npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest`, or `pnpm add -g konoha-mcp@latest`); from a packed tarball, `npm i -g ./konoha-mcp-<version>.tgz` | Permits transitive `onnxruntime-node`/`protobufjs` scripts on npm 11+, then puts `konoha` on PATH. Konoha itself ships no install-time lifecycle script, and nothing touches `$HOME` at install time. Runtime setup stays explicit (`konoha init --yes`) |
-| **In-place upgrade** | `konoha upgrade` | Reinstalls the global package using the owning package manager (defaulting to npm → pnpm → yarn) in a neutral working directory, with `--ignore-scripts`/release-age/`PNPM_HOME` retries, direct registry tarball fallback, and GitHub fallback, then runs the runtime lifecycle. If every installer fails it prints `Upgrade aborted: no package manager could install konoha-mcp@<v>.`, keeps your existing installation untouched, and exits `1` |
+| **Auto-detect install (CPU or CUDA GPU)** | `curl -fsSL https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.sh \| bash` (Windows: `irm https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.ps1 \| iex`) | Detects NVIDIA CUDA 12+ before installing. Skips `onnxruntime-node`'s NuGet CUDA download (`ONNXRUNTIME_NODE_INSTALL=skip`) on CPU-only or non-CUDA iGPU hosts; keeps CUDA enabled on NVIDIA GPU hosts with automatic CPU fallback on NuGet reset |
+| **Persistent global install (CPU-only / default)** | `ONNXRUNTIME_NODE_INSTALL=skip npm i -g --ignore-scripts konoha-mcp@latest` (or `pnpm add -g konoha-mcp@latest` with `ONNXRUNTIME_NODE_INSTALL=skip`) | Works on npm 10 and npm 11+ with zero `allow-scripts` config required (`onnxruntime-node` ships prebuilt CPU binaries). Konoha itself ships no install-time lifecycle script, and nothing touches `$HOME` at install time. Runtime setup stays explicit (`konoha init --yes`) |
+| **Persistent global install (Linux x64 CUDA 12)** | `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user && npm i -g konoha-mcp@latest` (npm 11+ only) | Opts into `onnxruntime-node`'s NuGet CUDA 12 EP download on hosts with an NVIDIA CUDA 12 GPU |
+| **In-place upgrade** | `konoha upgrade` | Auto-detects CPU vs NVIDIA CUDA (`ONNXRUNTIME_NODE_INSTALL=skip` on CPU-only hosts, automatic CPU fallback if CUDA NuGet download resets), reinstalls via the owning package manager (`npm`/`pnpm`/`yarn`) with 600 s fetch timeout and single-stream concurrency, then runs the runtime lifecycle |
 | **Ephemeral execution** | `npm exec --yes --package=konoha-mcp@latest -- konoha --version` | Runs one command from the registry. No persistent global install, no install-script side effects |
 
-`npx i -g konoha-mcp` is **not valid syntax** — `i` is not an `npx` flag. Use the persistent or ephemeral form above.
+`npx i -g konoha-mcp` is **not valid syntax** — `i` is not an `npx` flag. Use one of the forms above.
 
 ### Global Installation (Permanent 'konoha' terminal command)
 ```bash
-# Allowlist transitive embedding scripts for npm 11+, then install globally (recommended):
-npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
-npm i -g konoha-mcp@latest
-# Or one-shot without changing user npm config:
-# npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest
-# Or with pnpm:
-pnpm add -g konoha-mcp@latest
+# Recommended: auto-detect CPU vs NVIDIA CUDA GPU (Linux/macOS):
+curl -fsSL https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.sh | bash
+
+# Or direct npm install on CPU-only hosts (works on npm 10 & npm 11+):
+ONNXRUNTIME_NODE_INSTALL=skip npm i -g --ignore-scripts konoha-mcp@latest
+
+# Or direct npm install on Linux x64 WITH NVIDIA CUDA 12 GPU (npm 11+):
+# npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+# npm i -g konoha-mcp@latest
 
 # Initialize a specific client or all 8 clients (append-only, preserves existing settings):
 konoha init --client=all
@@ -92,9 +96,10 @@ konoha config restore --client=all --scope=all
 ```
 
 ```powershell
-# Windows PowerShell — identical commands
-npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
-npm i -g konoha-mcp@latest
+# Windows PowerShell — auto-detect installer or CPU-only npm install
+irm https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.ps1 | iex
+# Or direct npm:
+$env:ONNXRUNTIME_NODE_INSTALL='skip'; npm i -g --ignore-scripts konoha-mcp@latest
 konoha init --client=all
 ```
 
@@ -465,7 +470,7 @@ To verify all components and configurations are operating correctly, you can run
 To keep Konoha updated with the latest optimizations and features, you can check your installed version and perform in-place upgrades:
 
 * **Check Current Version**:
-  Displays the installed local version (`2.2.31`) and queries the official npm registry to check if a newer version is available:
+  Displays the installed local version (`2.2.32`) and queries the official npm registry to check if a newer version is available:
   ```bash
   konoha version
   ```

@@ -6,7 +6,7 @@ import type { SqliteDatabase as Database } from '@konoha/kernel';
 import { loadClientDetectionOptional } from './host_bridges.js';
 import { loadKernel } from './workspace_bridge.js';
 
-const { normalizeAgentName, isCanonicalAgent } = loadKernel();
+const { normalizeAgentName, isCanonicalAgent, slicePreservingHeadMiddleTail } = loadKernel();
 
 type DbOrPath = string | Database | null | undefined;
 type BrainFacade = {
@@ -62,32 +62,58 @@ function saveMemory(
 function memoryContentExists(
   content: string | Record<string, unknown> | null,
   agentName: string | null = null,
-  _projectPath: string | null = null,
-  _projectHash: string | null = null,
+  projectPath: string | null = null,
+  projectHash: string | null = null,
   dbPath: DbOrPath = undefined
 ): boolean {
   let targetContent: unknown = content;
   let targetAgent = agentName;
+  let targetProjectPath = projectPath;
+  let targetProjectHash = projectHash;
+  let targetSessionId: string | null | undefined = undefined;
   let targetDb = dbPath === undefined ? projects.DB_PATH : dbPath;
   if (typeof content === 'object' && content !== null) {
     targetAgent = String(content.agentName || content.agent_name || '') || null;
+    targetProjectPath = (content.projectPath as string | null) || (content.project_path as string | null) || targetProjectPath;
+    targetProjectHash = (content.projectHash as string | null) || (content.project_hash as string | null) || targetProjectHash;
+    targetSessionId = (content.sessionId !== undefined ? content.sessionId : content.session_id) as string | null | undefined;
     targetDb = (content.dbPath as DbOrPath) || (content.db_path as DbOrPath) || projects.DB_PATH;
     targetContent = content.content;
   }
-  const c = (typeof targetContent === 'string' ? targetContent : String(targetContent || '')).trim();
-  if (!c) return false;
+  const rawC = (typeof targetContent === 'string' ? targetContent : String(targetContent || '')).trim();
+  if (!rawC) return false;
+  const c = rawC.length > 1000
+    ? slicePreservingHeadMiddleTail(rawC, 1000, { tailMarker: `\n...[truncated: ${rawC.length}->1000 chars]...\n` })
+    : rawC;
 
   let cleanAgent = (targetAgent || '').toLowerCase().trim();
   if (cleanAgent.startsWith('mcp_')) cleanAgent = cleanAgent.substring(4);
+  cleanAgent = cleanAgent.replace(/_/g, '-');
+
+  let pHash: string | null = null;
+  if (targetProjectHash && String(targetProjectHash).trim()) pHash = String(targetProjectHash).trim();
+  else if (targetProjectPath && String(targetProjectPath).trim()) pHash = projects.computeProjectHash(targetProjectPath) || null;
 
   const conn = projects.getDb(targetDb ?? null);
   try {
     projects.initMemoryTables(conn);
+    const clauses: string[] = ["content = ? AND lifecycle_status = 'active'"];
+    const params: Array<string | null> = [c];
     if (cleanAgent) {
-      const row = conn.prepare("SELECT 1 FROM persona_memories WHERE agent_name = ? AND content = ? AND lifecycle_status = 'active' LIMIT 1").get(cleanAgent, c);
-      return Boolean(row);
+      clauses.push('agent_name = ?');
+      params.push(cleanAgent);
     }
-    const row = conn.prepare("SELECT 1 FROM persona_memories WHERE content = ? AND lifecycle_status = 'active' LIMIT 1").get(c);
+    if (pHash !== null) {
+      clauses.push('project_hash = ?');
+      params.push(pHash);
+    } else if (targetProjectPath === '' || targetProjectHash === '') {
+      clauses.push("(project_hash IS NULL OR project_hash = '')");
+    }
+    if (typeof targetSessionId === 'string') {
+      clauses.push('session_id = ?');
+      params.push(targetSessionId.trim());
+    }
+    const row = conn.prepare(`SELECT 1 FROM persona_memories WHERE ${clauses.join(' AND ')} LIMIT 1`).get(...params);
     return Boolean(row);
   } finally {
     conn.close();
@@ -104,16 +130,21 @@ function appendSessionFilter(options: SessionFilterOptions): { clause: string; p
   if (allSessions) {
     return pHash ? { clause: projectBoundary, params: projectParams } : { clause: '', params: [] };
   }
-  const sid = String(sessionId).trim();
+  const sid = String(sessionId || '').trim();
   if (explicitSession) {
-    if (pHash && !strictSession) {
+    if (strictSession) {
+      return pHash
+        ? { clause: ` AND ${col}session_id = ? AND ${col}project_hash = ?`, params: [sid, pHash] }
+        : { clause: ` AND ${col}session_id = ?`, params: [sid] };
+    }
+    if (pHash) {
       return {
-        clause: ` AND ((${col}session_id = ? AND (${col}project_hash = ? OR ${col}project_hash = '' OR ${col}project_hash IS NULL)) OR (${col}project_hash = ? AND ${col}memory_type != 'episodic'))`,
+        clause: ` AND ((${col}session_id = ? AND (${col}project_hash = ? OR ${col}project_hash = '' OR ${col}project_hash IS NULL)) OR (${col}project_hash = ? AND ${col}memory_type != 'episodic') OR (${col}session_id = '' AND (${col}project_hash = '' OR ${col}project_hash IS NULL) AND ${col}memory_type != 'episodic'))`,
         params: [sid, pHash, pHash]
       };
     }
     return {
-      clause: ` AND (${col}session_id = ? OR (${col}session_id = '' AND (${col}project_hash = '' OR ${col}project_hash IS NULL)))`,
+      clause: ` AND (${col}session_id = ? OR (${col}session_id = '' AND (${col}project_hash = '' OR ${col}project_hash IS NULL) AND ${col}memory_type != 'episodic'))`,
       params: [sid]
     };
   }
@@ -169,12 +200,28 @@ function deleteMemory(memoryId: string, dbPath: DbOrPath = null): unknown {
   return _getBrain().deleteKnowledge(memoryId, { dbPath });
 }
 
+function _computeIsoDaysCutoff(olderThanDays: number): string {
+  const days = Math.max(1, Math.floor(olderThanDays));
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+function _cleanupOrphanMemoryRelations(conn: Database): void {
+  try {
+    conn.prepare(`
+      DELETE FROM memory_relations
+      WHERE source_memory_id NOT IN (SELECT id FROM persona_memories)
+         OR target_memory_id NOT IN (SELECT id FROM persona_memories)
+    `).run();
+  } catch { /* memory_relations may not exist in pre-v8 DBs */ }
+}
+
 function _buildPruneProjectQuery(pHash: string, options: PruneOptions): { sql: string; params: Array<string | number> } {
   let sql = 'DELETE FROM persona_memories WHERE project_hash = ?';
   const params: Array<string | number> = [pHash];
-  if (options.olderThanDays && Number(options.olderThanDays) > 0) {
-    sql += " AND created_at < datetime('now', '-' || ? || ' days')";
-    params.push(Math.floor(Number(options.olderThanDays)));
+  const olderThanDays = options.olderThanDays !== undefined ? Number(options.olderThanDays) : NaN;
+  if (Number.isFinite(olderThanDays) && olderThanDays > 0) {
+    sql += ' AND created_at < ?';
+    params.push(_computeIsoDaysCutoff(olderThanDays));
   }
   if (options.minImportance && Number(options.minImportance) > 0) {
     sql += ' AND importance <= ?';
@@ -196,6 +243,7 @@ function _executePruneProjectTx(
 ): { deleted: number; project_hash: string; invariants_cleared: boolean } {
   const tx = conn.transaction(() => {
     const res = conn.prepare(sql).run(...params);
+    if (Number(res.changes || 0) > 0) _cleanupOrphanMemoryRelations(conn);
     let invariantsCleared = false;
     if (options.clearInvariants || options.all) {
       conn.prepare("UPDATE projects SET context_summary = '' WHERE project_hash = ?").run(pHash);
@@ -248,12 +296,14 @@ function _buildPruneMemoriesQuery(options: PruneOptions): { sql: string; params:
   if (options.agentName) {
     let clean = options.agentName.toLowerCase().trim();
     if (clean.startsWith('mcp_')) clean = clean.substring(4);
+    clean = clean.replace(/_/g, '-');
     sql += ' AND agent_name = ?';
     params.push(clean);
   }
-  if (options.olderThanDays && Number(options.olderThanDays) > 0) {
-    sql += " AND created_at < datetime('now', '-' || ? || ' days')";
-    params.push(Math.floor(Number(options.olderThanDays)));
+  const olderThanDays = options.olderThanDays !== undefined ? Number(options.olderThanDays) : NaN;
+  if (Number.isFinite(olderThanDays) && olderThanDays > 0) {
+    sql += ' AND created_at < ?';
+    params.push(_computeIsoDaysCutoff(olderThanDays));
   }
   if (options.minImportance && Number(options.minImportance) > 0) {
     sql += ' AND importance <= ?';
@@ -272,6 +322,7 @@ function pruneMemories(options: PruneOptions = {}, dbPath: DbOrPath = undefined)
     projects.initMemoryTables(conn);
     const { sql, params } = _buildPruneMemoriesQuery(options);
     const res = conn.prepare(sql).run(...params);
+    if (Number(res.changes || 0) > 0) _cleanupOrphanMemoryRelations(conn);
     return { deleted: Number(res.changes || 0) };
   } finally {
     conn.close();
@@ -298,12 +349,13 @@ function countMemories(
   const conn = projects.getDb(targetDb ?? null);
   try {
     projects.initMemoryTables(conn);
-    let sql = "SELECT COUNT(*) as cnt FROM persona_memories WHERE lifecycle_status = 'active'";
+    let sql = "SELECT COUNT(*) as cnt FROM persona_memories WHERE lifecycle_status = 'active' AND memory_type != 'flow_skill'";
     const params: string[] = [];
 
     if (typeof targetAgent === 'string' && targetAgent) {
       let clean = targetAgent.toLowerCase().trim();
       if (clean.startsWith('mcp_')) clean = clean.substring(4);
+      clean = clean.replace(/_/g, '-');
       sql += " AND (agent_name = ? OR agent_name = 'global')";
       params.push(clean);
     }
@@ -313,7 +365,7 @@ function countMemories(
     else if (targetPath) pHash = projects.computeProjectHash(targetPath);
 
     if (pHash) {
-      sql += " AND (project_hash = ? OR project_hash = '')";
+      sql += " AND (project_hash = ? OR project_hash = '' OR project_hash IS NULL)";
       params.push(pHash);
     }
 
@@ -332,6 +384,7 @@ function pruneSessionMemories(sessionId: string | null | undefined, dbPath: DbOr
   try {
     projects.initMemoryTables(conn);
     const res = conn.prepare('DELETE FROM persona_memories WHERE session_id = ?').run(sessionId);
+    if (Number(res.changes || 0) > 0) _cleanupOrphanMemoryRelations(conn);
     return { deleted: Number(res.changes || 0) };
   } finally {
     conn.close();
