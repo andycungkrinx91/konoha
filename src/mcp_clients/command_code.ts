@@ -303,25 +303,29 @@ function registerCommandCodeWorkflowReminder(
       settingsPath,
       (settings) => {
         if (!settings.hooks || typeof settings.hooks !== 'object') settings.hooks = {};
-        const hooks = settings.hooks as { SessionStart?: HookGroupLike[] };
-        if (!Array.isArray(hooks.SessionStart)) hooks.SessionStart = [];
-        const existingGroup = hooks.SessionStart.find(
-          (h) => h.hooks && h.hooks.some((e) => e.command && e.command.includes('workflow_reminder'))
-        );
-        if (existingGroup) {
-          let changed = false;
-          for (const entry of existingGroup.hooks || []) {
-            if (entry.command && entry.command.includes('workflow_reminder') && entry.command !== reminderCommand) {
-              entry.command = reminderCommand;
-              changed = true;
+        const hooks = settings.hooks as { SessionStart?: HookGroupLike[]; UserPromptSubmit?: HookGroupLike[] };
+        let changed = false;
+        for (const eventKey of ['SessionStart', 'UserPromptSubmit'] as const) {
+          if (!Array.isArray(hooks[eventKey])) hooks[eventKey] = [];
+          const list = hooks[eventKey]!;
+          const existingGroup = list.find(
+            (h) => h.hooks && h.hooks.some((e) => e.command && e.command.includes('workflow_reminder'))
+          );
+          if (existingGroup) {
+            for (const entry of existingGroup.hooks || []) {
+              if (entry.command && entry.command.includes('workflow_reminder') && entry.command !== reminderCommand) {
+                entry.command = reminderCommand;
+                changed = true;
+              }
             }
+          } else {
+            list.push({
+              hooks: [{ type: 'command', command: reminderCommand }]
+            });
+            changed = true;
           }
-          return changed;
         }
-        hooks.SessionStart.push({
-          hooks: [{ type: 'command', command: reminderCommand }]
-        });
-        return true;
+        return changed;
       },
       isSilent,
       { client: 'commandcode', scope: 'global', ...opts }
@@ -492,7 +496,7 @@ function _cleanCommandCodeSettings(config: Record<string, unknown>): boolean {
     }
   }
   const hooks = config.hooks as Record<string, HookGroupLike[]> | undefined;
-  const filterHookKey = (key: 'PreToolUse' | 'PostToolUse' | 'SessionStart' | 'Stop', needle: string): void => {
+  const filterHookKey = (key: 'PreToolUse' | 'PostToolUse' | 'SessionStart' | 'UserPromptSubmit' | 'Stop', needle: string): void => {
     const list = hooks?.[key];
     if (!Array.isArray(list)) return;
     const nextGroups: HookGroupLike[] = [];
@@ -513,7 +517,8 @@ function _cleanCommandCodeSettings(config: Record<string, unknown>): boolean {
   };
   for (const [key, needle] of [
     ['PreToolUse', 'konoha-native-blocker-cc'], ['PostToolUse', 'konoha-native-blocker-cc'],
-    ['Stop', 'konoha-native-blocker-cc'], ['SessionStart', 'workflow_reminder']
+    ['Stop', 'konoha-native-blocker-cc'], ['SessionStart', 'workflow_reminder'],
+    ['UserPromptSubmit', 'workflow_reminder']
   ] as const) {
     filterHookKey(key, needle);
   }

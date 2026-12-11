@@ -1,14 +1,14 @@
-# Yamanaka 2D Anime & Motion Production Workflow
+# Yamanaka 2D Cinematic Art, Anime & Motion Production Workflow
 
-**Konoha MCP Version:** v2.2.30  
-**Scope:** 2D story-driven anime production, motion primitives, multi-stem audio mastering, and Threlte 2D studio rendering  
+**Konoha MCP Version:** v2.2.31  
+**Scope:** Unlocked pure-script 2D/3D cinematic image & video generation (`2d_image`, `2d_video`, `3d_image`, `3d_video`), 2D story-driven anime production, motion primitives, multi-stem audio mastering, and Threlte 2D studio rendering  
 **Editable Diagram Source:** [yamanaka-2d-workflow.drawio](diagrams/yamanaka-2d-workflow.drawio)  
-**Primary Modules:** `src/workflow/yamanaka/anime_story/`, `src/workflow/yamanaka/five_role_film/`, `src/workflow/yamanaka/arena_combat/`, `src/workflow/yamanaka/stem_audio_master.ts`, `src/mcp/three_asset/threlte_video_renderer.ts`, `packages/motion/`  
-**Web UI Route (2D-Only):** `/yamanaka` (Storyboard + 2D Anime Studio; 3D Maker and 3D Setup live strictly at `/3d/maker` and `/3d/setup`)  
-**Web Studio API:** `/api/v1/yamanaka/*` (`packages/adapters/src/http/web/controllers/yamanaka_studio_controller.ts`)
+**Primary Modules:** `src/workflow/yamanaka/creative_studio.ts`, `src/workflow/yamanaka/anime_story/`, `src/workflow/yamanaka/five_role_film/`, `src/workflow/yamanaka/arena_combat/`, `src/workflow/yamanaka/stem_audio_master.ts`, `src/mcp/three_asset/threlte_video_renderer.ts`, `packages/motion/`  
+**Web UI Route:** `/yamanaka` (Pure-Script 2D & 3D Creative Studio + Storyboard + 2D Anime Studio; 3D Mesh Maker and Headless Forma 3D Setup live at `/3d/maker` and `/3d/setup`)  
+**Web Studio API:** `/api/v1/yamanaka/*` (`packages/adapters/src/http/web/controllers/yamanaka_studio_controller.ts` & `yamanaka_creative_routes.ts`)
 
 > [!NOTE]
-> Scope boundary: 2D anime and motion only. See [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) for generative 3D mesh synthesis, Manifold-3D CSG construction, and live agentic Blender refinement.
+> Scope boundary: Pure-script 2D/3D creative studio, 2D anime, and motion workflows. See [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) for headless Forma 3D mesh synthesis and watertight Manifold-3D construction (zero Blender).
 
 ---
 
@@ -30,15 +30,16 @@ Most 2D scenes and 3D assets start directly from one style preset and a single p
 
 ```bash
 konoha yamanaka --list-presets
+konoha yamanaka "Floating celestial torii shrine under comet rain" --output-type 2d_image --style makoto_shinkai --run
+konoha yamanaka "Cyberpunk neon rain alley with parallax drone glide" --output-type 2d_video --style cyberpunk_noir --run
 konoha yamanaka "Rain-slick Konoha rooftops lit by warm lanterns" --preset cinematic --mode 2d --json
-konoha yamanaka "Matte ceramic mug on oak desk" --preset product_shot --mode 2d
 ```
 
-Omit `--run` to inspect resolved preset dimensions, fps, and quality settings; see [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) when running live `3d` mesh synthesis with `--run`.
+Pass `--output-type 2d_image|2d_video|3d_image|3d_video --style <profile> --run` to execute the unlocked Pure-Script Creative Studio (`src/workflow/yamanaka/creative_studio.ts`) with 7 cinematic art profiles (`makoto_shinkai`, `ghibli_painterly`, `cyberpunk_noir`, `ukiyo_e_ink`, `dark_fantasy_cel`, `synthwave_vector`, `surrealist_dreamscape`) and expanded 256 KB SVG fidelity (`llm_2d_art_synthesizer.ts`).
 
-### Preset-First Web Studio (`/yamanaka`)
+### Preset-First & Pure-Script Web Studio (`/yamanaka`)
 
-Start the console with `konoha ui start` and open `http://127.0.0.1:1404/yamanaka`. The default view loads presets from `GET /api/v1/yamanaka/presets` (`YamanakaPresetDeck`) so you pick one style card under **1. Pick a Style**, choose **2**, **4**, or **6 Scenes** (defaulting to **4 Scenes**), write one prompt or click **Use starter idea** under **2. Describe What to Create**, pick **Auto** or **High Quality**, and click **Send**. From the preview you can click **Create Video Clip** for an MP4 render, **Refine Shots** to open the advanced tabs, or **3D Studio** for `/3d/maker`.
+Start the console with `konoha ui start` and open `http://127.0.0.1:1404/yamanaka`. Use **Pure-Script 2D & 3D Creative Studio** (`PureScriptStudioCard.svelte`, backed by `/api/v1/yamanaka/creative/*`) to generate pure-script `2d_image`, `2d_video`, `3d_image`, or `3d_video` with live PNG/SVG/MP4 preview and downloadable `creative_script.json`, or use the Storyboard & Anime Studio deck (`GET /api/v1/yamanaka/presets`) to build multi-shot anime reels.
 
 ---
 
@@ -50,8 +51,9 @@ Four complementary 2D subsystems exist in the repository:
 
 | Subsystem | Entrypoint | Role |
 |---|---|---|
+| **Pure-Script 2D/3D Creative Studio** | `src/workflow/yamanaka/creative_studio.ts` (`runYamanakaCreativeStudio`) | Unlocked pure-script generator for `2d_image`, `2d_video`, `3d_image`, and `3d_video` across 7 cinematic art profiles (`@napi-rs/canvas`, SVG up to 256 KB, FFmpeg H.264, headless Forma 3D, zero Blender) |
 | **Anime Story Graph (Primary)** | `src/workflow/yamanaka/anime_story/graph.ts` (`buildAnimeStoryGraph`) | 11-node LangGraph `StateGraph` with prompt-to-`AnimeStorySpec` compilation, Chunin asset discovery, parallel story/rig prep, 4-stem audio mastering, Threlte rendering, and per-shot remediation |
-| **Yamanaka Studio Web API** | `packages/adapters/src/http/web/controllers/yamanaka_studio_controller.ts` | Loopback HTTP & SSE controller for capability probing, storyboard preview generation, async Threlte episode renders, live progress streaming, and HTTP Range MP4 playback |
+| **Yamanaka Studio Web API** | `packages/adapters/src/http/web/controllers/yamanaka_studio_controller.ts` & `yamanaka_creative_routes.ts` | Loopback HTTP & SSE controller for pure-script 2D/3D generation, capability probing, storyboard preview generation, async Threlte episode renders, live progress streaming, and HTTP Range MP4 playback |
 | **Five-Role Film Graph (Legacy)** | `src/workflow/yamanaka/five_role_film/graph.ts` (`buildFiveRoleFilmGraph`) | 10-node 5-role predecessor without `chunin_reference_search`; resolves the external runner entry via `resolveFilmPipelineEntry` |
 | **Arena Combat & Motion Primitives** | `src/workflow/yamanaka/arena_combat/pipeline.ts` & `packages/motion/` | Deterministic SVG frame + 4-stem WAV planner and zero-dependency timing/camera rules (see [ARENA-COMBAT-RENDERER.md](architecture/ARENA-COMBAT-RENDERER.md) and [MOTION-PIPELINE.md](architecture/MOTION-PIPELINE.md)) |
 

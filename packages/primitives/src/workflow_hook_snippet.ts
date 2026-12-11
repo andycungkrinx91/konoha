@@ -7,7 +7,16 @@
 export function buildWorkflowHookHelperSource(): string {
   return `
 const KONOHA_SLASH_RE = /^(?:\\/konoha|@konoha|\\/(?:@)?(?:sannin|kage|jonin|anbu|genin|chunin|tokubetsu[-_]jonin|akatsuki|yamanaka|advisor))(?::|\\s|$)/i;
+const KONOHA_EXPANDED_COMMAND_RE = /^Run the Konoha workflow for:/i;
 const TRUSTED_KONOHA_TASK_FILE_RE = /(?:^|\\/)(?:\\.konoha\\/tmp|konoha-tmp)\\/([a-zA-Z0-9_-]{1,32})\\/([a-zA-Z0-9._-]{1,64})\\/([a-zA-Z0-9._-]{1,96})\\/scratch\\/tasks\\/([a-zA-Z0-9._-]{1,96})\\/(walkthrough_todos\\.json|status\\.json|walkthrough\\.md|compact_checkpoint\\.json|plan\\.md|final_report\\.md)$/;
+const KONOHA_LIVE_WORKFLOW_REMINDER = [
+  '[konoha] ACTIVE WORKFLOW ENFORCEMENT:',
+  '1) Skills: call konoha.find_skill + konoha.get_skill BEFORE planning or coding.',
+  '2) Triage & HITL: call konoha.sannin({ prompt: "/konoha ..." }); STOP fail-closed on status="awaiting_human" (Gate 1 / Gate 2) and resume ONLY via konoha.sannin({ task_dir, choice, refinement }).',
+  '3) Lazy Spawning & Delegation: whenever konoha.sannin returns status="spawn_pending", spawn EVERY listed specialist via its exact spawn_directive (native subagent tool or rtk konoha run-agent ... --execute); NEVER write project code inline during spawn_pending.',
+  '4) Tools & RTK: use konoha MCP bounded file/code tools (never raw cat/grep/find/ls) and prefix shell commands with rtk <cmd>.',
+  '5) Aislop & Gate 2: run aislop_scan / konoha.anti_slop (scan-only, 0 findings, 100/100; fix manually), report via konoha.report_from_agent, then call konoha.sannin({ task_dir }) for Kage review (>=98% confidence) and Gate 2 sign-off.'
+].join(' ');
 
 function konohaIsSlashInvocation(rawText) {
   if (typeof rawText !== 'string') return false;
@@ -15,9 +24,9 @@ function konohaIsSlashInvocation(rawText) {
   if (!trimmed) return false;
   const lines = trimmed.split(/\\r?\\n/).map(function (l) { return l.replace(/^>+\\s*/, '').trim(); }).filter(Boolean);
   if (lines.length === 0) return false;
-  if (KONOHA_SLASH_RE.test(lines[0])) return true;
+  if (KONOHA_SLASH_RE.test(lines[0]) || KONOHA_EXPANDED_COMMAND_RE.test(lines[0])) return true;
   if (trimmed.indexOf('<USER_REQUEST>') !== -1 || trimmed.indexOf('--- message ---') !== -1) {
-    return lines.some(function (l) { return KONOHA_SLASH_RE.test(l); });
+    return lines.some(function (l) { return KONOHA_SLASH_RE.test(l) || KONOHA_EXPANDED_COMMAND_RE.test(l); });
   }
   return false;
 }

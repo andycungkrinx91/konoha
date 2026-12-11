@@ -2,10 +2,10 @@
 'use strict';
 
 /**
- * tests/test_yamanaka_forma_blender_pipeline.ts
+ * tests/test_yamanaka_forma_pipeline.ts
  *
- * Automated unit & integration tests for the Stage-1 Forma (forma-3d / forma-mcp) ->
- * Stage-2 Blender (dcc-mcp-blender) finisher pipeline in Yamanaka 3D.
+ * Automated unit & integration tests for the headless Forma 3D (forma-3d / forma-mcp)
+ * geometry & refinement pipeline and Pure-Script 2D/3D Creative Studio in Yamanaka.
  */
 
 const assert = require('assert');
@@ -13,7 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const TMP_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-forma-blender-'));
+const TMP_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-forma-pipeline-'));
 const TEST_DB_PATH = path.join(TMP_ROOT, 'forma_test.db');
 process.env.KONOHA_DB_PATH = TEST_DB_PATH;
 process.env.KONOHA_3D_OUTPUT_DIR = path.join(TMP_ROOT, '3d-output');
@@ -77,7 +77,7 @@ const SAMPLE_SPEC = {
 };
 
 async function runTests(): Promise<void> {
-  console.log('Running test_yamanaka_forma_blender_pipeline.ts...');
+  console.log('Running test_yamanaka_forma_pipeline.ts...');
 
   const conn = getConnection(TEST_DB_PATH);
   setupSchema(conn);
@@ -150,92 +150,44 @@ async function runTests(): Promise<void> {
   assert.strictEqual(fs.readFileSync(directRenderPath).subarray(0, 4).toString('hex'), '89504e47');
   console.log('  ✓ Zero-GPU Forma studio preview integration verified');
 
-  // Doctor 3D reports Forma status without network calls and preserves 5 rows
+  // Doctor 3D reports headless Forma 3D without Blender rows
   const docStatus = get3DStatus();
   assert.strictEqual(docStatus.forma.available, true);
+  assert.strictEqual('blender' in docStatus, false);
+  assert.strictEqual('dcc_mcp' in docStatus, false);
   const docRows: Array<{ component: string; status: string; detail: string }> = [];
   check3DToolchain((component: string, st: string, detail: string) => {
     docRows.push({ component, status: st, detail });
   }, false);
-  assert.strictEqual(docRows.length, 5);
-  const genRow = docRows.find((r) => r.component === '3D Deterministic Generator');
-  assert.ok(genRow && genRow.detail.includes('forma-3d'), 'Doctor 3D generator row must report forma-3d');
-  console.log('  ✓ Doctor 3D Forma reporting verified');
+  assert.strictEqual(docRows.length, 3, 'Doctor 3D must report 3 headless Forma rows (no Blender/DCC-MCP)');
+  const genRow = docRows.find((r) => r.component === '3D Headless Forma Engine');
+  assert.ok(genRow && genRow.detail.includes('forma-3d'), 'Doctor 3D engine row must report forma-3d');
+  console.log('  ✓ Doctor 3D headless Forma reporting (zero Blender) verified');
 
-  // End-to-end LangGraph handoff: Stage-1 Forma -> Stage-2 Blender Finisher
-  const blenderRefiner = require('../dist/src/mcp/three_asset/blender_refiner');
-  const origExecBlender = blenderRefiner.executeLiveAgenticBlenderSession;
-  let blenderReceivedGlb = '';
-  let blenderReceivedMagic = '';
-
-  blenderRefiner.executeLiveAgenticBlenderSession = async (opts: { baseGlbPath: string; stagingDir: string }) => {
-    blenderReceivedGlb = opts.baseGlbPath;
-    const raw = fs.readFileSync(opts.baseGlbPath);
-    blenderReceivedMagic = raw.subarray(0, 4).toString('ascii');
-    const finalGlb = path.join(opts.stagingDir, 'final_polished.glb');
-    const previewPng = path.join(opts.stagingDir, 'preview.png');
-    fs.copyFileSync(opts.baseGlbPath, finalGlb);
-    const formaPreview = path.join(opts.stagingDir, 'forma_preview.png');
-    fs.copyFileSync(formaPreview, previewPng);
-    return {
-      success: true,
-      mode: 'live_session',
-      refinement_backend: 'dcc_mcp_blender',
-      blender_version: '4.3.2',
-      dcc_mcp_version: '0.5.0',
-      final_glb_path: finalGlb,
-      preview_png_path: previewPng,
-      live_glb_path: finalGlb,
-      vertex_count: 640,
-      triangle_count: 1200,
-      actions: [{ step_id: 'import_glb', status: 'ok' }, { step_id: 'export_glb', status: 'ok' }]
-    };
-  };
-
+  // End-to-end LangGraph: Headless Forma 3D construction & refinement (zero Blender)
   try {
-    const events: Array<{ event?: string; geometry_engine?: string; reason?: string }> = [];
+    const events: Array<{ event?: string; geometry_engine?: string; refinement_backend?: string }> = [];
     const graphResult = await runYamanaka3DGraph(
       {
-        job_id: `job_forma_finisher_${Date.now()}`,
+        job_id: `job_forma_headless_${Date.now()}`,
         prompt: 'Brass pedestal with glass orb',
         source_mode: 'dsl_direct',
         dsl: JSON.stringify(SAMPLE_SPEC),
         quality_preset: 'draft'
       },
-      { configurable: { onAction: (ev: { event?: string; geometry_engine?: string; reason?: string }) => events.push(ev) } }
+      { configurable: { onAction: (ev: { event?: string; geometry_engine?: string; refinement_backend?: string }) => events.push(ev) } }
     );
 
     assert.strictEqual(graphResult.success, true, `Graph failed: ${graphResult.error_message || 'unknown'}`);
     assert.strictEqual(graphResult.geometry_engine, 'forma_3d', 'Stage 1 must execute with forma_3d');
-    assert.strictEqual(graphResult.refinement_backend, 'dcc_mcp_blender', 'Stage 2 must finish with dcc_mcp_blender');
-    assert.ok(blenderReceivedGlb && blenderReceivedGlb.endsWith('base.glb'), 'Blender finisher must receive Stage-1 base.glb');
-    assert.strictEqual(blenderReceivedMagic, 'glTF', 'Stage-1 base.glb handed to Blender must be valid glTF binary');
+    assert.strictEqual(graphResult.refinement_backend, 'forma_3d_headless', 'Refinement must finish with headless Forma 3D');
     assert.ok(events.some((e) => e.event === 'base_mesh_ready' && e.geometry_engine === 'forma_3d'));
-    console.log('  ✓ End-to-end LangGraph Stage-1 Forma -> Stage-2 Blender finisher handoff verified');
+    assert.ok(events.some((e) => e.event === 'forma_refinement_completed' && e.refinement_backend === 'forma_3d_headless'));
+    console.log('  ✓ End-to-end headless Forma 3D LangGraph (zero Blender) verified');
 
     // Explicit fallback path when Forma is disabled (surfaces forma_stage_fallback)
     process.env.KONOHA_FORMA_DISABLE = '1';
     const fallbackEvents: Array<{ event?: string; reason?: string }> = [];
-    blenderRefiner.executeLiveAgenticBlenderSession = async (opts: { baseGlbPath: string; stagingDir: string }) => {
-      const finalGlb = path.join(opts.stagingDir, 'final_fallback.glb');
-      const previewPng = path.join(opts.stagingDir, 'preview.png');
-      fs.copyFileSync(opts.baseGlbPath, finalGlb);
-      fs.writeFileSync(previewPng, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(32)]));
-      return {
-        success: true,
-        mode: 'live_session',
-        refinement_backend: 'dcc_mcp_blender',
-        blender_version: '4.3.2',
-        dcc_mcp_version: '0.5.0',
-        final_glb_path: finalGlb,
-        preview_png_path: previewPng,
-        live_glb_path: finalGlb,
-        vertex_count: 400,
-        triangle_count: 800,
-        actions: []
-      };
-    };
-
     const fallbackRes = await runYamanaka3DGraph(
       {
         job_id: `job_forma_fallback_${Date.now()}`,
@@ -248,22 +200,90 @@ async function runTests(): Promise<void> {
     );
     assert.strictEqual(fallbackRes.success, true);
     assert.strictEqual(fallbackRes.geometry_engine, 'three_manifold_fallback');
+    assert.strictEqual(fallbackRes.refinement_backend, 'forma_3d_three_fallback');
     assert.ok(typeof fallbackRes.forma_fallback_reason === 'string' && fallbackRes.forma_fallback_reason.includes('Disabled'));
     assert.ok(fallbackEvents.some((e) => e.event === 'forma_stage_fallback'));
-    console.log('  ✓ Explicit Forma -> Three.js/Manifold fallback path verified');
+    console.log('  ✓ Explicit Forma -> Three.js/Manifold headless fallback verified');
   } finally {
     delete process.env.KONOHA_FORMA_DISABLE;
-    blenderRefiner.executeLiveAgenticBlenderSession = origExecBlender;
   }
+
+  // Unlocked Pure-Script 4-mode Creative Studio (2d_image, 2d_video, 3d_image, 3d_video)
+  const { runYamanakaCreativeStudio } = require('../dist/src/workflow/yamanaka/workflows');
+  const creativeRoot = path.join(TMP_ROOT, 'creative');
+
+  const img2d = await runYamanakaCreativeStudio({
+    prompt: 'Golden twilight Torii shrine above glowing cloud sea',
+    output_type: '2d_image',
+    art_style: 'makoto_shinkai',
+    width: 640,
+    height: 360,
+    output_dir: creativeRoot
+  });
+  assert.strictEqual(img2d.success, true);
+  assert.strictEqual(img2d.blender_used, false);
+  assert.ok(img2d.svg_path && fs.existsSync(img2d.svg_path), '2d_image must emit SVG');
+  assert.ok(img2d.image_path && fs.existsSync(img2d.image_path), '2d_image must emit PNG');
+  assert.strictEqual(fs.readFileSync(img2d.image_path).subarray(0, 4).toString('hex'), '89504e47');
+
+  const vid2d = await runYamanakaCreativeStudio({
+    prompt: 'Cyberpunk rain neon skyline chase with falling embers',
+    output_type: '2d_video',
+    art_style: 'cyberpunk_noir',
+    width: 320,
+    height: 180,
+    fps: 12,
+    duration_sec: 2,
+    output_dir: creativeRoot
+  });
+  assert.strictEqual(vid2d.blender_used, false);
+  assert.ok(vid2d.image_path && fs.existsSync(vid2d.image_path), '2d_video must emit poster PNG');
+  assert.ok(vid2d.storyboard_path && fs.existsSync(vid2d.storyboard_path), '2d_video must emit storyboard JSON');
+  if (vid2d.video_path) assert.ok(fs.existsSync(vid2d.video_path), '2d_video MP4 must exist when ffmpeg available');
+
+  const img3d = await runYamanakaCreativeStudio({
+    prompt: 'Brass pedestal with glass orb',
+    output_type: '3d_image',
+    art_style: 'synthwave_vector',
+    source_mode: 'dsl_direct',
+    dsl: JSON.stringify(SAMPLE_SPEC),
+    width: 320,
+    height: 180,
+    output_dir: creativeRoot
+  });
+  assert.strictEqual(img3d.success, true);
+  assert.strictEqual(img3d.blender_used, false);
+  assert.ok(img3d.image_path && fs.existsSync(img3d.image_path), '3d_image must emit PNG');
+  assert.ok(img3d.glb_path && fs.existsSync(img3d.glb_path), '3d_image must emit GLB');
+
+  const vid3d = await runYamanakaCreativeStudio({
+    prompt: 'Brass pedestal orbital showcase',
+    output_type: '3d_video',
+    art_style: 'surrealist_dreamscape',
+    source_mode: 'dsl_direct',
+    dsl: JSON.stringify(SAMPLE_SPEC),
+    width: 320,
+    height: 180,
+    fps: 12,
+    duration_sec: 2,
+    output_dir: creativeRoot
+  });
+  assert.strictEqual(vid3d.blender_used, false);
+  assert.ok(vid3d.image_path && fs.existsSync(vid3d.image_path), '3d_video must emit PNG preview');
+  assert.ok(vid3d.glb_path && fs.existsSync(vid3d.glb_path), '3d_video must emit GLB');
+  if (vid3d.video_path) assert.ok(fs.existsSync(vid3d.video_path), '3d_video MP4 must exist when ffmpeg available');
+  console.log('  ✓ Pure-script 4-mode Yamanaka Creative Studio (2d_image, 2d_video, 3d_image, 3d_video) verified');
 }
+
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 runTests()
   .then(() => {
-    fs.rmSync(TMP_ROOT, { recursive: true, force: true });
-    console.log('All test_yamanaka_forma_blender_pipeline assertions passed cleanly!');
+    try { rmSyncWithRetry(TMP_ROOT, { recursive: true, force: true }); } catch { /* Windows temp cleanup best-effort */ }
+    console.log('All test_yamanaka_forma_pipeline assertions passed cleanly!');
   })
   .catch((err) => {
-    fs.rmSync(TMP_ROOT, { recursive: true, force: true });
     console.error(err);
+    try { rmSyncWithRetry(TMP_ROOT, { recursive: true, force: true }); } catch { /* Windows temp cleanup best-effort */ }
     process.exit(1);
   });

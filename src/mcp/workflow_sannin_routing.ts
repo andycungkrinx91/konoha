@@ -99,37 +99,44 @@ function classifyExecutionTrack(prompt = ''): string {
   return 'full_sdlc';
 }
 
+function _matchClausesForDomain(clauses: string[], re: RegExp, fallback: string): string {
+  const matched = clauses.filter((c) => re.test(c));
+  if (matched.length === 0) return fallback;
+  return matched.slice(0, 3).join(' | ');
+}
+
 function detectParallelWorkstreams(prompt = ''): WorkstreamEntry[] {
   if (!prompt || typeof prompt !== 'string') return [];
   const p = sanitizePromptForRouting(prompt);
   if (!p) return [];
   const securityAudit = isSecurityAuditIntent(p);
   const artifact = detectArtifactOutputIntent(stripExclusionClauses(prompt));
+  const clauses = prompt
+    .replace(/^(?:\/?konoha\b|\/?@sannin\b)\s*/i, '')
+    .split(/(?:\r?\n+|\.(?=\s+[A-Za-z0-9/])|;\s+)/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 10);
   const workstreams: WorkstreamEntry[] = [];
-  if (/\b(explore|trace|map dependencies|symbol search|codebase survey|scout)\b/i.test(p)) {
-    workstreams.push({ agent: 'genin', domain: 'exploration', ready_to_dispatch: true });
-  }
-  if (/\b(research|benchmark|rfc|upstream docs|literature|compare libraries|citation)\b/i.test(p)) {
-    workstreams.push({ agent: 'chunin', domain: 'research', ready_to_dispatch: true });
-  }
-  if (/\b(architecture review|system design|threat model review|adr|risk assessment|kage review)\b/i.test(p)) {
-    workstreams.push({ agent: 'kage', domain: 'architecture', ready_to_dispatch: true });
-  }
-  if (!securityAudit && /\b(frontend|ui|css|html|tailwind|component|react|vue|svelte|page|screen|client-side)\b/i.test(p)) {
-    workstreams.push({ agent: 'jonin', domain: 'frontend', ready_to_dispatch: true });
-  }
-  if (!securityAudit && /\b(backend|api|database|db|migration|endpoint|server|controller|service|sql|schema|postgres|redis)\b/i.test(p)) {
-    workstreams.push({ agent: 'anbu', domain: 'backend', ready_to_dispatch: true });
-  }
-  if (artifact.wantsReport || /\b(docs|documentation|user guide|api spec|readme|architecture doc|tutorial|manual|pdf|docx|pptx|xlsx|report)\b/i.test(p)) {
-    workstreams.push({ agent: 'tokubetsu-jonin', domain: 'documentation', ready_to_dispatch: true });
-  }
-  if (securityAudit || /\b(security audit|security review|security scan|security hole|penetration test|pentest|red team|blue team|vulnerability|cve|owasp|threat model|xss|sqli|ssrf|idor|nikto|nmap|hardening)\b/i.test(p)) {
-    workstreams.push({ agent: 'akatsuki', domain: 'security', ready_to_dispatch: true });
-  }
-  if (/\b(3d model|three\.js|threejs|blender|manifold|glb|gltf|spatial asset)\b/i.test(p)) {
-    workstreams.push({ agent: 'yamanaka', domain: 'spatial_3d', ready_to_dispatch: true });
-  }
+  const add = (agent: string, domain: string, re: RegExp, fallback: string): void => {
+    if (workstreams.some((w) => w.agent === agent)) return;
+    workstreams.push({ agent, domain, ready_to_dispatch: true, task: _matchClausesForDomain(clauses, re, fallback) });
+  };
+  const geninRe = /\b(explore|trace|map dependencies|symbol search|codebase survey|scout|genin)\b/i;
+  if (geninRe.test(p)) add('genin', 'exploration', geninRe, 'Inspect affected modules, call flows, and regressions in read-only mode');
+  const chuninRe = /\b(research|benchmark|rfc|upstream docs|literature|compare libraries|citation|chunin)\b/i;
+  if (chuninRe.test(p)) add('chunin', 'research', chuninRe, 'Verify upstream documentation, library APIs, and technical references');
+  const kageRe = /\b(architecture review|system design|threat model review|adr|risk assessment|kage)\b/i;
+  if (kageRe.test(p)) add('kage', 'architecture', kageRe, 'Audit architecture boundaries, workflow gates, and final delivery quality');
+  const joninRe = /\b(frontend|web\s*ui|ui|css|html|tailwind|component|react|vue|svelte|page|screen|menu|client-side|jonin)\b/i;
+  if (!securityAudit && joninRe.test(p)) add('jonin', 'frontend', joninRe, 'Implement and verify Web UI pages, components, and client flows');
+  const anbuRe = /\b(backend|api|database|db|migration|endpoint|server|controller|service|sql|schema|postgres|redis|telegram|langgraph|langchain|debug|debugging|bug\s*fix|bug\s*finding|worker|queue|docker|branch|anbu|sannin)\b/i;
+  if (!securityAudit && anbuRe.test(p)) add('anbu', 'backend', anbuRe, 'Debug and fix backend, Telegram, queue worker, and LangGraph/LangChain workflow defects');
+  const docRe = /\b(docs|documentation|user guide|api spec|readme|architecture doc|tutorial|manual|pdf|docx|pptx|xlsx|report|diagram|drawio|assets|skills|tokubetsu[-_ ]?jonin)\b/i;
+  if (artifact.wantsReport || docRe.test(p)) add('tokubetsu-jonin', 'documentation', docRe, 'Audit and update docs, diagrams, drawio sources, manual book, skills, and README');
+  const akatsukiRe = /\b(security audit|security review|security scan|security hole|penetration test|pentest|red team|blue team|vulnerability|cve|owasp|threat model|xss|sqli|ssrf|idor|nikto|nmap|hardening|akatsuki)\b/i;
+  if (securityAudit || akatsukiRe.test(p)) add('akatsuki', 'security', akatsukiRe, 'Run security workflow and guardrail verification');
+  const yamanakaRe = /\b(yamanaka|3d model|3d art|2d art|2d\/3d|three\.js|threejs|forma|manifold|glb|gltf|spatial asset|anime|cinematic|video 2d|image 2d)\b/i;
+  if (yamanakaRe.test(p)) add('yamanaka', 'creative_2d_3d', yamanakaRe, 'Fix and unlock Yamanaka pure-script 2D/3D image & video creative workflows with headless Forma 3D');
   return workstreams;
 }
 

@@ -270,6 +270,40 @@ function failedFormaBuild(
   };
 }
 
+function isWindowsBatchShim(cmd: string): boolean {
+  if (process.platform !== 'win32') return false;
+  const lower = cmd.toLowerCase();
+  return lower.endsWith('.cmd') || lower.endsWith('.bat') || !lower.endsWith('.exe');
+}
+
+function quoteWinCmdArg(arg: string): string {
+  if (!/[\s"&|<>^()]/.test(arg)) return arg;
+  return `"${arg.replace(/"/g, '""')}"`;
+}
+
+function execFormaCommand(
+  cmd: string,
+  cliArgs: string[],
+  opts: { timeout: number; maxBuffer: number }
+): Promise<{ stdout: string; stderr: string }> {
+  if (isWindowsBatchShim(cmd)) {
+    const comspec = process.env.ComSpec || 'cmd.exe';
+    const quotedCmd = `"${cmd.replace(/"/g, '""')}"`;
+    const inner = [quotedCmd, ...cliArgs.map(quoteWinCmdArg)].join(' ');
+    return execFileAsync(comspec, ['/d', '/s', '/c', `"${inner}"`], {
+      timeout: opts.timeout,
+      windowsHide: true,
+      windowsVerbatimArguments: true,
+      maxBuffer: opts.maxBuffer
+    });
+  }
+  return execFileAsync(cmd, cliArgs, {
+    timeout: opts.timeout,
+    windowsHide: true,
+    maxBuffer: opts.maxBuffer
+  });
+}
+
 export async function buildBaseMeshWithForma(
   spec: SceneSpecLike,
   options: FormaBuildOptions
@@ -315,9 +349,8 @@ export async function buildBaseMeshWithForma(
   ];
 
   try {
-    const { stdout } = await execFileAsync(cmd, cliArgs, {
+    const { stdout } = await execFormaCommand(cmd, cliArgs, {
       timeout: options.timeoutMs || DEFAULT_TIMEOUT_MS,
-      windowsHide: true,
       maxBuffer: 8 * 1024 * 1024
     });
 
@@ -391,9 +424,8 @@ export async function renderPreviewWithForma(
   ];
 
   try {
-    await execFileAsync(cmd, cliArgs, {
+    await execFormaCommand(cmd, cliArgs, {
       timeout: options.timeoutMs || DEFAULT_TIMEOUT_MS,
-      windowsHide: true,
       maxBuffer: 4 * 1024 * 1024
     });
     return isValidPngFile(targetPngPath) ? targetPngPath : null;

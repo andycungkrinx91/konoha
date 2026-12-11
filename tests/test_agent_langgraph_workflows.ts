@@ -182,6 +182,59 @@ async function runTests(): Promise<void> {
     }
     console.log('  ✓ Cached specialist graph checkpointer handles close cleanly on DB_PATH switch');
 
+    console.log('=== 6. Verify @langchain/core RunnableSequence inside specialist graphs & Planner Phase fixes ===');
+    const chainCheck = await langgraph.runSpecialistAgentGraphAsync(
+      'tokubetsu-jonin',
+      {
+        task: 'Verify LangChain runnable execution inside Tokubetsu Jonin graph',
+        projectPath: tmpProj,
+        taskDir: path.join(tmpHome, 'tasks', 'task_lc_check'),
+        taskId: 'slice_lc',
+        parentThreadId: 'parent-lc-1'
+      },
+      async (agentName: string) => JSON.stringify({ status: 'ready', agent: agentName, summary: 'chain ok' })
+    );
+    assert.ok(chainCheck?.parsedOutput?.langchain, 'specialist graph output must carry @langchain/core telemetry');
+    assert.strictEqual((chainCheck!.parsedOutput!.langchain as Record<string, unknown>).engine, '@langchain/core');
+    assert.strictEqual((chainCheck!.parsedOutput!.langchain as Record<string, unknown>).runnable, 'RunnableSequence');
+    assert.deepStrictEqual(
+      (chainCheck!.parsedOutput!.langchain as Record<string, unknown>).stages,
+      ['intake_normalize', 'specialist_execute', 'gate_verify']
+    );
+
+    const { ensureCompiledGate1Plan } = require('../dist/src/mcp/gate1_plan_compiler') as {
+      ensureCompiledGate1Plan: (status: Record<string, unknown>, dir: string, proj: string, opts?: Record<string, unknown>) => string | null;
+    };
+    const { detectParallelWorkstreams } = require('../dist/src/mcp/workflow_sannin_routing') as {
+      detectParallelWorkstreams: (p: string) => Array<{ agent: string; domain: string; task?: string }>;
+    };
+    const stalePlanProj = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-stale-plan-'));
+    try {
+      fs.writeFileSync(
+        path.join(stalePlanProj, 'PLAN.md'),
+        '# PLAN.md — Unrelated Old Lazy Spawning Task\n\nFix lazy spawning in old release.\n'
+      );
+      const multiPrompt = '/konoha deep debugging in feature telegram after 2.2.26. fix workflow sannin, tokubetsu-jonin, jonin, chunin, genin, akatsuki, kage, anbu with langgraph and langchain. remove blender from yamanaka and use headless forma 3d with cinematic 2d video. update docs and README.';
+      const streams = detectParallelWorkstreams(multiPrompt);
+      const streamAgents = streams.map((s) => s.agent);
+      for (const expectedAgent of ['anbu', 'jonin', 'tokubetsu-jonin', 'chunin', 'genin', 'akatsuki', 'kage', 'yamanaka']) {
+        assert.ok(streamAgents.includes(expectedAgent), `detectParallelWorkstreams must include ${expectedAgent}, got: ${streamAgents.join(', ')}`);
+      }
+      const planStatus: Record<string, unknown> = {
+        prompt: multiPrompt,
+        parallel_workstreams: streams
+      };
+      const compiledPlan = ensureCompiledGate1Plan(planStatus, path.join(tmpHome, 'tasks', 'task_fresh_plan'), stalePlanProj, {
+        prompt: multiPrompt
+      });
+      assert.ok(compiledPlan && !compiledPlan.includes('Unrelated Old Lazy Spawning Task'), 'ensureCompiledGate1Plan must NOT hijack new task with unrelated stale workspace PLAN.md');
+      assert.ok(compiledPlan!.toLowerCase().includes('telegram'), 'Compiled PLAN.md must include telegram requirement from prompt');
+      assert.ok(compiledPlan!.toLowerCase().includes('forma 3d'), 'Compiled PLAN.md must include Forma 3D requirement from prompt');
+    } finally {
+      rmSyncWithRetry(stalePlanProj, { recursive: true, force: true });
+    }
+    console.log('  ✓ @langchain/core RunnableSequence & Planner Phase stale-PLAN.md / multi-clause decomposition verified');
+
     console.log('\nAll test_agent_langgraph_workflows assertions passed cleanly!');
   } finally {
     if (prevHome === undefined) delete process.env.KONOHA_HOME;

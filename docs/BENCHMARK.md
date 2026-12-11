@@ -93,7 +93,7 @@ Architectural comparison, which does not depend on a machine:
 
 | Architecture | Process model | Inter-agent communication |
 |:---|:---|:---|
-| **Konoha MCP Village (v2.2.30)** | One in-process daemon hosting every specialist | In-process calls, no IPC serialization |
+| **Konoha MCP Village (v2.2.31)** | One in-process daemon hosting every specialist | In-process calls, no IPC serialization |
 | Multi-process microservices | One runtime per agent | HTTP or gRPC over loopback |
 | Containerized agent swarms | One container per agent | Bridge network and overlay filesystem |
 
@@ -211,7 +211,7 @@ Almost the entire effect came from hiding 54 of 58 advertised schemas, which era
 
 Two identical controls differing by fifteen percent, plus repeat-level swings reaching tens of points, leave the middle variants statistically indistinguishable at this sample size even though none of them matched the control arm.
 
-Payload math from the served `tools/list`: 58 names cost 30828 bytes, the core subset of 4 costs 2753.
+Payload math from the served `tools/list`: 58 names cost 30712 bytes, the core subset of 4 costs 2753.
 
 Endpoint trouble shaped the run: OpenCode's usual `-free` route returned 402 for want of credit, rotating upstream accounts turned several aliases into 404 responses, and one free alias stalled mid-stream, so a dated alias on the local gateway carried the workload — a switch made after section 6B was recorded, which is why arithmetic across those two tables would be wrong.
 

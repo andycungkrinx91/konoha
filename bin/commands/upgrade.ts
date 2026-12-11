@@ -24,6 +24,7 @@ import { fetchJsonUrl, getLatestVersion, resolveTargetVersion } from '../lib/upg
 import {
   buildInstallRetryAttempts,
   buildPmSpawnEnv,
+  buildResilientPmInstallArgs,
   buildRegistryTarballUrl,
   detectOwningPackageManager,
   parsePnpmGlobalBinDirFromError,
@@ -76,17 +77,17 @@ function buildPackageManagerCandidates(pkgTarget: string, isWin: boolean, existi
 
   const addPnpm = () => {
     if (pnpmResolved && !pmCandidates.some(c => c.name === 'pnpm')) {
-      pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: ['add', '--global', '--force', pkgTarget] });
+      pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: buildResilientPmInstallArgs('pnpm', pkgTarget) });
     }
   };
   const addNpm = () => {
     if (npmResolved && !pmCandidates.some(c => c.name === 'npm')) {
-      pmCandidates.push({ name: 'npm', cmd: npmCmd, args: ['install', '--global', '--force', '--prefer-online', '--no-cache', pkgTarget] });
+      pmCandidates.push({ name: 'npm', cmd: npmCmd, args: buildResilientPmInstallArgs('npm', pkgTarget) });
     }
   };
   const addYarn = () => {
     if (yarnResolved && !pmCandidates.some(c => c.name === 'yarn')) {
-      pmCandidates.push({ name: 'yarn', cmd: yarnCmd, args: ['global', 'add', pkgTarget, '--force'] });
+      pmCandidates.push({ name: 'yarn', cmd: yarnCmd, args: buildResilientPmInstallArgs('yarn', pkgTarget) });
     }
   };
 
@@ -99,8 +100,8 @@ function buildPackageManagerCandidates(pkgTarget: string, isWin: boolean, existi
   addYarn();
 
   if (pmCandidates.length === 0) {
-    pmCandidates.push({ name: 'npm', cmd: npmCmd, args: ['install', '--global', '--force', '--prefer-online', '--no-cache', pkgTarget] });
-    pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: ['add', '--global', '--force', pkgTarget] });
+    pmCandidates.push({ name: 'npm', cmd: npmCmd, args: buildResilientPmInstallArgs('npm', pkgTarget) });
+    pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: buildResilientPmInstallArgs('pnpm', pkgTarget) });
   }
   return pmCandidates;
 }
@@ -677,7 +678,9 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
         error('  Files appear locked by a running process; close Konoha/IDE terminals, then:');
       }
       error('  Recovery: install directly, then re-run this command:');
-      error(`    npm install -g ${pkgTarget}`);
+      error(`    pnpm add -g ${pkgTarget} --fetch-timeout=600000 --network-concurrency=1`);
+      error(`    # or via npm:`);
+      error(`    npm install -g ${pkgTarget} --fetch-timeout=600000 --maxsockets=1`);
       error('    konoha upgrade --yes');
     }
     process.exit(1);

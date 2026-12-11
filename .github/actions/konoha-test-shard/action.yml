@@ -117,7 +117,16 @@ runs:
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       env:
         PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
-      run: pnpm exec playwright install --with-deps chromium
+      run: |
+        for attempt in 1 2 3; do
+          sudo apt-get update --fix-missing || true
+          if pnpm exec playwright install --with-deps chromium; then
+            exit 0
+          fi
+          echo "Playwright Linux dependency install attempt $attempt/3 failed; retrying..."
+          sleep $((attempt * 5))
+        done
+        exit 1
 
     - name: Install Playwright browsers (Windows/macOS)
       if: runner.os != 'Linux'

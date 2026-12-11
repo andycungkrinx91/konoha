@@ -192,7 +192,7 @@
     "test_yamanaka_compute_and_installer.ts",
     "test_yamanaka_db_check_before_apply.ts",
     "test_yamanaka_everyday_objects_and_refine.ts",
-    "test_yamanaka_forma_blender_pipeline.ts",
+    "test_yamanaka_forma_pipeline.ts",
     "test_yamanaka_langgraph_pipeline.ts",
     "test_yamanaka_refine_fork.ts",
     "test_yamanaka_threlte_video_renderer.ts",

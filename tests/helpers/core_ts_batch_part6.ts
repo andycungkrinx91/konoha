@@ -69,7 +69,6 @@ async function runBatch8() {
     const promptSynth = require(path.join(REPO_ROOT, 'dist/src/mcp/three_asset/prompt_synthesizer'));
     const specSchema = require(path.join(REPO_ROOT, 'dist/src/mcp/three_asset/spec_schema'));
     const dslParser = require(path.join(REPO_ROOT, 'dist/src/mcp/three_asset/dsl_parser'));
-    const blenderInstaller = require(path.join(REPO_ROOT, 'dist/src/mcp/three_asset/blender_installer'));
 
     const pngA = path.join(tmpRoot, 'sq-a.png');
     const pngB = path.join(tmpRoot, 'sq-b.png');
@@ -122,13 +121,6 @@ async function runBatch8() {
     assert.strictEqual(parsedDsl.spec.target_polycount, 8000);
     assert.ok(dslParser.specToDSL(parsedDsl.spec).includes('subtract cutout'));
     assert.throws(() => dslParser.parseKonohaDSL('name OnlyHeaderNoShapes'), /DslParseError/);
-
-    assert.deepStrictEqual(blenderInstaller.parseBlenderVersionBanner('Blender 4.2.3 LTS'), { semver: '4.2.3', version: '4.2.3 LTS' });
-    assert.strictEqual(blenderInstaller.parseBlenderVersionBanner('not blender'), null);
-    process.env.KONOHA_BLENDER_DISABLED = '1';
-    assert.deepStrictEqual(blenderInstaller.findInstalledBlenderBinaries(), []);
-    assert.strictEqual(blenderInstaller.getBlenderStatus({ forceRefresh: true }).installed, false);
-    delete process.env.KONOHA_BLENDER_DISABLED;
 
     const raw = require(path.join(REPO_ROOT, 'dist/src/bridge/sidecar/raw'));
     const prompt = raw.formatMessagesAsPrompt(

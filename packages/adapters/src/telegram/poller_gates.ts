@@ -53,7 +53,8 @@ function isInsideHome(candidateDir: string): boolean {
 
 function tryApplyWorkflowGateVerdict(
   task: GateTaskRecord,
-  isApprove: boolean
+  isApprove: boolean,
+  customRefinement = ''
 ): { handled: false } | { handled: true; ok: boolean; newStatus?: string; error?: string } {
   const candidates = [task.evidence && task.evidence.task_dir, task.project_path].filter(
     (v): v is string => typeof v === 'string' && v.trim() !== ''
@@ -82,11 +83,14 @@ function tryApplyWorkflowGateVerdict(
   const gate = buildPending({ resolvedTaskDir: resolvedDir, taskId: task.id });
   if (!gate) return { handled: false };
 
-  const choiceText = isApprove
-    ? '1. Compact and approve'
-    : (gate.gate === 'gate_2' ? '2. Remediation' : '2. Reject and Regenerate PLAN');
+  const trimmedCustom = String(customRefinement || '').trim();
+  const choiceText = trimmedCustom
+    ? '3. Input your own choice'
+    : (isApprove
+      ? '1. Compact and approve'
+      : (gate.gate === 'gate_2' ? '2. Remediation' : '2. Reject and Regenerate PLAN'));
   const parseChoice = workflowGates.parseGateChoice;
-  const choice = parseChoice ? parseChoice(choiceText, '') : null;
+  const choice = parseChoice ? parseChoice(choiceText, trimmedCustom) : null;
   if (!choice) return { handled: true, ok: false, error: 'Failed to parse Telegram gate verdict.' };
 
   const status = loadWorkflowCommon().loadWorkflowStatus(resolvedDir);

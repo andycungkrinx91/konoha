@@ -1,6 +1,7 @@
 # 🌊 Konoha Complete Workflows Architecture & Flow Diagrams
 
-All active **Konoha** workflows are mapped below (`konoha-mcp`, v2.2.30 strict TypeScript monorepo: `289` `.ts` files in `packages/`, `73` `.ts` + `138` `.svelte` in `apps/`). Every Mermaid diagram follows the **Tokubetsu-Jonin Light Design Standard** — `#FFFFFF` canvas, `#0F172A` ink, and zero dark fills.
+All active **Konoha** workflows are mapped below (`konoha-mcp`, v2.2.31 strict TypeScript monorepo: `289` `.ts` files in `packages/`, `73` `.ts` + `139` `.svelte` in `apps/`). Every Mermaid diagram follows the **Tokubetsu-Jonin Light Design Standard** — `#FFFFFF` canvas, `#0F172A` ink, and zero dark fills.
+> **v2.2.31 Telegram, LangChain & Headless Forma Yamanaka Update:** Restores automatic Telegram two-way poller + `queueWorker` + `telegram/notifier` boot lifecycle in `konoha ui start` and persistent CLI foreground runners (`konoha telegram start-poller` / `konoha queue start-worker`), wires `@langchain/core` (`RunnableSequence` + `PromptTemplate`) inside every specialist LangGraph node with stale workspace `PLAN.md` non-hijacking, removes Blender from Yamanaka in favor of headless Forma 3D (`refine_forma`), and unlocks the pure-script 4-mode Creative Studio (`2d_image`, `2d_video`, `3d_image`, `3d_video`) across `/yamanaka` Web UI, CLI, and MCP.
 > **v2.2.30 Upgrade Hardening Update:** `konoha upgrade --yes` puts the owning PM first across `npm`, `pnpm`, and `yarn` (`bin/lib/upgrade_pm.ts`). It spawns inside `os.tmpdir()` with clean env (`npm_config_min_release_age=0`, `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`), tries registry specs first, then validated direct `.tgz` URLs (`bin/lib/upgrade_registry.ts`), and finally `github:andycungkrinx91/konoha#<tag>` (`bin/commands/upgrade.ts`).
 > **v2.2.29 Harness & UI Enforcement Update:** `/konoha` sessions persist state to `~/.konoha/runtime/active_sessions.json` (`spawn_pending` blocks parent writes while exempting active child dispatches). `Stop` / `session_stop` / `agent_before_settle` enforce Gate 2. Pi and OMP load `konoha-blocker.ts`, OpenCode loads `plugins/konoha.ts`, and Jonin skill previews keep `260`/`320` stripped characters.
 
@@ -26,7 +27,7 @@ All active **Konoha** workflows are mapped below (`konoha-mcp`, v2.2.30 strict T
 - [Workflow 15: LangGraph.js Production State Graph & Error Edge Circuit Breaker](#16-workflow-15-langgraphjs-production-state-graph--error-edge-circuit-breaker)
 - [Workflow 16: Turn-Scoped Budget Execution & Resume Loop Protocol](#17-workflow-16-turn-scoped-budget-execution--resume-loop-protocol)
 - [Workflow 17: Text-to-3D Generation Pipeline (Yamanaka 3D Graph)](#18-workflow-17-text-to-3d-generation-pipeline-yamanaka-3d-graph)
-- [Workflow 18: Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline](#19-workflow-18-image-to-3d-upload-relief-mesh--blender-refinement-pipeline)
+- [Workflow 18: Image-to-3D Upload, Relief Mesh & Headless Forma 3D Refinement Pipeline](#19-workflow-18-image-to-3d-upload-relief-mesh--headless-forma-3d-refinement-pipeline)
 - [Workflow 19: Yamanaka 2D Anime & Motion Production Pipeline (`/yamanaka`)](#20-workflow-19-yamanaka-2d-anime--motion-production-pipeline-yamanaka)
 
 ---
@@ -1274,7 +1275,7 @@ flowchart TD
 
 ```mermaid
 ---
-title: Yamanaka Text-to-3D Generation Pipeline & Agentic Blender Refinement (v2.2.30)
+title: Yamanaka Text-to-3D Generation Pipeline & Headless Forma 3D Refinement (v2.2.31)
 config:
   theme: base
   themeVariables:
@@ -1302,19 +1303,19 @@ flowchart TD
     InitNode --> ImgSearch["Reference Search &amp; Brief<br/>• image_search -> asset_references -> object_brief<br/>• Archetype policy &amp; target ratios"]
     ImgSearch --> SynthNode["DSL Synthesis<br/>• synthesize_dsl (nodeSynthesizeDsl)<br/>• LLM / procedural scene spec"]
     
-    SynthNode --> PreValNode{"Pre-Validation<br/>• validate_pre (nodeValidatePre)<br/>• 11-row scoreSpec (pre_blender_base)"}
+    SynthNode --> PreValNode{"Pre-Validation<br/>• validate_pre (nodeValidatePre)<br/>• 11-row scoreSpec (pre_forma_base)"}
     
     PreValNode -- "Passed / attempts >= 3" --> BaseMeshNode["Stage 2: Forma Watertight Geometry<br/>• build_base (nodeBuildBaseMesh)<br/>• Forma (forma-3d / forma-mcp) -> base.glb + forma_preview.png (Three.js + Manifold fallback)"]
     
     PreValNode -- "Failed &amp; attempts < 3" --> RepairPre["Repair Stage<br/>• repair (nodeRepair)<br/>• Autonomous spec healing (MAX = 3)"]
     RepairPre --> BaseMeshNode
     
-    BaseMeshNode --> BlenderNode["Stage 3: 6-Step Live Blender Refinement<br/>• refine_blender (nodeRefineBlender)<br/>• Import GLB -> Normals/Bevel -> Smart UV -> PBR BSDF -> Studio Light -> Export"]
+    BaseMeshNode --> FormaRefineNode["Stage 3: Headless Forma 3D Refinement<br/>• refine_forma (nodeRefineForma)<br/>• Forma-Pipe PBR + studio lighting + watertight pass (zero Blender)"]
     
-    BlenderNode --> InspectNode{"Multi-View Inspect<br/>• inspect (nodeInspect)<br/>• Silhouette &amp; box-ratio gate"}
+    FormaRefineNode --> InspectNode{"Multi-View Inspect<br/>• inspect (nodeInspect)<br/>• Silhouette &amp; box-ratio gate"}
     InspectNode -- "inspectShouldStop = false" --> FixNode["fix (nodeFix)<br/>• Compute pendingPatch -> rebuild base"]
     FixNode --> BaseMeshNode
-    InspectNode -- "inspectShouldStop = true" --> PostValNode{"Stage 4 Gate: Post-Validation<br/>• validate_post (nodeValidatePost)<br/>• Post-Blender 11-row scoreSpec &amp; manifold check"}
+    InspectNode -- "inspectShouldStop = true" --> PostValNode{"Stage 4 Gate: Post-Validation<br/>• validate_post (nodeValidatePost)<br/>• Post-Forma 11-row scoreSpec &amp; manifold check"}
     
     PostValNode -- "Passed / postAttempts >= 3" --> PromoteNode["Stage 5: Asset Promotion<br/>• promote (nodePromoteAsset)<br/>• Watertight GLB + USDZ/OBJ/STL/PLY + DB telemetry"]
     
@@ -1334,26 +1335,26 @@ flowchart TD
     class PromptIn,EndAsset startEnd;
     class InitNode,ImgSearch,SynthNode intakeNode;
     class BaseMeshNode geomNode;
-    class BlenderNode,FixNode refineNode;
+    class FormaRefineNode,FixNode refineNode;
     class PreValNode,InspectNode,PostValNode,PromoteNode gateNode;
     class RepairPre,RepairPost errNode;
 ```
 
 ### Architectural Guarantees & Operational Lifecycle
 
-1. **16-Node Pipeline Sequencing**: `buildYamanaka3DGraph` in `src/workflow/yamanaka/graph.ts` wires 16 nodes and 7 conditional routers — `init` → (`refine_request` → `settle_refine_failure` | `validate_pre`) or (`image_search` → `asset_references` → `object_brief` → `synthesize_dsl` → `validate_pre`) → `build_base` → `refine_blender` → `inspect` → (`fix` → `build_base` | `validate_post`) → `validate_post` → `promote`, with `repair` / `repair_post` bounded by `MAX_YAMANAKA_REPAIR_ATTEMPTS = 3` per gate and `recursionLimit: 60`.
-2. **Watertight Manifold Invariant**: Stage-1 geometry generated by Forma (`forma-3d` / `forma-mcp`, with Three.js + Manifold-3D fallback) is mathematically verified watertight (zero self-intersections, non-manifold edge count = 0) prior to Stage-2 Blender finisher hand-off.
-3. **Agentic 6-Step Blender Processing**: `dcc-mcp-blender` applies deterministic bevel modifiers, smart UV unwrapping, principled PBR BSDF material networks, studio three-point lighting, and export verification.
+1. **16-Node Pipeline Sequencing**: `buildYamanaka3DGraph` in `src/workflow/yamanaka/graph.ts` wires 16 nodes and 7 conditional routers — `init` → (`refine_request` → `settle_refine_failure` | `validate_pre`) or (`image_search` → `asset_references` → `object_brief` → `synthesize_dsl` → `validate_pre`) → `build_base` → `refine_forma` → `inspect` → (`fix` → `build_base` | `validate_post`) → `validate_post` → `promote`, with `repair` / `repair_post` bounded by `MAX_YAMANAKA_REPAIR_ATTEMPTS = 3` per gate and `recursionLimit: 60`.
+2. **Watertight Manifold Invariant**: Stage-1 geometry generated by headless Forma 3D (`forma-3d` / `forma-mcp`, with Three.js + Manifold-3D fallback) is mathematically verified watertight (zero self-intersections, non-manifold edge count = 0).
+3. **Headless Forma 3D Refinement (Zero Blender)**: `refine_forma` polishes PBR shaders, studio framing, and watertight mesh integrity headlessly without invoking Blender or `dcc-mcp-blender`.
 4. **11-Row scoreSpec Validation Gate**: `validate_post` enforces Production geometric and shading tolerances before promoting staging assets to production (`~/.konoha/3d-output/`).
 5. **Real-Time Telemetry & Progress Streaming**: SSE endpoint `GET /api/v1/3d/generate/:jobId/stream` emits stage transitions, node timers, and GPU memory utilization to the Web UI in real time; token usage logs to `llm_requests_3d` (`GET /api/v1/3d/telemetry`).
 
 ---
 
-## 19. Workflow 18: Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline
+## 19. Workflow 18: Image-to-3D Upload, Relief Mesh & Headless Forma 3D Refinement Pipeline
 
 ```mermaid
 ---
-title: Yamanaka Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline (v2.2.30)
+title: Yamanaka Image-to-3D Upload, Relief Mesh & Headless Forma 3D Refinement Pipeline (v2.2.31)
 config:
   theme: base
   themeVariables:
@@ -1386,9 +1387,9 @@ flowchart TD
     
     DslNode --> BaseGeom["Stage 2: Manifold Geometry<br/>• build_base (nodeBuildBaseMesh)<br/>• buildImageReliefScene + Manifold-3D watertight relief"]
     
-    BaseGeom --> BlenderRefine["Stage 3: 6-Step Blender Refinement<br/>• refine_blender (nodeRefineBlender) -> inspect / fix<br/>• Smart UV unwrapping, PBR BSDF, normal smoothing, studio lighting"]
+    BaseGeom --> FormaRefine["Stage 3: Headless Forma 3D Refinement<br/>• refine_forma (nodeRefineForma) -> inspect / fix<br/>• Headless PBR shaders, studio lighting &amp; watertight export (zero Blender)"]
     
-    BlenderRefine --> PostGate{"Post-Validation Gate<br/>• validate_post (nodeValidatePost)<br/>• 11-row scoreSpec validation check"}
+    FormaRefine --> PostGate{"Post-Validation Gate<br/>• validate_post (nodeValidatePost)<br/>• 11-row scoreSpec validation check"}
     
     PostGate -- "Passed (scoreSpec clean)" --> PromoteStage["Stage 4: GLB Export &amp; Promotion<br/>• promote (nodePromoteAsset)<br/>• GLB + export formats &amp; token telemetry recording"]
     
@@ -1408,7 +1409,7 @@ flowchart TD
     class ImgUpload,FinalOutput startEnd;
     class StageInput,DslNode intakeNode;
     class BaseGeom geomNode;
-    class BlenderRefine refineNode;
+    class FormaRefine refineNode;
     class UploadGate,PostGate,PromoteStage gateNode;
     class UploadReject,RepairLoop errNode;
 ```
@@ -1418,7 +1419,7 @@ flowchart TD
 - **Ingress Security & Sniffing**: `POST /api/v1/3d/upload-image` checks magic bytes (`PNG`, `JPEG`, `WEBP`), caps uploads at 12 MB, rejects traversal, and returns HTTP 415 on invalid inputs.
 - **Deterministic Relief Fallback**: Offline or circuit-broken vision paths route `synthesize_dsl` to `buildImageReliefScene`.
 - **PBR Shading Parity**: Physical roughness and metallic maps drive material output to honor the Zero-AI-Slop no-flat-shading rule across exported geometry.
-- **Blender LTS Agentic Refinement**: Headless 6-step `dcc-mcp-blender` passes bevel edges, unwrap UVs, and configure studio lighting.
+- **Headless Forma 3D Refinement (Zero Blender)**: `nodeRefineForma` runs headless `forma-3d` / `forma-mcp` evaluation and studio rendering with deterministic Three.js + Manifold-3D fallback.
 - **Asset Registry & Downloader**: Promoted `.glb`, `.usdz`, `.obj`, `.stl`, `.ply`, and `.png` artifacts live under `~/.konoha/3d-output/` behind `/api/v1/3d/assets/:assetId/download/:format`.
 
 ---
@@ -1428,4 +1429,5 @@ flowchart TD
 Yamanaka's 2D Storyboard and 2D Anime production stack is separated from the 3D pipeline (`/3d/maker`, `/3d/setup`) and documented in full in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) with editable diagram source [yamanaka-2d-workflow.drawio](diagrams/yamanaka-2d-workflow.drawio).
 
 - **LangGraph Anime Story (`src/workflow/yamanaka/anime_story/graph.ts`)**: 11-node `StateGraph` (`yamanaka_intake` → `chunin_reference_search` → parallel `ino_image_prep` & `inoichi_story_plan` → `yamanaka_coordinate` → `sai_audio_master` → `sai_visual_render` → `inojin_qa_review` → `yamanaka_delivery` | `targeted_remediation` (MAX = 2) | `yamanaka_fail`).
+- **Pure-Script 2D & 3D Creative Studio (`/yamanaka`, `/api/v1/yamanaka/creative/*`)**: `src/workflow/yamanaka/creative_studio.ts` unlocks 4 pure-script output modes (`2d_image`, `2d_video`, `3d_image`, `3d_video`) across 7 cinematic art profiles (`makoto_shinkai`, `ghibli_painterly`, `cyberpunk_noir`, `ukiyo_e_ink`, `dark_fantasy_cel`, `synthwave_vector`, `surrealist_dreamscape`) with zero Blender dependency, wired to `PureScriptStudioCard.svelte`, `konoha yamanaka --output-type`, and `konoha.yamanaka`.
 - **2D Studio Web UI & API (`/yamanaka`, `/api/v1/yamanaka/*`)**: Capability probing (`GET /capabilities`), deterministic `AnimeStorySpec` storyboard panels (`POST /storyboard/generate`), async Threlte WebGL2 + FFmpeg MP4 renders (`POST /anime/generate`), live SSE progress (`GET /anime/:jobId/stream` with events `job_started`, `render_progress`, `job_completed`, `job_failed`), and HTTP Range MP4 playback (`GET /anime/:jobId/video`) stored under `~/.konoha/3d-output/anime-studio/<jobId>/`.

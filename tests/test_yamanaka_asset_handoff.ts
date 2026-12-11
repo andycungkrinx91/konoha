@@ -37,7 +37,6 @@ const { buildSceneFromSpec } = require('../dist/src/mcp/three_asset/scene_builde
 const { buildImageReliefScene } = require('../dist/src/mcp/three_asset/image_relief');
 const { buildSvg3DScene } = require('../dist/src/mcp/three_asset/svg_extruder');
 const { exportScene } = require('../dist/src/mcp/three_asset/exporter');
-const { buildWorkerConfig } = require('../dist/src/mcp/three_asset/blender_refiner');
 const { getConnection, setupSchema } = require('../dist/src/db');
 const { createJobRecord } = require('../dist/src/mcp/three_asset/db_3d_schema');
 const {
@@ -182,21 +181,6 @@ async function runTests() {
     assert.strictEqual(built.geometryValidation.watertight, true);
   }
   console.log('  ✓ Quality ladder clamps [500, 200000] and built scenes obey target_polycount budgets.');
-
-  // Blender worker texture resolution config forwarding
-  const workerCfg = buildWorkerConfig({
-    baseGlbPath: path.join(TMP_ROOT, 'base.glb'),
-    intermediateDir: path.join(TMP_ROOT, 'inter'),
-    stagingDir: path.join(TMP_ROOT, 'stage'),
-    textureResolution: 1024
-  });
-  assert.strictEqual(workerCfg.texture_resolution, 1024);
-  assert.strictEqual(buildWorkerConfig({
-    baseGlbPath: path.join(TMP_ROOT, 'base.glb'),
-    intermediateDir: path.join(TMP_ROOT, 'inter'),
-    stagingDir: path.join(TMP_ROOT, 'stage'),
-    textureResolution: 64
-  }).texture_resolution, 256);
 
   // Handoff manifest emitted via generate3DAsset and promoteStagingToAsset
   console.log('\n--- 3. Testing Canonical Asset Handoff Manifest Emission ---');

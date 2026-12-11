@@ -15,8 +15,11 @@ const { buildClaudeCodeBashGuardSource, buildClaudeCodeNativeBlockerSource, buil
 const { buildCommandCodeBlockerSource } = require('../dist/src/mcp_clients/command_code_hooks');
 const { saveWorkflowStatus } = require('../dist/src/mcp/workflow_common');
 const { buildPiBlockerExtensionSource } = require('../dist/src/pi_blocker_template');
+const { buildOmpBlockerExtensionSource } = require('../dist/src/omp_blocker_template');
+const { buildOpenCodePluginSource } = require('../dist/src/opencode_plugin_template');
+const { buildCursorEnforcementHookSource } = require('../dist/src/cursor_hooks');
 const { resolveActiveSessionsPath, upsertActiveWorkflowSession } = require('@konoha/domain');
-const { buildWorkflowHookHelperSource } = require('@konoha/primitives');
+const { buildWorkflowHookHelperSource, checkCommandGuardrails } = require('@konoha/primitives');
 
 function runTests() {
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-test-ownership-'));
@@ -532,6 +535,120 @@ function runTests() {
     const chosenWf = JSON.parse(probeRes.stdout.trim());
     assert.strictEqual(chosenWf.phase, 'execute', 'konohaMarkSessionActive + konohaFindActiveWorkflow must retain active task:* workflow');
     assert.strictEqual(Boolean(chosenWf.task_dir), true, 'Chosen workflow must have real task_dir');
+
+    // Cross-harness enforcement: expanded /konoha prompt, mandatory RTK, Cursor lifecycle hook, and live reminders
+    assert.strictEqual(
+      isKonohaInvocationPrompt('Run the Konoha workflow for: debug telegram'),
+      true,
+      'Expanded /konoha slash-command prompt must activate Konoha session enforcement'
+    );
+    assert.strictEqual(checkCommandGuardrails('git status'), null, 'Default guardrail mode preserves non-RTK compatibility');
+    const rtkViol = checkCommandGuardrails('git status', { requireRtk: true });
+    assert.ok(rtkViol && rtkViol.category === 'rtk-required', 'Strict RTK mode must block raw git status');
+    assert.strictEqual(checkCommandGuardrails('rtk git status', { requireRtk: true }), null, 'Strict RTK mode must allow rtk git status');
+
+    const claudeRtkBashScript = path.join(hookBinDir, 'konoha-bash-guard-rtk.js');
+    fs.writeFileSync(claudeRtkBashScript, buildClaudeCodeBashGuardSource(), 'utf8');
+    const rawGitClaude = JSON.parse(
+      runHook(claudeRtkBashScript, {
+        tool_name: 'Bash',
+        tool_input: { command: 'git status' },
+        cwd: lookupProj,
+        session_id: 's-lookup'
+      }).stdout.trim()
+    );
+    assert.strictEqual(rawGitClaude.decision, 'block', 'Claude bash guard must block raw git status in Konoha sessions');
+    assert.match(rawGitClaude.reason, /rtk/i);
+    assert.strictEqual(
+      runHook(claudeRtkBashScript, {
+        tool_name: 'Bash',
+        tool_input: { command: 'rtk git status' },
+        cwd: lookupProj,
+        session_id: 's-lookup'
+      }).stdout.trim(),
+      '',
+      'Claude bash guard must allow rtk git status'
+    );
+
+    const rawGitCc = JSON.parse(
+      runHook(ccBlockerScript, {
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Bash',
+        tool_input: { command: 'npm test' },
+        cwd: lookupProj,
+        session_id: 's-lookup'
+      }).stdout.trim()
+    );
+    assert.strictEqual(rawGitCc.hookSpecificOutput.permissionDecision, 'deny', 'Command Code blocker must enforce rtk prefix');
+
+    const ccUserPromptRes = spawnSync(process.execPath, [reminderHookPath], {
+      input: JSON.stringify({ prompt: 'Run the Konoha workflow for: audit auth', cwd: lookupProj, session_id: 's-cc-prompt' }),
+      encoding: 'utf8',
+      env: { ...cleanHookEnv, COMMANDCODE_HOOK_EVENT: 'UserPromptSubmit' }
+    });
+    assert.strictEqual(ccUserPromptRes.status, 0);
+    const ccPromptOut = JSON.parse(ccUserPromptRes.stdout.trim());
+    assert.strictEqual(ccPromptOut.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+    assert.match(ccPromptOut.hookSpecificOutput.additionalContext, /rtk/i);
+    assert.match(ccPromptOut.hookSpecificOutput.additionalContext, /aislop_scan/i);
+    assert.match(ccPromptOut.hookSpecificOutput.additionalContext, /spawn_pending/i);
+
+    const cursorHookScript = path.join(hookBinDir, 'konoha-cursor-hook.js');
+    fs.writeFileSync(cursorHookScript, buildCursorEnforcementHookSource(), 'utf8');
+    const cursorProj = path.join(tmpBase, 'proj_cursor');
+    fs.mkdirSync(cursorProj, { recursive: true });
+    const cursorSubmit = JSON.parse(
+      runHook(cursorHookScript, {
+        hook_event_name: 'beforeSubmitPrompt',
+        prompt: 'Run the Konoha workflow for: build api',
+        cwd: cursorProj,
+        conversation_id: 'cur-1'
+      }).stdout.trim()
+    );
+    assert.strictEqual(cursorSubmit.continue, true);
+    assert.match(cursorSubmit.additional_context, /KONOHA|konoha/i);
+    assert.match(cursorSubmit.additional_context, /aislop_scan/i);
+
+    const cursorRawShell = JSON.parse(
+      runHook(cursorHookScript, {
+        hook_event_name: 'beforeShellExecution',
+        command: 'git diff',
+        cwd: cursorProj,
+        conversation_id: 'cur-1'
+      }).stdout.trim()
+    );
+    assert.strictEqual(cursorRawShell.permission, 'deny', 'Cursor hook must block raw git diff without rtk');
+    const cursorRtkShell = JSON.parse(
+      runHook(cursorHookScript, {
+        hook_event_name: 'beforeShellExecution',
+        command: 'rtk git diff',
+        cwd: cursorProj,
+        conversation_id: 'cur-1'
+      }).stdout.trim()
+    );
+    assert.strictEqual(cursorRtkShell.permission, 'allow', 'Cursor hook must allow rtk git diff');
+
+    const cursorReadDeny = JSON.parse(
+      runHook(cursorHookScript, {
+        hook_event_name: 'beforeReadFile',
+        file_path: path.join(cursorProj, 'src', 'index.ts'),
+        cwd: cursorProj,
+        conversation_id: 'cur-1'
+      }).stdout.trim()
+    );
+    assert.strictEqual(cursorReadDeny.permission, 'deny', 'Cursor hook must deny native file reads in Konoha sessions');
+
+    const openCodeSrc = buildOpenCodePluginSource();
+    assert.ok(openCodeSrc.includes('experimental.chat.system.transform'), 'OpenCode plugin must inject live workflow reminder');
+    assert.ok(openCodeSrc.includes('requireRtk: true'), 'OpenCode plugin must enforce RTK prefix');
+
+    const piSrc = buildPiBlockerExtensionSource();
+    assert.ok(piSrc.includes('KONOHA_LIVE_WORKFLOW_REMINDER'), 'Pi extension must inject live workflow reminder');
+    assert.ok(piSrc.includes('requireRtk: true'), 'Pi extension must enforce RTK prefix');
+
+    const ompSrc = buildOmpBlockerExtensionSource();
+    assert.ok(ompSrc.includes('KONOHA_LIVE_WORKFLOW_REMINDER'), 'OMP extension must inject live workflow reminder');
+    assert.ok(ompSrc.includes('requireRtk: true'), 'OMP extension must enforce RTK prefix');
 
     console.log('PASS: test_ownership_and_hook_scoping.js');
   } finally {

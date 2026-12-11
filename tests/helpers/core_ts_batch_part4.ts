@@ -351,25 +351,6 @@ async function runBatch9() {
       (err: Error) => err instanceof vp.EmbeddingRuntimeUnavailableError
     );
 
-    const refiner = require(path.join(REPO_ROOT, 'dist/src/mcp/three_asset/blender_refiner'));
-    assert.ok(fs.existsSync(refiner.WORKER_SCRIPT), `blender_refiner.WORKER_SCRIPT must exist on disk: ${refiner.WORKER_SCRIPT}`);
-    const cfg = refiner.buildWorkerConfig({
-      baseGlbPath: path.join(tmpRoot, 'base.glb'),
-      intermediateDir: path.join(tmpRoot, 'inter'),
-      stagingDir: path.join(tmpRoot, 'stage'),
-      requestedComputeMode: 'cpu'
-    });
-    assert.strictEqual(cfg.compute_mode, 'cpu');
-    assert.strictEqual(refiner.resolveResultOutcome({ success: false }).code, 1);
-    const missingGlbRes = await refiner.executeLiveAgenticBlenderSession({
-      baseGlbPath: path.join(tmpRoot, 'does-not-exist.glb'),
-      intermediateDir: path.join(tmpRoot, 'inter2'),
-      stagingDir: path.join(tmpRoot, 'stage2'),
-      jobId: 'b9-missing-glb'
-    });
-    assert.strictEqual(missingGlbRes.success, false);
-    assert.strictEqual(missingGlbRes.mode, 'missing_base_glb');
-
     const deployUtils = require(path.join(REPO_ROOT, 'dist/src/deploy_utils'));
     assert.strictEqual(deployUtils.isKonohaRepository(REPO_ROOT), true);
     assert.strictEqual(deployUtils.isKonohaRepository(tmpRoot), false);

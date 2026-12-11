@@ -2,19 +2,19 @@
  * Two-stage Yamanaka 3D pipeline UI state reducer:
  * Stage 1: Forma (forma-3d / forma-mcp) watertight geometry + zero-GPU studio preview
  *          (with explicit Three.js + Manifold fallback on error)
- * Stage 2: Blender (dcc-mcp-blender) 6-step finisher polish over Stage-1 base.glb
+ * Stage 2: Headless Forma 3D studio polish & PBR validation over Stage-1 base.glb
  */
 
 export type StageStatus = 'pending' | 'running' | 'done' | 'fallback' | 'failed';
 export type GeometryEngineId = 'forma_3d' | 'three_manifold_fallback';
 
 export interface Studio3DPipelineState {
-  activeStage: 'idle' | 'synthesis' | 'stage1_forma' | 'stage2_blender' | 'inspect' | 'completed' | 'failed';
+  activeStage: 'idle' | 'synthesis' | 'stage1_forma' | 'stage2_forma' | 'inspect' | 'completed' | 'failed';
   stage1Engine: GeometryEngineId;
   stage1Status: StageStatus;
   stage2Finisher: string;
   stage2Status: StageStatus;
-  blenderStep: number;
+  refineStep: number;
   fallbackReason: string | null;
   narrative: string;
 }
@@ -39,11 +39,11 @@ export function createInitialPipelineState(): Studio3DPipelineState {
     activeStage: 'synthesis',
     stage1Engine: 'forma_3d',
     stage1Status: 'pending',
-    stage2Finisher: 'dcc_mcp_blender',
+    stage2Finisher: 'forma_3d_headless',
     stage2Status: 'pending',
-    blenderStep: 0,
+    refineStep: 0,
     fallbackReason: null,
-    narrative: 'Preparing Stage 1 (Forma forma-3d) and Stage 2 (Blender finisher)...'
+    narrative: 'Preparing Stage 1 (Forma forma-3d) and Stage 2 (Headless Forma 3D studio finisher)...'
   };
 }
 
@@ -53,11 +53,11 @@ export function formatEngineBadge(engine: string | null | undefined): string {
 }
 
 export function formatFinisherBadge(backend: string | null | undefined): string {
-  if (!backend || backend === 'dcc_mcp_blender' || backend === 'live_session') {
-    return 'Blender (dcc-mcp-blender)';
+  if (!backend || backend === 'forma_3d_headless' || backend === 'live_session') {
+    return 'Headless Forma 3D (forma-3d)';
   }
-  if (backend === 'deterministic_only' || backend === 'forma_3d_only') {
-    return 'Stage-1 Output Only';
+  if (backend === 'forma_3d_three_fallback' || backend === 'deterministic_only' || backend === 'forma_3d_only') {
+    return 'Three.js + Manifold Fallback';
   }
   return String(backend);
 }
@@ -105,24 +105,24 @@ export function reducePipelineEvent(
     const label = formatEngineBadge(engine);
     return {
       ...prev,
-      activeStage: 'stage2_blender',
+      activeStage: 'stage2_forma',
       stage1Engine: engine,
       stage1Status: engine === 'three_manifold_fallback' ? 'fallback' : 'done',
       stage2Status: 'running',
-      narrative: `Stage 1 (${label}) watertight GLB ready -> handing off to Stage 2 Blender finisher...`
+      narrative: `Stage 1 (${label}) watertight GLB ready -> handing off to Stage 2 Headless Forma 3D finisher...`
     };
   }
 
-  if (ev === 'blender_agent_action') {
-    const step = Number(payload?.step_number) || Math.max(1, prev.blenderStep + 1);
+  if (ev === 'forma_refine_action') {
+    const step = Number(payload?.step_number) || Math.max(1, prev.refineStep + 1);
     const stepName = String(payload?.step_name || payload?.tool_used || `Step ${step}`);
     return {
       ...prev,
-      activeStage: 'stage2_blender',
+      activeStage: 'stage2_forma',
       stage1Status: prev.stage1Status === 'pending' ? 'done' : prev.stage1Status,
       stage2Status: 'running',
-      blenderStep: step,
-      narrative: `Stage 2 (Blender Finisher ${step}/6): ${stepName} (${payload?.elapsed_ms || 0} ms)`
+      refineStep: step,
+      narrative: `Stage 2 (Forma Finisher ${step}/6): ${stepName} (${payload?.elapsed_ms || 0} ms)`
     };
   }
 
@@ -141,7 +141,7 @@ export function reducePipelineEvent(
       payload?.geometry_engine === 'three_manifold_fallback'
         ? 'three_manifold_fallback'
         : prev.stage1Engine;
-    const finisher = String(payload?.refinement_backend || prev.stage2Finisher || 'dcc_mcp_blender');
+    const finisher = String(payload?.refinement_backend || prev.stage2Finisher || 'forma_3d_headless');
     return {
       ...prev,
       activeStage: 'completed',

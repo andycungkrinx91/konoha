@@ -204,6 +204,66 @@ async function run() {
     assert.ok(capturedReplies[0].text.includes('100% Passed'), 'Confidence in message');
     assert.ok(capturedReplies[0].text.includes('100/100 (0 Findings)'), 'Slop findings in message');
 
+    // Test setTelegramEnabled upsert on empty table + masked token preservation
+    const cleanConn = dbModule.getConnection(testDbPath);
+    try {
+      cleanConn.prepare('DELETE FROM telegram_config WHERE id = 1').run();
+    } finally {
+      cleanConn.close();
+    }
+    const enabledFresh = tgConfig.setTelegramEnabled(true);
+    assert.strictEqual(enabledFresh.enabled, 1, 'setTelegramEnabled(true) must upsert row id=1 when missing');
+
+    const savedWithToken = tgConfig.saveTelegramConfig({
+      bot_token: '999888777:AAH_real_secret_token_value',
+      chat_id: '123456789',
+      mode: 'two_way',
+      enabled: true
+    });
+    assert.strictEqual(savedWithToken.bot_token, '999888777:AAH_real_secret_token_value', 'Raw token round-trips');
+    const savedMasked = tgConfig.saveTelegramConfig({
+      bot_token: '99988877...',
+      chat_id: '123456789',
+      mode: 'two_way',
+      enabled: true
+    });
+    assert.strictEqual(savedMasked.bot_token, '999888777:AAH_real_secret_token_value', 'Masked token submit must preserve existing secret without corruption');
+
+    // Test /yamanaka help copy does not reference removed Blender runtime
+    capturedReplies = [];
+    await tgPoller.handleMessage({ chat: { id: 123456789 }, text: '/help' });
+    assert.ok(!/blender/i.test(capturedReplies[0].text), '/help must not reference Blender after Forma-3D cutover');
+
+    // Test hitl:custom:<taskId> callback followed by user custom refinement message
+    const { workflowKageSdlcManager: sdlcMod } = require('@konoha/domain');
+    const customTask = sdlcMod.createTask({
+      description: 'Telegram custom HITL test',
+      status: 'pending_plan_approval',
+      client: 'antigravity',
+      project_path: process.cwd(),
+      evidence: {}
+    }, testDbPath);
+    capturedReplies = [];
+    const origAnswerCb = tgNotifier.answerCallbackQuery;
+    tgNotifier.answerCallbackQuery = async () => ({ ok: true });
+    await tgPoller.handleCallbackQuery({
+      id: 'cb_custom_1',
+      data: `hitl:custom:${customTask.id}`,
+      from: { id: 123456789, username: 'tester' },
+      message: { chat: { id: 123456789 }, message_id: 99 }
+    });
+    capturedReplies = [];
+    await tgPoller.handleMessage({ chat: { id: 123456789 }, text: 'Use PostgreSQL instead of SQLite for session storage' });
+    tgNotifier.answerCallbackQuery = origAnswerCb;
+    assert.strictEqual(capturedReplies.length, 1, 'Custom HITL reply produces confirmation');
+    assert.ok(capturedReplies[0].text.includes('CUSTOM REFINEMENT'), 'Custom HITL reply routes to refinement instead of new /run');
+    const updatedCustomTask = sdlcMod.getTask(customTask.id);
+    assert.strictEqual(
+      updatedCustomTask?.evidence?.custom_refinement,
+      'Use PostgreSQL instead of SQLite for session storage',
+      'Custom refinement text persisted on task evidence'
+    );
+
     // Restore
     tgNotifier.sendTelegramMessage = origSend;
 

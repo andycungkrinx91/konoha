@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit & contract tests for the 2-stage Forma (forma-3d) -> Blender (dcc-mcp-blender)
+ * Unit & contract tests for the 2-stage Headless Forma 3D (forma-3d / forma-mcp)
  * frontend UI logic in apps/web/src/lib/features/studio3d/.
  */
 import assert from 'node:assert/strict';
@@ -34,36 +34,36 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STUDIO3D_ROOT = path.resolve(__dirname, '../src/lib/features/studio3d');
 
-// Initial state defaults to Forma Stage-1 -> Blender Stage-2
+// Initial state defaults to Forma Stage-1 -> Headless Forma Stage-2
 const initial = createInitialPipelineState();
 assert.equal(initial.stage1Engine, 'forma_3d');
 assert.equal(initial.stage1Status, 'pending');
-assert.equal(initial.stage2Finisher, 'dcc_mcp_blender');
+assert.equal(initial.stage2Finisher, 'forma_3d_headless');
 assert.equal(initial.stage2Status, 'pending');
 assert.equal(formatEngineBadge('forma_3d'), 'Forma (forma-3d)');
 assert.equal(formatEngineBadge('three_manifold_fallback'), 'Three.js + Manifold Fallback');
-assert.equal(formatFinisherBadge('dcc_mcp_blender'), 'Blender (dcc-mcp-blender)');
-assert.equal(formatFinisherBadge('deterministic_only'), 'Stage-1 Output Only');
+assert.equal(formatFinisherBadge('forma_3d_headless'), 'Headless Forma 3D (forma-3d)');
+assert.equal(formatFinisherBadge('forma_3d_three_fallback'), 'Three.js + Manifold Fallback');
 
-// Happy path: synthesis -> Stage 1 Forma base_mesh_ready -> Stage 2 Blender steps -> completed
+// Happy path: synthesis -> Stage 1 Forma base_mesh_ready -> Stage 2 Forma steps -> completed
 let state = reducePipelineEvent(initial, { event: 'llm_synthesis_complete', nodes: 6 });
 assert.equal(state.activeStage, 'stage1_forma');
 assert.equal(state.stage1Status, 'running');
 
 state = reducePipelineEvent(state, { event: 'base_mesh_ready', geometry_engine: 'forma_3d' });
-assert.equal(state.activeStage, 'stage2_blender');
+assert.equal(state.activeStage, 'stage2_forma');
 assert.equal(state.stage1Engine, 'forma_3d');
 assert.equal(state.stage1Status, 'done');
 assert.equal(state.stage2Status, 'running');
 
 state = reducePipelineEvent(state, {
-  event: 'blender_agent_action',
+  event: 'forma_refine_action',
   step_number: 3,
-  step_name: 'Smart UV Projection',
+  step_name: 'Studio PBR & Silhouette Polish',
   elapsed_ms: 420
 });
-assert.equal(state.blenderStep, 3);
-assert.ok(state.narrative.includes('Stage 2 (Blender Finisher 3/6)'));
+assert.equal(state.refineStep, 3);
+assert.ok(state.narrative.includes('Stage 2 (Forma Finisher 3/6)'));
 
 state = reducePipelineEvent(state, { event: 'inspect' });
 assert.equal(state.activeStage, 'inspect');
@@ -72,12 +72,12 @@ assert.equal(state.stage2Status, 'done');
 state = reducePipelineEvent(state, {
   event: 'job_completed',
   geometry_engine: 'forma_3d',
-  refinement_backend: 'dcc_mcp_blender'
+  refinement_backend: 'forma_3d_headless'
 });
 assert.equal(state.activeStage, 'completed');
 assert.equal(state.stage1Status, 'done');
 assert.equal(state.stage2Status, 'done');
-assert.ok(state.narrative.includes('Forma (forma-3d) -> Blender (dcc-mcp-blender)'));
+assert.ok(state.narrative.includes('Forma (forma-3d) -> Headless Forma 3D (forma-3d)'));
 
 // Explicit fallback path: forma_stage_fallback surfaces reason and switches badge
 let fb = reducePipelineEvent(initial, {

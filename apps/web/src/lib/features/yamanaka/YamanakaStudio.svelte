@@ -4,6 +4,7 @@
   import type { ClientRenderMode } from '#lib/features/studio3d/renderCapabilities.ts';
   import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
   import AnimeGenerator from './AnimeGenerator.svelte';
+  import PureScriptStudioCard from './PureScriptStudioCard.svelte';
   import StoryboardGenerator from './StoryboardGenerator.svelte';
   import YamanakaPresetDeck from './YamanakaPresetDeck.svelte';
   import {
@@ -166,10 +167,10 @@
           </span>
         </div>
         <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight" style="color: var(--am-ink);">
-          Yamanaka 2D Studio
+          Yamanaka 2D &amp; 3D Art Studio
         </h1>
         <p class="text-xs sm:text-sm max-w-2xl leading-relaxed" style="color: var(--am-ink-2);">
-          Pick a visual style card, describe what you want in everyday words, and generate right away.
+          Create pure-script 2D/3D images and cinematic videos with unlocked artistic direction and headless Forma 3D.
         </p>
       </div>
 
@@ -187,6 +188,9 @@
       </p>
     {/if}
   </section>
+
+  <!-- Pure-Script 4-Mode Creative Engine (2D Image / 2D Video / 3D Image / 3D Video) -->
+  <PureScriptStudioCard />
 
   <!-- Primary 1-2 Click Preset Workflow -->
   <YamanakaPresetDeck

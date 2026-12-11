@@ -459,7 +459,7 @@
           synthesisProgress = Math.max(synthesisProgress, STAGE_WEIGHTS.llm_synthesis_complete);
         } else if (payload.event === 'llm_synthesis_error' || payload.event === 'llm_synthesis_invalid') {
           activeNarrative = `Model ${payload.model || 'LLM'} failed (${payload.reason || 'invalid response'}); trying next target...`;
-        } else if (payload.event === 'blender_agent_action') {
+        } else if (payload.event === 'forma_refine_action') {
           currentStep = payload.step_number || 1;
           activeTool = payload.tool_used || '';
           activeNarrative = `${payload.step_name || payload.tool_used} finished in ${payload.elapsed_ms || 0} ms`;

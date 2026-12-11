@@ -1,6 +1,6 @@
 # Telegram Bot Integration Guide: Remote Notifications & Inbound Prompting
 
-**Konoha MCP Version:** v2.2.30  
+**Konoha MCP Version:** v2.2.31  
 **Module:** `packages/adapters/src/telegram/` (re-exported via `src/telegram/`)  
 **CLI Interface:** `konoha telegram <command>` (`bin/commands/telegram.ts`)  
 **Web UI Route:** `/remote` (`http://127.0.0.1:1404/remote`)
@@ -65,8 +65,8 @@ konoha telegram help
 
 Implemented subcommands in `bin/commands/telegram.ts`: `status`, `config`, `enable`, `disable`, `test`, `notify-kage` (alias `test-gate`), `start-poller`, `stop-poller`, and `help`.
 
-> [!WARNING]
-> **Two-Way Polling Currently Requires Web UI Activation**: Running `konoha telegram start-poller` exits immediately, and `konoha ui` does not auto-start polling after a restart. Use the Web UI workaround in [Section 7](#7-poller-lifecycle--known-limitations-verified-behavior) until the proposed lifecycle fix lands.
+> [!NOTE]
+> **v2.2.31 Two-Way Lifecycle Restored:** `konoha ui start` automatically starts the Telegram `getUpdates` poller, registers `telegram/notifier` on `taskNotificationBus`, and starts `queueWorker` on boot whenever `enabled === 1`, `mode === 'two_way'`, and `bot_token` is configured (unless `KONOHA_DISABLE_TELEGRAM_POLLER=1`). Standalone `konoha telegram start-poller` and `konoha queue start-worker` also run persistently in the foreground until `SIGINT`/`SIGTERM`.
 
 ### Via Web UI
 1. Navigate to `http://localhost:1404/remote`.
@@ -109,7 +109,7 @@ Status: Forwarded to local terminal agent.
 | `/tokubetsu_jonin <prompt>` | Direct dispatch to Scribe (Tech docs, API specs & reports) | `/tokubetsu_jonin update api docs` |
 | `/sannin <prompt>` | Direct dispatch to Master Orchestrator (Triage & planning) | `/sannin plan refactoring` |
 | `/akatsuki <prompt>` | Direct dispatch to Security Specialist (Red/Blue-team operations) | `/akatsuki audit auth surface` |
-| `/yamanaka <prompt>` | Direct dispatch to 3D Specialist (Generative 3D, Blender refinement) | `/yamanaka render a low-poly lantern` |
+| `/yamanaka <prompt>` | Direct dispatch to 2D & 3D Art Specialist (Headless Forma 3D + pure-script 2D/3D art & video) | `/yamanaka render a low-poly lantern` |
 | `/run <task>` | Explicitly dispatch an autonomous coding prompt | `/run optimize sqlite query index` |
 | `/status` | View recent workspace tasks and active status | `/status` |
 | `/savings` | Check today's token reduction metrics | `/savings` |
@@ -161,79 +161,37 @@ Remote Dashboard: https://konoha.yourdomain.com
 
 ---
 
-## 7. Poller Lifecycle & Known Limitations (Verified Behavior)
+## 7. Poller & Queue Worker Lifecycle (v2.2.31 Verified Behavior)
 
-All inbound two-way commands — including `/run`, `/status`, `/approve`, `/reject`, and `/yamanaka <prompt>` (`packages/adapters/src/telegram/poller.ts`) — depend on an active `getUpdates` long-polling loop. Across `v2.2.26`–`v2.2.28`, that loop keeps four verified lifecycle limitations across the CLI and Web UI server:
+All inbound two-way commands — including `/run`, `/status`, `/approve`, `/reject`, custom HITL text refinements, and `/yamanaka <prompt>` (`packages/adapters/src/telegram/poller.ts`) — depend on an active `getUpdates` long-polling loop paired with the prompt queue worker (`packages/domain/src/queue/worker.ts`).
 
-### How Polling Runs Today
-- **Web UI server owns the active loop**: `packages/adapters/src/http/web/controllers/services_integrations.ts` calls `await poller.stopPoller(); poller.startPoller();` inside the live `konoha ui` process whenever you submit `POST /api/v1/telegram/config` (with `enabled`, `mode === 'two_way'`, and `bot_token`) or `POST /api/v1/telegram/enable`.
-- **No auto-start on Web UI boot or restart**: `packages/adapters/src/http/web_server.ts` (`instance.start()`, `instance.stop()`, and `startWebServer()`) starts `activityWatcher` and recovers orphaned 3D jobs, but it never starts the Telegram poller on boot and never calls `stopPoller()` on shutdown. After every `konoha ui` restart or reboot, SQLite `telegram_config` still stores `enabled = 1` and `mode = 'two_way'`, yet `GET /api/v1/telegram/config` reports `poller_running: false` and inbound Telegram messages go unread.
-- **CLI `start-poller` exits right away**: `bin/commands/telegram.ts` calls `tgPoller.startPoller()` (which returns `void` and launches `_runPollLoop()` asynchronously in-process), prints `Telegram polling listener started.`, and returns. `apps/cli/src/cli.ts` then calls `flushStdStreamsAndExit(0)` (`process.exit(0)`), killing the polling loop before it can stay alive.
-- **CLI `status` and `stop-poller` only inspect process-local RAM**: `packages/adapters/src/telegram/poller.ts` holds `let isRunning = false` solely in module memory. Every `konoha telegram status` invocation runs in a fresh CLI process where `isRunning` starts as `false`, so it prints `Poller: Stopped` even while `konoha ui` is polling. Likewise, `konoha telegram stop-poller` only flips the short-lived CLI process's flag and leaves any poller inside `konoha ui` untouched. `konoha telegram enable` writes `enabled = 1` to SQLite without starting polling; `konoha telegram disable` writes `enabled = 0`, which stops a running server loop on its next poll tick (up to 15 seconds).
-
-### Reproduction Steps (Current Bug)
-
-**Case A — CLI `start-poller` exits and `status` reports Stopped:**
-1. Configure two-way mode and enable it:
-   ```bash
-   konoha telegram config --token "<BOT_TOKEN>" --chat-id "<CHAT_ID>" --mode two_way --enable
-   ```
-2. Start polling from the CLI:
-   ```bash
-   konoha telegram start-poller
-   ```
-   Observed: prints `Telegram polling listener started.` and exits with status `0`. No background polling process remains.
-3. Check status right afterward:
-   ```bash
-   konoha telegram status
-   ```
-   Observed: prints `Enabled: Yes [ACTIVE]` and `Mode: Two-Way`, but `Poller: Stopped`. Sending `/status` or `/yamanaka` in Telegram yields no reply and adds nothing to `prompt_queue`.
-
-**Case B — Web UI restart stops inbound polling:**
-1. Run `konoha ui`, open `http://127.0.0.1:1404/remote`, save Two-Way credentials, and click **Enable Integration**. `POST /api/v1/telegram/enable` returns `poller_running: true` and inbound commands work.
-2. Restart `konoha ui`.
-3. Refresh `/remote` or call `GET /api/v1/telegram/config`.
-   Observed: `enabled: 1`, `mode: "two_way"`, and `poller_running: false`. Inbound Telegram messages are no longer picked up until re-triggered.
-
-### Current Workaround (Verified)
-1. Keep `konoha ui` running as the host process for two-way polling.
-2. After every `konoha ui` start or workstation reboot, open `http://127.0.0.1:1404/remote` and either click **Save Settings** (`POST /api/v1/telegram/config`) or toggle **Disable** then **Enable** (`POST /api/v1/telegram/enable`).
-3. Confirm live polling by checking `poller_running: true` on `GET /api/v1/telegram/config` (or the `/remote` UI badge) and sending `/help` or `/status` to the bot. Do not rely on `konoha telegram status` to judge whether the Web UI poller is running.
+### How Polling & Queue Dispatch Run in v2.2.31
+- **Automatic boot recovery inside `konoha ui start`**: `packages/adapters/src/http/web_server.ts` (`startTelegramBackgroundRuntime()`) loads `packages/adapters/src/telegram/config.ts` on server startup. When `enabled === 1` and `bot_token` is configured, it registers `packages/adapters/src/telegram/notifier.ts` on `taskNotificationBus` (restoring outbound Kage gate alerts) and, in `two_way` mode, starts both `poller.startPoller()` and `queueWorker.startWorker({ unref: true })`. On shutdown (`instance.stop()`), it stops the queue worker and awaits `poller.stopPoller()` cleanly. Set `KONOHA_DISABLE_TELEGRAM_POLLER=1` in tests to opt out.
+- **Live Web UI toggle sync**: Submitting `POST /api/v1/telegram/config` or `POST /api/v1/telegram/enable` (`packages/adapters/src/http/web/controllers/services_integrations.ts`) synchronizes `telegram/notifier`, `poller`, and `queueWorker` atomically and reports both `poller_running` and `worker_running`.
+- **Foreground CLI poller & queue worker**:
+  - `konoha telegram start-poller` (`bin/commands/telegram.ts`) validates that Telegram is enabled, configured in `two_way` mode, and has a bot token (exiting non-zero loudly if misconfigured), then starts both the poller and queue worker and stays alive until `SIGINT`/`SIGTERM`.
+  - `konoha queue start-worker` (`bin/commands/queue.ts`) starts the queue worker with `unref: false` and stays alive until `SIGINT`/`SIGTERM`.
+- **Client-aware dispatch & custom HITL replies**:
+  - `packages/domain/src/queue/worker.ts` (`resolveClientCliInvocation`) dispatches queued prompts to the CLI matching the user's active `/session` client (`antigravity`, `claudecode`, `codex`, `cursor`, `opencode`, `commandcode`, `pi`, `omp`) instead of hardcoding `agy`.
+  - Clicking **Custom** on an inline HITL gate keyboard (`hitl:custom:<taskId>`) registers a pending reply in `packages/adapters/src/telegram/poller_gates.ts` so the user's follow-up plain text message applies directly to that gate instead of queueing a new `/run` prompt.
+  - Persistent poison updates cap retries at `MAX_UPDATE_RETRIES = 3`, HTTP `409 Conflict` automatically attempts `deleteWebhook` recovery, and `setTelegramEnabled()` uses an atomic SQLite upsert (`INSERT ... ON CONFLICT(id) DO UPDATE`) while preserving existing encrypted tokens on masked resubmits.
 
 ---
 
 ## 8. Troubleshooting
 
-| Observed Symptom | Verified Cause | Action |
+| Observed Symptom | Cause | Action |
 |---|---|---|
-| `konoha telegram start-poller` prints started, then exits | `bin/commands/telegram.ts` returns immediately and `apps/cli/src/cli.ts` calls `process.exit(0)` | Use the Web UI `/remote` workaround above until the lifecycle fix ships |
-| `konoha telegram status` always prints `Poller: Stopped` | `isPollerRunning()` reads an in-memory boolean inside a new CLI process | Check `GET /api/v1/telegram/config` (`poller_running`) instead |
-| Inbound commands (`/run`, `/status`, `/yamanaka`) stop after restarting `konoha ui` | `packages/adapters/src/http/web_server.ts` does not auto-start polling on boot | Re-save or toggle Enable in `http://127.0.0.1:1404/remote` |
+| `konoha telegram start-poller` exits with error | Telegram is disabled, set to `one_way`, or missing `bot_token` | Run `konoha telegram config --token "<TOKEN>" --chat-id "<ID>" --mode two_way --enable` first |
+| `konoha telegram status` prints `Poller: Stopped` while `konoha ui` runs | `isPollerRunning()` reads process-local state inside the short-lived CLI process | Inspect `GET /api/v1/telegram/config` (`poller_running` and `worker_running`) on the live `konoha ui` server |
 | Telegram bot ignores messages from a user | `chat_id` does not match the configured whitelist in `telegram_config` | Check stderr for `Dropped message from unauthorized chat ID` and verify numeric ID via `@userinfobot` |
 | Outbound test ping returns HTTP `429` from Konoha Web API | `POST /api/v1/telegram/test` enforces a 3-second cooldown | Wait 3 seconds and retry |
+| Webhook conflict (`409 Conflict`) in logs | Another polling instance or Telegram webhook is active for the same bot token | Stop duplicate pollers; Konoha automatically calls `deleteWebhook` on HTTP 409 |
 
 ---
 
-## 9. Proposed Fix Design (Not Yet Implemented)
+## 9. Automated Verification Coverage
 
-> [!NOTE]
-> **Status: Proposed — Not Yet Implemented.** None of the lifecycle hooks, lockfiles, or persistent CLI modes below exist in the current codebase yet. Do not run unimplemented CLI flags against v2.2.28.
-
-### Proposed Server Lifecycle Hooks (`packages/adapters/src/http/web_server.ts`)
-- **Startup auto-resume**: Inside `instance.start()`, after `_startServer(...)` binds, load `tgConfig.getTelegramConfig()`. When `enabled === 1`, `mode === 'two_way'`, and `bot_token` is present, start the poller automatically unless an explicit test opt-out (such as `KONOHA_DISABLE_TELEGRAM_AUTOSTART=1`) is set. Catch and log startup failures without blocking the HTTP server.
-- **Graceful shutdown**: Inside `instance.stop()`, await `tgPoller.stopPoller()` before closing the HTTP server so active `getUpdates` requests abort via `AbortController`. Wire `SIGINT` and `SIGTERM` in the standalone `web_server.ts` entrypoint to call `instance.stop()`.
-
-### Proposed Persistent CLI Poller & Cross-Process State (`bin/commands/telegram.ts`, `packages/adapters/src/telegram/poller.ts`)
-- **Persistent CLI execution**: Replace the fire-and-exit `start-poller` handler with either a foreground polling loop that stays alive until `SIGINT`/`SIGTERM`, a detached background daemon process, or an authenticated handoff to a running `konoha ui` instance. Refuse to start with a non-zero exit code when disabled, in `one_way` mode, or missing `bot_token`.
-- **Single-owner PID/heartbeat state**: Persist active poller ownership (`pid`, owner process type, start timestamp, last poll heartbeat) on disk or in SQLite so only one process calls `getUpdates` at a time (preventing Telegram HTTP `409 Conflict` errors), stale locks from crashed processes self-heal via PID liveness checks, `konoha telegram status` reports actual cross-process state, and `konoha telegram stop-poller` stops the active poller cleanly.
-
-### Planned Verification Steps (Once Implemented)
-1. **Automated lifecycle tests** (pointed at a local mock `KONOHA_TELEGRAM_API_URL`):
-   - `web_server.ts` auto-starts polling on boot when `enabled = 1` and `mode = 'two_way'`, skips auto-start when disabled or `one_way`, and leaves `isPollerRunning() === false` after `instance.stop()`.
-   - Persistent CLI poller refuses invalid config with exit code `1`, stays alive, enqueues a mocked `/status` and `/yamanaka` update into `prompt_queue`, reports `Running` from a separate `konoha telegram status` process, rejects a duplicate second poller, and stops cleanly on `stop-poller` or `SIGTERM`.
-2. **Existing regression suites & static gates**:
-   - `pnpm build:ts && pnpm typecheck` (`0` errors)
-   - `tests/test_telegram_integration.ts`, `tests/test_telegram_surface.ts`, `tests/test_telegram_approval.ts`, `tests/test_telegram_session_manager.ts`, and `tests/test_docs_currency_and_ai_detector.ts`
-   - `npx aislop scan` on modified files (`0` errors, `0` warnings)
-3. **End-to-end restart check**:
-   - Restart `konoha ui`, confirm `GET /api/v1/telegram/config` returns `poller_running: true` without touching `/remote`, and send `/status` from Telegram to verify immediate round-trip response.
+- `tests/test_telegram_integration.ts` — Config upsert on empty table, masked token preservation, `hitl:custom:<taskId>` custom refinement flow, Blender-free `/help`, whitelist enforcement, and polling loop behavior.
+- `tests/test_telegram_surface.ts`, `tests/test_telegram_approval.ts`, `tests/test_telegram_session_manager.ts` — Approval inline keyboards, multi-session switching, and CLI/HTTP surface checks.
+- `tests/test_queue_worker.ts`, `tests/test_prompt_queue.ts`, `tests/test_queue_guardrails.ts` — Client-aware dispatch, queue persistence, and destructive-command guardrails.

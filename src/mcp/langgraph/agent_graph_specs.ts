@@ -92,7 +92,7 @@ export const AGENT_GRAPH_SPECS: Record<SpecialistAgentId, AgentGraphSpec> = {
   yamanaka: {
     agent: 'yamanaka',
     graphName: 'konoha_yamanaka_graph',
-    role: 'Generative 3D & Spatial Specialist',
+    role: '2D & 3D Generative Art & Spatial Specialist',
     intakeNode: 'yamanaka_preset_resolve',
     domainNode: 'yamanaka_spatial_pipeline',
     gateNode: 'yamanaka_mesh_gate',

@@ -1,14 +1,14 @@
 # Konoha Architecture Capability Map
 
-**Document Version:** 2.2.30  
+**Document Version:** 2.2.31  
 **Date:** 2026-12-10  
-**Status:** Canonical Reference (v2.2.30 Branch Audit)  
+**Status:** Canonical Reference (v2.2.31 Branch Audit)  
 
 ---
 
 ## 1. Overview & System Blueprint
 
-Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.30 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `289` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `410` `.ts` modules/shims in `src/` and `70` in `bin/`).
+Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.31 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `289` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `410` `.ts` modules/shims in `src/` and `70` in `bin/`).
 
 ```text
                                 KONOHA ARCHITECTURE
@@ -376,7 +376,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 * **Purpose:** Production state-machine orchestrator mapping Konoha's canonical workflow into a LangGraph.js `StateGraph` model with two authoritative HITL gates, thread identity isolation, hard token budget governor, and circuit breaker loop cap.
 * **Canonical Specification:** `docs/ARCHITECTURE.md` (Section: *LangGraph.js Workflow Orchestration Engine*).
-* **Runtime Status:** **Active Production Orchestration Engine in v2.2.30** (`src/mcp/langgraph/`). Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.0`, `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, with custom `node:sqlite` checkpointer (`KonohaCheckpointSaver`) and backward-compatible facade preservation via `src/mcp/workflow.ts`.
+* **Runtime Status:** **Active Production Orchestration Engine in v2.2.31** (`src/mcp/langgraph/`). Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.1` (`RunnableSequence` + `PromptTemplate` specialist chains in `agent_chains.ts`), `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, with custom `node:sqlite` checkpointer (`KonohaCheckpointSaver`) and backward-compatible facade preservation via `src/mcp/workflow.ts`.
 * **Mapping Invariants:**
   - One-to-one node preservation for the 8 canonical phases (`route`, `explore`, `plan`, `research`, `execute`, `document`, `review`, `synthesize`) plus Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`).
   - Thread identity and state channels partitioned per client, project hash, and session ID; zero cross-session or cross-client checkpoint leakage.
@@ -387,21 +387,22 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 ### 2.20 Generative 3D & GPU Telemetry (`src/mcp/three_asset/`, `src/workflow/yamanaka/`) — *Planned Post-`2.2` / UI-Hidden in `2.2.*`*
 
-* **Purpose:** Text-to-3D and Image-to-3D asset synthesis — procedural Three.js/Manifold geometry with PBR materials, optionally refined inside a live Blender session, exported as glTF binary.
-* **Release Status (`v2.2.*`):** Backend APIs and Graph modules ship in-tree and Web UI navigation exposes **Yamanaka Studio** (`/yamanaka` 2D Studio, `/3d/maker` 3D Studio) marked **Beta** (`navConfig.ts`, `BottomDock.svelte`, `SHOW_YAMANAKA_AGENT = true`), while the heavy Yamanaka unit and 3D synthesis test suites (`tests/test_yamanaka_*.ts`, `tests/e2e/yamanaka_3d_studio.spec.ts`) skip automatically across `2.2.*` releases (`docs/QA-TEST-CHECKLIST.md` Section 41).
-* **Canonical Implementation:** `src/workflow/yamanaka/{graph,graph_nodes,state_annotation,workflows}.ts`, `src/mcp/three_asset/{asset_handoff,spec_schema,style_profile,compute_selector,blender_installer,blender_refiner,exporter,geometry_quality,image_relief,scene_builder,scene_csg,storage_manager,svg_extruder,db_3d_schema}.ts`, `src/mcp/three_asset/blender_worker_{compute,materials,views}.py`, `apps/web/src/lib/features/studio3d/{ThreeViewportScene.svelte,animeStudioShaders.ts}`, `packages/adapters/src/http/web/controllers/model_3d_controller.ts`, `src/doctor_3d.ts`, `packages/kernel/src/gpu_telemetry.ts`.
+* **Purpose:** Unlocked 2D & 3D generative art — pure-script `2d_image`, `2d_video`, `3d_image`, and `3d_video` synthesis across 7 cinematic art profiles (`src/workflow/yamanaka/creative_studio.ts`) plus headless Forma 3D (`forma-3d` / `forma-mcp`) watertight `.glb` generation and refinement with Three.js + Manifold-3D fallback (zero Blender dependency).
+* **Release Status (`v2.2.31`):** Backend APIs, Pure-Script Creative Studio (`/api/v1/yamanaka/creative/*`), and Headless Forma 3D Graph modules ship in-tree and Web UI navigation exposes **Yamanaka Studio** (`/yamanaka` Pure-Script 2D/3D Studio + 2D Anime Studio, `/3d/maker` 3D Studio, `/3d/setup` Headless Forma 3D Setup).
+* **Canonical Implementation:** `src/workflow/yamanaka/{graph,graph_nodes,state_annotation,workflows,creative_studio}.ts`, `src/mcp/three_asset/{forma_engine,asset_handoff,spec_schema,style_profile,compute_selector,exporter,geometry_quality,image_relief,scene_builder,scene_csg,storage_manager,svg_extruder,db_3d_schema,db_3d_promotion}.ts`, `apps/web/src/lib/features/yamanaka/{PureScriptStudioCard.svelte,YamanakaStudio.svelte,yamanakaClient.ts}`, `apps/web/src/lib/features/studio3d/{ThreeViewportScene.svelte,Tools3DSetup.svelte,animeStudioShaders.ts}`, `packages/adapters/src/http/web/controllers/{model_3d_controller,yamanaka_studio_controller,yamanaka_creative_routes}.ts`, `src/doctor_3d.ts`, `packages/kernel/src/gpu_telemetry.ts`.
 * **Entry Points:**
-  - MCP Tool: `yamanaka` (`source_mode`, `image_path`, `target_polycount`, `texture_resolution`, `compute`).
-  - Web UI: `/yamanaka`, `/3d/maker` & `/3d/setup` (Beta sidebar/dock navigation via `navConfig.ts` and `BottomDock.svelte` during `2.2.*`).
-  - HTTP: `POST /api/v1/3d/upload-image` (12 MB cap, magic-byte sniff), `POST /api/v1/3d/generate`, `GET /api/v1/3d/generate/:jobId/stream` (SSE), `GET /api/v1/3d/staging/:jobId/live.glb`, `GET /api/v1/3d/staging/:jobId/live.png`, `GET /api/v1/3d/{jobs,jobs/:id,assets,telemetry}` (all lists accept `limit` / `offset` and return `total`; the Recent 3D Assets card pages 6 at a time), `GET /api/v1/3d/setup/{status,models}` (its `catalogs` block publishes `quality_levels` alongside `archetypes`, `profiles`, `compute_modes`), `POST /api/v1/3d/setup/{install,blender/launch,blender/close}`.
-* **Consumers:** Web UI, CLI TUI, `yamanaka` MCP delegates.
-* **Storage:** `assets`, `asset_files`, `validation_results`, `generation_jobs`, `llm_requests_3d`, and `schema_migrations` tables; delivered glTF binaries land in `~/.konoha/3d-output/` (overridable via `KONOHA_3D_OUTPUT_DIR`).
-* **Pipeline:** prompt/image intake (Text-to-3D, Image-to-3D, SVG extrusion, CSG) → manifold watertight geometry synthesis (Three.js + Manifold-3D) → PBR shading → live Blender LTS refinement (`dcc-mcp-blender`) → 11-row `scoreSpec` evaluation gate → GLB export + canonical `manifest.json` handoff (`asset_handoff.ts`); `compute_selector` reports the effective compute mode (GPU when Blender is available, otherwise CPU).
+  - MCP Tool: `yamanaka` (`output_type`: `2d_image|2d_video|3d_image|3d_video`, `art_style`, `source_mode`, `image_path`, `target_polycount`, `texture_resolution`, `compute`).
+  - CLI: `konoha yamanaka "<prompt>" --output-type <2d_image|2d_video|3d_image|3d_video> --style <profile> --run`.
+  - Web UI: `/yamanaka`, `/3d/maker` & `/3d/setup`.
+  - HTTP: `GET /api/v1/yamanaka/creative/styles`, `POST /api/v1/yamanaka/creative/generate`, `GET /api/v1/yamanaka/creative/:jobId/:kind`, `POST /api/v1/3d/upload-image` (12 MB cap, magic-byte sniff), `POST /api/v1/3d/generate`, `GET /api/v1/3d/generate/:jobId/stream` (SSE), `GET /api/v1/3d/staging/:jobId/live.{glb,png}`, `GET /api/v1/3d/{jobs,jobs/:id,assets,telemetry}`, `GET /api/v1/3d/setup/{status,models}`, `POST /api/v1/3d/setup/install` (legacy `/api/v1/3d/setup/blender/{launch,close}` return HTTP `410 Gone`).
+* **Consumers:** Web UI, CLI, Telegram `/yamanaka`, `yamanaka` MCP delegates across all 8 clients.
+* **Storage:** `assets`, `asset_files`, `validation_results`, `generation_jobs`, `llm_requests_3d`, and `schema_migrations` tables; delivered glTF binaries land in `~/.konoha/3d-output/` and pure-script creative artifacts in `~/.konoha/yamanaka-creative/`.
+* **Pipeline:** Pure-script 2D/3D creative engine (`@napi-rs/canvas`, SVG up to 256 KB, FFmpeg H.264, headless Forma 3D 360-degree orbital turntable) OR prompt/image intake → Stage-1 headless Forma 3D (`forma-3d` / `forma-mcp`) with Three.js + Manifold-3D fallback → Stage-2 `refine_forma` (zero Blender) → 11-row `scoreSpec` gate → GLB export + canonical `manifest.json` handoff (`asset_handoff.ts`).
 * **GPU Telemetry:** `packages/kernel/src/gpu_telemetry.ts` samples the host GPU with a 10 s TTL and 2500 ms timeout, and is surfaced as `system.gpu` on `GET /api/v1/system`; a host without a readable GPU reports `available: false` rather than a placeholder value.
-* **Diagnostics:** `src/doctor_3d.ts` probes the Blender LTS install, `dcc-mcp-blender` host support, Three.js, and Manifold-3D, and is rendered on both `/doctor` surfaces.
-* **Tests:** `tests/test_three_asset_core.ts`, `tests/test_three_asset_parts.ts`, `tests/test_doctor_surface.ts` (note: `tests/test_yamanaka_*.ts` including `tests/test_yamanaka_asset_handoff.ts` skip under `UNRELEASED_PREFIXES` across `2.2.*`, and `tests/test_blender_materials_and_lighting.py` runs outside `run_all.ts`; Yamanaka stays excluded from automated QA).
-* **Documentation:** `docs/SETUP-WEB-UI.md`, `docs/ARCHITECTURE.md`, `src/templates/skills/yamanaka-skill/SKILL.md`.
-* **Dependencies:** Blender LTS + `dcc-mcp-blender` (optional, for refinement), Three.js, Manifold-3D.
+* **Diagnostics:** `src/doctor_3d.ts` probes `3D Headless Forma Engine`, `3D Output Directory`, and `3D GPU Acceleration` (zero Blender checks), rendered on `/doctor` and `konoha doctor`.
+* **Tests:** `tests/test_three_asset_core.ts`, `tests/test_three_asset_parts.ts`, `tests/test_doctor_surface.ts`, `tests/test_yamanaka_forma_pipeline.ts`, `tests/test_yamanaka_web_api.ts`, `tests/test_yamanaka_langgraph_pipeline.ts`, `tests/test_yamanaka_anime_story.ts`.
+* **Documentation:** `docs/YAMANAKA-2D-WORKFLOW.md`, `docs/YAMANAKA-3D-WORKFLOW.md`, `docs/SETUP-WEB-UI.md`, `docs/ARCHITECTURE.md`, `src/templates/skills/yamanaka-skill/SKILL.md`.
+* **Dependencies:** Headless Forma 3D (`forma-3d` / `forma-mcp`), Three.js, Manifold-3D, `@napi-rs/canvas`, FFmpeg (zero Blender).
 
 ### 2.21 Cross-Platform Install & Upgrade Integrity (`bin/`, `package.json`)
 

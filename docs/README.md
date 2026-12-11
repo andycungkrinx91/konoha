@@ -12,7 +12,7 @@ Single entry point for every live document. One topic, one source of truth. `doc
 | `architecture/canonical-api` | [architecture/CANONICAL-API.md](architecture/CANONICAL-API.md) | Authoritative exported API and MCP tool signatures |
 | `architecture/canonical-cli` | [architecture/CANONICAL-CLI.md](architecture/CANONICAL-CLI.md) | Authoritative CLI command tree and flags |
 | `architecture/canonical-naming` | [architecture/CANONICAL-NAMING.md](architecture/CANONICAL-NAMING.md) | Approved identifiers; blocks synonyms in code review |
-| `architecture/capabilities` | [architecture/CAPABILITY-MAP.md](architecture/CAPABILITY-MAP.md) | Capability to file to tool mapping for v2.2.30 |
+| `architecture/capabilities` | [architecture/CAPABILITY-MAP.md](architecture/CAPABILITY-MAP.md) | Capability to file to tool mapping for v2.2.31 |
 | `architecture/src-boundaries` | [architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md](architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md) | Issue #25 `src/` dependency audit: inventory, cycles, hubs, and the phased modularization plan |
 | `architecture/adr-layer-rules` | [adr/ADR-0001-v3-layer-rules.md](adr/ADR-0001-v3-layer-rules.md) | Accepted: the five layer rules and the direction dependencies may point, enforced by `scripts/check_layers.ts` |
 | `architecture/adr-contracts-package` | [adr/ADR-0002-contracts-package.md](adr/ADR-0002-contracts-package.md) | Accepted: why `packages/contracts` is separate, runtime-free, and TypeScript from day one |
@@ -22,15 +22,15 @@ Single entry point for every live document. One topic, one source of truth. `doc
 | `architecture/arena-combat-renderer` | [architecture/ARENA-COMBAT-RENDERER.md](architecture/ARENA-COMBAT-RENDERER.md) | The 90-second arena renderer: spec validation, procedural SVG frames, stems and storyboard authority |
 | `architecture/token-baseline` | [architecture/TOKEN-BASELINE.md](architecture/TOKEN-BASELINE.md) | Measured token footprints; Section 11.4 is the evidence for the 60–90% context-saving claim |
 | `workflows/diagrams` | [ALL-WORKFLOW-DIAGRAMS.md](ALL-WORKFLOW-DIAGRAMS.md) | End-to-end Mermaid flows for every workflow |
-| `workflows/yamanaka-2d` | [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) | Yamanaka 2D anime & motion production workflow (`/yamanaka`, `/api/v1/yamanaka/*`, 11-node Anime Story StateGraph) |
-| `workflows/yamanaka-3d` | [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) | Yamanaka 3D generative asset & live Blender workflow (`/3d/maker`, `/3d/setup`, `/api/v1/3d/*`, 16-node 3D StateGraph) |
+| `workflows/yamanaka-2d` | [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) | Yamanaka pure-script 2D/3D creative studio, 2D anime & motion workflow (`/yamanaka`, `/api/v1/yamanaka/*`) |
+| `workflows/yamanaka-3d` | [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) | Yamanaka 3D generative asset & headless Forma 3D workflow (`/3d/maker`, `/3d/setup`, `/api/v1/3d/*`, zero Blender) |
 | `architecture/generative-ui-dsl` | [architecture/GENERATIVE-UI-DSL.md](architecture/GENERATIVE-UI-DSL.md) | Opt-in runtime KUI-1 streaming UI DSL, Zod/XSS/URL guards, and 4-framework parity |
 
 ## Security
 
 | Topic key | Document | Answers |
 |---|---|---|
-| `security/architecture` | [SECURITY.md](SECURITY.md) | v2.2.30 ingress, auth, Telegram, and queue controls |
+| `security/architecture` | [SECURITY.md](SECURITY.md) | v2.2.31 ingress, auth, Telegram, and queue controls |
 | `security/database-isolation` | [security/DATABASE-ISOLATION-INVENTORY.md](security/DATABASE-ISOLATION-INVENTORY.md) | Which database every lab and skill may touch |
 | `security/kali-tools-provenance` | [security/DB-KALI-TOOLS-PROVENANCE.md](security/DB-KALI-TOOLS-PROVENANCE.md) | Provenance and disposition of every `kali_tools` row |
 | `security/red-skill-inventory` | [security/RED-SKILL-INVENTORY.md](security/RED-SKILL-INVENTORY.md) | Opt-in red pack contents and authorization model |

@@ -1,13 +1,13 @@
 <mxfile host="65bd71144e">
-    <diagram id="yamanaka-3d-workflow" name="Yamanaka 3D Asset &amp; Blender Workflow">
+    <diagram id="yamanaka-3d-workflow" name="Yamanaka 3D Asset &amp; Headless Forma 3D Workflow">
         <mxGraphModel dx="1200" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1720" pageHeight="1180" math="0" shadow="0">
             <root>
                 <mxCell id="0" />
                 <mxCell id="1" parent="0" />
-                <mxCell id="y3d-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Yamanaka 3D Generative Asset &amp; Live Blender Workflow" vertex="1">
+                <mxCell id="y3d-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Yamanaka 3D Generative Asset &amp; Headless Forma 3D Workflow" vertex="1">
                     <mxGeometry height="40" width="880" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="y3d-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Dedicated 3D pipeline: 16-node LangGraph StateGraph (text_to_3d, image_to_3d, dsl_direct, refine_mode), Three.js/Manifold CSG, 6-step Blender &amp; /api/v1/3d/* · v2.2.30" vertex="1">
+                <mxCell id="y3d-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Dedicated 3D pipeline: 16-node LangGraph StateGraph (text_to_3d, image_to_3d, dsl_direct, refine_mode), Headless Forma 3D + Three.js/Manifold fallback, pure-script 3d_image/3d_video &amp; /api/v1/3d/* · v2.2.31" vertex="1">
                     <mxGeometry height="28" width="1320" x="40" y="62" as="geometry" />
                 </mxCell>
 
@@ -23,11 +23,11 @@
                 <mxCell id="y3d-api" parent="y3d-lane-entry" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dbeafe;strokeColor=#2563eb;fontColor=#1e3a8a;fontStyle=1;" value="POST /api/v1/3d/generate&#10;POST /api/v1/3d/assets/:id/refine&#10;GET .../stream (SSE) | .../staging/:id/live.{glb,png}" vertex="1">
                     <mxGeometry height="72" width="440" x="740" y="48" as="geometry" />
                 </mxCell>
-                <mxCell id="y3d-setup" parent="y3d-lane-entry" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#e0e7ff;strokeColor=#6366f1;fontColor=#312e81;" value="Setup &amp; Models&#10;/api/v1/3d/setup/{status,install,models}&#10;/setup/blender/{launch,close}" vertex="1">
+                <mxCell id="y3d-setup" parent="y3d-lane-entry" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#e0e7ff;strokeColor=#6366f1;fontColor=#312e81;" value="Setup &amp; Creative API&#10;/api/v1/3d/setup/{status,install,models}&#10;/api/v1/yamanaka/creative/* (zero Blender)" vertex="1">
                     <mxGeometry height="72" width="360" x="1230" y="48" as="geometry" />
                 </mxCell>
 
-                <mxCell id="y3d-lane-spec" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#f5f3ff;strokeColor=#a78bfa;fontColor=#4c1d95;fontStyle=1;" value="2. Intake, Refine Fork, Reference Synthesis &amp; Pre-Blender Gate (src/workflow/yamanaka/graph.ts)" vertex="1">
+                <mxCell id="y3d-lane-spec" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#f5f3ff;strokeColor=#a78bfa;fontColor=#4c1d95;fontStyle=1;" value="2. Intake, Refine Fork, Reference Synthesis &amp; Pre-Forma Gate (src/workflow/yamanaka/graph.ts)" vertex="1">
                     <mxGeometry height="245" width="1640" x="40" y="270" as="geometry" />
                 </mxCell>
                 <mxCell id="y3d-init" parent="y3d-lane-spec" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#4c1d95;fontStyle=1;" value="init&#10;Create job, staging dirs&#10;&amp; compute selection" vertex="1">
@@ -51,17 +51,17 @@
                 <mxCell id="y3d-synth" parent="y3d-lane-spec" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#4c1d95;" value="synthesize_dsl&#10;model_router + dsl_parser" vertex="1">
                     <mxGeometry height="72" width="205" x="1015" y="148" as="geometry" />
                 </mxCell>
-                <mxCell id="y3d-valpre" parent="y3d-lane-spec" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ddd6fe;strokeColor=#6d28d9;fontColor=#3b0764;fontStyle=1;" value="validate_pre&#10;11-row scoreSpec&#10;(pre_blender_base)" vertex="1">
+                <mxCell id="y3d-valpre" parent="y3d-lane-spec" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ddd6fe;strokeColor=#6d28d9;fontColor=#3b0764;fontStyle=1;" value="validate_pre&#10;11-row scoreSpec&#10;(pre_forma_base)" vertex="1">
                     <mxGeometry height="88" width="215" x="1390" y="86" as="geometry" />
                 </mxCell>
 
-                <mxCell id="y3d-lane-build" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#ecfdf5;strokeColor=#6ee7b7;fontColor=#065f46;fontStyle=1;" value="3. Procedural Geometry Build &amp; 6-Step Live Agentic Blender Refinement (src/mcp/three_asset/)" vertex="1">
+                <mxCell id="y3d-lane-build" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#ecfdf5;strokeColor=#6ee7b7;fontColor=#065f46;fontStyle=1;" value="3. Headless Forma 3D Geometry Build &amp; Refinement (src/mcp/three_asset/forma_engine.ts)" vertex="1">
                     <mxGeometry height="210" width="1640" x="40" y="540" as="geometry" />
                 </mxCell>
-                <mxCell id="y3d-build" parent="y3d-lane-build" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="build_base&#10;scene_builder.ts + scene_csg.ts (Three.js/Manifold)&#10;export base.glb + validateGlbHeader&#10;publish live.glb + base_mesh_ready SSE" vertex="1">
+                <mxCell id="y3d-build" parent="y3d-lane-build" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="build_base&#10;forma_engine.ts (forma-3d / forma-mcp) + Three.js/Manifold fallback&#10;export base.glb + forma_preview.png + validateGlbHeader&#10;publish live.glb + base_mesh_ready SSE" vertex="1">
                     <mxGeometry height="120" width="380" x="40" y="55" as="geometry" />
                 </mxCell>
-                <mxCell id="y3d-blender" parent="y3d-lane-build" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="refine_blender (blender_refiner.ts + blender_live_worker.py)&#10;1. Import GLB  2. Weighted Normals &amp; Bevel  3. Smart UV&#10;4. Principled BSDF  5. 3-Point Studio &amp; Views  6. Final Export&#10;Singleton ~/.konoha/blender.lock + GPU/CPU failover" vertex="1">
+                <mxCell id="y3d-forma" parent="y3d-lane-build" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="refine_forma (nodeRefineForma + forma_engine.ts)&#10;Headless Forma-Pipe PBR + studio lighting + watertight pass&#10;Zero Blender dependency · forma_3d_headless / forma_3d_three_fallback&#10;Emits forma_agent_action SSE + optional 360° turntable MP4" vertex="1">
                     <mxGeometry height="120" width="490" x="500" y="55" as="geometry" />
                 </mxCell>
                 <mxCell id="y3d-inspect" parent="y3d-lane-build" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="inspect&#10;inspect_stage.ts + silhouette.ts&#10;Multi-view ratio &amp; preview check" vertex="1">
@@ -74,7 +74,7 @@
                 <mxCell id="y3d-lane-gate" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#fff7ed;strokeColor=#fdba74;fontColor=#9a3412;fontStyle=1;" value="4. Dual Repair Gates (MAX = 3 Pre + 3 Post), Promotion &amp; SQLite 3D Persistence" vertex="1">
                     <mxGeometry height="240" width="1640" x="40" y="775" as="geometry" />
                 </mxCell>
-                <mxCell id="y3d-valpost" parent="y3d-lane-gate" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffedd5;strokeColor=#ea580c;fontColor=#7c2d12;fontStyle=1;" value="validate_post&#10;Post-Blender 11-row scoreSpec&#10;Watertight manifold + quality ladder" vertex="1">
+                <mxCell id="y3d-valpost" parent="y3d-lane-gate" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffedd5;strokeColor=#ea580c;fontColor=#7c2d12;fontStyle=1;" value="validate_post&#10;Post-Forma 11-row scoreSpec&#10;Watertight manifold + quality ladder" vertex="1">
                     <mxGeometry height="96" width="300" x="40" y="72" as="geometry" />
                 </mxCell>
                 <mxCell id="y3d-repair-post" parent="y3d-lane-gate" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#78350f;fontStyle=1;" value="repair_post&#10;repairFromPostGate = true&#10;postRepairAttempts &lt; 3" vertex="1">
@@ -129,10 +129,10 @@
                 <mxCell id="y3d-e13" edge="1" parent="1" source="y3d-valpre" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;strokeColor=#d97706;" target="y3d-repair" value="repair (&lt;3)">
                     <mxGeometry relative="1" as="geometry" />
                 </mxCell>
-                <mxCell id="y3d-e14" edge="1" parent="1" source="y3d-build" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;" target="y3d-blender" value="base.glb">
+                <mxCell id="y3d-e14" edge="1" parent="1" source="y3d-build" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;" target="y3d-forma" value="base.glb">
                     <mxGeometry relative="1" as="geometry" />
                 </mxCell>
-                <mxCell id="y3d-e15" edge="1" parent="1" source="y3d-blender" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;" target="y3d-inspect" value="refined GLB + views">
+                <mxCell id="y3d-e15" edge="1" parent="1" source="y3d-forma" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;" target="y3d-inspect" value="refined GLB + views">
                     <mxGeometry relative="1" as="geometry" />
                 </mxCell>
                 <mxCell id="y3d-e16" edge="1" parent="1" source="y3d-inspect" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#d97706;" target="y3d-fix" value="fix">

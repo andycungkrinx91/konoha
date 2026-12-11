@@ -37,7 +37,7 @@ export const REMINDER = [
   'HITL Gate Rule (Gate 1 Plan Approval & Gate 2 Delivery Sign-Off): whenever `konoha.sannin` returns `status: "awaiting_human"` (or `hitlPending: true` / `hitl_gate`), STOP immediately, render `picker.preview` and invoke `picker.tool` with `picker.call` (or surface `picker.url`), and resume ONLY via `konoha.sannin({ task_dir, choice, refinement })` with the user answer verbatim (never omit `choice` or skip Gate 1/Gate 2).',
   'For `/<subagent-name> <prompt>`: execute ONLY the requested subagent directly according to its specialization (do NOT route through Sannin or full SDLC workflow), followed by mandatory Kage review before delivery.',
   'For normal messages without `/konoha` or `/<subagent-name>`: preserve the AI client native behavior without Konoha interception.',
-  'Within Konoha workflows: call konoha.find_skill first; code search via konoha code_search/code_symbol/code_impact; bounded file tools via konoha.read_file_head/range/file_info/get_file_structure/token_efficient_grep/find_files_clean;',
+  'Within Konoha workflows: call konoha.find_skill and konoha.get_skill BEFORE planning/coding; code search via konoha code_search/code_symbol/code_impact; bounded file tools via konoha.read_file_head/range/file_info/get_file_structure/token_efficient_grep/find_files_clean; prefix shell commands with rtk <cmd>; whenever konoha.sannin returns status="spawn_pending", spawn EVERY listed specialist via its exact spawn_directive (never write project code inline during spawn_pending); run aislop_scan / konoha.anti_slop (scan-only, 0 findings, 100/100; fix manually) before reporting;',
   '[TODO SYNC] Keep client native TODOs and walkthrough synchronized on every transition using client_todo_directive (TodoWrite/todowrite/update_plan/todo_write/task.md); on 100k input-token quota LangGraph compaction, resume directly from LATEST CONDITION CHECKPOINT;',
   'completion requires kage review (confidence >= 98%, ai_slop_findings = 0, aislop score 100/100) and @advisor approval review before final delivery sign-off. Keep @advisor idle from turn 0 (<= 8,192 tok/turn) to watch plan/TODO/goal compliance and directly steer drifted agents.'
 ].join(' ');
@@ -119,11 +119,11 @@ export function runWorkflowReminder(env: NodeJS.ProcessEnv = process.env): void 
 
   void detectActiveHookClient(env);
 
-  if (env.COMMANDCODE_HOOK_EVENT === 'SessionStart') {
+  if (env.COMMANDCODE_HOOK_EVENT === 'SessionStart' || env.COMMANDCODE_HOOK_EVENT === 'UserPromptSubmit') {
     process.stdout.write(JSON.stringify({
       suppressOutput: true,
       hookSpecificOutput: {
-        hookEventName: 'SessionStart',
+        hookEventName: env.COMMANDCODE_HOOK_EVENT,
         additionalContext: REMINDER
       }
     }) + '\n');

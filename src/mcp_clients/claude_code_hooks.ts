@@ -232,7 +232,7 @@ if (!isKonohaManaged) {
 const toolInput = input && input.tool_input;
 const command = toolInput && typeof toolInput.command === 'string' ? toolInput.command : '';
 if (!command) process.exit(0);
-const violation = checkCommandGuardrails(command);
+const violation = checkCommandGuardrails(command, { requireRtk: true });
 if (!violation) process.exit(0);
 const decision = {
   "decision": "block",

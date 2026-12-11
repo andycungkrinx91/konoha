@@ -8,11 +8,11 @@ tags:
   - internal
 ---
 
-# Konoha Maintenance (Developer-Only, v2.2.30)
+# Konoha Maintenance (Developer-Only, v2.2.31)
 
 Maintainer guide for the Konoha MCP Tools Orchestrator and shipped `konoha` runtime skill. Stored in `.agents/dev-skills/`, so `sync_skills.ts` and global client installers exclude it from every client skill tree.
 
-## v2.2.30 Codebase Stack
+## v2.2.31 Codebase Stack
 
 - **Core, CLI, Scripts & Tests (`src/`, `bin/`, `scripts/`, `tests/`, `dist/`):** 100% Pure TypeScript across `src/` (`410` `.ts` files), `bin/` (`70` `.ts`), `scripts/` (`66` `.ts`), `tests/` (`487` `.ts`), `packages/` (`289` `.ts`), and `apps/` (`73` `.ts` + `138` `.svelte`) (`0` tracked `.js`/`.cjs`/`.mjs` files; Node.js `>=24` runs `.ts` scripts/tests natively via type stripping), compiling via `pnpm build:ts` to `dist/src/` and `dist/bin/` (`package.json#bin.konoha = "dist/bin/cli.js"`), backed by `node:sqlite` (`PRAGMA user_version = 11`, `53` raw / `37` declared tables) and `@langchain/langgraph`.
 - **Workspace Monorepo & Layering (`packages/*`, `apps/*`):** ADR-0001/ADR-0002 pnpm workspace packages (`adapters`, `contracts`, `domain`, `kernel`, `motion`, `primitives`, plus `skills`) and app composition roots (`cli`, `mcp-server`, `web`) — `9` workspace packages / `19` workspace edges and `28` cross-domain edges (`pnpm check:layers --enforce`, `0` violations). Active HTTP/SSE/HITL implementation lives in `packages/adapters/src/http/` (`src/web_server.ts` is the entry/facade, `127.0.0.1:1404`).
@@ -35,7 +35,7 @@ The shipped runtime skill lives in `src/templates/skills/konoha/` alongside `con
 | Need | Reference |
 |---|---|
 | 36 cardinal invariants + guard files | [invariants](references/invariants.md) |
-| Past shipped traps (v2.2.17 → v2.2.30) | [history](references/history.md) |
+| Past shipped traps (v2.2.17 → v2.2.31) | [history](references/history.md) |
 | LangGraph StateGraph / worktrees / HITL | [workflow](references/workflow.md) |
 | Architecture map (TS, contracts, Svelte) | [architecture](references/architecture.md) |
 | Benchmark evidence | [benchmark](references/benchmark.md) |

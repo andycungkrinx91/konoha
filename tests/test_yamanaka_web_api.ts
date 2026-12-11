@@ -105,6 +105,7 @@ async function runTests() {
       port: server.address().port,
       host: '127.0.0.1',
       ...tokenState,
+      deriveCsrfToken: () => `csrf_${tokenState.sessionToken}`,
       getSvelteKitHandler: () => null
     };
     handleWebServerRequest(req, res, ctx).catch((err) => {
@@ -227,7 +228,14 @@ async function runTests() {
     tokenState.tokenRotatedAt = Date.now();
     tokenState.previousTokenExpiresAt = Date.now() + 5 * 60 * 1000;
 
-    const rotatedRes = await request(server, 'GET', '/api/v1/csrf');
+    const csrfRes = await request(server, 'GET', '/api/v1/csrf');
+    assert.strictEqual(csrfRes.statusCode, 200);
+    assert.strictEqual(csrfRes.json.csrf, true);
+    assert.strictEqual(csrfRes.json.token, 'csrf_rotated_token_2026');
+    assert.strictEqual(csrfRes.json.ttl_ms, 12 * 60 * 60 * 1000);
+    assert.ok(csrfRes.json.expires_at, 'Rotated CSRF response must expose expires_at');
+
+    const rotatedRes = await request(server, 'GET', '/api/v1/token');
     assert.strictEqual(rotatedRes.statusCode, 200);
     assert.strictEqual(rotatedRes.json.token, 'rotated_token_2026');
     assert.strictEqual(rotatedRes.json.ttl_ms, 12 * 60 * 60 * 1000);
@@ -244,6 +252,43 @@ async function runTests() {
     });
     assert.strictEqual(expiredGraceRes.statusCode, 403, 'Expired grace token must be rejected with 403');
     console.log('  ✓ 12-hour rotation, grace window & post-grace rejection verified.');
+
+    console.log('\n--- 9. Testing Blender removal (410) & Yamanaka Pure-Script Creative Studio API ---');
+    const authHeaders = { 'x-konoha-web-token': 'rotated_token_2026' };
+    assert.strictEqual(statusRes.json.blender_removed, true, 'setup/status must report blender_removed=true');
+    assert.ok(statusRes.json.toolchain.components.forma_3d, 'setup/status must expose forma_3d component');
+
+    const blenderLaunchRes = await request(server, 'POST', '/api/v1/3d/setup/blender/launch', {}, authHeaders);
+    assert.strictEqual(blenderLaunchRes.statusCode, 410, 'Retired Blender launch endpoint must return 410 Gone');
+
+    const stylesRes = await request(server, 'GET', '/api/v1/yamanaka/creative/styles', null, authHeaders);
+    assert.strictEqual(stylesRes.statusCode, 200);
+    assert.strictEqual(stylesRes.json.success, true);
+    assert.strictEqual(stylesRes.json.blender_removed, true);
+    assert.ok(Array.isArray(stylesRes.json.styles) && stylesRes.json.styles.length >= 7);
+    assert.deepStrictEqual(stylesRes.json.output_types, ['2d_image', '2d_video', '3d_image', '3d_video']);
+
+    const gen2dRes = await request(server, 'POST', '/api/v1/yamanaka/creative/generate', {
+      prompt: 'Floating celestial torii shrine under comet rain',
+      output_type: '2d_image',
+      art_style: 'makoto_shinkai',
+      width: 640,
+      height: 360
+    }, authHeaders);
+    assert.strictEqual(gen2dRes.statusCode, 200, `2D creative generate failed: ${gen2dRes.body}`);
+    assert.strictEqual(gen2dRes.json.success, true);
+    assert.strictEqual(gen2dRes.json.blender_used, false);
+    assert.strictEqual(gen2dRes.json.output_type, '2d_image');
+    assert.ok(gen2dRes.json.image_url, '2D creative generate must return image_url');
+    assert.ok(gen2dRes.json.svg_url, '2D creative generate must return svg_url');
+    assert.ok(gen2dRes.json.script_url, '2D creative generate must return script_url');
+
+    const img2dRes = await request(server, 'GET', gen2dRes.json.image_url, null, authHeaders);
+    assert.strictEqual(img2dRes.statusCode, 200);
+    const svg2dRes = await request(server, 'GET', gen2dRes.json.svg_url, null, authHeaders);
+    assert.strictEqual(svg2dRes.statusCode, 200);
+    assert.ok(svg2dRes.body.includes('<svg'), 'SVG artifact must be valid SVG markup');
+    console.log('  ✓ Headless Forma 3D setup, 410 Blender retirement & Pure-Script Creative Studio API verified.');
 
     console.log('\n✔ All 3D Web API endpoint tests passed 100%!\n');
   } finally {

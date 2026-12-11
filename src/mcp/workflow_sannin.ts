@@ -217,7 +217,7 @@ function routeByKeywordsWithPrompt(
       bestAgent = 'anbu';
     } else if (!hasNonScaffoldConstraint(effectiveText) && /\b(frontend|ui|css|html|tailwind|component|react|vue|svelte|ecommerce|storefront|shop|catalog|website)\b/i.test(promptLower)) {
       bestAgent = 'jonin';
-    } else if (/\b(3d|blender|manifold|glb|gltf|three\.js|threejs|mesh|procedural 3d|spatial)\b/i.test(promptLower)) {
+    } else if (/\b(3d|2d\s+art|2d\s+anime|forma|manifold|glb|gltf|three\.js|threejs|mesh|procedural 3d|spatial|yamanaka)\b/i.test(promptLower)) {
       bestAgent = 'yamanaka';
     } else {
       bestAgent = 'kage';
@@ -280,7 +280,13 @@ function _collectRoutedSkills(effPrompt: string, selectedAgent: string, sharedCo
     );
     _mergeUnique(routedSkills, autoLoaded);
     _mergeUnique(routedSkills, resolveFrontendRoutedRefs(effPrompt, selectedAgent));
-    const agentRow = conn.prepare('SELECT skills FROM agents WHERE name = ? OR name = ?').get(selectedAgent, `mcp_${selectedAgent}`) as
+    const dbAgent = selectedAgent.replace(/-/g, '_');
+    const agentRow = conn.prepare('SELECT skills FROM agents WHERE name = ? OR name = ? OR name = ? OR name = ?').get(
+      selectedAgent,
+      dbAgent,
+      `mcp_${selectedAgent}`,
+      `mcp_${dbAgent}`
+    ) as
       | { skills?: string }
       | undefined;
     _extractAgentSkills(agentRow, routedSkills);

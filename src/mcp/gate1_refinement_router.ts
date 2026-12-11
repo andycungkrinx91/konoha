@@ -48,7 +48,7 @@ const ARTIFACT_PATH_RE = /\b(?:docs|reports?|output|artifacts?)\/[\w./-]+\.(?:pd
 const SIGNAL_OVERRIDE_TABLE: ReadonlyArray<[readonly string[], string]> = [
   [['buffer overflow', 'memory allocator', 'memory leak', 'allocator', 'segfault', 'core dump', 'valgrind', 'clang', 'c++'], 'anbu'],
   [['prd', 'write a prd', 'technical doc', 'write the doc', 'draft the doc', 'write docs', 'write a spec'], 'tokubetsu_jonin'],
-  [['text-to-3d', 'image-to-3d', 'blender headless', 'manifold-3d', 'export glb', '3d model'], 'yamanaka'],
+  [['text-to-3d', 'image-to-3d', 'forma-3d', 'forma 3d', 'manifold-3d', 'export glb', '3d model', '2d anime', 'cinematic 2d', 'pure script 3d', 'pure script 2d'], 'yamanaka'],
   [['security audit', 'penetration test', 'pentest', 'red team', 'blue team', 'vulnerability scan', 'vuln scan', 'cve audit', 'owasp', 'security review', 'exploit verification', 'guardian scan', 'security assessment', 'cve', 'zero cve', 'security hole', 'vulnerability'], 'akatsuki']
 ];
 
@@ -196,7 +196,8 @@ export function applyGate1RefinementToStatus(
   status.phase = 'plan';
   status.assigned_agent = rerouted.leadAgent;
   status.selected_agent = rerouted.leadAgent;
-  if (rerouted.nonScaffold || rerouted.securityAudit || rerouted.explicitAgents.length > 0) {
+  const hasFeedback = Boolean(String(feedbackNotes || '').trim());
+  if (hasFeedback || rerouted.nonScaffold || rerouted.securityAudit || rerouted.explicitAgents.length > 0) {
     delete status.plan;
     status.tasks = [];
     if (rerouted.explicitAgents.length > 1) {
@@ -328,21 +329,21 @@ export function buildDomainSpecializedTasks(opts: {
       {
         id: 'task_1',
         agent: 'yamanaka',
-        task: `Synthesize Stage-1 watertight 3D geometry/spatial assets and render preview for: ${opts.goal}`,
+        task: `Synthesize pure-script 2D cinematic art/video or headless Forma-3D watertight geometry/image/video for: ${opts.goal}`,
         status: 'pending',
         priority: 'high'
       },
       {
         id: 'task_2',
         agent: 'yamanaka',
-        task: 'Run Stage-2 spatial refinement, mesh/manifold validation, and output verification.',
+        task: 'Run artistic quality refinement, Forma-3D manifold/render verification (zero Blender), and pure-script media export.',
         status: 'pending',
         priority: 'high'
       },
       {
         id: 'task_3',
         agent: 'kage',
-        task: 'Verify spatial deliverables and complete Kage final delivery gate (>= 98% confidence).',
+        task: 'Verify creative/spatial deliverables and complete Kage final delivery gate (>= 98% confidence).',
         status: 'pending',
         priority: 'medium'
       }
@@ -376,4 +377,68 @@ export function buildDomainSpecializedTasks(opts: {
   }
 
   return null;
+}
+
+const PLAN_STOP_WORDS = new Set([
+  'about', 'after', 'again', 'agent', 'agents', 'already', 'also', 'because', 'before',
+  'being', 'build', 'change', 'changes', 'check', 'code', 'create', 'current', 'deep',
+  'ensure', 'every', 'feature', 'file', 'files', 'find', 'finding', 'from', 'full',
+  'have', 'here', 'into', 'just', 'konoha', 'make', 'more', 'need', 'needs', 'only',
+  'other', 'please', 'project', 'prompt', 'properly', 'really', 'report', 'reported',
+  'rule', 'rules', 'should', 'some', 'task', 'tasks', 'that', 'their', 'them', 'then',
+  'there', 'these', 'they', 'this', 'using', 'version', 'want', 'what', 'when', 'where',
+  'which', 'while', 'whole', 'will', 'with', 'work', 'workflow', 'workflows', 'your'
+]);
+
+function _extractDomainTokens(text: string): string[] {
+  const cleaned = String(text || '')
+    .replace(/^(?:\/?konoha\b|\/?@(?:sannin|kage|genin|jonin|anbu|chunin|akatsuki|tokubetsu[-_]jonin|yamanaka)\b)\s*/i, '')
+    .toLowerCase();
+  const matches = cleaned.match(/[a-z0-9][a-z0-9._/-]{3,}/g) || [];
+  const unique: string[] = [];
+  for (const tok of matches) {
+    const norm = tok.replace(/^[._/-]+|[._/-]+$/g, '');
+    if (norm.length < 4 || PLAN_STOP_WORDS.has(norm) || /^\d+$/.test(norm)) continue;
+    if (!unique.includes(norm)) unique.push(norm);
+  }
+  return unique;
+}
+
+/**
+ * Returns false when an existing user-authored workspace PLAN.md clearly belongs
+ * to a previous unrelated task so Gate 1 compiles a fresh plan for the current prompt.
+ */
+export function workspacePlanMatchesPrompt(planContent: string, rawPrompt: string): boolean {
+  const promptTokens = _extractDomainTokens(rawPrompt);
+  if (promptTokens.length === 0) return true;
+  const planLower = String(planContent || '').toLowerCase();
+  let hits = 0;
+  for (const tok of promptTokens) {
+    if (planLower.includes(tok)) hits += 1;
+  }
+  const ratio = hits / promptTokens.length;
+  if (promptTokens.length <= 3) return hits >= 1;
+  return hits >= 2 && ratio >= 0.35;
+}
+
+/**
+ * Splits a multi-sentence or multi-clause user prompt into concrete requirement
+ * statements so PLAN.md captures every distinct item the user requested.
+ */
+export function extractPromptRequirementClauses(goal: string): string[] {
+  const raw = String(goal || '').trim();
+  if (!raw) return [];
+  const pieces = raw
+    .split(/(?:\r?\n+|\.(?=\s+[A-Za-z0-9/])|;\s+)/)
+    .map((s) => s.replace(/^[-*•\d.)\s]+/, '').trim())
+    .filter((s) => s.length >= 12);
+  const deduped: string[] = [];
+  for (const piece of pieces) {
+    const clipped = piece.length > 260 ? `${piece.slice(0, 257)}...` : piece;
+    if (!deduped.some((existing) => existing.toLowerCase() === clipped.toLowerCase())) {
+      deduped.push(clipped);
+    }
+    if (deduped.length >= 12) break;
+  }
+  return deduped;
 }

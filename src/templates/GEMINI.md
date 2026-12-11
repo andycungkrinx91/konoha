@@ -15,7 +15,7 @@
 NEVER run destructive commands (`rm -rf`, `DROP`, `git reset`) or view secrets (`.env*`).
 
 <!-- KONOHA-CONTRACT-START -->
-## Konoha runtime contract (2.2.30)
+## Konoha runtime contract (2.2.31)
 main agent on Antigravity IDE/CLI.
 - **Scope**: `/konoha`/`/@<ninja>` (sticky); else normal.
 - **Konoha is mandatory**: `find_skill`/`get_skill`; no raw cat/grep.

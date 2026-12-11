@@ -43,7 +43,7 @@ export const TOOL_DEFAULT_AGENTS: Readonly<Record<string, string>> = {
   security_scan: 'akatsuki',
   yamanaka: 'yamanaka',
   yamanaka_3d: 'yamanaka',
-  blender_edit: 'yamanaka',
+  forma_refine: 'yamanaka',
   spatial_verify: 'yamanaka',
   genin: 'genin',
   read_file_head: 'genin',

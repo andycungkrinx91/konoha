@@ -88,7 +88,8 @@ function _executePromotion(
 
   assetStmt.run(
     asset.asset_id, asset.job_id, asset.nonce, asset.display_name, asset.source_mode, asset.profile,
-    asset.quality_preset, asset.domain_archetype, asset.dsl_version, asset.refinement_backend,
+    asset.quality_preset, asset.domain_archetype, asset.dsl_version,
+    asset.refinement_backend === 'dcc_mcp_blender' ? 'dcc_mcp_blender' : 'deterministic_only',
     asset.blender_version || null, asset.dcc_mcp_version || null, normEffectiveMode, asset.model_used || null, asset.vertex_count,
     asset.triangle_count, asset.is_watertight_manifold ? 1 : 0, asset.pre_blender_score || 0.0,
     asset.post_blender_score || 0.0, asset.input_tokens || 0, asset.output_tokens || 0, asset.total_tokens || 0,

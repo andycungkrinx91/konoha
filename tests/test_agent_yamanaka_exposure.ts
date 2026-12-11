@@ -89,8 +89,8 @@ async function run() {
 
   // Queue worker detection, /konoha command body, and global skill signature check
   const worker = require('../dist/src/queue/worker');
-  assert.strictEqual(worker.detectExecutingAgent('/yamanaka render chair'), '3D Specialist Yamanaka');
-  assert.strictEqual(worker.detectExecutingAgent('', '[❖ Yamanaka] active'), '3D Specialist Yamanaka');
+  assert.strictEqual(worker.detectExecutingAgent('/yamanaka render chair'), '2D & 3D Art Specialist Yamanaka');
+  assert.strictEqual(worker.detectExecutingAgent('', '[❖ Yamanaka] active'), '2D & 3D Art Specialist Yamanaka');
 
   const { KONOHA_COMMAND_BODY } = require('../dist/src/client_commands');
   assert.ok(KONOHA_COMMAND_BODY.includes('yamanaka'), 'KONOHA_COMMAND_BODY must include yamanaka');

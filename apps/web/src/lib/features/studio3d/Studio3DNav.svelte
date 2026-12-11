@@ -17,7 +17,7 @@
       id: 'setup',
       href: '/3d/setup',
       label: 'Toolchain & Hardware',
-      summary: 'Verify local GPU, iGPU, CPU fallback, Blender, and DCC-MCP bridge'
+      summary: 'Verify local GPU, iGPU, CPU fallback, and Headless Forma 3D engine'
     }
   ];
 

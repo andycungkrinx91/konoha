@@ -8,7 +8,7 @@
  * - Skip/disable env flags (`KONOHA_SKIP_FORMA_INSTALL`, `KONOHA_FORMA_DISABLE`)
  * - Managed prefix binary discovery (`~/.konoha/tools/forma/node_modules/.bin/forma-3d`)
  * - Non-blocking offline/failure fallback to `npx -y forma-3d` on fresh install and upgrade
- * - Wiring into `bin/commands/init.ts`, `bin/commands/upgrade.ts`, and `blender_installer.ts`
+ * - Wiring into `bin/commands/init.ts`, `bin/commands/upgrade.ts`, and `doctor_3d.ts`
  */
 
 const assert = require('assert');
@@ -24,7 +24,7 @@ const {
   resolveInstalledFormaBinary
 } = require('../dist/src/forma_installer');
 const { getFormaStatus } = require('../dist/src/mcp/three_asset/forma_engine');
-const { getToolchainStatus } = require('../dist/src/mcp/three_asset/blender_installer');
+const { get3DStatus } = require('../dist/src/doctor_3d');
 
 const TMP_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-forma-installer-'));
 
@@ -114,11 +114,9 @@ function runTests(): void {
   assert.strictEqual(refreshWithExisting.binaryPath, fakeBinPath);
   console.log('  ✓ Non-blocking offline fallback and upgrade preservation verified');
 
-  // Toolchain status exposes forma_3d component for Web UI /3d/setup
-  const toolchain = getToolchainStatus();
-  assert.ok(toolchain.components && toolchain.components.forma_3d, 'Toolchain status must include components.forma_3d');
-  assert.strictEqual(toolchain.components.forma_3d.name, 'Forma (forma-3d / forma-mcp)');
-  assert.strictEqual(typeof toolchain.components.forma_3d.available, 'boolean');
+  // Doctor 3D status exposes headless forma engine for CLI & Web UI /3d/setup
+  const status3d = get3DStatus();
+  assert.ok(status3d.forma && typeof status3d.forma.available === 'boolean', 'Doctor 3D status must include headless forma state');
 
   // Fresh install and upgrade entrypoints wire forma_installer
   const initSrc = fs.readFileSync(path.resolve(__dirname, '../bin/commands/init.ts'), 'utf8');

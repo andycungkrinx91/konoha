@@ -255,7 +255,7 @@ async function _executeTaskBranchConcurrently(
       });
       let parsedMcp: {
         agent?: string; model?: string; spawn_directive?: unknown; spawn_error?: unknown;
-        advisor_steers_delivered?: Array<Record<string, unknown>>; langgraph?: unknown;
+        advisor_steers_delivered?: Array<Record<string, unknown>>; langgraph?: unknown; langchain?: unknown;
       } = {};
       try { parsedMcp = JSON.parse(rawMcp); } catch (_) { parsedMcp = {}; }
       const { steers: combinedSteers, steeringDirective } = _collectDirectiveSteers(
@@ -291,6 +291,7 @@ async function _executeTaskBranchConcurrently(
         pending_advisor_steers: combinedSteers.length > 0 ? combinedSteers : undefined,
         steering_directive: steeringDirective,
         langgraph: parsedMcp.langgraph || langgraph,
+        langchain: parsedMcp.langchain || undefined,
         summary: isRealFailure
           ? String(deferredSpawnFailure?.error || `Child spawn failed for @${targetAgent} (${task.id})`)
           : `Spawn directive prepared for @${targetAgent} slice (${task.id}); no child process was started by the MCP runner`,

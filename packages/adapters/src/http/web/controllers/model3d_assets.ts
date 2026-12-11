@@ -86,7 +86,7 @@ function _handleDownloadAssetFile(res: ServerResponse, assetId: string, format: 
 
 const ACTIVE_JOB_STAGES = new Set([
   'pending', 'synthesizing_spec', 'parsing_dsl', 'building_base_mesh',
-  'validating_base_mesh', 'refining_blender', 'validating_final_asset',
+  'validating_base_mesh', 'refining_forma', 'validating_final_asset',
   'generating_previews', 'promoting_asset', 'recovering'
 ]);
 
@@ -185,7 +185,7 @@ async function _handleLiveStagingPng(res: ServerResponse, jobId: string): Promis
       conn.close();
     }
     if (!resolved || !fs.existsSync(resolved.absPath)) {
-      return sendJson(res, 404, { success: false, error: `Live Blender render not ready for job '${jobId}'` });
+      return sendJson(res, 404, { success: false, error: `Headless Forma 3D render not ready for job '${jobId}'` });
     }
     res.writeHead(200, {
       'Content-Type': 'image/png',

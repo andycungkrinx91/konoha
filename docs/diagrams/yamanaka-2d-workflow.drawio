@@ -4,17 +4,17 @@
             <root>
                 <mxCell id="0" />
                 <mxCell id="1" parent="0" />
-                <mxCell id="y2d-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Yamanaka 2D Anime &amp; Motion Production Workflow" vertex="1">
+                <mxCell id="y2d-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Yamanaka 2D Cinematic Art, Anime &amp; Motion Production Workflow" vertex="1">
                     <mxGeometry height="40" width="840" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="y2d-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Dedicated 2D pipeline: Anime Story StateGraph (11 nodes, 5 routers), 4-stem FFmpeg audio, Threlte WebGL2 renderer &amp; /api/v1/yamanaka/* · v2.2.30" vertex="1">
+                <mxCell id="y2d-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Pure-script 2D/3D Creative Studio (7 styles, 4 modes) + Anime Story StateGraph (11 nodes, 5 routers), 4-stem FFmpeg audio, Threlte WebGL2 &amp; /api/v1/yamanaka/* · v2.2.31" vertex="1">
                     <mxGeometry height="28" width="1120" x="40" y="62" as="geometry" />
                 </mxCell>
 
-                <mxCell id="y2d-lane-entry" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#eff6ff;strokeColor=#93c5fd;fontColor=#1e3a8a;fontStyle=1;" value="1. Entry Surfaces: Web UI (/yamanaka, 2D-Only) &amp; Studio API (/api/v1/yamanaka/*)" vertex="1">
+                <mxCell id="y2d-lane-entry" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#eff6ff;strokeColor=#93c5fd;fontColor=#1e3a8a;fontStyle=1;" value="1. Entry Surfaces: Web UI (/yamanaka) &amp; Studio/Creative API (/api/v1/yamanaka/*)" vertex="1">
                     <mxGeometry height="150" width="1600" x="40" y="100" as="geometry" />
                 </mxCell>
-                <mxCell id="y2d-caller" parent="y2d-lane-entry" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dbeafe;strokeColor=#2563eb;fontColor=#1e3a8a;fontStyle=1;" value="Web UI (/yamanaka)&#10;Storyboard &amp; 2D Anime (AnimeStorySpec)" vertex="1">
+                <mxCell id="y2d-caller" parent="y2d-lane-entry" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dbeafe;strokeColor=#2563eb;fontColor=#1e3a8a;fontStyle=1;" value="Web UI (/yamanaka)&#10;Pure-Script 2D/3D Studio + AnimeStorySpec" vertex="1">
                     <mxGeometry height="74" width="230" x="30" y="50" as="geometry" />
                 </mxCell>
                 <mxCell id="y2d-caps" parent="y2d-lane-entry" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#e0e7ff;strokeColor=#6366f1;fontColor=#312e81;" value="GET /api/v1/yamanaka/capabilities&#10;compute_selector + FFmpeg/Chromium probes" vertex="1">

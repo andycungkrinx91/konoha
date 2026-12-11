@@ -643,7 +643,7 @@ function cleanKonohaRuntimeDir(options: { targetDir?: string; srcDir?: string; s
 
   cleanTmpScratchEntries(path.join(target, 'tmp'), result);
 
-  const preserveDirs = new Set(['transformers_cache', 'node_modules', 'vendor', 'searxng', 'assets', 'apps', 'dist', 'packages', 'migrations', 'queue', '.agents', 'tmp', 'patches', 'docs', 'backups', 'live_agents', '3d-output', 'aislop', 'akatsuki-lab', 'blender_queue']);
+  const preserveDirs = new Set(['transformers_cache', 'node_modules', 'vendor', 'searxng', 'assets', 'apps', 'dist', 'packages', 'migrations', 'queue', '.agents', 'tmp', 'patches', 'docs', 'backups', 'live_agents', '3d-output', 'aislop', 'akatsuki-lab']);
   const preserveFiles = new Set(['konoha.db', 'konoha.db-wal', 'konoha.db-shm', 'package.json', 'pnpm-lock.yaml', 'web_token', 'bridges.json', 'konoha-bridge.json', 'config.json', 'akatsuki_config.json', '.python_cmd', '.node_exec_path', '.package_root', '.deploy-fingerprint', '.auto_setup_state.json', '.autosetup-done', '.gitignore']);
 
   let entries: fs.Dirent[] = [];

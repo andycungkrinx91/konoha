@@ -56,6 +56,11 @@ let currentOffset = 0;
 let _pollLoopPromise: Promise<void> | null = null;
 let _pollGeneration = 0;
 let _pollAbortController: AbortController | null = null;
+let _webhookClearedForToken = '';
+const _updateFailureCounts = new Map<number, number>();
+const MAX_UPDATE_RETRIES = 3;
+const _pendingCustomGateByChat = new Map<string, { taskId: string; expiresAt: number }>();
+const CUSTOM_GATE_TTL_MS = 10 * 60 * 1000;
 
 function isPollerRunning(): boolean {
   return isRunning;
@@ -90,7 +95,7 @@ async function _handleHelpCommand(chatId: number | string): Promise<void> {
     '• <b>/tokubetsu_jonin &lt;prompt&gt;</b> - Scribe (Tech docs, specs & reports)',
     '• <b>/sannin &lt;prompt&gt;</b>  - Master Orchestrator (Triage & planning)',
     '• <b>/akatsuki &lt;prompt&gt;</b> - Security Specialist (Red/Blue team ops)',
-    '• <b>/yamanaka &lt;prompt&gt;</b> - 3D Specialist (Generative 3D, Blender refinement)',
+    '• <b>/yamanaka &lt;prompt&gt;</b> - 2D/3D Art Specialist (Headless Forma 3D &amp; cinematic 2D art/video)',
     '',
     '<i>You can also send any plain message directly to queue it as a prompt.</i>',
     '━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
@@ -240,7 +245,7 @@ const AGENT_SUBCOMMANDS: Record<string, { name: string; defaultPrompt: string; i
   'tokubetsu-jonin': { name: 'Scribe Tokubetsu Jonin', defaultPrompt: 'Execute Tokubetsu Jonin technical documentation and report generation', icon: '⬡' },
   sannin: { name: 'Master Orchestrator Sannin', defaultPrompt: 'Execute Sannin task triage and multi-agent workflow orchestration', icon: '✧' },
   akatsuki: { name: 'Security Specialist Akatsuki', defaultPrompt: 'Execute Akatsuki security audit and isolated red-team verification', icon: '☠️' },
-  yamanaka: { name: '3D Specialist Yamanaka', defaultPrompt: 'Execute Yamanaka generative 3D synthesis and Blender refinement', icon: '✎' }
+  yamanaka: { name: '2D & 3D Art Specialist Yamanaka', defaultPrompt: 'Execute Yamanaka pure-script 2D cinematic art and headless Forma 3D synthesis', icon: '✎' }
 };
 
 function _countIndexedSkills(): string {
@@ -359,6 +364,44 @@ async function _handlePromptEnqueue(rawText: string, chatId: number | string, ms
   await notifierModule.sendTelegramMessage(reply, { force: true, chat_id: chatId, parse_mode: 'HTML' });
 }
 
+async function _applyPendingCustomGateReply(incomingChatId: string, chatId: string | number, rawText: string): Promise<{ handled: boolean; response?: unknown }> {
+  const pendingCustom = _pendingCustomGateByChat.get(incomingChatId);
+  if (!pendingCustom) return { handled: false };
+  _pendingCustomGateByChat.delete(incomingChatId);
+  if (Date.now() > pendingCustom.expiresAt || rawText.startsWith('/')) return { handled: false };
+  const task = sdlcTyped.getTask(pendingCustom.taskId);
+  if (!task) return { handled: false };
+  const outcome = tryApplyWorkflowGateVerdict(task, false, rawText);
+  if (outcome.handled) {
+    const msg = outcome.ok
+      ? `<b>✍️ [CUSTOM REFINEMENT APPLIED]</b>\nTask <code>${escapeHtml(task.id)}</code> updated (status: <b>${escapeHtml(outcome.newStatus || task.status)}</b>).`
+      : `<b>⚠️ [REFINEMENT REJECTED]</b>\nTask <code>${escapeHtml(task.id)}</code>: ${escapeHtml(outcome.error || 'Failed to apply refinement')}`;
+    return { handled: true, response: await notifierModule.sendTelegramMessage(msg, { force: true, chat_id: chatId, parse_mode: 'HTML' }) };
+  }
+  const existingEvidence = task.evidence && typeof task.evidence === 'object' ? task.evidence : undefined;
+  sdlcTyped.updateTask(task.id, {
+    status: task.status === 'pending_human_signoff' ? 'remediating' : 'pending_plan_approval',
+    evidence: { ...existingEvidence, custom_refinement: rawText }
+  });
+  return {
+    handled: true,
+    response: await notifierModule.sendTelegramMessage(`<b>✍️ [CUSTOM REFINEMENT RECORDED]</b>\nTask <code>${escapeHtml(task.id)}</code> refinement saved.`, { force: true, chat_id: chatId, parse_mode: 'HTML' })
+  };
+}
+
+async function _clearWebhookOn409(token: string): Promise<void> {
+  if (_webhookClearedForToken === token) return;
+  _webhookClearedForToken = token;
+  try {
+    await fetch(`${String(getConfigValue('telegram_api_url'))}/bot${token}/deleteWebhook?drop_pending_updates=false`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(8000)
+    });
+  } catch (delErr) {
+    swallow(delErr, 'telegram.poller.deleteWebhookOn409');
+  }
+}
+
 /**
  * Handle an incoming authorized message.
  */
@@ -372,6 +415,9 @@ async function handleMessage(msg: TelegramMessage | null | undefined): Promise<u
 
   const rawText = msg.text.trim();
   const chatId = msg.chat.id;
+
+  const customOutcome = await _applyPendingCustomGateReply(incomingChatId, chatId, rawText);
+  if (customOutcome.handled) return customOutcome.response;
 
   if (rawText.startsWith('/help') || rawText.startsWith('/start')) {
     return _handleHelpCommand(chatId);
@@ -444,6 +490,7 @@ async function pollOnce(token: string, timeout = 30, externalSignal?: AbortSigna
     });
     if (!res.ok) {
       process.stderr.write(`[telegram poller] getUpdates HTTP ${res.status}\n`);
+      if (res.status === 409) await _clearWebhookOn409(token);
       return [];
     }
     const data = await res.json() as { ok?: boolean; result?: TelegramUpdate[]; description?: string };
@@ -496,6 +543,7 @@ async function handleCallbackQuery(cb: TelegramCallbackQuery | null | undefined)
     const newStatus = task.status === 'pending_human_signoff' ? 'remediating' : 'blocked';
     await applyTaskVerdict(taskId, newStatus, false, cb, targetMsg);
   } else if (action === 'custom') {
+    _pendingCustomGateByChat.set(incomingChatId, { taskId, expiresAt: Date.now() + CUSTOM_GATE_TTL_MS });
     await notifierModule.answerCallbackQuery(cb.id, `Type your instruction for ${taskId} as your next message.`);
     if (chatId !== undefined) {
       await notifierModule.sendTelegramMessage(
@@ -510,8 +558,19 @@ async function handleCallbackQuery(cb: TelegramCallbackQuery | null | undefined)
 
 async function _processSingleUpdate(update: TelegramUpdate, allowedChatId: string): Promise<void> {
   const advanceOffset = (): void => {
+    _updateFailureCounts.delete(update.update_id);
     if (update.update_id >= currentOffset) {
       currentOffset = update.update_id + 1;
+    }
+  };
+  const recordFailureOrSkip = (label: string, err: unknown): void => {
+    const count = (_updateFailureCounts.get(update.update_id) || 0) + 1;
+    process.stderr.write(`[telegram poller] ${label} (attempt ${count}/${MAX_UPDATE_RETRIES}): ${(err as Error).message}\n`);
+    if (count >= MAX_UPDATE_RETRIES) {
+      process.stderr.write(`[telegram poller] Skipping poison update #${update.update_id} after ${count} failures.\n`);
+      advanceOffset();
+    } else {
+      _updateFailureCounts.set(update.update_id, count);
     }
   };
 
@@ -523,7 +582,7 @@ async function _processSingleUpdate(update: TelegramUpdate, allowedChatId: strin
         await handleCallbackQuery(cb);
         advanceOffset();
       } catch (cbErr) {
-        process.stderr.write(`[telegram poller] Callback query error: ${(cbErr as Error).message}\n`);
+        recordFailureOrSkip('Callback query error', cbErr);
       }
     } else {
       advanceOffset();
@@ -548,7 +607,7 @@ async function _processSingleUpdate(update: TelegramUpdate, allowedChatId: strin
     await handleMessage(msg);
     advanceOffset();
   } catch (handleErr) {
-    process.stderr.write(`[telegram poller] Message handling error: ${(handleErr as Error).message}\n`);
+    recordFailureOrSkip('Message handling error', handleErr);
   }
 }
 

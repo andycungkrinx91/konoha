@@ -313,7 +313,7 @@ export interface WorkflowDomainFacade {
 }
 
 export interface QueueDomainFacade {
-  startWorker(options?: { intervalMs?: number }): void;
+  startWorker(options?: { intervalMs?: number; unref?: boolean }): void;
   stopWorker(): void;
   isWorkerRunning(): boolean;
   pollAndExecute(): Promise<void>;

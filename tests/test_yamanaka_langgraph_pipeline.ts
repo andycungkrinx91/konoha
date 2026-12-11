@@ -21,6 +21,7 @@ const QA_ROOT = path.join(os.tmpdir(), `konoha-qa-langgraph-3d-${Date.now()}`);
 fs.mkdirSync(QA_ROOT, { recursive: true });
 
 const testDbPath = path.join(QA_ROOT, 'test_lg.db');
+process.env.NODE_ENV = 'test';
 process.env.KONOHA_DB_PATH = testDbPath;
 process.env.KONOHA_3D_OUTPUT_DIR = path.join(QA_ROOT, '3d-output');
 
@@ -173,39 +174,7 @@ async function testRepairPathRunsFix() {
   console.log('  ✓ D3: repair runs fix, re-scores, and the pre-gate genuinely fails when the spec does.');
 }
 
-async function testFailedResultCannotBeReportedAsRefinement() {
-  console.log('\n  D4: a failed live result can never be reported as a successful refinement');
-  const { resolveResultOutcome } = require('../dist/src/mcp/three_asset/blender_refiner');
-  for (const result of [{ success: false }, { success: false, error: '' }, { success: false, error: '   ' }, { success: false, error: null }, { success: false, error: 42 }]) {
-    const outcome = resolveResultOutcome(result);
-    assert.strictEqual(outcome.code, 1, `success:false must exit non-zero (${JSON.stringify(result)})`);
-    assert.ok(typeof outcome.error === 'string' && outcome.error.trim().length > 0, 'success:false must always carry a non-null error');
-  }
-  assert.strictEqual(resolveResultOutcome({ success: false, error: 'step_2_modify_mesh raised' }).error, 'step_2_modify_mesh raised');
-  assert.deepStrictEqual(resolveResultOutcome({ success: true }), { code: 0, error: null });
-  const missingBase = await executeLiveRefinement({ jobId: 'job_d4_missing' });
-  assert.strictEqual(missingBase.success, false);
-  assert.ok(missingBase.error, 'A failed refinement must report its cause');
-  assert.strictEqual(missingBase.refinement_backend, 'deterministic_only', 'A failed refinement must never claim the Blender backend');
-  console.log('  ✓ D4: success:false always yields an error and never masquerades as refinement.');
-}
-
-async function executeLiveRefinement({ jobId }) {
-  const { executeLiveAgenticBlenderSession } = require('../dist/src/mcp/three_asset/blender_refiner');
-  return executeLiveAgenticBlenderSession({
-    baseGlbPath: path.join(QA_ROOT, 'definitely-absent.glb'),
-    intermediateDir: path.join(QA_ROOT, 'd4-intermediate'),
-    stagingDir: path.join(QA_ROOT, 'd4-staging'),
-    jobId,
-    spec: { nodes: [] }
-  });
-}
-
 async function runTests() {
-  // Blender-dependent assertions are gated on a real install: a runner without
-  // Blender legitimately produces the deterministic mesh only.
-  const { getBlenderStatus } = require('../dist/src/mcp/three_asset/blender_installer');
-  const blenderStatus = getBlenderStatus();
   // Build and compile graph
   console.log('\n--- 1. Testing LangGraph StateGraph Construction ---');
   const graph = buildYamanaka3DGraph();
@@ -240,27 +209,10 @@ async function runTests() {
   assert.ok(fs.existsSync(result.output_path), 'Final GLB must exist at output_path');
   assert.ok(fs.existsSync(result.preview_path), 'Preview PNG must exist');
   const agenticActions = streamedActions.filter((act) => act.event === 'blender_agent_action');
-  // The inspect->fix->rebuild loop legitimately re-streams all 6 steps for every
-  // refinement pass, so uniqueness is asserted per pass (step numbering restarts at 1).
-  const actionPasses: ReturnType<typeof JSON.parse>[] = [];
-  for (const act of agenticActions) {
-    const current = actionPasses[actionPasses.length - 1];
-    if (!current || act.step_number === 1) actionPasses.push([act]);
-    else current.push(act);
-  }
-  if (blenderStatus.installed) {
-    for (const passActions of actionPasses) {
-      const stepIds = new Set(passActions.map((act) => act.step_id));
-      assert.strictEqual(stepIds.size, passActions.length, 'Each agentic step must be streamed exactly once per refinement pass');
-      assert.strictEqual(passActions.length, 6, 'Every refinement pass must stream all 6 agentic actions');
-    }
-    assert.ok(actionPasses.length >= 1, 'At least one refinement pass must be streamed');
-  } else {
-    // A CPU-only runner has no Blender, so the deterministic mesh is the whole run.
-    // Fabricating agentic steps it never executed is the defect this guards.
-    assert.strictEqual(actionPasses.length, 0, 'Without Blender no agentic step may be streamed');
-    console.log('  · Blender unavailable: agentic streaming asserted absent.');
-  }
+  // Blender has been removed from Yamanaka in favor of headless Forma 3D;
+  // no legacy blender_agent_action events may be fabricated or streamed.
+  assert.strictEqual(agenticActions.length, 0, 'Blender is removed from Yamanaka: no blender_agent_action may be streamed');
+  console.log('  · Headless Forma 3D active: zero legacy blender_agent_action events asserted.');
   const baseMeshReady = streamedActions.find((act) => act.event === 'base_mesh_ready');
   assert.ok(baseMeshReady, 'Must emit base_mesh_ready once the base GLB is exported for live viewport hot-reload');
   assert.strictEqual(baseMeshReady.live_glb_ready, true);
@@ -495,122 +447,11 @@ async function runTests() {
 
   console.log('  ✓ All focused regressions (14 rows, part_library, matte_black_steel, ricecooker, routePostValidation, fork repair, fork pre-gate, split repair budgets) passed.');
 
-  // Live-queue replay contract: guards that must hold even when Blender is idle.
-  console.log('\n--- 6. Testing Live Blender Queue Replay Guards ---');
-  const {
-    createStepTally,
-    resolveExpectedSteps,
-    TOTAL_AGENT_STEPS
-  } = require('../dist/src/mcp/three_asset/blender_refiner');
-
-  const tally = createStepTally();
-  assert.strictEqual(tally.claim({ step_id: 'step_1_workspace_import' }), true);
-  assert.strictEqual(tally.claim({ step_id: 'step_1_workspace_import' }), false, 'A replayed step_id must be refused');
-  assert.strictEqual(tally.claim({ step_id: 'step_2_modify_mesh' }), true, 'A distinct step_id must be counted once');
-  assert.strictEqual(tally.claim({}), false, 'A step without step_id must never be counted');
-  assert.strictEqual(tally.size(), 2);
-  assert.strictEqual(tally.duplicateCount(), 1);
-
-  // blender_live_worker.py emits worker_ready WITHOUT total_steps; worker_complete is authoritative.
-  assert.strictEqual(resolveExpectedSteps({ event: 'worker_ready' }, { steps_executed: 6 }, []), 6);
-  assert.strictEqual(resolveExpectedSteps({ event: 'worker_ready', total_steps: 6 }, null, []), 6);
-  assert.strictEqual(resolveExpectedSteps(null, null, [{ total_steps: 6 }]), 6);
-  assert.strictEqual(resolveExpectedSteps(null, null, []), TOTAL_AGENT_STEPS, 'Constant is the last-resort fallback');
-  assert.strictEqual(resolveExpectedSteps({ total_steps: 0 }, { steps_executed: 'x' }, []), TOTAL_AGENT_STEPS, 'Non-positive counts are rejected');
-
-  if (blenderStatus.installed) {
-    const liveQueueRoot = path.join(os.homedir(), '.konoha', 'blender_queue');
-    fs.mkdirSync(liveQueueRoot, { recursive: true });
-    const blenderRefiner = require('../dist/src/mcp/three_asset/blender_refiner');
-    // Observed worker failure contract: the step traceback reaches the worker log and
-    // the operator sees the raising step, not only the generic dispatcher error.
-    const probeLog = path.join(QA_ROOT, 'worker-probe.stderr');
-    fs.writeFileSync(probeLog, 'Traceback (most recent call last):\n  KeyError: base_glb_path\n', 'utf8');
-    let previousLog = null;
-    try { previousLog = fs.readFileSync(blenderRefiner.liveWorkerLogPath()); } catch (_) { /* first run leaves no log */ }
-    fs.appendFileSync(blenderRefiner.liveWorkerLogPath(), fs.readFileSync(probeLog));
-    const logTail = blenderRefiner.excerptWorkerLog();
-    assert.ok(/KeyError: base_glb_path/.test(logTail || ''), 'Worker log tail must carry the raised step error');
-    assert.ok(!blenderRefiner.redactCredentials('API_KEY=abcdef123456').includes('abcdef123456'), 'Credentials must never surface in the log tail');
-    if (previousLog) fs.writeFileSync(blenderRefiner.liveWorkerLogPath(), previousLog);
-    const {
-      dispatchToLiveSession,
-      ensureLiveBlenderSession,
-      getLiveBlenderStatus,
-      buildWorkerConfig
-    } = require('../dist/src/mcp/three_asset/blender_refiner');
-    // Auto-launch first: only a registered live_gui worker makes queue delivery the
-    // expected path; otherwise the dispatcher is right to time out.
-    await ensureLiveBlenderSession({ gui: true });
-    const liveWorker = getLiveBlenderStatus();
-    const liveRoot = path.join(QA_ROOT, 'live-queue');
-    const liveOps = {
-      baseGlbPath: '',
-      intermediateDir: path.join(liveRoot, 'intermediate'),
-      stagingDir: path.join(liveRoot, 'staging'),
-      jobId: `job_live_${Date.now()}`,
-      prompt: 'live queue delivery guard',
-      requestedComputeMode: 'cpu'
-    };
-    fs.mkdirSync(liveOps.intermediateDir, { recursive: true });
-    fs.mkdirSync(liveOps.stagingDir, { recursive: true });
-    fs.copyFileSync(result.output_path, path.join(liveOps.intermediateDir, 'base.glb'));
-    liveOps.baseGlbPath = path.join(liveOps.intermediateDir, 'base.glb');
-    // A leftover request from a previous run carrying a step stamped in the SAME
-    // millisecond as the new request starts: it must never be replayed.
-    const staleRequestId = `req_${Date.now()}_deadbeef`;
-    const staleDir = path.join(liveQueueRoot, staleRequestId);
-    fs.mkdirSync(staleDir, { recursive: true });
-    fs.writeFileSync(path.join(staleDir, `${staleRequestId}.request.json`), JSON.stringify(buildWorkerConfig(liveOps)), 'utf8');
-    fs.writeFileSync(
-      path.join(staleDir, `${staleRequestId}.${Date.now()}000000.output.json`),
-      JSON.stringify({ request_id: staleRequestId, seq: 1, payload: { event: 'step', step_id: 'step_9_stale_replay' } }),
-      'utf8'
-    );
-
-    const liveDelivered: ReturnType<typeof JSON.parse>[] = [];
-    const liveRegistered = liveWorker.running && liveWorker.mode === 'live_gui';
-    if (liveRegistered) {
-      const sessionConfig = buildWorkerConfig(liveOps);
-      fs.copyFileSync(liveOps.baseGlbPath, sessionConfig.live_glb_path);
-      const { requestId, requestDir, resultPath } = writeLiveRequest(sessionConfig);
-      const liveOutcome = await awaitLiveResult(requestDir, resultPath);
-      assert.strictEqual(liveOutcome.code, 0, `Live request must complete (got ${liveOutcome.error || liveOutcome.code})`);
-      assert.deepStrictEqual(liveOutcome.stepIds, [
-        'step_1_workspace_import', 'step_2_modify_mesh', 'step_3_uv_unwrap',
-        'step_4_set_materials', 'step_5_setup_studio', 'step_6_export_glb'
-      ], 'Live request must deliver all 6 steps');
-      assert.ok(fs.existsSync(sessionConfig.final_glb_path), 'Live request must export the final GLB');
-      assert.ok(fs.existsSync(sessionConfig.preview_png_path), 'Live request must render the preview');
-      const strayRecords = fs.readdirSync(liveQueueRoot).filter((fileName) => fileName.startsWith(`${requestId}.`) && fileName.endsWith('.output.json'));
-      assert.strictEqual(strayRecords.length, 0, `Queue root must hold no <requestId>.*.output.json: ${strayRecords.join(', ')}`);
-      console.log('  ✓ Live request delivered all 6 steps with code 0; telemetry stayed inside the request directory.');
-    } else {
-      const liveOutcome = await dispatchToLiveSession({ prompt: 'queue replay guard' }, (payload) => liveDelivered.push(payload), 20000);
-      assert.strictEqual(liveOutcome.code, -1, 'A GUI worker that never answers must fail via the timeout exit');
-      assert.ok(/timed out/.test(liveOutcome.error || ''), 'Timeout must be reported, not silently swallowed');
-      console.log('  · No live worker registered: dispatch terminated via timeout exit.');
-    }
-    const replayed = liveDelivered.filter((payload) => payload && payload.step_id === 'step_9_stale_replay');
-    assert.strictEqual(replayed.length, 0, 'Stale outputs from a previous request must never be replayed');
-    // A live worker owns the stale fixture's layout (and may rewrite it), but an idle
-    // queue must leave it byte-for-byte alone: only unregistered sessions are silent.
-    if (!liveRegistered) {
-      const leftover = fs.existsSync(staleDir) ? fs.readdirSync(staleDir).filter((f) => f.startsWith(staleRequestId)) : [];
-      assert.strictEqual(leftover.length, 2, "The stale request's own files must stay untouched");
-    }
-    fs.rmSync(staleDir, { recursive: true, force: true });
-    console.log('  ✓ Stale same-millisecond outputs rejected.');
-  } else {
-    console.log('  · Blender unavailable: same-millisecond stale replay exercised by the batch pipeline above.');
-  }
-
-  console.log('\n--- 7. Testing Delivery-Review Defects D1-D4 ---');
+  console.log('\n--- 6. Testing Delivery-Review Defects D1-D3 ---');
   await testBriefPlacementSemantics();
   await testRepairAppliedCannotMaskRequiredRepair();
   await testRepairPathRunsFix();
-  await testFailedResultCannotBeReportedAsRefinement();
-  console.log('  ✓ D1-D4 delivery-review defects proven fixed.');
+  console.log('  ✓ D1-D3 delivery-review defects proven fixed.');
 
   console.log('\n✔ All Yamanaka LangGraph pipeline tests passed 100%!\n');
 }

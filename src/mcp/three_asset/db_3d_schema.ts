@@ -234,6 +234,10 @@ function readDependencyVersion(pkgName: string): string | null {
   }
 }
 
+function normalizeDbRefinementBackend(raw: unknown): 'dcc_mcp_blender' | 'deterministic_only' {
+  return String(raw || '').trim() === 'dcc_mcp_blender' ? 'dcc_mcp_blender' : 'deterministic_only';
+}
+
 function normalizeDbRequestedComputeMode(mode: unknown): 'auto' | 'cpu' | 'gpu' {
   const norm = String(mode || 'auto').trim().toLowerCase();
   if (norm === 'cpu' || norm === 'gpu' || norm === 'auto') return norm;
@@ -279,7 +283,7 @@ function createJobRecord(conn: SqliteDbConnection, job: Create3DJobInput): void 
     job.input_image_rel_path || null, job.input_image_sha256 || null, job.profile || 'production_pbr', job.quality_preset || 'standard',
     normalizeDbRequestedComputeMode(job.requested_compute_mode), normalizeDbEffectiveComputeMode(job.effective_compute_mode), job.compute_fallback_reason || null,
     job.dsl_version || '1.0.0', job.dsl_payload_json || '{}', job.domain_archetype || 'game-prop', job.manifold_kernel_version || readDependencyVersion('manifold-3d'),
-    job.threejs_version || readDependencyVersion('three'), job.raw_base_glb_sha256 || null, job.refinement_backend || 'deterministic_only', job.blender_version || null,
+    job.threejs_version || readDependencyVersion('three'), job.raw_base_glb_sha256 || null, normalizeDbRefinementBackend(job.refinement_backend), job.blender_version || null,
     job.dcc_mcp_version || null, job.model_used || null, job.client_source || null, job.input_tokens || 0, job.output_tokens || 0,
     job.total_tokens || 0, job.est_cost_usd || 0.0, job.staging_rel_dir, job.staging_cleaned ? 1 : 0, job.repair_attempts || 0,
     job.error_stage || null, job.error_code || null, job.error_message || null, job.created_at || new Date().toISOString(),
@@ -308,13 +312,16 @@ function updateJobStage(conn: SqliteDbConnection, jobId: string, stageData: Reco
   ]);
   const STATUS_MAP: Record<string, string> = {
     inspecting: 'validating_final_asset',
-    fixing: 'refining_blender'
+    fixing: 'refining_blender',
+    refining_forma: 'refining_blender'
   };
 
   for (const [key, rawVal] of Object.entries(stageData)) {
     let val = rawVal;
     if (key === 'status' && !ALLOWED_JOB_STATUSES.has(String(val))) {
       val = STATUS_MAP[String(val)] || 'validating_final_asset';
+    } else if (key === 'refinement_backend') {
+      val = normalizeDbRefinementBackend(val);
     }
     fields.push(`${key} = ?`);
     params.push(val);
@@ -337,11 +344,17 @@ function recordValidationResult(conn: SqliteDbConnection, val: ValidationRecordI
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
+  const STAGE_MAP: Record<string, string> = {
+    pre_forma_base: 'pre_blender_base',
+    post_forma_final: 'post_blender_final'
+  };
+  const dbStage = STAGE_MAP[String(val.validation_stage || '')] || val.validation_stage;
+
   stmt.run(
     val.validation_id || `val_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
     val.job_id,
     val.asset_id || null,
-    val.validation_stage,
+    dbStage,
     val.validator_name || 'yamanaka_spec_scorer',
     val.validator_version || '2.2.22',
     val.attempt_number || 1,

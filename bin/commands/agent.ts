@@ -36,7 +36,7 @@ function cmdAgentHelp() {
   - @anbu: Backend & DevOps specialist for bug fixes, API logic, databases, and CI/CD.
   - @tokubetsu-jonin: Scribe for writing READMEs, API specs, PDF reports, and runbooks.
   - @akatsuki: Red-Team & Blue-Team security specialist and final security gate (authorized scope only).
-  - @yamanaka: Generative 3D specialist for Three.js/Manifold synthesis and live Blender editing.
+  - @yamanaka: 2D & 3D generative art specialist (Headless Forma 3D + pure-script 2D/3D image & video, zero Blender).
   ========================================================================${C.reset}
 
 ${C.bold}USAGE${C.reset}

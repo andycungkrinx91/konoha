@@ -113,11 +113,22 @@ function runNpmInstallForma(pkgSpec: string, silent: boolean, options: FormaInst
     fs.mkdirSync(prefixDir, { recursive: true });
     const res = spawnSync(
       npmCmd,
-      ['install', '--prefix', prefixDir, '--no-audit', '--no-fund', pkgSpec],
+      [
+        'install', '--prefix', prefixDir, '--no-audit', '--no-fund',
+        '--fetch-timeout=600000', '--fetch-retries=5', '--maxsockets=1',
+        pkgSpec
+      ],
       {
         encoding: 'utf-8',
         timeout: timeoutMs,
         windowsHide: true,
+        env: {
+          ...process.env,
+          npm_config_fetch_timeout: '600000',
+          npm_config_fetch_retries: '5',
+          npm_config_maxsockets: '1',
+          npm_config_network_concurrency: '1'
+        },
         stdio: silent ? 'pipe' : 'inherit'
       }
     );

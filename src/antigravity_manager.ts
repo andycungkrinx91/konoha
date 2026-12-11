@@ -209,7 +209,7 @@ const ANTIGRAVITY_SUBAGENTS = [
   { name: 'tokubetsu_jonin', description: 'Technical Writer & Scribe subagent. Focuses on README, API specs, diagrams, specs, and documentation.' },
   { name: 'genin', description: 'Codebase Scout subagent. Focuses on read-only codebase navigation, symbol tracing, and dependency mapping.' },
   { name: 'akatsuki', description: 'Red-Team, Blue-Team & Security Final Gate subagent. Focuses on penetration testing, container isolation, and pre-delivery security audits.' },
-  { name: 'yamanaka', description: 'Generative 3D & Spatial Subsystem Specialist subagent. Focuses on Three.js/Manifold geometry construction, Blender refinement, and 3D asset pipelines.' }
+  { name: 'yamanaka', description: '2D & 3D Generative Art Specialist subagent. Focuses on headless Forma 3D watertight geometry, Three.js/Manifold fallback, and pure-script 2D/3D cinematic image & video generation.' }
 ];
 
 function ensureAntigravityMcpSchemas(options: AnyRec = {}): AnyRec {

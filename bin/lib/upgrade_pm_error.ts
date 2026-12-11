@@ -8,7 +8,7 @@ export interface SpawnFailureInfo {
   stdout?: unknown;
 }
 
-const PM_ERROR_LINE_RE = /\b(?:ERR!|ERR_[A-Z0-9_]+|npm error|error|E404|ETARGET|EACCES|EPERM|ENOTFOUND|ECONN\w*|ENOENT|EOF|not found|failed)\b/i;
+const PM_ERROR_LINE_RE = /\b(?:ERR!|ERR_[A-Z0-9_]+|npm error|error|TimeoutError|ETIMEDOUT|ESOCKETTIMEDOUT|E404|ETARGET|EACCES|EPERM|ENOTFOUND|ECONN\w*|ENOENT|EOF|not found|failed)\b|aborted due to timeout/i;
 const PM_NOISE_LINE_RE = /^(?:npm warn\b|npm error A complete log of this run\b|npm ERR! A complete log of this run\b|npm (?:error|ERR!)(?:\s+\d{3})?$|info Visit\b|info If you think this is a bug\b|warning\s)/i;
 
 /**

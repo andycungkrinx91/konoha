@@ -49,7 +49,7 @@ tags:
 | Backend, APIs, DB, bugs, DevOps, Playwright QA | `@anbu` | `anbu-skill` | `pnpm` / polyglot + `rtk` |
 | Docs, runbooks, DOCX/PDF/XLSX/PPTX/SVG/WebP | `@tokubetsu-jonin` | `tokubetsu-jonin-skill` | Native Node.js tools |
 | Red-team pentest (sandbox) & Blue-team security | `@akatsuki` | `akatsuki-skill` | Docker/LXC `akatsuki-lab` |
-| Generative 3D synthesis, Manifold, live Blender | `@yamanaka` | `yamanaka-skill` | Node.js + Blender |
+| Generative 2D/3D art, headless Forma 3D, pure-script image & video | `@yamanaka` | `yamanaka-skill` | Node.js + Headless Forma 3D (zero Blender) |
 
 ## Reference Router
 Load on demand via `konoha.get_skill("sannin-skill/<ref>")`:

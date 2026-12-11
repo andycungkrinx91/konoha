@@ -1,8 +1,8 @@
 # Konoha Canonical API Snapshot
 
-**Document Version:** 2.2.30  
-**Date:** 2026-11-17  
-**Status:** Machine-Readable & Authoritative Architecture Snapshot (v2.2.30)
+**Document Version:** 2.2.31  
+**Date:** 2026-12-10  
+**Status:** Machine-Readable & Authoritative Architecture Snapshot (v2.2.31)
 
 ---
 
@@ -33,7 +33,7 @@ All tools (58 active) are served through the `konoha` MCP server over stdio JSON
 | `jonin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Delegate frontend work to Jonin. | UI implementation results JSON |
 | `anbu` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Delegate backend or DevOps work to Anbu. | Backend implementation results JSON |
 | `akatsuki` | `task?: string, context?: string, constraints?: string, skills?: array, workflow_type?: string, scope?: string, authorization?: string, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, tools?: array, target?: string, custom_tools?: array, allow_controlled_exploit_verification?: boolean, allow_external_scope?: boolean, engine?: string, lab_name?: string, report?: object, authorized?: boolean` | Delegate authorized red-team, blue-team, or security audit work to Akatsuki. | Security review & penetration testing report JSON |
-| `yamanaka` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, source_mode?: string, image_path?: string, target_polycount?: number, texture_resolution?: number, compute?: string, preset?: string, mode?: string` | Delegate generative 3D and spatial asset work to Yamanaka. | JSON result object |
+| `yamanaka` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, source_mode?: string, image_path?: string, target_polycount?: number, texture_resolution?: number, compute?: string, preset?: string, mode?: string, output_type?: string, art_style?: string` | Pure-script 2D/3D art, video, and headless Forma 3D. | JSON result object |
 | `akatsuki_init` | `action?: string, engines?: string, profile?: string, lab_name?: string, tool?: object, query?: string, category?: string` | Initialize Akatsuki Red-Team Lab containers (Docker, LXC, or both), manage offensive toolsets, and query Kali tool catalog. | JSON result object |
 | `chunin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, breadth?: number, depth?: number, output_mode?: string, use_knowledge_cache?: boolean` | Delegate research work to Chunin. | Citation-backed report JSON |
 | `tokubetsu_jonin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Delegate documentation work to Tokubetsu-Jonin. | Generated documentation JSON |
@@ -84,7 +84,7 @@ All tools (58 active) are served through the `konoha` MCP server over stdio JSON
 | `anbu` | `anbu` | `anbu-skill` | Backend dev, DevOps, infrastructure, testing |
 | `tokubetsu-jonin` | `tokubetsu_jonin` | `tokubetsu-jonin-skill` | Documentation, specs, runbooks, reports |
 | `akatsuki` | `akatsuki` | `akatsuki-skill` | Red-team penetration testing, blue-team defensive auditing & security review gates |
-| `yamanaka` | `yamanaka` | `yamanaka-skill` | Generative 3D synthesis, Three.js, Manifold geometry & Blender PBR refinement |
+| `yamanaka` | `yamanaka` | `yamanaka-skill` | 2D & 3D generative art: headless Forma 3D watertight synthesis (zero Blender) & unlocked pure-script 2D/3D cinematic image & video studio |
 
 ---
 
