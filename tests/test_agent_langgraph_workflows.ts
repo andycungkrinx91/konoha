@@ -241,6 +241,35 @@ async function runTests(): Promise<void> {
         false,
         'Version-bump PLAN.md must NOT falsely match an unrelated bug-fix prompt that mentions v2.2.31/2.2.32 and client'
       );
+
+      // Edge-case regressions for 2-token and 1-token prompts (CI run 48744797065)
+      const customBodyBothMatchPlan = '# Custom Plan\n\n## Tasks\n- [ ] Patch token expiry bug\n';
+      assert.strictEqual(
+        workspacePlanMatchesPrompt(customBodyBothMatchPlan, 'Fix token expiry bug'),
+        true,
+        '2-token prompt where both domain tokens match in plan body must return true even with generic heading'
+      );
+
+      const customBodySingleMatchPlan = '# Custom Plan\n\n## Tasks\n- [ ] Rotate token cache key\n';
+      assert.strictEqual(
+        workspacePlanMatchesPrompt(customBodySingleMatchPlan, 'Fix token expiry bug'),
+        false,
+        '2-token prompt where only 1 of 2 domain tokens matches in body and not in heading must return false'
+      );
+
+      const oneTokenBodyOnlyPlan = '# Custom Plan\n\n## Tasks\n- [ ] Add telemetry collector\n';
+      assert.strictEqual(
+        workspacePlanMatchesPrompt(oneTokenBodyOnlyPlan, 'Fix telemetry'),
+        false,
+        '1-token prompt matching only in plan body (not heading) must return false'
+      );
+
+      const oneTokenHeadingPlan = '# Telemetry Fix Plan\n\n## Tasks\n- [ ] Repair collector flush\n';
+      assert.strictEqual(
+        workspacePlanMatchesPrompt(oneTokenHeadingPlan, 'Fix telemetry'),
+        true,
+        '1-token prompt matching in plan heading must return true'
+      );
     } finally {
       rmSyncWithRetry(stalePlanProj, { recursive: true, force: true });
     }

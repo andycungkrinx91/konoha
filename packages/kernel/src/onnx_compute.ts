@@ -96,6 +96,24 @@ function parseCudaVersionFromText(text: string | null): string | null {
   return null;
 }
 
+function buildEnvOverrideResult(
+  mode: OnnxComputeMode,
+  reason: string,
+  cudaVersion: string | null = null
+): CudaDetectionResult {
+  const isCuda = mode === 'cuda';
+  return {
+    mode,
+    hasCudaGpu: isCuda,
+    cudaRequiredForInstall: isCuda,
+    gpuName: null,
+    cudaVersion,
+    source: 'env_override',
+    reason,
+    envOverrides: isCuda ? {} : { ...CPU_SKIP_ENV }
+  };
+}
+
 function parseExplicitEnvOverride(env: NodeJS.ProcessEnv): CudaDetectionResult | null {
   const ortFlag = String(
     env.ONNXRUNTIME_NODE_INSTALL ??
@@ -106,54 +124,18 @@ function parseExplicitEnvOverride(env: NodeJS.ProcessEnv): CudaDetectionResult |
   ).trim().toLowerCase();
 
   if (ortFlag === 'skip') {
-    return {
-      mode: 'cpu',
-      hasCudaGpu: false,
-      cudaRequiredForInstall: false,
-      gpuName: null,
-      cudaVersion: null,
-      source: 'env_override',
-      reason: 'Explicit ONNXRUNTIME_NODE_INSTALL=skip override active.',
-      envOverrides: { ...CPU_SKIP_ENV }
-    };
+    return buildEnvOverrideResult('cpu', 'Explicit ONNXRUNTIME_NODE_INSTALL=skip override active.');
   }
   if (ortFlag === 'cuda12' || ortFlag === 'true' || ortFlag === '1' || ortFlag === 'on' || ortFlag === 'v12') {
-    return {
-      mode: 'cuda',
-      hasCudaGpu: true,
-      cudaRequiredForInstall: true,
-      gpuName: null,
-      cudaVersion: '12',
-      source: 'env_override',
-      reason: `Explicit ONNXRUNTIME_NODE_INSTALL=${ortFlag} override active.`,
-      envOverrides: {}
-    };
+    return buildEnvOverrideResult('cuda', `Explicit ONNXRUNTIME_NODE_INSTALL=${ortFlag} override active.`, '12');
   }
 
   const konohaCompute = String(env.KONOHA_ONNX_COMPUTE || '').trim().toLowerCase();
   if (konohaCompute === 'cpu') {
-    return {
-      mode: 'cpu',
-      hasCudaGpu: false,
-      cudaRequiredForInstall: false,
-      gpuName: null,
-      cudaVersion: null,
-      source: 'env_override',
-      reason: 'Explicit KONOHA_ONNX_COMPUTE=cpu override active.',
-      envOverrides: { ...CPU_SKIP_ENV }
-    };
+    return buildEnvOverrideResult('cpu', 'Explicit KONOHA_ONNX_COMPUTE=cpu override active.');
   }
   if (konohaCompute === 'cuda' || konohaCompute === 'gpu') {
-    return {
-      mode: 'cuda',
-      hasCudaGpu: true,
-      cudaRequiredForInstall: true,
-      gpuName: null,
-      cudaVersion: null,
-      source: 'env_override',
-      reason: `Explicit KONOHA_ONNX_COMPUTE=${konohaCompute} override active.`,
-      envOverrides: {}
-    };
+    return buildEnvOverrideResult('cuda', `Explicit KONOHA_ONNX_COMPUTE=${konohaCompute} override active.`);
   }
   return null;
 }

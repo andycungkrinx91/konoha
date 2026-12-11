@@ -423,7 +423,8 @@ export function workspacePlanMatchesPrompt(planContent: string, rawPrompt: strin
     if (firstHeading && firstHeading.includes(tok)) headingHits += 1;
   }
   const ratio = hits / promptTokens.length;
-  if (promptTokens.length <= 2) return hits >= 1 && (!firstHeading || headingHits >= 1);
+  if (promptTokens.length === 1) return hits >= 1 && (!firstHeading || headingHits >= 1);
+  if (promptTokens.length === 2) return hits === 2 || (hits >= 1 && (!firstHeading || headingHits >= 1));
   if (promptTokens.length === 3) return hits >= 2;
   return hits >= 2 && ratio >= 0.45;
 }

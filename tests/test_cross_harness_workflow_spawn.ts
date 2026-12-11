@@ -13,6 +13,7 @@ const { buildOmpBlockerExtensionSource } = require('../dist/src/omp_blocker_temp
 const { saveWorkflowStatus, loadWorkflowStatus } = require('../dist/src/mcp/workflow_common');
 const { applyAgentReportToTodos, resolveInferredReportTaskDir } = require('../dist/src/mcp/todo_walkthrough_sync');
 const { resolveActiveSessionsPath, upsertActiveWorkflowSession } = require('@konoha/domain');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 function runCrossHarnessTests(): void {
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-cross-harness-'));
@@ -101,7 +102,7 @@ function runCrossHarnessTests(): void {
       tasks: [{ id: 't1', agent: 'genin', status: 'spawn_pending' }],
       spawn_pending: [{ task_id: 't1', agent: 'genin' }]
     });
-    fs.rmSync(zombieTask, { recursive: true, force: true });
+    rmSyncWithRetry(zombieTask, { recursive: true, force: true });
     assert.strictEqual(runHook(claudeStop, { cwd: zombieProj, session_id: 'z-1' }).stdout.trim(), '', 'Deleted task_dir with missing status.json must not block Stop hook');
 
     // Terminal phase='error' / status='failed' must not trap Stop hook
@@ -183,7 +184,7 @@ function runCrossHarnessTests(): void {
   } finally {
     if (prevKonohaHome === undefined) delete process.env.KONOHA_HOME;
     else process.env.KONOHA_HOME = prevKonohaHome;
-    fs.rmSync(tmpBase, { recursive: true, force: true });
+    rmSyncWithRetry(tmpBase, { recursive: true, force: true });
   }
 }
 

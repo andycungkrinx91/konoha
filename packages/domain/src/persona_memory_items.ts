@@ -201,7 +201,7 @@ function deleteMemory(memoryId: string, dbPath: DbOrPath = null): unknown {
 }
 
 function _computeIsoDaysCutoff(olderThanDays: number): string {
-  const days = Math.max(1, Math.floor(Number(olderThanDays)));
+  const days = Math.max(1, Math.floor(olderThanDays));
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 }
 
@@ -218,9 +218,10 @@ function _cleanupOrphanMemoryRelations(conn: Database): void {
 function _buildPruneProjectQuery(pHash: string, options: PruneOptions): { sql: string; params: Array<string | number> } {
   let sql = 'DELETE FROM persona_memories WHERE project_hash = ?';
   const params: Array<string | number> = [pHash];
-  if (options.olderThanDays && Number(options.olderThanDays) > 0) {
+  const olderThanDays = options.olderThanDays !== undefined ? Number(options.olderThanDays) : NaN;
+  if (Number.isFinite(olderThanDays) && olderThanDays > 0) {
     sql += ' AND created_at < ?';
-    params.push(_computeIsoDaysCutoff(options.olderThanDays));
+    params.push(_computeIsoDaysCutoff(olderThanDays));
   }
   if (options.minImportance && Number(options.minImportance) > 0) {
     sql += ' AND importance <= ?';
@@ -299,9 +300,10 @@ function _buildPruneMemoriesQuery(options: PruneOptions): { sql: string; params:
     sql += ' AND agent_name = ?';
     params.push(clean);
   }
-  if (options.olderThanDays && Number(options.olderThanDays) > 0) {
+  const olderThanDays = options.olderThanDays !== undefined ? Number(options.olderThanDays) : NaN;
+  if (Number.isFinite(olderThanDays) && olderThanDays > 0) {
     sql += ' AND created_at < ?';
-    params.push(_computeIsoDaysCutoff(options.olderThanDays));
+    params.push(_computeIsoDaysCutoff(olderThanDays));
   }
   if (options.minImportance && Number(options.minImportance) > 0) {
     sql += ' AND importance <= ?';
