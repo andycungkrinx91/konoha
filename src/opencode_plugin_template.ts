@@ -1,7 +1,14 @@
-import { buildGuardrailCheckerSource, buildWorkflowHookHelperSource } from '@konoha/primitives';
+import {
+  buildGuardrailCheckerSource,
+  buildAlwaysOnSecretGuardrailSource,
+  buildAlwaysOnSecretFileCheckerSource,
+  buildWorkflowHookHelperSource
+} from '@konoha/primitives';
 
 export function buildOpenCodePluginSource(): string {
   const guardrailSource = buildGuardrailCheckerSource();
+  const alwaysOnCmdSource = buildAlwaysOnSecretGuardrailSource();
+  const alwaysOnFileSource = buildAlwaysOnSecretFileCheckerSource();
   const workflowHelpers = buildWorkflowHookHelperSource();
   return [
     '// Konoha workflow & guardrail enforcement plugin for OpenCode (auto-managed by konoha opencode_manager).',
@@ -11,6 +18,8 @@ export function buildOpenCodePluginSource(): string {
     '',
     workflowHelpers,
     'const checkCommandGuardrails: (command: string, options?: { requireRtk?: boolean }) => { category: string; reason: string } | null = ' + guardrailSource + ';',
+    'const checkAlwaysOnSecretGuardrails: (command: string) => { category: string; reason: string } | null = ' + alwaysOnCmdSource + ';',
+    'const isAlwaysOnSecretFilePath: (filePath: unknown) => boolean = ' + alwaysOnFileSource + ';',
     'const activeSessions = new Set<string>();',
     '',
     'const READ_DENY_REASON =',
@@ -37,6 +46,18 @@ export function buildOpenCodePluginSource(): string {
     '  if (tool === "task" || tool === "agent" || tool === "subagent") {',
     '    if (isEnforced(sessionId, cwd)) konohaAdjustChildDispatch(cwd, sessionId, 1, "opencode");',
     '    return;',
+    '  }',
+    '  // Tier A always-on vault/secret perimeter runs BEFORE Konoha session gating.',
+    '  if (tool === "bash" || tool === "shell" || tool === "run_command" || tool === "shell_command") {',
+    '    const tierACmd = String(args.command || args.cmd || "");',
+    '    const tierAViolation = tierACmd ? checkAlwaysOnSecretGuardrails(tierACmd) : null;',
+    '    if (tierAViolation) throw new Error(tierAViolation.reason);',
+    '  }',
+    '  const tierAPathCandidates = [args.filePath, args.file_path, args.path, args.AbsolutePath, args.TargetFile, args.target_file, args.file, args.dir, args.directory];',
+    '  for (const cand of tierAPathCandidates) {',
+    '    if (typeof cand === "string" && cand.trim() && isAlwaysOnSecretFilePath(cand)) {',
+    '      throw new Error("VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: " + cand);',
+    '    }',
     '  }',
     '  if (!isEnforced(sessionId, cwd)) return;',
     '  if (tool === "write" || tool === "edit" || tool === "patch" || tool === "multiedit") {',

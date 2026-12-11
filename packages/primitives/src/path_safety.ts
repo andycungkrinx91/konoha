@@ -19,9 +19,33 @@ const WIN_EXTENDED_PREFIXES = [
 const SECRET_PART_PATTERNS: readonly RegExp[] = [
   /^\.env(?:\.|$)/i,
   /^secrets\.(?:ya?ml|json|toml|ini|env)$/i,
-  /\.(?:tfvars|pem|key|p12|pfx)$/i,
-  /^id_(?:rsa|ed25519|ecdsa|dsa)(?:\..*)?$/i,
-  /^credentials(?:\.(?:json|ya?ml|toml|ini|txt|env|bak))?$/i
+  /\.(?:tfvars|pem|key|p12|pfx|jks|keystore|p8|ppk|ovpn)$/i,
+  /^id_(?:rsa|ed25519|ecdsa|dsa)(?:$|\.(?!pub$).*)/i,
+  /^credentials(?:\.(?:json|ya?ml|toml|ini|txt|env|bak))?$/i,
+  /^konoha\.db(?:[-.].*)?$/i,
+  /\.db\.backup/i,
+  /^kubeconfig(?:\..+)?$/i,
+  /\.kubeconfig$/i
+];
+
+const SECRET_EXACT_NAMES = new Set<string>([
+  '.npmrc',
+  '.netrc',
+  '.git-credentials',
+  '.pypirc',
+  '.vault_key',
+  '.vault_salt',
+  '.session_token'
+]);
+
+const SECRET_PATH_PATTERNS: readonly RegExp[] = [
+  /(?:^|\/)\.konoha\/(?:keys(?:\/|$)|vault[^/]*(?:\/|$)|\.vault_key(?:\/|$)|\.vault_salt(?:\/|$)|\.session_token(?:\/|$)|config\.json(?:\/|$)|[^/]*\.db(?:[^/]*)(?:\/|$))/i,
+  /(?:^|\/)\.kube\/config(?:\/|$)/i,
+  /(?:^|\/)\.aws(?:\/|$)/i,
+  /(?:^|\/)\.docker\/config\.json(?:\/|$)/i,
+  /(?:^|\/)\.gnupg(?:\/|$)/i,
+  /(?:^|\/)\.config\/(?:gh|gcloud)(?:\/|$)/i,
+  /(?:^|\/)proc\/(?:self|\d+)\/environ(?:\/|$)/i
 ];
 
 /** Strip Windows extended-length (`\\?\`, `//?/`, `\??\`) path prefixes. */
@@ -44,18 +68,26 @@ export function hasPathTraversalSegment(rawPath: unknown): boolean {
   return /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(rawPath);
 }
 
-/** Return true when any path segment names a credential, private key, or `.env` file. */
+/** Return true when any path or segment names a vault, credential, private key, or `.env` file. */
 export function isSecretFilePath(rawPath: unknown): boolean {
   if (typeof rawPath !== 'string') return false;
-  const cleaned = stripWinExtendedPrefix(rawPath).trim().replace(/\\/g, '/');
+  const cleaned = stripWinExtendedPrefix(rawPath).trim().replace(/\\/g, '/').replace(/\/+/g, '/');
   if (!cleaned) return false;
-  if (/(?:^|\/)\.konoha\/keys(?:\/|$)/i.test(cleaned)) return true;
 
-  const parts = cleaned.split('/').filter(Boolean);
-  for (const part of parts) {
-    const lower = part.toLowerCase();
-    if (lower === '.npmrc' || lower === '.netrc') return true;
-    if (SECRET_PART_PATTERNS.some((pattern) => pattern.test(lower))) return true;
+  const collapsedSegs = normalizePosixSegments(cleaned);
+  const collapsed = (cleaned.startsWith('/') ? '/' : '') + collapsedSegs.join('/');
+  const candidates = collapsed && collapsed !== cleaned ? [cleaned, collapsed] : [cleaned];
+
+  for (const candidate of candidates) {
+    if (SECRET_PATH_PATTERNS.some((pattern) => pattern.test(candidate))) return true;
+    if (/(?:^|\/)\.ssh(?:\/|$)/i.test(candidate) && !/\.pub$/i.test(candidate)) return true;
+
+    const parts = candidate.split('/').filter(Boolean);
+    for (const part of parts) {
+      const lower = part.toLowerCase();
+      if (SECRET_EXACT_NAMES.has(lower)) return true;
+      if (SECRET_PART_PATTERNS.some((pattern) => pattern.test(lower))) return true;
+    }
   }
   return false;
 }

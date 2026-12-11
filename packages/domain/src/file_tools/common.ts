@@ -7,6 +7,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { swallow } from '@konoha/kernel';
+import { isSecretFilePath } from '@konoha/primitives';
 import { loadBinPathsOptional } from '../host_bridges.js';
 
 const devPaths = loadBinPathsOptional();
@@ -204,22 +205,19 @@ function isTrustedKonohaTaskReadPath(rawPath: unknown): boolean {
   return true;
 }
 
-function isSecretFilePath(rawPath: unknown): boolean {
-  if (!rawPath || typeof rawPath !== 'string') return false;
-  const cleaned = stripWinPrefix(rawPath).trim().replace(/\\/g, '/');
-  if (!cleaned) return false;
-  if (cleaned.includes('/.konoha/keys/') || cleaned.endsWith('/.konoha/keys')) return true;
-  const parts = cleaned.split('/').filter(Boolean);
-  for (const part of parts) {
-    const lower = part.toLowerCase();
-    if (/^\.env(?:\.|$)/i.test(lower)) return true;
-    if (lower === '.npmrc' || lower === '.netrc') return true;
-    if (/^secrets\.(?:ya?ml|json|toml|ini|env)$/i.test(lower)) return true;
-    if (/\.(?:tfvars|pem|key|p12|pfx)$/i.test(lower)) return true;
-    if (/^id_(?:rsa|ed25519|ecdsa|dsa)(?:\..*)?$/i.test(lower)) return true;
-    if (/^credentials(?:\.(?:json|ya?ml|toml|ini|txt|env|bak))?$/i.test(lower)) return true;
-  }
-  return false;
+function _isProtectedKonohaHomeRelative(relPath: string): boolean {
+  const rel = relPath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+  if (!rel) return false;
+  return (
+    rel === 'config.json'
+    || rel === '.vault_key'
+    || rel === '.vault_salt'
+    || rel === '.session_token'
+    || rel === 'keys'
+    || rel.startsWith('keys/')
+    || rel.startsWith('vault')
+    || /^[^/]*\.db(?:[-.]|$)/.test(rel)
+  );
 }
 
 function assertNotSecretPath(targetPath: string): void {
@@ -308,9 +306,14 @@ function assertWithinAllowed(resolvedPath: string, baseDir: string | null = null
     return rel !== '..' && !rel.startsWith('..' + path.sep) && !rel.startsWith('../') && !path.isAbsolute(rel);
   };
 
-  // Konoha install directory — allowed for managed resources
+  // Konoha install directory — allowed for managed resources (tmp, tasks, skills),
+  // but deny vault/db/key/config secrets even when KONOHA_HOME uses a custom directory name.
   const normKonoha = norm(getKonohaHome());
   if (containedIn(normKonoha, realNorm)) {
+    const relKonoha = path.relative(normKonoha, realNorm);
+    if (_isProtectedKonohaHomeRelative(relKonoha)) {
+      throw new Error(`Access to secret or credential file is forbidden: ${cleanResolved}`);
+    }
     return;
   }
 
@@ -388,8 +391,9 @@ function resolvePath(rawPath: unknown, baseDir: string | null = null, devRoot: s
   const cleanBaseDir = baseDir ? stripWinPrefix(baseDir) : null;
   const effectiveDevRoot = devRoot || DEV_ROOT_DEFAULT;
 
-  if (p.startsWith('~/') || p === '~') {
-    p = path.join(os.homedir(), p.substring(1));
+  if (p.startsWith('~/') || p.startsWith('~\\') || p === '~') {
+    const home = process.env.HOME || process.env.USERPROFILE || os.homedir();
+    p = path.join(home, p.substring(1));
   }
 
   let expanded: string;
@@ -461,6 +465,12 @@ function* walkFiles(
       yield* walkFiles(fullPath, skipDirs, skipFiles);
     } else if (entry.isFile()) {
       if ((skipFiles && skipFiles.has(name)) || isSecretFilePath(fullPath)) continue;
+      const normKonoha = norm(getKonohaHome());
+      const normFull = norm(stripWinPrefix(fullPath));
+      const relKonoha = path.relative(normKonoha, normFull);
+      if (relKonoha && relKonoha !== '..' && !relKonoha.startsWith('..' + path.sep) && !relKonoha.startsWith('../') && !path.isAbsolute(relKonoha) && _isProtectedKonohaHomeRelative(relKonoha)) {
+        continue;
+      }
       yield fullPath;
     }
   }

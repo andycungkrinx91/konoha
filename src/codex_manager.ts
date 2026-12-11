@@ -22,6 +22,7 @@ import {
   _filterExistingCodexToml,
   stripManagedCodexMcpSections
 } from './codex_manager_helpers';
+import { deployCodexHooks } from './codex_hooks';
 
 type CodexPathsLib = Record<
   'HOME' | 'CODEX_DIR' | 'CODEX_CONFIG' | 'CODEX_AGENTS_MD' | 'CODEX_RULES_DIR' | 'CODEX_RTK_RULE' | 'FILE_TOOLS_MCP_PATH' | 'SKILLS_DB_DIR' | 'SERVER_PATH',
@@ -501,9 +502,10 @@ function ensureCodexSetup(options: CodexOptions = {}) {
 
   const contractRule = deployCodexRules(silent, options);
   const rtkRule = deployCodexRtkRule(silent, options);
+  const vaultHooks = deployCodexHooks(silent, options);
   ensureClientAislopConfig('codex', { home: options.home, konohaHome: options.konohaHome, force, silent });
 
-  return { ok: true, contractRule, rtkRule };
+  return { ok: true, contractRule, rtkRule, vaultHooks };
 }
 
 export {
@@ -522,5 +524,6 @@ export {
   ensureCodexSetup,
   removeCodexConfig,
   deployCodexRules,
-  deployCodexRtkRule
+  deployCodexRtkRule,
+  deployCodexHooks
 };

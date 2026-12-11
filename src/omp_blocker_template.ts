@@ -1,8 +1,16 @@
-import { buildGuardrailCheckerSource, buildWorkflowHookHelperSource } from '@konoha/primitives';
+import {
+  buildGuardrailCheckerSource,
+  buildAlwaysOnSecretGuardrailSource,
+  buildAlwaysOnSecretFileCheckerSource,
+  buildWorkflowHookHelperSource
+} from '@konoha/primitives';
 
-export function buildOmpBlockerExtensionSource(): string {
-  const guardrailSource = buildGuardrailCheckerSource();
-  const workflowHelpers = buildWorkflowHookHelperSource();
+function _buildOmpHelperHeaderLines(
+  workflowHelpers: string,
+  guardrailSource: string,
+  alwaysOnCmdSource: string,
+  alwaysOnFileSource: string
+): string[] {
   return [
     '// Konoha native-tool blocker, /konoha command, and Gate 2 guard for OMP (auto-managed by konoha omp_manager).',
     '// Removal: run konoha uninstall for OMP, or delete this file.',
@@ -46,14 +54,31 @@ export function buildOmpBlockerExtensionSource(): string {
     '',
     workflowHelpers,
     'const checkCommandGuardrails: (command: string, options?: { requireRtk?: boolean }) => { category: string; reason: string } | null = ' + guardrailSource + ';',
+    'const checkAlwaysOnSecretGuardrails: (command: string) => { category: string; reason: string } | null = ' + alwaysOnCmdSource + ';',
+    'const isAlwaysOnSecretFilePath: (filePath: unknown) => boolean = ' + alwaysOnFileSource + ';',
     '',
     'function extractPath(event: ToolCallEvent): string | null {',
     '  const input = event.input as Record<string, unknown> | undefined;',
     '  if (!input) return null;',
-    '  if (typeof input.path === "string") return input.path;',
-    '  if (typeof input.file_path === "string") return input.file_path;',
-    '  if (typeof input.target === "string") return input.target;',
+    '  for (const key of ["path", "file_path", "filePath", "filepath", "AbsolutePath", "TargetFile", "target_file", "target", "file", "dir", "directory"]) {',
+    '    if (typeof input[key] === "string" && (input[key] as string).trim()) return input[key] as string;',
+    '  }',
     '  return null;',
+    '}',
+    '',
+    'function extractAllPaths(event: ToolCallEvent): string[] {',
+    '  const input = event.input as Record<string, unknown> | undefined;',
+    '  if (!input) return [];',
+    '  const out: string[] = [];',
+    '  for (const key of ["path", "file_path", "filePath", "filepath", "AbsolutePath", "TargetFile", "target_file", "target", "file", "dir", "directory"]) {',
+    '    if (typeof input[key] === "string" && (input[key] as string).trim()) out.push(input[key] as string);',
+    '  }',
+    '  return out;',
+    '}',
+    '',
+    'function isShellToolName(name: unknown): boolean {',
+    '  const n = String(name || "").toLowerCase();',
+    '  return n === "bash" || n === "bash_command" || n === "shell" || n === "shell_command" || n === "run_command";',
     '}',
     '',
     'function extractBashCommand(event: ToolCallEvent): string | null {',
@@ -79,7 +104,12 @@ export function buildOmpBlockerExtensionSource(): string {
     '  return konohaSessionActivated',
     '    || Boolean(konohaFindActiveWorkflow(process.cwd(), "", "", "omp"))',
     '    || (typeof process !== "undefined" && Boolean(process.env && (process.env.KONOHA_MANAGED_CONTEXT === "1" || process.env.KONOHA_TASK_ID || process.env.KONOHA_STRICT_BLOCKER === "1")));',
-    '}',
+    '}'
+  ];
+}
+
+function _buildOmpEventHandlerLines(): string[] {
+  return [
     '',
     'export default function konohaBlocker(pi: ExtensionAPI) {',
     '  if (typeof pi.registerCommand === "function") {',
@@ -115,6 +145,17 @@ export function buildOmpBlockerExtensionSource(): string {
     '    if (event.toolName === "task" || event.toolName === "subagent" || event.toolName === "agent") {',
     '      if (isKonohaManagedSession()) konohaAdjustChildDispatch(process.cwd(), "", 1, "omp");',
     '      return undefined;',
+    '    }',
+    '    // Tier A always-on vault/secret perimeter runs BEFORE Konoha session gating.',
+    '    if (isShellToolName(event.toolName)) {',
+    '      const tierACmd = extractBashCommand(event);',
+    '      const tierAViolation = tierACmd ? checkAlwaysOnSecretGuardrails(tierACmd) : null;',
+    '      if (tierAViolation) return { block: true, reason: tierAViolation.reason };',
+    '    }',
+    '    for (const tierATargetPath of extractAllPaths(event)) {',
+    '      if (isAlwaysOnSecretFilePath(tierATargetPath)) {',
+    '        return { block: true, reason: "VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: " + tierATargetPath };',
+    '      }',
     '    }',
     '    if (!isKonohaManagedSession()) return undefined;',
     '    if (event.toolName === "write" || event.toolName === "edit") {',
@@ -152,5 +193,16 @@ export function buildOmpBlockerExtensionSource(): string {
     '  });',
     '}',
     ''
+  ];
+}
+
+export function buildOmpBlockerExtensionSource(): string {
+  const guardrailSource = buildGuardrailCheckerSource();
+  const alwaysOnCmdSource = buildAlwaysOnSecretGuardrailSource();
+  const alwaysOnFileSource = buildAlwaysOnSecretFileCheckerSource();
+  const workflowHelpers = buildWorkflowHookHelperSource();
+  return [
+    ..._buildOmpHelperHeaderLines(workflowHelpers, guardrailSource, alwaysOnCmdSource, alwaysOnFileSource),
+    ..._buildOmpEventHandlerLines()
   ].join('\n');
 }

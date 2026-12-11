@@ -2,7 +2,12 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { buildGuardrailCheckerSource, buildWorkflowHookHelperSource } from '@konoha/primitives';
+import {
+  buildGuardrailCheckerSource,
+  buildAlwaysOnSecretGuardrailSource,
+  buildAlwaysOnSecretFileCheckerSource,
+  buildWorkflowHookHelperSource
+} from '@konoha/primitives';
 
 export const CURSOR_ENFORCEMENT_EVENTS = [
   'beforeSubmitPrompt', 'beforeShellExecution', 'beforeReadFile', 'preToolUse', 'postToolUse', 'stop'
@@ -60,6 +65,8 @@ export function writeCursorEnforcementHookScript(home: string): string {
  */
 export function buildCursorEnforcementHookSource(): string {
   const checkerLiteral = buildGuardrailCheckerSource();
+  const alwaysOnCmdLiteral = buildAlwaysOnSecretGuardrailSource();
+  const alwaysOnFileLiteral = buildAlwaysOnSecretFileCheckerSource();
   const workflowHelpers = buildWorkflowHookHelperSource();
   return `#!/usr/bin/env node
 const fs = require('fs');
@@ -67,6 +74,8 @@ const path = require('path');
 const os = require('os');
 ${workflowHelpers}
 const checkCommandGuardrails = ${checkerLiteral};
+const checkAlwaysOnSecretGuardrails = ${alwaysOnCmdLiteral};
+const isAlwaysOnSecretFilePath = ${alwaysOnFileLiteral};
 
 let raw = '';
 try { raw = fs.readFileSync(0, 'utf-8'); } catch (_) { process.exit(0); }
@@ -119,6 +128,49 @@ if (isChildDispatcher && (eventName === 'preToolUse' || eventName === 'postToolU
   process.exit(0);
 }
 if (eventName === 'postToolUse') process.exit(0);
+
+// Tier A always-on vault/secret perimeter runs BEFORE Konoha session gating.
+if (eventName === 'beforeShellExecution') {
+  const tierACmd = String(input.command || (input.tool_input && (input.tool_input.command || input.tool_input.cmd)) || '');
+  const tierAViolation = tierACmd ? checkAlwaysOnSecretGuardrails(tierACmd) : null;
+  if (tierAViolation) {
+    emit({ permission: 'deny', user_message: tierAViolation.reason, agent_message: tierAViolation.reason });
+    process.exit(0);
+  }
+}
+if (eventName === 'beforeReadFile') {
+  const tierAPath = String(input.file_path || input.path || (input.tool_input && (input.tool_input.file_path || input.tool_input.path)) || '');
+  if (tierAPath && isAlwaysOnSecretFilePath(tierAPath)) {
+    const reason = 'VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ' + tierAPath;
+    emit({ permission: 'deny', user_message: reason, agent_message: reason });
+    process.exit(0);
+  }
+}
+if (eventName === 'preToolUse') {
+  const tierATi = (input.tool_input && typeof input.tool_input === 'object') ? input.tool_input : {};
+  const tierAShellTools = new Set(['shell', 'bash', 'run_terminal_cmd', 'runterminalcmd', 'run_command', 'runcommand', 'shell_command', 'shellcommand', 'terminal']);
+  if (tierAShellTools.has(toolName.toLowerCase())) {
+    const tierACmd = String(tierATi.command || tierATi.cmd || input.command || '');
+    const tierAViolation = tierACmd ? checkAlwaysOnSecretGuardrails(tierACmd) : null;
+    if (tierAViolation) {
+      emit({ permission: 'deny', user_message: tierAViolation.reason, agent_message: tierAViolation.reason });
+      process.exit(0);
+    }
+  }
+  const tierAPathCandidates = [
+    tierATi.file_path, tierATi.filepath, tierATi.filePath, tierATi.path,
+    tierATi.AbsolutePath, tierATi.TargetFile, tierATi.target_file, tierATi.file,
+    tierATi.dir, tierATi.directory, tierATi.target_directory, tierATi.search_path,
+    tierATi.glob_pattern, input.file_path, input.path
+  ];
+  for (const cand of tierAPathCandidates) {
+    if (typeof cand === 'string' && cand.trim() && isAlwaysOnSecretFilePath(cand)) {
+      const reason = 'VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ' + cand;
+      emit({ permission: 'deny', user_message: reason, agent_message: reason });
+      process.exit(0);
+    }
+  }
+}
 
 const enforced = konohaIsSessionEnforced({
   cwd,

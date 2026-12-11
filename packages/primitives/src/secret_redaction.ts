@@ -32,4 +32,174 @@ function redactPayloadKeys(obj: unknown): unknown {
   return out;
 }
 
-export { redactSecrets, redactPayloadKeys };
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function _encodeUtf8(text: string): Uint8Array {
+  const out: number[] = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) {
+      out.push(code);
+    } else if (code < 0x800) {
+      out.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        const cp = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+        out.push(
+          0xf0 | (cp >> 18),
+          0x80 | ((cp >> 12) & 0x3f),
+          0x80 | ((cp >> 6) & 0x3f),
+          0x80 | (cp & 0x3f)
+        );
+        i += 1;
+        continue;
+      }
+      out.push(0xef, 0xbf, 0xbd);
+    } else if (code >= 0xd800 && code <= 0xdfff) {
+      out.push(0xef, 0xbf, 0xbd);
+    } else {
+      out.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    }
+  }
+  return new Uint8Array(out);
+}
+
+function _toBase64(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const has1 = i + 1 < bytes.length;
+    const has2 = i + 2 < bytes.length;
+    const b1 = has1 ? bytes[i + 1] : 0;
+    const b2 = has2 ? bytes[i + 2] : 0;
+    const triplet = (b0 << 16) | (b1 << 8) | b2;
+    out += BASE64_ALPHABET[(triplet >> 18) & 0x3f];
+    out += BASE64_ALPHABET[(triplet >> 12) & 0x3f];
+    out += has1 ? BASE64_ALPHABET[(triplet >> 6) & 0x3f] : '=';
+    out += has2 ? BASE64_ALPHABET[triplet & 0x3f] : '=';
+  }
+  return out;
+}
+
+function _toHex(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += bytes[i].toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
+/** Overwrite a Buffer or Uint8Array with zero bytes in place. */
+function zeroBuffer(buf: Uint8Array | null | undefined): void {
+  if (!buf || typeof buf.fill !== 'function') return;
+  buf.fill(0);
+}
+
+/** Overwrite any number of Buffers or Uint8Arrays with zero bytes in place. */
+function zeroBuffers(...bufs: Array<Uint8Array | null | undefined>): void {
+  for (const buf of bufs) {
+    zeroBuffer(buf);
+  }
+}
+
+function _addVariant(variants: Set<string>, candidate: string): void {
+  if (candidate && candidate.length >= 4) {
+    variants.add(candidate);
+  }
+}
+
+function _addEncodedVariants(variants: Set<string>, value: string): void {
+  if (value.length < 4) return;
+  const bytes = _encodeUtf8(value);
+  _addVariant(variants, value);
+  const urlEnc = encodeURIComponent(value);
+  _addVariant(variants, urlEnc);
+  const urlEncLower = urlEnc.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase());
+  if (urlEncLower !== urlEnc) {
+    _addVariant(variants, urlEncLower);
+  }
+  const b64 = _toBase64(bytes);
+  _addVariant(variants, b64);
+  const b64NoPad = b64.replace(/=+$/, '');
+  if (b64NoPad.length >= 6) {
+    _addVariant(variants, b64NoPad);
+    _addVariant(variants, b64NoPad.replace(/\+/g, '-').replace(/\//g, '_'));
+  }
+  if (value.length >= 6) {
+    const hex = _toHex(bytes);
+    _addVariant(variants, hex);
+    _addVariant(variants, hex.toUpperCase());
+  }
+}
+
+function _addMultilineVariants(variants: Set<string>, secret: string): void {
+  if (!secret.includes('\n') && !secret.includes('\r')) return;
+  const lf = secret.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const crlf = lf.replace(/\n/g, '\r\n');
+  _addVariant(variants, lf);
+  _addVariant(variants, crlf);
+  for (const rawLine of lf.split('\n')) {
+    const line = rawLine.trim();
+    if (line.length >= 12) {
+      variants.add(line);
+    }
+  }
+}
+
+function _collectSecretVariants(secrets: readonly string[]): string[] {
+  const variants = new Set<string>();
+  for (const secret of secrets) {
+    if (typeof secret !== 'string' || secret.length < 4) continue;
+    const trimmed = secret.trim();
+    _addEncodedVariants(variants, secret);
+    if (trimmed !== secret && trimmed.length >= 4) {
+      _addEncodedVariants(variants, trimmed);
+    }
+    _addMultilineVariants(variants, secret);
+  }
+  return Array.from(variants).sort((a, b) => b.length - a.length);
+}
+
+/**
+ * Exact two-way secret scrubber: removes raw, trimmed, URL-encoded, base64/base64url,
+ * hex (lower/upper), and multi-line PEM/kubeconfig variants of known secrets, then chains regex redaction.
+ */
+function scrubExactSecrets(
+  text: string,
+  secrets: readonly string[]
+): { text: string; hits: number } {
+  if (typeof text !== 'string' || !text) {
+    return { text: typeof text === 'string' ? text : '', hits: 0 };
+  }
+  const variants = Array.isArray(secrets) && secrets.length > 0
+    ? _collectSecretVariants(secrets)
+    : [];
+  let sentinel = '\uE000\uE001\uE002\uE003';
+  let nonce = 0;
+  while (
+    text.includes(sentinel)
+    || variants.some((v) => v.includes(sentinel) || sentinel.includes(v))
+  ) {
+    nonce += 1;
+    sentinel = `\uE000${nonce.toString(36)}\uE001\uE002\uE003`;
+  }
+  let scrubbed = text;
+  let hits = 0;
+  for (const variant of variants) {
+    if (!scrubbed.includes(variant)) continue;
+    const parts = scrubbed.split(variant);
+    hits += parts.length - 1;
+    scrubbed = parts.join(sentinel);
+  }
+  if (hits > 0) {
+    scrubbed = scrubbed.split(sentinel).join('[VAULT_REDACTED]');
+  }
+  const finalText = redactSecrets(scrubbed);
+  if (finalText !== scrubbed) {
+    hits += 1;
+  }
+  return { text: finalText, hits };
+}
+
+export { redactSecrets, redactPayloadKeys, scrubExactSecrets, zeroBuffer, zeroBuffers };

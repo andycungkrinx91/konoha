@@ -18,7 +18,7 @@ export {
 export { TRACKING_PARAM_RE, canonicalizeUrl } from './url_canonical.js';
 export { extractCachedTokens, normalizeUsage } from './token_usage.js';
 export type { TokenUsage } from './token_usage.js';
-export { redactSecrets, redactPayloadKeys } from './secret_redaction.js';
+export { redactSecrets, redactPayloadKeys, scrubExactSecrets, zeroBuffer, zeroBuffers } from './secret_redaction.js';
 export {
   CODE_SEARCH_CONSTRAINT,
   FILE_TOOLS_CONSTRAINT,
@@ -30,7 +30,14 @@ export {
 export { classifySemanticStatus, mergeSemanticStatuses } from './semantic_status.js';
 export type { SemanticStatusInput } from './semantic_status.js';
 export { WORKFLOW_PHASES, HITL_GATES, VALIDATION_EVIDENCE_PATTERN } from './workflow_constants.js';
-export { checkCommandGuardrails, buildGuardrailCheckerSource } from './guardrails.js';
+export {
+  checkCommandGuardrails,
+  buildGuardrailCheckerSource,
+  checkAlwaysOnSecretGuardrails,
+  buildAlwaysOnSecretGuardrailSource,
+  isAlwaysOnSecretFilePath,
+  buildAlwaysOnSecretFileCheckerSource
+} from './guardrails.js';
 export { buildWorkflowHookHelperSource } from './workflow_hook_snippet.js';
 export type { GuardrailViolation } from './guardrails.js';
 export { createTar, readTar } from './ustar.js';

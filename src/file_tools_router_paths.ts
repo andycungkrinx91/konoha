@@ -264,9 +264,23 @@ export function assertWithinAllowed(resolvedPath: string): void {
     return rel !== '..' && !rel.startsWith('..' + path.sep) && !rel.startsWith('../') && !path.isAbsolute(rel);
   };
 
-  // Konoha install directory — always allowed (resolved dynamically for KONOHA_HOME)
+  // Konoha install directory — always allowed for managed resources (tmp, tasks, skills),
+  // but deny vault/db/key/config secrets even when KONOHA_HOME uses a custom directory name.
   const konohaDirNorm = _getKonohaDirNorm();
   if (containedIn(konohaDirNorm, realNorm)) {
+    const relKonoha = path.relative(konohaDirNorm, realNorm).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+    if (
+      relKonoha === 'config.json'
+      || relKonoha === '.vault_key'
+      || relKonoha === '.vault_salt'
+      || relKonoha === '.session_token'
+      || relKonoha === 'keys'
+      || relKonoha.startsWith('keys/')
+      || relKonoha.startsWith('vault')
+      || /^[^/]*\.db(?:[-.]|$)/.test(relKonoha)
+    ) {
+      throw new Error(`Access to secret or credential file is forbidden: ${resolvedPath}`);
+    }
     return;
   }
 
