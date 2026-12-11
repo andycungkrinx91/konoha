@@ -168,6 +168,13 @@ function _findSalienceProposals(rows: Record<string, unknown>[], staleDays: numb
   return proposals;
 }
 
+function _snapshotRow(row: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  if (!row) return {};
+  const snap: Record<string, unknown> = { ...row };
+  delete snap.embedding;
+  return snap;
+}
+
 function _applySingleProposal(
   conn: Database,
   { proposal: p, rowById, actor, runId, now }: {
@@ -179,21 +186,22 @@ function _applySingleProposal(
   }
 ): string | null {
   if (p.action === 'deduplicate' && p.memory_id) {
-    const dup = rowById.get(p.memory_id);
-    if (!dup || dup.verification_status === 'confirmed') return null;
+    const dup = (conn.prepare('SELECT * FROM persona_memories WHERE id = ?').get(p.memory_id) || rowById.get(p.memory_id)) as Record<string, unknown> | undefined;
+    if (!dup || dup.verification_status === 'confirmed' || dup.lifecycle_status !== 'active') return null;
     const dupId = String(dup.id);
     conn.prepare("UPDATE persona_memories SET lifecycle_status = 'superseded', superseded_by = ?, updated_at = ? WHERE id = ?")
       .run(p.keeper_id || null, now, dupId);
     const updated = conn.prepare('SELECT * FROM persona_memories WHERE id = ?').get(dupId);
     return lifecycle.recordAuditEvent(conn, {
       memoryId: dupId, action: 'maintenance_deduplicate', actor, reason: `${p.reason} [run:${runId}]`,
-      evidenceRef: runId, previousState: dup, newState: updated,
+      evidenceRef: runId, previousState: _snapshotRow(dup), newState: _snapshotRow(updated),
       projectHash: String(dup.project_hash || ''), sessionId: String(dup.session_id || '')
     });
   }
   if (p.action === 'flag_stale' && p.memory_id) {
-    const row = rowById.get(p.memory_id);
-    if (!row) return null;
+    const row = (conn.prepare('SELECT * FROM persona_memories WHERE id = ?').get(p.memory_id) || rowById.get(p.memory_id)) as Record<string, unknown> | undefined;
+    // Re-check live lifecycle_status so an earlier deduplicate in the same run is never reverted back to active.
+    if (!row || row.lifecycle_status !== 'active') return null;
     const rowId = String(row.id);
     const meta = { ..._parseJson(row.metadata_json), stale_review: true, stale_reason: p.reason, flagged_at: now };
     const nextLife = p.next_lifecycle && row.verification_status !== 'confirmed'
@@ -204,14 +212,14 @@ function _applySingleProposal(
     const updated = conn.prepare('SELECT * FROM persona_memories WHERE id = ?').get(rowId);
     return lifecycle.recordAuditEvent(conn, {
       memoryId: rowId, action: 'maintenance_flag_stale', actor, reason: `${p.reason} [run:${runId}]`,
-      evidenceRef: runId, previousState: row, newState: updated,
+      evidenceRef: runId, previousState: _snapshotRow(row), newState: _snapshotRow(updated),
       projectHash: String(row.project_hash || ''), sessionId: String(row.session_id || '')
     });
   }
   if (p.action === 'detect_contradictions' && p.source_id && p.target_id) {
     const src = rowById.get(p.source_id);
     const relId = `rel_${crypto.randomBytes(8).toString('hex')}`;
-    conn.prepare(`
+    const res = conn.prepare(`
       INSERT OR IGNORE INTO memory_relations (
         id, source_memory_id, target_memory_id, relation_type,
         evidence_ref, evidence_type, confidence, verified,
@@ -222,17 +230,24 @@ function _applySingleProposal(
       String((src && src.project_hash) || ''), String((src && src.session_id) || ''),
       String((src && src.agent_name) || ''), actor, now
     );
+    if (Number(res.changes || 0) > 0) {
+      return lifecycle.recordAuditEvent(conn, {
+        memoryId: p.source_id, action: 'maintenance_contradiction', actor, reason: `${p.reason} [run:${runId}]`,
+        evidenceRef: runId, previousState: {}, newState: { relation_id: relId, source_id: p.source_id, target_id: p.target_id },
+        projectHash: String((src && src.project_hash) || ''), sessionId: String((src && src.session_id) || ''), reversible: 0
+      });
+    }
     return null;
   }
   if (p.action === 'decay_salience' && p.memory_id) {
-    const row = rowById.get(p.memory_id);
-    if (!row || row.verification_status === 'confirmed') return null;
+    const row = (conn.prepare('SELECT * FROM persona_memories WHERE id = ?').get(p.memory_id) || rowById.get(p.memory_id)) as Record<string, unknown> | undefined;
+    if (!row || row.verification_status === 'confirmed' || row.lifecycle_status !== 'active') return null;
     const rowId = String(row.id);
     conn.prepare('UPDATE persona_memories SET salience = ?, updated_at = ? WHERE id = ?').run(p.next_salience ?? 0.7, now, rowId);
     const updated = conn.prepare('SELECT * FROM persona_memories WHERE id = ?').get(rowId);
     return lifecycle.recordAuditEvent(conn, {
       memoryId: rowId, action: 'maintenance_decay_salience', actor, reason: `${p.reason} [run:${runId}]`,
-      evidenceRef: runId, previousState: row, newState: updated,
+      evidenceRef: runId, previousState: _snapshotRow(row), newState: _snapshotRow(updated),
       projectHash: String(row.project_hash || ''), sessionId: String(row.session_id || '')
     });
   }
@@ -331,14 +346,21 @@ function revertMaintenanceRun({
   actor?: string;
   dbPath?: DbOrPath;
 } = {}): { ok: boolean; reverted_count: number; reverted: Array<ReturnType<typeof lifecycle.restoreMemoryFromAudit>> } {
-  const ids = Array.isArray(auditEventIds) ? [...auditEventIds] : [];
+  // Caller-supplied `auditEventIds` are in ascending creation order, so reverse them to newest-first;
+  // `_collectUnrevertedRunEventIds` is already ordered newest-first (`DESC`) and must NOT be reversed.
+  const orderedIds: string[] = [];
+  if (Array.isArray(auditEventIds)) {
+    for (const evId of [...auditEventIds].reverse()) {
+      if (!orderedIds.includes(evId)) orderedIds.push(evId);
+    }
+  }
   if (runId) {
     for (const evId of _collectUnrevertedRunEventIds(runId, dbPath)) {
-      if (!ids.includes(evId)) ids.push(evId);
+      if (!orderedIds.includes(evId)) orderedIds.push(evId);
     }
   }
   const reverted: Array<ReturnType<typeof lifecycle.restoreMemoryFromAudit>> = [];
-  for (const evId of ids.reverse()) {
+  for (const evId of orderedIds) {
     reverted.push(lifecycle.restoreMemoryFromAudit(evId, { actor, reason: `Revert maintenance ${runId || evId}`, dbPath }));
   }
   return { ok: true, reverted_count: reverted.length, reverted };

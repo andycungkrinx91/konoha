@@ -31,6 +31,14 @@ interface AuditEventInput {
 const VALID_DOMAINS = new Set(['persona', 'project', 'episodic', 'session', 'knowledge', 'shared_task']);
 const VALID_VERIFICATION_STATUSES = new Set(['confirmed', 'unverified', 'inferred', 'disputed']);
 const VALID_LIFECYCLE_STATUSES = new Set(['active', 'superseded', 'withdrawn', 'invalidated', 'archived']);
+const SECRET_BOUNDARY_RE = /(?:-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[ps]_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|konoha-web-token\s*=\s*[a-f0-9]{16,})/i;
+
+function _assertNoSecrets(content: string, title?: string | null, sourceRef?: string | null): void {
+  const combined = `${String(title || '')}\n${content}\n${String(sourceRef || '')}`;
+  if (SECRET_BOUNDARY_RE.test(combined)) {
+    throw new Error('MEMORY_BOUNDARY_VIOLATION: credentials, private keys, or session tokens must not be stored in durable knowledge memory.');
+  }
+}
 
 function _parseAuditJson(raw: unknown, label = 'json'): Record<string, unknown> | null {
   if (!raw) return null;
@@ -45,7 +53,11 @@ function _parseAuditJson(raw: unknown, label = 'json'): Record<string, unknown> 
 function _parseJsonObjOrEmpty(raw: unknown): Record<string, unknown> {
   if (!raw) return {};
   if (typeof raw === 'object') return raw as Record<string, unknown>;
-  return JSON.parse(String(raw)) as Record<string, unknown>;
+  try {
+    return (JSON.parse(String(raw)) as Record<string, unknown>) || {};
+  } catch {
+    return {};
+  }
 }
 
 function recordAuditEvent(conn: Database, {
@@ -155,6 +167,7 @@ function correctMemory({
   if (!id || !String(id).trim()) throw new Error('Memory id is required for correction.');
   if (!newContent || !String(newContent).trim()) throw new Error('newContent cannot be empty.');
   const rawNewContent = String(newContent).trim();
+  _assertNoSecrets(rawNewContent, title, sourceRef || evidenceRef);
   const safeContent = rawNewContent.length > 1000
     ? slicePreservingHeadMiddleTail(rawNewContent, 1000, {
         tailMarker: `\n...[truncated: ${rawNewContent.length}->1000 chars]...\n`
@@ -175,7 +188,7 @@ function correctMemory({
 
       const oldId = String(oldRow.id);
       const now = new Date().toISOString();
-      const newId = crypto.randomUUID().slice(0, 8);
+      const newId = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
       const nextTitle = title !== null && title !== undefined
         ? title
         : (String(oldRow.title || '') || safeContent.split('\n')[0].slice(0, 60));
@@ -211,6 +224,11 @@ function correctMemory({
 
       const newRow = conn.prepare('SELECT * FROM persona_memories WHERE id = ?').get(newId);
       const oldUpdated = conn.prepare('SELECT * FROM persona_memories WHERE id = ?').get(oldId);
+      if (newRow) {
+        try {
+          (require('./memory_brain_graph.js') as typeof import('./memory_brain_graph.js')).extractDeterministicRelations(conn, newRow);
+        } catch { /* best-effort deterministic extraction */ }
+      }
       const relationId = _insertSupersedesEdge(conn, {
         sourceId: newId,
         targetId: oldId,
@@ -263,11 +281,28 @@ function _executeSupersede(
   const newRow = conn.prepare('SELECT * FROM persona_memories WHERE id = ?').get(String(newId).trim());
   if (!oldRow) throw new Error(`Old memory not found: ${oldId}`);
   if (!newRow) throw new Error(`Replacement memory not found: ${newId}`);
+  if (oldRow.lifecycle_status && oldRow.lifecycle_status !== 'active') {
+    throw new Error(`Old memory ${oldId} is already '${String(oldRow.lifecycle_status)}' and cannot be superseded.`);
+  }
+  if (newRow.lifecycle_status && newRow.lifecycle_status !== 'active') {
+    throw new Error(`Replacement memory ${newId} must be active (found '${String(newRow.lifecycle_status)}').`);
+  }
   if ((oldRow.project_hash || '') !== (newRow.project_hash || '')) {
     throw new Error('Cannot supersede across isolated project boundaries.');
   }
   const oldKey = String(oldRow.id);
   const newKey = String(newRow.id);
+  // Prevent supersession cycles (e.g. A -> B -> A).
+  let cursor: Record<string, unknown> | undefined = newRow;
+  const seenChain = new Set<string>([newKey]);
+  while (cursor && typeof cursor.superseded_by === 'string' && cursor.superseded_by) {
+    if (cursor.superseded_by === oldKey) {
+      throw new Error(`Supersession cycle detected between ${oldKey} and ${newKey}.`);
+    }
+    if (seenChain.has(cursor.superseded_by)) break;
+    seenChain.add(cursor.superseded_by);
+    cursor = conn.prepare('SELECT id, superseded_by FROM persona_memories WHERE id = ?').get(cursor.superseded_by);
+  }
   const now = new Date().toISOString();
   conn.prepare(`
     UPDATE persona_memories
@@ -448,7 +483,7 @@ function _applyRestoreSnapshot(conn: Database, prev: Record<string, unknown>, no
       SET content = ?, title = ?, tags = ?, importance = ?, domain = ?,
           source_type = ?, source_ref = ?, creator_agent = ?, confidence = ?,
           verification_status = ?, lifecycle_status = ?, superseded_by = ?,
-          valid_until = ?, salience = ?, metadata_json = ?, updated_at = ?
+          valid_until = ?, salience = ?, metadata_json = ?, embedding = NULL, updated_at = ?
       WHERE id = ?
     `).run(
       String(prev.content || ''), String(prev.title || ''), String(prev.tags || ''), Number(prev.importance || 1),

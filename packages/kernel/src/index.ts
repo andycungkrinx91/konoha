@@ -554,6 +554,7 @@ export { DISK_WRITE_COALESCE_MS, HANDOFF_RETENTION_MS, LIVE_ACTIVE_TTL_MS, LIVE_
 export { pidAlive, readPidFile, startDaemonOrphanGuard, startStdioOrphanGuard } from './mcp_orphan_guard.js';
 export { MAX_HTTP_RESPONSE_BYTES, MAX_SSRF_REDIRECT_HOPS, classifyIpAddress, createSsrfSafeLookup, httpGetWithSsrfProtection, isLoopbackHost, normalizeHostname, validateSafeHttpUrl } from './network_guard.js';
 export { PROBE_TIMEOUT_MS, findCredentialLeaks, parseModelsPayload, probeOpenAiCompatibleEndpoint } from './provider_sources.js';
+export { applyOnnxComputeInstallEnv, detectCudaCapability, forceOnnxCpuInstallEnv, isOnnxCudaPostinstallError } from './onnx_compute.js';
 export { PROVIDER_USAGE_SOURCES, recordProviderUsage } from './provider_usage_logger.js';
 export { checkNodeCandidate, isNodeVersionCompatible, parseNodeVersion, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from './runtime_resolver.js';
 export { AGENTS_DIR, CLAUDE_DIR, CURSOR_DIR, GEMINI_DIR, HOME, KONOHA_DIR, getActiveClient, getActiveSessionId, getMcpContext, getWorkspaceRoot, isIdeInstallationDir, isPathVisible, konohaTmp, normCase, runWithMcpContext, setActiveClient, setActiveSessionId, setWorkspaceRoot } from './runtime_state.js';
@@ -583,6 +584,7 @@ export type { ProviderUsageEvent, RecordProviderUsageResult } from './provider_u
 export type { ParsedNodeVersion, NodeCandidateInfo, ResolveNodeOptions } from './runtime_resolver.js';
 export type { BackfillStatementLike, BackfillConnectionLike, BackfillProgress } from './vector_backfill.js';
 export type { EmbedBatchOptions, RerankOptions, RerankDocInput, EmbedMiss } from './vector_pipeline.js';
+export type { OnnxComputeMode, OnnxDetectionSource, CudaDetectionResult, DetectCudaOptions } from './onnx_compute.js';
 
 // Type aliases for retired host re-export shims.
 export type { SupportedAislopClient, ClientAislopPaths, AislopNormalizedConfig, ResolvedAislopConfig } from './aislop_config.js';

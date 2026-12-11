@@ -2,7 +2,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { swallow } = require('@konoha/kernel');
+const {
+  swallow,
+  applyOnnxComputeInstallEnv,
+  forceOnnxCpuInstallEnv,
+  isOnnxCudaPostinstallError
+} = require('@konoha/kernel');
 
 const { getConfigValue } = require('./config_defaults');
 const { buildWinCmdInvocation } = require('./runtime_shims');
@@ -130,6 +135,9 @@ export function buildPmSpawnEnv(
   env.npm_config_fetch_retry_maxtimeout = String(PM_FETCH_RETRY_MAX_MS);
   env.npm_config_maxsockets = String(PM_NETWORK_CONCURRENCY);
   env.npm_config_network_concurrency = String(PM_NETWORK_CONCURRENCY);
+
+  const { env: onnxEnv } = applyOnnxComputeInstallEnv(env);
+  Object.assign(env, onnxEnv);
 
   if (extraPathDir && extraPathDir.trim()) {
     const cleanDir = extraPathDir.trim();
@@ -320,6 +328,17 @@ export function buildInstallRetryAttempts(
   const raw = `${attempt.rawOutput || ''}\n${attempt.error || ''}`;
   const pmName = String(pm.name || path.basename(pm.cmd)).toLowerCase();
   const variants: InstallRetryVariant[] = [];
+  const onnxAlreadySkipped = String(
+    context.spawnEnv.ONNXRUNTIME_NODE_INSTALL || context.spawnEnv.npm_config_onnxruntime_node_install || ''
+  ).trim().toLowerCase() === 'skip';
+
+  if (isOnnxCudaPostinstallError(raw) && !onnxAlreadySkipped) {
+    variants.push({
+      labelSuffix: 'ONNX CPU fallback retry (ONNXRUNTIME_NODE_INSTALL=skip)',
+      args: [...args],
+      env: forceOnnxCpuInstallEnv(context.spawnEnv)
+    });
+  }
 
   if (pmName.includes('npm') && !pmName.includes('pnpm')) {
     let nextArgs = [...args];

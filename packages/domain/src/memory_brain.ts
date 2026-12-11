@@ -10,10 +10,16 @@ import path = require('path');
 import crypto = require('crypto');
 import type { SqliteDatabase as Database } from '@konoha/kernel';
 import { loadClientDetectionOptional } from './host_bridges.js';
-import { loadKernel, loadPrimitives } from './workspace_bridge.js';
+import { loadKernel } from './workspace_bridge.js';
 
-const { dbFacade: db, vectorPipeline, swallow, slicePreservingHeadMiddleTail } = loadKernel();
-const { classifySemanticStatus } = loadPrimitives();
+const { dbFacade: db, swallow, slicePreservingHeadMiddleTail } = loadKernel();
+const {
+  extractSalientQueryTokens,
+  backfillMemoryEmbeddings,
+  embedMemoryById,
+  executeHybridSemanticRecall
+} = require('./memory_brain_semantic.js') as typeof import('./memory_brain_semantic.js');
+import type { SemanticRecallPayload } from './memory_brain_semantic.js';
 
 const { getDb, initMemoryTables, computeProjectHash, saveOrUpdateProject } = require('./persona_memory_projects.js');
 const {
@@ -59,10 +65,7 @@ export interface KnowledgeRecord {
   };
 }
 
-export interface SemanticRecallPayload {
-  memories: KnowledgeRecord[]; total: number; semantic_status: string;
-  semantic_applied: boolean; reranked: boolean; degraded: boolean; semantic_reason: string | null;
-}
+export type { SemanticRecallPayload };
 
 interface PersistRec {
   pHash: string | null; projectPath: string | null; cleanAgent: string; safeContent: string; sessId: string;
@@ -89,10 +92,14 @@ function assertDurableKnowledgeSafe(
   }
 }
 
+const DEFAULT_RECALL_NOISE_TYPES: readonly string[] = [
+  'flow_skill', 'checkpoint', 'lg_checkpoint', 'lg_write', 'workflow_progress'
+];
+
 function _normalizeAgent(agentName: unknown): string {
   let clean = String(agentName || '').toLowerCase().trim();
   if (clean.startsWith('mcp_')) clean = clean.slice(4);
-  return clean;
+  return clean.replace(/_/g, '-');
 }
 
 function _inferDomain({ domain, memoryType, projectHash, sessionId }: {
@@ -168,13 +175,21 @@ function _buildSessionWhereClause(options: {
   if (allSessions) return pHash ? { clause: projectBoundary, params: projectParams } : { clause: '', params: [] };
   const sid = String(sessionId || '').trim();
   if (explicitSession) {
-    if (pHash && !strictSession) {
+    if (strictSession) {
+      return pHash
+        ? { clause: ` AND ${col}session_id = ? AND ${col}project_hash = ?`, params: [sid, pHash] }
+        : { clause: ` AND ${col}session_id = ?`, params: [sid] };
+    }
+    if (pHash) {
       return {
-        clause: ` AND ((${col}session_id = ? AND (${col}project_hash = ? OR ${col}project_hash = '' OR ${col}project_hash IS NULL)) OR (${col}project_hash = ? AND ${col}memory_type != 'episodic'))`,
+        clause: ` AND ((${col}session_id = ? AND (${col}project_hash = ? OR ${col}project_hash = '' OR ${col}project_hash IS NULL)) OR (${col}project_hash = ? AND ${col}memory_type != 'episodic') OR (${col}session_id = '' AND (${col}project_hash = '' OR ${col}project_hash IS NULL) AND ${col}memory_type != 'episodic'))`,
         params: [sid, pHash, pHash]
       };
     }
-    return { clause: ` AND (${col}session_id = ? OR (${col}session_id = '' AND (${col}project_hash = '' OR ${col}project_hash IS NULL)))`, params: [sid] };
+    return {
+      clause: ` AND (${col}session_id = ? OR (${col}session_id = '' AND (${col}project_hash = '' OR ${col}project_hash IS NULL) AND ${col}memory_type != 'episodic'))`,
+      params: [sid]
+    };
   }
   return { clause: ` AND (${col}memory_type != 'episodic' OR (${col}session_id = '' AND (${col}project_hash = '' OR ${col}project_hash IS NULL)))`, params: [] };
 }
@@ -195,14 +210,20 @@ function _persistMemoryInTx(conn: Database, rec: PersistRec): KnowledgeRecord & 
       SET updated_at = ?, importance = MAX(importance, ?),
           title = CASE WHEN ? != '' THEN ? ELSE title END,
           access_count = COALESCE(access_count, 0) + 1,
+          verification_status = CASE WHEN ? = 'confirmed' THEN 'confirmed' ELSE verification_status END,
+          confidence = CASE WHEN ? = 'confirmed' THEN MAX(COALESCE(confidence, 0), ?) ELSE confidence END,
           last_verified_at = CASE WHEN ? = 'confirmed' THEN ? ELSE last_verified_at END
       WHERE id = ?
-    `).run(now, rec.importance, rec.finalTitle, rec.finalTitle, rec.verificationStatus, now, existing.id as string | number);
+    `).run(
+      now, rec.importance, rec.finalTitle, rec.finalTitle,
+      rec.verificationStatus, rec.verificationStatus, rec.confidence,
+      rec.verificationStatus, now, existing.id as string | number
+    );
     const refreshed = conn.prepare('SELECT * FROM persona_memories WHERE id = ?').get(existing.id as string | number);
     return { ...(formatKnowledgeRecord(refreshed) as KnowledgeRecord), created: false, relations_created: [] };
   }
 
-  const memId = crypto.randomUUID().substring(0, 8);
+  const memId = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
   conn.prepare(`
     INSERT INTO persona_memories (
       id, project_hash, session_id, agent_name, memory_type, title, content, tags, importance,
@@ -321,12 +342,15 @@ function _buildCommonFilterSql(opts: RecallOptions, prefix: string, nowIso: stri
   if (!opts.includeExpired && !opts.includeInactive) {
     clauses.push(` AND (${col}valid_until = '' OR ${col}valid_until IS NULL OR ${col}valid_until >= ?)`);
     params.push(nowIso);
+    clauses.push(` AND (${col}valid_from = '' OR ${col}valid_from IS NULL OR ${col}valid_from <= ?)`);
+    params.push(nowIso);
   }
   if (opts.memoryType || opts.memory_type) {
     clauses.push(` AND ${col}memory_type = ?`);
     params.push(normalizeMemoryType(opts.memoryType || opts.memory_type, ''));
   } else {
-    clauses.push(` AND ${col}memory_type != 'flow_skill'`);
+    clauses.push(` AND ${col}memory_type NOT IN (${DEFAULT_RECALL_NOISE_TYPES.map(() => '?').join(',')})`);
+    params.push(...DEFAULT_RECALL_NOISE_TYPES);
   }
   if (opts.domain) {
     clauses.push(` AND ${col}domain = ?`);
@@ -360,36 +384,83 @@ function _buildCommonFilterSql(opts: RecallOptions, prefix: string, nowIso: stri
   return { sql: clauses.join(''), params };
 }
 
+function _computeTokenCoverage(row: Record<string, unknown>, tokens: readonly string[]): number {
+  if (tokens.length === 0) return 0;
+  const hay = `${String(row.title || '')} ${String(row.content || '')} ${String(row.tags || '')}`.toLowerCase();
+  let matched = 0;
+  for (const tok of tokens) {
+    if (hay.includes(tok.toLowerCase())) matched += 1;
+  }
+  return matched / tokens.length;
+}
+
 function _scoreCandidate(
   row: Record<string, unknown>,
-  { activeSessId, pHash, ftsTier = 0, bm25 = 0, nowMs }: { activeSessId: string; pHash: string | null; ftsTier?: number; bm25?: number; nowMs: number }
+  { activeSessId, pHash, ftsTier = 0, bm25 = 0, coverage = 0, nowMs }: {
+    activeSessId: string; pHash: string | null; ftsTier?: number; bm25?: number; coverage?: number; nowMs: number;
+  }
 ): number {
-  const scopeWeight = (activeSessId && row.session_id === activeSessId) ? 4.0 : (pHash && row.project_hash === pHash ? 2.5 : 1.0);
+  const scopeWeight = (activeSessId && row.session_id === activeSessId) ? 2.0 : (pHash && row.project_hash === pHash ? 1.4 : 0.7);
   const verifWeight = row.verification_status === 'confirmed'
     ? 1.5
-    : (row.verification_status === 'unverified' ? 0.6 : (row.verification_status === 'inferred' ? 0.3 : 0.1));
+    : (row.verification_status === 'unverified' ? 0.5 : (row.verification_status === 'inferred' ? 0.25 : 0.05));
   const confWeight = Number(row.confidence ?? 1.0);
-  const salWeight = Math.min(3.0, Number(row.salience ?? 1.0)) * 0.4 + Number(row.importance || 1) * 0.35;
+  const salWeight = Math.min(3.0, Number(row.salience ?? 1.0)) * 0.35 + Number(row.importance || 1) * 0.3;
   const updatedMs = Date.parse(String(row.updated_at || row.created_at || ''));
   const ageDays = Number.isFinite(updatedMs) ? Math.max(0, (nowMs - updatedMs) / (24 * 60 * 60 * 1000)) : 30;
   const recencyWeight = 1 / (1 + ageDays / 30);
-  const bm25Bonus = bm25 < 0 ? Math.min(3.0, -bm25 * 0.25) : 0;
-  return ftsTier + bm25Bonus + scopeWeight + verifWeight + confWeight + salWeight + recencyWeight;
+  const bm25Bonus = bm25 < 0 ? Math.min(4.0, -bm25 * 0.35) : 0;
+  const coverageBonus = coverage * 4.0;
+  return ftsTier + bm25Bonus + coverageBonus + scopeWeight + verifWeight + confWeight + salWeight + recencyWeight;
 }
 
 function _runFtsQueryPass(
   conn: Database,
   { ftsExpr, baseWhere, filterSql, params, limit }: { ftsExpr: string; baseWhere: string; filterSql: string; params: Array<string | number>; limit: number }
 ): Record<string, unknown>[] {
+  // Bind `MATCH ?` FIRST so parameter order strictly matches `(ftsExpr, ...params, limit)`.
   const sql = `
     SELECT m.*, bm25(persona_memories_fts) AS fts_bm25
     FROM persona_memories m
-    JOIN persona_memories_fts f ON m.id = f.id
-    WHERE ${baseWhere} AND persona_memories_fts MATCH ? ${filterSql}
+    JOIN persona_memories_fts f ON m.rowid = f.rowid
+    WHERE persona_memories_fts MATCH ? AND ${baseWhere}${filterSql}
     ORDER BY bm25(persona_memories_fts) ASC, m.importance DESC, m.updated_at DESC
     LIMIT ?
   `;
   return conn.prepare(sql).all(ftsExpr, ...params, limit) as Record<string, unknown>[];
+}
+
+function _runLikeTokenFallback(
+  conn: Database,
+  { tokens, agentClause, tailSql, tailParams, activeSessId, pHash, nowMs, limit }: {
+    tokens: string[]; agentClause: string; tailSql: string; tailParams: Array<string | number>;
+    activeSessId: string; pHash: string | null; nowMs: number; limit: number;
+  }
+): KnowledgeRecord[] {
+  const probeTokens = tokens.slice(0, 6);
+  if (probeTokens.length === 0) return [];
+  const likeClauses = probeTokens.map(() => '(LOWER(m.title) LIKE ? OR LOWER(m.content) LIKE ? OR LOWER(m.tags) LIKE ?)').join(' OR ');
+  const likeParams: string[] = [];
+  for (const t of probeTokens) {
+    const pat = `%${t.toLowerCase()}%`;
+    likeParams.push(pat, pat, pat);
+  }
+  const rows = conn.prepare(`
+    SELECT m.* FROM persona_memories m
+    WHERE ${agentClause}${tailSql} AND (${likeClauses})
+    ORDER BY m.importance DESC, m.updated_at DESC
+    LIMIT ?
+  `).all(...tailParams, ...likeParams, Math.max(limit * 4, 24)) as Record<string, unknown>[];
+
+  return rows
+    .map((row) => {
+      const coverage = _computeTokenCoverage(row, tokens);
+      const score = _scoreCandidate(row, { activeSessId, pHash, ftsTier: 0.8, bm25: 0, coverage, nowMs });
+      return { row, score };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ row, score }) => ({ ...(formatKnowledgeRecord(row) as KnowledgeRecord), score: Number(score.toFixed(4)) }));
 }
 
 function _runFtsPasses(
@@ -398,43 +469,62 @@ function _runFtsPasses(
     query: string; agentClause: string; tailSql: string; tailParams: Array<string | number>;
     activeSessId: string; pHash: string | null; nowMs: number; limit: number;
   }
-): KnowledgeRecord[] | null {
+): { matched: boolean; hadQueryTokens: boolean; results: KnowledgeRecord[] } {
   const { query, agentClause, tailSql, tailParams, activeSessId, pHash, nowMs, limit } = queryOpts;
-  if (!query) return null;
-  if (db.hasFts5Support && !db.hasFts5Support(conn)) return null;
-  const cleanQ = query.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
-  const tokens = cleanQ.split(/\s+/).filter((t) => t.length > 1 && !['and', 'or', 'not'].includes(t.toLowerCase()));
-  if (!tokens.length) return null;
+  if (!query) return { matched: false, hadQueryTokens: false, results: [] };
+  const { tokens, hadNonOperatorText } = extractSalientQueryTokens(query, 12);
+  if (!hadNonOperatorText || tokens.length === 0) {
+    return { matched: false, hadQueryTokens: false, results: [] };
+  }
 
-  try {
-    const candidateCap = Math.max(limit * 4, 20);
-    const merged = new Map<string, { row: Record<string, unknown>; score: number }>();
-    const passes: Array<[string, number]> = tokens.length >= 2
-      ? [[`"${tokens.join(' ')}"`, 6.0], [tokens.map((t) => `"${t}"`).join(' AND '), 3.5], [tokens.map((t) => `"${t}"`).join(' OR '), 1.0]]
-      : [[tokens.map((t) => `"${t}"`).join(' OR '), 1.0]];
+  const ftsAvailable = !db.hasFts5Support || db.hasFts5Support(conn);
+  if (ftsAvailable) {
+    try {
+      const candidateCap = Math.max(limit * 4, 24);
+      const merged = new Map<string, { row: Record<string, unknown>; score: number }>();
+      const esc = (t: string) => t.replace(/"/g, '""');
+      const passes: Array<[string, number]> = tokens.length >= 2
+        ? [
+            [`"${tokens.map(esc).join(' ')}"`, 6.0],
+            [tokens.map((t) => `"${esc(t)}"`).join(' AND '), 3.5],
+            [tokens.map((t) => `"${esc(t)}"`).join(' OR '), 1.2]
+          ]
+        : [[`"${esc(tokens[0])}"`, 2.0]];
 
-    for (const [ftsExpr, tier] of passes) {
-      for (const row of _runFtsQueryPass(conn, { ftsExpr, baseWhere: agentClause, filterSql: tailSql, params: tailParams, limit: candidateCap })) {
-        const score = _scoreCandidate(row, { activeSessId, pHash, ftsTier: tier, bm25: Number(row.fts_bm25 || 0), nowMs });
-        const id = String(row.id || '');
-        const prev = merged.get(id);
-        if (!prev || score > prev.score) merged.set(id, { row, score });
+      for (const [ftsExpr, tier] of passes) {
+        for (const row of _runFtsQueryPass(conn, { ftsExpr, baseWhere: agentClause, filterSql: tailSql, params: tailParams, limit: candidateCap })) {
+          const coverage = _computeTokenCoverage(row, tokens);
+          // Skip rows that only matched unindexed/irrelevant metadata (e.g., agent_name column) when content/title/tags have 0 token overlap.
+          if (coverage === 0) continue;
+          const score = _scoreCandidate(row, { activeSessId, pHash, ftsTier: tier, bm25: Number(row.fts_bm25 || 0), coverage, nowMs });
+          const id = String(row.id || '');
+          const prev = merged.get(id);
+          if (!prev || score > prev.score) merged.set(id, { row, score });
+        }
+      }
+      if (merged.size > 0) {
+        const results = Array.from(merged.values())
+          .sort((a, b) => b.score - a.score)
+          .slice(0, limit)
+          .map(({ row, score }) => ({ ...(formatKnowledgeRecord(row) as KnowledgeRecord), score: Number(score.toFixed(4)) }));
+        return { matched: true, hadQueryTokens: true, results };
+      }
+    } catch (err) {
+      if (err && String((err as Error).message).toLowerCase().includes('fts5')) {
+        try { db.rebuildAllFts(conn); } catch (_) { /* ignore */ }
       }
     }
-    if (merged.size === 0) return null;
-    return Array.from(merged.values())
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit)
-      .map(({ row, score }) => ({ ...(formatKnowledgeRecord(row) as KnowledgeRecord), score: Number(score.toFixed(4)) }));
-  } catch (err) {
-    if (err && String((err as Error).message).toLowerCase().includes('fts5')) {
-      try { db.rebuildAllFts(conn); } catch (_) { /* ignore */ }
-    }
-    return null;
   }
+
+  // Controlled lexical fallback for symbols/versions/non-FTS environments.
+  const likeHits = _runLikeTokenFallback(conn, { tokens, agentClause, tailSql, tailParams, activeSessId, pHash, nowMs, limit });
+  return { matched: likeHits.length > 0, hadQueryTokens: true, results: likeHits };
 }
 
-function recall(opts: RecallOptions = {}): KnowledgeRecord[] {
+function _buildRecallScope(opts: RecallOptions, nowIso: string): {
+  query: string; limit: number; dbPath: DbOrPath; activeSessId: string; pHash: string | null;
+  agentClause: string; tailSql: string; tailParams: Array<string | number>;
+} {
   const cleanAgent = _normalizeAgent(opts.agentName || opts.agent_name || opts.persona);
   const rawAgent = String(opts.agentName || opts.agent_name || opts.persona || '').toLowerCase().trim();
   const isAll = (!rawAgent || rawAgent === 'all' || rawAgent === 'global');
@@ -451,130 +541,81 @@ function recall(opts: RecallOptions = {}): KnowledgeRecord[] {
     projectPath, projectHash: opts.projectHash || opts.project_hash || null, sessionId, dbPath, autoRegisterProject: false
   });
 
-  const conn = getDb(dbPath);
+  const agentClause = isAll ? '1=1' : "(m.agent_name = ? OR m.agent_name = 'global')";
+  const agentParams: Array<string | number> = isAll ? [] : [cleanAgent];
+  const projClause = pHash ? " AND (m.project_hash = ? OR m.project_hash = '' OR m.project_hash IS NULL)" : '';
+  const projParams: Array<string | number> = pHash ? [pHash] : [];
+  const sessFilter = _buildSessionWhereClause({ allSessions, explicitSession, pHash, strictSession, sessionId, prefix: 'm' });
+  const common = _buildCommonFilterSql(opts, 'm', nowIso);
+  const tailSql = `${projClause}${sessFilter.clause}${common.sql}`;
+  const tailParams = [...agentParams, ...projParams, ...sessFilter.params, ...common.params];
+
+  return { query, limit, dbPath, activeSessId, pHash, agentClause, tailSql, tailParams };
+}
+
+function recall(opts: RecallOptions = {}): KnowledgeRecord[] {
+  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const scope = _buildRecallScope(opts, nowIso);
+
+  const conn = getDb(scope.dbPath);
   try {
     initMemoryTables(conn);
-    const nowIso = new Date().toISOString();
-    const nowMs = Date.now();
-    const agentClause = isAll ? '1=1' : "(m.agent_name = ? OR m.agent_name = 'global')";
-    const agentParams: Array<string | number> = isAll ? [] : [cleanAgent];
-    const projClause = pHash ? " AND (m.project_hash = ? OR m.project_hash = '' OR m.project_hash IS NULL)" : '';
-    const projParams: Array<string | number> = pHash ? [pHash] : [];
-    const sessFilter = _buildSessionWhereClause({ allSessions, explicitSession, pHash, strictSession, sessionId, prefix: 'm' });
-    const common = _buildCommonFilterSql(opts, 'm', nowIso);
-    const tailSql = `${projClause}${sessFilter.clause}${common.sql}`;
-    const tailParams = [...agentParams, ...projParams, ...sessFilter.params, ...common.params];
-
-    const ftsRanked = _runFtsPasses(conn, { query, agentClause, tailSql, tailParams, activeSessId, pHash, nowMs, limit });
-    if (ftsRanked) return ftsRanked;
+    const ftsOutcome = _runFtsPasses(conn, {
+      query: scope.query, agentClause: scope.agentClause, tailSql: scope.tailSql, tailParams: scope.tailParams,
+      activeSessId: scope.activeSessId, pHash: scope.pHash, nowMs, limit: scope.limit
+    });
+    if (ftsOutcome.matched) return ftsOutcome.results;
+    // Zero-hallucination guard: a specific non-empty query with zero lexical hits returns []
+    // instead of dumping unrelated recent rows into agent context.
+    if (ftsOutcome.hadQueryTokens) return [];
 
     const fallbackRows = conn.prepare(`
       SELECT m.* FROM persona_memories m
-      WHERE ${agentClause}${tailSql}
+      WHERE ${scope.agentClause}${scope.tailSql}
       ORDER BY (CASE WHEN m.session_id = ? THEN 3 WHEN m.project_hash = ? THEN 2 ELSE 1 END) DESC,
                (CASE WHEN m.verification_status = 'confirmed' THEN 1 ELSE 0 END) DESC,
                m.importance DESC, m.salience DESC, m.updated_at DESC
       LIMIT ?
-    `).all(...tailParams, activeSessId || '', pHash || '', limit) as Record<string, unknown>[];
+    `).all(...scope.tailParams, scope.activeSessId || '', scope.pHash || '', scope.limit) as Record<string, unknown>[];
 
     return fallbackRows.map((row) => ({
       ...(formatKnowledgeRecord(row) as KnowledgeRecord),
-      score: Number(_scoreCandidate(row, { activeSessId, pHash, ftsTier: 0, bm25: 0, nowMs }).toFixed(4))
+      score: Number(_scoreCandidate(row, { activeSessId: scope.activeSessId, pHash: scope.pHash, ftsTier: 0, bm25: 0, nowMs }).toFixed(4))
     }));
   } finally {
     conn.close();
   }
 }
 
-function _cosineSimilarity(queryVec: ArrayLike<number>, blob: Uint8Array | Buffer): number {
-  if (!queryVec || !blob || blob.length !== queryVec.length * 4) return 0;
-  const target = new Float32Array(blob.buffer, blob.byteOffset, blob.byteLength / 4);
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < queryVec.length; i++) {
-    const a = queryVec[i];
-    const b = target[i];
-    dot += a * b;
-    normA += a * a;
-    normB += b * b;
+async function rememberAsync(opts: RememberOptions = {}): Promise<KnowledgeRecord & { created: boolean; relations_created: unknown[]; embedded: boolean }> {
+  const saved = remember(opts);
+  let embedded = false;
+  if (saved.id) {
+    try {
+      embedded = await embedMemoryById(String(saved.id), opts.dbPath || opts.db_path || null);
+    } catch {
+      embedded = false;
+    }
   }
-  const denom = Math.sqrt(normA) * Math.sqrt(normB);
-  return denom > 0 ? dot / denom : 0;
-}
-
-function _semanticFallbackPayload(
-  lexical: KnowledgeRecord[],
-  baseStatus: { semanticStatus: string; semanticDegraded: boolean; reason: string | null }
-): SemanticRecallPayload {
-  return {
-    memories: lexical,
-    total: lexical.length,
-    semantic_status: baseStatus.semanticStatus,
-    semantic_applied: false,
-    reranked: false,
-    degraded: baseStatus.semanticDegraded,
-    semantic_reason: baseStatus.reason
-  };
-}
-
-async function _fuseVectorScores(dbPath: DbOrPath, queryStr: string, lexical: KnowledgeRecord[], scoreById: Map<string, number>): Promise<boolean> {
-  const conn = getDb(dbPath);
-  try {
-    const qVec = await vectorPipeline.embedText(queryStr);
-    if (!qVec) return false;
-    const placeholders = lexical.map(() => '?').join(',');
-    const embRows = conn.prepare(`SELECT id, embedding FROM persona_memories WHERE id IN (${placeholders}) AND embedding IS NOT NULL`)
-      .all(...lexical.map((m) => String(m.id || ''))) as Array<{ id?: unknown; embedding?: unknown }>;
-    if (embRows.length === 0) return false;
-    embRows
-      .filter((r): r is { id?: unknown; embedding: Uint8Array } => r.embedding instanceof Uint8Array)
-      .map((r) => ({ id: String(r.id || ''), sim: _cosineSimilarity(qVec, r.embedding) }))
-      .sort((a, b) => b.sim - a.sim)
-      .forEach((v, idx) => {
-        scoreById.set(v.id, (scoreById.get(v.id) || 0) + 1 / (60 + idx + 1));
-      });
-    return true;
-  } finally {
-    conn.close();
-  }
-}
-
-async function _fuseRerankScores(queryStr: string, lexical: KnowledgeRecord[], scoreById: Map<string, number>): Promise<boolean> {
-  const docs = lexical.map((m) => `${String(m.title || '')}\n${String(m.content || '')}`);
-  const rerankedDocs = await vectorPipeline.rerank(queryStr, docs, { topK: lexical.length });
-  if (!Array.isArray(rerankedDocs) || rerankedDocs.length === 0) return false;
-  rerankedDocs.forEach((item, rankIdx) => {
-    const idx = typeof item.index === 'number' ? item.index : rankIdx;
-    const mem = lexical[idx];
-    if (mem && mem.id) scoreById.set(String(mem.id), (scoreById.get(String(mem.id)) || 0) + 1 / (60 + rankIdx + 1));
-  });
-  return Boolean(rerankedDocs.some((r) => Boolean(r && (r.reranked || typeof r.rerank_score === 'number'))));
+  return { ...saved, embedded };
 }
 
 async function recallAsync(opts: RecallOptions = {}): Promise<SemanticRecallPayload> {
-  const lexical = recall(opts);
-  const enabled = vectorPipeline.isSemanticSearchEnabled();
-  const runtime = vectorPipeline.getRuntimeStatus();
-  const baseStatus = classifySemanticStatus({ enabled, runtime });
+  const limit = Math.min(Math.max(parseInt(String(opts.limit ?? 5), 10) || 5, 1), 100);
+  const candidateLimit = Math.max(limit * 4, 25);
+  const nowIso = new Date().toISOString();
+  const scope = _buildRecallScope({ ...opts, limit: candidateLimit }, nowIso);
+  const lexicalPool = recall({ ...opts, limit: candidateLimit });
 
-  if (!opts.query || !String(opts.query).trim() || lexical.length === 0 || baseStatus.semanticStatus !== 'available') {
-    return _semanticFallbackPayload(lexical, baseStatus);
-  }
-
-  try {
-    const queryStr = String(opts.query).trim();
-    const scoreById = new Map(lexical.map((m, idx) => [String(m.id || ''), 1 / (60 + idx + 1)]));
-    const semanticApplied = await _fuseVectorScores(opts.dbPath || opts.db_path || null, queryStr, lexical, scoreById);
-    const reranked = await _fuseRerankScores(queryStr, lexical, scoreById);
-    const fused = [...lexical].sort((a, b) => (scoreById.get(String(b.id || '')) || 0) - (scoreById.get(String(a.id || '')) || 0));
-    return {
-      memories: fused, total: fused.length, semantic_status: 'available',
-      semantic_applied: semanticApplied, reranked, degraded: false, semantic_reason: null
-    };
-  } catch (err) {
-    return _semanticFallbackPayload(lexical, { semanticStatus: 'degraded', semanticDegraded: true, reason: (err as Error).message });
-  }
+  return executeHybridSemanticRecall({
+    dbPath: scope.dbPath,
+    queryStr: scope.query,
+    lexicalPool,
+    filter: { agentClause: scope.agentClause, tailSql: scope.tailSql, tailParams: scope.tailParams },
+    limit,
+    formatRecord: formatKnowledgeRecord
+  });
 }
 
 function listKnowledge(opts: RecallOptions = {}): KnowledgeRecord[] {
@@ -606,7 +647,7 @@ function listKnowledge(opts: RecallOptions = {}): KnowledgeRecord[] {
       sql += " AND (project_hash = ? OR project_hash = '' OR project_hash IS NULL)";
       params.push(pHash);
     }
-    const sessClause = _buildSessionWhereClause({ allSessions, explicitSession, pHash, strictSession: Boolean(opts.strictSession), sessionId });
+    const sessClause = _buildSessionWhereClause({ allSessions, explicitSession, pHash, strictSession: Boolean(opts.strictSession || opts.strict_session), sessionId });
     sql += sessClause.clause;
     params.push(...sessClause.params);
     const common = _buildCommonFilterSql(opts, '', nowIso);
@@ -642,6 +683,7 @@ function deleteKnowledge(
         previousState: formatKnowledgeRecord(existing), newState: {},
         projectHash: String(existing.project_hash || ''), sessionId: String(existing.session_id || '')
       });
+      conn.prepare('DELETE FROM memory_relations WHERE source_memory_id = ? OR target_memory_id = ?').run(existing.id as string | number, existing.id as string | number);
       const res = conn.prepare('DELETE FROM persona_memories WHERE id = ?').run(existing.id as string | number);
       return Number(res.changes) > 0;
     });
@@ -653,8 +695,8 @@ function deleteKnowledge(
 
 export {
   VALID_DOMAINS, VALID_VERIFICATION_STATUSES, VALID_LIFECYCLE_STATUSES,
-  assertDurableKnowledgeSafe, formatKnowledgeRecord, remember, remember as saveKnowledge,
-  recall, recallAsync, listKnowledge, deleteKnowledge,
+  assertDurableKnowledgeSafe, formatKnowledgeRecord, remember, remember as saveKnowledge, rememberAsync,
+  recall, recallAsync, backfillMemoryEmbeddings, listKnowledge, deleteKnowledge,
   correctMemory, supersedeMemory, withdrawMemory, verifyMemory, restoreMemoryFromAudit, getMemoryHistory,
   linkMemories, extractDeterministicRelations, traverseKnowledgeGraph, explainRelation,
   runMemoryMaintenance, revertMaintenanceRun

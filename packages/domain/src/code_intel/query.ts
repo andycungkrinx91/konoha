@@ -440,14 +440,17 @@ async function searchAsync(options: SearchOptions = {}): Promise<Record<string, 
   let hits: unknown[] | null = null;
   if (rerankCapable && pool.length > 0 && !semanticFailed) {
     try {
-      const reranked = await vectorPipeline.rerank(String(query), pool, { topK: limit });
+      const reranked = await vectorPipeline.rerank(String(query), pool, { topK: pool.length });
       didRerank = true;
-      hits = reranked.map((r) => provenance.formatAsyncHit(
-        r,
-        Number((0.55 * Number(r.rrfNorm || 0) + 0.45 * Number(r.rerank_score || 0)).toFixed(6)),
-        Number(r.rerank_score || 0),
-        _snippet(r.body)
-      ));
+      hits = reranked
+        .map((r) => ({
+          row: r,
+          blended: Number((0.55 * Number(r.rrfNorm || 0) + 0.45 * Number(r.rerank_score || 0)).toFixed(6)),
+          rr: Number(r.rerank_score || 0)
+        }))
+        .sort((a, b) => b.blended - a.blended || b.rr - a.rr)
+        .slice(0, limit)
+        .map(({ row, blended, rr }) => provenance.formatAsyncHit(row, blended, rr, _snippet(row.body)));
     } catch (err) {
       if (!_isSemanticUnavailableError(err)) throw err;
       semanticFailed = true;

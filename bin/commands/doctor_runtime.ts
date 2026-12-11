@@ -4,7 +4,7 @@ import type { DoctorContext } from '../lib/cli_types.js';
 
 const fs = require('fs');
 const path = require('path');
-const { fileExists, ensureDir, swallow, isSamePath } = require('@konoha/kernel');
+const { fileExists, ensureDir, swallow, isSamePath, detectCudaCapability } = require('@konoha/kernel');
 const { copyFile } = require('../lib/prompt');
 const {
   PROJECT_ROOT,
@@ -407,11 +407,24 @@ function testServerMcpSmoke(context: DoctorContext): void {
   context.markError();
 }
 
+function checkOnnxComputeMode(context: DoctorContext): void {
+  try {
+    const info = detectCudaCapability();
+    const detail = info.mode === 'cuda'
+      ? `CUDA (${info.gpuName || 'NVIDIA GPU'}${info.cudaVersion ? `, CUDA ${info.cudaVersion}` : ''})`
+      : `CPU (bundled ONNX Runtime; ${info.reason})`;
+    context.record('ONNX Compute Mode', 'HEALTHY', detail);
+  } catch (err) {
+    context.record('ONNX Compute Mode', 'WARN', `Detection skipped: ${messageOf(err)}`);
+  }
+}
+
 function checkAndRepairRuntimeFiles(context: DoctorContext): void {
   const sourceRoot = resolveAuthoritativeDoctorSourceRoot();
   repairCoreModules(context, sourceRoot);
   repairFileToolsSubsystem(context, sourceRoot);
   checkAndRepairRuntimeDependencies(context);
+  checkOnnxComputeMode(context);
   testAndRepairFileToolsSmoke(context, sourceRoot);
   testServerMcpSmoke(context);
 }

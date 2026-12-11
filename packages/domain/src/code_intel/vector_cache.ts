@@ -150,7 +150,13 @@ function buildSlabFromRows(rows: Record<string, unknown>[], model: unknown): Vec
   let metaBytes = 0;
   const meta = valid.map((r, i) => {
     const buf = r.embedding;
-    const rawVec = new Float32Array(buf.buffer, buf.byteOffset, dim);
+    const rawVec = buf.byteOffset % 4 === 0
+      ? new Float32Array(buf.buffer, buf.byteOffset, dim)
+      : (() => {
+          const aligned = new Uint8Array(buf.byteLength);
+          aligned.set(buf);
+          return new Float32Array(aligned.buffer, 0, dim);
+        })();
     vectors.set(toUnitFloat32(rawVec), i * dim);
     metaBytes += 256 + (r.body ? String(r.body).length * 2 : 0);
     return {

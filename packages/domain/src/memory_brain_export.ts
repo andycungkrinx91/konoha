@@ -9,7 +9,7 @@ import crypto = require('crypto');
 import type { SqliteDatabase as Database } from '@konoha/kernel';
 import { loadKernel } from './workspace_bridge.js';
 
-const { dbFacade: db, dbSchemaFacade } = loadKernel();
+const { dbFacade: db, dbSchemaFacade, slicePreservingHeadMiddleTail } = loadKernel();
 
 const { getDb, initMemoryTables, computeProjectHash } = require('./persona_memory_projects.js');
 const { assertDurableKnowledgeSafe, formatKnowledgeRecord, recall } = require('./memory_brain.js');
@@ -142,6 +142,10 @@ function _upsertImportedMemory(
   const exists = conn.prepare('SELECT id FROM persona_memories WHERE id = ?').get(id);
   if (exists && mode === 'merge') return false;
 
+  const rawContent = String(m.content).trim();
+  const safeContent = rawContent.length > 1000
+    ? slicePreservingHeadMiddleTail(rawContent, 1000, { markerLabel: 'truncated' })
+    : rawContent;
   conn.prepare(`
     INSERT OR REPLACE INTO persona_memories (
       id, project_hash, session_id, agent_name, memory_type, title, content, tags, importance,
@@ -151,7 +155,7 @@ function _upsertImportedMemory(
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id, m.project_hash || null, m.session_id || '', m.agent_name || 'sannin',
-    m.memory_type || 'rule', m.title || '', String(m.content).slice(0, 1000), m.tags || '',
+    m.memory_type || 'rule', m.title || '', safeContent, m.tags || '',
     Number(m.importance || 1), m.domain || 'persona', m.source_type || 'import',
     m.source_ref || '', m.creator_agent || actor, Number(m.confidence ?? 1.0),
     m.verification_status || 'confirmed', m.lifecycle_status || 'active',
@@ -174,7 +178,7 @@ function _upsertImportedMemory(
 
 function _insertImportedRelation(conn: Database, rel: ExportRelationRecord, actor: string, now: string): boolean {
   if (!rel.source_memory_id || !rel.target_memory_id || !rel.relation_type) return false;
-  conn.prepare(`
+  const res = conn.prepare(`
     INSERT OR IGNORE INTO memory_relations (
       id, source_memory_id, target_memory_id, relation_type,
       evidence_ref, evidence_type, confidence, verified,
@@ -188,7 +192,7 @@ function _insertImportedRelation(conn: Database, rel: ExportRelationRecord, acto
     rel.agent_name || '', rel.created_by || actor, rel.status || 'active',
     rel.created_at || now
   );
-  return true;
+  return Number(res.changes || 0) > 0;
 }
 
 function _applyImportPayload(conn: Database, { payload, mode, actor }: { payload: ImportBundle; mode: string; actor: string }): {

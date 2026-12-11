@@ -145,7 +145,7 @@ function runCandidateWithRetries(
   const seenKeys = new Set<string>();
   const makeKey = (a: string[], opts: Record<string, unknown>) => {
     const envObj = (opts.env || {}) as NodeJS.ProcessEnv;
-    return JSON.stringify([a, envObj.PNPM_HOME || '', envObj.PATH || '']);
+    return JSON.stringify([a, envObj.PNPM_HOME || '', envObj.PATH || '', envObj.ONNXRUNTIME_NODE_INSTALL || '']);
   };
   seenKeys.add(makeKey(currentArgs, currentOpts));
 

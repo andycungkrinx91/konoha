@@ -174,10 +174,11 @@ and `i -g` inside it is a mistake that npm happens to tolerate poorly. The two c
 # published release, no global install, runs once
 npx konoha-mcp@2.2.29 init
 
-# real installation (allowlist transitive embedding scripts for npm 11+)
-npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
-npm i -g konoha-mcp@latest
-# (or one-shot: npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest)
+# real installation — auto-detect CPU vs NVIDIA CUDA GPU (Linux/macOS):
+curl -fsSL https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.sh | bash
+
+# or direct npm on CPU-only hosts (skips NuGet CUDA download; works on npm 10 & npm 11+):
+ONNXRUNTIME_NODE_INSTALL=skip npm i -g --ignore-scripts konoha-mcp@latest
 konoha init
 ```
 
@@ -191,8 +192,7 @@ distributions.
 ```bash
 node -v                       # must print v24.x or newer
 npm config set prefix "$HOME/.local"
-npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
-npm i -g konoha-mcp@latest
+ONNXRUNTIME_NODE_INSTALL=skip npm i -g --ignore-scripts konoha-mcp@latest
 konoha version
 ```
 
@@ -229,8 +229,8 @@ Windows path handling lives in `src/deploy_utils.ts:48`. When `process.platform 
 
 ```powershell
 node -v
-npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
-npm i -g konoha-mcp@latest
+$env:ONNXRUNTIME_NODE_INSTALL='skip'
+npm i -g --ignore-scripts konoha-mcp@latest
 konoha version
 ```
 

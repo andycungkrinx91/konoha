@@ -81,16 +81,23 @@ const VALID_RELATION_TYPES = new Set([
 
 const EXPLICIT_REF_RE = /\b(supersedes|supports|contradicts|derived_from|depends_on|relates_to|part_of):([a-zA-Z0-9_-]{4,36})\b/gi;
 
-function _isVisibleInScope(row: Record<string, unknown> | undefined, scope: MemoryScopeFilter): boolean {
+const MAX_TRAVERSAL_NODES = 100;
+const MAX_TRAVERSAL_EDGES = 250;
+
+function _isVisibleInScope(row: Record<string, unknown> | undefined, scope: MemoryScopeFilter, nowIso = ''): boolean {
   if (!row) return false;
   if (!scope.includeInactive && row.lifecycle_status && row.lifecycle_status !== 'active') return false;
+  if (!scope.includeInactive && nowIso && typeof row.valid_until === 'string' && row.valid_until && row.valid_until < nowIso) {
+    return false;
+  }
   if (scope.pHash) {
     const rp = String(row.project_hash || '');
     if (rp && rp !== scope.pHash) return false;
   }
   if (scope.agentName && !['all', 'global', '*'].includes(scope.agentName.toLowerCase())) {
-    const cleanAgent = scope.agentName.toLowerCase().trim();
-    if (row.agent_name && row.agent_name !== 'global' && row.agent_name !== cleanAgent) return false;
+    const cleanAgent = scope.agentName.toLowerCase().trim().replace(/^mcp_/, '').replace(/_/g, '-');
+    const rowAgent = String(row.agent_name || '').toLowerCase().trim().replace(/^mcp_/, '').replace(/_/g, '-');
+    if (rowAgent && rowAgent !== 'global' && rowAgent !== cleanAgent) return false;
   }
   if (scope.sessionId && scope.sessionId !== 'all' && scope.sessionId !== '*') {
     const rs = String(row.session_id || '').trim();
@@ -210,7 +217,7 @@ function extractDeterministicRelations(
     if (!targetId || targetId === memoryId || seenPairs.has(key)) return;
     seenPairs.add(key);
     const id = `rel_${crypto.randomBytes(8).toString('hex')}`;
-    conn.prepare(`
+    const res = conn.prepare(`
       INSERT OR IGNORE INTO memory_relations (
         id, source_memory_id, target_memory_id, relation_type,
         evidence_ref, evidence_type, confidence, verified,
@@ -221,7 +228,9 @@ function extractDeterministicRelations(
       evidenceRef, evidenceType, confidence, verified ? 1 : 0,
       pHash, String(memoryRow.session_id || ''), String(memoryRow.agent_name || ''), now
     );
-    created.push({ id, target_memory_id: targetId, relation_type: relType, evidence_ref: evidenceRef, verified: Boolean(verified) });
+    if (Number(res.changes || 0) > 0) {
+      created.push({ id, target_memory_id: targetId, relation_type: relType, evidence_ref: evidenceRef, verified: Boolean(verified) });
+    }
   };
 
   const textForRefs = `${String(memoryRow.content || '')}\n${String(memoryRow.source_ref || '')}`;
@@ -305,6 +314,7 @@ function _processTraversalEdges(
   `).all(current.id, current.id);
 
   for (const edge of rows) {
+    if (opts.edgeMap.size >= MAX_TRAVERSAL_EDGES || opts.nodeMap.size >= MAX_TRAVERSAL_NODES) break;
     const relType = String(edge.relation_type || '');
     if (opts.relFilter && !opts.relFilter.has(relType)) continue;
     if (!opts.includeUnverified && !edge.verified) continue;
@@ -312,7 +322,7 @@ function _processTraversalEdges(
     const tgtId = String(edge.target_memory_id || '');
     const peerId = srcId === current.id ? tgtId : srcId;
     const peerRow = conn.prepare('SELECT * FROM persona_memories WHERE id = ?').get(peerId);
-    if (!peerRow || !_isVisibleInScope(peerRow, scope)) continue;
+    if (!peerRow || !_isVisibleInScope(peerRow, scope, new Date().toISOString())) continue;
 
     const edgeId = String(edge.id);
     opts.edgeMap.set(edgeId, {
@@ -359,8 +369,9 @@ function traverseKnowledgeGraph({
   try {
     projects.initMemoryTables(conn);
     const rootId = String(memoryId).trim();
+    const nowIso = new Date().toISOString();
     const rootRow = conn.prepare('SELECT * FROM persona_memories WHERE id = ?').get(rootId);
-    if (!rootRow || !_isVisibleInScope(rootRow, { pHash, sessionId, agentName, includeInactive: true })) {
+    if (!rootRow || !_isVisibleInScope(rootRow, { pHash, sessionId, agentName, includeInactive }, nowIso)) {
       return { root_id: rootId, nodes: [], edges: [] };
     }
 

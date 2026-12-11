@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
-import { loadBinLib, IS_WIN, swallow, isSamePath, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from '@konoha/kernel';
+import { loadBinLib, IS_WIN, swallow, isSamePath, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord, applyOnnxComputeInstallEnv, forceOnnxCpuInstallEnv } from '@konoha/kernel';
 import { pruneStaleRuntimeMirrors, applyPruneToCleanResult } from './deploy_runtime_prune';
 
 interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; TEMPLATES_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; INSTALL_BUILD_MIGRATE_TIMEOUT_MS?: number; }
@@ -160,20 +160,12 @@ function _tryReuseRootNodeModules(rootDir: string, nodeModulesPath: string, pkgJ
 }
 
 function fileExists(p: string): boolean {
-  try {
-    return fs.existsSync(p);
-  } catch {
-    return false;
-  }
+  try { return fs.existsSync(p); } catch { return false; }
 }
 
 function ensureDir(p: string): void {
-  try {
-    fs.mkdirSync(p, { recursive: true });
-  } catch (err: unknown) {
-    // A swallowed mkdir loses every file written under it, so report the path.
-    console.warn(`[warning] Could not create directory ${p}: ${err instanceof Error ? err.message : String(err)}`);
-  }
+  try { fs.mkdirSync(p, { recursive: true }); }
+  catch (err: unknown) { console.warn(`[warning] Could not create directory ${p}: ${err instanceof Error ? err.message : String(err)}`); }
 }
 
 function writeFileBufferWithWinRetry(dest: string, buf: Buffer): void {
@@ -424,19 +416,22 @@ function installRuntimePackageDependencies(destDir: string, silent: boolean, sou
 
   const isWin = process.platform === 'win32';
   const pmCandidates = [
-    { cmd: isWin ? 'pnpm.cmd' : 'pnpm', args: ['install', '--prod', '--no-frozen-lockfile'] },
-    { cmd: isWin ? 'npm.cmd' : 'npm', args: ['install', '--omit=dev', '--no-audit', '--no-fund'] }
+    { cmd: isWin ? 'pnpm.cmd' : 'pnpm', args: ['install', '--prod', '--no-frozen-lockfile', '--fetch-timeout=600000', '--network-concurrency=1', '--fetch-retries=5'] },
+    { cmd: isWin ? 'npm.cmd' : 'npm', args: ['install', '--omit=dev', '--no-audit', '--no-fund', '--fetch-timeout=600000', '--fetch-retries=5', '--maxsockets=1'] }
   ];
-  const { env: childEnv } = resolveCompatibleNodeEnv(process.env);
+  const { env: nodeEnv } = resolveCompatibleNodeEnv(process.env);
+  const { env: childEnv, detection } = applyOnnxComputeInstallEnv({
+    ...nodeEnv, npm_config_fetch_timeout: '600000', npm_config_fetch_retries: '5', npm_config_maxsockets: '1', npm_config_network_concurrency: '1'
+  });
+  const envAttempts: NodeJS.ProcessEnv[] = detection.mode === 'cuda' ? [childEnv, forceOnnxCpuInstallEnv(childEnv)] : [childEnv];
   for (const pm of pmCandidates) {
-    try {
-      if (isWin) {
-        execSync(`"${pm.cmd}" ${pm.args.join(' ')}`, { cwd: destDir, timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', env: childEnv, windowsHide: true });
-      } else {
-        execFileSync(pm.cmd, pm.args, { cwd: destDir, timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', env: childEnv });
-      }
-      if (listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps).length === 0) return true;
-    } catch { /* fallback to npm */ }
+    for (const attemptEnv of envAttempts) {
+      try {
+        if (isWin) execSync(`"${pm.cmd}" ${pm.args.join(' ')}`, { cwd: destDir, timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', env: attemptEnv, windowsHide: true });
+        else execFileSync(pm.cmd, pm.args, { cwd: destDir, timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', env: attemptEnv });
+        if (listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps).length === 0) return true;
+      } catch { /* retry with CPU fallback or next package manager */ }
+    }
   }
   const remaining = listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps);
   if (!silent) {

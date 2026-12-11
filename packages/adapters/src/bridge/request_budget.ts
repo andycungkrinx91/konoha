@@ -89,15 +89,35 @@ function compactConversationHistory(
   }
 
   const msgs = payload.messages;
-  const firstMsg = msgs[0];
-  const recentTurns = msgs.slice(-3);
-  const droppedCount = msgs.length - 1 - recentTurns.length;
+  // Preserve all leading system messages plus the initial user goal (zero lost-in-the-middle).
+  let headEnd = 0;
+  while (headEnd < msgs.length && msgs[headEnd]?.role === 'system') headEnd += 1;
+  if (headEnd < msgs.length) headEnd += 1;
+
+  // Keep the most recent turns intact, expanding backward so assistant(tool_calls) + tool
+  // response sequences are never split into orphaned tool messages.
+  const isToolResponseMsg = (m: BudgetMessage | undefined): boolean => {
+    if (!m) return false;
+    if (m.role === 'tool' || m.role === 'function') return true;
+    if (m.role === 'user' && Array.isArray(m.content)) {
+      return (m.content as Array<{ type?: string }>).some((b) => b && b.type === 'tool_result');
+    }
+    return false;
+  };
+  let recentStart = Math.max(headEnd, msgs.length - 3);
+  while (recentStart > headEnd && isToolResponseMsg(msgs[recentStart])) {
+    recentStart -= 1;
+  }
+
+  const headMsgs = msgs.slice(0, headEnd);
+  const recentTurns = msgs.slice(recentStart);
+  const droppedCount = recentStart - headEnd;
 
   if (droppedCount <= 0) {
     return { compacted: false, estimated_tokens: originalTokens };
   }
 
-  const middleMsgs = msgs.slice(1, msgs.length - recentTurns.length);
+  const middleMsgs = msgs.slice(headEnd, recentStart);
   const anchorCharBudget = Math.min(4800, Math.max(400, Math.floor(targetTokens * 0.08 * CHARS_PER_TOKEN)));
   const perTurnBudget = Math.max(120, Math.floor(anchorCharBudget / Math.min(middleMsgs.length, 6)));
   const sampleCount = Math.min(middleMsgs.length, 6);
@@ -108,20 +128,32 @@ function compactConversationHistory(
     const m = middleMsgs[idx];
     const raw = typeof m?.content === 'string' ? m.content : JSON.stringify(m?.content || '');
     const snippet = extractKeyMiddleAnchors(raw, perTurnBudget, { start: 0, end: raw.length }) || raw.slice(0, perTurnBudget).trim();
-    if (snippet) anchors.push(`[Turn ${idx + 1} (${m?.role || 'msg'})]: ${snippet}`);
+    if (snippet) anchors.push(`[Turn ${idx + 1} (${m?.role || 'msg'})]: ${redactSecrets(snippet)}`);
   }
   const middleDigest = anchors.length > 0 ? `\nPreserved Middle Anchors:\n${anchors.join('\n')}` : '';
+  const summaryText = `[Konoha Token Guard: Compacted ${droppedCount} intermediate conversation turns to preserve token budget under ${targetTokens}]${middleDigest}`;
 
-  const summaryUser: BudgetMessage = {
-    role: 'user',
-    content: `[Konoha Token Guard: Compacted ${droppedCount} intermediate conversation turns to preserve token budget under ${targetTokens}]${middleDigest}`
-  };
-  const summaryAssistant: BudgetMessage = {
-    role: 'assistant',
-    content: '[Konoha Token Guard: Context acknowledged; continuing with active task execution]'
-  };
+  // Maintain strict role alternation between headMsgs and recentTurns so upstream APIs never 400.
+  const lastHeadRole = headMsgs[headMsgs.length - 1]?.role || '';
+  const firstRecentRole = recentTurns[0]?.role || '';
+  const bridgeMsgs: BudgetMessage[] = [];
+  if (lastHeadRole === 'user' && firstRecentRole === 'assistant') {
+    bridgeMsgs.push(
+      { role: 'assistant', content: '[Konoha Token Guard: Compacted intermediate turns; preserving task anchors]' },
+      { role: 'user', content: summaryText }
+    );
+  } else if (lastHeadRole === 'user') {
+    bridgeMsgs.push({ role: 'assistant', content: summaryText });
+  } else if (firstRecentRole === 'assistant') {
+    bridgeMsgs.push({ role: 'user', content: summaryText });
+  } else {
+    bridgeMsgs.push(
+      { role: 'user', content: summaryText },
+      { role: 'assistant', content: '[Konoha Token Guard: Context acknowledged; continuing with active task execution]' }
+    );
+  }
 
-  payload.messages = [firstMsg, summaryUser, summaryAssistant, ...recentTurns];
+  payload.messages = [...headMsgs, ...bridgeMsgs, ...recentTurns];
   payload.compactContext = true;
   const newTokens = estimateTokens({ system: payload.system, messages: payload.messages, tools: payload.tools });
   return {
@@ -131,7 +163,7 @@ function compactConversationHistory(
     original_tokens: originalTokens,
     new_tokens: newTokens,
     dropped_turns: droppedCount,
-    latest_condition: middleDigest || String(summaryUser.content || '')
+    latest_condition: middleDigest || summaryText
   };
 }
 
