@@ -499,3 +499,38 @@ export { getRoleDescription } from './agent_file_safety.js';
 export { autoMigrateProjectSkills, querySkillsByKeyword } from './project_skill_indexer.js';
 export { isRouterAgent } from './agent_file_safety.js';
 export { AGENT_OWNERSHIP_MARKER } from './agent_file_safety.js';
+
+// Phase 3 Credentials Vault broker & policy namespace + flat exports.
+export * as vault from './vault/index.js';
+export {
+  buildVaultChildEnv,
+  sanitizeUserEnvOverrides,
+  extractTargetHost,
+  hostMatchesPattern,
+  isHostAllowed,
+  validateHttpTargetUrl,
+  evaluateVaultPolicy,
+  executeHttpVaultRequest,
+  createEphemeralWorkspace,
+  executeVaultInjection,
+  extractPayloadSecrets,
+  runVaultBroker
+} from './vault/index.js';
+export type {
+  DnsLookupEntry,
+  DnsLookupFn,
+  HttpTargetValidationResult,
+  VaultPolicyRequest,
+  VaultPolicyOptions,
+  VaultPolicyDecision,
+  VaultFetchImpl,
+  HttpInjectorOptions,
+  InjectorExecResult,
+  VaultSpawnSpec,
+  VaultSpawnRunner,
+  EphemeralWorkspace,
+  VaultInjectorOptions,
+  VaultHitlContext,
+  VaultHitlApprover,
+  VaultBrokerOptions
+} from './vault/index.js';

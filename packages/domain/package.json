@@ -39,6 +39,10 @@
       "types": "./dist/file_tools/common.d.ts",
       "default": "./dist/file_tools/common.js"
     },
+    "./vault": {
+      "types": "./dist/vault/index.d.ts",
+      "default": "./dist/vault/index.js"
+    },
     "./migrate_helpers": {
       "types": "./dist/migrate_helpers.d.ts",
       "default": "./dist/migrate_helpers.js"
