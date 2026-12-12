@@ -111,9 +111,12 @@ export function calculateAgentKeywordScore(
 ): number {
   if (!promptLower || !delegationKeywords) return 0;
   let score = 0;
+  const seen = new Set<string>();
   for (const kwRaw of String(delegationKeywords).toLowerCase().split(',')) {
-    const kw = kwRaw.trim();
-    if (kw) score += calculateSingleKeywordScore(promptLower, kw);
+    const kw = kwRaw.trim().replace(/\s+/g, ' ');
+    if (!kw || seen.has(kw)) continue;
+    seen.add(kw);
+    score += calculateSingleKeywordScore(promptLower, kw);
   }
   return score;
 }

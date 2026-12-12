@@ -5,7 +5,11 @@ import * as crypto from 'node:crypto';
 const { sanitizePromptForRouting, stripExclusionClauses } = require('./sannin_keyword_scoring') as typeof import('./sannin_keyword_scoring');
 const {
   detectArtifactOutputIntent,
-  isSecurityAuditIntent
+  hasEngineeringCodeMutationIntent,
+  hasNonScaffoldConstraint,
+  hasReadOnlyReviewIntent,
+  isSecurityAuditIntent,
+  maskDocCompoundPhrases
 } = require('./gate1_refinement_router') as typeof import('./gate1_refinement_router');
 
 interface WorkstreamEntry {
@@ -99,6 +103,42 @@ function classifyExecutionTrack(prompt = ''): string {
   return 'full_sdlc';
 }
 
+const CLAUSE_ACTION_VERBS =
+  'fix|add|update|sync|build|implement|create|write|audit|explore|research|optimize|refactor|remove|migrate|debug|verify|generate|design|review|document|deploy|test|run';
+const COMPOUND_AND_SPLIT_RE = new RegExp(
+  `,?\\s+\\b(?:and\\s+(?:also\\s+)?|then\\s+|plus\\s+)(?=(?:${CLAUSE_ACTION_VERBS}|backend|frontend|api|ui|docs|documentation|security|database)\\b)`,
+  'i'
+);
+const COMMA_ACTION_SPLIT_RE = new RegExp(`,\\s+(?=(?:${CLAUSE_ACTION_VERBS})\\b)`, 'i');
+
+function _splitPromptClauses(prompt: string): string[] {
+  const stripped = stripExclusionClauses(
+    prompt.replace(/^(?:\/@?konoha|@konoha|\/@?sannin|@sannin)\b:?\s*/i, '')
+  );
+  const primary = stripped
+    .split(/(?:\r?\n+|\.(?=\s+[A-Za-z0-9/])|;\s+)/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 8);
+  const clauses: string[] = [];
+  for (const segment of primary) {
+    const parts = segment
+      .split(COMPOUND_AND_SPLIT_RE)
+      .flatMap((part) => part.split(COMMA_ACTION_SPLIT_RE))
+      .map((s) => s.replace(/^[-*•\d.)\s]+/, '').replace(/[,;:\s]+$/, '').trim())
+      .filter((s) => s.length >= 8);
+    if (parts.length > 0) {
+      for (const p of parts) {
+        const clipped = p.length > 220 ? `${p.slice(0, 217)}...` : p;
+        if (!clauses.includes(clipped)) clauses.push(clipped);
+      }
+    } else if (segment.length >= 8) {
+      const clipped = segment.length > 220 ? `${segment.slice(0, 217)}...` : segment;
+      if (!clauses.includes(clipped)) clauses.push(clipped);
+    }
+  }
+  return clauses;
+}
+
 function _matchClausesForDomain(clauses: string[], re: RegExp, fallback: string): string {
   const matched = clauses.filter((c) => re.test(c));
   if (matched.length === 0) return fallback;
@@ -111,15 +151,16 @@ function detectParallelWorkstreams(prompt = ''): WorkstreamEntry[] {
   if (!p) return [];
   const securityAudit = isSecurityAuditIntent(p);
   const artifact = detectArtifactOutputIntent(stripExclusionClauses(prompt));
-  const clauses = prompt
-    .replace(/^(?:\/?konoha\b|\/?@sannin\b)\s*/i, '')
-    .split(/(?:\r?\n+|\.(?=\s+[A-Za-z0-9/])|;\s+)/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 10);
-  const workstreams: WorkstreamEntry[] = [];
+  const clauses = _splitPromptClauses(prompt);
+  const cleanedFull = prompt
+    .replace(/^(?:\/@?konoha|@konoha|\/@?sannin|@sannin)\b:?\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  const workstreams: Array<WorkstreamEntry & { _fallback: string }> = [];
   const add = (agent: string, domain: string, re: RegExp, fallback: string): void => {
     if (workstreams.some((w) => w.agent === agent)) return;
-    workstreams.push({ agent, domain, ready_to_dispatch: true, task: _matchClausesForDomain(clauses, re, fallback) });
+    workstreams.push({ agent, domain, ready_to_dispatch: true, task: _matchClausesForDomain(clauses, re, fallback), _fallback: fallback });
   };
   const geninRe = /\b(explore|trace|map dependencies|symbol search|codebase survey|scout|genin)\b/i;
   if (geninRe.test(p)) add('genin', 'exploration', geninRe, 'Inspect affected modules, call flows, and regressions in read-only mode');
@@ -129,15 +170,94 @@ function detectParallelWorkstreams(prompt = ''): WorkstreamEntry[] {
   if (kageRe.test(p)) add('kage', 'architecture', kageRe, 'Audit architecture boundaries, workflow gates, and final delivery quality');
   const joninRe = /\b(frontend|web\s*ui|ui|css|html|tailwind|component|react|vue|svelte|page|screen|menu|client-side|jonin)\b/i;
   if (!securityAudit && joninRe.test(p)) add('jonin', 'frontend', joninRe, 'Implement and verify Web UI pages, components, and client flows');
-  const anbuRe = /\b(backend|api|database|db|migration|endpoint|server|controller|service|sql|schema|postgres|redis|telegram|langgraph|langchain|debug|debugging|bug\s*fix|bug\s*finding|worker|queue|docker|branch|anbu|sannin)\b/i;
-  if (!securityAudit && anbuRe.test(p)) add('anbu', 'backend', anbuRe, 'Debug and fix backend, Telegram, queue worker, and LangGraph/LangChain workflow defects');
-  const docRe = /\b(docs|documentation|user guide|api spec|readme|architecture doc|tutorial|manual|pdf|docx|pptx|xlsx|report|diagram|drawio|assets|skills|tokubetsu[-_ ]?jonin)\b/i;
-  if (artifact.wantsReport || docRe.test(p)) add('tokubetsu-jonin', 'documentation', docRe, 'Audit and update docs, diagrams, drawio sources, manual book, skills, and README');
+  const anbuRe = /\b(backend|api|database|db|migration|endpoint|server|controller|service|sql|sqlite|schema|postgres|redis|telegram|langgraph|langchain|debug|debugging|bug\s*fix|bug\s*finding|bugs?|regression|orchestrator|routing|delegation|mcp|workflow|worker|queue|docker|branch|anbu|sannin)\b/i;
+  if (!securityAudit && anbuRe.test(p)) add('anbu', 'backend', anbuRe, 'Implement, debug, and verify backend, orchestrator, API, and workflow fixes');
+  const docRe = /\b(docs|documentation|user\s+guide|api\s+spec|readme|architecture\s+doc|tutorial|manual|pdf|docx|pptx|xlsx|diagram|drawio|whitepaper|postmortem|runbooks?|tokubetsu[-_ ]?jonin|(?:write|generate|create|produce|export|draft)\s+(?:a\s+|an\s+|the\s+)?(?:[\w-]+\s+){0,2}report|technical\s+report|security\s+report|(?:sync|audit|update|document)\s+(?:all\s+)?(?:konoha\s+)?skills|skills?\s+docs?|skill\s+documentation)\b/i;
+  if (artifact.wantsReport || docRe.test(p)) add('tokubetsu-jonin', 'documentation', docRe, 'Audit and synchronize documentation, README, guides, diagrams, and technical artifacts');
   const akatsukiRe = /\b(security audit|security review|security scan|security hole|penetration test|pentest|red team|blue team|vulnerability|cve|owasp|threat model|xss|sqli|ssrf|idor|nikto|nmap|hardening|akatsuki)\b/i;
   if (securityAudit || akatsukiRe.test(p)) add('akatsuki', 'security', akatsukiRe, 'Run security workflow and guardrail verification');
   const yamanakaRe = /\b(yamanaka|3d model|3d art|2d art|2d\/3d|three\.js|threejs|forma|manifold|glb|gltf|spatial asset|anime|cinematic|video 2d|image 2d)\b/i;
   if (yamanakaRe.test(p)) add('yamanaka', 'creative_2d_3d', yamanakaRe, 'Fix and unlock Yamanaka pure-script 2D/3D image & video creative workflows with headless Forma 3D');
-  return workstreams;
+
+  const taskCounts = new Map<string, number>();
+  for (const ws of workstreams) {
+    const key = (ws.task || '').trim().toLowerCase();
+    taskCounts.set(key, (taskCounts.get(key) || 0) + 1);
+  }
+  return workstreams.map(({ _fallback, ...ws }) => {
+    const normTask = (ws.task || '').trim().toLowerCase();
+    const isDuplicateOrWholePrompt =
+      workstreams.length > 1 && ((taskCounts.get(normTask) || 0) > 1 || (cleanedFull.length > 0 && normTask === cleanedFull));
+    return {
+      ...ws,
+      task: isDuplicateOrWholePrompt ? _fallback : ws.task
+    };
+  });
+}
+
+const ENGINEERING_SPECIALISTS = new Set(['anbu', 'jonin', 'kage', 'yamanaka', 'akatsuki']);
+
+function _isDocSpecialist(agent: string | null | undefined): boolean {
+  if (!agent) return false;
+  return agent.trim().toLowerCase().replace(/_/g, '-') === 'tokubetsu-jonin';
+}
+
+function _pickEngineeringCandidate(ranked: Array<{ agent: string; score: number }>): string | null {
+  const candidates = ranked.filter((r) => ENGINEERING_SPECIALISTS.has(r.agent.trim().toLowerCase().replace(/_/g, '-')));
+  if (candidates.length === 0) return null;
+  const topScore = candidates[0].score;
+  const anbuTie = candidates.find((c) => c.score === topScore && c.agent.trim().toLowerCase() === 'anbu');
+  return anbuTie ? anbuTie.agent : candidates[0].agent;
+}
+
+function resolveLeadAgentWithPrecedence(opts: {
+  ranked: Array<{ agent: string; score: number }>;
+  promptLower: string;
+  effectiveText: string;
+  signalAgent: string | null;
+  precomputedAgent?: string;
+}): string {
+  const { ranked, promptLower, effectiveText, signalAgent, precomputedAgent } = opts;
+  const securityAudit = isSecurityAuditIntent(effectiveText);
+  const mutatesCode = hasEngineeringCodeMutationIntent(promptLower || effectiveText);
+  const enforceEngineeringPrecedence = mutatesCode && !securityAudit;
+  const maskedPromptLower = maskDocCompoundPhrases(promptLower);
+
+  let bestAgent: string | null = ranked.length > 0 ? ranked[0].agent : null;
+  if (enforceEngineeringPrecedence && _isDocSpecialist(bestAgent)) {
+    bestAgent = _pickEngineeringCandidate(ranked);
+  }
+
+  if (!bestAgent) {
+    if (securityAudit) {
+      bestAgent = 'akatsuki';
+    } else if (detectArtifactOutputIntent(effectiveText).wantsReport && !mutatesCode) {
+      bestAgent = 'tokubetsu-jonin';
+    } else if (hasReadOnlyReviewIntent(effectiveText)) {
+      bestAgent = 'genin';
+    } else if (/\b(c|c\+\+|clang|llvm|allocator|buffer overflow|memory leak|backend|devops|api|database|server|refactor|python|module|split|bug|bugs|regression|orchestrator|routing|delegation|sannin|sqlite|mcp|workflow)\b/i.test(maskedPromptLower)) {
+      bestAgent = 'anbu';
+    } else if (!hasNonScaffoldConstraint(effectiveText) && /\b(frontend|ui|css|html|tailwind|component|react|vue|svelte|ecommerce|storefront|shop|catalog|website)\b/i.test(maskedPromptLower)) {
+      bestAgent = 'jonin';
+    } else if (/\b(3d|2d\s+art|2d\s+anime|forma|manifold|glb|gltf|three\.js|threejs|mesh|procedural 3d|spatial|yamanaka)\b/i.test(maskedPromptLower)) {
+      bestAgent = 'yamanaka';
+    } else if (enforceEngineeringPrecedence) {
+      bestAgent = 'anbu';
+    } else {
+      bestAgent = 'kage';
+    }
+  }
+
+  const effectiveSignal = (enforceEngineeringPrecedence && _isDocSpecialist(signalAgent)) ? null : signalAgent;
+  const overridden = Boolean(effectiveSignal);
+  if (effectiveSignal) bestAgent = effectiveSignal;
+  if (!overridden && detectArtifactOutputIntent(effectiveText).wantsReport && !securityAudit && !mutatesCode) {
+    bestAgent = 'tokubetsu-jonin';
+  }
+  if (precomputedAgent && !overridden && !(enforceEngineeringPrecedence && _isDocSpecialist(precomputedAgent))) {
+    return precomputedAgent;
+  }
+  return bestAgent;
 }
 
 function computeFlowHash(sessionId?: string | null, taskId?: string | null, prompt?: string | null): string {
@@ -251,6 +371,7 @@ export {
   classifyExecutionTrack,
   classifyEditDiscipline,
   detectParallelWorkstreams,
+  resolveLeadAgentWithPrecedence,
   computeFlowHash,
   isPendingGateStatus,
   isExplicitGateAnswerInput,

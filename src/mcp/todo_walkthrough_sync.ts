@@ -192,14 +192,12 @@ function _buildNativeTodoPayload({
   todos,
   progressSummary,
   activeStepTitle,
-  markdownChecklist,
   options = {}
 }: {
   key: string;
   todos: TodoItem[];
   progressSummary: string;
   activeStepTitle: string;
-  markdownChecklist: string;
   options?: { taskDir?: string };
 }): Record<string, unknown> {
   const toClientStatus = (s: string): string => (s === 'completed' || s === 'in_progress' ? s : 'pending');
@@ -220,16 +218,15 @@ function _buildNativeTodoPayload({
     return {
       TaskName: activeStepTitle,
       TaskStatus: progressSummary,
-      TaskSummary: markdownChecklist || 'Executing Konoha workflow steps',
+      TaskSummary: `Konoha workflow (${progressSummary})`,
       Mode: 'EXECUTION',
       task_md_path: taskMdPath,
-      task_md_content: markdownChecklist,
       cli_tool: 'update_steps',
       update_steps_payload: {
         summary: `${activeStepTitle} (${progressSummary})`,
         steps: cliSteps
       },
-      cli_fallback: `On Antigravity CLI use \`update_steps\` with \`native_payload.update_steps_payload\`; if neither task_boundary nor update_steps is available, mirror checklist into ${taskMdPath} / TODO.md.`
+      cli_fallback: `Use \`update_steps\` with \`native_payload.update_steps_payload\` (or mirror to ${taskMdPath}).`
     };
   }
   if (key === 'gemini') {
@@ -287,7 +284,7 @@ function buildClientTodoDirective(
     return `- ${box} **${t.id}** (@${t.agent}): ${t.content}`;
   }).join('\n');
 
-  const nativePayload = _buildNativeTodoPayload({ key, todos, progressSummary, activeStepTitle, markdownChecklist, options });
+  const nativePayload = _buildNativeTodoPayload({ key, todos, progressSummary, activeStepTitle, options });
   return {
     client: key || 'universal',
     native_tool: spec.tool,

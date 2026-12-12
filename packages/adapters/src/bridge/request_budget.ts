@@ -118,7 +118,7 @@ function compactConversationHistory(
   }
 
   const middleMsgs = msgs.slice(headEnd, recentStart);
-  const anchorCharBudget = Math.min(4800, Math.max(400, Math.floor(targetTokens * 0.08 * CHARS_PER_TOKEN)));
+  const anchorCharBudget = Math.min(1600, Math.max(300, Math.floor(targetTokens * 0.08 * CHARS_PER_TOKEN)));
   const perTurnBudget = Math.max(120, Math.floor(anchorCharBudget / Math.min(middleMsgs.length, 6)));
   const sampleCount = Math.min(middleMsgs.length, 6);
   const step = middleMsgs.length / sampleCount;
@@ -200,12 +200,12 @@ function validateRequestBudget(
   const ceiling = isGemini
     ? (hasExplicitGeminiMax ? cfg.GEMINI_MAX_INPUT_TOKENS : LIMITS.GEMINI_MAX_INPUT_TOKENS)
     : cfg.MAX_INPUT_TOKENS;
-  const triggerThreshold = isGemini
+  const baseQuota = isGemini
     ? (cfg.GEMINI_COMPACT_TARGET_TOKENS || 50000)
     : (hasExplicitThreshold ? Math.min(ceiling, cfg.COMPACT_THRESHOLD_TOKENS) : dynamicQuota);
-  const targetCompacted = isGemini
-    ? (cfg.GEMINI_COMPACT_TARGET_TOKENS || 50000)
-    : Math.min(ceiling, Math.max(1000, Math.floor(triggerThreshold * 0.5)));
+  const triggerThreshold = Math.min(ceiling, Math.max(baseQuota, Math.floor(baseQuota * 1.25)));
+  const targetCompacted = Math.min(ceiling, Math.max(1000, Math.floor(baseQuota * 0.6)));
+  const quotaReported = baseQuota;
 
   let inputTokens = estimateTokens({ system: payload.system, messages, tools: payload.tools });
   let compacted = false;
@@ -224,7 +224,7 @@ function validateRequestBudget(
         task: typeof payload.system === 'string' ? redactSecrets(payload.system.slice(0, 400)) : '',
         work: redactSecrets(compactRes.latest_condition || ''),
         latestCondition: redactSecrets(compactRes.latest_condition || ''),
-        quotaTokens: triggerThreshold,
+        quotaTokens: quotaReported,
         observedInputTokens: compactRes.original_tokens,
         trigger: 'bridge_request_budget'
       });
@@ -245,7 +245,7 @@ function validateRequestBudget(
   return {
     ok: true,
     estimated_input_tokens: inputTokens,
-    quota_tokens: triggerThreshold,
+    quota_tokens: quotaReported,
     compacted,
     compactContext: Boolean(payload.compactContext),
     auto_continue: compacted ? true : undefined,

@@ -110,12 +110,18 @@ async function testMcpVaultTools(): Promise<void> {
     allowedTools: ['ssh']
   });
 
-  // Confirm manifest exposes vault_list & vault_run and ZERO reveal/export tools
-  const schemas = router.listToolSchemas() as Array<{ name: string }>;
+  // Confirm manifest exposes vault_list & vault_run (with cwd/stdin/env_overrides) & get_skill(full), ZERO reveal/export tools
+  const schemas = router.listToolSchemas() as Array<{ name: string; inputSchema?: { properties?: Record<string, unknown> } }>;
   const names = schemas.map((s) => s.name);
   assert.ok(names.includes('vault_list'), 'vault_list must be advertised');
   assert.ok(names.includes('vault_run'), 'vault_run must be advertised');
   assert.ok(!names.some((n) => /^vault_(?:view|reveal|export|dump|decrypt|get_secret)$/i.test(n)), 'No secret-read vault MCP tool may exist');
+  const vaultRunProps = Object.keys(schemas.find((s) => s.name === 'vault_run')?.inputSchema?.properties || {});
+  for (const field of ['cwd', 'stdin', 'env_overrides', 'agent', 'client', 'session_id']) {
+    assert.ok(vaultRunProps.includes(field), `vault_run schema must declare ${field}`);
+  }
+  const getSkillProps = Object.keys(schemas.find((s) => s.name === 'get_skill')?.inputSchema?.properties || {});
+  assert.ok(getSkillProps.includes('full'), 'get_skill schema must declare full');
 
   // vault_list metadata-only + filter + zero secret leakage
   const listRes = handleVaultList({ kind: 'token', host: 'api.github.com' });
@@ -272,7 +278,49 @@ function testVaultCliAndRevealGates(): void {
   const delRes = runVaultCli(['delete', 'cli-api', '--yes']);
   assert.strictEqual(delRes.status, 0, `vault delete failed: ${delRes.stderr}`);
 
-  console.log('  ✓ CLI konoha vault (argv rejection, CRUD, 7-gate --reveal blocks, policy/audit/delete) verified');
+  // konoha vault run: secret flag block, policy denial, and real always_allow broker execution
+  const helpRun = runVaultCli(['--help']);
+  assert.strictEqual(helpRun.status, 0);
+  assert.match(helpRun.stdout, /run\s+<name>/i);
+
+  const badRunFlag = runVaultCli(['run', 'cli-secret', '--tool', 'custom', '--secret', 'leaked', '--', 'git', '--version']);
+  assert.strictEqual(badRunFlag.status, 1);
+  assert.match(badRunFlag.stderr + badRunFlag.stdout, /SECURITY BLOCK/i);
+
+  const secretCliVal = 'cli-run-secret-val-887766';
+  const addRunCred = runVaultCli(
+    ['add', 'cli-run-git', '--kind', 'secret', '--tools', 'custom', '--approval', 'always_allow', '--stdin', '--json'],
+    { stdin: JSON.stringify({ value: secretCliVal, envVarName: 'TEST_DEPLOY_SECRET' }) }
+  );
+  assert.strictEqual(addRunCred.status, 0, `vault add for run failed: ${addRunCred.stderr}`);
+
+  const runExec = runVaultCli([
+    'run', 'cli-run-git',
+    '--tool', 'custom',
+    '--cwd', REPO_ROOT,
+    '--env', 'CUSTOM_TAG=phase4',
+    '--timeout-ms', '10000',
+    '--json',
+    '--', 'git', '--version'
+  ]);
+  assert.strictEqual(runExec.status, 0, `vault run failed: ${runExec.stderr} ${runExec.stdout}`);
+  const runJson = JSON.parse(runExec.stdout) as { ok: boolean; exit_code: number; stdout: string };
+  assert.strictEqual(runJson.ok, true);
+  assert.strictEqual(runJson.exit_code, 0);
+  assert.match(runJson.stdout, /git version/i);
+  assert.ok(!runExec.stdout.includes(secretCliVal), 'vault run output must never echo secret');
+
+  // Policy mode in non-TTY CLI fails closed with VAULT_HITL_REQUIRED
+  assert.strictEqual(runVaultCli(['policy', 'set', 'cli-run-git', '--approval', 'always_ask']).status, 0);
+  const runHitlBlocked = runVaultCli(['run', 'cli-run-git', '--tool', 'custom', '--json', '--', 'git', '--version']);
+  assert.strictEqual(runHitlBlocked.status, 1);
+  const hitlJson = JSON.parse(runHitlBlocked.stdout) as { ok: boolean; hitl_required?: boolean; error?: string };
+  assert.strictEqual(hitlJson.ok, false);
+  assert.strictEqual(hitlJson.hitl_required, true);
+  assert.match(hitlJson.error || '', /VAULT_HITL_REQUIRED/i);
+  assert.strictEqual(runVaultCli(['delete', 'cli-run-git', '--yes']).status, 0);
+
+  console.log('  ✓ CLI konoha vault (argv rejection, CRUD, 7-gate --reveal blocks, run, policy/audit/delete) verified');
 }
 
 async function testWebVaultRestApiAndHitl(): Promise<void> {

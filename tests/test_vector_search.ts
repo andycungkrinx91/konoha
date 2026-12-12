@@ -191,6 +191,67 @@ async function testSearchChunksRagFusionAndRerank() {
   }
 }
 
+async function testSkillRankingFixesAndStopWords() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-vec-ranking-'));
+  const conn = db.getConnection(path.join(tmp, 'ranking.db'));
+  try {
+    db.setupSchema(conn);
+    const seedRows: Array<[string, string, string, string, string]> = [
+      ['i-have-adhd', 'i-have-adhd', 'skill', 'adhd, pacing, step, response', '# I Have ADHD\nStep list rule agent action response error fix bug properly.'],
+      ['antislop', 'antislop', 'skill', 'antislop, rules, hygiene', '# AntiSlop\nRules for agent response quality, bug check, and error hygiene.'],
+      ['tokubetsu-jonin-skill', 'tokubetsu-jonin-skill', 'skill', 'docs, technical writing, readme', '# Tokubetsu Jonin\nTechnical documentation, API guide, and routing notes for docs.'],
+      ['sannin-skill', 'sannin-skill', 'skill', 'sannin, delegation, routing, orchestrator', '# Sannin Router\nTask triage, sannin delegation, routing rules, and subagent orchestration.'],
+      ['konoha', 'konoha', 'skill', 'konoha, contract, delegation, routing', '# Konoha Runtime\nRuntime contract for sannin delegation routing and MCP tool execution.'],
+      ['anbu-skill', 'anbu-skill', 'skill', 'anbu, backend, devops, bugfix', '# Anbu Backend\nBackend services, API endpoints, bug fixing, and infrastructure automation.'],
+      ['typescript-expert', 'typescript-expert', 'reference', 'typescript, strict, types, api', '# TypeScript Expert\nTypeScript 5.8 strict mode, generics, and type-safe backend API design.'],
+      ['js-backend-expert', 'js-backend-expert', 'reference', 'nodejs, typescript, backend, api, sqlite', '# JS Backend Expert\nNode.js and TypeScript backend API architecture with SQLite, Fastify, and Hono.'],
+      ['ci-cd-devops-architect', 'ci-cd-devops-architect', 'reference', 'terraform, kubernetes, deployment, ci-cd', '# CI/CD DevOps Architect\nTerraform infrastructure as code, Kubernetes deployment manifests, and Helm pipelines.']
+    ];
+    const ins = conn.prepare(`
+      INSERT INTO skills (name, skill_name, type, tags, content, file_path, byte_size, line_count)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 4)
+    `);
+    for (const [name, skillName, type, tags, content] of seedRows) {
+      ins.run(name, skillName, type, tags, content, `/tmp/${name}.md`, content.length);
+    }
+
+    const routingRes = vector_search.findSkillSemantic(conn, 'sannin delegation routing bug', 5, 25);
+    const routingNames = routingRes.map((r) => r.name);
+    assert.ok(routingNames.length > 0, 'Must return results for sannin delegation routing bug');
+    assert.strictEqual(routingNames[0], 'sannin-skill', `Expected sannin-skill #1, got: ${routingNames.join(', ')}`);
+    assert.ok(!routingNames.slice(0, 3).includes('i-have-adhd'), `i-have-adhd must not appear in top 3: ${routingNames.join(', ')}`);
+    assert.ok(!routingNames.slice(0, 2).includes('tokubetsu-jonin-skill'), `tokubetsu-jonin-skill must not outrank delegation skills: ${routingNames.join(', ')}`);
+
+    const tsBackendRes = vector_search.findSkillSemantic(conn, 'typescript backend api sqlite', 3, 25);
+    const tsBackendNames = tsBackendRes.map((r) => r.name);
+    assert.ok(
+      tsBackendNames.includes('js-backend-expert') && tsBackendNames.includes('typescript-expert'),
+      `Expected reference domain skills js-backend-expert & typescript-expert in top 3, got: ${tsBackendNames.join(', ')}`
+    );
+
+    const devopsRes = vector_search.findSkillSemantic(conn, 'terraform kubernetes deployment', 3, 25);
+    assert.strictEqual(devopsRes[0]?.name, 'ci-cd-devops-architect', `Expected ci-cd-devops-architect #1, got: ${devopsRes.map((r) => r.name).join(', ')}`);
+
+    const adhdExact = vector_search.findSkillSemantic(conn, 'i-have-adhd', 3, 25);
+    assert.strictEqual(adhdExact[0]?.name, 'i-have-adhd', 'Explicit query "i-have-adhd" must still return exact match #1');
+
+    const slopExact = vector_search.findSkillSemantic(conn, 'antislop', 3, 25);
+    assert.strictEqual(slopExact[0]?.name, 'antislop', 'Explicit query "antislop" must still return exact match #1');
+
+    const hybridRefRes = await vector_search.findSkillHybrid(conn, 'typescript backend api sqlite', { topK: 3, rerank: false });
+    const hybridRefNames = hybridRefRes.map((r) => r.name);
+    assert.ok(
+      hybridRefNames.includes('js-backend-expert') && hybridRefNames.includes('typescript-expert'),
+      `findSkillHybrid must preserve reference domain skills in top 3, got: ${hybridRefNames.join(', ')}`
+    );
+    const hybridAdhd = await vector_search.findSkillHybrid(conn, 'i-have-adhd', { topK: 3, rerank: false });
+    assert.strictEqual(hybridAdhd[0]?.name, 'i-have-adhd', 'findSkillHybrid explicit "i-have-adhd" must be #1');
+  } finally {
+    conn.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 async function run() {
   console.log('Running test_vector_search.js...');
   console.log('1. testRrfDeterministicOrdering');
@@ -207,6 +268,8 @@ async function run() {
   await testClangCanonicalSearchRanking();
   console.log('7. testSearchChunksRagFusionAndRerank');
   await testSearchChunksRagFusionAndRerank();
+  console.log('8. testSkillRankingFixesAndStopWords');
+  await testSkillRankingFixesAndStopWords();
   console.log('test_vector_search.js passed cleanly.');
 }
 

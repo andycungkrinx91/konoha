@@ -139,6 +139,181 @@ async function runRoutingRegressionChecks() {
       assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, reviewPdfPrompt), 'tokubetsu-jonin');
     });
 
+    check('agents.yaml deduplicates tokubetsu-jonin keywords and expands anbu orchestrator/search/bug keywords', () => {
+      const tj = parsedAgents.find((a) => a.name === 'tokubetsu-jonin');
+      const anbu = parsedAgents.find((a) => a.name === 'anbu');
+      assert.ok(tj && anbu, 'tokubetsu-jonin and anbu must exist in agents.yaml');
+
+      const tjKws = String(tj.delegationKeywords).toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+      assert.strictEqual(new Set(tjKws).size, tjKws.length, 'tokubetsu-jonin delegationKeywords must have no duplicates');
+      for (const banned of ['write', 'report', 'incident', 'word']) {
+        assert.strictEqual(tjKws.includes(banned), false, `tokubetsu-jonin must not include overly generic standalone keyword "${banned}"`);
+      }
+      for (const kept of ['technical writing', 'readme', 'api docs', 'pdf', 'docx']) {
+        assert.ok(tjKws.includes(kept), `tokubetsu-jonin must preserve genuine doc keyword "${kept}"`);
+      }
+
+      const anbuKws = String(anbu.delegationKeywords).toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+      for (const added of ['bug', 'bugs', 'regression', 'orchestrator', 'routing', 'delegation', 'sannin', 'skill', 'skills', 'search', 'fts', 'vector', 'mcp', 'sqlite', 'typescript', 'node', 'workflow']) {
+        assert.ok(anbuKws.includes(added), `anbu delegationKeywords missing "${added}"`);
+      }
+    });
+
+    check('calculateAgentKeywordScore deduplicates normalized keywords and rankAgentCandidates excludes sannin', () => {
+      assert.strictEqual(
+        keywordScoring.calculateAgentKeywordScore('update the readme now', 'README, readme,  Readme '),
+        2,
+        'duplicate keywords must not double-count'
+      );
+      const triageRanked = rankAgentCandidates('triage and route tasks to select subagent and orchestrate agents in sannin orchestrator');
+      assert.strictEqual(
+        triageRanked.some((r) => r.agent === 'sannin'),
+        false,
+        'rankAgentCandidates must exclude orchestrator agent sannin'
+      );
+      assert.strictEqual(triageRanked[0]?.agent, 'anbu');
+    });
+
+    check('mixed bug-fix + docs/assets/drawio/vault prompt routes to anbu with cleanly decomposed subtasks', () => {
+      const mixedPrompt =
+        '/konoha fix sannin delegation routing bug, fix skills choice bug in sqlite search, add konoha vault guide, write docs, and sync docs, README, diagrams, drawio, and assets';
+      assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, mixedPrompt), 'anbu');
+      assert.strictEqual(
+        routeByKeywordsWithPrompt(tmpTaskDir, mixedPrompt, { precomputedAgent: 'tokubetsu-jonin' }),
+        'anbu',
+        'precomputedAgent tokubetsu-jonin must not override engineering code-mutation prompts'
+      );
+      assert.strictEqual(
+        routeByKeywordsWithPrompt(tmpTaskDir, 'Update sqlite search ranking and update README and API docs'),
+        'anbu',
+        'mixed engineering update + docs prompt must route to anbu'
+      );
+
+      const { resolveSignalOverrideAgent } = require('../dist/src/mcp/gate1_refinement_router');
+      assert.strictEqual(
+        resolveSignalOverrideAgent(keywordScoring.sanitizePromptForRouting(mixedPrompt), keywordScoring.hasWholePhrase),
+        null,
+        'doc signal override must not hijack code-mutation/bug-fix prompts to tokubetsu_jonin'
+      );
+
+      const streams = detectParallelWorkstreams(mixedPrompt);
+      const anbuWs = streams.find((w) => w.agent === 'anbu');
+      const docWs = streams.find((w) => w.agent === 'tokubetsu-jonin');
+      assert.ok(anbuWs && docWs, 'mixed engineering + docs prompt must produce both anbu and tokubetsu-jonin workstreams');
+      assert.notStrictEqual(anbuWs.task, docWs.task, 'parallel workstream tasks must be distinct and domain-scoped');
+      assert.strictEqual(anbuWs.task.includes('(backend slice)'), false, 'workstream task must not be a verbatim slice suffix copy');
+      assert.strictEqual(docWs.task.includes('(documentation slice)'), false, 'workstream task must not be a verbatim slice suffix copy');
+
+      const dispatchDir = path.join(tmpTaskDir, 'mixed-dispatch');
+      fs.mkdirSync(dispatchDir, { recursive: true });
+      const { runSannin } = require('../dist/src/mcp/workflow_sannin');
+      const dispatched = JSON.parse(runSannin(mixedPrompt, dispatchDir));
+      assert.strictEqual(dispatched.selected_agent, 'anbu');
+      assert.ok(Array.isArray(dispatched.todos) && dispatched.todos.length >= 2);
+      for (const todo of dispatched.todos) {
+        assert.strictEqual(/\(\w+\s+slice\)$/i.test(todo.content), false, `dispatched todo must preserve decomposed ws.task, got: ${todo.content}`);
+      }
+      const uniqueTodoTexts = new Set(dispatched.todos.map((t) => t.content));
+      assert.strictEqual(uniqueTodoTexts.size, dispatched.todos.length, 'dispatched todos must not repeat identical verbatim prompts');
+    });
+
+    check('pure docs/report, skills/reported-bug, UI, and security/architecture role precedence', () => {
+      const { normalizeSpecialistId, hasEngineeringCodeMutationIntent } = require('../dist/src/mcp/gate1_refinement_router');
+      const pureDocPrompt = 'Write a technical guide, API docs, onboarding runbook, and PDF report for the release';
+      assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, pureDocPrompt), 'tokubetsu-jonin');
+
+      const pureDocUpdatePrompts = [
+        'Update README and onboarding runbooks',
+        'Update API docs and export a PDF report',
+        'Edit the PRD and technical guide',
+        'Modify the postmortem and whitepaper docx',
+        'Update documentation and architecture guide',
+        'Update the Konoha user guide and draw.io diagrams',
+        'Sync and update README, API spec, and tutorial docs'
+      ];
+      for (const docPrompt of pureDocUpdatePrompts) {
+        assert.strictEqual(
+          hasEngineeringCodeMutationIntent(docPrompt),
+          false,
+          `pure doc update prompt must not trigger engineering mutation intent: "${docPrompt}"`
+        );
+        assert.strictEqual(
+          normalizeSpecialistId(routeByKeywordsWithPrompt(tmpTaskDir, docPrompt)),
+          'tokubetsu-jonin',
+          `pure doc update prompt must route to tokubetsu-jonin: "${docPrompt}"`
+        );
+      }
+
+      const skillsBugPrompt = 'Fix the reported bug in skills choice where search returns wrong skill ranking';
+      assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, skillsBugPrompt), 'anbu');
+      const skillsStreams = detectParallelWorkstreams(skillsBugPrompt);
+      assert.strictEqual(
+        skillsStreams.some((w) => w.agent === 'tokubetsu-jonin'),
+        false,
+        'bug-fix prompt mentioning "skills" or "reported bug" must NOT spawn tokubetsu-jonin'
+      );
+
+      const pureUiPrompt = 'Build a responsive SvelteKit dashboard page with Tailwind components and layout animations';
+      assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, pureUiPrompt), 'jonin');
+
+      const pureSecPrompt = 'Run an authorized OWASP security audit and vulnerability scan for XSS and SSRF';
+      assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, pureSecPrompt), 'akatsuki');
+
+      const pureArchPrompt = 'Conduct an architecture review of scalability risks and system trade-offs';
+      assert.strictEqual(routeByKeywordsWithPrompt(tmpTaskDir, pureArchPrompt), 'kage');
+    });
+
+    check('isRawPromptTaskStub detects multi-task slice copies and Gate 1 filters discipline skills across all tracks', () => {
+      const { isRawPromptTaskStub, compileGate1ActionPlan } = require('../dist/src/mcp/gate1_plan_compiler');
+      const rawGoal = '/konoha fix sannin delegation bug and sync docs README drawio';
+      const sliceStubs = [
+        { id: 'task_1', agent: 'anbu', task: `${rawGoal} (backend slice)`, status: 'pending' },
+        { id: 'task_2', agent: 'tokubetsu-jonin', task: `${rawGoal} (documentation slice)`, status: 'pending' }
+      ];
+      assert.strictEqual(isRawPromptTaskStub(sliceStubs, rawGoal), true, 'multi-task (* slice) raw-prompt copies must be detected as stubs');
+      assert.strictEqual(
+        isRawPromptTaskStub(
+          [
+            { id: 'task_1', agent: 'anbu', task: 'fix sannin delegation bug', status: 'pending' },
+            { id: 'task_2', agent: 'tokubetsu-jonin', task: 'sync docs README drawio', status: 'pending' }
+          ],
+          rawGoal
+        ),
+        false,
+        'genuinely decomposed multi-task items must not be treated as stubs'
+      );
+
+      const compiledMixed = compileGate1ActionPlan({
+        prompt: rawGoal,
+        selectedAgent: 'anbu',
+        routedSkills: ['anbu-skill', 'i-have-adhd', 'antislop', 'antislop-code', 'typescript-expert'],
+        existingTasks: sliceStubs,
+        parallelWorkstreams: detectParallelWorkstreams(rawGoal)
+      });
+      assert.strictEqual(compiledMixed.leadAgent, 'anbu');
+      assert.strictEqual(
+        compiledMixed.tasks.some((t) => /\(\w+\s+slice\)$/i.test(t.task)),
+        false,
+        'compileGate1ActionPlan must replace multi-task (* slice) stubs instead of freezing them'
+      );
+      const matchedLine = compiledMixed.planMarkdown.split('\n').find((l) => l.includes('**Matched Skills:**')) || '';
+      assert.strictEqual(matchedLine.includes('i-have-adhd'), false, 'non-frontend Matched Skills must exclude i-have-adhd');
+      assert.strictEqual(matchedLine.includes('antislop'), false, 'non-frontend Matched Skills must exclude antislop*');
+      assert.strictEqual(matchedLine.includes('tokubetsu-jonin-skill'), false, 'non-doc lead Matched Skills must not unshift tokubetsu-jonin-skill');
+      assert.ok(matchedLine.includes('typescript-expert'), 'Matched Skills must preserve domain skills');
+
+      const compiledDoc = compileGate1ActionPlan({
+        prompt: 'Write technical architecture documentation and export PDF report',
+        selectedAgent: 'tokubetsu-jonin',
+        routedSkills: ['i-have-adhd', 'antislop', 'antislop-copywriting']
+      });
+      assert.strictEqual(compiledDoc.leadAgent, 'tokubetsu-jonin');
+      const docMatchedLine = compiledDoc.planMarkdown.split('\n').find((l) => l.includes('**Matched Skills:**')) || '';
+      assert.strictEqual(docMatchedLine.includes('i-have-adhd'), false, 'doc lead Matched Skills must exclude i-have-adhd');
+      assert.strictEqual(docMatchedLine.includes('antislop'), false, 'doc lead Matched Skills must exclude antislop*');
+      assert.ok(docMatchedLine.includes('tokubetsu-jonin-skill'), 'doc lead Matched Skills must include tokubetsu-jonin-skill');
+    });
+
     const tieConn = getDb();
     try {
       tieConn.prepare('DELETE FROM agents').run();

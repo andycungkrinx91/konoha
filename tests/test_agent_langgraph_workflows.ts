@@ -275,6 +275,59 @@ async function runTests(): Promise<void> {
     }
     console.log('  ✓ @langchain/core RunnableSequence & Planner Phase stale-PLAN.md / multi-clause decomposition verified');
 
+    console.log('=== 7. Verify mixed bug-fix + docs precedence, slice-stub replacement, and todoNode decomposition ===');
+    const { todoNode } = require('../dist/src/mcp/langgraph/nodes/todo') as {
+      todoNode: (state: Record<string, unknown>) => Promise<Record<string, unknown>>;
+    };
+    const mixedGoal = '/konoha fix sannin delegation bug, fix skills choice bug, add konoha vault guide, and sync docs, README, drawio diagrams, and assets';
+    const mixedStreams = detectParallelWorkstreams(mixedGoal);
+    const mixedTaskDir = path.join(tmpHome, 'tasks', 'task_mixed_precedence');
+    fs.mkdirSync(mixedTaskDir, { recursive: true });
+    const mixedStatus: Record<string, unknown> = {
+      task_id: 'task_mixed_precedence',
+      project_path: tmpProj,
+      prompt: mixedGoal,
+      routed_skills: ['anbu-skill', 'i-have-adhd', 'antislop', 'antislop-code', 'typescript-expert'],
+      parallel_workstreams: mixedStreams,
+      tasks: [
+        { id: 'task_1', agent: 'anbu', task: `${mixedGoal} (backend slice)`, content: `${mixedGoal} (backend slice)`, status: 'pending' },
+        { id: 'task_2', agent: 'tokubetsu-jonin', task: `${mixedGoal} (documentation slice)`, content: `${mixedGoal} (documentation slice)`, status: 'pending' }
+      ]
+    };
+    const mixedPlan = ensureCompiledGate1Plan(mixedStatus, mixedTaskDir, tmpProj, { prompt: mixedGoal });
+    assert.ok(mixedPlan && mixedPlan.includes('**Lead Specialist:** `@anbu`'), `Mixed bug-fix + docs prompt must select @anbu, got:\n${mixedPlan}`);
+    const mixedMatchedLine = mixedPlan!.split('\n').find((l) => l.includes('**Matched Skills:**')) || '';
+    assert.strictEqual(mixedMatchedLine.includes('i-have-adhd'), false, 'Gate 1 Matched Skills must exclude i-have-adhd');
+    assert.strictEqual(mixedMatchedLine.includes('antislop'), false, 'Gate 1 Matched Skills must exclude antislop*');
+    assert.strictEqual(mixedMatchedLine.includes('tokubetsu-jonin-skill'), false, 'Engineering lead Matched Skills must omit tokubetsu-jonin-skill');
+    const compiledMixedTasks = mixedStatus.tasks as Array<{ id: string; agent: string; task: string }>;
+    assert.ok(Array.isArray(compiledMixedTasks) && compiledMixedTasks.length >= 2, 'Mixed plan must decompose into >= 2 tasks');
+    for (const t of compiledMixedTasks) {
+      assert.strictEqual(/\(\w+\s+slice\)$/i.test(t.task), false, `Gate 1 must replace (* slice) stubs, got: ${t.task}`);
+    }
+
+    // Verify todoNode also replaces legacy multi-task (* slice) stubs from compiled PLAN.md
+    const todoTaskDir = path.join(tmpHome, 'tasks', 'task_todo_slice_stub');
+    fs.mkdirSync(todoTaskDir, { recursive: true });
+    fs.writeFileSync(path.join(todoTaskDir, 'status.json'), JSON.stringify({
+      task_id: 'task_todo_slice_stub',
+      project_path: tmpProj,
+      prompt: mixedGoal,
+      plan: mixedPlan,
+      tasks: [
+        { id: 'task_1', agent: 'anbu', task: `${mixedGoal} (backend slice)`, status: 'pending' },
+        { id: 'task_2', agent: 'tokubetsu-jonin', task: `${mixedGoal} (documentation slice)`, status: 'pending' }
+      ]
+    }));
+    const todoOut = await todoNode({ taskDir: todoTaskDir, projectPath: tmpProj, prompt: mixedGoal, threadId: 'todo-slice-stub-1' });
+    const todoList = ((todoOut.status as Record<string, unknown>)?.tasks || todoOut.todos || []) as Array<{ task?: string; content?: string }>;
+    assert.ok(Array.isArray(todoList) && todoList.length >= 2, 'todoNode must emit decomposed tasks');
+    for (const item of todoList) {
+      const text = String(item.task || item.content || '');
+      assert.strictEqual(/\(\w+\s+slice\)$/i.test(text), false, `todoNode must not freeze (* slice) stub: ${text}`);
+    }
+    console.log('  ✓ Mixed bug-fix + docs lead precedence, slice-stub replacement, and todoNode decomposition verified');
+
     console.log('\nAll test_agent_langgraph_workflows assertions passed cleanly!');
   } finally {
     if (prevHome === undefined) delete process.env.KONOHA_HOME;

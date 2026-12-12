@@ -150,16 +150,23 @@ function _buildSlug(title: string): string {
   return slug || 'konoha-app';
 }
 
+function _isSingleRawPromptStub(item: unknown, goalLower: string): boolean {
+  if (!item || typeof item !== 'object') return true;
+  const rec = item as Record<string, unknown>;
+  const desc = cleanGoalPrompt(rec.task || rec.content || '');
+  if (!desc) return true;
+  if (!goalLower) return false;
+  const descLower = desc.toLowerCase();
+  if (descLower === goalLower) return true;
+  const withoutSlice = descLower.replace(/\s*\([^()]*\bslice\)\s*$/i, '').trim();
+  return withoutSlice !== descLower && withoutSlice === goalLower;
+}
+
 export function isRawPromptTaskStub(tasks: unknown, rawPrompt: string): boolean {
   if (!Array.isArray(tasks) || tasks.length === 0) return true;
-  if (tasks.length > 1) return false;
-  const only = tasks[0] as Record<string, unknown> | null;
-  if (!only || typeof only !== 'object') return true;
-  const desc = cleanGoalPrompt(only.task || only.content || '');
-  const goal = cleanGoalPrompt(rawPrompt);
-  if (!desc) return true;
-  if (desc === goal) return true;
-  return String(only.id || '') === 'task_1' && desc.toLowerCase() === goal.toLowerCase();
+  const goalLower = cleanGoalPrompt(rawPrompt).toLowerCase();
+  if (tasks.length === 1) return _isSingleRawPromptStub(tasks[0], goalLower);
+  return tasks.every((t) => _isSingleRawPromptStub(t, goalLower));
 }
 
 function _finalizeTasks(tasks: GatePlanTask[], agent: string, refinement: string): GatePlanTask[] {
@@ -499,25 +506,22 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
     : [];
   const fwRefs = fw ? resolveFrameworkRoutingRefs(fw.canonical) : [];
   const heroLayout = fw ? pickHeroLayoutPattern(title) : null;
-  const isGenericSkill = (s: string) => s === 'i-have-adhd' || s.startsWith('antislop');
-  const filteredRaw = rawSkills.filter((x) => !(fw && isGenericSkill(x)));
-  const orderedRaw = fw
-    ? filteredRaw
-    : [...filteredRaw.filter((x) => !isGenericSkill(x)), ...filteredRaw.filter(isGenericSkill)];
+  const preserveExisting = Array.isArray(input.existingTasks)
+    && input.existingTasks.length > 1
+    && !refinement
+    && !isRawPromptTaskStub(input.existingTasks, goal);
+  const useFrontendTasks = !preserveExisting && Boolean(fw);
+  const leadAgent = useFrontendTasks ? 'jonin' : candidateLead;
+
+  const isDisciplineSkill = (s: string) => s === 'i-have-adhd' || s.startsWith('antislop');
   const mergedSkills: string[] = [];
-  for (const s of [...orderedRaw, ...fwRefs]) {
+  for (const s of [...rawSkills.filter((x) => !isDisciplineSkill(x)), ...fwRefs]) {
     if (!mergedSkills.includes(s)) mergedSkills.push(s);
   }
-  if ((rerouted.leadAgent === 'tokubetsu-jonin' || rerouted.artifact.wantsReport) && !mergedSkills.includes('tokubetsu-jonin-skill')) {
+  if (leadAgent === 'tokubetsu-jonin' && !mergedSkills.includes('tokubetsu-jonin-skill')) {
     mergedSkills.unshift('tokubetsu-jonin-skill');
   }
   const skillsList = mergedSkills.slice(0, 8);
-
-  const preserveExisting = Array.isArray(input.existingTasks)
-    && input.existingTasks.length > 1
-    && !refinement;
-  const useFrontendTasks = !preserveExisting && Boolean(fw);
-  const leadAgent = useFrontendTasks ? 'jonin' : candidateLead;
   const specializedTasks = !preserveExisting && !fw
     ? buildDomainSpecializedTasks({
         goal,

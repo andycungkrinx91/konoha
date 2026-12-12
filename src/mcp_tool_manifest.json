@@ -368,6 +368,9 @@
           },
           "flow_hash": {
             "type": "string"
+          },
+          "full": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -447,6 +450,9 @@
           },
           "flow_hash": {
             "type": "string"
+          },
+          "full": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -497,6 +503,9 @@
           },
           "flow_hash": {
             "type": "string"
+          },
+          "full": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -779,6 +788,9 @@
           },
           "flow_hash": {
             "type": "string"
+          },
+          "full": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -831,6 +843,9 @@
           },
           "flow_hash": {
             "type": "string"
+          },
+          "full": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -1139,6 +1154,9 @@
           },
           "flow_hash": {
             "type": "string"
+          },
+          "full": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -1191,6 +1209,9 @@
           },
           "flow_hash": {
             "type": "string"
+          },
+          "full": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -2392,6 +2413,27 @@
               "env",
               "stdin"
             ]
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "stdin": {
+            "type": "string"
+          },
+          "env_overrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "agent": {
+            "type": "string"
+          },
+          "client": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
           }
         },
         "additionalProperties": false

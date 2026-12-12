@@ -1,4 +1,4 @@
-# Konoha Contract — Canonical Repository Rules (26)
+# Konoha Contract — Canonical Repository Rules (27)
 
 Approved by the user 2026-11-10. This file is the source of truth for
 `konoha.get_skill('konoha/contract')`. It lives at
@@ -12,7 +12,7 @@ template (Section 14, "in particular"), the 7 rules in the `AGENTS.md`
 runtime contract block, and the Cardinal Maintenance Invariants in
 `src/templates/skills/konoha/SKILL.md` — with 6 documented merges (aislop
 gate, 700-line limit, Konoha mandatory, code intelligence mandatory, RTK mandatory,
-Zero-AI-Slop & Kage Gate). The count is 26 because that is how many distinct
+Zero-AI-Slop & Kage Gate, and token savings preservation). The count is 27 because that is how many distinct
 verifiable rules exist. No rule here is invented.
 
 ## Rules
@@ -54,5 +54,5 @@ Every human and agent message uses `konoha/task-format`: `**Feedback` / `**Task`
 
 A numbered rendering of the live runtime contract (e.g. N rules from
 `buildAgentContract()` / `getClientContract()`, count derived at render time)
-is a different artifact from this 26-rule canonical list. Never substitute its
-count for the 26.
+is a different artifact from this 27-rule canonical list. Never substitute its
+count for the 27.

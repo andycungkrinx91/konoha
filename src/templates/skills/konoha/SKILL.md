@@ -54,6 +54,7 @@ Konoha serves ALL 60 canonical tools through standard MCP protocols across 8 sup
 | Feedback/Task/Rules and Result/Evidence/Blockers/Next envelopes | `get_skill("konoha/task-format")` |
 | MCP tool block every subagent must follow | `get_skill("konoha/mcp-tools-block")` |
 | Per-agent tool permissions, worktrees, compact skill loading | `get_skill("konoha/peragent-usage")` |
+| Zero-Leakage Vault for DevOps/HTTP CLIs (`vault_list`, `vault_run`, Web UI `/vault`) | `docs/VAULT-GUIDE.md` |
 
 Maintenance, architecture, invariants, benchmark evidence, and test inventory are maintainer-only: they live in the repository at `.agents/dev-skills/konoha-maintenance/` and are not shipped to client skill directories.
 
@@ -65,4 +66,5 @@ rtk konoha version           # installed version
 rtk konoha migrate           # reindex skills and docs into SQLite FTS5
 rtk konoha ui start          # local web UI (/vault for secrets)
 rtk konoha vault list        # list encrypted credential aliases (metadata only)
+rtk konoha vault run <name> --tool <t> -- <args...>  # brokered execution without secret leaks
 ```

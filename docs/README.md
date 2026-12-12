@@ -31,6 +31,7 @@ Single entry point for every live document. One topic, one source of truth. `doc
 | Topic key | Document | Answers |
 |---|---|---|
 | `security/architecture` | [SECURITY.md](SECURITY.md) | v2.2.32 ingress, auth, Telegram, and queue controls |
+| `security/vault` | [VAULT-GUIDE.md](VAULT-GUIDE.md) | Zero-Leakage Credential Vault architecture, Web UI `/vault`, `konoha vault run` CLI, and DevOps/agent recipes |
 | `security/database-isolation` | [security/DATABASE-ISOLATION-INVENTORY.md](security/DATABASE-ISOLATION-INVENTORY.md) | Which database every lab and skill may touch |
 | `security/kali-tools-provenance` | [security/DB-KALI-TOOLS-PROVENANCE.md](security/DB-KALI-TOOLS-PROVENANCE.md) | Provenance and disposition of every `kali_tools` row |
 | `security/red-skill-inventory` | [security/RED-SKILL-INVENTORY.md](security/RED-SKILL-INVENTORY.md) | Opt-in red pack contents and authorization model |

@@ -641,14 +641,28 @@ export function _finalizeAgentRun(p: PreparedAgentRun, projectContextBlock: stri
     return JSON.stringify({ status: 'blocked', phase: 'skill_authorization', agent: p.dbAgentName, ...spawnError });
   }
   const preReportUiGate = p.dbAgentName === 'jonin' ? { hard_blocking: true, required_first_pass: ['css_grad_1_to_4_and_mesh', 'zero_purple_palette', 'all_card_full_glassmorphism', 'full_framer_motion_choreography', 'creative_hero_composition', 'full_width_hero_banner_image', 'compact_frosted_nav', 'dark_light_system_theme_toggle', 'frosted_bottom_menu_dock', 'runtime_hygiene'] } : undefined;
+  const compactWalkthrough = Array.isArray(todoSync.walkthrough_steps)
+    ? (todoSync.walkthrough_steps as Array<{ step?: unknown; id?: unknown; status?: unknown }>).map((s) => ({ step: s.step, id: s.id, status: s.status }))
+    : todoSync.walkthrough_steps;
+  const rawDir = (todoSync.client_todo_directive && typeof todoSync.client_todo_directive === 'object')
+    ? todoSync.client_todo_directive as { native_tool?: unknown; progress_summary?: unknown; active_walkthrough_step?: unknown }
+    : null;
+  const compactDirective = rawDir
+    ? { native_tool: rawDir.native_tool, progress_summary: rawDir.progress_summary, active_walkthrough_step: rawDir.active_walkthrough_step }
+    : todoSync.client_todo_directive;
+  const compactTodos = Array.isArray(todoSync.todos)
+    ? (todoSync.todos as Array<{ id?: unknown; content?: unknown; status?: unknown; agent?: unknown }>).map((t) => ({
+      id: t.id, content: t.content, status: t.status, agent: t.agent
+    }))
+    : todoSync.todos;
   const res = JSON.stringify({
     status: spawnError ? 'unsupported_native_spawn' : 'ready', phase: 'execution', agent: p.dbAgentName, model: p.meta.assignedModel,
     mandatory_next_step: p.dbAgentName === 'kage' ? 'delivery' : 'kage_review', flow_hash: p.opts.flowHash || undefined,
     project_path: p.resolvedProjPath, session_id: p.resolvedSessionId, task_dir: p.effTaskDir, worktree_path: resolvedWorktreePath,
     spawn_directive: spawnDirective, spawn_error: spawnError, pre_report_ui_gate: preReportUiGate,
     advisor_steers_delivered: p.steerCtx.pending.length > 0 ? p.steerCtx.pending : undefined,
-    todos: todoSync.todos, walkthrough_steps: todoSync.walkthrough_steps,
-    client_todo_directive: todoSync.client_todo_directive, quota_compaction: quotaCheck, instructions: finalInstruction
+    todos: compactTodos, walkthrough_steps: compactWalkthrough,
+    client_todo_directive: compactDirective, quota_compaction: quotaCheck, instructions: finalInstruction
   });
   logToolCall(p.agentName, `project_path=${p.resolvedProjPath} session_id=${p.resolvedSessionId} task_dir=${p.effTaskDir}`, res, p.dbAgentName);
   return res;

@@ -25,25 +25,16 @@ const COMMAND_NAME = 'konoha';
 const KONOHA_COMMAND_MARKER = /^generated_by:\s*konoha\s*$/m;
 
 const KONOHA_COMMAND_BODY = `---
-description: Run the Konoha multi-agent workflow for this request
+description: Run Konoha multi-agent workflow
 generated_by: konoha
 agent: konoha-workflow
 ---
 
 /konoha $ARGUMENTS
-
-Run the Konoha workflow for: $ARGUMENTS
-
-1. Skills first: call \`konoha.find_skill\` and \`konoha.get_skill\` for the task domain BEFORE planning or editing code.
-2. Classify & Triage: Website build intent (build/create/scaffold/make + website, web app, landing page, UI, frontend, dashboard, storefront, portfolio, or a named framework) is Branch B; everything else is Branch A.
-3. Branch A: call \`konoha.sannin\` first with \`prompt: "/konoha $ARGUMENTS"\` (preserve the \`/konoha\` prefix) for triage, Gate 1 Plan Approval, and the resolved task dir, then delegate to specialists (\`genin\`, \`kage\`, \`jonin\`, \`anbu\`, \`chunin\`, \`yamanaka\`, \`akatsuki\`, \`tokubetsu_jonin\`).
-4. Branch B: call \`konoha.sannin\` first with \`prompt: "/konoha $ARGUMENTS"\` (preserve the \`/konoha\` prefix) for triage and Gate 1 Plan Approval, call \`konoha.build_from_text\` (or \`build_from_source\` for mockups), load \`jonin-skill\` references via \`konoha.get_skill\`, then delegate to \`konoha.jonin\`.
-5. Mandatory Lazy Spawning & Delegation: whenever \`konoha.sannin\` returns \`status: "spawn_pending"\`, you MUST spawn EVERY listed specialist via its exact \`spawn_directive\` (client native subagent tool or \`rtk konoha run-agent ... --execute\`). NEVER write project code inline during \`spawn_pending\`.
-6. Mandatory RTK & Bounded Tools: use \`konoha.code_search\`, \`konoha.find_files_clean\`, \`konoha.read_file_head\`, \`konoha.read_file_range\`, and \`konoha.token_efficient_grep\` (never raw \`cat\`/\`grep\`/\`find\`/\`ls\`). Prefix shell commands with \`rtk <cmd>\`.
-7. Mandatory Aislop & Gate 2: before reporting completion, run \`aislop_scan\` / \`konoha.anti_slop\` (scan-only, 0 findings, 100/100; fix manually), record validation evidence via \`konoha.report_from_agent\`, then call \`konoha.sannin({ task_dir })\` for Kage review (>=98% confidence) and Gate 2 delivery sign-off. Do NOT conclude before Gate 2 completes.
-8. HITL Gate Rule (Gate 1 Plan Approval & Gate 2 Delivery Sign-Off): whenever \`konoha.sannin\` returns \`status: "awaiting_human"\` (or \`hitlPending: true\` / \`hitl_gate\`), STOP immediately. For \`transport: native_tool\`, invoke \`picker.tool\` with \`picker.call\` first; print \`picker.preview\` or surface \`picker.url\` only when that tool is unavailable. For \`transport: chat_choice\`, print numbered options in the chat and wait for the human's reply. Then resume ONLY by passing the user's exact answer via \`konoha.sannin({ task_dir, choice, refinement })\`. Never omit \`choice\` on a pending gate or auto-skip Gate 1 or Gate 2.
-
-If the request is empty, ask what to build or fix and stop.
+1. \`find_skill\`+\`get_skill\`, then \`konoha.sannin({ prompt: "/konoha $ARGUMENTS" })\` (UI: \`konoha.build_from_text\`).
+2. On \`awaiting_human\`: STOP, invoke \`picker.tool\` (or options/\`picker.url\`), resume via \`sannin({ task_dir, choice, refinement })\`.
+3. On \`spawn_pending\`: spawn specialists (\`yamanaka\`,\`genin\`,\`kage\`,\`jonin\`,\`anbu\`,\`chunin\`,\`akatsuki\`,\`tokubetsu_jonin\` or \`run-agent\`).
+4. Use bounded tools+\`rtk\`, \`aislop_scan\`, \`konoha.report_from_agent\`, then \`sannin({ task_dir })\` for Gate 2.
 `;
 
 // Migration: the first 2.2.23 build shipped this body without the marker, so a

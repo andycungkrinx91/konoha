@@ -47,6 +47,7 @@ import {
 import { resolveLatestActiveTaskDir } from '@konoha/domain';
 import { http as httpAdapters } from '@konoha/adapters';
 import { runVaultTui } from './vault_tui';
+import { handleCliRun } from './vault_run';
 
 const format = require('../lib/format') as {
   C: Record<string, string>;
@@ -180,6 +181,7 @@ function printVaultHelp(): void {
     'Subcommands (human operator CLI):',
     '  (no args on TTY)  Launch interactive Vault TUI',
     '  list              List stored credential metadata [--kind <k>] [--host <h>] [--json]',
+    '  run <name>        Execute brokered tool/HTTP call (--tool <t> [--target <h>] [-- <args...>])',
     '  add <name>        Add credential (--kind <k> [--hosts a,b] [--tools t1,t2] [--approval policy] [--stdin])',
     '  view <name>       Show credential metadata & policies [--reveal] [--json]',
     '  delete <name>     Delete credential & policies [--yes]',
@@ -583,6 +585,18 @@ export async function cmdVault(args: string[] = []): Promise<void> {
 
   if (sub === 'help' || sub === '--help' || sub === '-h') { printVaultHelp(); return; }
   if (sub === 'list') { handleCliList(rest); return; }
+  if (sub === 'run') {
+    await handleCliRun(rest, {
+      readStdinAll,
+      assertNoSecretCliFlags,
+      failCli,
+      confirmPrompt: promptLib.confirmPrompt,
+      logError: format.error,
+      ciBlockEnvVars: CI_BLOCK_ENV_VARS,
+      agentBlockEnvVars: AGENT_BLOCK_ENV_VARS
+    });
+    return;
+  }
   if (sub === 'add') { await handleCliAdd(rest); return; }
   if (sub === 'view') { await handleCliView(rest); return; }
   if (sub === 'delete') { await handleCliDelete(rest); return; }

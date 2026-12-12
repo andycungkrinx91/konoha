@@ -38,6 +38,17 @@ const NON_SCAFFOLD_RE =
 const CODE_MUTATION_OR_BUILD_RE =
   /\b(?:implement|fix(?:es|ed|ing)?|patch(?:es|ed|ing)?|refactor|migrate|scaffold|deploy|edit|modify|update|upgrade|downgrade|add\s+(?:a\s+)?(?:new\s+)?(?:feature|endpoint|api|route|button|page|component|test|migration)|write\s+(?:unit|integration|e2e)?\s*tests?)\b/i;
 
+const DOC_COMPOUND_MASK_RE =
+  /\b(?:(?:api|architecture|vault|mcp|workflow)\s+(?:docs?|spec|documentation|reference|guide|diagrams?))\b/gi;
+
+const UNEQUIVOCAL_ENGINEERING_MUTATION_RE =
+  /\b(?:implement(?:s|ed|ing)?|fix(?:es|ed|ing)?|patch(?:es|ed|ing)?|refactor(?:s|ed|ing)?|migrat(?:e|es|ed|ing)|scaffold(?:s|ed|ing)?|deploy(?:s|ed|ing)?|upgrad(?:e|es|ed|ing)|downgrad(?:e|es|ed|ing)|debug(?:s|ged|ging)?|add\s+(?:a\s+)?(?:new\s+)?(?:feature|endpoint|api|route|button|page|component|test|migration)|write\s+(?:unit|integration|e2e)?\s*tests?)\b/i;
+
+const GENERIC_MUTATION_VERB_RE = /\b(?:edit(?:s|ed|ing)?|modif(?:y|ies|ied|ying)|updat(?:e|es|ed|ing))\b/i;
+
+const ENGINEERING_CODE_TARGET_RE =
+  /\b(?:bugs?|regression|backend|frontend|database|schema|sqlite|sql|endpoint|server|middleware|component|routing|delegation|orchestrator|sannin|search|fts|vector|mcp|workflow|code|module|modules|function|class|script|tests?|docker|ci\/cd|typescript|python|rust|golang|vault|next\.?js|nextjs|sveltekit|svelte\s*5?|nuxt\.?js|nuxt|vue\s*3?|vuejs|angular|react)\b|\.(?:ts|tsx|js|jsx|mjs|cjs|py|rs|go|svelte|vue|sql)\b/i;
+
 const CODEBASE_REVIEW_TARGET_RE = /\b(?:code\s*base|codebase|repo|repository|architecture|project)\b/i;
 
 const REPORT_ARTIFACT_RE =
@@ -56,9 +67,11 @@ export function resolveSignalOverrideAgent(
   promptLower: string,
   hasPhrase: (text: string, phrase: string) => boolean
 ): string | null {
+  const mutatesCode = hasEngineeringCodeMutationIntent(promptLower);
   let bestAgent: string | null = null;
   let bestScore = 0;
   for (const [signals, agent] of SIGNAL_OVERRIDE_TABLE) {
+    if (agent === 'tokubetsu_jonin' && mutatesCode) continue;
     const score = signals.reduce((acc, sig) => acc + (hasPhrase(promptLower, sig) ? 1 : 0), 0);
     if (score > bestScore) {
       bestScore = score;
@@ -81,11 +94,23 @@ export function hasNonScaffoldConstraint(text: string): boolean {
   return NON_SCAFFOLD_RE.test(String(text || ''));
 }
 
+export function maskDocCompoundPhrases(text: string): string {
+  return String(text || '').replace(DOC_COMPOUND_MASK_RE, ' ');
+}
+
 export function hasCodeMutationOrBuildIntent(text: string): boolean {
   const src = String(text || '').trim();
   if (!src) return false;
   if (CODE_MUTATION_OR_BUILD_RE.test(src)) return true;
   return APP_BUILD_VERB_RE.test(src) && EXPLICIT_FRAMEWORK_RE.test(src);
+}
+
+export function hasEngineeringCodeMutationIntent(text: string): boolean {
+  const masked = maskDocCompoundPhrases(text).trim();
+  if (!masked) return false;
+  if (UNEQUIVOCAL_ENGINEERING_MUTATION_RE.test(masked)) return true;
+  if (APP_BUILD_VERB_RE.test(masked) && EXPLICIT_FRAMEWORK_RE.test(masked)) return true;
+  return GENERIC_MUTATION_VERB_RE.test(masked) && ENGINEERING_CODE_TARGET_RE.test(masked);
 }
 
 export function hasReadOnlyReviewIntent(text: string): boolean {
@@ -158,7 +183,7 @@ export function resolveGate1RefinementRouting(
   const securityAudit = isSecurityAuditIntent(combined);
   const artifact = detectArtifactOutputIntent(combined);
   const reviewOnly = hasReadOnlyReviewIntent(combined);
-  const mutatesCode = hasCodeMutationOrBuildIntent(combined);
+  const mutatesCode = hasEngineeringCodeMutationIntent(combined);
 
   let leadAgent = normalizeSpecialistId(fallbackLead || 'anbu');
   if (explicitAgents.length > 0) {

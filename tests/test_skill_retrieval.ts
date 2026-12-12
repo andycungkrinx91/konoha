@@ -62,7 +62,7 @@ async function runSkillTopK(): Promise<void> {
   }
 }
 
-const EXPECTED_INVARIANT_COUNT = 36;
+const EXPECTED_INVARIANT_COUNT = 37;
 const ENTRY_BUDGET_BYTES = 10000;
 
 function extractPointers(text: string): string[] {
@@ -147,6 +147,7 @@ function runSkillRetrievalPrecedence(): void {
   const prevWsRoot = typeof runtimeState.getWorkspaceRoot === 'function' ? runtimeState.getWorkspaceRoot() : null;
   db.DB_PATH = testDbPath;
   server.DB_PATH = testDbPath;
+  runtimeState.setWorkspaceRoot(QA_ROOT);
 
   const { getSkill, findSkill, listSkills } = require('../dist/src/mcp/skills');
   const { setupSchema } = require('@konoha/kernel').dbSchemaFacade;
@@ -398,6 +399,132 @@ function runSkillUriResolution(): void {
   }
 }
 
+async function runPhase2SkillSelectionRegressions(): Promise<void> {
+  console.log('\n=== 6. Phase 2 Skill Selection, Hybrid Dispatch & Autoload Regressions ===');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-phase2-skills-'));
+  const testDbPath = path.join(tmpDir, 'phase2_skills.db');
+  const prevDbPath = db.DB_PATH;
+  const prevServerDb = server.DB_PATH;
+  const prevSemEnv = process.env.KONOHA_SEMANTIC_SEARCH;
+  const runtimeState = require('../dist/src/mcp/runtime_state');
+  const prevWsRoot = typeof runtimeState.getWorkspaceRoot === 'function' ? runtimeState.getWorkspaceRoot() : null;
+  db.DB_PATH = testDbPath;
+  server.DB_PATH = testDbPath;
+  runtimeState.setWorkspaceRoot(tmpDir);
+
+  const { findSkill, findSkillAsync, clearSkillQueryCache } = require('../dist/src/mcp/skills');
+  const { selectAutoloadSkills } = require('../dist/src/mcp/skills_retrieval');
+  const { executeTool } = require('../dist/src/mcp/tool_dispatch');
+  const { runSannin } = require('../dist/src/mcp/workflow_sannin');
+  const { setupSchema } = require('@konoha/kernel').dbSchemaFacade;
+
+  const conn = db.getDb(testDbPath);
+  try {
+    setupSchema(conn);
+    const ins = conn.prepare(`
+      INSERT OR REPLACE INTO skills (name, skill_name, type, tags, content, byte_size, line_count, file_path)
+      VALUES (?, ?, ?, ?, ?, ?, 4, ?)
+    `);
+    const rows: Array<[string, string, string, string, string]> = [
+      ['i-have-adhd', 'i-have-adhd', 'skill', 'adhd, pacing, step, response', '# I Have ADHD\nStep list rule agent action response error fix bug properly.'],
+      ['antislop', 'antislop', 'skill', 'antislop, rules, hygiene', '# AntiSlop\nRules for agent response quality, bug check, and error hygiene.'],
+      ['antislop-code', 'antislop-code', 'skill', 'antislop, comments, hygiene', '# AntiSlop Code\nCode comment hygiene rules.'],
+      ['tokubetsu-jonin-skill', 'tokubetsu-jonin-skill', 'skill', 'docs, technical writing, readme', '# Tokubetsu Jonin\nTechnical documentation, API guide, and routing notes for docs.'],
+      ['jonin-skill', 'jonin-skill', 'skill', 'jonin, frontend, svelte, ui', '# Jonin UI\nFrontend UI engineering for SvelteKit, Next.js, and Tailwind.'],
+      ['sannin-skill', 'sannin-skill', 'skill', 'sannin, delegation, routing, orchestrator', '# Sannin Router\nTask triage, sannin delegation, routing rules, and subagent orchestration.'],
+      ['konoha', 'konoha', 'skill', 'konoha, contract, delegation, routing', '# Konoha Runtime\nRuntime contract for sannin delegation routing and MCP tool execution.'],
+      ['anbu-skill', 'anbu-skill', 'skill', 'anbu, backend, devops, bugfix', '# Anbu Backend\nBackend services, API endpoints, bug fixing, and infrastructure automation.'],
+      ['typescript-expert', 'typescript-expert', 'reference', 'typescript, strict, types, api', '# TypeScript Expert\nTypeScript 5.8 strict mode, generics, and type-safe backend API design.'],
+      ['js-backend-expert', 'js-backend-expert', 'reference', 'nodejs, typescript, backend, api, sqlite', '# JS Backend Expert\nNode.js and TypeScript backend API architecture with SQLite, Fastify, and Hono.'],
+      ['ci-cd-devops-architect', 'ci-cd-devops-architect', 'reference', 'terraform, kubernetes, deployment, ci-cd', '# CI/CD DevOps Architect\nTerraform infrastructure as code, Kubernetes deployment manifests, and Helm pipelines.']
+    ];
+    for (const [name, skillName, type, tags, content] of rows) {
+      ins.run(name, skillName, type, tags, content, content.length, `/tmp/phase2/${name}.md`);
+    }
+    conn.prepare('INSERT OR REPLACE INTO agents (name, delegation_keywords, skills) VALUES (?, ?, ?)').run(
+      'anbu',
+      'backend, bug, sqlite, typescript, api, routing, delegation',
+      JSON.stringify(['anbu-skill', 'i-have-adhd', 'antislop', 'antislop-code'])
+    );
+    clearSkillQueryCache();
+
+    const routingOut = JSON.parse(findSkill('sannin delegation routing bug', 3));
+    const routingNames = (routingOut.results || []).map((r: { name: string }) => r.name);
+    assert.strictEqual(routingNames[0], 'sannin-skill', `Expected sannin-skill #1, got ${routingNames.join(', ')}`);
+    assert.ok(!routingNames.includes('i-have-adhd'), `findSkill must not return i-have-adhd for routing bug: ${routingNames.join(', ')}`);
+
+    const tsOut = JSON.parse(findSkill('typescript backend api sqlite', 3));
+    const tsNames = (tsOut.results || []).map((r: { name: string }) => r.name);
+    assert.ok(tsNames.includes('js-backend-expert') && tsNames.includes('typescript-expert'), `Expected reference skills in top 3: ${tsNames.join(', ')}`);
+
+    const devopsOut = JSON.parse(findSkill('terraform kubernetes deployment', 3));
+    assert.strictEqual(devopsOut.results?.[0]?.name, 'ci-cd-devops-architect');
+
+    assert.strictEqual(JSON.parse(findSkill('i-have-adhd', 3)).results?.[0]?.name, 'i-have-adhd');
+    assert.strictEqual(JSON.parse(findSkill('antislop', 3)).results?.[0]?.name, 'antislop');
+
+    clearSkillQueryCache();
+    const asyncOut = JSON.parse(await findSkillAsync('typescript backend api sqlite', 3));
+    const asyncNames = (asyncOut.results || []).map((r: { name: string }) => r.name);
+    assert.ok(asyncNames.includes('js-backend-expert') && asyncNames.includes('typescript-expert'), `findSkillAsync must return domain references: ${asyncNames.join(', ')}`);
+    assert.ok(Number(asyncOut.results?.[0]?.estimated_tokens || 0) > 0, 'findSkillAsync must hydrate content for token estimates');
+
+    const dispatchOut = JSON.parse(await executeTool('find_skill', { keyword: 'terraform kubernetes deployment', limit: 3 }));
+    assert.strictEqual(dispatchOut.results?.[0]?.name, 'ci-cd-devops-architect', 'executeTool async dispatch must reach findSkillAsync');
+
+    process.env.KONOHA_SEMANTIC_SEARCH = '0';
+    clearSkillQueryCache();
+    const degradedOut = JSON.parse(await findSkillAsync('terraform kubernetes deployment', 3));
+    assert.strictEqual(degradedOut.results?.[0]?.name, 'ci-cd-devops-architect', 'findSkillAsync must degrade cleanly when semantic search/ONNX is disabled');
+
+    const kernelResolved = require.resolve('@konoha/kernel');
+    const kernelMod = require.cache[kernelResolved];
+    const origKernelExports = kernelMod ? kernelMod.exports : vectorSearch;
+    if (kernelMod) {
+      kernelMod.exports = { ...origKernelExports, findSkillHybrid: async () => { throw new Error('simulated ONNX unavailable'); } };
+    }
+    process.env.KONOHA_SEMANTIC_SEARCH = '1';
+    clearSkillQueryCache();
+    try {
+      const fallbackOut = JSON.parse(await findSkillAsync('sannin delegation routing bug', 3));
+      assert.strictEqual(fallbackOut.results?.[0]?.name, 'sannin-skill', 'findSkillAsync must fall back cleanly if findSkillHybrid throws');
+    } finally {
+      if (kernelMod) kernelMod.exports = origKernelExports;
+    }
+
+    const autoBackend = selectAutoloadSkills('Build a TypeScript backend REST API with SQLite', conn, 3, 'anbu');
+    assert.ok(
+      autoBackend.includes('js-backend-expert') || autoBackend.includes('typescript-expert'),
+      `selectAutoloadSkills must match reference domain skills: ${autoBackend.join(', ')}`
+    );
+    for (const forbidden of ['i-have-adhd', 'antislop', 'antislop-code', 'tokubetsu-jonin-skill', 'jonin-skill', 'sannin-skill']) {
+      assert.strictEqual(autoBackend.includes(forbidden), false, `selectAutoloadSkills for anbu must exclude ${forbidden}: ${autoBackend.join(', ')}`);
+    }
+
+    const autoDevops = selectAutoloadSkills('Deploy Terraform modules to Kubernetes production cluster', conn, 3, 'anbu');
+    assert.ok(autoDevops.includes('ci-cd-devops-architect'), `selectAutoloadSkills must match ci-cd-devops-architect: ${autoDevops.join(', ')}`);
+
+    const sanninTaskDir = path.join(tmpDir, 'sannin_task');
+    fs.mkdirSync(sanninTaskDir, { recursive: true });
+    const sanninRes = JSON.parse(runSannin('Fix the backend sqlite typescript api bug', sanninTaskDir));
+    const routed = sanninRes.skills || [];
+    for (const disc of ['i-have-adhd', 'antislop', 'antislop-code', 'tokubetsu-jonin-skill', 'jonin-skill']) {
+      assert.strictEqual(routed.includes(disc), false, `runSannin routedSkills must exclude ${disc}: ${routed.join(', ')}`);
+    }
+    console.log('  ✓ Phase 2 skill selection, findSkillAsync fallback, autoload, and sannin routing regressions passed');
+  } finally {
+    if (prevSemEnv === undefined) delete process.env.KONOHA_SEMANTIC_SEARCH;
+    else process.env.KONOHA_SEMANTIC_SEARCH = prevSemEnv;
+    if (prevWsRoot) runtimeState.setWorkspaceRoot(prevWsRoot);
+    clearSkillQueryCache();
+    conn.close();
+    if (typeof db.closePooledConnections === 'function') db.closePooledConnections(testDbPath);
+    db.DB_PATH = prevDbPath;
+    server.DB_PATH = prevServerDb;
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true, maxRetries: 10 });
+  }
+}
+
 async function run(): Promise<void> {
   console.log('Running test_skill_retrieval merged suite...');
   await runSkillTopK();
@@ -405,6 +532,7 @@ async function run(): Promise<void> {
   runSkillRetrievalPrecedence();
   await runSkillResolution();
   runSkillUriResolution();
+  await runPhase2SkillSelectionRegressions();
   console.log('\nAll test_skill_retrieval tests passed cleanly!');
 }
 
@@ -417,6 +545,12 @@ if (require.main === module) {
 
 module.exports = {
   run,
+  runSkillTopK,
+  runSkillPointerBudget,
+  runSkillRetrievalPrecedence,
+  runSkillResolution,
+  runSkillUriResolution,
+  runPhase2SkillSelectionRegressions,
   pointers: extractPointers,
   extractInvariantRuleNumbers,
   EXPECTED_INVARIANT_COUNT

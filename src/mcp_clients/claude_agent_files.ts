@@ -85,7 +85,8 @@ function adaptInstructionsForClaudeCode(instructions: string | null | undefined)
 
 function generateClaudeCodeSubagent(agent: ClaudeAgentInput): string {
   const rawDesc = agentFileSafety.getRoleDescription(agent);
-  const description = `${rawDesc}. Use proactively when tasks match: ${agent.delegationKeywords || agent.purpose || agent.name}.`;
+  const kw = agent.delegationKeywords || agent.purpose || agent.name;
+  const description = `${rawDesc}. Use for: ${kw.length > 160 ? `${kw.slice(0, 157)}...` : kw}.`;
 
   let instructions = agent.instructions || '';
   instructions = instructions.replace(/\bBefore work:\s*find_skill\([^)]*\)(?:\.\s*find_skill\([^)]*\))*\.?\s*/gi, '');
@@ -96,7 +97,7 @@ function generateClaudeCodeSubagent(agent: ClaudeAgentInput): string {
 
   if (agent.skills && agent.skills.length > 0) {
     const skillList = agent.skills.map((s) => `"${s}"`).join(', ');
-    const loadingInstruction = `MANDATORY FIRST ACTION before writing code: Call mcp__konoha__use_skills({ skills: [${skillList}] }) or mcp__konoha__get_skill to load your assigned domain guidelines into context. NEVER skip loading your assigned skills.`;
+    const loadingInstruction = `Load assigned skills first: mcp__konoha__use_skills({ skills: [${skillList}] }) or mcp__konoha__get_skill.`;
     const logPattern = /Log:\s*(['"])(.*?)\1\.\s*/i;
     const logMatch = instructions.match(logPattern);
     if (logMatch && logMatch.index !== undefined) {

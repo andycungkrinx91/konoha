@@ -14,7 +14,8 @@ import { writeWorkspacePlanFile } from './workspace_plan';
 import {
   PLAN_ARTIFACT_NAME, GATE1_COMPACT_PLAN_THRESHOLD,
   resolveGate1Plan, buildPlanSections, buildGate1MessagePlanBody,
-  compactGate1EnvelopeParts, getGate1PickerOptions, taskSummaryLine as _taskSummaryLine,
+  compactGate1EnvelopeParts, compactTasksForEnvelope, compactCompletedWorkForEnvelope,
+  getGate1PickerOptions, taskSummaryLine as _taskSummaryLine,
   collectValidationEvidence, buildDeliveryRisks, type DeliveryTaskLike
 } from './gate_payload';
 
@@ -33,31 +34,16 @@ export interface GateStatus extends Record<string, unknown> {
 
 export interface ParsedGateChoice {
   action: 'approve' | 'refine' | 'remediation' | 'regenerate' | 'custom';
-  choice: number;
-  refinement?: string;
-  custom?: boolean;
-  raw: string;
+  choice: number; refinement?: string; custom?: boolean; raw: string;
 }
 
-export interface GateSdlcManager {
-  updateTask: (id: string, updates: { status?: string; evidence?: unknown }) => unknown;
-}
+export interface GateSdlcManager { updateTask: (id: string, updates: { status?: string; evidence?: unknown }) => unknown; }
 
 export interface GateApplyResult {
-  ok: boolean;
-  error?: string;
-  status?: GateStatus;
-  nextPhase?: string;
-  approved?: boolean;
-  signed_off?: boolean;
-  regenerated?: boolean;
-  remediation?: boolean;
-  compaction?: Record<string, unknown>;
-  todos?: unknown[];
-  walkthrough_steps?: unknown[];
-  client_todo_directive?: unknown;
-  feedback?: string;
-  outcome?: unknown;
+  ok: boolean; error?: string; status?: GateStatus; nextPhase?: string;
+  approved?: boolean; signed_off?: boolean; regenerated?: boolean; remediation?: boolean;
+  compaction?: Record<string, unknown>; todos?: unknown[]; walkthrough_steps?: unknown[];
+  client_todo_directive?: unknown; feedback?: string; outcome?: unknown;
   [key: string]: unknown;
 }
 
@@ -282,17 +268,29 @@ function _serializeHitlPromptEnvelope(
   const interactivePrompt = compacted ? compacted.interactivePrompt : promptPayload;
   const todosOut = compacted ? compacted.todos : syncBundle.todos;
   const directiveOut = compacted ? compacted.directive : syncBundle.client_todo_directive;
+  const walkthroughOut = compactInteractivePrompt && Array.isArray(syncBundle.walkthrough_steps)
+    ? syncBundle.walkthrough_steps.map((s: { step?: unknown; id?: unknown; status?: unknown }) => ({ step: s.step, id: s.id, status: s.status }))
+    : syncBundle.walkthrough_steps;
   const brief = (status && typeof status.brief === 'object' && status.brief) ? status.brief : null;
+  const isCompactNativeMessage = Boolean(
+    compactInteractivePrompt && (
+      (stage === 'gate1' && planPath)
+      || (stage === 'gate2' && message.length > GATE1_COMPACT_PLAN_THRESHOLD)
+    )
+  );
+  const compactMessage = isCompactNativeMessage
+    ? `${gateName} awaiting approval.${planPath ? ` Full plan: ${planPath}.` : ''} Reply with the option label (${picker.tool ? `or use ${picker.tool}` : 'choices in interactive_prompt'}).`
+    : message;
   return JSON.stringify({
     ...baseFields,
     hitl_gate: gateName,
-    brief: brief || null,
+    ...(brief ? { brief } : {}),
     hitl_gate_meta: {
       stage, gate_name: gateName, required: true, choices, resume_tool: 'sannin',
-      resume_example: { task_dir: resolvedTaskDir, choice: '1. Compact and approve' }
+      ...(compactInteractivePrompt ? {} : { resume_example: { task_dir: resolvedTaskDir, choice: '1. Compact and approve' } })
     },
-    task_id: taskId, message, interactive_prompt: interactivePrompt, picker,
-    todos: todosOut, walkthrough_steps: syncBundle.walkthrough_steps,
+    task_id: taskId, message: compactMessage, interactive_prompt: interactivePrompt, picker,
+    todos: todosOut, walkthrough_steps: walkthroughOut,
     client_todo_directive: directiveOut, task_dir: resolvedTaskDir
   });
 }
@@ -424,8 +422,9 @@ function buildGate1Prompt(
 
   const baseEnvelope: Record<string, unknown> = {
     status: 'pending_plan_approval', phase: 'plan_approval', gate: 'gate_1',
-    plan: planText, plan_path: planPath, workspace_plan_path: workspacePlanPath, plan_source: resolved.source, tasks: status.tasks || [],
-    ...(shouldCompact ? {} : { plan_sections: planSections })
+    ...(shouldCompact ? {} : { plan: planText, plan_sections: planSections }),
+    plan_path: planPath, workspace_plan_path: workspacePlanPath, plan_source: resolved.source,
+    tasks: shouldCompact ? compactTasksForEnvelope(status.tasks) : (status.tasks || [])
   };
 
   return _serializeHitlPromptEnvelope(baseEnvelope, {
@@ -474,12 +473,18 @@ function buildGate2Prompt(
   const message = `Kage review completed (${confidenceVal}% Confidence). Delivery paused awaiting human sign-off (Gate 2).\n\n` +
     `Implemented:\n${implemented}\n\nModified files:\n${fileList}\n\n` +
     `Validation evidence:\n${evidenceLines.length > 0 ? evidenceLines.join('\n') : '- none recorded'}\n\n` +
-    `Risks:\n${riskLines}\n\nReply with the option label (or its number):\n` + renderChoiceList(choices) +
-    '\n\nChoosing "' + CUSTOM_CHOICE_LABEL + '" lets you type the exact fix you want, e.g.: ' + CUSTOM_CHOICE_LABEL + ': add integration tests for the upload path';
+    `Risks:\n${riskLines}\n\nReply with the option label (or its number):\n` + renderChoiceList(choices);
 
+  const compactWork = compactCompletedWorkForEnvelope(completedWork);
+  const reportIsPath = Boolean(finalReport && (finalReport.includes('/') || finalReport.includes('\\')));
   return _serializeHitlPromptEnvelope(
-    { status: 'pending_human_signoff', phase: 'delivery_signoff', gate: 'gate_2', confidence: confidenceVal, report: finalReport, report_path: finalReport || null, implemented, modified_files: modifiedFiles, completed_work: completedWork, validation_evidence: validationEvidence, risks },
-    { stage: 'gate2', gateName: 'Gate 2 (Delivery Sign-Off)', choices, status, resolvedTaskDir, taskId: rootId, message, promptPayload, client: options.client }
+    {
+      status: 'pending_human_signoff', phase: 'delivery_signoff', gate: 'gate_2', confidence: confidenceVal,
+      ...(!reportIsPath && finalReport ? { report: finalReport.length > 320 ? `${finalReport.slice(0, 317)}...` : finalReport } : {}),
+      report_path: finalReport || null, modified_files: modifiedFiles, completed_work: compactWork,
+      validation_evidence: validationEvidence, risks
+    },
+    { stage: 'gate2', gateName: 'Gate 2 (Delivery Sign-Off)', choices, status, resolvedTaskDir, taskId: rootId, message, promptPayload, client: options.client, compactInteractivePrompt: true }
   );
 }
 
@@ -647,18 +652,12 @@ function applyGate2Choice(
       status.history.push({ phase: 'synthesize', agent: 'sannin' });
     }
     status.gate_verdict = { gate: 'gate_2', action: 'approve', choice: '1. Compact and approve', signed_off_at: new Date().toISOString() };
+    const contractStore = require('../workflow/kage-reviewer/sdlc_contract_store');
     try {
       sdlcManager.updateTask(rootId, { status: 'completed', evidence: { gate2_verdict: 'signed_off', completed_at: new Date().toISOString() } });
-      const contractStore = require('../workflow/kage-reviewer/sdlc_contract_store');
-      contractStore.writeContractJsonlRecord(resolvedTaskDir, {
-        record_type: 'gate', stage: 'gate2', verdict: 'signed_off', task_id: rootId, choice: choiceObj.raw || '1. Compact and approve'
-      });
-      contractStore.recordContract({
-        task_id: rootId, record_type: 'gate2_verdict', payload: { verdict: 'signed_off', choice: choiceObj.raw || '1. Compact and approve' }
-      });
-    } catch (err) {
-      _recordGateSyncWarning(status, 'gate2_approve', err);
-    }
+      contractStore.writeContractJsonlRecord(resolvedTaskDir, { record_type: 'gate', stage: 'gate2', verdict: 'signed_off', task_id: rootId, choice: choiceObj.raw || '1. Compact and approve' });
+      contractStore.recordContract({ task_id: rootId, record_type: 'gate2_verdict', payload: { verdict: 'signed_off', choice: choiceObj.raw || '1. Compact and approve' } });
+    } catch (err) { _recordGateSyncWarning(status, 'gate2_approve', err); }
     cleanupTransientScratchFiles(resolvedTaskDir, status);
     saveWorkflowStatus(resolvedTaskDir, status);
     return { ok: true, status, nextPhase: 'done', signed_off: true };
@@ -671,7 +670,6 @@ function applyGate2Choice(
     status.remediation_cycles = (status.remediation_cycles || 0) + 1;
     const feedbackNotes = choiceObj.refinement || 'Human operator rejected delivery and requested remediation.';
     status.remediation_feedback = feedbackNotes;
-
     const { handleAdvisorRemediation } = require('./workflow_completion') as typeof import('./workflow_completion');
     const outcome = handleAdvisorRemediation({ status, resolvedTaskDir, sdlcManager, reason: feedbackNotes });
     if (status.status === 'blocked') {
@@ -684,13 +682,7 @@ function applyGate2Choice(
     saveWorkflowStatus(resolvedTaskDir, status);
     return { ok: true, status, nextPhase: 'execute', remediation: true, outcome };
   }
-
   return { ok: false, error: `Unrecognized Gate 2 action: ${String(choiceObj.action)}` };
 }
 
-export {
-  GATE1_CHOICES, GATE1_REFINE_LABEL, GATE2_CHOICES, buildGate1Prompt, buildGate2Prompt,
-  parseGateChoice, applyGate1Choice, applyGate2Choice, compactPostApprovalContext,
-  _isReplaceableArtifact, _replacePlanArtifact, resolveGate1Plan, buildPlanSections,
-  collectValidationEvidence, buildDeliveryRisks, buildPendingGatePayload
-};
+export { GATE1_CHOICES, GATE1_REFINE_LABEL, GATE2_CHOICES, buildGate1Prompt, buildGate2Prompt, parseGateChoice, applyGate1Choice, applyGate2Choice, compactPostApprovalContext, _isReplaceableArtifact, _replacePlanArtifact, resolveGate1Plan, buildPlanSections, collectValidationEvidence, buildDeliveryRisks, buildPendingGatePayload };

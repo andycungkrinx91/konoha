@@ -353,6 +353,7 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
 // needs the same guards `dispatchTool` applies before it can hand a graph tool
 // to the LangGraph executor instead of the sync handler table.
 const ASYNC_TOOL_HANDLERS: Record<string, ToolHandler> = {
+  find_skill: (a) => runNodeSkillToolAsync('find_skill', a),
   sannin: (a) => runNodeSkillToolAsync('sannin', a),
   kage: (a) => runNodeSkillToolAsync('kage', a),
   jonin: (a) => runNodeSkillToolAsync('jonin', a),

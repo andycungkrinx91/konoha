@@ -54,6 +54,7 @@ interface McpSkillsHost {
   logToolCall: (...args: unknown[]) => void;
   smartTruncate: (...args: unknown[]) => string;
   findSkill: (...args: unknown[]) => unknown;
+  findSkillAsync?: (...args: unknown[]) => unknown;
   listSkills: (...args: unknown[]) => unknown;
   getSkill: (...args: unknown[]) => unknown;
   optimizeReport: (...args: unknown[]) => unknown;
@@ -181,6 +182,7 @@ const {
   logToolCall,
   smartTruncate,
   findSkill,
+  findSkillAsync,
   listSkills,
   getSkill,
   optimizeReport,
@@ -277,6 +279,7 @@ const serverExports = {
   logToolCall,
   smartTruncate,
   findSkill,
+  findSkillAsync,
   listSkills,
   getSkill,
   optimizeReport,

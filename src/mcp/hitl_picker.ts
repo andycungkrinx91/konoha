@@ -158,22 +158,18 @@ function escapeHtml(value: unknown): string {
 function renderInlineForm(prompt: HitlGatePrompt): string {
   const options = prompt.options || [];
   const gateName = prompt.gate_name || prompt.title || 'HITL Gate';
-  const previewHtml = renderGatePreviewHtml(prompt, escapeHtml);
+  const isCompactPlan = Boolean(prompt.gate !== 'gate_2' && prompt.plan_path && typeof prompt.plan === 'string' && prompt.plan.length > 1200);
+  const previewHtml = isCompactPlan
+    ? `<p>Plan artifact: <code>${escapeHtml(prompt.plan_path)}</code></p>`
+    : renderGatePreviewHtml(prompt, escapeHtml);
   const radios = options.map((opt) => {
-    const description = opt.description ? ` — ${escapeHtml(opt.description)}` : '';
-    return `<label><input type="radio" name="choice" value="${escapeHtml(opt.label)}"> ${escapeHtml(opt.label)}${description}</label>`;
+    const desc = !isCompactPlan && opt.description ? ` — ${escapeHtml(opt.description)}` : '';
+    return `<label><input type="radio" name="choice" value="${escapeHtml(opt.label)}"> ${escapeHtml(opt.label)}${desc}</label>`;
   }).join('\n');
   const refinement = options.some((opt) => opt.accepts_text)
     ? '<label>Custom instruction <textarea name="refinement"></textarea></label>'
     : '';
-  return `<form>
-${previewHtml}
-<fieldset>
-<legend>${escapeHtml(gateName)}: ${escapeHtml(prompt.question || '')}</legend>
-${radios}
-</fieldset>
-${refinement}
-</form>`;
+  return `<form>\n${previewHtml}\n<fieldset>\n<legend>${escapeHtml(gateName)}</legend>\n${radios}\n</fieldset>\n${refinement}\n</form>`;
 }
 
 /** `AskUserQuestion` rejects a header longer than 12 characters. */
@@ -193,7 +189,10 @@ function buildNativeToolCall(
     return {
       questions: [
         {
-          question: buildAskQuestionPreview(prompt, { webPickerUrl: options.pickerUrl }),
+          question: buildAskQuestionPreview(prompt, {
+            webPickerUrl: options.pickerUrl,
+            summaryOnly: prompt.gate !== 'gate_2'
+          }),
           options: (prompt.options || []).map((opt) => opt.label),
           is_multi_select: false
         }
@@ -246,21 +245,29 @@ function buildPickerBinding(
   const pickerUrl = (binding.transport === 'chat_choice')
     ? undefined
     : ((binding.transport !== 'native_tool' || binding.includeWebUrl) ? buildPickerUrl(options) : undefined);
-  const preview = buildGatePreviewMarkdown(prompt, {
-    webPickerUrl: pickerUrl,
-    summaryOnly: binding.transport === 'native_tool'
-  });
+  const pickerCall = (binding.transport === 'native_tool' && binding.tool)
+    ? buildNativeToolCall(prompt, binding.tool, { pickerUrl })
+    : undefined;
+  const isCompactNativePlan = Boolean(
+    binding.transport === 'native_tool' && prompt.gate !== 'gate_2' && typeof prompt.plan === 'string' && prompt.plan.length > 1200 && prompt.plan_path
+  );
+  const preview = isCompactNativePlan
+    ? `### Gate 1 · Plan Review — Plan Approval Required\n- **Plan Artifact:** \`${prompt.plan_path}\`${pickerUrl ? `\n- **Web picker:** ${pickerUrl}` : ''}`
+    : buildGatePreviewMarkdown(prompt, {
+      webPickerUrl: pickerUrl,
+      summaryOnly: binding.transport === 'native_tool'
+    });
   let instruction: string;
   if (binding.transport === 'chat_choice') {
-    instruction = 'Print the options from picker.preview as a numbered list in this chat, then stop and wait. When the human answers with a number or label, resume with sannin({ task_dir, choice, refinement }). Never open a browser page for approval.';
+    instruction = 'Print options from picker.preview as a numbered list, wait for user answer, and resume with sannin({ task_dir, choice, refinement }). Never open a browser page.';
   } else if (binding.transport !== 'native_tool') {
-    instruction = 'Render picker.preview verbatim and raise picker.url; the page posts the verdict itself. Do not print a numbered list for the human to retype.';
+    instruction = 'Render picker.preview verbatim and surface picker.url; submit via sannin({ task_dir, choice, refinement }).';
   } else if (binding.tool === 'ask') {
-    instruction = 'Call ask with picker.call; it returns {choice, refinement}. Pass both to sannin({task_dir, choice, refinement}); do not print a numbered list for the human to retype.';
+    instruction = 'Call ask with picker.call; pass {choice, refinement} to sannin({task_dir, choice, refinement}). Do not print a numbered list.';
   } else if (binding.tool === 'ask_question') {
-    instruction = 'Call ask_question with picker.call first, before printing anything: the IDE renders the approval card, so the human answers in place. Pass the selected option (plus any write-in text as refinement) to sannin({task_dir, choice, refinement}). Print picker.preview and surface picker.url only if ask_question is unavailable in this client. Never print a manual numbered reply list.';
+    instruction = 'Call ask_question with picker.call first; pass choice (+ refinement) to sannin({task_dir, choice, refinement}). Use picker.preview/url only if ask_question is unavailable.';
   } else {
-    instruction = `Call ${binding.tool} with picker.call; do not print a numbered list for the human to retype.`;
+    instruction = `Call ${binding.tool} with picker.call; do not print a numbered list.`;
   }
 
   const picker: PickerPayload = {
@@ -274,7 +281,7 @@ function buildPickerBinding(
 
   if (binding.transport === 'native_tool' && binding.tool) {
     picker.tool = binding.tool;
-    picker.call = buildNativeToolCall(prompt, binding.tool, { pickerUrl });
+    picker.call = pickerCall;
     if (pickerUrl) picker.url = pickerUrl;
   } else {
     picker.url = pickerUrl;

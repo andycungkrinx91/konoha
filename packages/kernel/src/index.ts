@@ -609,7 +609,9 @@ export { TOKEN_FILE_NAME, getTokenFilePath, readPersistedTokenAgeMs, readSession
 export { AISLOP_PACKAGE, resolveUvxExecutablePath } from './uvx_runtime.js';
 export { backfillAllEmbeddings, indexSingleSkillChunks } from './vector_backfill.js';
 export { DEFAULT_EMBED_BATCH_SIZE, DEFAULT_EMBED_CHUNK_TIMEOUT_MS, DEFAULT_EMBED_MAX_LENGTH, DEFAULT_RERANK_BATCH_SIZE, DEFAULT_RERANK_MAX_LENGTH, EMBED_DIM, EMBED_MODEL_REPO, EmbedBudgetExceededError, EmbeddingRuntimeUnavailableError, RERANK_MODEL_REPO, _EMBED_CACHE, _MAX_EMBED_CACHE, cosineSimilarity, disposePipelines, embedBatch, embedText, formatCodeForRerank, getBundledModelsDir, getEmbedPipeline, getRerankPipeline, getRuntimeStatus, hasLoadedPipelines, isSemanticCapable, rerank, resetPipelinesForTest } from './vector_pipeline.js';
-export { chunkDocument, enableLoadExtensionSafe, enable_load_extension_safe, ensureVectorExtension, findSkillHybrid, findSkillSemantic, getPlatformAssetInfo, getPlatformTag, getVendorDir, initVectorTableIfSupported, loadVectorExtension, reciprocalRankFusion, scanNearestChunks, searchChunksRAG } from './vector_search.js';
+export { chunkDocument, enableLoadExtensionSafe, enable_load_extension_safe, ensureVectorExtension, findSkillHybrid, findSkillSemantic, getPlatformAssetInfo, getPlatformTag, getVendorDir, initVectorTableIfSupported, isSoulBoundDisciplineSkill, loadVectorExtension, queryExplicitlyTargetsDisciplineSkill, reciprocalRankFusion, scanNearestChunks, searchChunksRAG, searchFtsSkillEntries, searchFtsSkills } from './vector_search.js';
+export { FTS_MULTILINGUAL_SYNONYMS, FTS_STOP_WORDS, extractCoreQueryTokens, extractTokenSet } from './vector_fts.js';
+export type { FtsConnectionLike, FtsScoredSkillEntry } from './vector_fts.js';
 
 // Type re-exports for host modules migrated off src/* re-export shims.
 export type { PasswordHashRecord, AuthConfigRecord, AuthSession, AuthenticateResult, PasswordMutationResult, AuthStatusResult } from './auth.js';

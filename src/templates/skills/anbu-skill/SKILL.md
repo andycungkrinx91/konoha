@@ -35,7 +35,7 @@ tags:
 2. **SOP 2: Backend Contracts**: Define schemas first (Zod/Pydantic/TypeBox/protobuf) -> enforce idempotency & RFC 7807 errors -> validate boundaries -> structured JSON logging with secret masking.
 3. **SOP 3: Database Migrations**: Wrap in transactions, use nullable/non-locking defaults and concurrent indexes, pair every `up` with a tested `down` migration, enforce foreign keys.
 4. **SOP 4: Package & CVE Hygiene**: Use `pnpm` exclusively and pass `pnpm audit` with 0 High/Critical CVEs.
-5. **SOP 5: Basic Security Hygiene & Safe Escalation**: Apply input sanitization, parameterized queries, non-root containers (`USER 1001`, drop `ALL` capabilities), and least privilege; escalate audits/pentests to `@akatsuki`.
+5. **SOP 5: Basic Security Hygiene & Vault Execution**: Apply input sanitization, parameterized queries, non-root containers (`USER 1001`, drop `ALL` capabilities), and least privilege; run authenticated `terraform`, `kubectl`, `helm`, `aws`, `ssh`, `psql`, `mysql`, `docker`, and HTTP calls strictly through `konoha.vault_list` -> `konoha.vault_run` (or `rtk konoha vault run`, never raw `.env*`/keys); escalate audits/pentests to `@akatsuki`.
 6. **SOP 6-7: Multi-Stage Dockerfiles & Helm**: Separate build/runtime stages, order layers deterministically, run non-root on Alpine/Distroless/Scratch, purge package caches in the same layer.
 
 ### SOP 8: QA Automation (Playwright)

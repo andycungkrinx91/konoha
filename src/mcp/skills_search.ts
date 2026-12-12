@@ -106,13 +106,36 @@ function _isGlobalMirrorRow(row: SkillRow): boolean {
   return typeof row.name === 'string' && /@global-generic/i.test(row.name);
 }
 
+function _hydrateMissingRowContent(conn: Database, rows: SkillRow[]): void {
+  const missingNames = Array.from(new Set(rows.filter((r) => r.content === undefined && r.name).map((r) => r.name)));
+  if (missingNames.length === 0) return;
+  try {
+    const placeholders = missingNames.map(() => '?').join(',');
+    const fetched = conn.prepare(`SELECT name, content FROM skills WHERE name IN (${placeholders})`).all(...missingNames) as Array<{ name?: unknown; content?: unknown }>;
+    const contentMap = new Map<string, string>();
+    for (const r of fetched) {
+      if (typeof r.name === 'string' && typeof r.content === 'string') {
+        contentMap.set(r.name, r.content);
+      }
+    }
+    for (const row of rows) {
+      if (row.content === undefined && contentMap.has(row.name)) {
+        row.content = contentMap.get(row.name);
+      }
+    }
+  } catch (err) {
+    swallow(err, 'skills_search:hydrate_content');
+  }
+}
+
 function _fetchCandidateSkillRows(conn: Database | null, normKeyword: string, limit: number): SkillRow[] {
   if (!conn) return [];
+  const candidateTopK = Math.max(limit * 2, 10);
   let rows: SkillRow[] = [];
   try {
     const vectorSearch = require('@konoha/kernel') as VectorSearchMod;
     if (vectorSearch.isSemanticSearchEnabled()) {
-      const semanticResults = vectorSearch.findSkillSemantic(conn, normKeyword, limit * 2, 25) as SkillRow[];
+      const semanticResults = vectorSearch.findSkillSemantic(conn, normKeyword, candidateTopK, 25) as SkillRow[];
       if (semanticResults && semanticResults.length > 0) rows = semanticResults;
     }
   } catch (e) {
@@ -128,24 +151,112 @@ function _fetchCandidateSkillRows(conn: Database | null, normKeyword: string, li
   return rows || [];
 }
 
+async function _runHybridSkillSearchWithTimeout(
+  conn: Database,
+  normKeyword: string,
+  candidateTopK: number,
+  timeoutMs: number
+): Promise<Array<Record<string, unknown>>> {
+  const vectorSearch = require('@konoha/kernel') as VectorSearchMod;
+  if (!vectorSearch.isSemanticSearchEnabled() || typeof vectorSearch.findSkillHybrid !== 'function') {
+    return [];
+  }
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const hybridPromise = vectorSearch.findSkillHybrid(conn, normKeyword, { topK: candidateTopK }).catch((err: unknown) => {
+    if (timedOut) {
+      process.stderr.write(`  [Warning] Timed-out hybrid search rejected: ${(err as Error).message}\n`);
+      return [];
+    }
+    throw err;
+  });
+  try {
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        reject(new Error(`Hybrid skill search timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+    });
+    const hybridResults = await Promise.race([hybridPromise, timeoutPromise]);
+    return Array.isArray(hybridResults) ? hybridResults : [];
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
+
+async function _fetchCandidateSkillRowsAsync(conn: Database | null, normKeyword: string, limit: number): Promise<SkillRow[]> {
+  if (!conn) return [];
+  if (!normKeyword.trim()) return _fetchCandidateSkillRows(conn, normKeyword, limit);
+
+  const candidateTopK = Math.max(limit * 2, 10);
+  const timeoutMs = Math.max(500, Number(process.env.KONOHA_FIND_SKILL_TIMEOUT_MS) || 5000);
+  try {
+    const hybridResults = await _runHybridSkillSearchWithTimeout(conn, normKeyword, candidateTopK, timeoutMs);
+    if (hybridResults.length > 0) {
+      const rows = hybridResults.map(_toSkillRow);
+      _hydrateMissingRowContent(conn, rows);
+      return rows;
+    }
+  } catch (e) {
+    process.stderr.write(`  [Warning] Hybrid skill search degraded: ${(e as Error).message}. Falling back to FTS5/semantic.\n`);
+  }
+  return _fetchCandidateSkillRows(conn, normKeyword, limit);
+}
+
+function _rowMatchTier(row: SkillRow, kwLower: string): number {
+  const nameLower = row.name.toLowerCase();
+  const canon = _canonicalSkillName(row.name).toLowerCase();
+  const skillLower = row.skill_name ? row.skill_name.toLowerCase() : '';
+  const kwSlug = kwLower.replace(/\s+/g, '-');
+  if (
+    nameLower === kwLower ||
+    canon === kwLower ||
+    canon.endsWith(`/${kwLower}`) ||
+    (kwSlug && (nameLower === kwSlug || canon === kwSlug || canon.endsWith(`/${kwSlug}`))) ||
+    (row.type === 'skill' && Boolean(skillLower) && (skillLower === kwLower || (kwSlug && skillLower === kwSlug)))
+  ) {
+    return 0;
+  }
+  if (
+    kwLower.length >= 2 &&
+    (nameLower.startsWith(`${kwLower}/`) ||
+      canon.startsWith(`${kwLower}/`) ||
+      nameLower.startsWith(kwLower) ||
+      canon.startsWith(kwLower))
+  ) {
+    return 1;
+  }
+  return 2;
+}
+
+function _rowSortScore(row: SkillRow): number {
+  if (typeof row.score === 'number' && Number.isFinite(row.score)) return row.score;
+  if (typeof row.rank === 'number' && Number.isFinite(row.rank)) return -row.rank;
+  return 0;
+}
+
 function _sortSkillRows(rows: SkillRow[], normKeyword: string): void {
   if (!rows || rows.length <= 1) return;
   const kwLower = normKeyword.toLowerCase();
   rows.sort((a, b) => {
+    const tierA = _rowMatchTier(a, kwLower);
+    const tierB = _rowMatchTier(b, kwLower);
+    if (tierA !== tierB) return tierA - tierB;
     const aCanon = _canonicalSkillName(a.name).toLowerCase();
     const bCanon = _canonicalSkillName(b.name).toLowerCase();
-    const aExact = a.name.toLowerCase() === kwLower || aCanon === kwLower || Boolean(a.skill_name && a.skill_name.toLowerCase() === kwLower);
-    const bExact = b.name.toLowerCase() === kwLower || bCanon === kwLower || Boolean(b.skill_name && b.skill_name.toLowerCase() === kwLower);
-    if (aExact && !bExact) return -1;
-    if (!aExact && bExact) return 1;
     if (aCanon === bCanon) {
       const aProj = _isProjectScopedRow(a) ? 0 : (_isGlobalMirrorRow(a) ? 2 : 1);
       const bProj = _isProjectScopedRow(b) ? 0 : (_isGlobalMirrorRow(b) ? 2 : 1);
       if (aProj !== bProj) return aProj - bProj;
     }
+    const scoreA = _rowSortScore(a);
+    const scoreB = _rowSortScore(b);
+    if (Math.abs(scoreB - scoreA) >= 0.02) {
+      return scoreB - scoreA;
+    }
     if (a.type === 'skill' && b.type === 'reference') return -1;
     if (a.type === 'reference' && b.type === 'skill') return 1;
-    return 0;
+    return scoreB - scoreA;
   });
 }
 
@@ -281,13 +392,25 @@ function _resolveActiveWorkspaceKey(): string {
   return process.env.KONOHA_WORKSPACE || process.env.WORKSPACE_ROOT || process.cwd();
 }
 
-export function findSkill(
+interface ParsedFindSkillRequest {
+  limit: number;
+  agentName: string | null;
+  compact: boolean;
+  normKeyword: string;
+  trackingKey: string;
+  cacheKey: string;
+  deniedResponse: string | null;
+  cachedResponse: string | null;
+}
+
+function _prepareFindSkillRequest(
+  mode: 'sync' | 'hybrid',
   keyword: string,
   limitArg: number | FindSkillOptions = 3,
   agentNameArg: string | null = null,
   compactArg = false,
   ...rest: Array<string | null>
-): string {
+): ParsedFindSkillRequest {
   let rawLimit: unknown = 3;
   let agentName = agentNameArg;
   let compact = compactArg;
@@ -313,50 +436,91 @@ export function findSkill(
   const trackingKey = flowHash || taskId || 'default_session';
   const activeDbPath = String((db as { DB_PATH?: string }).DB_PATH || '');
   const wsKey = _resolveActiveWorkspaceKey();
-  const cacheKey = `${activeDbPath}:${wsKey}:${normKeyword}:${limit}:${agentName || ''}`;
+  const cacheKey = `${mode}:${activeDbPath}:${wsKey}:${normKeyword}:${limit}:${agentName || ''}`;
 
   const keywordDenied = denyIfUnauthorized(normKeyword, null, agentName);
   if (keywordDenied) {
-    const res = JSON.stringify(keywordDenied);
-    logToolCall('find_skill', keyword, res, agentName);
-    return res;
+    const deniedResponse = JSON.stringify(keywordDenied);
+    logToolCall('find_skill', keyword, deniedResponse, agentName);
+    return { limit, agentName, compact, normKeyword, trackingKey, cacheKey, deniedResponse, cachedResponse: null };
   }
 
   const cached = _SKILL_QUERY_CACHE.get(cacheKey);
   if (cached !== undefined) {
     const results = _buildFindSkillResults(cached.visibleRows, trackingKey, compact);
-    const res = JSON.stringify({ found: results.length, query: normKeyword, results });
-    logToolCall('find_skill', normKeyword || keyword, res, agentName, Math.max(Buffer.byteLength(res, 'utf8'), cached.unsnippetedBaseline));
+    const cachedResponse = JSON.stringify({ found: results.length, query: normKeyword, results });
+    logToolCall('find_skill', normKeyword || keyword, cachedResponse, agentName, Math.max(Buffer.byteLength(cachedResponse, 'utf8'), cached.unsnippetedBaseline));
+    return { limit, agentName, compact, normKeyword, trackingKey, cacheKey, deniedResponse: null, cachedResponse };
+  }
+
+  return { limit, agentName, compact, normKeyword, trackingKey, cacheKey, deniedResponse: null, cachedResponse: null };
+}
+
+function _finalizeFindSkillRows(rows: SkillRow[], req: ParsedFindSkillRequest): string {
+  _sortSkillRows(rows, req.normKeyword);
+  const visibleRows = _collectVisibleRows(rows, req.agentName, req.limit);
+  _appendProjectSkillFallbacks(req.normKeyword, req.limit, req.agentName, visibleRows);
+  _appendMirrorFallbacks(req.normKeyword, req.limit, req.agentName, visibleRows);
+
+  if (visibleRows.length === 0) {
+    process.stderr.write('  → 0 skills found\n');
+    const res = JSON.stringify({ found: 0, query: req.normKeyword, message: `No skills found for '${req.normKeyword}'. Use list_skills to see available skills.` });
+    logToolCall('find_skill', req.normKeyword, res, req.agentName);
     return res;
   }
+
+  const unsnippetedBaseline = visibleRows.reduce((acc, r) => acc + (Number(r.byte_size) || 0), 0);
+  if (_SKILL_QUERY_CACHE.size >= MAX_QUERY_CACHE) {
+    const firstKey = _SKILL_QUERY_CACHE.keys().next().value;
+    if (firstKey !== undefined) _SKILL_QUERY_CACHE.delete(firstKey);
+  }
+  _SKILL_QUERY_CACHE.set(req.cacheKey, { visibleRows, unsnippetedBaseline });
+
+  const results = _buildFindSkillResults(visibleRows, req.trackingKey, req.compact);
+  const res = JSON.stringify({ found: results.length, query: req.normKeyword, results });
+  logToolCall('find_skill', req.normKeyword, res, req.agentName, Math.max(Buffer.byteLength(res, 'utf8'), unsnippetedBaseline));
+  return res;
+}
+
+export function findSkill(
+  keyword: string,
+  limitArg: number | FindSkillOptions = 3,
+  agentNameArg: string | null = null,
+  compactArg = false,
+  ...rest: Array<string | null>
+): string {
+  const req = _prepareFindSkillRequest('sync', keyword, limitArg, agentNameArg, compactArg, ...rest);
+  if (req.deniedResponse !== null) return req.deniedResponse;
+  if (req.cachedResponse !== null) return req.cachedResponse;
 
   let conn: Database | null = null;
   try { conn = db.acquirePooledConnection(); } catch (_) { conn = null; }
   try {
-    const rows = _fetchCandidateSkillRows(conn, normKeyword, limit);
-    _sortSkillRows(rows, normKeyword);
-    const visibleRows = _collectVisibleRows(rows, agentName, limit);
-    _appendProjectSkillFallbacks(normKeyword, limit, agentName, visibleRows);
-    _appendMirrorFallbacks(normKeyword, limit, agentName, visibleRows);
-
-    if (visibleRows.length === 0) {
-      process.stderr.write('  → 0 skills found\n');
-      const res = JSON.stringify({ found: 0, query: normKeyword, message: `No skills found for '${normKeyword}'. Use list_skills to see available skills.` });
-      logToolCall('find_skill', normKeyword, res, agentName);
-      return res;
+    const rows = _fetchCandidateSkillRows(conn, req.normKeyword, req.limit);
+    return _finalizeFindSkillRows(rows, req);
+  } finally {
+    if (conn) {
+      try { conn.close(); } catch (_) { /* best-effort */ }
     }
+  }
+}
 
-    const unsnippetedBaseline = visibleRows.reduce((acc, r) => acc + (Number(r.byte_size) || 0), 0);
-    if (_SKILL_QUERY_CACHE.size >= MAX_QUERY_CACHE) {
-      const firstKey = _SKILL_QUERY_CACHE.keys().next().value;
-      if (firstKey !== undefined) _SKILL_QUERY_CACHE.delete(firstKey);
-    }
-    _SKILL_QUERY_CACHE.set(cacheKey, { visibleRows, unsnippetedBaseline });
+export async function findSkillAsync(
+  keyword: string,
+  limitArg: number | FindSkillOptions = 3,
+  agentNameArg: string | null = null,
+  compactArg = false,
+  ...rest: Array<string | null>
+): Promise<string> {
+  const req = _prepareFindSkillRequest('hybrid', keyword, limitArg, agentNameArg, compactArg, ...rest);
+  if (req.deniedResponse !== null) return req.deniedResponse;
+  if (req.cachedResponse !== null) return req.cachedResponse;
 
-    const results = _buildFindSkillResults(visibleRows, trackingKey, compact);
-    const res = JSON.stringify({ found: results.length, query: normKeyword, results });
-    logToolCall('find_skill', normKeyword, res, agentName, Math.max(Buffer.byteLength(res, 'utf8'), unsnippetedBaseline));
-    return res;
+  let conn: Database | null = null;
+  try { conn = db.acquirePooledConnection(); } catch (_) { conn = null; }
+  try {
+    const rows = await _fetchCandidateSkillRowsAsync(conn, req.normKeyword, req.limit);
+    return _finalizeFindSkillRows(rows, req);
   } finally {
     if (conn) {
       try { conn.close(); } catch (_) { /* best-effort */ }

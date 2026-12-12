@@ -25,7 +25,7 @@ function _str(v: unknown): string | null {
   return v === undefined || v === null ? null : String(v);
 }
 
-const { findSkill, listSkills, getSkill, useSkills, optimizeReport } = skillsMod;
+const { findSkill, findSkillAsync, listSkills, getSkill, useSkills, optimizeReport } = skillsMod;
 const { runAntiSlopAudit } = antiSlop;
 const { buildFromSource, buildFromText } = buildSpec;
 const { getResolvedTaskDir, runSannin } = workflowMod;
@@ -33,15 +33,7 @@ const { runWebSearch } = webSearchMod;
 const { runImageSearch } = imageSearchMod;
 const { runWebsiteAiDetector, runWebsiteAiDetectorSync } = aiDetectorMod;
 const { runDocsAiDetector, runDocsAiDetectorSync } = docsAiDetectorMod;
-const {
-  getProjectContext,
-  saveProjectContext,
-  queryProjectMemory,
-  runMcpAgent,
-  runMcpAgentAsync,
-  reportFromAgent,
-  reportFromAgentAsync
-} = memoryReporting;
+const { getProjectContext, saveProjectContext, queryProjectMemory, runMcpAgent, runMcpAgentAsync, reportFromAgent, reportFromAgentAsync } = memoryReporting;
 
 const { BOUNDED_FILE_TOOL_NAMES } = fileToolsRouter;
 const FILE_TOOLS = new Set(BOUNDED_FILE_TOOL_NAMES);
@@ -96,19 +88,25 @@ function _resolveCallAgent(toolName: string, args: AnyRec, guardAgent = ''): str
   return liveActivity.inferAgentFromTool(toolName, args || {}, 'sannin');
 }
 
+function _logFileToolSavings(toolName: string, args: AnyRec, text: string, agent: string, includeClient = false): void {
+  try {
+    const retBytes = Buffer.byteLength(text || '', 'utf8');
+    const logger = require('../tools_savings_logger') as typeof import('../tools_savings_logger');
+    const meta: { agent: string; client?: string } = { agent };
+    if (includeClient) {
+      meta.client = runtimeState.getMcpContext?.()?.client || runtimeState.getActiveClient?.() || clientDetection.detectActiveClient() || 'unattributed';
+    }
+    logger.log(toolName, JSON.stringify(args || {}).slice(0, 500), retBytes, meta);
+  } catch (err) {
+    require('@konoha/kernel').swallow(err, includeClient ? 'tool_dispatch:log_file_tool' : 'tool_dispatch:log_code_tool');
+  }
+}
+
 function _dispatchFileTool(toolName: string, args: AnyRec, agent?: string): string | null {
   if (!FILE_TOOLS.has(toolName)) return null;
   const router = require('../file_tools_router') as typeof import('../file_tools_router');
   const { text } = router.dispatchTool(toolName, args || {});
-  try {
-    const retBytes = Buffer.byteLength(text || '', 'utf8');
-    const logger = require('../tools_savings_logger') as typeof import('../tools_savings_logger');
-    const attributed = agent || _resolveCallAgent(toolName, args || {});
-    const callClient = runtimeState.getMcpContext?.()?.client || runtimeState.getActiveClient?.() || clientDetection.detectActiveClient() || 'unattributed';
-    logger.log(toolName, JSON.stringify(args || {}).slice(0, 500), retBytes, { agent: attributed, client: callClient });
-  } catch (err) {
-    require('@konoha/kernel').swallow(err, 'tool_dispatch:log_file_tool');
-  }
+  _logFileToolSavings(toolName, args, text, agent || _resolveCallAgent(toolName, args || {}), true);
   return text;
 }
 
@@ -122,24 +120,21 @@ function _skillTargetNames(toolName: string, args: AnyRec): string[] {
   return [];
 }
 
+function _prepareFindSkillArgs(args: AnyRec, agent: string): { deniedJson: string } | { keyword: string; limit: number; compact: boolean; taskId: string | null; flowHash: string | null } {
+  let keyword: unknown = args.keyword || args.keywords || args.query || args.Query || '';
+  if (Array.isArray(keyword)) keyword = keyword.join(' ');
+  const { authorizeSkillAccess, authorizationDeniedResult } = require('@konoha/domain');
+  const keyDenied = authorizeSkillAccess({ skillName: String(keyword), agentName: agent });
+  if (!keyDenied.authorized) return { deniedJson: JSON.stringify(authorizationDeniedResult(keyDenied, String(keyword))) };
+  const parsedLimit = parseInt(String(args.limit ?? 3), 10);
+  const limit = Math.min(Math.max(Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 3, 1), 10);
+  return { keyword: String(keyword), limit, compact: Boolean(args.compact), taskId: _str(args.task_id || args.taskId), flowHash: _str(args.flow_hash || args.flowHash) };
+}
+
 function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): string | null {
-  // Sibling skill modules accept raw unknown args; keep the dispatch surface
-  // typed while delegating per-arg validation to those modules.
-  const opt = (v: unknown): string | null => (v === undefined || v === null ? null : String(v));
   if (toolName === 'find_skill') {
-    let keyword: unknown = args.keyword || args.keywords || args.query || args.Query || '';
-    if (Array.isArray(keyword)) keyword = keyword.join(' ');
-    const { authorizeSkillAccess, authorizationDeniedResult } = require('@konoha/domain');
-    const keyDenied = authorizeSkillAccess({ skillName: String(keyword), agentName: agent });
-    if (!keyDenied.authorized) {
-      return JSON.stringify(authorizationDeniedResult(keyDenied, String(keyword)));
-    }
-    const parsedLimit = parseInt(String(args.limit ?? 3), 10);
-    const limit = Math.min(Math.max(Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 3, 1), 10);
-    const compact = Boolean(args.compact);
-    const taskId = opt(args.task_id || args.taskId);
-    const flowHash = opt(args.flow_hash || args.flowHash);
-    return findSkill(String(keyword), limit, agent, compact, taskId, flowHash);
+    const p = _prepareFindSkillArgs(args, agent);
+    return 'deniedJson' in p ? p.deniedJson : findSkill(p.keyword, p.limit, agent, p.compact, p.taskId, p.flowHash);
   }
   if (SKILL_READ_TOOLS.includes(toolName)) {
     const authz = require('@konoha/domain');
@@ -152,29 +147,30 @@ function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): str
     return listSkills(agent, (args.fields as string[] | undefined) || null, {
       limit: typeof args.limit === 'number' ? args.limit : undefined,
       offset: typeof args.offset === 'number' ? args.offset : undefined,
-      type: opt(args.type) || undefined,
-      filter: opt(args.filter) || undefined,
+      type: _str(args.type) || undefined,
+      filter: _str(args.filter) || undefined,
       include_references: args.include_references !== undefined ? Boolean(args.include_references) : undefined
     });
   }
   if (toolName === 'get_skill') {
     return getSkill(String(args.name || ''), agent, {
       tokenBudget: (args.token_budget || args.tokenBudget || args.budget || 0) as number,
-      section: opt(args.section) || undefined,
-      taskId: opt(args.task_id || args.taskId),
-      sessionId: opt(args.session_id || args.sessionId) || clientDetection.getActiveSessionId(),
-      flowHash: opt(args.flow_hash || args.flowHash)
+      section: _str(args.section) || undefined,
+      taskId: _str(args.task_id || args.taskId),
+      sessionId: _str(args.session_id || args.sessionId) || clientDetection.getActiveSessionId(),
+      flowHash: _str(args.flow_hash || args.flowHash),
+      full: Boolean(args.full || args.forceFull)
     });
   }
   if (toolName === 'use_skills' || toolName === 'use_skill') {
     const skillsArg = args.skills || args.name || args.skill || args.names;
     return useSkills(skillsArg, agent, {
       tokenBudget: (args.token_budget || args.tokenBudget || args.budget || 0) as number,
-      section: opt(args.section) || undefined,
+      section: _str(args.section) || undefined,
       full: Boolean(args.full || args.forceFull),
-      taskId: opt(args.task_id || args.taskId),
-      sessionId: opt(args.session_id || args.sessionId) || clientDetection.getActiveSessionId(),
-      flowHash: opt(args.flow_hash || args.flowHash)
+      taskId: _str(args.task_id || args.taskId),
+      sessionId: _str(args.session_id || args.sessionId) || clientDetection.getActiveSessionId(),
+      flowHash: _str(args.flow_hash || args.flowHash)
     });
   }
   if (toolName === 'optimize_report') {
@@ -619,14 +615,13 @@ async function executeTool(toolName: string, args: AnyRec = {}): Promise<string>
   try {
     if (toolName.startsWith('code_')) {
       const dispatched = await require('../file_tools_router').dispatchToolAsync(toolName, boundedArgs);
-      try {
-        const retBytes = Buffer.byteLength(dispatched.text || '', 'utf8');
-        const logger = require('../tools_savings_logger') as typeof import('../tools_savings_logger');
-        logger.log(toolName, JSON.stringify(boundedArgs || {}).slice(0, 500), retBytes, { agent: effectiveAgent });
-      } catch (err) {
-        require('@konoha/kernel').swallow(err, 'tool_dispatch:log_code_tool');
-      }
+      _logFileToolSavings(toolName, boundedArgs, dispatched.text, effectiveAgent);
       return recordOutcome(dispatched.text);
+    }
+
+    if (toolName === 'find_skill') {
+      const p = _prepareFindSkillArgs(boundedArgs, agent);
+      return recordOutcome('deniedJson' in p ? p.deniedJson : await findSkillAsync(p.keyword, p.limit, agent, p.compact, p.taskId, p.flowHash));
     }
 
     const heavyRes = await _executeHeavyToolAsync(toolName, boundedArgs, effectiveAgent);
@@ -687,10 +682,4 @@ function validateManifestArguments(toolName: string, args: AnyRec): AnyRec {
   return args;
 }
 
-module.exports = {
-  WORKFLOW_GRAPH_TOOLS,
-  _executeToolInternal,
-  executeToolSync,
-  executeTool,
-  validateManifestArguments
-};
+module.exports = { WORKFLOW_GRAPH_TOOLS, _executeToolInternal, executeToolSync, executeTool, validateManifestArguments };

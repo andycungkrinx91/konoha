@@ -385,42 +385,124 @@ function autoMigrateProjectSkills(workspaceRoot: string | null = null): string[]
   return migratedSkills;
 }
 
+function _scoreKeywordRows(
+  rows: Record<string, unknown>[],
+  keyword: string,
+  coreTokens: string[]
+): Record<string, unknown>[] {
+  const k = loadKernel();
+  const explicitDiscipline = typeof k.queryExplicitlyTargetsDisciplineSkill === 'function'
+    ? k.queryExplicitlyTargetsDisciplineSkill(keyword)
+    : false;
+  const isDiscipline = typeof k.isSoulBoundDisciplineSkill === 'function'
+    ? k.isSoulBoundDisciplineSkill
+    : (n: string) => /^(?:i-have-adhd|antislop(?:-|$))/.test(n.toLowerCase());
+
+  let maxBm25 = 0;
+  for (const r of rows) {
+    const mag = Math.max(0, -Number(r.rank || 0));
+    if (mag > maxBm25) maxBm25 = mag;
+  }
+  const denom = Math.max(1, coreTokens.length);
+  return rows
+    .map((r) => {
+      const name = String(r.name || '');
+      const skillName = String(r.skill_name || '');
+      const nameBag = `${name} ${skillName}`.toLowerCase();
+      const tagsLower = String(r.tags || '').toLowerCase();
+      const bodyLower = String(r.content || '').slice(0, 4000).toLowerCase();
+      let nameHits = 0;
+      let tagHits = 0;
+      let covered = 0;
+      for (const tok of coreTokens) {
+        if (nameBag.includes(tok)) {
+          nameHits += 1;
+          covered += 1;
+        } else if (tagsLower.includes(tok)) {
+          tagHits += 1;
+          covered += 1;
+        } else if (bodyLower.includes(tok)) {
+          covered += 1;
+        }
+      }
+      const bm25Norm = maxBm25 > 0 ? Math.max(0, -Number(r.rank || 0)) / maxBm25 : 0;
+      let score = (covered / denom) * 2.2 + (nameHits / denom) * 1.8 + (tagHits / denom) * 0.6 + bm25Norm * 1.0;
+      if (isDiscipline(name) && !explicitDiscipline) score *= 0.15;
+      return { ...r, score: Number(score.toFixed(4)) };
+    })
+    .sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+}
+
 function querySkillsByKeyword(conn: Database, keyword: string, limit = 50): Record<string, unknown>[] {
   let rows: Record<string, unknown>[] = [];
   const db = getDb();
+  const k = loadKernel();
+  const cleanQ = String(keyword || '').replace(/[^\p{L}\p{N}_\s-]/gu, ' ').trim();
+  const coreTokens = typeof k.extractCoreQueryTokens === 'function'
+    ? k.extractCoreQueryTokens(cleanQ)
+    : cleanQ.toLowerCase().split(/\s+/).filter((t) => t.length > 1);
+
   if (!db || !db.hasFts5Support || db.hasFts5Support(conn)) {
-    const sanitizedKeyword = sanitizeFts5Query(keyword);
-    try {
-      rows = conn.prepare(`
-        SELECT s.name, s.skill_name, s.type, s.tags,
-               s.content, s.byte_size, s.line_count, s.file_path,
-               bm25(skills_fts, 10.0, 5.0, 8.0, 1.0) AS rank
-        FROM skills_fts
-        JOIN skills s ON skills_fts.rowid = s.rowid
-        WHERE skills_fts MATCH ?
-        ORDER BY rank
-        LIMIT ?
-      `).all(sanitizedKeyword, limit);
-    } catch (e) {
-      process.stderr.write(`  [Warning] FTS5 search query failed: ${(e as Error).message}. Falling back to LIKE search.\n`);
-      rows = [];
+    const tokenSet = typeof k.extractTokenSet === 'function' ? k.extractTokenSet(cleanQ) : new Set(coreTokens);
+    const ftsQuery = tokenSet.size > 0
+      ? Array.from(tokenSet).map((t) => `"${t}"*`).join(' OR ')
+      : sanitizeFts5Query(keyword);
+    if (ftsQuery) {
+      try {
+        rows = conn.prepare(`
+          SELECT s.name, s.skill_name, s.type, s.tags,
+                 s.content, s.byte_size, s.line_count, s.file_path,
+                 bm25(skills_fts, 10.0, 5.0, 8.0, 1.0) AS rank
+          FROM skills_fts
+          JOIN skills s ON skills_fts.rowid = s.rowid
+          WHERE skills_fts MATCH ?
+          ORDER BY rank ASC
+          LIMIT ?
+        `).all(ftsQuery, Math.max(limit * 2, 50));
+      } catch (e) {
+        process.stderr.write(`  [Warning] FTS5 search query failed: ${(e as Error).message}. Falling back to LIKE search.\n`);
+        rows = [];
+      }
     }
   }
 
   if (!rows || rows.length === 0) {
-    const words = keyword.replace(/[^\w\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
-    const likeKeyword = '%' + words.join('%') + '%';
-    rows = conn.prepare(`
-      SELECT name, skill_name, type, tags,
-             content, byte_size, line_count, file_path,
-             0 AS rank
-      FROM skills
-      WHERE tags LIKE ? OR name LIKE ? OR skill_name LIKE ?
-      ORDER BY byte_size ASC
-      LIMIT ?
-    `).all(likeKeyword, likeKeyword, likeKeyword, limit);
+    if (coreTokens.length <= 1) {
+      const words = keyword.replace(/[^\w\s-]/g, ' ').trim().split(/\s+/).filter(Boolean);
+      const likeKeyword = '%' + words.join('%') + '%';
+      rows = conn.prepare(`
+        SELECT name, skill_name, type, tags,
+               content, byte_size, line_count, file_path,
+               0 AS rank
+        FROM skills
+        WHERE tags LIKE ? OR name LIKE ? OR skill_name LIKE ?
+        ORDER BY CASE WHEN LOWER(name) = ? THEN 0 ELSE 1 END, byte_size ASC
+        LIMIT ?
+      `).all(likeKeyword, likeKeyword, likeKeyword, cleanQ.toLowerCase(), limit);
+    } else {
+      const tokens = coreTokens.slice(0, 6);
+      const whereParts = tokens.map(
+        () => "(LOWER(name) LIKE ? OR LOWER(skill_name) LIKE ? OR LOWER(tags) LIKE ? OR LOWER(COALESCE(content, '')) LIKE ?)"
+      );
+      const params: unknown[] = [];
+      for (const tok of tokens) {
+        const lk = `%${tok}%`;
+        params.push(lk, lk, lk, lk);
+      }
+      rows = conn.prepare(`
+        SELECT name, skill_name, type, tags,
+               content, byte_size, line_count, file_path,
+               0 AS rank
+        FROM skills
+        WHERE ${whereParts.join(' OR ')}
+        LIMIT ?
+      `).all(...params, Math.max(limit * 2, 50));
+    }
   }
-  return rows || [];
+
+  if (!rows || rows.length === 0) return [];
+  if (coreTokens.length === 0) return rows.slice(0, limit);
+  return _scoreKeywordRows(rows, keyword, coreTokens).slice(0, limit);
 }
 
 export {

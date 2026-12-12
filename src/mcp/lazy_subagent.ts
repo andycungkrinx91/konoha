@@ -389,14 +389,9 @@ function buildParallelSpawnDirective(input: {
     );
   }
 
-  const agentNames = validDispatches.map((d) => _safeAgentToken(d.agent || d.name));
-  const cliParallelTask = _shellQuotePosix(`Execute the ${agentNames.join(', ')} slice(s) of the current task as independent workstreams.`);
-  const clientFlag = _cliFallbackClientFlag(desc.client);
-  const cliParallel = `rtk konoha run-agent --parallel --agents ${agentNames.join(',')}${clientFlag} --task ${cliParallelTask} --execute${taskDir ? ` --task-dir ${_shellQuotePosix(taskDir)} --auto-report` : ''}`;
-
-  const lines = [
+  const lines: string[] = [
     '## Parallel Spawn Wave (mandatory concurrent execution)',
-    `Launch all ${validDispatches.length} independent worker subagents CONCURRENTLY in this turn (do NOT run them sequentially; @sannin acts strictly as router):`
+    `Launch all ${validDispatches.length} independent worker subagents CONCURRENTLY (do NOT run them sequentially; @sannin acts strictly as router):`
   ];
 
   for (const d of validDispatches) {
@@ -407,8 +402,12 @@ function buildParallelSpawnDirective(input: {
     lines.push(`- **@${ag}** (${d.domain || d.phase || 'slice'}): \`${callStr}\`${wtPath ? ` [Worktree: \`${wtPath}\`]` : ''}`);
   }
 
+  const agentNames = validDispatches.map((d) => _safeAgentToken(d.agent || d.name));
+  const cliParallelTask = _shellQuotePosix(`Execute the ${agentNames.join(', ')} slice(s) of the current task as independent workstreams.`);
+  const clientFlag = _cliFallbackClientFlag(desc.client || client);
+  const cliParallel = `rtk konoha run-agent --parallel --agents ${agentNames.join(',')}${clientFlag} --task ${cliParallelTask} --execute${taskDir ? ` --task-dir ${_shellQuotePosix(taskDir)} --auto-report` : ''}`;
   lines.push(`- **CLI Parallel Batch Fallback**: \`${cliParallel}\``);
-  lines.push('Wait for all parallel branches to complete and report via `konoha.report_from_agent` before advancing the fan-in barrier.');
+  lines.push('Wait for all parallel branches to complete and report via `konoha.report_from_agent` before advancing.');
   return lines.join('\n');
 }
 

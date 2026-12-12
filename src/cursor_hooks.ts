@@ -98,7 +98,8 @@ if (eventName === 'beforeSubmitPrompt') {
   if (konohaIsSlashInvocation(promptText) || konohaIsSessionEnforced({ cwd, session_id: sessionId, transcript_path: transcriptPath, prompt: promptText, client: 'cursor' })) {
     const isExplicit = /^\\s*(?:\\/konoha|@konoha|Run the Konoha workflow for:)/i.test(promptText);
     konohaMarkSessionActive(cwd, sessionId, 'cursor', isExplicit);
-    emit({ continue: true, additional_context: KONOHA_LIVE_WORKFLOW_REMINDER });
+    const liveReminder = konohaConsumeLiveReminder(cwd, sessionId, 'cursor', false);
+    emit(liveReminder ? { continue: true, additional_context: liveReminder } : { continue: true });
     process.exit(0);
   }
   emit({ continue: true });

@@ -13,11 +13,10 @@ const KONOHA_SKILL_BANNER_RE = /Base directory for this skill:[^\\n]*\\/skills\\
 const TRUSTED_KONOHA_TASK_FILE_RE = /(?:^|\\/)(?:\\.konoha\\/tmp|konoha-tmp)\\/([a-zA-Z0-9_-]{1,32})\\/([a-zA-Z0-9._-]{1,64})\\/([a-zA-Z0-9._-]{1,96})\\/scratch\\/tasks\\/([a-zA-Z0-9._-]{1,96})\\/(walkthrough_todos\\.json|status\\.json|walkthrough\\.md|compact_checkpoint\\.json|plan\\.md|final_report\\.md)$/;
 const KONOHA_LIVE_WORKFLOW_REMINDER = [
   '[konoha] ACTIVE WORKFLOW ENFORCEMENT:',
-  '1) Skills: call konoha.find_skill + konoha.get_skill BEFORE planning or coding.',
-  '2) Triage & HITL: call konoha.sannin({ prompt: "/konoha ..." }); STOP fail-closed on status="awaiting_human" (Gate 1 / Gate 2) and resume ONLY via konoha.sannin({ task_dir, choice, refinement }).',
-  '3) Lazy Spawning & Delegation: whenever konoha.sannin returns status="spawn_pending", spawn EVERY listed specialist via its exact spawn_directive (native subagent tool or rtk konoha run-agent ... --execute); NEVER write project code inline during spawn_pending.',
-  '4) Tools & RTK: use konoha MCP bounded file/code tools (never raw cat/grep/find/ls) and prefix shell commands with rtk <cmd>.',
-  '5) Aislop & Gate 2: run aislop_scan / konoha.anti_slop (scan-only, 0 findings, 100/100; fix manually), report via konoha.report_from_agent, then call konoha.sannin({ task_dir }) for Kage review (>=98% confidence) and Gate 2 sign-off.'
+  '1) Call konoha.find_skill+get_skill, then konoha.sannin({prompt:"/konoha ..."}).',
+  '2) On status="awaiting_human", STOP and resume ONLY via sannin({task_dir,choice,refinement}).',
+  '3) On status="spawn_pending", spawn EVERY specialist (no inline project edits).',
+  '4) Use konoha bounded tools + rtk <cmd>, aislop_scan (0 findings), report_from_agent, then sannin({task_dir}) for Gate 2.'
 ].join(' ');
 
 function konohaIsSlashInvocation(rawText) {
@@ -232,7 +231,7 @@ function konohaMarkSessionActive(cwd, sessionId, client, explicitKonoha) {
   const normClient = konohaNormalizeClient(client);
   if (!normCwd && !sid) return;
   const loaded = konohaReadActiveSessionsStore();
-  const key = 'sess:' + (normCwd || 'global') + '::' + (sid || 'default');
+  const key = 'sess:' + (normCwd || 'global') + '::' + (sid || normClient || 'default');
   const now = Date.now();
   const activeTasks = Object.values(loaded.store.sessions || {}).filter(function (rec) {
     if (!rec || typeof rec !== 'object' || konohaIsWorkflowRecordCompleted(rec) || konohaIsTaskRecordMissingOnDisk(rec)) return false;
@@ -392,6 +391,37 @@ function konohaEvaluateWriteGuard(ctx) {
   const childRecent = typeof wf.last_child_started_at === 'number' && (Date.now() - wf.last_child_started_at) < 30 * 60 * 1000;
   if (childCount > 0 && childRecent) return { block: false };
   return konohaCheckPendingWorkflowBlock(wf, 'write') || { block: false };
+}
+
+function konohaConsumeLiveReminder(cwd, sessionId, client, forceCompactOrResume) {
+  const loaded = konohaReadActiveSessionsStore();
+  const normCwd = konohaNormalizeProject(cwd);
+  const sid = typeof sessionId === 'string' ? sessionId.trim() : '';
+  const normClient = konohaNormalizeClient(client);
+  const wf = konohaFindActiveWorkflow(cwd, sessionId, '', client);
+  if (!wf || konohaIsWorkflowRecordCompleted(wf)) return '';
+  const targetKey = wf.key || ('sess:' + (normCwd || 'global') + '::' + (sid || 'default'));
+  const target = loaded.store.sessions[targetKey];
+  if (!target) return KONOHA_LIVE_WORKFLOW_REMINDER;
+  const phaseSig = [target.phase || 'active', target.spawn_pending ? 'spawn' : '', target.awaiting_human ? 'gate' : ''].filter(Boolean).join(':');
+  const emitted = typeof target.reminder_emitted_turn === 'number' ? target.reminder_emitted_turn : 0;
+  let out = '';
+  if (forceCompactOrResume || emitted < 1) {
+    out = KONOHA_LIVE_WORKFLOW_REMINDER;
+  } else if (target.last_reminder_phase && target.last_reminder_phase !== phaseSig) {
+    const flag = target.awaiting_human ? ' (awaiting_human)' : (target.spawn_pending ? ' (spawn_pending)' : '');
+    const rawDelta = '[konoha] Phase -> ' + (target.phase || 'active') + flag;
+    out = rawDelta.length > 120 ? rawDelta.slice(0, 117) + '...' : rawDelta;
+  } else if (target.awaiting_human || target.spawn_pending) {
+    out = target.awaiting_human
+      ? '[konoha] awaiting_human: STOP, answer the gate via sannin({task_dir,choice,refinement})'
+      : '[konoha] spawn_pending: spawn ALL listed specialists concurrently; no inline edits';
+  }
+  target.reminder_emitted_turn = emitted + 1;
+  target.last_reminder_phase = phaseSig;
+  target.updated_at = Date.now();
+  konohaWriteActiveSessionsStore(loaded.filePath, loaded.store);
+  return out;
 }
 
 function konohaEvaluateStopGuard(ctx) {

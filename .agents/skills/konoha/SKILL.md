@@ -44,6 +44,7 @@ Konoha serves ALL 60 canonical tools through standard MCP protocols across 8 sup
 3. **Message format** — every human and agent message uses `konoha/task-format`: `**Feedback` / `**Task` / `**Rules` in, `**Result` / `**Evidence` / `**Blockers` / `**Next` out.
 4. **HITL gates fail closed** — Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`) render the picker on every client and submit the human's reply verbatim via `sannin({ task_dir, choice, refinement })`.
 5. **Resume safety** — on every new or resumed session, re-read the contract, repeat skill discovery, and restore the Konoha/RTK workflow before acting.
+6. **Zero-Leakage Credential Vault** — agents may ONLY call `vault_list` (non-secret metadata) and `vault_run` (brokered execution with pre-decryption policy and two-way secret scrubbing). Never read `.env*`, `*.pem`, `*.key`, `~/.ssh/*`, `~/.aws/credentials`, `~/.kube/config`, `~/.konoha/.vault_*`, or `~/.konoha/konoha.db` directly; always-on Tier A secret guardrails enforce this across all 8 clients.
 
 ## 📚 Load On Demand
 
@@ -53,6 +54,7 @@ Konoha serves ALL 60 canonical tools through standard MCP protocols across 8 sup
 | Feedback/Task/Rules and Result/Evidence/Blockers/Next envelopes | `get_skill("konoha/task-format")` |
 | MCP tool block every subagent must follow | `get_skill("konoha/mcp-tools-block")` |
 | Per-agent tool permissions, worktrees, compact skill loading | `get_skill("konoha/peragent-usage")` |
+| Zero-Leakage Vault for DevOps/HTTP CLIs (`vault_list`, `vault_run`, Web UI `/vault`) | `docs/VAULT-GUIDE.md` |
 
 Maintenance, architecture, invariants, benchmark evidence, and test inventory are maintainer-only: they live in the repository at `.agents/dev-skills/konoha-maintenance/` and are not shipped to client skill directories.
 
@@ -62,5 +64,7 @@ Maintenance, architecture, invariants, benchmark evidence, and test inventory ar
 rtk konoha doctor            # runtime, schema, and client health
 rtk konoha version           # installed version
 rtk konoha migrate           # reindex skills and docs into SQLite FTS5
-rtk konoha ui start          # local web UI
+rtk konoha ui start          # local web UI (/vault for secrets)
+rtk konoha vault list        # list encrypted credential aliases (metadata only)
+rtk konoha vault run <name> --tool <t> -- <args...>  # brokered execution without secret leaks
 ```

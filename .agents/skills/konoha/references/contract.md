@@ -1,4 +1,4 @@
-# Konoha Contract — Canonical Repository Rules (26)
+# Konoha Contract — Canonical Repository Rules (27)
 
 Approved by the user 2026-11-10. This file is the source of truth for
 `konoha.get_skill('konoha/contract')`. It lives at
@@ -12,7 +12,7 @@ template (Section 14, "in particular"), the 7 rules in the `AGENTS.md`
 runtime contract block, and the Cardinal Maintenance Invariants in
 `src/templates/skills/konoha/SKILL.md` — with 6 documented merges (aislop
 gate, 700-line limit, Konoha mandatory, code intelligence mandatory, RTK mandatory,
-Zero-AI-Slop & Kage Gate). The count is 26 because that is how many distinct
+Zero-AI-Slop & Kage Gate, and token savings preservation). The count is 27 because that is how many distinct
 verifiable rules exist. No rule here is invented.
 
 ## Rules
@@ -38,7 +38,7 @@ verifiable rules exist. No rule here is invented.
 19. Global-only, append-only client configs: never write `.omp`, `.codex`, `.cursor`, `.claude`, `.agents`, or `.gitignore` rules (such as `/PLAN.md`) into user project directories; all client configs live under the user home with automatic date-stamped backups and syntax-aware append-only merging. Konoha never deletes external `agents/` or `conversations/` directories.
 20. Output hygiene: never emit the section-sign glyph `§` (U+00A7) in anything Konoha generates, including documents, PDFs, reports, summaries, commit messages, PR bodies, and chat replies. Write `Section 4` or link the heading anchor; hand-authored cross-references in `docs/MANUAL.md` are the only tolerated use, and model artifacts are never rewritten for this rule.
 21. Ownership-aware skill sync: all 17 canonical skills (plus their references and `SOUL.md`) are synchronized from `src/templates/skills` across the ten global skill directories of the eight supported clients; fresh installs skip pre-existing user files, upgrades apply targeted line diff-and-patch while preserving user customizations, and a file recorded as `created_by_konoha` with no user keys is replaced wholesale.
-22. Scoped execution: hooks and tool blockers activate only inside Konoha-managed contexts (`/konoha <prompt>` or `/<subagent-name> <prompt>`). External skills are indexed in-place into the SQLite Project Knowledge RAG with strict project isolation.
+22. Scoped execution & always-on secret perimeter: workflow hooks and read-bypass blockers activate only inside Konoha-managed contexts (`/konoha <prompt>` or `/<subagent-name> <prompt>`), while Tier A secret-file guardrails stay always-on across all 8 supported clients (blocking raw reads of `.env*`, `*.pem`, `*.key`, `~/.ssh/*`, `~/.aws/credentials`, `~/.kube/config`, `~/.konoha/.vault_*`, and `~/.konoha/konoha.db`); agents use only `vault_list` and `vault_run` with zero agent secret-read path. External skills are indexed in-place into the SQLite Project Knowledge RAG with strict project isolation.
 23. Extension isolation: the obsolete `andycungkrinx91.konoha-bridge-master-universal` extension directory is eliminated; all IDEs use direct MCP configuration.
 24. Draw.io zero-collision rule: never introduce overlapping cells or bounding-box collisions in Draw.io diagram pages (`tests/test_diagram_sync.ts`).
 25. Single-source version synchronization: keep all 25 managed repository targets strictly synchronized via `scripts/bump_version.ts`.
@@ -54,5 +54,5 @@ Every human and agent message uses `konoha/task-format`: `**Feedback` / `**Task`
 
 A numbered rendering of the live runtime contract (e.g. N rules from
 `buildAgentContract()` / `getClientContract()`, count derived at render time)
-is a different artifact from this 26-rule canonical list. Never substitute its
-count for the 26.
+is a different artifact from this 27-rule canonical list. Never substitute its
+count for the 27.
