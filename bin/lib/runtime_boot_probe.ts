@@ -13,8 +13,8 @@ const path = require('path');
 
 /** 15s is enough for a cold `tools/list` and short enough to never wedge an upgrade. */
 const RUNTIME_MCP_BOOT_TIMEOUT_MS = 15000;
-/** `src/mcp_tool_manifest.json` declares 58 canonical tools; fewer means a partial load. */
-const MIN_RUNTIME_MCP_TOOLS = 58;
+/** `src/mcp_tool_manifest.json` declares 60 canonical tools; fewer means a partial load. */
+const MIN_RUNTIME_MCP_TOOLS = 60;
 
 interface RuntimeBootResult {
   ok: boolean;

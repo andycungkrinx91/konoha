@@ -286,6 +286,9 @@ async function dispatchAgentCommand(cmd: string | undefined, cmdArgs: string[]):
     case 'yamanaka':
       await runHostCommand('commands/yamanaka', 'cmdYamanaka', cmdArgs);
       return true;
+    case 'vault':
+      await runHostCommand('commands/vault', 'cmdVault', cmdArgs);
+      return true;
     default:
       return false;
   }

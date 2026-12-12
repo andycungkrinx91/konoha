@@ -74,7 +74,9 @@ function getReturnDescription(toolName) {
     code_impact: 'Reverse-dependency list JSON with depth and enclosing symbol',
     code_related: 'Related chunks and call-graph neighbors JSON',
     code_status: 'Indexed root list JSON with status, counts and last index time',
-    code_remove: 'Removal confirmation JSON'
+    code_remove: 'Removal confirmation JSON',
+    vault_list: 'Vault lock status and non-secret credential metadata list JSON',
+    vault_run: 'Brokered execution result JSON (exit_code, redacted stdout/stderr, redaction_hits)'
   };
   return returnTypes[toolName] || 'JSON result object';
 }

@@ -203,7 +203,7 @@ function exerciseStdioEntrypoint(entryPath, expectedVersion) {
         assert.ok(!stderr.includes('uncaughtException'), `${entryPath} logged uncaughtException: ${stderr}`);
         assert.strictEqual(byId.get(1).error.code, -32002, 'pre-init tools/list must fail with -32002');
         assert.strictEqual(byId.get(2).result.serverInfo.version, expectedVersion);
-        assert.ok(Array.isArray(byId.get(3).result.tools) && byId.get(3).result.tools.length >= 58);
+        assert.ok(Array.isArray(byId.get(3).result.tools) && byId.get(3).result.tools.length >= 60);
         const toolPayload = JSON.parse(byId.get(4).result.content[0].text);
         assert.strictEqual(toolPayload.basename, 'package.json');
         assert.ok(toolPayload.size_bytes > 0);

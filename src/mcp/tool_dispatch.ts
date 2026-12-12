@@ -413,6 +413,9 @@ function _dispatchAuditAndDetectors(toolName: string, args: AnyRec, agent: strin
     if (!target) return JSON.stringify({ error: 'Missing required argument: file_path (document file path)' });
     return runDocsAiDetectorSync(String(target), agent);
   }
+  if (toolName === 'vault_list') {
+    return JSON.stringify(require('./vault_tools').handleVaultList(args));
+  }
   return null;
 }
 
@@ -547,6 +550,12 @@ async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: str
     const target = args.file_path || args.target || args.path || args.file;
     if (!target) return JSON.stringify({ error: 'Missing required argument: file_path (document file path)' });
     return await runDocsAiDetector(String(target), agent);
+  }
+  if (toolName === 'vault_list') {
+    return JSON.stringify(require('./vault_tools').handleVaultList(args));
+  }
+  if (toolName === 'vault_run') {
+    return JSON.stringify(await require('./vault_tools').handleVaultRun({ ...args, agent }));
   }
   return null;
 }

@@ -226,7 +226,7 @@ async function assertSyncedRuntimeBoots(): Promise<void> {
   assert.equal(responses.length >= 2, true, 'MCP server must answer initialize and tools/list');
   assert.equal(responses[0].result?.serverInfo?.name, 'konoha', 'MCP server must identify as konoha');
   const tools = responses[1].result?.tools ?? [];
-  assert.equal(tools.length, 58, `tools/list must expose 58 tools, got ${tools.length}`);
+  assert.equal(tools.length, 60, `tools/list must expose 60 tools, got ${tools.length}`);
   const names = new Set(tools.map((tool) => tool.name));
   assert.ok(names.has('sannin'), 'tools/list must expose sannin');
   assert.ok(names.has('anti_slop'), 'tools/list must expose anti_slop');

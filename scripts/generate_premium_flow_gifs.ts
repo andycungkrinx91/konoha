@@ -128,7 +128,7 @@ function orchestrationScene() {
       title: 'KONOHA MCP ORCHESTRATION & EXECUTION FLOW',
       subtitle: `Single-Thread Persona Adoption via MCP Tools · v${PKG_VERSION}`,
       badge: '60–90% TOKEN SAVINGS',
-      footer: '58 canonical MCP tools · 8 coding clients · zero process cold-start · direct structured MCP tool delegation',
+      footer: '60 canonical MCP tools · 8 coding clients · zero process cold-start · direct structured MCP tool delegation',
     });
 
   const paint = (opts) => (ctx) => {

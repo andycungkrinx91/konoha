@@ -2312,6 +2312,90 @@
         },
         "additionalProperties": false
       }
+    },
+    {
+      "name": "vault_list",
+      "description": "List stored vault credential metadata (names, kinds, policies; never secrets).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ak_sk",
+              "ssh_key",
+              "token",
+              "api_key",
+              "username_password",
+              "kubeconfig",
+              "secret"
+            ]
+          },
+          "host": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "vault_run",
+      "description": "Execute a brokered tool or HTTP call with a vault credential without exposing secret values.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "credential",
+          "tool"
+        ],
+        "properties": {
+          "credential": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "GET",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              "HEAD"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object"
+          },
+          "body": {
+            "type": "string"
+          },
+          "timeout_ms": {
+            "type": "number"
+          },
+          "inject_mode": {
+            "type": "string",
+            "enum": [
+              "env",
+              "stdin"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
     }
   ]
 }

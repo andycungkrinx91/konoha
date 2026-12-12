@@ -22,6 +22,7 @@ export function isNavItemActive(itemPath: string | undefined, pathname: string):
   if (itemPath === '/dashboard' && pathname === '/') return true;
   if (itemPath === '/yamanaka' && pathname.startsWith('/yamanaka')) return true;
   if (itemPath === '/3d/maker' && pathname.startsWith('/3d/')) return true;
+  if (itemPath === '/vault' && pathname.startsWith('/vault')) return true;
   return false;
 }
 
@@ -39,6 +40,7 @@ export function getNavSections(): NavSection[] {
       items: [
         { id: 'clients', path: '/clients', label: 'Client IDEs', iconSvg: 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
         { id: 'bridges', path: '/bridges', label: 'LLM Bridges', iconSvg: 'M8 9l4-4 4 4m0 6l-4 4-4-4' },
+        { id: 'vault', path: '/vault', label: 'Vault', iconSvg: 'M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4zm0 8a1.5 1.5 0 00-1.5 1.5v2a1.5 1.5 0 003 0v-2A1.5 1.5 0 0012 11z', badge: 'Secrets' },
         { id: 'remote', path: '/remote', label: 'Remote Access', iconSvg: 'M13 10V3L4 14h7v7l9-11h-7z', badge: 'Telegram' }
       ]
     },

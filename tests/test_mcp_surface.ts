@@ -79,9 +79,9 @@ function runMcpManifestBudget(): void {
   console.log('\n=== 2. MCP Manifest Schema & Context Budget ===');
   const tools = router.listToolSchemas();
   const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
-  const TOTAL_BUDGET_BYTES = 32000;
+  const TOTAL_BUDGET_BYTES = 33000;
   const TOOL_BUDGET_BYTES = 1300;
-  const SERVED_TOOL_COUNT = 58;
+  const SERVED_TOOL_COUNT = 60;
   const DELEGATION_PREAMBLE = ['task', 'context', 'task_id', 'session_id'];
   const DELEGATION_TOOLS = [
     'sannin', 'kage', 'genin', 'chunin', 'jonin', 'anbu',

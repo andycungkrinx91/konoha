@@ -89,6 +89,62 @@ function askQuestion(query: string): Promise<string> {
   });
 }
 
+function _processMaskedChar(ch: string, chars: string[]): 'cancel' | 'submit' | 'escape' | 'continue' {
+  if (ch === '\u0003') return 'cancel';
+  if (ch === '\r' || ch === '\n') return 'submit';
+  if (ch === '\u001b') return 'escape';
+  if (ch === '\u007f' || ch === '\b') {
+    if (chars.length > 0) {
+      chars.pop();
+      process.stdout.write('\b \b');
+    }
+    return 'continue';
+  }
+  if (ch >= ' ') {
+    chars.push(ch);
+    process.stdout.write('*');
+  }
+  return 'continue';
+}
+
+function askSecretMasked(promptText: string): Promise<string> {
+  if (!process.stdin?.isTTY || !process.stdout?.isTTY || typeof process.stdin.setRawMode !== 'function') {
+    return Promise.reject(new Error('Masked secret prompt requires an interactive TTY terminal.'));
+  }
+  closeReadline();
+  return new Promise<string>((resolve, reject) => {
+    const chars: string[] = [];
+    const wasRaw = Boolean(process.stdin.isRaw);
+    let settled = false;
+
+    const finish = (err: Error | null, value: string): void => {
+      if (settled) return;
+      settled = true;
+      process.stdin.removeListener('data', onData);
+      if (!wasRaw) process.stdin.setRawMode(false);
+      process.stdin.pause();
+      process.stdout.write('\n');
+      if (err) reject(err);
+      else resolve(value);
+    };
+
+    const onData = (chunk: Buffer | string): void => {
+      const str = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+      for (const ch of str) {
+        const action = _processMaskedChar(ch, chars);
+        if (action === 'cancel') return finish(new Error('Secret prompt cancelled by user.'), '');
+        if (action === 'submit') return finish(null, chars.join(''));
+        if (action === 'escape') return;
+      }
+    };
+
+    process.stdout.write(promptText);
+    if (!wasRaw) process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.on('data', onData);
+  });
+}
+
 function closeReadline() {
   if (rlInstance) {
     rlInstance.close();
@@ -463,4 +519,4 @@ function checkPython() {
   return platform.detectPython();
 }
 
-export { askQuestion, closeReadline, isCancel, confirmPrompt, startSpinner, SPINNER_FRAMES, SPINNER_INTERVAL_MS, KonohaProgressBar, fileExists, ensureDir, copyFile, writeFileWithRetry, rmSyncWithRetry, checkPython };
+export { askQuestion, askSecretMasked, closeReadline, isCancel, confirmPrompt, startSpinner, SPINNER_FRAMES, SPINNER_INTERVAL_MS, KonohaProgressBar, fileExists, ensureDir, copyFile, writeFileWithRetry, rmSyncWithRetry, checkPython };

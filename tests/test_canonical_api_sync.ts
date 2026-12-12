@@ -19,16 +19,16 @@ console.log('Running test_canonical_api_sync.js...');
 
 // Tool count lock
 const schemas = listToolSchemas();
-assert.strictEqual(schemas.length, 58, `Expected exactly 58 canonical MCP tools, found ${schemas.length}`);
-console.log('  ✓ Canonical tool count is locked at 58.');
+assert.strictEqual(schemas.length, 60, `Expected exactly 60 canonical MCP tools, found ${schemas.length}`);
+console.log('  ✓ Canonical tool count is locked at 60.');
 
-// Canonical-only manifest integrity (58 canonical tools, 0 deprecated aliases)
+// Canonical-only manifest integrity (60 canonical tools, 0 deprecated aliases)
 const manifestTools = require('../src/mcp_tool_manifest.json').tools;
 const deprecatedTools = manifestTools.filter(t => t.deprecated);
-assert.strictEqual(manifestTools.length, 58, `Expected 58 tools in manifest (58 canonical, 0 deprecated), found ${manifestTools.length}`);
+assert.strictEqual(manifestTools.length, 60, `Expected 60 tools in manifest (60 canonical, 0 deprecated), found ${manifestTools.length}`);
 assert.strictEqual(deprecatedTools.length, 0, `Expected 0 deprecated tools in manifest, found ${deprecatedTools.length}`);
 assert.ok(!manifestTools.some(t => t.name === 'find_skills' || t.name === 'build_with_image_design'), 'Removed deprecated aliases must not appear in manifest');
-console.log('  ✓ 58 canonical tools (0 deprecated aliases) in manifest verified.');
+console.log('  ✓ 60 canonical tools (0 deprecated aliases) in manifest verified.');
 
 // Specific schema parameter integrity checks
 const findSkill = schemas.find(t => t.name === 'find_skill');

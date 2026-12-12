@@ -156,8 +156,8 @@ async function main() {
     }
     const fullResponses = (await runMcpHandshake(symlinkLauncher, tmpRoot, { OPENCODE_CLIENT: '1', KONOHA_MCP_PROFILE: 'full' })) as ShimResponseItem[];
     const fullTools = fullResponses.find((r) => r.id === 2)?.result?.tools;
-    assert(Array.isArray(fullTools) && fullTools.length === 58, `Expected 58 tools under KONOHA_MCP_PROFILE=full, got ${fullTools?.length}`);
-    console.log('  ok   core/full MCP profile advertising (4 core vs 58 full)');
+    assert(Array.isArray(fullTools) && fullTools.length === 60, `Expected 60 tools under KONOHA_MCP_PROFILE=full, got ${fullTools?.length}`);
+    console.log('  ok   core/full MCP profile advertising (4 core vs 60 full)');
   } finally {
     rmSyncWithRetry(tmpRoot, { maxRetries: 10, retryDelayMs: 100 });
   }

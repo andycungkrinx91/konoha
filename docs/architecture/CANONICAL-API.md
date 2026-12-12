@@ -8,7 +8,7 @@
 
 ## 1. Canonical MCP Tools (Active Advertised Roster)
 
-All tools (58 active) are served through the `konoha` MCP server over stdio JSON-RPC.
+All tools (60 active) are served through the `konoha` MCP server over stdio JSON-RPC.
 
 | Tool Name | Parameters | Purpose | Return Schema |
 |---|---|---|---|
@@ -70,6 +70,8 @@ All tools (58 active) are served through the `konoha` MCP server over stdio JSON
 | `code_related` | `file?: string, symbol?: string, root?: string, limit?: number, filter?: string` | Find files structurally and semantically related to a file or symbol. | Related chunks and call-graph neighbors JSON |
 | `code_status` | `root?: string` | List indexed repository roots with file, symbol, and chunk counts. | Indexed root list JSON with status, counts and last index time |
 | `code_remove` | `root?: string` | Delete a repository root and all of its indexed rows. | Removal confirmation JSON |
+| `vault_list` | `kind?: string, host?: string` | List stored vault credential metadata (names, kinds, policies; never secrets). | Vault lock status and non-secret credential metadata list JSON |
+| `vault_run` | `credential: string, tool: string, target?: string, args?: array, method?: string, path?: string, headers?: object, body?: string, timeout_ms?: number, inject_mode?: string` | Execute a brokered tool or HTTP call with a vault credential without exposing secret values. | Brokered execution result JSON (exit_code, redacted stdout/stderr, redaction_hits) |
 ---
 
 ## 2. Canonical Subagents Roster

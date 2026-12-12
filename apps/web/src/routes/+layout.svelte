@@ -27,6 +27,7 @@
     getNinjasForRoute
   } from '#lib/shared/ui/index.ts';
   import { Login } from '#lib/features/auth/index.ts';
+  import VaultHitlToast from '#lib/features/vault/VaultHitlToast.svelte';
 
   let { children } = $props();
 
@@ -188,6 +189,17 @@
       };
       eventSource.addEventListener('sdlc_tasks_updated', forwardSdlcEvent('sdlc_tasks_updated'));
       eventSource.addEventListener('sdlc_updated', forwardSdlcEvent('sdlc_updated'));
+      const forwardVaultEvent = (sseName: string, windowEventName: string) => (e: MessageEvent) => {
+        try {
+          const payload = e.data ? JSON.parse(e.data) : {};
+          window.dispatchEvent(new CustomEvent(windowEventName, { detail: payload }));
+        } catch (err) {
+          console.error(`[Layout SSE] Malformed ${sseName} payload:`, err);
+        }
+      };
+      eventSource.addEventListener('vault_updated', forwardVaultEvent('vault_updated', 'konoha:vault-updated'));
+      eventSource.addEventListener('vault_hitl_pending', forwardVaultEvent('vault_hitl_pending', 'konoha:vault-hitl-pending'));
+      eventSource.addEventListener('vault_hitl_resolved', forwardVaultEvent('vault_hitl_resolved', 'konoha:vault-hitl-resolved'));
     } catch (err) {
       console.error('[Layout SSE] Failed to initialize event stream:', err);
       uiState.isConnected = false;
@@ -458,6 +470,7 @@
   </main>
 
   <BottomDock />
+  <VaultHitlToast />
   <ThemeSwitcher />
   <PasswordChangeModal />
 </div>

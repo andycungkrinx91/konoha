@@ -193,7 +193,7 @@ console.log('All tests in test_combined_savings_formula.js passed cleanly!');
     ).run('build_with_image_design', 'q', 100, 100, 0, 0, 'jonin', 'antigravity');
 
     const truthReport = getSavingsReport(tmpDb);
-    assert.strictEqual(truthReport.tool_counts.canonical_runtime_tools, 58, 'must report 58 live canonical runtime tools');
+    assert.strictEqual(truthReport.tool_counts.canonical_runtime_tools, 60, 'must report 60 live canonical runtime tools');
     assert.strictEqual(truthReport.tool_counts.logged_call_types, 3, 'obsolete buckets must be excluded from by_call_type');
     assert.strictEqual(truthReport.tool_counts.canonical_logged_call_types, 2);
     assert.strictEqual(truthReport.tool_counts.legacy_or_unmatched_call_types, 1);

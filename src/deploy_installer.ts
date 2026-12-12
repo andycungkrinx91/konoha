@@ -257,7 +257,8 @@ function loadCanonicalToolsFromManifest(): string[] {
     'get_slop_findings', 'anti_slop', 'qa_codify', 'qa_e2e_run', 'get_soul', 'document_create',
     'spreadsheet_create', 'presentation_create', 'diagram_create', 'diagram_export',
     'animation_export', 'code_index', 'code_search', 'code_symbol', 'code_context',
-    'code_impact', 'code_related', 'code_status', 'code_remove'
+    'code_impact', 'code_related', 'code_status', 'code_remove',
+    'vault_list', 'vault_run'
   ];
 }
 

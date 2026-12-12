@@ -21,5 +21,7 @@ export * as sdlcController from './sdlc_controller.js';
 export * as servicesController from './services_controller.js';
 export * as servicesIntegrations from './services_integrations.js';
 export * as skillsController from './skills_controller.js';
+export * as vaultController from './vault_controller.js';
+export * as vaultHitlQueue from './vault_hitl_queue.js';
 export * as yamanakaStudioController from './yamanaka_studio_controller.js';
 export * as yamanakaStudioHelpers from './yamanaka_studio_helpers.js';

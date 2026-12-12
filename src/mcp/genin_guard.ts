@@ -11,7 +11,8 @@ export const GENIN_BLOCKED_TOOLS = Object.freeze([
   'delete_persona_memory',
   'migrate_skills',
   'qa_codify',
-  'akatsuki_init'
+  'akatsuki_init',
+  'vault_run'
 ]);
 
 export const ADVISOR_EXTRA_BLOCKED_TOOLS = Object.freeze([

@@ -1,0 +1,528 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * tests/test_vault_phase4_mcp_cli_api.ts
+ * Comprehensive verification of Phase 4 Backend Slice:
+ *   - Agent-safe MCP tools (`vault_list`, `vault_run`) & zero-reveal invariant
+ *   - Human-only CLI (`konoha vault`) argv rejection, CRUD, & 7-gate `--reveal` lock
+ *   - Live-session-strict Web REST API (`/api/v1/vault/*`), brute-force 429, & HITL queue
+ */
+
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { EventEmitter } = require('node:events');
+
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-vault-p4-'));
+const konohaDir = path.join(tmpRoot, '.konoha');
+const testDbPath = path.join(konohaDir, 'konoha.db');
+const testAuthFile = path.join(konohaDir, 'web_auth.json');
+fs.mkdirSync(konohaDir, { recursive: true });
+
+process.env.HOME = tmpRoot;
+process.env.USERPROFILE = tmpRoot;
+process.env.KONOHA_HOME = konohaDir;
+process.env.KONOHA_DB_PATH = testDbPath;
+process.env.KONOHA_AUTH_FILE = testAuthFile;
+delete process.env.KONOHA_MASTER_KEY;
+
+const kernel = require('@konoha/kernel');
+const adapters = require('@konoha/adapters');
+const { handleVaultList, handleVaultRun } = require('../dist/src/mcp/vault_tools');
+const router = require('../dist/src/file_tools_router');
+const { createMockReq, createMockRes } = require('./helpers/security_audit_shared.ts');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+const CLI_ENTRY = path.join(REPO_ROOT, 'dist', 'bin', 'cli.js');
+
+async function invokeWebApi(
+  server: { ctx: Record<string, unknown> },
+  method: string,
+  urlPath: string,
+  opts: { headers?: Record<string, string>; body?: Record<string, unknown> } = {}
+): Promise<{ status: number; json: Record<string, unknown> }> {
+  const rawBody = opts.body ? JSON.stringify(opts.body) : '';
+  const headers: Record<string, string> = {
+    host: '127.0.0.1:4100',
+    ...(rawBody ? { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(rawBody)) } : {}),
+    ...(opts.headers || {})
+  };
+  const req = createMockReq(method, urlPath, rawBody || null, headers);
+  const res = createMockRes();
+  await adapters.http.webServer.handleWebServerRequest(req, res, server.ctx);
+  const text = Buffer.concat(res.chunks).toString('utf8');
+  return {
+    status: res.statusCode,
+    json: text ? JSON.parse(text) as Record<string, unknown> : {}
+  };
+}
+
+function runVaultCli(
+  cliArgs: string[],
+  opts: { stdin?: string; extraEnv?: Record<string, string | undefined> } = {}
+): { status: number | null; stdout: string; stderr: string } {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    HOME: tmpRoot,
+    USERPROFILE: tmpRoot,
+    KONOHA_HOME: konohaDir,
+    KONOHA_DB_PATH: testDbPath,
+    KONOHA_AUTH_FILE: testAuthFile,
+    ...(opts.extraEnv || {})
+  };
+  for (const [k, v] of Object.entries(opts.extraEnv || {})) {
+    if (v === undefined) delete env[k];
+  }
+  const res = spawnSync(process.execPath, [CLI_ENTRY, 'vault', ...cliArgs], {
+    cwd: tmpRoot,
+    env,
+    input: opts.stdin || '',
+    encoding: 'utf8',
+    timeout: 30_000
+  });
+  return { status: res.status, stdout: res.stdout || '', stderr: res.stderr || '' };
+}
+
+async function testMcpVaultTools(): Promise<void> {
+  const secretToken = 'ghp_SuperSecretVaultPhase4Token999888';
+  const sshPem = '-----BEGIN OPENSSH PRIVATE KEY-----\nTESTKEYDATA1234567890ABCDEF\n-----END OPENSSH PRIVATE KEY-----\n';
+
+  kernel.createVaultCredential(null, {
+    name: 'mcp-gh-token',
+    kind: 'token',
+    description: 'GitHub PAT for MCP test',
+    payload: { token: secretToken, tokenType: 'pat' },
+    approvalMode: 'always_allow',
+    allowedHosts: ['api.github.com'],
+    allowedTools: ['http']
+  });
+  kernel.createVaultCredential(null, {
+    name: 'mcp-ssh-prod',
+    kind: 'ssh_key',
+    description: 'Prod bastion SSH key',
+    payload: { privateKeyPem: sshPem, username: 'deploy' },
+    approvalMode: 'always_allow',
+    allowedHosts: ['10.20.30.40'],
+    allowedTools: ['ssh']
+  });
+
+  // Confirm manifest exposes vault_list & vault_run and ZERO reveal/export tools
+  const schemas = router.listToolSchemas() as Array<{ name: string }>;
+  const names = schemas.map((s) => s.name);
+  assert.ok(names.includes('vault_list'), 'vault_list must be advertised');
+  assert.ok(names.includes('vault_run'), 'vault_run must be advertised');
+  assert.ok(!names.some((n) => /^vault_(?:view|reveal|export|dump|decrypt|get_secret)$/i.test(n)), 'No secret-read vault MCP tool may exist');
+
+  // vault_list metadata-only + filter + zero secret leakage
+  const listRes = handleVaultList({ kind: 'token', host: 'api.github.com' });
+  assert.strictEqual(listRes.ok, true);
+  assert.strictEqual(listRes.credentials.length, 1);
+  assert.strictEqual(listRes.credentials[0].name, 'mcp-gh-token');
+  const listJson = JSON.stringify(listRes);
+  assert.ok(!listJson.includes(secretToken), 'vault_list must never include raw secret');
+  assert.ok(!listJson.includes('payload_enc'), 'vault_list must never include payload_enc');
+
+  // Router dispatch for vault_list works cleanly and preserves bounded file tool prefix
+  assert.strictEqual(router.BOUNDED_FILE_TOOL_NAMES.length, 6);
+  assert.strictEqual(router.BOUNDED_FILE_TOOL_NAMES[0], 'read_file_range');
+  const dispatchedList = await router.dispatchToolAsync('vault_list', { kind: 'ssh_key' });
+  assert.ok(!dispatchedList.isError);
+  const parsedDispatched = JSON.parse(dispatchedList.text) as { ok: boolean; credentials: Array<{ name: string }> };
+  assert.strictEqual(parsedDispatched.ok, true);
+  assert.strictEqual(parsedDispatched.credentials[0].name, 'mcp-ssh-prod');
+
+  // Read-only @genin is blocked from vault_run
+  const geninBlocked = await router.dispatchToolAsync('vault_run', {
+    credential: 'mcp-gh-token',
+    tool: 'http',
+    target: 'https://api.github.com',
+    agent: 'genin'
+  });
+  assert.strictEqual(geninBlocked.isError, true, '@genin must be blocked from vault_run');
+
+  // vault_run executes through broker and scrubs stdout even when upstream echoes secret
+  const runOk = await handleVaultRun(
+    {
+      credential: 'mcp-gh-token',
+      tool: 'http',
+      target: 'https://api.github.com',
+      method: 'GET',
+      path: '/user'
+    },
+    {
+      brokerOptions: {
+        dnsLookup: async () => [{ address: '140.82.121.6', family: 4 }],
+        fetchImpl: async () => new Response(
+          JSON.stringify({ login: 'konoha', echoed: secretToken }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      }
+    }
+  );
+  assert.strictEqual(runOk.ok, true);
+  assert.strictEqual(runOk.exit_code, 0);
+  assert.ok(!runOk.stdout.includes(secretToken), 'vault_run must scrub raw secret from stdout');
+  assert.ok(runOk.stdout.includes('[VAULT_REDACTED]'));
+  assert.ok(runOk.redaction_hits >= 1);
+
+  // vault_run blocks host mismatch and dangerous SSH ProxyCommand flag
+  const hostBlocked = await handleVaultRun({
+    credential: 'mcp-gh-token',
+    tool: 'http',
+    target: 'https://evil.example.com',
+    method: 'GET',
+    path: '/steal'
+  });
+  assert.strictEqual(hostBlocked.ok, false);
+  assert.match(hostBlocked.error || '', /VAULT_HOST_NOT_ALLOWED/i);
+
+  const flagBlocked = await handleVaultRun({
+    credential: 'mcp-ssh-prod',
+    tool: 'ssh',
+    target: '10.20.30.40',
+    args: ['-o', 'ProxyCommand=cat /etc/passwd', 'deploy@10.20.30.40', 'uptime']
+  });
+  assert.strictEqual(flagBlocked.ok, false);
+  assert.match(flagBlocked.error || '', /VAULT_DANGEROUS_ARG_BLOCKED/i);
+
+  console.log('  ✓ MCP vault_list & vault_run (zero secrets, scrubbing, host/flag blocks, genin guard) verified');
+}
+
+function testVaultCliAndRevealGates(): void {
+  const cliSecretValue = 'sk-cli-vault-secret-value-424242';
+
+  // Hard-reject secret CLI argv flags (separated, attached =, and -p<val>)
+  for (const badArgs of [
+    ['add', 'bad1', '--kind', 'secret', '--secret', 'leaked'],
+    ['add', 'bad1b', '--kind', 'secret', '--secret=leaked'],
+    ['add', 'bad1c', '--kind', 'secret', '--value=leaked'],
+    ['add', 'bad1d', '--kind', 'username_password', '-pleaked'],
+    ['add', 'bad2', '--kind', 'username_password', '--password=leaked'],
+    ['add', 'bad3', '--kind', 'token', '--token', 'leaked'],
+    ['add', 'bad4', '--kind', 'api_key', '--api-key', 'leaked'],
+    ['add', 'bad5', '--kind', 'ssh_key', '--private-key', 'leaked'],
+    ['add', 'bad6', '--kind', 'secret', '-p', 'leaked']
+  ]) {
+    const res = runVaultCli(badArgs);
+    assert.strictEqual(res.status, 1, `Secret CLI flag must fail: ${badArgs.join(' ')}`);
+    assert.match(res.stderr + res.stdout, /SECURITY BLOCK/i);
+  }
+
+  // Add credential via --stdin JSON
+  const addRes = runVaultCli(
+    ['add', 'cli-api', '--kind', 'api_key', '--hosts', 'api.example.com', '--tools', 'http', '--approval', 'policy', '--stdin', '--json'],
+    { stdin: JSON.stringify({ apiKey: cliSecretValue, headerName: 'X-Api-Key', baseUrl: 'https://api.example.com' }) }
+  );
+  assert.strictEqual(addRes.status, 0, `vault add --stdin failed: ${addRes.stderr}`);
+  const added = JSON.parse(addRes.stdout) as { ok: boolean; credential: { name: string } };
+  assert.strictEqual(added.ok, true);
+  assert.strictEqual(added.credential.name, 'cli-api');
+  assert.ok(!addRes.stdout.includes(cliSecretValue), 'vault add output must never echo raw secret');
+
+  // list --json and view --json return metadata only (zero secrets)
+  const listRes = runVaultCli(['list', '--json']);
+  assert.strictEqual(listRes.status, 0);
+  assert.ok(!listRes.stdout.includes(cliSecretValue));
+  const listParsed = JSON.parse(listRes.stdout) as { ok: boolean; credentials: Array<{ name: string }> };
+  assert.ok(listParsed.credentials.some((c) => c.name === 'cli-api'));
+
+  const viewMetaRes = runVaultCli(['view', 'cli-api', '--json']);
+  assert.strictEqual(viewMetaRes.status, 0);
+  assert.ok(!viewMetaRes.stdout.includes(cliSecretValue));
+  const viewParsed = JSON.parse(viewMetaRes.stdout) as { ok: boolean; credential: { name: string }; policies: unknown[] };
+  assert.strictEqual(viewParsed.credential.name, 'cli-api');
+
+  // view --reveal blocked across non-TTY, --json, CI, KONOHA_AGENT, KONOHA_MANAGED_CONTEXT
+  for (const [label, args, extraEnv] of [
+    ['non-TTY', ['view', 'cli-api', '--reveal'], {}],
+    ['--json', ['view', 'cli-api', '--reveal', '--json'], {}],
+    ['CI=true', ['view', 'cli-api', '--reveal'], { CI: 'true' }],
+    ['KONOHA_AGENT', ['view', 'cli-api', '--reveal'], { KONOHA_AGENT: 'anbu' }],
+    ['KONOHA_MANAGED_CONTEXT', ['view', 'cli-api', '--reveal'], { KONOHA_MANAGED_CONTEXT: '1' }]
+  ] as Array<[string, string[], Record<string, string>]>) {
+    const revRes = runVaultCli(args, { extraEnv });
+    assert.strictEqual(revRes.status, 1, `view --reveal must be blocked under ${label}`);
+    assert.ok(!revRes.stdout.includes(cliSecretValue), `view --reveal must never leak secret under ${label}`);
+    assert.match(revRes.stderr + revRes.stdout, /VAULT_REVEAL_DENIED/i);
+  }
+
+  // policy set, audit, doctor, delete
+  const policyRes = runVaultCli([
+    'policy', 'set', 'cli-api',
+    '--hosts', 'api.example.com,staging.example.com',
+    '--tools', 'http,curl',
+    '--approval', 'always_allow',
+    '--json'
+  ]);
+  assert.strictEqual(policyRes.status, 0, `policy set failed: ${policyRes.stderr}`);
+  const polParsed = JSON.parse(policyRes.stdout) as { ok: boolean; credential: { approvalMode: string; allowedHosts: string[] } };
+  assert.strictEqual(polParsed.credential.approvalMode, 'always_allow');
+  assert.deepStrictEqual(polParsed.credential.allowedHosts, ['api.example.com', 'staging.example.com']);
+
+  const auditRes = runVaultCli(['audit', '--json']);
+  assert.strictEqual(auditRes.status, 0);
+  const doctorRes = runVaultCli(['doctor', '--json']);
+  assert.strictEqual(doctorRes.status, 0);
+  assert.strictEqual(JSON.parse(doctorRes.stdout).ok, true);
+
+  const delRes = runVaultCli(['delete', 'cli-api', '--yes']);
+  assert.strictEqual(delRes.status, 0, `vault delete failed: ${delRes.stderr}`);
+
+  console.log('  ✓ CLI konoha vault (argv rejection, CRUD, 7-gate --reveal blocks, policy/audit/delete) verified');
+}
+
+async function testWebVaultRestApiAndHitl(): Promise<void> {
+  const { auth: webAuth } = kernel;
+  const { vaultController, vaultHitlQueue } = adapters.http.web.controllers;
+  vaultController.resetVaultUnlockRateLimit();
+  vaultHitlQueue.clearPendingVaultHitl();
+
+  const server = adapters.http.webServer.createWebServer({ port: 4100, host: '127.0.0.1' });
+  const masterToken = server.getToken();
+  const sseEvents: Array<{ event: string; data: unknown }> = [];
+  const fakeSse = Object.assign(new EventEmitter(), {
+    write: (chunk: string) => {
+      const evMatch = chunk.match(/^event:\s*([^\n]+)/m);
+      const dataMatch = chunk.match(/^data:\s*([^\n]+)/m);
+      if (evMatch && dataMatch) {
+        sseEvents.push({ event: evMatch[1].trim(), data: JSON.parse(dataMatch[1]) });
+      }
+      return true;
+    }
+  });
+  server.ctx.sseClients.add(fakeSse);
+
+  // Unauthenticated request -> 401
+  const unauth = await invokeWebApi(server, 'GET', '/api/v1/vault/status');
+  assert.strictEqual(unauth.status, 401);
+
+  // Bare master .session_token without password login session -> 403 Forbidden
+  const masterGet = await invokeWebApi(server, 'GET', '/api/v1/vault/status', {
+    headers: { 'x-konoha-web-token': masterToken }
+  });
+  assert.strictEqual(masterGet.status, 403, 'Bare master token must be rejected with 403 on GET /api/v1/vault/status');
+
+  const masterPost = await invokeWebApi(server, 'POST', '/api/v1/vault/credentials', {
+    headers: { 'x-konoha-web-token': masterToken },
+    body: { name: 'should-fail', kind: 'secret', payload: { value: 'nope' } }
+  });
+  assert.strictEqual(masterPost.status, 403, 'Bare master token must be rejected with 403 on POST /api/v1/vault/credentials');
+
+  // Bootstrap password session -> 403 Forbidden
+  const bootstrapLogin = webAuth.authenticate('konohagakure', '127.0.0.1');
+  assert.strictEqual(bootstrapLogin.success, true);
+  assert.strictEqual(bootstrapLogin.isBootstrap, true);
+  const bootstrapRes = await invokeWebApi(server, 'GET', '/api/v1/vault/status', {
+    headers: { cookie: `konoha_session=${encodeURIComponent(bootstrapLogin.sessionId)}` }
+  });
+  assert.strictEqual(bootstrapRes.status, 403, 'Bootstrap session must be rejected with 403 on /api/v1/vault/*');
+
+  // Upgrade to real human password session + fetch derived CSRF token
+  const pwSetup = webAuth.updatePassword(bootstrapLogin.sessionId, 'konohagakure', 'StrongHumanVaultPass!2026');
+  assert.strictEqual(pwSetup.success, true);
+  const humanLogin = webAuth.authenticate('StrongHumanVaultPass!2026', '127.0.0.1');
+  assert.strictEqual(humanLogin.success, true);
+  assert.strictEqual(humanLogin.isBootstrap, false);
+
+  const csrfResp = await invokeWebApi(server, 'GET', '/api/v1/csrf');
+  assert.strictEqual(csrfResp.status, 200);
+  const csrfToken = String(csrfResp.json.token || '');
+  assert.ok(csrfToken.length >= 16);
+
+  const sessionHeaders = {
+    cookie: `konoha_session=${encodeURIComponent(humanLogin.sessionId)}`,
+    'x-konoha-web-token': csrfToken
+  };
+
+  // Missing CSRF header on POST -> 403
+  const missingCsrf = await invokeWebApi(server, 'POST', '/api/v1/vault/lock', {
+    headers: { cookie: sessionHeaders.cookie },
+    body: {}
+  });
+  assert.strictEqual(missingCsrf.status, 403, 'Mutating vault call without CSRF header must fail with 403');
+
+  // Valid live human session CRUD
+  const secretApiVal = 'sk-web-vault-secret-777888999';
+  const rotatedApiVal = 'sk-web-vault-rotated-111222333';
+
+  const statusRes = await invokeWebApi(server, 'GET', '/api/v1/vault/status', { headers: sessionHeaders });
+  assert.strictEqual(statusRes.status, 200);
+  assert.strictEqual(statusRes.json.ok, true);
+  assert.strictEqual(typeof statusRes.json.credentialsCount, 'number');
+
+  const createRes = await invokeWebApi(server, 'POST', '/api/v1/vault/credentials', {
+    headers: sessionHeaders,
+    body: {
+      name: 'web-prod-api',
+      kind: 'api_key',
+      description: 'Prod API credential',
+      payload: { apiKey: secretApiVal, headerName: 'X-Api-Key' },
+      approvalMode: 'policy',
+      allowedHosts: ['api.prod.local'],
+      allowedTools: ['http']
+    }
+  });
+  assert.strictEqual(createRes.status, 201, `Create failed: ${JSON.stringify(createRes.json)}`);
+  assert.ok(!JSON.stringify(createRes.json).includes(secretApiVal), 'POST response must never echo raw secret');
+
+  const listRes = await invokeWebApi(server, 'GET', '/api/v1/vault/credentials?kind=api_key&q=web-prod', { headers: sessionHeaders });
+  assert.strictEqual(listRes.status, 200);
+  assert.ok(!JSON.stringify(listRes.json).includes(secretApiVal), 'GET credentials must never leak secret');
+
+  const getOneRes = await invokeWebApi(server, 'GET', '/api/v1/vault/credentials/web-prod-api', { headers: sessionHeaders });
+  assert.strictEqual(getOneRes.status, 200);
+  assert.ok(!JSON.stringify(getOneRes.json).includes(secretApiVal), 'GET credential detail must never leak secret');
+
+  const patchRes = await invokeWebApi(server, 'PATCH', '/api/v1/vault/credentials/web-prod-api', {
+    headers: sessionHeaders,
+    body: {
+      approvalMode: 'always_allow',
+      allowedHosts: ['api.prod.local', 'api2.prod.local'],
+      rotatePayload: { apiKey: rotatedApiVal, headerName: 'X-Api-Key' }
+    }
+  });
+  assert.strictEqual(patchRes.status, 200);
+  const patchedCred = patchRes.json.credential as { keyVersion: number; approvalMode: string };
+  assert.strictEqual(patchedCred.keyVersion, 2);
+  assert.strictEqual(patchedCred.approvalMode, 'always_allow');
+  assert.ok(!JSON.stringify(patchRes.json).includes(rotatedApiVal));
+
+  // Import AWS INI via rawContent + reject unsafe filePath (traversal / .konoha / symlink)
+  const importRes = await invokeWebApi(server, 'POST', '/api/v1/vault/import', {
+    headers: sessionHeaders,
+    body: {
+      from: 'aws',
+      name: 'web-aws-import',
+      rawContent: '[default]\naws_access_key_id = AKIAEXAMPLEKEY123456\naws_secret_access_key = SuperSecretAwsKey99887766\nregion = ap-southeast-1\n'
+    }
+  });
+  assert.strictEqual(importRes.status, 201);
+  assert.ok(!JSON.stringify(importRes.json).includes('SuperSecretAwsKey99887766'));
+
+  const badImportKonoha = await invokeWebApi(server, 'POST', '/api/v1/vault/import', {
+    headers: sessionHeaders,
+    body: { source: 'ssh', name: 'bad-import-1', filePath: path.join(konohaDir, '.vault_key') }
+  });
+  assert.strictEqual(badImportKonoha.status, 403, 'Import of ~/.konoha/.vault_key must be rejected with 403');
+
+  const sshDir = path.join(tmpRoot, '.ssh');
+  fs.mkdirSync(sshDir, { recursive: true });
+  const symlinkPath = path.join(sshDir, 'id_symlink');
+  fs.symlinkSync(path.join(konohaDir, 'konoha.db'), symlinkPath);
+  const badImportSymlink = await invokeWebApi(server, 'POST', '/api/v1/vault/import', {
+    headers: sessionHeaders,
+    body: { source: 'ssh', name: 'bad-import-sym', filePath: symlinkPath }
+  });
+  assert.strictEqual(badImportSymlink.status, 403, 'Import of symlink inside ~/.ssh must be rejected with 403');
+
+  // Passphrase unlock/lock + brute-force 429 rate limit
+  const initUnlock = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
+    headers: sessionHeaders,
+    body: { passphrase: 'MasterVaultPassphrase!99', initialize: true, ttlMs: 60_000 }
+  });
+  assert.strictEqual(initUnlock.status, 200);
+  const initStatus = initUnlock.json.status as { locked: boolean; credentialsCount: number; auditCount: number };
+  assert.strictEqual(initStatus.locked, false);
+  assert.strictEqual(typeof initStatus.credentialsCount, 'number');
+
+  const lockRes = await invokeWebApi(server, 'POST', '/api/v1/vault/lock', { headers: sessionHeaders, body: {} });
+  assert.strictEqual(lockRes.status, 200);
+  const lockStatus = lockRes.json.status as { locked: boolean; credentialsCount: number };
+  assert.strictEqual(lockStatus.locked, true);
+  assert.strictEqual(typeof lockStatus.credentialsCount, 'number');
+
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    const bad = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
+      headers: sessionHeaders,
+      body: { passphrase: `wrong-pass-${attempt}` }
+    });
+    assert.strictEqual(bad.status, 401, `Attempt ${attempt} should return 401`);
+  }
+  const fifthBad = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
+    headers: sessionHeaders,
+    body: { passphrase: 'wrong-pass-5' }
+  });
+  assert.strictEqual(fifthBad.status, 429, '5th failed unlock attempt within 60s must return 429');
+
+  const sixthBlocked = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
+    headers: sessionHeaders,
+    body: { passphrase: 'MasterVaultPassphrase!99' }
+  });
+  assert.strictEqual(sixthBlocked.status, 429, 'Subsequent unlock while rate-limited must stay 429');
+
+  vaultController.resetVaultUnlockRateLimit();
+  const goodUnlock = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
+    headers: sessionHeaders,
+    body: { passphrase: 'MasterVaultPassphrase!99' }
+  });
+  assert.strictEqual(goodUnlock.status, 200);
+  assert.strictEqual((goodUnlock.json.status as { locked: boolean }).locked, false);
+
+  // Live HITL pending queue & decision resolution + SSE events
+  const pendingHitl = vaultHitlQueue.createPendingVaultHitl({
+    credentialName: 'web-prod-api',
+    kind: 'api_key',
+    tool: 'http',
+    targetHost: 'api.prod.local',
+    commandSummary: 'http POST api.prod.local/deploy',
+    reason: 'Approve production deploy?'
+  }, 30_000);
+
+  const pendingList = await invokeWebApi(server, 'GET', '/api/v1/vault/hitl/pending', { headers: sessionHeaders });
+  assert.strictEqual(pendingList.status, 200);
+  const pendingItem = (pendingList.json.pending as Array<Record<string, unknown>>).find((p) => p.id === pendingHitl.id);
+  if (!pendingItem) throw new Error('Pending HITL item must be listed');
+  assert.strictEqual(pendingItem.targetHost, 'api.prod.local');
+  assert.strictEqual(pendingItem.commandSummary, 'http POST api.prod.local/deploy');
+  assert.strictEqual(typeof pendingItem.createdAt, 'string');
+
+  const decideRes = await invokeWebApi(server, 'POST', `/api/v1/vault/hitl/${pendingHitl.id}/decision`, {
+    headers: sessionHeaders,
+    body: { decision: 'approved' }
+  });
+  assert.strictEqual(decideRes.status, 200);
+  assert.strictEqual(decideRes.json.decision, 'approved');
+  assert.strictEqual(await pendingHitl.promise, 'approved');
+
+  // Audit & Delete
+  const delRes = await invokeWebApi(server, 'DELETE', '/api/v1/vault/credentials/web-prod-api', {
+    headers: sessionHeaders
+  });
+  assert.strictEqual(delRes.status, 200);
+  assert.strictEqual(delRes.json.deleted, true);
+
+  const auditRes = await invokeWebApi(server, 'GET', '/api/v1/vault/audit?limit=20', { headers: sessionHeaders });
+  assert.strictEqual(auditRes.status, 200);
+  assert.ok(Array.isArray(auditRes.json.entries) && (auditRes.json.entries as unknown[]).length >= 1);
+
+  assert.ok(sseEvents.some((e) => e.event === 'vault_updated'), 'SSE must broadcast vault_updated');
+  assert.ok(sseEvents.some((e) => e.event === 'vault_hitl_pending'), 'SSE must broadcast vault_hitl_pending');
+  assert.ok(sseEvents.some((e) => e.event === 'vault_hitl_resolved'), 'SSE must broadcast vault_hitl_resolved');
+
+  vaultHitlQueue.clearPendingVaultHitl();
+  console.log('  ✓ Web REST API /api/v1/vault/* (live-session-strict 403, CRUD, 429 rate-limit, HITL + SSE) verified');
+}
+
+async function main(): Promise<void> {
+  console.log('Running test_vault_phase4_mcp_cli_api tests...');
+  kernel.applyVaultSchema(kernel.dbFacade.getConnection(testDbPath, false));
+  try {
+    await testMcpVaultTools();
+    testVaultCliAndRevealGates();
+    await testWebVaultRestApiAndHitl();
+    console.log('\nAll test_vault_phase4_mcp_cli_api tests passed!');
+  } finally {
+    kernel.resetVaultKeyProviderState();
+    try { kernel.dbFacade.closeConnection(testDbPath); } catch (err) { kernel.swallow(err, 'test_vault_phase4:close_db'); }
+    rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

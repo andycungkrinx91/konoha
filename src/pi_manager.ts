@@ -432,7 +432,7 @@ function registerPiMcp(
     const servers = config.mcpServers as Record<string, unknown>;
 
     const isWin = process.platform === 'win32';
-    // Match the other clients: the konoha entry serves all 58 canonical tools through
+    // Match the other clients: the konoha entry serves all 60 canonical tools through
     // the file-tools launcher (which bootstraps node + workspace jail)
     servers['konoha'] = {
       command: process.execPath || 'node',

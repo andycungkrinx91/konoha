@@ -8,11 +8,18 @@
 import * as http from 'http';
 import * as fs from 'fs';
 import * as path from 'path';
-import * as crypto from 'crypto';
 import type { IncomingMessage, ServerResponse } from 'http';
-import { auth as webAuth, getConfigValue, loadBinLib, sessionToken } from '@konoha/kernel';
+import { getConfigValue, loadBinLib, sessionToken } from '@konoha/kernel';
 import { requireHostModule } from '../host_bridges.js';
 import { resolveAdaptersRepoRoot } from '../repo_root.js';
+import {
+  deriveCsrfToken,
+  verifyApiAuthentication,
+  type ApiAuthMode,
+  type ApiAuthSession
+} from './web/api_auth.js';
+import { handleVaultRoutes } from './web/controllers/vault_controller.js';
+import { registerVaultHitlBroadcaster } from './web/controllers/vault_hitl_queue.js';
 
 const deployUtils = requireHostModule<{ resolveWebUiDir: () => string | null }>('deploy_utils');
 const { generateSessionToken, persistSessionToken, readPersistedTokenAgeMs } = sessionToken;
@@ -42,7 +49,7 @@ const uiSecurityHeaders = require('./web/ui_security_headers') as typeof import(
 
 const pathsLib = loadBinLib('paths') as { UI_PORT: number };
 const { UI_PORT } = pathsLib;
-const { MAX_BODY_BYTES, sendJson, getClientSessionId } = common;
+const { MAX_BODY_BYTES, sendJson } = common;
 const { WEB_UI_DIR, getDistDir, serveAssetFile, serveDistFile } = staticFiles;
 const { applyUiSecurityHeaders } = uiSecurityHeaders;
 
@@ -106,11 +113,6 @@ function _isHostAllowed(hostWithoutPort: string): boolean {
   return false;
 }
 
-// The HITL picker is a capability URL a human opens from a link: no cookie jar,
-// no CSRF header. Its controller verifies a per-gate HMAC signature instead, so
-// the route is exempt from both checks here and enforces its own.
-const CAPABILITY_ROUTES = new Set(['/api/v1/hitl/picker', '/api/v1/hitl/verdict']);
-
 export interface WebServerContext extends Record<string, unknown> {
   port: number;
   host: string;
@@ -124,18 +126,12 @@ export interface WebServerContext extends Record<string, unknown> {
   broadcastEvent: (type: string, data: unknown) => void;
   getSvelteKitHandler: () => Promise<SvelteKitHandler | null>;
   didSvelteKitFailToLoad: () => boolean;
+  authSession?: ApiAuthSession | null;
+  authMode?: ApiAuthMode;
 }
 
 interface SvelteKitHandler {
   (req: IncomingMessage, res: ServerResponse, next: () => void): unknown;
-}
-
-interface AuthCheckResult {
-  ok: boolean;
-  status?: number;
-  error?: string;
-  requires_login?: boolean;
-  requires_password_change?: boolean;
 }
 
 const MAX_IMAGE_UPLOAD_BODY_BYTES = 24 * 1024 * 1024;
@@ -151,50 +147,12 @@ function resolveEarlyMaxBodyBytes(pathname: string): number {
   return MAX_BODY_BYTES;
 }
 
-function _verifyApiAuthentication(req: IncomingMessage, pathname: string, method: string, ctx: WebServerContext): AuthCheckResult {
-  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && pathname.startsWith('/api/v1/') && !CAPABILITY_ROUTES.has(pathname)) {
-    if (pathname !== '/api/v1/auth/login') {
-      const tokenHeader = req.headers['x-konoha-web-token'];
-      // Double-submit: a session/master token proves both, a derived CSRF token proves
-      // only same-origin access and still has to pass the auth gate below.
-      const csrfOk = isValidSessionToken(tokenHeader, ctx) || isValidCsrfToken(tokenHeader, ctx);
-      if (!tokenHeader || !csrfOk) {
-        return { ok: false, status: 403, error: 'Forbidden: Invalid or missing X-Konoha-Web-Token CSRF header' };
-      }
-    }
-  }
-
-  // setup-password is the only credential write reachable without a session; it is a
-  // no-op (403) unless is_bootstrap is true (src/auth.js#setupInitialPassword).
-  // `/api/v1/token` is deliberately NOT public: it hands back the master token, so an
-  // open route let any local process mint credentials without knowing the password.
-  // `/api/v1/csrf` stays reachable before login, but returns a derived CSRF token rather
-  // than the credential, so it cannot be used to authenticate a read.
-  const isPublicApi = ['/api/v1/health', '/api/v1/csrf', '/api/v1/auth/login', '/api/v1/auth/status', '/api/v1/auth/session', '/api/v1/auth/setup-password'].includes(pathname);
-  if (!pathname.startsWith('/api/v1/') || isPublicApi) return { ok: true };
-
-  const sessionId = getClientSessionId(req);
-  const session = sessionId ? webAuth.getSession(sessionId) : null;
-  const hasMasterToken = isValidSessionToken(req.headers['x-konoha-web-token'], ctx);
-
-  if (CAPABILITY_ROUTES.has(pathname)) return { ok: true };
-
-  // Loopback used to bypass this, so any local process with a non-browser User-Agent
-  // read `/agents`, `/tasks`, `/bridges` and `/telegram/config` with no credential.
-  // A session or the master token is now required whatever the caller's address.
-  if (!session && !hasMasterToken) return { ok: false, status: 401, error: 'Unauthorized: Authentication required', requires_login: true };
-
-  if (session && session.isBootstrap && pathname !== '/api/v1/auth/change-password' && pathname !== '/api/v1/auth/logout') {
-    return { ok: false, status: 403, error: 'Mandatory password change required before normal dashboard access', requires_password_change: true };
-  }
-  return { ok: true };
-}
-
 async function _dispatchApiControllers(req: IncomingMessage, res: ServerResponse, ctx: WebServerContext, route: { parsedUrl: URL; pathname: string; method: string }): Promise<boolean> {
   const { parsedUrl, pathname, method } = route;
   const activityControllerMod = loadActivityController();
   const hitlControllerMod = loadHitlController();
   if (await authController.handleAuthRoutes(req, res, ctx, parsedUrl, pathname, method)) return true;
+  if (await handleVaultRoutes(req, res, ctx, parsedUrl, pathname, method)) return true;
   if (await coreController.handleCoreRoutes(req, res, ctx, parsedUrl, pathname, method)) return true;
   if (await (activityControllerMod.handleActivityRoutes as typeof coreController.handleCoreRoutes)(req, res, ctx, parsedUrl, pathname, method)) return true;
   if (await skillsController.handleSkillsRoutes(req, res, ctx, parsedUrl, pathname, method)) return true;
@@ -259,14 +217,19 @@ async function handleWebServerRequest(req: IncomingMessage, res: ServerResponse,
 
   if (pathname.startsWith('/api/')) {
     resolveOrRotateTokenState(ctx);
-    const apiAuth = _verifyApiAuthentication(req, pathname, method, ctx);
+    const apiAuth = verifyApiAuthentication(req, pathname, method, ctx);
     if (!apiAuth.ok) {
       const payload: Record<string, unknown> = { error: apiAuth.error };
       if (apiAuth.requires_login) payload.requires_login = true;
       if (apiAuth.requires_password_change) payload.requires_password_change = true;
       return sendJson(res, apiAuth.status || 500, payload);
     }
-    return await _dispatchApiControllers(req, res, ctx, { parsedUrl, pathname, method });
+    const reqCtx: WebServerContext = {
+      ...ctx,
+      authSession: apiAuth.session ?? null,
+      authMode: apiAuth.authMode ?? 'public'
+    };
+    return await _dispatchApiControllers(req, res, reqCtx, { parsedUrl, pathname, method });
   }
 
   if (pathname.startsWith('/assets/') && serveAssetFile(res, pathname)) return;
@@ -294,31 +257,6 @@ async function handleWebServerRequest(req: IncomingMessage, res: ServerResponse,
 
 const TOKEN_ROTATION_TTL_MS = Number.parseInt(process.env.KONOHA_WEB_TOKEN_TTL_MS || '', 10) || Number(getConfigValue('web_token_ttl_ms'));
 const TOKEN_GRACE_WINDOW_MS = Number.parseInt(process.env.KONOHA_WEB_TOKEN_GRACE_MS || '', 10) || Number(getConfigValue('web_token_grace_ms'));
-
-/**
- * A CSRF token is proof that the caller can read a same-origin response, which is what
- * defeats a cross-site form post. It must NOT be the auth credential: `/api/v1/csrf` is
- * reachable before login, so handing back the master token there let any local process
- * mint credentials (H-2). Deriving it from the session token keeps the double-submit
- * property — it rotates with the token and is useless without the server secret — while
- * `isValidSessionToken` never accepts it as auth.
- */
-function deriveCsrfToken(sessionToken: string | null | undefined): string {
-  if (!sessionToken) return '';
-  return crypto.createHmac('sha256', String(sessionToken)).update('konoha-csrf-v1').digest('hex').slice(0, 32);
-}
-
-function isValidCsrfToken(candidate: unknown, ctx: Partial<WebServerContext> | null): boolean {
-  if (!candidate || typeof candidate !== 'string') return false;
-  const state = ctx || {} as Partial<WebServerContext>;
-  const current = deriveCsrfToken(state.sessionToken);
-  if (current && candidate === current) return true;
-  if (state.previousSessionToken) {
-    const previous = deriveCsrfToken(state.previousSessionToken);
-    if (previous && candidate === previous && Date.now() < (state.previousTokenExpiresAt || 0)) return true;
-  }
-  return false;
-}
 
 interface TokenState {
   sessionToken: string;
@@ -359,15 +297,6 @@ function resolveOrRotateTokenState(state: TokenState | null | undefined): TokenS
     try { ((state as WebServerContext).onTokenRotated as (t: string) => void)(String(state.sessionToken)); } catch { /* broadcast is best-effort */ }
   }
   return state;
-}
-
-function isValidSessionToken(candidate: unknown, ctx: Partial<WebServerContext> | null): boolean {
-  if (!candidate || typeof candidate !== 'string') return false;
-  const state = ctx || {} as Partial<WebServerContext>;
-  if (candidate === state.sessionToken) return true;
-  return Boolean(state.previousSessionToken)
-    && candidate === state.previousSessionToken
-    && Date.now() < (state.previousTokenExpiresAt || 0);
 }
 
 function scheduleTokenRotation(ctx: TokenState): NodeJS.Timeout {
@@ -532,6 +461,7 @@ function createWebServer(options: CreateWebServerOptions = {}): WebServerInstanc
   const systemMetrics = { _lastCpuTimes: null, _lastCpuUsage: null, _lastHrtime: process.hrtime.bigint() };
 
   const broadcastEvent = (type: string, data: unknown): void => _broadcastSseEvent(sseClients, type, data);
+  registerVaultHitlBroadcaster(broadcastEvent);
 
   let svelteKitHandler: SvelteKitHandler | null = null;
   let svelteKitLoadFailed = false;
@@ -630,6 +560,7 @@ function createWebServer(options: CreateWebServerOptions = {}): WebServerInstanc
       return res;
     },
     stop: (): Promise<void> => new Promise(resolve => {
+      registerVaultHitlBroadcaster(null);
       clearInterval(rotationTimer);
       activityWatcher.stop();
       void stopTelegramBackgroundRuntime();
