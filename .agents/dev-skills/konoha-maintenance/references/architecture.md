@@ -1,12 +1,12 @@
 # 🍃 Konoha System Architecture & MCP Server Specifications (v2.2.32)
 
-Technical specification of the Konoha MCP Server architecture, 58 canonical tools, TypeScript runtime + `@konoha/contracts` layer model, Svelte 5 / SvelteKit 3 Web Console (`apps/web/`), parallel worktree isolation, Real-Time Idle `@advisor`, and dynamic website builder invariants.
+Technical specification of the Konoha MCP Server architecture, 60 canonical tools, TypeScript runtime + `@konoha/contracts` layer model, Zero-Leakage Credential Vault, Svelte 5 / SvelteKit 3 Web Console (`apps/web/`), parallel worktree isolation, Real-Time Idle `@advisor`, and dynamic website builder invariants.
 
 ---
 
 ## 🏛️ System Architecture Overview
 
-Konoha is a production-grade Model Context Protocol (MCP) orchestrator and multi-agent coordination server. It serves ALL **58 canonical tools** (`0` deprecated aliases) through standard MCP protocols, reducing token consumption by 60%–90% across 8 AI coding clients:
+Konoha is a production-grade Model Context Protocol (MCP) orchestrator and multi-agent coordination server. It serves ALL **60 canonical tools** (`0` deprecated aliases) through standard MCP protocols, reducing token consumption by 60%–90% across 8 AI coding clients:
 - **Antigravity IDE/CLI** (`~/.gemini/config/mcp_config.json`, hooks)
 - **Cursor IDE/CLI** (`~/.cursor/mcp.json`, `~/.cursor/rules/`)
 - **Claude Code** (`~/.claude.json`, `~/.claude/settings.json`)
@@ -20,7 +20,7 @@ Konoha is a production-grade Model Context Protocol (MCP) orchestrator and multi
 
 ## 🛠️ Canonical MCP Tools & Server Boundaries
 
-All **58 canonical MCP tools** are formally declared in `src/mcp_tool_manifest.json` (`0` deprecated compatibility aliases; retired aliases were removed in `v2.2.26`) and dispatched via `src/file_tools_router.ts` and `src/mcp/tool_dispatch.ts`:
+All **60 canonical MCP tools** are formally declared in `src/mcp_tool_manifest.json` (`0` deprecated compatibility aliases; retired aliases were removed in `v2.2.26`) and dispatched via `src/file_tools_router.ts` and `src/mcp/tool_dispatch.ts`:
 
 | Category | Tools | Primary Purpose |
 |---|---|---|
@@ -30,11 +30,12 @@ All **58 canonical MCP tools** are formally declared in `src/mcp_tool_manifest.j
 | **Native Code Intelligence** | `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove` | In-process SQLite FTS5 + Tree-sitter WASM AST code indexing, definition-first search, and symbol/impact graph. |
 | **Specialist Subagents** | `kage`, `jonin`, `anbu`, `chunin`, `tokubetsu_jonin`, `genin`, `akatsuki`, `yamanaka` | Direct invocation of the 8 specialist personas (`@sannin` is router-only). |
 | **Security & Auditing** | `akatsuki_init`, `anti_slop`, `docs_ai_detector`, `website_ai_detector` | Dual-mode red/blue security, Zero-AI-Slop audit, AI detection. |
+| **Zero-Leakage Vault** | `vault_list`, `vault_run` | Agent-safe credential metadata listing and brokered execution (`packages/domain/src/vault/`, `packages/kernel/src/vault_*`, live-session-only `vault_controller.ts`). |
 | **Document Engineering** | `document_create`, `spreadsheet_create`, `presentation_create`, `diagram_create`, `diagram_export`, `animation_export` | Native DOCX/PDF, XLSX, PPTX, SVG/Mermaid diagrams, and animated WebP exports. |
 | **Web & Research** | `web_search`, `image_search`, `build_from_text`, `build_from_source` | Live web & image research and dynamic website scaffolding specification generators. |
 | **Memory & Context** | `get_project_context`, `save_project_context`, `query_project_memory`, `save_persona_memory`, `query_persona_memory`, `list_persona_memories`, `delete_persona_memory`, `get_soul` | Project invariants, flow-bounded persona memories, and soul archetypes. |
 
-The `aislop_scan`, `aislop_why`, `aislop_fix`, and `aislop_baseline` tools are **not** Konoha tools. They are served by the separate Aislop MCP server (`npx -y --prefer-offline -p aislop@latest aislop-mcp`), so they appear in no manifest row above and are absent from `src/mcp/tool_dispatch.ts`; the 58-tool count is Konoha's own surface.
+The `aislop_scan`, `aislop_why`, `aislop_fix`, and `aislop_baseline` tools are **not** Konoha tools. They are served by the separate Aislop MCP server (`npx -y --prefer-offline -p aislop@latest aislop-mcp`), so they appear in no manifest row above and are absent from `src/mcp/tool_dispatch.ts`; the 60-tool count is Konoha's own surface.
 
 ### Strict Tool Boundaries
 1. **Repository Code Search**: ALWAYS use the native code intelligence tools (`code_search`, `code_symbol`, `code_impact`) with the absolute repository root. NEVER use native grep/find/cat or Konoha skill tools for code exploration.
@@ -87,7 +88,7 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 - **stdio**: Primary low-latency JSON-RPC transport (`src/file_tools_launcher.ts`, `src/file_tools_mcp.ts`) serializing only `WORKFLOW_GRAPH_TOOLS` (`['sannin']`) via `src/mcp/request_scheduler.ts`, with orphan exit via `packages/kernel/src/mcp_orphan_guard.ts`.
 - **HTTP / SSE (`127.0.0.1:1404`)**: Active HTTP/SSE/HITL implementation in `packages/adapters/src/http/` (`src/web_server.ts` facade), CSRF/Argon2id session security (`packages/kernel/src/auth.ts`), SSE `/api/v1/events`, and SvelteKit adapter-node build (`apps/web/build/`).
 - **HITL Web Picker (`127.0.0.1:1405`)**: Capability-signed Gate 1/2 HTML picker (`src/mcp/hitl_picker_server.ts`) hosted by the MCP process on `ui_port + 1` so it never squats `1404`.
-- **Database (`~/.konoha/konoha.db`)**: Built-in `node:sqlite` (`packages/kernel/src/sqlite_driver.ts`, `packages/kernel/src/db.ts`) with WAL mode, `PRAGMA user_version = 11` (`packages/kernel/src/db_schema.ts`, **53 raw / 37 declared tables**), and separate `~/.konoha/akatsuki-lab/lab.db` (`packages/domain/src/workflow/akatsuki/lab_db.ts`). Root `src/` paths are compatibility re-exports where retained.
+- **Database (`~/.konoha/konoha.db`)**: Built-in `node:sqlite` (`packages/kernel/src/sqlite_driver.ts`, `packages/kernel/src/db.ts`) with WAL mode, `PRAGMA user_version = 12` (`packages/kernel/src/db_schema.ts`, **56 raw / 40 declared tables**, including `vault_credentials`, `vault_policies`, `vault_audit`), and separate `~/.konoha/akatsuki-lab/lab.db` (`packages/domain/src/workflow/akatsuki/lab_db.ts`). Root `src/` paths are compatibility re-exports where retained.
 - **Runtime Mirror (`~/.konoha/`)**: `src/` is mirrored with nested directories (`mcp/`, `workflow/`, `web/`, `bridge/`, `code_intel/`). `bin/commands/doctor_runtime.ts` purges flattened invalid directories, and `bin/lib/upgrade_verify.ts` (`pruneStaleDistArtifacts`, `pruneRemovedMirrorFiles`) strips stale `dist/package.json`, `dist/mcp_tool_manifest.json`, and deleted mirror files.
 - **OS Service (`konoha service`)**: `bin/lib/ui_service.ts` installs/repairs `konoha-ui.service` (`systemd --user` on Linux) or `com.konoha.ui.plist` (`launchd` on macOS) running `<BIN_DIR>/cli.js ui start --port=1404 --host=127.0.0.1 --no-open`; `bin/commands/doctor_services.ts` repairs broken pre-existing units (`ui daemon` → `ui start`) without auto-installing absent units.
 - **Self-Upgrade Pipeline (`bin/commands/upgrade.ts`, `bin/lib/upgrade_pm.ts`, `bin/lib/upgrade_registry.ts`, `bin/lib/upgrade_verify.ts`)**: orders `npm`, `pnpm`, and `yarn` with the owning package manager first (`detectOwningPackageManager`), runs package managers from neutral `os.tmpdir()` without caller workspace `INIT_CWD`/`npm_config_local_prefix` env vars, sets `npm_config_min_release_age=0` and `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`, tries Stage 1 registry specs across candidate PMs before Stage 2 validated direct npm `.tgz` URLs (`buildRegistryTarballUrl`) and Stage 3 `github:andycungkrinx91/konoha#<tag>` (`safeGitTag`), and verifies `konoha --version` + runtime boot probe (`bin/lib/runtime_boot_probe.ts`).

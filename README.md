@@ -210,7 +210,7 @@ Every row names the subsystem so you can verify it in source.
 | Dependency posture | No `lodash`, no dynamic execution, exact pins | `tests/test_dependency_posture.ts`, `tests/test_no_dynamic_execution.ts` | Fails the build if `lodash` returns, if a bundled dep loses its exact pin, or if `eval`/`new Function` reappears |
 | Remediation | Bounded auto-fix loop | `src/workflow/kage-reviewer/sdlc_manager.ts` | Circuit breaker, max 7 cycles |
 | Remote | Telegram dual-mode bot + prompt queue | `src/telegram/`, `src/queue/` | Numeric `chat_id` whitelist; atomic SQLite state machine |
-| Secrets | Argon2id auth, AES-256-GCM vault, scrypt key derivation | `packages/kernel/src/auth.ts`, `packages/kernel/src/crypto_vault.ts` | Automatic masking in logs and TUI; zero plaintext secrets |
+| Secrets & Vault | Zero-Leakage Credential Vault (`enc:v3:` AAD), Argon2id auth, 3-tier key provider | `packages/kernel/src/{crypto_vault_v3.ts,vault_store.ts,vault_key_provider.ts}`, `packages/domain/src/vault/` | `konoha vault` CLI/TUI + `/vault` Web UI for humans; agents call `vault_list` / `vault_run` only with pre-decryption policy, two-way secret scrubbing, and always-on 8-client secret guardrails |
 
 ### 4.1 Token savings: what the 60–90% range actually covers
 
@@ -227,7 +227,7 @@ Do not quote 60–90% as whole-session or cost savings.
 
 Konoha ships eight subsystems across three explicit support tiers so operators and contributors know what runs on every install versus what stays gated:
 
-- **`core`** — Core MCP tools (`58` tools, bounded file/skill/memory operations), workflow orchestration (`@sannin` + HITL gates), code intelligence (`8` `code_*` tools with lexical FTS5 fallback), and the manual-start Web UI (`127.0.0.1:1404`). Covered on all three OSes by `cross-platform.yml` (Playwright E2E `pnpm test:e2e` and `svelte-check` run on demand).
+- **`core`** — Core MCP tools (`60` tools, bounded file/skill/memory operations, plus `vault_list` and `vault_run`), workflow orchestration (`@sannin` + HITL gates), code intelligence (`8` `code_*` tools with lexical FTS5 fallback), and the manual-start Web UI (`127.0.0.1:1404`, including `/vault`). Covered on all three OSes by `cross-platform.yml` (Playwright E2E `pnpm test:e2e` and `svelte-check` run on demand).
 - **`optional`** — Telegram bot & LLM bridge gateway (`telegram_config.enabled = 0` and empty `bridges` by default), office document/WebP export (falls back to static PNG when `libwebp_anim` is absent), and Akatsuki Red-Team lab (`mode: 'blue'` default, isolated `lab.db`, `--confirm` cyber pack).
 - **`experimental`** — Yamanaka 2D & 3D Studio (`/yamanaka`, `/3d/maker`, `src/mcp/three_asset/asset_handoff.ts`): exposed in the Web UI with `Beta` badges (including 2D anime storyboards and video generation with `edge-tts`/`piper` multi-speaker TTS and dubbing, see [docs/YAMANAKA-2D-WORKFLOW.md](docs/YAMANAKA-2D-WORKFLOW.md)), while all `17` `tests/test_yamanaka_*.ts` suites and heavy 3D E2E specs skip automatically under `/^2\.2\./`.
 
@@ -430,7 +430,7 @@ Paths below were exercised on Linux x64. The same registration and MCP handshake
 | Claude | `~/.claude.json`, `~/.claude/` | `konoha-bash-guard.js` PreToolUse (`^Bash$`) |
 | OpenCode | `~/.config/opencode/opencode.json` | `permission.mcp = 'allow'` + native rules |
 | Command Code | `~/.commandcode/mcp.json` | `konoha-native-blocker-cc.js` PreToolUse |
-| Codex | `~/.codex/config.toml` | TOML MCP registration + prompt rules |
+| Codex | `~/.codex/config.toml` | `hooks.json` + `konoha-vault.rules` + TOML MCP registration |
 | Pi (pi.dev) | `~/.pi/agent/mcp.json` | `konoha-blocker.ts` extension |
 | OMP | `~/.omp/agent/mcp.json` | Runtime workflow contract with `auto_approve` |
 
@@ -445,13 +445,13 @@ Read-only inspection (`konoha status`, `konoha doctor`, `konoha test`) tells you
 ### 7.2 Bridge router and Web UI
 
 - Bridge router on port `19999` (`127.0.0.1:19999`): one enabled bridge per request, `model` prefix `<bridge>-<model>`, no gateway-level retry — it does not perform gateway-level round-robin. The optional `antigravity-extension` record targets `127.0.0.1:1313` and stays disabled until `konoha bridge enable`; automated VSIX installation and directory sync into `~/.antigravity-ide/extensions/andycungkrinx91.konoha-bridge-master-universal/` were retired in `v2.2.1` (Konoha only prunes stale legacy registry entries). Bridges start empty; add with `konoha bridge create`. Reference: [docs/LLM-BRIDGE-GATEWAY.md](docs/LLM-BRIDGE-GATEWAY.md).
-- Web UI on port `1404` (`konoha ui start`): dashboard, tasks, persona, savings (`—` until measured), skills registry with vector-chunk inspector, detector page, docs with drift banner, doctor with 3D-toolchain readiness, and the live browser sessions. Guide: [docs/SETUP-WEB-UI.md](docs/SETUP-WEB-UI.md).
+- Web UI on port `1404` (`konoha ui start`): dashboard, `/vault` (Zero-Leakage Credentials Vault with passphrase lock, policy rules, redacted audit log, and global SSE HITL approval banner), tasks, persona, savings (`—` until measured), skills registry with vector-chunk inspector, detector page, docs with drift banner, doctor with 3D-toolchain readiness, and live browser sessions. Guide: [docs/SETUP-WEB-UI.md](docs/SETUP-WEB-UI.md).
 - Telegram: one-way completion notifications plus two-way remote prompting (`/run`, `/session`, `/status`, `/savings`, per-agent dispatch). Setup: [docs/TELEGRAM_INTEGRATION_GUIDE.md](docs/TELEGRAM_INTEGRATION_GUIDE.md).
 - SearXNG zero-API-key search for Chunin: [docs/SETUP-SEARXNG.md](docs/SETUP-SEARXNG.md).
 
 ### 7.3 Guardrails
 
-Blocked at the tool-call level on capable clients (Claude, Command Code, Antigravity, Pi, OMP): destructive shell (`rm -rf /`, `mkfs`, `dd of=/dev/...`, `DROP DATABASE`), destructive git (`reset --hard`, `push --force`, `clean -f`), secrets (`.env*`, `*.pem`, `*.key`, credentials — never `rtk`-exempt), and read-bypass (bare `cat`/`grep`/`find`; retry with `rtk <command>` or the Konoha MCP tools). Depth circuit breaker at 7 slop-remediation cycles; rate-limit fallback runs direct tool calls instead of spawning subagents. Codex, Cursor, and OpenCode remain prompt-only (no blocking-hook capability).
+Always-on Tier A secret guardrails run across all 8 supported clients (including Codex `hooks.json` + `konoha-vault.rules`, Cursor `hooks.json`, Claude/Command Code `PreToolUse`, Antigravity, OpenCode plugin, Pi, and OMP), blocking raw reads of `.env*`, `*.pem`, `*.key`, `~/.ssh/*`, `~/.aws/credentials`, `~/.kube/config`, `~/.konoha/.vault_*`, and `~/.konoha/konoha.db` even outside `/konoha` sessions. Inside Konoha sessions, hooks also block destructive shell (`rm -rf /`, `mkfs`, `dd of=/dev/...`, `DROP DATABASE`), destructive git (`reset --hard`, `push --force`, `clean -f`), and bare `cat`/`grep`/`find` read-bypass (retry with `rtk <command>` or Konoha MCP tools). Depth circuit breaker trips at 7 slop-remediation cycles.
 
 ---
 
@@ -466,7 +466,8 @@ Blocked at the tool-call level on capable clients (Claude, Command Code, Antigra
 | Query or fix the knowledge brain | `konoha data memory` · `konoha data search <q>` · `konoha data maintain` |
 | Rebuild vectors | `konoha embed` (`--rebuild-embeddings` implied) |
 | Back up or restore client configs | `konoha config backup --client=all` · `konoha config restore --client=<n>` |
-| Open the Web UI | `konoha ui start` → `http://127.0.0.1:1404/` |
+| Manage encrypted credentials | `konoha vault` (TUI) · `konoha vault list\|add\|view\|delete\|import\|audit` |
+| Open the Web UI | `konoha ui start` → `http://127.0.0.1:1404/` (`/vault` for secrets) |
 | Run QA with a visible window | `qa_e2e_run({ project_path, headed: true })` |
 | Upgrade | `konoha upgrade` |
 | Reclaim disk | `konoha clean` |

@@ -970,6 +970,26 @@ If running `get_file_structure` with `{"dir_path": "."}` on Windows outputs IDE 
 
 ---
 
+### 🔐 Zero-Leakage Credential Vault Issues
+
+1. **`VAULT_LOCKED` when calling `vault_run` or `konoha vault` operations**:
+   - **Cause**: Passphrase mode is active and the RAM KEK has not been unlocked yet, or the auto-lock TTL expired and wiped the key from memory.
+   - **Fix**: Run `konoha vault unlock` in an interactive terminal or click **Unlock Vault** on `http://127.0.0.1:1404/vault`.
+
+2. **`VAULT_HITL_REQUIRED` blocks an agent `vault_run` call**:
+   - **Cause**: The credential uses `approval_mode = always_ask` or matches a `vault_policies` rule with `require_hitl = 1`.
+   - **Fix**: Approve or deny the live request from the floating Vault HITL toast or `/vault` → **Pending Approvals** tab in the Web UI. To adjust recurring rules, run `konoha vault policy set <alias> --approval policy --tools <csv> --hosts <csv>`.
+
+3. **`403 Forbidden` on `/api/v1/vault/*` with `~/.konoha/.session_token`**:
+   - **Cause**: Vault HTTP endpoints require a live browser login session cookie plus `X-Konoha-Web-Token` CSRF header; `.session_token`-only bearer calls are rejected intentionally so local coding agents cannot call Vault management APIs.
+   - **Fix**: Sign in at `http://127.0.0.1:1404/` in a browser and manage credentials from `/vault`, or use `konoha vault` from your own interactive terminal.
+
+4. **`Crypto vault key unavailable or corrupted` after losing `.vault_key` or `.vault_salt`**:
+   - **Cause**: `vault_credentials` holds `enc:v3:` ciphertexts, so Konoha fails closed instead of silently generating a new key that would render existing rows unreadable.
+   - **Fix**: Restore the paired database and key sidecars from backup via `konoha db restore <backup.db> --force`, then verify with `konoha vault doctor`.
+
+---
+
 ## Getting Help
 
 1. Run `konoha status` for diagnostics and `konoha test` for server health.

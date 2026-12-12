@@ -262,6 +262,41 @@ function buildAskpassScript(
   return ws.writePrivateFile('askpass.sh', script, 0o700);
 }
 
+function buildSshCommonFlags(
+  payload: VaultSshKeyPayload,
+  ws: EphemeralWorkspace,
+  baseArgs: readonly string[],
+  tool: string,
+  targetHost?: string,
+  identityPath?: string
+): { flags: string[]; finalArgs: string[] } {
+  const flags = identityPath
+    ? ['-i', identityPath, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes']
+    : ['-o', 'IdentityFile=none', '-o', 'BatchMode=yes'];
+  if (payload.knownHostsEntry && payload.knownHostsEntry.trim()) {
+    const kh = payload.knownHostsEntry.endsWith('\n') ? payload.knownHostsEntry : `${payload.knownHostsEntry}\n`;
+    const khPath = ws.writePrivateFile('known_hosts', kh, 0o600);
+    flags.push('-o', 'StrictHostKeyChecking=yes', '-o', `UserKnownHostsFile=${khPath}`);
+  }
+  if (tool === 'ssh' && payload.defaultPort && !baseArgs.includes('-p')) {
+    flags.push('-p', String(payload.defaultPort));
+  }
+  let finalArgs = [...baseArgs];
+  const target = (targetHost || '').trim();
+  if (tool === 'ssh' && target) {
+    const hostLower = target.toLowerCase();
+    const alreadyHasHost = finalArgs.some((a) => {
+      const low = a.toLowerCase();
+      return low === hostLower || low.endsWith(`@${hostLower}`);
+    });
+    if (!alreadyHasHost) {
+      const dest = target.includes('@') || !payload.username ? target : `${payload.username}@${target}`;
+      finalArgs = [dest, ...finalArgs];
+    }
+  }
+  return { flags, finalArgs };
+}
+
 async function injectSshKey(
   payload: VaultSshKeyPayload,
   request: VaultRunRequest,
@@ -273,15 +308,15 @@ async function injectSshKey(
   const tool = request.tool.trim().toLowerCase();
   const baseArgs = Array.isArray(request.args) ? request.args.map(String) : [];
   const safeOverrides = sanitizeUserEnvOverrides(request.envOverrides);
-  const keyPem = payload.privateKeyPem.endsWith('\n') ? payload.privateKeyPem : `${payload.privateKeyPem}\n`;
+  const keyPem = `${payload.privateKeyPem.replace(/\r\n/g, '\n').trimEnd()}\n`;
 
   if (platform === 'win32') {
     const keyPath = ws.writePrivateFile('id_vault', keyPem, 0o600);
-    const sshFlags = ['-i', keyPath, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes'];
+    const { flags: sshFlags, finalArgs } = buildSshCommonFlags(payload, ws, baseArgs, tool, request.targetHost, keyPath);
     const isRsync = tool === 'rsync';
-    const args = isRsync ? baseArgs : [...sshFlags, ...baseArgs];
+    const args = isRsync ? baseArgs : [...sshFlags, ...finalArgs];
     const extraEnv: Record<string, string> = isRsync
-      ? { ...safeOverrides, RSYNC_RSH: `ssh -i "${keyPath}" -o IdentitiesOnly=yes -o BatchMode=yes` }
+      ? { ...safeOverrides, RSYNC_RSH: `ssh ${sshFlags.join(' ')}` }
       : { ...safeOverrides };
     return runner({
       command: tool,
@@ -331,12 +366,29 @@ async function injectSshKey(
     throw new Error(`VAULT_SSH_ADD_FAILED: Failed loading key into ephemeral ssh-agent: ${addRes.stderr}`);
   }
 
+  // Export ONLY the non-secret public key from ephemeral ssh-agent so `-o IdentitiesOnly=yes` matches it strictly.
+  let pubKeyPath: string | undefined;
+  const listRes = await runner({
+    command: 'ssh-add',
+    args: ['-L'],
+    env: buildVaultChildEnv({ SSH_AUTH_SOCK: sockPath }, options.baseEnv),
+    timeoutMs: Math.min(options.timeoutMs, 10_000),
+    shell: false
+  });
+  const pubLine = listRes.exitCode === 0
+    ? listRes.stdout.split(/\r?\n/).find((l) => /^(?:ssh-|ecdsa-|sk-|rsa-sha2-)/.test(l.trim()))
+    : undefined;
+  if (pubLine) {
+    pubKeyPath = ws.writePrivateFile('agent.pub', `${pubLine.trim()}\n`, 0o600);
+  }
+
+  const { flags: commonFlags, finalArgs } = buildSshCommonFlags(payload, ws, baseArgs, tool, request.targetHost, pubKeyPath);
   const isRsync = tool === 'rsync';
-  const args = isRsync ? baseArgs : ['-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', ...baseArgs];
+  const args = isRsync ? baseArgs : [...commonFlags, ...finalArgs];
   const runExtra: Record<string, string> = {
     ...safeOverrides,
     SSH_AUTH_SOCK: sockPath,
-    ...(isRsync ? { RSYNC_RSH: 'ssh -o IdentitiesOnly=yes -o BatchMode=yes' } : {})
+    ...(isRsync ? { RSYNC_RSH: `ssh ${commonFlags.join(' ')}` } : {})
   };
   return runner({
     command: tool,

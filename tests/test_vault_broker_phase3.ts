@@ -508,18 +508,23 @@ test('AK/SK, Kubeconfig, SSH, and Username/Password injectors enforce shell:fals
         if (spec.command === 'ssh-agent') {
           return { exitCode: 0, stdout: 'SSH_AUTH_SOCK=/tmp/x; export SSH_AUTH_SOCK; SSH_AGENT_PID=999999;\n', stderr: '' };
         }
-        if (spec.command === 'ssh-add') {
+        if (spec.command === 'ssh-add' && spec.args[0] === '-') {
           assert.ok((spec.stdin || '').includes('cGhhc2UzLXNzaC1rZXktbWF0ZXJpYWwtOTk5'));
           assert.equal(spec.env.KONOHA_VAULT_SSH_PASSPHRASE, sshPass);
           return { exitCode: 0, stdout: 'Identity added', stderr: '' };
         }
+        if (spec.command === 'ssh-add' && spec.args[0] === '-L') {
+          return { exitCode: 0, stdout: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockPublicKeyLine deploy@test\n', stderr: '' };
+        }
         assert.equal('KONOHA_VAULT_SSH_PASSPHRASE' in spec.env, false);
+        assert.ok(spec.args.includes('-i'), 'SSH with ephemeral pubkey must pass -i <agent.pub> for IdentitiesOnly=yes');
+        assert.ok(spec.args.includes('IdentitiesOnly=yes'));
         return { exitCode: 0, stdout: 'up 10 days', stderr: '' };
       }
     });
     assert.equal(sshRes.ok, true);
-    assert.deepEqual(sshCalls.map((c) => c.command), ['ssh-agent', 'ssh-add', 'ssh']);
-    const sshSockDir = path.dirname(sshCalls[2].env.SSH_AUTH_SOCK);
+    assert.deepEqual(sshCalls.map((c) => c.command), ['ssh-agent', 'ssh-add', 'ssh-add', 'ssh']);
+    const sshSockDir = path.dirname(sshCalls[3].env.SSH_AUTH_SOCK);
     assert.equal(fs.existsSync(sshSockDir), false, 'SSH ephemeral dir must be removed after run');
 
     // Username/password curl -K - stdin (never argv) + psql PGPASSWORD

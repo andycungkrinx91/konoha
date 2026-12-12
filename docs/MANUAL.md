@@ -558,6 +558,7 @@ Global options, valid anywhere: `--force` (clean re-installation, used with `ini
 | `ui` | local Web UI on port 1404 | `start`, `build` |
 | `uninstall` | remove Konoha | keeps custom skill files |
 | `upgrade` | upgrade from the npm registry | `--yes`, `--force` |
+| `vault` | zero-leakage credential vault & TUI | `list`, `add`, `view`, `delete`, `import`, `rotate`, `rekey`, `unlock`, `lock`, `policy`, `audit`, `doctor` |
 | `version` / `-v` | version, plus a registry freshness check | — |
 | `webhook` / `webhooks` | outbound notifications | Bearer, API Key, JWT |
 | `yamanaka` | 2D anime and 3D asset presets | `"<prompt>" --preset <name> --mode 2d\|3d --list-presets --run` |
@@ -711,6 +712,27 @@ konoha yamanaka "Weathered brass mug on an oak desk" --preset product_shot --mod
 
 `konoha yamanaka` pairs one of the five built-in presets (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`) with your prompt to configure either `2d` or `3d` generation parameters cleanly (`--list-presets` prints the full table, and `--run` launches the 3D graph directly). All flags share one parser. Details live in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) and [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md).
 
+### 5.12 `vault`
+
+```bash
+konoha vault                      # interactive TUI (requires TTY)
+konoha vault list [--kind <k>] [--json]
+konoha vault add <alias> --kind <ak_sk|ssh_key|token|api_key|username_password|kubeconfig|secret>
+konoha vault import --from <ssh|kubeconfig|aws> <alias> --file <path>
+konoha vault view <alias> [--reveal]
+konoha vault rotate <alias>
+konoha vault rekey
+konoha vault policy set <alias> --approval <always_allow|policy|always_ask> --hosts <csv> --tools <csv>
+konoha vault unlock | lock
+konoha vault audit [--cred <alias>] [--limit <n>]
+konoha vault delete <alias> [--yes]
+konoha vault doctor [--json]
+```
+
+`konoha vault` manages encrypted credentials stored in `vault_credentials` (`enc:v3:` AAD). Passing secrets on the command line (`--secret`, `--password`, `--token`, `--api-key`, `--private-key`, `--key`, `-p`) is rejected immediately so secrets never enter shell history or process listings; enter values interactively via the masked TTY prompt or pipe JSON over `--stdin`.
+
+`konoha vault view <alias>` prints non-secret metadata only (alias, kind, fingerprint, allowed hosts/tools, policies). `konoha vault view <alias> --reveal` requires all 7 anti-exfiltration gates to pass: interactive TTY, no `--json`, no CI env (`CI`, `KONOHA_NON_INTERACTIVE`), no coding-agent/harness env (`KONOHA_MANAGED_CONTEXT`, `KONOHA_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, etc.), no active Konoha workflow session, explicit alias re-typing, and passphrase re-verification when passphrase mode is active.
+
 ## 6. TUI
 
 `konoha tui` is the subagent console. It is not a separate application: the command is a thin alias for
@@ -800,7 +822,7 @@ Before login, `GET /` answers `307` — a redirect to the login page, not an emp
 health endpoint every 10 seconds and holds an SSE connection for live updates, so a running UI shows database and
 agent state changing without a manual refresh.
 
-### 7.2 The eighteen routes
+### 7.2 The nineteen routes
 
 | Route | Menu label | What it does |
 |---|---|---|
@@ -808,6 +830,7 @@ agent state changing without a manual refresh.
 | `/activity` | Agent Activity (Live) | live stream of agent and tool calls |
 | `/clients` | Client IDEs | which harnesses are configured, and what was written where |
 | `/bridges` | LLM Bridges | bridge router to local and remote model endpoints |
+| `/vault` | Vault (Secrets) | zero-leakage credential aliases, policy rules, passphrase lock/unlock, redacted audit log, and live SSE HITL approvals |
 | `/remote` | Remote Access (Telegram) | Telegram bot configuration and session pairing |
 | `/savings` | Token Savings (Telemetry) | the same numbers as `konoha savings`, charted |
 | `/agents` | Ninja Agents | the nine agents, their skills, models and status |
