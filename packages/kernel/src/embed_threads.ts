@@ -26,6 +26,48 @@ export function readSmtTopology(): SmtTopology | null {
   }
 }
 
+export function parseCgroupCpuQuota(
+  v2Content: string | null | undefined,
+  v1Quota?: string | null,
+  v1Period?: string | null
+): number | null {
+  if (typeof v2Content === 'string' && v2Content.trim().length > 0) {
+    const parts = v2Content.trim().split(/\s+/);
+    if (parts[0] === 'max') return null;
+    const quota = Number(parts[0]);
+    const period = Number(parts[1]);
+    if (Number.isFinite(quota) && quota > 0 && Number.isFinite(period) && period > 0) {
+      return Math.max(1, Math.floor(quota / period));
+    }
+    return null;
+  }
+  if (v1Quota != null && v1Period != null) {
+    const quota = Number(String(v1Quota).trim());
+    const period = Number(String(v1Period).trim());
+    if (Number.isFinite(quota) && quota > 0 && Number.isFinite(period) && period > 0) {
+      return Math.max(1, Math.floor(quota / period));
+    }
+  }
+  return null;
+}
+
+export function readCgroupCpuLimit(): number | null {
+  if (process.platform !== 'linux') return null;
+  try {
+    const v2 = fs.readFileSync('/sys/fs/cgroup/cpu.max', 'utf8');
+    return parseCgroupCpuQuota(v2);
+  } catch {
+    // Fall through to cgroup v1 paths when cgroup v2 cpu.max is absent.
+  }
+  try {
+    const v1Quota = fs.readFileSync('/sys/fs/cgroup/cpu/cpu.cfs_quota_us', 'utf8');
+    const v1Period = fs.readFileSync('/sys/fs/cgroup/cpu/cpu.cfs_period_us', 'utf8');
+    return parseCgroupCpuQuota(null, v1Quota, v1Period);
+  } catch {
+    return null;
+  }
+}
+
 export function threadCountFor(logical: number, topology: SmtTopology | null): number {
   const cpus = Math.max(1, logical || 1);
   if (topology && topology.siblings > 0 && topology.cores > 0) {
@@ -35,5 +77,10 @@ export function threadCountFor(logical: number, topology: SmtTopology | null): n
 }
 
 export function embedThreadCount(): number {
-  return threadCountFor(logicalCpuCount(), readSmtTopology());
+  const base = threadCountFor(logicalCpuCount(), readSmtTopology());
+  const cgroupLimit = readCgroupCpuLimit();
+  if (cgroupLimit !== null && cgroupLimit > 0) {
+    return Math.max(1, Math.min(base, Math.floor(cgroupLimit)));
+  }
+  return base;
 }

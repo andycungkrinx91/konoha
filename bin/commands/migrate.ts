@@ -26,6 +26,7 @@ ${C.bold}OPTIONS${C.reset}
   ${C.cyan}--clean${C.reset}                  Clean existing database tables before migrating.
   ${C.cyan}--rebuild-embeddings${C.reset}   Rebuild vector embeddings for all skill chunks.
   ${C.cyan}--skip-embeddings${C.reset}      Skip generating neural embeddings (FTS5 search only).
+  ${C.cyan}--time-budget <sec>${C.reset}    Maximum time budget in seconds for embedding backfill.
 
 ${C.bold}EXAMPLES${C.reset}
   konoha migrate
@@ -95,11 +96,50 @@ async function runMigrationWithFallback(options: MigrationOptions = {}) {
 interface MigrationFlags {
   hasRebuildEmbeddings: boolean;
   hasSkipEmbeddings: boolean;
+  hasSkillsOnly?: boolean;
+  timeBudgetSeconds?: number;
 }
 interface MigrationProgress {
   onProgress?: (event: unknown) => void;
   detail?: (line: string) => void;
   [key: string]: unknown;
+}
+
+function parseTimeBudgetArg(args: string[]): number | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--time-budget' && args[i + 1]) {
+      const parsed = Number(args[i + 1]);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    } else if (arg.startsWith('--time-budget=')) {
+      const parsed = Number(arg.slice('--time-budget='.length));
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return undefined;
+}
+
+const PIPELINE_CACHE_KEY_RE = /(?:^|[/\\])(?:vector_pipeline|kernel[/\\]dist[/\\]index)\.js$/;
+
+async function disposePipelinesBestEffort(): Promise<void> {
+  const seen = new Set<(timeoutMs?: number) => Promise<void>>();
+  const keys = Object.keys(require.cache).filter((k) => PIPELINE_CACHE_KEY_RE.test(k));
+  try {
+    const resolved = require.resolve('@konoha/kernel');
+    if (require.cache[resolved] && !keys.includes(resolved)) keys.push(resolved);
+  } catch { /* @konoha/kernel not resolvable from this entry; cache scan still runs */ }
+  for (const key of keys) {
+    try {
+      const exp = require.cache[key]?.exports as {
+        hasLoadedPipelines?: () => boolean;
+        disposePipelines?: (timeoutMs?: number) => Promise<void>;
+      } | undefined;
+      if (!exp || typeof exp.disposePipelines !== 'function' || seen.has(exp.disposePipelines)) continue;
+      seen.add(exp.disposePipelines);
+      if (typeof exp.hasLoadedPipelines === 'function' && !exp.hasLoadedPipelines()) continue;
+      await exp.disposePipelines(2000);
+    } catch { /* best-effort teardown */ }
+  }
 }
 
 async function runCustomDirMigration(
@@ -114,6 +154,8 @@ async function runCustomDirMigration(
       clean: cleanArgs.includes('--clean'),
       rebuildEmbeddings: flags.hasRebuildEmbeddings,
       skipEmbeddings: flags.hasSkipEmbeddings,
+      skillsOnly: Boolean(flags.hasSkillsOnly),
+      timeBudgetSeconds: flags.timeBudgetSeconds,
       onProgress: progress && progress.onProgress ? progress.onProgress : undefined,
       logSink: progress && progress.detail ? progress.detail : undefined
     });
@@ -142,6 +184,8 @@ async function runAutoDirsMigration(
       clean: cleanArgs.includes('--clean'),
       rebuildEmbeddings: flags.hasRebuildEmbeddings,
       skipEmbeddings: flags.hasSkipEmbeddings,
+      skillsOnly: Boolean(flags.hasSkillsOnly),
+      timeBudgetSeconds: flags.timeBudgetSeconds,
       onProgress: progress && progress.onProgress ? progress.onProgress : undefined,
       logSink: progress && progress.detail ? progress.detail : undefined
     });
@@ -171,12 +215,20 @@ async function cmdMigrate(args: string[] = []): Promise<void> {
     cmdMigrateHelp();
     return;
   }
-  syncTemplateSkills();
-  header('📊 Re-running Skills Migration');
+  const isEmbedOnly = args.includes('--embed-only');
+  const customDirIdx = args.indexOf('--skills-dir');
+  const hasCustomDir = customDirIdx >= 0 && Boolean(args[customDirIdx + 1]);
+
+  if (!isEmbedOnly && !hasCustomDir) {
+    syncTemplateSkills();
+  }
+  header(isEmbedOnly ? '📊 Rebuilding Skill Embeddings' : '📊 Re-running Skills Migration');
   try {
-    const backupSummary = executePreInstallBackup({ projectRoot: process.cwd() });
-    for (const line of (backupSummary.summaryLines || [])) {
-      info(line.trim());
+    if (!isEmbedOnly) {
+      const backupSummary = executePreInstallBackup({ projectRoot: process.cwd() });
+      for (const line of (backupSummary.summaryLines || [])) {
+        info(line.trim());
+      }
     }
     runTransactionalDatabaseMigration();
   } catch (backupErr) {
@@ -185,10 +237,13 @@ async function cmdMigrate(args: string[] = []): Promise<void> {
     process.exit(1);
   }
 
+  const startedAt = Date.now();
   const hasForce = args.includes('--force');
-  const flags = {
+  const flags: MigrationFlags = {
     hasRebuildEmbeddings: args.includes('--rebuild-embeddings'),
-    hasSkipEmbeddings: args.includes('--skip-embeddings')
+    hasSkipEmbeddings: args.includes('--skip-embeddings'),
+    hasSkillsOnly: args.includes('--skills-only'),
+    timeBudgetSeconds: parseTimeBudgetArg(args)
   };
   if (hasForce) {
     info('Pruning unused/unembedded skills to prevent duplicate content...');
@@ -198,31 +253,37 @@ async function cmdMigrate(args: string[] = []): Promise<void> {
   }
 
   const cleanArgs = args.includes('--clean') ? ['--clean'] : [];
-  const customDirIdx = args.indexOf('--skills-dir');
 
   const progress = createEmbedProgress('Embeddings', MIGRATION_PHASES);
-  const run = customDirIdx >= 0 && args[customDirIdx + 1]
-    ? await runCustomDirMigration(args[customDirIdx + 1], cleanArgs, flags, progress)
-    : await runAutoDirsMigration(detectSkillsDirs(), cleanArgs, flags, progress);
+  try {
+    const run = hasCustomDir
+      ? await runCustomDirMigration(args[customDirIdx + 1], cleanArgs, flags, progress)
+      : await runAutoDirsMigration(detectSkillsDirs(), cleanArgs, flags, progress);
 
-  const embed = run ? (run.embed as Record<string, unknown> | undefined) : undefined;
-  if (!run || run.ok === false) {
-    progress.abort(`migration failed: ${typeof run?.error === 'string' ? run.error : 'see the errors above'}`);
-    process.exitCode = 1;
-    return;
-  } else if (embed && embed.ok === false && embed.failure) {
-    // Skills are searchable through FTS5; only vectors are missing. Print the
-    // cause and remedies, keep the exit code at 0 so scripts do not treat a
-    // failed model download as a broken install.
-    progress.fail(embed.failure);
-    warn(`Semantic search is unavailable until embeddings are rebuilt: ${C.cyan}konoha doctor --fix${C.reset}`);
-  } else if (embed && embed.ok && !embed.skipped) {
-    progress.succeed(`${embed.chunksIndexed || 0} chunks embedded`);
-  } else {
-    progress.succeed(embed && embed.skipped ? 'migration complete (embeddings skipped)' : 'migration complete');
+    const embed = run ? (run.embed as Record<string, unknown> | undefined) : undefined;
+    const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
+    if (!run || run.ok === false) {
+      progress.abort(`migration failed: ${typeof run?.error === 'string' ? run.error : 'see the errors above'}`);
+      process.exitCode = 1;
+      return;
+    } else if (embed && embed.ok === false && embed.failure) {
+      // Skills are searchable through FTS5; only vectors are missing. Print the
+      // cause and remedies, keep the exit code at 0 so scripts do not treat a
+      // failed model download as a broken install.
+      progress.fail(embed.failure);
+      warn(`Semantic search is unavailable until embeddings are rebuilt: ${C.cyan}konoha doctor --fix${C.reset}`);
+    } else if (embed && embed.ok && !embed.skipped) {
+      progress.succeed(`${embed.chunksIndexed || 0} chunks embedded (${elapsedSec}s)`);
+    } else {
+      progress.succeed(embed && embed.skipped ? 'migration complete (embeddings skipped)' : 'migration complete');
+    }
+
+    if (!isEmbedOnly) {
+      syncPostMigrationWorkspaces();
+    }
+  } finally {
+    await disposePipelinesBestEffort();
   }
-
-  syncPostMigrationWorkspaces();
 }
 
 

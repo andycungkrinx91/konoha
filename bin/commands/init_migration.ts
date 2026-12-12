@@ -269,7 +269,7 @@ function renderInitSummary(flags: InitSummaryFlags): void {
     warn(`Vector embeddings were skipped (--no-embed). Run ${C.cyan}konoha migrate${C.reset} to enable semantic skill search.`);
   } else if (!flags.embedFailed && flags.embedCoverage && (flags.embedCoverage.canonicalPending || flags.embedCoverage.referencePending)) {
     // Backfill stops at its time budget; say so rather than implying full coverage.
-    // `konoha migrate` resumes incrementally — `konoha embed` would wipe and redo all chunks.
+    // Both `konoha migrate` and `konoha embed` reuse unchanged chunk blobs incrementally (`--clean` wipes).
     const { canonicalPending, referencePending } = flags.embedCoverage;
     log('');
     warn(`Embedding pass incomplete: ${canonicalPending} skill(s) and ${referencePending} reference doc(s) still pending.`);

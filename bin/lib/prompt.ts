@@ -243,6 +243,7 @@ class KonohaProgressBar {
   isTTY: boolean;
   timer: ReturnType<typeof setInterval> | null;
   _lastLoggedPercent: number;
+  _lastLoggedAt: number;
   phases: string[];
   _phase: number;
 
@@ -260,6 +261,7 @@ class KonohaProgressBar {
     this.isTTY = Boolean(process.stdout && process.stdout.isTTY);
     this.timer = null;
     this._lastLoggedPercent = -1;
+    this._lastLoggedAt = Date.now();
     // The run's stages, announced as they start and ticked as they finish.
     // Empty by default, so single-stage callers keep a one-line bar.
     this.phases = Array.isArray(phases) ? phases.map(String) : [];
@@ -276,15 +278,15 @@ class KonohaProgressBar {
    * so the block would erase those lines. One line, plus a persistent trail.
    */
   setPhase(name: string): this {
-    const label = String(name);
-    const idx = this.phases.indexOf(label);
+    const idx = this.phases.indexOf(name);
     if (idx < 0 || idx <= this._phase) return this;
     const previous = this._phase;
     this._phase = idx;
-    this.status = label;
+    this.status = name;
     this._clearLine();
     if (previous >= 0) log(`  ${C.green}✓${C.reset} ${C.dim}${this.phases[previous]}${C.reset}`);
-    log(`  ${C.cyan}▸${C.reset} ${label}`);
+    log(`  ${C.cyan}▸${C.reset} ${name}`);
+    this._lastLoggedAt = Date.now();
     this.render();
     return this;
   }
@@ -295,13 +297,9 @@ class KonohaProgressBar {
     return this;
   }
 
-  /**
-   * Replaces the text trailing the bar without touching the pulse timer. Long
-   * labels are clipped so a wrapped line cannot break the carriage-return
-   * redraw. Used for per-item detail that must not get its own line.
-   */
+  /** Replaces the trailing status label clipped to 56 chars. */
   setStatus(text: string): this {
-    const flat = String(text).replace(/\s+/g, ' ').trim();
+    const flat = text.replace(/\s+/g, ' ').trim();
     this.status = flat.length > 56 ? `${flat.slice(0, 55)}…` : flat;
     this.render();
     return this;
@@ -333,9 +331,13 @@ class KonohaProgressBar {
     const percent = Math.round(ratio * 100);
 
     if (!this.isTTY) {
-      if (percent >= this._lastLoggedPercent + 25 || percent === 100) {
+      const now = Date.now();
+      const pctStep = percent >= this._lastLoggedPercent + 10 || (percent === 100 && this._lastLoggedPercent < 100);
+      const heartbeat = now - this._lastLoggedAt >= 10_000;
+      if (pctStep || heartbeat) {
         log(`  ${C.dim}[${this.title}]${C.reset} ${percent}% ${this.status}`);
         this._lastLoggedPercent = percent;
+        this._lastLoggedAt = now;
       }
       return;
     }

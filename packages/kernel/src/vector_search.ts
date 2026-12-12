@@ -12,9 +12,10 @@ import {
 } from './vector_extension.js';
 import {
   EMBED_MODEL_REPO, RERANK_MODEL_REPO, _EMBED_CACHE, EmbeddingRuntimeUnavailableError,
+  EmbedBudgetExceededError, DEFAULT_EMBED_CHUNK_TIMEOUT_MS,
   isSemanticSearchEnabled, getRuntimeStatus, getEmbedPipeline, getRerankPipeline,
   normalizeForEmbedding, hashNormalizedText, makeEmbedCacheKey, embedBatch, embedText,
-  cosineSimilarity, rerank, resetPipelinesForTest
+  cosineSimilarity, rerank, disposePipelines, hasLoadedPipelines, resetPipelinesForTest
 } from './vector_pipeline.js';
 import { chunkDocument, reciprocalRankFusion } from './vector_chunker.js';
 import { indexSingleSkillChunks, backfillAllEmbeddings, type BackfillConnectionLike } from './vector_backfill.js';
@@ -588,12 +589,13 @@ async function findSkillHybrid(
 }
 
 export {
-  EmbeddingRuntimeUnavailableError, isSemanticSearchEnabled, getPlatformTag, getPlatformAssetInfo,
+  EmbeddingRuntimeUnavailableError, EmbedBudgetExceededError, DEFAULT_EMBED_CHUNK_TIMEOUT_MS,
+  isSemanticSearchEnabled, getPlatformTag, getPlatformAssetInfo,
   getVendorDir, ensureVectorExtension, loadVectorExtension, initVectorTableIfSupported,
   chunkDocument, normalizeForEmbedding, hashNormalizedText, makeEmbedCacheKey,
   embedBatch, embedText, cosineSimilarity, reciprocalRankFusion, scanNearestChunks,
   findSkillSemantic, findSkillHybrid, indexSingleSkillChunks, backfillAllEmbeddings,
   enableLoadExtensionSafe, enableLoadExtensionSafe as enable_load_extension_safe,
-  getEmbedPipeline, getRerankPipeline, getRuntimeStatus, resetPipelinesForTest,
+  getEmbedPipeline, getRerankPipeline, getRuntimeStatus, disposePipelines, hasLoadedPipelines, resetPipelinesForTest,
   rerank, searchChunksRAG, RERANK_MODEL_REPO, EMBED_MODEL_REPO, _EMBED_CACHE
 };

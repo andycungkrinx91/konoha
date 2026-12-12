@@ -648,7 +648,7 @@ async function ensureLegacyUpgradeRuntimeTransition(options: {
   await runWithQuietStdout(Boolean(options.quietStdout), async () => {
     const syncResult = await runForcedRuntimeSync(sourceRoot, runtime.purgePackageCaches, {
       migrateClientPaths: true,
-      skipEmbeddings: Boolean(options.quietStdout),
+      skipEmbeddings: Boolean(options.quietStdout || options.command === 'embed' || options.command === 'migrate'),
       logSink: options.quietStdout ? () => {} : undefined
     });
     assertForcedRuntimeSync(syncResult);

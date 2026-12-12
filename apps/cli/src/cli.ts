@@ -143,7 +143,7 @@ async function dispatchCoreCommand(cmd: string | undefined, cmdArgs: string[]): 
       return true;
     case 'embed':
       if (!cmdArgs.includes('--rebuild-embeddings')) cmdArgs.push('--rebuild-embeddings');
-      await runHostCommand('commands/migrate', 'cmdMigrate', cmdArgs);
+      await runHostCommand('commands/migrate', 'cmdMigrate', ['--embed-only', ...cmdArgs]);
       return true;
     case 'test':
       await runHostCommand('commands/test', 'cmdTest', cmdArgs);
@@ -411,15 +411,53 @@ async function main(argv: readonly string[] = process.argv.slice(2)): Promise<vo
   }
 }
 
+const FLUSH_STREAM_TIMEOUT_MS = 500;
+
+const PIPELINE_CACHE_KEY_RE = /(?:^|[/\\])(?:vector_pipeline|kernel[/\\]dist[/\\]index)\.js$/;
+
+interface DisposablePipelineExports {
+  hasLoadedPipelines?: () => boolean;
+  disposePipelines?: (timeoutMs?: number) => Promise<void>;
+}
+
+async function disposeLoadedPipelinesBestEffort(): Promise<void> {
+  const seen = new Set<(timeoutMs?: number) => Promise<void>>();
+  const keys = Object.keys(require.cache).filter((k) => PIPELINE_CACHE_KEY_RE.test(k));
+  try {
+    const resolved = require.resolve('@konoha/kernel');
+    if (require.cache[resolved] && !keys.includes(resolved)) keys.push(resolved);
+  } catch { /* @konoha/kernel not resolvable from this entry; cache scan still runs */ }
+  for (const key of keys) {
+    try {
+      const exp = require.cache[key]?.exports as DisposablePipelineExports | undefined;
+      if (!exp || typeof exp.disposePipelines !== 'function' || seen.has(exp.disposePipelines)) continue;
+      seen.add(exp.disposePipelines);
+      if (typeof exp.hasLoadedPipelines === 'function' && !exp.hasLoadedPipelines()) continue;
+      await exp.disposePipelines(2000);
+    } catch (err) {
+      safeSwallow(err, 'cli:dispose_pipelines');
+    }
+  }
+}
+
 function flushStdStreamsAndExit(code: number): void {
   const flushStream = (stream: { write?: (chunk: string, cb?: () => void) => unknown } | undefined | null): Promise<void> =>
     new Promise<void>((resolve) => {
       if (!stream || typeof stream.write !== 'function') return resolve();
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(finish, FLUSH_STREAM_TIMEOUT_MS);
+      if (timer && typeof timer.unref === 'function') timer.unref();
       try {
-        stream.write('', () => resolve());
+        stream.write('', finish);
       } catch (flushErr) {
         safeSwallow(flushErr, 'cli:flush_stream');
-        resolve();
+        finish();
       }
     });
   Promise.all([flushStream(process.stdout), flushStream(process.stderr)])
@@ -481,14 +519,16 @@ function isUninitializedRuntimeError(err: unknown): boolean {
 
 function runCliEntrypoint(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   return main(argv)
-    .then(() => {
+    .then(async () => {
+      await disposeLoadedPipelinesBestEffort();
       flushStdStreamsAndExit(Number(process.exitCode ?? 0) || 0);
     })
-    .catch((err: unknown) => {
+    .catch(async (err: unknown) => {
       closeReadlineIfLoaded();
       const fmt = getFormatHost();
       if (isUninitializedRuntimeError(err)) {
         fmt.error('Runtime not initialized. Run "konoha init --yes" first.');
+        await disposeLoadedPipelinesBestEffort();
         flushStdStreamsAndExit(1);
         return;
       }
@@ -497,6 +537,7 @@ function runCliEntrypoint(argv: readonly string[] = process.argv.slice(2)): Prom
       if (isBrokenRuntimeDependencyError(err)) {
         fmt.error('Runtime dependencies in ~/.konoha/node_modules are incomplete. Run "konoha init --yes" or reinstall konoha-mcp to repair them.');
       }
+      await disposeLoadedPipelinesBestEffort();
       flushStdStreamsAndExit(1);
     });
 }
