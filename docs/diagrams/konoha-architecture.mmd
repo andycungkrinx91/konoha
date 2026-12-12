@@ -26,6 +26,7 @@ flowchart TD
       code_intel["Code intelligence (FTS5 + vector)"]
       doc_engine["Document engine (DOCX/PDF/XLSX/PPTX)"]
       diagram_export["Diagram export (Mermaid + WebP)"]
+      vault["Zero-Leakage Credential Vault (vault_list / vault_run)"]
     end
     subgraph g4_state["Runtime state"]
       sqlite[("SQLite (WAL)")]
@@ -52,3 +53,5 @@ flowchart TD
     code_intel --> sqlite
     sannin --> skills_fts
     langgraph --> memory
+    sannin --> vault
+    vault --> sqlite

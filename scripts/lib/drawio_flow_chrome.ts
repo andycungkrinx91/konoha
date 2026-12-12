@@ -22,7 +22,7 @@ interface PageTheme {
 type PageThemeRow = readonly [key: string, accent: string, badge: string, owner: string, subtitle: string, footer: string];
 
 const PAGE_THEME_ROWS: readonly PageThemeRow[] = [
-  ['01', '#3B82F6', '58 CANONICAL TOOLS', 'sannin', '8 AI Clients · Native Tree-sitter + FTS5 · LangGraph.js Multi-Agent Runtime', '8 AI coding clients · 58 canonical MCP tools · 9 specialist ninjas · SQLite FTS5 + Granite/MiniLM · Headless Forma 3D'],
+  ['01', '#3B82F6', '60 CANONICAL TOOLS', 'sannin', '8 AI Clients · Native Tree-sitter + FTS5 · LangGraph.js Multi-Agent Runtime', '8 AI coding clients · 60 canonical MCP tools · 9 specialist ninjas · SQLite FTS5 + Granite/MiniLM · Headless Forma 3D'],
   ['02', '#14B8A6', '60-90% TOKEN SAVINGS', 'genin', 'On-Demand FTS5 + Semantic Retrieval · Bounded Tool Execution Lifecycle', 'Zero-bloat on-demand retrieval · SQLite FTS5 BM25 + semantic rerank · bounded read_file_range & code_search'],
   ['03', '#8B5CF6', 'MCP TOOL ROUTING', 'sannin', 'Canonical Tool Dispatch · Skill Discovery & Subagent Delegation Matrix', 'src/mcp/tool_dispatch.ts · find_skill / get_skill · lazy subagent spawn directives across 8 clients'],
   ['04', '#F97316', 'MODEL BRIDGE GATEWAY', 'anbu', 'Loopback HTTP Proxy (127.0.0.1:19999) · Multi-Provider Failover & Cost Guard', 'packages/adapters/src/bridge/ · loopback-only proxy · provider failover · per-turn token telemetry'],
@@ -30,12 +30,13 @@ const PAGE_THEME_ROWS: readonly PageThemeRow[] = [
   ['06', '#10B981', 'SKILL GUARDIAN GATE', 'akatsuki', 'Git / External Skill Import · Format Normalization & Security Audit Pipeline', 'konoha skill add / import · repo-skills, claude-skills, hermes-skills · mandatory skill_guardian verification'],
   ['07', '#3B82F6', '60-90% CONTEXT SAVED', 'sannin', 'Full-Prompt Baseline vs Konoha On-Demand MCP + RTK Token Footprint', 'RTK shell output compression + SQLite FTS5 lazy skill loading + per-turn token budget governor'],
   ['10', '#8B5CF6', 'MEMORY AUTO-COMPACT', 'genin', 'Persistent Project Context · Session Ledger & Automatic Context Compaction', 'SQLite WAL session persistence · automatic compaction before context saturation · zero-drift resume safety'],
-  ['12', '#10B981', 'RESILIENT UPGRADE', 'anbu', 'Cross-OS Package Manager Upgrade (600s Timeout · Single-Stream Concurrency)', 'pnpm / npm / yarn 600s fetch-timeout · network-concurrency=1 · post-upgrade forced runtime sync & boot probe'],
+  ['12', '#10B981', 'RESILIENT UPGRADE', 'anbu', 'Cross-OS Package Manager Upgrade (1800s Timeout · Single-Stream Concurrency)', 'pnpm / npm / yarn 1800s fetch-timeout · network-concurrency=1 · post-upgrade forced runtime sync & boot probe'],
   ['15', '#3B82F6', 'ASYNC QUEUE WORKER', 'anbu', 'Inbound Prompt Queue · Isolated Worker Execution & Client-Aware Dispatch', 'packages/domain/src/queue/worker.ts · SQLite job lease · two-way Telegram & Web UI progress streaming'],
   ['17', '#8B5CF6', 'HEADLESS FORMA 3D', 'yamanaka', 'Zero-Blender Watertight Forma 3D · Pure-Script 2D/3D Image & Video Studio', 'Headless forma-3d / forma-mcp + Three.js/Manifold fallback · 2D/3D image & MP4 pure-script creative studio'],
   ['18', '#3B82F6', 'LANGGRAPH STATEGRAPH', 'sannin', 'Cyclic Multi-Agent StateGraph · @langchain/core Specialist Chains & HITL Pickers', 'Planner Phase (PLAN.md) · Gate 1 plan approval · specialist fan-out · Kage 100/100 review · Gate 2 sign-off'],
   ['19-guardrail', '#EF4444', 'FAIL-CLOSED GUARDRAILS', 'akatsuki', 'Cross-Harness Hook Enforcement · RTK & Ownership Gates · HITL Resolution', '8-client hook enforcement · rtk-required & write-ownership guards · fail-closed Gate 1 & Gate 2 HITL'],
-  ['19-web', '#14B8A6', 'LOCAL WEB UI · 127.0.0.1', 'jonin', 'Authenticated Local Web UI (127.0.0.1:1404) · SSE Live Activity & Ingress Queue', 'Argon2id + timingSafeEqual auth · loopback-only bind · Yamanaka Studio · Doctor · Live Agent Activity']
+  ['19-web', '#14B8A6', 'LOCAL WEB UI · 127.0.0.1', 'jonin', 'Authenticated Local Web UI (127.0.0.1:1404) · SSE Live Activity & /vault', 'Argon2id + timingSafeEqual auth · loopback-only bind · Yamanaka Studio · /vault · Doctor · Live Agent Activity'],
+  ['20', '#EF4444', 'ZERO-LEAKAGE VAULT', 'akatsuki', 'AES-256-GCM AAD Vault · Pre-Decryption Policy · Ephemeral Broker & Scrubbing', 'vault_list / vault_run · konoha vault run · /vault Web UI HITL · SSRF/env allowlists · zero plaintext leaks']
 ];
 
 const PAGE_THEMES: Record<string, PageTheme> = Object.fromEntries(
@@ -66,7 +67,7 @@ function resolvePageTheme(pageName: string): PageTheme {
     badge: 'KONOHA WORKFLOW',
     owner: 'sannin',
     subtitle: 'Konoha MCP Multi-Agent Architecture',
-    footer: '58 canonical MCP tools · 9 specialist ninjas · LangGraph.js StateGraph · 8 AI coding clients'
+    footer: '60 canonical MCP tools · 9 specialist ninjas · LangGraph.js StateGraph · 8 AI coding clients'
   };
 }
 

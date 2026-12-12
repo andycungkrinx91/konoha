@@ -66,7 +66,7 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 
 ---
 
-## 🧱 TypeScript, `@konoha/contracts`, Backend Controllers & SvelteKit Web Console (`v2.2.30`)
+## 🧱 TypeScript, `@konoha/contracts`, Backend Controllers & SvelteKit Web Console (`v2.2.32`)
 
 1. **100% Pure TypeScript Core, CLI, Scripts & Tests (`src/`, `bin/`, `scripts/`, `tests/`, `packages/`, `apps/`, `dist/`):**
    - All authored source under `src/`, `bin/`, `scripts/`, `tests/`, `packages/`, and `apps/` is pure TypeScript (`.ts`, plus `.svelte` in `apps/web/`), with zero authored legacy `.js` files; Node.js `>=24` executes scripts and tests natively via type stripping, and `pnpm build:ts` emits runtime JS into `dist/src/` and `dist/bin/` (`package.json#bin.konoha = "dist/bin/cli.js"`, verified by `tests/test_tarball_package_cli.ts` and `tests/test_zero_legacy_js_guard.ts`).
@@ -95,7 +95,7 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 
 ---
 
-## 🎨 Dynamic Konoha Website Builder & Opt-In Runtime UI (`v2.2.30`)
+## 🎨 Dynamic Konoha Website Builder & Opt-In Runtime UI (`v2.2.32`)
 
 When scaffolding websites (`konoha.build_from_text` or `konoha.build_from_source`), `@jonin` composes domain-authentic layouts across **Next.js, SvelteKit, Nuxt, Angular**:
 - **Brief-Derived Design**: 9-field `design_brief` + 16 inferred domain hints; semantic CSS custom properties with WCAG AA contrast; zero hardcoded template archetypes or emojis.

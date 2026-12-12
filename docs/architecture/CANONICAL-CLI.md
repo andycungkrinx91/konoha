@@ -200,6 +200,15 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 - `konoha dev [dir] [options]` / `konoha run dev [dir] [options]` — Validate `package.json#dev`, auto-detect the package manager (`pnpm`, `npm`, `yarn`, or `bun`) from lockfiles and `PATH`, spawn `<pm> run dev` with `shell: false`, stream stdout/stderr while discovering local HTTP URLs, wait for HTTP readiness, and launch the local browser unless `--no-open`, `CI`, `KONOHA_DOCKER=1`, `KONOHA_HEADLESS_TEST=1`, or `NO_BROWSER=1` is set.
 - Options: `--port <n>`, `--url <url>`, `--no-open`, `--once` (verify readiness and cleanly terminate the process tree), `--json`, `-h` / `--help`.
 
+---
+
+### 2.17 Zero-Leakage Credential Vault (`konoha vault`)
+- Interactive TUI: `konoha vault` (human TTY opens Vault TUI; non-TTY prints usage).
+- `konoha vault list [--kind <k>] [--host <h>] [--json]` — Metadata-only listing.
+- `konoha vault run <alias> --tool <t> [--target <h>] [--cwd <dir>] [--inject-mode env|stdin] [--timeout-ms <ms>] [--method <M>] [--path <P>] [--header "K: V"] [--body <text>] [--stdin <text> | --stdin-pipe] [--env "K=V"] [--arg <val>] [--json] [-- <args...>]` — Execute brokered external CLI/HTTP calls through `runVaultBroker` (`docs/VAULT-GUIDE.md`).
+- `konoha vault add <alias> --kind <k> [--hosts a,b] [--tools t1,t2] [--approval policy] [--stdin]` — Masked TTY or stdin JSON creation (secret CLI flags hard-blocked).
+- `konoha vault view <alias> [--reveal] [--json]`, `delete <alias> [--yes]`, `import --from ssh|kubeconfig|aws <path> --name <alias>`, `rotate <alias> [--stdin]`, `rekey`, `unlock [--ttl-min <n>] [--init]`, `lock`, `policy set <alias> ...`, `audit [--cred <n>] [--limit <n>] [--json]`, `doctor [--json]`.
+
 ## 3. Install and Upgrade Semantics
 
 Three install modes, never blurred:

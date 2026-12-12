@@ -44,7 +44,7 @@ async function run() {
     pages.push({ name: unescapedName, content: dMatch[2] });
   }
 
-  assert.strictEqual(pages.length, 19);
+  assert.strictEqual(pages.length, 20);
   const expectedPageNames = new Set([
     '01 System Architecture',
     '02 Runtime Query Lifecycle',
@@ -64,7 +64,8 @@ async function run() {
     '16 Akatsuki Security Controls & Dual-Mode Lab Lifecycle',
     '17 Yamanaka Image-to-3D Asset Pipeline',
     '18 LangGraph.js Orchestration Runtime',
-    '19 Guardrail Denial & Human-in-the-Loop Resolution'
+    '19 Guardrail Denial & Human-in-the-Loop Resolution',
+    '20 Credential Vault'
   ]);
   assert.deepStrictEqual(new Set(pages.map(p => p.name)), expectedPageNames);
 

@@ -358,3 +358,22 @@ SQLite backup and recovery (`packages/kernel/src/vault_sidecars.ts`, `packages/k
 3. If restoring manually from an off-host copy without replacing `konoha.db`, copy the original regular 64-hex `.vault_salt` (and `.vault_key` if used) into `~/.konoha/`, enforce `chmod 0600 ~/.konoha/.vault_salt ~/.konoha/.vault_key`, and restart Konoha processes so cached keys clear.
 4. `tests/test_crypto_vault_kdf.ts` verifies cross-install scrypt isolation, legacy salt fallback + lazy re-sealing, missing/mismatched `.vault_salt` fail-closed errors, symlink/atomic-failure protection, and CLI/kernel sidecar roundtrips.
 
+---
+
+## 16. Zero-Leakage Credential Vault (v2.2.33)
+
+Konoha isolates operational credentials from AI coding agents, chat transcripts, environment dumps, and shell histories by combining encrypted SQLite storage (`vault_credentials`, `vault_policies`, `vault_audit` in schema v12) with a brokered subprocess execution runtime:
+
+1. **Authenticated Encryption with AAD (`enc:v3:`)**: Each secret payload in `vault_credentials` is encrypted with AES-256-GCM using a unique 96-bit IV, 128-bit authentication tag, and Additional Authenticated Data (AAD) bound to `{ name, kind, keyVersion }`, preventing ciphertext transplantation across aliases or kinds.
+2. **Master Key Modes (`keyfile` vs. `passphrase`)**:
+   - **Keyfile / Keychain (default)**: 256-bit random master key stored in the OS keychain or `~/.konoha/.vault_key` (`0600`).
+   - **Passphrase (`konoha vault unlock --init`)**: `scrypt`-derived master key verified against `~/.konoha/.vault_verifier` (`timingSafeEqual`) and cached in RAM only until `konoha vault lock` or TTL expiry.
+3. **Pre-Decryption Policy Engine & SSRF/Env Boundaries**: `evaluateVaultPolicy` (`packages/domain/src/vault/policy.ts`) checks expiry, `allowedTools`, `allowedHosts` (exact host, IPv4 CIDR, or wildcard), per-tool anti-exfiltration flag rules, and HITL policy (`always_allow`, `policy`, `always_ask`) before decrypting. Child processes strip inherited host credentials and dynamic linker variables (`env.ts`), enforce SSRF/DNS-rebinding/redirect checks (`ssrf.ts`), receive ephemeral `0700`/`0600` temp files or stdin/env injections that are zero-wiped (`fsync` + unlink) on exit (`injectors.ts`), scrub all secret substrings from outputs and `vault_audit` (`scrubExactSecrets`), and zero decrypted buffers (`zeroBuffers`).
+4. **Surface & Client Enforcement**:
+   - **MCP (`vault_list`, `vault_run`)**: `vault_list` returns metadata only; `vault_run` brokers execution without returning plaintext secrets and escalates `HITL` requests to `/vault` (failing closed with `VAULT_HITL_REQUIRED` if no human approver is connected).
+   - **CLI & Reveal Lock (`konoha vault`)**: Rejects secret values in `argv` and enforces 7 fail-closed gates on `konoha vault view --reveal` (interactive TTY, no `--json`, no `CI` or agent env vars, no active workflow session, exact alias confirmation, passphrase check).
+   - **Web Console (`/vault`, `/api/v1/vault/*`)**: Enforces authenticated loopback + CSRF + live-session-strict middleware (`packages/adapters/src/http/web/api_auth.ts`, `packages/adapters/src/http/web/controllers/vault_controller.ts`).
+   - **8-Client Guardrails**: Tier A hooks block agent reads of `.env*`, `*.pem`, `*.key`, `~/.ssh/*`, `~/.aws/credentials`, `~/.kube/config`, `~/.konoha/.vault_*`, and `~/.konoha/konoha.db` across Antigravity, Cursor, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP.
+
+See [VAULT-GUIDE.md](VAULT-GUIDE.md) for operator setup, CLI flags, MCP parameters, and external DevOps tool recipes (`terraform`, `kubectl`, `helm`, `aws`, `ssh`, `gh`, `docker`, `curl`).
+

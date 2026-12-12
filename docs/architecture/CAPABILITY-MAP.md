@@ -129,17 +129,17 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 ---
 
-### 2.6 Provenance-Aware Native Knowledge Brain & Persona Memory (Schema v11)
+### 2.6 Provenance-Aware Native Knowledge Brain & Persona Memory (Schema v12)
 
 * **Purpose:** Store, query, correct, supersede, withdraw, audit, and link durable knowledge across `persona`, `project`, `episodic`, `session`, and `knowledge` domains.
-* **Canonical Implementation:** `packages/domain/src/memory_brain.ts`, `packages/kernel/src/memory_brain_ddl.ts`, `packages/domain/src/memory_brain_lifecycle.ts`, `packages/domain/src/memory_brain_graph.ts`, `packages/domain/src/memory_brain_maintenance.ts`, `packages/domain/src/memory_provider_adapter.ts`, `packages/domain/src/persona_memory.ts`, `packages/domain/src/persona_memory_items.ts`, `packages/kernel/src/db.ts`.
+* **Canonical Implementation:** `packages/domain/src/memory_brain.ts`, `packages/domain/src/memory_brain_semantic.ts`, `packages/kernel/src/memory_brain_ddl.ts`, `packages/domain/src/memory_brain_lifecycle.ts`, `packages/domain/src/memory_brain_graph.ts`, `packages/domain/src/memory_brain_maintenance.ts`, `packages/domain/src/memory_provider_adapter.ts`, `packages/domain/src/persona_memory.ts`, `packages/domain/src/persona_memory_items.ts`, `packages/kernel/src/db.ts`.
 * **Entry Points:**
-  - MCP Tools: `save_persona_memory`, `query_persona_memory`, `list_persona_memories`, `delete_persona_memory`, plus `report_from_agent`.
+  - MCP Tools: `save_persona_memory`, `query_persona_memory`, `list_persona_memories`, `delete_persona_memory`, `get_soul`, plus `report_from_agent`.
   - CLI: `konoha data {memory|add|search|delete|correct|withdraw|history|graph|maintain|revert|export}`.
   - Web API: Existing `/api/v1/persona` routes (extended for provenance/correction compatibility; zero new REST endpoints).
 * **Consumers:** Subagents, Chunin knowledge capture, Web UI, CLI operators.
-* **Storage:** SQLite `persona_memories`, `persona_memories_fts`, `memory_audit_events`, and `memory_relations` tables (`CURRENT_SCHEMA_VERSION = 11`).
-* **Configuration:** Lexical FTS5/LIKE retrieval today (`packages/domain/src/memory_brain.ts` omits `embedding` on `INSERT INTO persona_memories` and `packages/kernel/src/vector_backfill.ts` only backfills `skill_chunks`, so `_fuseVectorScores` selects zero rows and `recallAsync` reports `semantic_applied: false`); `KONOHA_SEMANTIC_SEARCH=0` reports `semantic_status: 'disabled'` and unavailable cache reports `semantic_status: 'degraded'`; optional external sync via `GBrainMemoryAdapter`.
+* **Storage:** SQLite `persona_memories`, `persona_memories_fts`, `memory_audit_events`, and `memory_relations` tables (`CURRENT_SCHEMA_VERSION = 12`).
+* **Configuration:** Hybrid lexical FTS5 `rowid` + normalized Granite vector recall + live MiniLM cross-encoder reranking (`packages/domain/src/memory_brain_semantic.ts`, embedding written on insert); `KONOHA_SEMANTIC_SEARCH=0` reports `semantic_status: 'disabled'` and unavailable cache reports `semantic_status: 'degraded'`; optional external sync via `GBrainMemoryAdapter`.
 * **Tests:** `tests/test_persona_memory.ts`, `tests/test_memory_brain_migration_and_api.ts`, `tests/test_memory_brain_lifecycle_and_graph.ts`, `tests/test_memory_brain_retrieval_and_maintenance.ts`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `docs/DATABASE-ERD.md`, `docs/QA-TEST-CHECKLIST.md`.
 * **Dependencies:** `node:sqlite`.
@@ -487,3 +487,13 @@ Do not mark a platform verified from static tests; update this table only after 
 * **Purpose:** Steer multi-round research from remaining evidence gaps and synthesize citation-backed Markdown reports (Issue #40 item 3).
 * **Canonical Implementation:** `src/mcp/chunin_research_loop.ts` (`runDeepResearchLoop`: `breadth` `1..5`, `depth` `1..3`, `nextBreadth = ceil(breadth / 2)`, `includeReport`, `maxClaims`, non-swallowed `errors`), `src/mcp/chunin_research_gaps.ts` (`identifyGaps`, `buildGapQuery`, `buildGapQueries`, `contentWords`, `>= 60%` coverage filter), `src/mcp/chunin_research_report.ts` (`renderResearchReport`, `citedIndices`).
 * **Verified Caller Gap & Tests:** Covered by `tests/test_chunin_deep_research_report.ts` (9 checks). `src/mcp/chunin_knowledge.ts` currently only re-exports `runDeepResearchLoop`, while the live MCP `chunin` tool still routes through `runNodeSkillTool` in `src/file_tools_router.ts`, so `includeReport` has no MCP caller yet.
+
+---
+
+### 2.28 Zero-Leakage Credential Vault (`packages/domain/src/vault/`, `src/mcp/vault_tools.ts`)
+
+* **Purpose:** Encrypt credentials at rest with AES-256-GCM AAD (`enc:v3`) and run brokered external CLIs/HTTP calls without exposing plaintext secrets in agent context, argv, or child env.
+* **Canonical Implementation:** `packages/kernel/src/{crypto_vault,crypto_vault_v3,vault_key_provider,vault_schema_ddl,vault_store}.ts`, `packages/domain/src/vault/{broker,policy,injectors,http_injector,env,ssrf}.ts`, `src/mcp/vault_tools.ts`, `bin/commands/{vault,vault_run,vault_tui}.ts`, `packages/adapters/src/http/web/controllers/{vault_controller,vault_hitl_queue}.ts`.
+* **Entry Points:** MCP `vault_list` & `vault_run`; CLI `konoha vault {list|run|add|view|delete|import|rotate|rekey|unlock|lock|policy|audit|doctor}` + TUI; Web UI `/vault` + live-session-strict `/api/v1/vault/*`.
+* **Storage & Guards:** SQLite `vault_credentials`, `vault_policies`, `vault_audit` (`CURRENT_SCHEMA_VERSION = 12`); 7-gate `--reveal` lock; 8-client Tier A secret perimeter.
+* **Tests & Docs:** `tests/test_vault_{perimeter_phase1,kernel_phase2,broker_phase3,phase4_mcp_cli_api}.ts`, `tests/e2e/vault.spec.ts`, `docs/VAULT-GUIDE.md`.

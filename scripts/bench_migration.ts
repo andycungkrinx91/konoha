@@ -13,11 +13,22 @@
  * Usage: node scripts/bench_migration.ts <repo-root> [--json]
  */
 
+const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
 const RUNS = 7;
 const DISPATCH_ITERATIONS = 200;
+
+function resolveRouterTarget(root: string): string {
+  if (fs.existsSync(path.join(root, 'dist', 'src', 'file_tools_router.js'))) {
+    return './dist/src/file_tools_router.js';
+  }
+  if (fs.existsSync(path.join(root, 'src', 'file_tools_router.js'))) {
+    return './src/file_tools_router';
+  }
+  return './src/file_tools_router.ts';
+}
 
 function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
@@ -31,9 +42,10 @@ function round(value) {
 
 /** One cold require measured in a fresh process, so module cache cannot help. */
 function coldRequireMs(root) {
+  const target = resolveRouterTarget(root);
   const probe = `
 const started = process.hrtime.bigint();
-const mod = require('./src/file_tools_router');
+const mod = require(${JSON.stringify(target)});
 const elapsed = Number(process.hrtime.bigint() - started) / 1e6;
 process.stdout.write(JSON.stringify({ ms: elapsed, tools: mod.listToolSchemas().length }));
 `;
@@ -44,8 +56,9 @@ process.stdout.write(JSON.stringify({ ms: elapsed, tools: mod.listToolSchemas().
 
 /** Dispatch cost inside one warm process. */
 function dispatchBench(root) {
+  const target = resolveRouterTarget(root);
   const probe = `
-const { dispatchTool } = require('./src/file_tools_router');
+const { dispatchTool } = require(${JSON.stringify(target)});
 const args = { path: 'README.md', max_lines: 50 };
 const started = process.hrtime.bigint();
 let ok = 0;

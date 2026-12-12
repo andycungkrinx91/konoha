@@ -21,23 +21,23 @@ All tools (60 active) are served through the `konoha` MCP server over stdio JSON
 | `website_ai_detector` | `target?: string, path?: string, url?: string` | Scan a website directory, file, or URL for AI-generation fingerprints. | Heuristic score object |
 | `docs_ai_detector` | `file_path?: string, target?: string` | Scan a document for AI-generation fingerprints and return a 0-100 score. | Heuristic score object (0-100) |
 | `get_resolved_task_dir` | `task_dir?: string` | Resolve an isolated task directory. | Absolute path string |
-| `find_skill` | `keyword: string, limit?: number, agent?: string, compact?: boolean, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Search indexed skills across repositories. | JSON array of matched skills & snippets |
+| `find_skill` | `keyword: string, limit?: number, agent?: string, compact?: boolean, task_id?: string, session_id?: string, client?: string, flow_hash?: string, full?: boolean` | Search indexed skills across repositories. | JSON array of matched skills & snippets |
 | `list_skills` | `agent?: string, fields?: array, limit?: number, offset?: number, type?: string, filter?: string, include_references?: boolean` | List indexed skills. | JSON array of skill records |
-| `get_skill` | `name: string, agent?: string, token_budget?: number, section?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Retrieve a skill or reference by name. | Markdown skill text with section metadata |
+| `get_skill` | `name: string, agent?: string, token_budget?: number, section?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, full?: boolean` | Retrieve a skill or reference by name. | Markdown skill text with section metadata |
 | `use_skills` | `skills?: any, skill?: string, names?: any, name?: string, agent?: string, token_budget?: number, budget?: number, section?: string, full?: boolean, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Activate skill(s) by name from DB with mirror fallback. | Skill activation & guidelines JSON |
 | `optimize_report` | `keyword?: string, agent?: string` | Analyze skill token footprint. | Formatted skill token analysis |
 | `build_from_source` | `name: string, source_dir: string, framework: string, taste_dials?: object` | Return a source-fidelity build specification. | Structured JSON specification |
 | `build_from_text` | `name: string, description: string, framework: string, taste_dials?: object` | Return a text-driven build specification. | Structured JSON specification |
 | `sannin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, token_budget?: number, auto_signoff?: boolean, choice?: string, refinement?: string` | Route and orchestrate a task. | Structured task result JSON |
 | `kage` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, token_budget?: number` | Delegate architecture or review work to Kage. | Confidence report & verdict JSON |
-| `jonin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Delegate frontend work to Jonin. | UI implementation results JSON |
-| `anbu` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Delegate backend or DevOps work to Anbu. | Backend implementation results JSON |
+| `jonin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, full?: boolean` | Delegate frontend work to Jonin. | UI implementation results JSON |
+| `anbu` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, full?: boolean` | Delegate backend or DevOps work to Anbu. | Backend implementation results JSON |
 | `akatsuki` | `task?: string, context?: string, constraints?: string, skills?: array, workflow_type?: string, scope?: string, authorization?: string, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, tools?: array, target?: string, custom_tools?: array, allow_controlled_exploit_verification?: boolean, allow_external_scope?: boolean, engine?: string, lab_name?: string, report?: object, authorized?: boolean` | Delegate authorized red-team, blue-team, or security audit work to Akatsuki. | Security review & penetration testing report JSON |
 | `yamanaka` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, source_mode?: string, image_path?: string, target_polycount?: number, texture_resolution?: number, compute?: string, preset?: string, mode?: string, output_type?: string, art_style?: string` | Pure-script 2D/3D art, video, and headless Forma 3D. | JSON result object |
 | `akatsuki_init` | `action?: string, engines?: string, profile?: string, lab_name?: string, tool?: object, query?: string, category?: string` | Initialize Akatsuki Red-Team Lab containers (Docker, LXC, or both), manage offensive toolsets, and query Kali tool catalog. | JSON result object |
 | `chunin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, breadth?: number, depth?: number, output_mode?: string, use_knowledge_cache?: boolean` | Delegate research work to Chunin. | Citation-backed report JSON |
-| `tokubetsu_jonin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Delegate documentation work to Tokubetsu-Jonin. | Generated documentation JSON |
-| `genin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Delegate codebase exploration to Genin. | Structured exploration report JSON |
+| `tokubetsu_jonin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, full?: boolean` | Delegate documentation work to Tokubetsu-Jonin. | Generated documentation JSON |
+| `genin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, full?: boolean` | Delegate codebase exploration to Genin. | Structured exploration report JSON |
 | `report_from_agent` | `agent_name: string, summary: string, status?: string, files_created?: array, files_modified?: array, learnings?: array, project_path?: string, task_dir?: string, dispatch_id?: string, task_id?: string, session_id?: string, client?: string, validation?: array, ui_surface?: string, ui_opt_out?: boolean` | Record a structured agent result. | Checkpoint confirmation JSON |
 | `get_project_context` | `project_path?: string` | Get project context and memories. | JSON context object |
 | `save_project_context` | `project_path?: string, context_summary: string, tech_stack?: object` | Save project invariants. | Save confirmation JSON |
@@ -71,7 +71,7 @@ All tools (60 active) are served through the `konoha` MCP server over stdio JSON
 | `code_status` | `root?: string` | List indexed repository roots with file, symbol, and chunk counts. | Indexed root list JSON with status, counts and last index time |
 | `code_remove` | `root?: string` | Delete a repository root and all of its indexed rows. | Removal confirmation JSON |
 | `vault_list` | `kind?: string, host?: string` | List stored vault credential metadata (names, kinds, policies; never secrets). | Vault lock status and non-secret credential metadata list JSON |
-| `vault_run` | `credential: string, tool: string, target?: string, args?: array, method?: string, path?: string, headers?: object, body?: string, timeout_ms?: number, inject_mode?: string` | Execute a brokered tool or HTTP call with a vault credential without exposing secret values. | Brokered execution result JSON (exit_code, redacted stdout/stderr, redaction_hits) |
+| `vault_run` | `credential: string, tool: string, target?: string, args?: array, method?: string, path?: string, headers?: object, body?: string, timeout_ms?: number, inject_mode?: string, cwd?: string, stdin?: string, env_overrides?: object, agent?: string, client?: string, session_id?: string` | Execute a brokered tool or HTTP call with a vault credential without exposing secret values. | Brokered execution result JSON (exit_code, redacted stdout/stderr, redaction_hits) |
 ---
 
 ## 2. Canonical Subagents Roster
@@ -92,7 +92,7 @@ All tools (60 active) are served through the `konoha` MCP server over stdio JSON
 
 ## 3. Canonical Storage Architecture
 
-Main application tables reside in `~/.konoha/konoha.db` (`WAL` journal mode, `CURRENT_SCHEMA_VERSION = 11`, `53` base tables: `37` declared + `16` FTS5 shadow tables, managed by `@konoha/kernel` in `packages/kernel/`). Akatsuki Lab isolation resides in a physically separate store at `~/.konoha/akatsuki-lab/lab.db` (`lab_runs`, `lab_tool_invocations`, `kali_tools`, `red_skill_audit`):
+Main application tables reside in `~/.konoha/konoha.db` (`WAL` journal mode, `CURRENT_SCHEMA_VERSION = 12`, `56` base tables: `40` declared + `16` FTS5 shadow tables, managed by `@konoha/kernel` in `packages/kernel/`). Akatsuki Lab isolation resides in a physically separate store at `~/.konoha/akatsuki-lab/lab.db` (`lab_runs`, `lab_tool_invocations`, `kali_tools`, `red_skill_audit`):
 
 | Table | Engine | Purpose |
 |---|---|---|
@@ -110,6 +110,7 @@ Main application tables reside in `~/.konoha/konoha.db` (`WAL` journal mode, `CU
 | `prompt_queue` | Relational | Unified inbound task queue (`pending`, `processing`, `completed`, `failed`, `cancelled`) |
 | `webhooks`, `telegram_config`, `telegram_session_targets` | Relational | Outbound webhooks (vault-encrypted secrets via `~/.konoha/.vault_key` or `KONOHA_MASTER_KEY` + `~/.konoha/.vault_salt`) and Telegram remote state |
 | `active_sessions`, `lg_checkpoints`, `lg_writes` | Relational + BLOB | Client session tracking and LangGraph SQLite StateGraph checkpoints |
+| `vault_credentials`, `vault_policies`, `vault_audit` | Relational | Zero-Leakage Credential Vault AES-256-GCM AAD secrets, per-credential policy rules, and redacted audit ledger |
 | `schema_migrations`, `assets`, `asset_files`, `generation_jobs`, `validation_results`, `llm_requests_3d` | Relational | Schema migration ledger and Yamanaka 3D pipeline staging/asset tables (`2.2.*` UI-hidden) |
 
 ---
@@ -153,6 +154,7 @@ Command names below come from `bin/cli.ts` dispatch. See `docs/architecture/CANO
 * `konoha task {list|show|plan|brief|todo|slop|delete|clear}`
 * `konoha mode [...]`
 * `konoha config {list|get|set|unset|backup|backups|restore}`
+* `konoha vault {list|run|add|view|delete|import|rotate|rekey|unlock|lock|policy|audit|doctor}`
 * `konoha yamanaka "<prompt>" [--preset <name>] [--mode 2d|3d] [--list-presets] [--run] [--json]`
 
 ---
@@ -163,6 +165,7 @@ Loopback Web Console endpoints (`http://127.0.0.1:1404`) live in `packages/adapt
 
 - **Task workflow visibility (`sdlc_controller.ts`)**: `GET /api/v1/tasks/:id` and `GET /api/v1/sdlc/tasks/:id` return `{ task, gate, workflow, workflow_error? }`, where `workflow` exposes `{ phase, plan, plan_path, brief, tasks, workflow_error? }`. When `status.json` or `PLAN.md` is missing or unreadable, the response sets top-level `workflow_error` (and `workflow.workflow_error`) cleanly instead of swallowing read errors.
 - **Yamanaka studio presets (`yamanaka_studio_controller.ts`)**: `GET /api/v1/yamanaka/presets` returns `{ success: true, presets }` listing all five curated styles (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`). Both `POST /api/v1/yamanaka/storyboard/generate` and `POST /api/v1/yamanaka/anime/generate` also accept optional `preset` and `mode` (`2d` | `3d`) overrides alongside `prompt`.
+- **Zero-Leakage Credential Vault (`vault_controller.ts`, `vault_hitl_queue.ts`)**: Live-session-strict endpoints under `/api/v1/vault/*` (`GET /status`, `GET/POST/DELETE /credentials*`, `GET/PUT /policies/:name`, `POST /import`, `POST /rotate`, `POST /rekey`, `POST /unlock`, `POST /lock`, `GET /audit`, `GET /hitl/pending`, `POST /hitl/:id/decision`) with constant-time unlock rate limiting (`429`) and SSE HITL broadcasts (`vault_updated`, `vault_hitl_pending`, `vault_hitl_resolved`).
 
 ---
 

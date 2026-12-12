@@ -32,19 +32,19 @@
     "dispatch_per_call_ms": 0.4
   },
   "post_migration": {
-    "revision": "working tree on top of ef80d155",
-    "canonical_tools": 58,
-    "cold_require_ms_median": 44.11,
+    "revision": "working tree on top of cf63752b (feat/v2.2.33)",
+    "canonical_tools": 60,
+    "cold_require_ms_median": 95.8,
     "cold_require_ms_samples": [
-      62.52,
-      66.97,
-      54.72,
-      44.11,
-      41.51,
-      41.47,
-      42.78
+      95.8,
+      103.14,
+      93.32,
+      100.28,
+      103.89,
+      95.49,
+      93.56
     ],
-    "dispatch_per_call_ms": 0.46
+    "dispatch_per_call_ms": 2.57
   },
   "shim_isolation": {
     "purpose": "measure the shim indirection alone, in the post-migration tree",
@@ -72,7 +72,7 @@
     ]
   },
   "caveats": [
-    "The pre-migration revision is a full checkout from 2026-11-22, so the interval also contains unrelated commits (tool count 57 to 58, database and skills changes). The whole-interval delta cannot be attributed to the migration alone.",
+    "The pre-migration revision is a full checkout from 2026-11-22, so the interval also contains unrelated commits (tool count 57 to 60, database schema v12, Vault, and skills changes). The whole-interval delta cannot be attributed to the migration alone.",
     "The shim-isolation run measures the migration artifact directly: the shim and the direct dist require are within run-to-run noise of each other, so the shim adds no measurable cold-start cost.",
     "Cold require includes module parsing and any top-level initialisation in the router, not only file I/O; it is not a pure import benchmark.",
     "Numbers describe one machine and one Node build. They are recorded here as measured, and the command above reproduces them."

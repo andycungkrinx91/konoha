@@ -34,8 +34,8 @@ The shipped runtime skill lives in `src/templates/skills/konoha/` alongside `con
 
 | Need | Reference |
 |---|---|
-| 36 cardinal invariants + guard files | [invariants](references/invariants.md) |
-| Past shipped traps (v2.2.17 → v2.2.32) | [history](references/history.md) |
+| 37 cardinal invariants + guard files | [invariants](references/invariants.md) |
+| Past shipped traps (v2.2.17 → v2.2.33) | [history](references/history.md) |
 | LangGraph StateGraph / worktrees / HITL | [workflow](references/workflow.md) |
 | Architecture map (TS, contracts, Svelte) | [architecture](references/architecture.md) |
 | Benchmark evidence | [benchmark](references/benchmark.md) |

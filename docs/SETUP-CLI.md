@@ -70,7 +70,7 @@ Konoha has three distinct modes. They are not interchangeable, and no mode perfo
 | **Auto-detect install (CPU or CUDA GPU)** | `curl -fsSL https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.sh \| bash` (Windows: `irm https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.ps1 \| iex`) | Detects NVIDIA CUDA 12+ before installing. Skips `onnxruntime-node`'s NuGet CUDA download (`ONNXRUNTIME_NODE_INSTALL=skip`) on CPU-only or non-CUDA iGPU hosts; keeps CUDA enabled on NVIDIA GPU hosts with automatic CPU fallback on NuGet reset |
 | **Persistent global install (CPU-only / default)** | `ONNXRUNTIME_NODE_INSTALL=skip npm i -g --ignore-scripts konoha-mcp@latest` (or `pnpm add -g konoha-mcp@latest` with `ONNXRUNTIME_NODE_INSTALL=skip`) | Works on npm 10 and npm 11+ with zero `allow-scripts` config required (`onnxruntime-node` ships prebuilt CPU binaries). Konoha itself ships no install-time lifecycle script, and nothing touches `$HOME` at install time. Runtime setup stays explicit (`konoha init --yes`) |
 | **Persistent global install (Linux x64 CUDA 12)** | `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user && npm i -g konoha-mcp@latest` (npm 11+ only) | Opts into `onnxruntime-node`'s NuGet CUDA 12 EP download on hosts with an NVIDIA CUDA 12 GPU |
-| **In-place upgrade** | `konoha upgrade` | Auto-detects CPU vs NVIDIA CUDA (`ONNXRUNTIME_NODE_INSTALL=skip` on CPU-only hosts, automatic CPU fallback if CUDA NuGet download resets), reinstalls via the owning package manager (`npm`/`pnpm`/`yarn`) with 600 s fetch timeout and single-stream concurrency, then runs the runtime lifecycle |
+| **In-place upgrade** | `konoha upgrade` | Auto-detects CPU vs NVIDIA CUDA (`ONNXRUNTIME_NODE_INSTALL=skip` on CPU-only hosts, automatic CPU fallback if CUDA NuGet download resets), reinstalls via the owning package manager (`npm`/`pnpm`/`yarn`) with 1800 s fetch timeout and single-stream concurrency, then runs the runtime lifecycle |
 | **Ephemeral execution** | `npm exec --yes --package=konoha-mcp@latest -- konoha --version` | Runs one command from the registry. No persistent global install, no install-script side effects |
 
 `npx i -g konoha-mcp` is **not valid syntax** — `i` is not an `npx` flag. Use one of the forms above.
@@ -528,7 +528,9 @@ The installer registers tool auto-approval settings for the `konoha` and `aislop
 - **`konoha`**: Auto-approves `find_skill`, `list_skills`, `get_skill`, `optimize_report`, `build_from_source`, `build_from_text`.
 - **`aislop`**: Auto-approves `aislop_scan`, `aislop_fix`, `aislop_why`, and `aislop_baseline`.
 - **`konoha`**: Auto-approves `read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, and `find_files_clean`.
-- **`konoha`**: Auto-approves every canonical tool (56), including the native code-intelligence set — `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove`. The grant list is derived from `KONOHA_CANONICAL_TOOLS`, so a new canonical tool is approved without editing this list.
+- **`konoha`**: Auto-approves all 60 canonical tools (`KONOHA_CANONICAL_TOOLS`), including native code intelligence (`code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove`), workflow tools, and metadata/brokered vault tools (`vault_list`, `vault_run`; secrets remain isolated inside the Vault policy/HITL runtime). The grant list is derived from `KONOHA_CANONICAL_TOOLS`, so a new canonical tool is included without editing this list.
+
+For human-only secret management (`konoha vault`, `konoha vault run`) and agent recipes (`vault_list`, `vault_run`), see [VAULT-GUIDE.md](VAULT-GUIDE.md).
 
 These configurations eliminate manual user approval prompts for common reads, searches, and CLI execution commands during coding sessions.
 

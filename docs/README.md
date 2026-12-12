@@ -18,7 +18,7 @@ Single entry point for every live document. One topic, one source of truth. `doc
 | `architecture/adr-contracts-package` | [adr/ADR-0002-contracts-package.md](adr/ADR-0002-contracts-package.md) | Accepted: why `packages/contracts` is separate, runtime-free, and TypeScript from day one |
 | `architecture/motion-pipeline` | [architecture/MOTION-PIPELINE.md](architecture/MOTION-PIPELINE.md) | The deterministic motion timeline primitives in `packages/motion`: camera glide, word-timed cues, contact-sheet planning |
 | `architecture/gaps` | [architecture/ARCHITECTURAL-GAPS.md](architecture/ARCHITECTURAL-GAPS.md) | Open architectural gaps and their remediation order |
-| `architecture/issue-13-native-code-intelligence` | [architecture/ISSUE-13-GATE-1-NATIVE-CODE-INTELLIGENCE.md](architecture/ISSUE-13-GATE-1-NATIVE-CODE-INTELLIGENCE.md) | Gate 1 audit, initial schema v6 design, and native code intelligence (`web-tree-sitter` / 8 `code_*` tools; current DB schema v11) |
+| `architecture/issue-13-native-code-intelligence` | [architecture/ISSUE-13-GATE-1-NATIVE-CODE-INTELLIGENCE.md](architecture/ISSUE-13-GATE-1-NATIVE-CODE-INTELLIGENCE.md) | Gate 1 audit, initial schema v6 design, and native code intelligence (`web-tree-sitter` / 8 `code_*` tools; current DB schema v12) |
 | `architecture/arena-combat-renderer` | [architecture/ARENA-COMBAT-RENDERER.md](architecture/ARENA-COMBAT-RENDERER.md) | The 90-second arena renderer: spec validation, procedural SVG frames, stems and storyboard authority |
 | `architecture/token-baseline` | [architecture/TOKEN-BASELINE.md](architecture/TOKEN-BASELINE.md) | Measured token footprints; Section 11.4 is the evidence for the 60–90% context-saving claim |
 | `workflows/diagrams` | [ALL-WORKFLOW-DIAGRAMS.md](ALL-WORKFLOW-DIAGRAMS.md) | End-to-end Mermaid flows for every workflow |
@@ -71,7 +71,7 @@ Per-client pages stay separate on purpose — different binaries, paths, and too
 | `metrics/lazy-optin-aislop-ablation` | [benchmarks/lazy-optin-aislop-ablation.json](benchmarks/lazy-optin-aislop-ablation.json) | Paired ordinary-turn totals with both MCP servers installed and gated |
 | `ops/troubleshooting` | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Symptom to cause to fix |
 | `ops/ci` | [CI.md](CI.md) | Cross-platform workflow, browser provisioning, engine capability split |
-| `manual/operators` | [MANUAL.md](MANUAL.md) and [MANUAL.pdf](MANUAL.pdf) | The whole product for 2.2.30 in reading order: install, first run, CLI, TUI, Web UI, Telegram, harnesses, architecture, agents, token economy, diagnostics, troubleshooting, security, appendix |
+| `manual/operators` | [MANUAL.md](MANUAL.md) and [MANUAL.pdf](MANUAL.pdf) | The whole product for 2.2.32+ in reading order: install, first run, CLI, TUI, Vault, Web UI, Telegram, harnesses, architecture, agents, token economy, diagnostics, troubleshooting, security, appendix |
 
 ## Assets
 
@@ -83,13 +83,13 @@ Per-client pages stay separate on purpose — different binaries, paths, and too
 | `diagrams/architecture-mermaid` | [diagrams/konoha-architecture.mmd](diagrams/konoha-architecture.mmd) | Mermaid rendering of the architecture, generated from the same model as the drawio source |
 | `diagrams/architecture-model` | [diagrams/konoha-architecture.model.json](diagrams/konoha-architecture.model.json) | The node/edge model both diagram outputs are generated from |
 | `diagrams/yamanaka-2d` | [diagrams/yamanaka-2d-workflow.drawio](diagrams/yamanaka-2d-workflow.drawio) | Editable Draw.io source for the dedicated Yamanaka 2D anime & motion production workflow |
-| `diagrams/yamanaka-3d` | [diagrams/yamanaka-3d-workflow.drawio](diagrams/yamanaka-3d-workflow.drawio) | Editable Draw.io source for the dedicated Yamanaka 3D generative asset & live Blender workflow |
+| `diagrams/yamanaka-3d` | [diagrams/yamanaka-3d-workflow.drawio](diagrams/yamanaka-3d-workflow.drawio) | Editable Draw.io source for the dedicated Yamanaka 3D generative asset & headless Forma 3D workflow (zero Blender) |
 | `templates/claude-code-mcp` | [templates/claude-code.mcp.yaml](templates/claude-code.mcp.yaml) | MCP server template merged into global Claude Code config (`~/.claude.json`) |
 
 ## Conventions
 
 - Live documents only. Dated audit reports, superseded guides, and completed reviews live in `docs/archive/`.
-- 700-line ceiling per file. Recorded exceptions: `ALL-WORKFLOW-DIAGRAMS.md` (1429), `QA-TEST-CHECKLIST.md` (1168), `ARCHITECTURE.md` (1088), `TROUBLESHOOTING.md` (977), `CI.md` (1122), `MANUAL.md` (1845) — catalogs, CI records, and checklists whose splitting would fragment embeds or break anchors, and a manual whose chapter order is the render order of the PDF.
+- 700-line ceiling per file. Recorded exceptions: `ALL-WORKFLOW-DIAGRAMS.md` (1498), `QA-TEST-CHECKLIST.md` (1175), `ARCHITECTURE.md` (1108), `TROUBLESHOOTING.md` (991), `CI.md` (1120), `MANUAL.md` (1865) — catalogs, CI records, and checklists whose splitting would fragment embeds or break anchors, and a manual whose chapter order is the render order of the PDF.
 - Every internal link resolves; `tests/test_docs_currency_and_ai_detector.ts` walks `README.md` and `docs/**`, and `tests/test_docs_freshness_and_index.ts` asserts this index matches the filesystem.
 - `BENCHMARK.md` is generated. `node scripts/generate_benchmark.ts --check` fails on manual edits.
 - Generated output carries no section-sign glyph (`§`); write `Section 4` or link the heading. See rule 35 in the shared maintenance rules.

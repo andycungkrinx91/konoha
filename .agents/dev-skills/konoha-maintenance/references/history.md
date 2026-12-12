@@ -1,10 +1,10 @@
-# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.32)
+# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.33)
 
 Read this before "fixing" the install, migrate, or upgrade path. Each row already shipped as a bug once.
 
 | Trap | Do not | Guard |
 |---|---|---|
-| Schema/version conflation | Derive `user_version` from the app version | `packages/kernel/src/db_schema.ts` is the only writer (`CURRENT_SCHEMA_VERSION = 11`); `konoha doctor` prints `schema 11, app 2.2.32` |
+| Schema/version conflation | Derive `user_version` from the app version | `packages/kernel/src/db_schema.ts` is the only writer (`CURRENT_SCHEMA_VERSION = 12`); `konoha doctor` prints `schema 12, app <version>` |
 | Shelling out to migration | `spawnSync(process.execPath, [...migrate.js...])` and trust `status === 0` | in-process `runMigration()`, `tests/test_install_migrate.ts` |
 | Silent budget truncation | Cap the embedding pass below the caller's timeout | `migrate_time_budget_seconds` 1800 / `install_build_migrate_timeout_ms` 1800000 |
 | `konoha embed` as a recovery hint | Recommend it for partial coverage | it implies `--rebuild-embeddings` → `DELETE FROM skill_chunks` then re-embeds everything (`packages/kernel/src/vector_search.ts`). Recovery is `konoha migrate` |
@@ -96,3 +96,13 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 |---|---|---|
 | `onnxruntime-node` postinstall failed on CPU-only Linux x64 hosts | Transitive `onnxruntime-node` postinstall downloaded NuGet CUDA binaries by default and reset/failed without NVIDIA CUDA 12+; `konoha-mcp` must keep zero install hooks (`tests/test_global_install.ts`) | `packages/kernel/src/onnx_compute.ts` (`detectCudaCapability`, `applyOnnxComputeInstallEnv`, `forceOnnxCpuInstallEnv`, `isOnnxCudaPostinstallError`), automatic CPU fallback retries in `bin/lib/upgrade_pm.ts` & `src/deploy_installer.ts`, `scripts/install.{sh,ps1}`, `bin/commands/doctor_runtime.ts`, `tests/test_onnx_compute_install.ts` |
 | Broken FTS5 recall, no-op cross-encoder rerank & lost-in-the-middle memory drift | Inverted `WHERE`/`MATCH ?` placeholders & non-`rowid` FTS join broke agent-scoped & hyphenated `tokubetsu-jonin` recall; `rerank()` omitted `index`; `recallAsync()` never scanned `persona_memories.embedding`; `compactConversationHistory()` could split `assistant(tool_calls)`/`tool` pairs | `packages/domain/src/memory_brain.ts`, `packages/domain/src/memory_brain_semantic.ts`, `packages/kernel/src/vector_pipeline.ts`, `packages/domain/src/persona_memory_soul.ts` (`orderForZeroLostInTheMiddle`), `packages/adapters/src/bridge/request_budget.ts`, `tests/test_memory_retrieval_hardening.ts` |
+
+---
+
+## v2.2.33 — Zero-Leakage Credential Vault, Sannin Routing Precision, Hybrid Skill Ranking & Token Economy
+
+| Trap | Cause | Guard |
+|---|---|---|
+| Plaintext secrets leaked into chat, argv, or child env | Agents tried reading `.env*`/keys directly, CLI accepted secret flags, or child env inherited `AWS_*`/`KUBECONFIG`/`SSH_AUTH_SOCK` | Always-on 8-client Tier A secret perimeter, `AES-256-GCM` `enc:v3` AAD storage, pre-decryption policy & SSRF guard, allowlist-only child env, ephemeral zero-wipe injector, 7-gate `--reveal` lock, live-session-strict `/api/v1/vault/*`, `konoha vault run`, `tests/test_vault_*.ts`, `docs/VAULT-GUIDE.md` |
+| `@tokubetsu-jonin` / `i-have-adhd` crowded out routing & skill retrieval | Duplicate `agents.yaml` keywords + hard `type = 'skill'` hoisting in `vector_search.ts` & `skills_search.ts` pushed generic discipline skills over `type = 'reference'` domain matches | Deduplicated keyword scoring + engineering mutation precedence (`workflow_sannin_routing.ts`, `gate1_plan_compiler.ts`), stop-word + coverage + hyphenated-slug hybrid ranking (`vector_fts.ts`, `skills_search.ts`), `tests/test_sannin_router.ts`, `tests/test_skill_retrieval.ts` |
+| Every-turn hook spam, KV cache bust & bloated Gate/Contract envelopes | Re-injecting `REMINDER`/`SELF_NUDGE`, mutating `systemPrompt`, `!isContract` truncation bypass (`23 KB`), and duplicate `plan`/checklist copies burned context on turns 2..N | One-shot Turn-1 reminders (`active_sessions.ts`, `workflow_hook_snippet.ts`, `prompt_hook.ts`), static `systemPrompt` across OpenCode/OMP/Pi, `4.5 KB` `konoha/contract` digest + `full: true`, compacted Gate 1/2 & `spawn_pending`, `tests/test_token_envelope_budget.ts`, `tests/test_hook_token_budget.ts` |

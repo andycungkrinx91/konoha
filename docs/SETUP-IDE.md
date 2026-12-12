@@ -8,7 +8,7 @@
 
 ### Cross-Platform Notes
 
-Status: **Linux x64 and Windows 11 x64 (`docker/windows-vm`) verified at 2.2.23**; macOS container sandbox (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox`) and `.github/workflows/cross-platform.yml` (`macos-latest`, `windows-latest`, `ubuntu-latest`) cover the full 3-OS matrix (see `docs/CI.md`).
+Status: **Linux x64 and Windows 11 x64 (`docker/windows-vm`) verified at 2.2.32**; macOS container sandbox (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox`) and `.github/workflows/cross-platform.yml` (`macos-latest`, `windows-latest`, `ubuntu-latest`) cover the full 3-OS matrix (see `docs/CI.md`).
 
 | OS | Node.js 24+ Install | Notes |
 |----|-----------------|-------|
@@ -144,7 +144,7 @@ Concretely, the orchestrator:
 | `anbu` | Backend logic, bug fixing, DevOps, infrastructure, CI/CD |
 | `tokubetsu_jonin` | Technical writing, README, API docs, runbooks, onboarding |
 | `akatsuki` | Red-team penetration testing, blue-team auditing, and security review gates |
-| `yamanaka` | Generative 3D synthesis, Three.js, Manifold geometry, and live Blender asset pipelines |
+| `yamanaka` | Generative 3D synthesis (headless Forma 3D), Manifold geometry, and pure-script 2D/3D anime pipelines |
 
 Full orchestrator rules and subagent protocol: `~/.gemini/GEMINI.md` and `~/.agents/AGENTS.md`.
 
@@ -192,7 +192,8 @@ To support uninterrupted background task execution and avoid blocking prompt ove
 Upon user consent, the installation script registers and whitelists tool auto-approvals for the custom MCP servers:
 
 - **`konoha` skills**: Permits skill search, listing, fetching, and build tools.
-- **`konoha` code intelligence**: Permits `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_status`, and `code_remove`.
+- **`konoha` code intelligence**: Permits `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, and `code_remove`.
+- **`konoha` credential vault**: Deploys always-on Tier A hooks in `~/.gemini/config/hooks.json` blocking direct reads of `.env*`, `*.pem`, `~/.ssh/*`, `~/.aws/credentials`, `~/.kube/config`, and `~/.konoha/.vault_*`; agents access approved actions only through `vault_list` and `vault_run` ([VAULT-GUIDE.md](VAULT-GUIDE.md)).
 - **`aislop`**: Permits zero-AI-slop quality validation (`aislop_scan`, `aislop_fix`, `aislop_why`, `aislop_baseline`).
 - **`konoha` file tools**: Automatically permits bounded file operations (`read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean`) across your active workspace. Done.
 
@@ -202,7 +203,7 @@ This configuration lives inside `~/.gemini/config/mcp_config.json`, structured a
   "mcpServers": {
     "konoha": {
       "command": "node",
-      "args": ["/home/user/.konoha/file_tools_launcher.js"],
+      "args": ["/home/user/.konoha/dist/src/file_tools_launcher.js"],
       "autoApprove": ["*", "find_skill", "list_skills", "get_skill", "read_file_head", "read_file_range", "file_info", "token_efficient_grep", "get_file_structure", "find_files_clean"]
     },
     "aislop": {

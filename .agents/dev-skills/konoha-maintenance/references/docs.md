@@ -7,11 +7,12 @@ Guidelines and requirements for authoring, updating, and synchronizing Konoha `v
 ## 📁 Documentation Architecture & Directory Structure
 
 Every topic has exactly one live document. `docs/README.md` is the live index: open it first and follow the row for the topic you need instead of guessing a filename.
-- `README.md`: Executive entry point, quick start (`konoha init --client=<name>`), 9-agent roster (`@sannin` router + 8 specialists), **58 canonical MCP tools**, TypeScript + `@konoha/contracts` + SvelteKit 3 architecture, LangGraph + Real-Time Idle `@advisor` + Git Worktree architecture, and security badges.
+- `README.md`: Executive entry point, quick start (`konoha init --client=<name>`), 9-agent roster (`@sannin` router + 8 specialists), **60 canonical MCP tools**, TypeScript + `@konoha/contracts` + SvelteKit 3 architecture, LangGraph + Real-Time Idle `@advisor` + Git Worktree architecture, Zero-Leakage Credential Vault, and security badges.
 - `CHANGELOG.md`: Authoritative chronological release notes following Keep a Changelog format.
 - `docs/README.md`: Live index of every current document, grouped by topic keys (architecture, security, setup, data, assets, conventions). It is the only place the document set is enumerated — never restate the count elsewhere, it drifts.
 - `docs/ARCHITECTURE.md`: Technical architecture specification, TypeScript migration layout, LangGraph StateGraph engine, Real-Time Idle `@advisor` (`<= 8,192 tokens/turn`), Per-Agent Git Worktree isolation, MCP transports, and dynamic website builder specs.
-- `docs/SECURITY.md`: Current security architecture, ingress controls, and auth model for `v2.2.32`.
+- `docs/SECURITY.md`: Current security architecture, ingress controls, Vault perimeter, and auth model for `v2.2.32+`.
+- `docs/VAULT-GUIDE.md`: Zero-Leakage Credential Vault operator, agent (`vault_list`/`vault_run`), `/vault` Web UI HITL, and external DevOps tool guide (`terraform`, `ansible-playbook`, `kubectl`, `helm`, `aws`, `gcloud`, `gh`, `ssh`, `psql`, `docker`).
 - `docs/ALL-WORKFLOW-DIAGRAMS.md`: Comprehensive Mermaid diagram catalog of all system workflows.
 - `docs/QA-TEST-CHECKLIST.md`: Full QA testing matrices, manual verification procedures, and release verification checklists.
 - `docs/MANUAL.md` + `docs/MANUAL.pdf`: The operator's manual. The PDF is generated (`node scripts/build_manual_pdf.ts`), never hand-edited, and must be newer than the Markdown it was built from (`tests/test_manual_book.ts`).
@@ -22,9 +23,9 @@ Every topic has exactly one live document. `docs/README.md` is the live index: o
 - `docs/adr/`: Accepted Architecture Decision Records (`ADR-0001-v3-layer-rules.md`, `ADR-0002-contracts-package.md`).
 - `docs/architecture/`: Canonical specifications (`CANONICAL-API.md`, `CANONICAL-CLI.md`, `CANONICAL-NAMING.md`, `CAPABILITY-MAP.md`, `SCOPE.md`, `GENERATIVE-UI-DSL.md`, `ARCHITECTURAL-GAPS.md`, `SRC-BOUNDARY-AUDIT-2026-11-21.md`, `TOKEN-BASELINE.md`).
 - `docs/security/`: Database isolation, schema, red-skill, and skill-authz inventories.
-- `docs/diagrams/`: Draw.io XML source files (`konoha-architecture.drawio` — 19 pages, `konoha-infrastructure-architecture.drawio` — 18 pages, 0 geometric collisions).
+- `docs/diagrams/`: Draw.io XML source files (`konoha-architecture.drawio` — 20 pages, `konoha-infrastructure-architecture.drawio` — 19 pages, 0 geometric collisions).
 - `docs/templates/`: Client configuration templates (`claude-code.mcp.yaml`).
-- `assets/`: Production animated WebP diagrams and demo walkthroughs (zero legacy `.gif` files). `tests/test_all_assets_webp.ts` owns the canonical **34-asset** list — read the count from it, never from prose.
+- `assets/`: Production animated WebP diagrams and demo walkthroughs (zero legacy `.gif` files). `tests/test_all_assets_webp.ts` owns the canonical **35-asset** list — read the count from it, never from prose.
 
 ---
 
@@ -41,8 +42,8 @@ All documentation authored or updated by Konoha subagents (especially `@tokubets
 ## 🔄 Verification Commands
 
 - Verify version synchronization across all **25** managed targets + **33** claims: `rtk node tests/test_version_consistency.ts`
-- Verify documentation symbol currency (`58` canonical tools) & `SCOPE.md` counts: `rtk node tests/test_docs_currency_and_ai_detector.ts` && `rtk node tests/test_scope_doc_sync.ts`
+- Verify documentation symbol currency (`60` canonical tools) & `SCOPE.md` counts: `rtk node tests/test_docs_currency_and_ai_detector.ts` && `rtk node tests/test_scope_doc_sync.ts`
 - Verify the live index covers every live document and no archived one: `rtk node tests/test_docs_freshness_and_index.ts`
 - Verify `MANUAL.md` / `MANUAL.pdf` parity: `rtk node tests/test_manual_book.ts`
-- Verify Draw.io zero collisions across all 19 architecture pages: `rtk node tests/test_diagram_sync.ts`
-- Verify all 34 animated WebP assets and active markdown embeds: `rtk node tests/test_all_assets_webp.ts`
+- Verify Draw.io zero collisions across all 20 architecture + 19 infrastructure pages: `rtk node tests/test_diagram_sync.ts`
+- Verify all 35 animated WebP assets and active markdown embeds: `rtk node tests/test_all_assets_webp.ts`

@@ -153,7 +153,7 @@
      "[muted]========================================================================[/muted]",
      "  ✓ Node.js Runtime      : [green]v24+ (Pure Node.js Single Runtime)[/green]",
      "  ✓ SQLite Database      : [cyan]~/.konoha/konoha.db (17 canonical skills)[/cyan]",
-     "  ✓ MCP Server Path      : [green]~/.konoha/file_tools_launcher.js (registered tools)[/green]",
+     "  ✓ MCP Server Path      : [green]~/.konoha/dist/src/file_tools_launcher.js (registered tools)[/green]",
      "  ✓ Bridge Gateway       : [purple]127.0.0.1:19999 (in-process router active)[/purple]",
      "",
      "[bold]Client MCP Configurations & RTK Rule Status:[/bold]",
@@ -438,7 +438,25 @@
      "  [cyan]project[/cyan]   📁 Manage persistent project workspaces and design invariants.",
      "  [cyan]data[/cyan]      🧠 Manage SQLite session history, persona memories, and DB size.",
      "  [cyan]doctor[/cyan]    🩺 Run environment diagnostics to detect/fix integration issues.",
-     "  [cyan]bridge[/cyan]    🌉 Manage Konoha Bridge Router (status, list, create, enable)."
+     "  [cyan]bridge[/cyan]    🌉 Manage Konoha Bridge Router (status, list, create, enable).",
+     "  [cyan]vault[/cyan]     🔐 Zero-Leakage Credential Vault (list, add, run, policy, audit)."
+    ]
+   },
+   "assets/konoha-vault.png": {
+    "title": "konoha vault — zero-leakage credential vault",
+    "cmd": "konoha vault run aws-prod --tool terraform -- plan -no-color",
+    "badge": "AES-256-GCM • ZERO LEAK",
+    "lines": [
+     "[green]🔐 Konoha Zero-Leakage Credential Vault[/green]",
+     "[muted]========================================================================[/muted]",
+     "  • [bold]Credential[/bold]        : [cyan]aws-prod [ak_sk] (policy verified, AAD enc:v3)[/cyan]",
+     "  • [bold]Tool / Target[/bold]     : [green]terraform[/green] (allowedTools + host/SSRF guard OK)",
+     "  • [bold]Child Environment[/bold] : allowlist-only + ephemeral zero-wipe workspace",
+     "  • [bold]Secret Output[/bold]     : [green]Two-way scrub active ([VAULT_REDACTED] hits: 0)[/green]",
+     "",
+     "No changes. Your infrastructure matches the configuration.",
+     "",
+     "[muted]Agents use vault_list & vault_run only; operator guide: docs/VAULT-GUIDE.md[/muted]"
     ]
    }
   },
@@ -531,7 +549,7 @@
      "[muted]========================================================================[/muted]",
      "  ✓ Node.js Runtime      : [green]v24+ (Pure Node.js Single Runtime)[/green]",
      "  ✓ SQLite Database      : [cyan]~/.konoha/konoha.db (17 canonical skills)[/cyan]",
-     "  ✓ MCP Server Path      : [green]~/.konoha/file_tools_launcher.js (registered tools)[/green]",
+     "  ✓ MCP Server Path      : [green]~/.konoha/dist/src/file_tools_launcher.js (registered tools)[/green]",
      "  ✓ Bridge Gateway       : [purple]127.0.0.1:19999 (in-process router active)[/purple]",
      "",
      "[bold]Client MCP Configurations & RTK Rule Status:[/bold]",

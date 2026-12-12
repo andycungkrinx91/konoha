@@ -111,9 +111,9 @@ Recorded with `scripts/bench_migration.js` on both trees with one workload, one 
 
 | Metric | Pre-migration (`08a40c23`) | Post-migration |
 |:---|:---:|:---:|
-| Canonical tools | 57 | 58 |
-| Cold require, median of 7 runs (ms) | 29.7 | 44.11 |
-| Dispatch `read_file_head`, per call (ms) | 0.4 | 0.46 |
+| Canonical tools | 57 | 60 |
+| Cold require, median of 7 runs (ms) | 29.7 | 95.8 |
+| Dispatch `read_file_head`, per call (ms) | 0.4 | 2.57 |
 
 Shim indirection measured alone in the post-migration tree:
 
@@ -125,7 +125,7 @@ Shim indirection measured alone in the post-migration tree:
 Workload: require('./src/file_tools_router') in a fresh process, listToolSchemas() called once and dispatchTool('read_file_head', { path: 'README.md', max_lines: 50 }); median of 7 cold processes; dispatch per_call = total / iterations in one warm process. Node v24.22.2, linux-x64.
 
 Caveats:
-- The pre-migration revision is a full checkout from 2026-11-22, so the interval also contains unrelated commits (tool count 57 to 58, database and skills changes). The whole-interval delta cannot be attributed to the migration alone.
+- The pre-migration revision is a full checkout from 2026-11-22, so the interval also contains unrelated commits (tool count 57 to 60, database schema v12, Vault, and skills changes). The whole-interval delta cannot be attributed to the migration alone.
 - The shim-isolation run measures the migration artifact directly: the shim and the direct dist require are within run-to-run noise of each other, so the shim adds no measurable cold-start cost.
 - Cold require includes module parsing and any top-level initialisation in the router, not only file I/O; it is not a pure import benchmark.
 - Numbers describe one machine and one Node build. They are recorded here as measured, and the command above reproduces them.
@@ -144,7 +144,7 @@ Recorded via `scripts/bench_trust.ts` at `eb185475` on `opencode 1.19.5` (`openc
 
 Sample: `N = 6` read-only codebase tasks (1 run/arm), `8` delegates (excluded: yamanaka). Baseline disables `konoha` and `aislop` via `OPENCODE_CONFIG_CONTENT`; treatment prefixes `/konoha` with `konoha` enabled. Accuracy uses exact JSON ground-truth matching.
 
-Schema overhead control (`"Reply with only OK"`): baseline `12055` vs. treatment `12962` (**+907 tok/turn** across 58 canonical tools).
+Schema overhead control (`"Reply with only OK"`): baseline `12055` vs. treatment `12962` (**+907 tok/turn** across 60 canonical tools).
 
 | Metric | Baseline | Treatment | Delta |
 |:---|---:|---:|---:|
@@ -207,11 +207,11 @@ Six lookup prompts, run twice per arm, 5 levers plus a combined arm (72 provider
 | `track3_tight_bounds` | 416815 | 845740 | +102.91% | +113.22% / +93.94% | 12/12 versus 12/12 |
 | `combined_tracks_1_2_3` | 416815 | 553751 | +32.85% | +51.96% / +16.25% | 11/12 versus 12/12 |
 
-Almost the entire effect came from hiding 54 of 58 advertised schemas, which erased roughly 77 points of penalty, whereas both wording tricks and tighter retrieval bounds sat inside the noise band, and stacking all three pushed the bill back above the single schema cut while also costing one answer.
+Almost the entire effect came from hiding 54 of 60 advertised schemas, which erased roughly 77 points of penalty, whereas both wording tricks and tighter retrieval bounds sat inside the noise band, and stacking all three pushed the bill back above the single schema cut while also costing one answer.
 
 Two identical controls differing by fifteen percent, plus repeat-level swings reaching tens of points, leave the middle variants statistically indistinguishable at this sample size even though none of them matched the control arm.
 
-Payload math from the served `tools/list`: 58 names cost 30712 bytes, the core subset of 4 costs 2753.
+Payload math from the served `tools/list`: 60 names cost 32022 bytes, the core subset of 4 costs 2753.
 
 Endpoint trouble shaped the run: OpenCode's usual `-free` route returned 402 for want of credit, rotating upstream accounts turned several aliases into 404 responses, and one free alias stalled mid-stream, so a dated alias on the local gateway carried the workload — a switch made after section 6B was recorded, which is why arithmetic across those two tables would be wrong.
 
@@ -261,7 +261,7 @@ Honest limits: one workstation, one alias, two repeats, short prompts. Field-exa
 |---|---|---|
 | Full Test Suite | `rtk node tests/run_all.ts` | 100% test suites pass (every `tests/test_*.ts`, auto-discovered) |
 | Zero-AI-Slop Gate | `rtk aislop scan --changes` | 100/100 Healthy, 0 errors, 0 warnings |
-| Canonical API Sync | `rtk node scripts/sync_canonical_api.ts --check` | Exit 0 (all 58 canonical tools in sync) |
+| Canonical API Sync | `rtk node scripts/sync_canonical_api.ts --check` | Exit 0 (all 60 canonical tools in sync) |
 | Benchmark Sync | `rtk node scripts/generate_benchmark.ts --check` | Exit 0 (managed region in sync, no host telemetry) |
 
 ---
@@ -285,13 +285,13 @@ This section compares three operating modes using verified repository invariants
 
 ### 7.1 Capability and Engineering Matrix
 
-| Dimension | Without Konoha (Raw Harness) | With Konoha Legacy (Pre-v2.2.26 JS / Hybrid) | With Konoha Canonical TypeScript (v2.2.30) |
+| Dimension | Without Konoha (Raw Harness) | With Konoha Legacy (Pre-v2.2.26 JS / Hybrid) | With Konoha Canonical TypeScript (v2.2.32) |
 |---|---|---|---|
 | **Core language and type safety** | Host harness only; no shared runtime contract | 355 JavaScript files in `src/`, 0 TypeScript files (`08a40c23`); JSDoc-only types | Strict TypeScript in `src/`, `bin/`, and `apps/web/` (`tsc --noEmit`, `noEmitOnError`), 0 handwritten legacy CJS exceptions, `packages/contracts/` and `packages/primitives/` workspace packages |
 | **Layer boundary enforcement** | None | Provisional warn-only rules; 10 violating cross-domain edges (112 requires) | `pnpm check:layers` (`scripts/check_layers.ts --enforce`); 28 cross-domain edges and 19 workspace edges, 0 violating edges |
-| **MCP tool surface** | Unbounded host file and shell calls | 57 tools plus 2 deprecated aliases and legacy fallbacks | 58 canonical tools in `src/mcp_tool_manifest.json`, zero deprecated aliases |
+| **MCP tool surface** | Unbounded host file and shell calls | 57 tools plus 2 deprecated aliases and legacy fallbacks | 60 canonical tools in `src/mcp_tool_manifest.json`, zero deprecated aliases |
 | **Context and file retrieval** | Full-file reads (`cat`, raw `grep`); unbounded prompt growth | Bounded `read_file_head` / `read_file_range` and SQLite FTS5 skill search | Same bounded reads plus hard-capped native code intel (`40 lines / 2,000 chars` per hit, max 20 hits) and deterministic `< 8 KB` prompts |
-| **Code intelligence** | Whole-file scans or external grep | External search or early schema index without strict TS contracts | In-process Tree-sitter WASM (10 grammars) + SQLite FTS5 + Granite 97M / MiniLM rerank + LSP provenance (DB schema v11) |
+| **Code intelligence** | Whole-file scans or external grep | External search or early schema index without strict TS contracts | In-process Tree-sitter WASM (10 grammars) + SQLite FTS5 + Granite 97M / MiniLM rerank + LSP provenance (DB schema v12) |
 | **Shell output compression** | Unfiltered stdout/stderr streamed into context | Optional `rtk` wrapping; manual discipline | Mandatory `rtk` prefix via `scripts/rtk_exec.ts`; test and build output condensed before entering context |
 | **Web UI and backend API** | None | SvelteKit 2 / early JavaScript handlers | SvelteKit 3 (`^3.4.1`), Svelte 5 (`^5.59.2`), Vite 8, Tailwind CSS v4; HTTP/SSE/HITL implementation in `packages/adapters/src/http/`, with `src/web_server.ts` as entry/facade |
 | **Install and upgrade path** | Manual per-client setup | In-place refresh with legacy `refreshExistingInstallation` and `HOME/.agents/skills` fallback | Forced no-legacy replacement (`cleanStaleRuntimeFiles()`, `installFileTools(true)`, `runForcedRuntimeSync()`, `--force` package flags, stale mirror pruning) |
@@ -303,16 +303,16 @@ This section compares three operating modes using verified repository invariants
 |---|---|---|---|---|
 | **Cold-start instruction footprint** | Monolithic 45 KB+ workspace prompt files loaded every turn | Reduced via skill DB, partial legacy templates | Pointer contract `< 1.2 KB` (`1,097–1,211 bytes`); full rules loaded on demand via `get_skill` | `docs/ARCHITECTURE.md`, `tests/test_skill_retrieval.ts` |
 | **Context payload byte reduction** | 0% baseline (raw files and full command logs) | Bounded retrieval active on file and skill tools | 60–90% tool-payload corpus byte reduction (`tool_calls`); end-to-end provider tokens depend on task length vs. `+9,797` tok/turn schema cost (see Section 6B) | `docs/benchmarks/trust-benchmark.json`, `node scripts/generate_benchmark.ts --measure` |
-| **Router cold require (median, 7 runs)** | N/A (no MCP router) | `29.7 ms` | `44.11 ms` (shim `40.08 ms` vs direct `dist/` `40.29 ms`; zero measurable shim penalty) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.ts .` |
-| **Warm `read_file_head` dispatch** | Unbounded full-file read | `0.40 ms` per call (200 warm iterations) | `0.46 ms` per call (200 warm iterations) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.ts .` |
+| **Router cold require (median, 7 runs)** | N/A | `29.7 ms` | `95.8 ms` (`dist/src/file_tools_router.js`; `v2.2.26` shim `40.08 ms` vs `dist/` `40.29 ms`) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.ts .` |
+| **Warm `read_file_head` dispatch** | Unbounded read | `0.40 ms` / call | `2.57 ms` / call (`200` warm runs) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.ts .` |
 | **Code search snippet ceiling** | Unbounded (full file per match) | Early index bounds | Hard-capped at `40 lines / 2,000 chars`, `20` hits, `1 MiB` max file | `src/code_intel/config.ts`, `node scripts/bench_code_intel.ts` |
-| **Database schema & tables** | None | Earlier SQLite schema (v8/v9) | Schema v11 on built-in `node:sqlite` (53 base tables, 37 declared, WAL mode) | `packages/kernel/src/db_schema.ts`, `docs/DATABASE-ERD.md` |
+| **Database schema & tables** | None | Earlier SQLite schema (v8/v9) | Schema v12 on built-in `node:sqlite` (56 base tables, 40 declared, WAL mode, including `vault_*`) | `packages/kernel/src/db_schema.ts`, `docs/DATABASE-ERD.md` |
 | **Architecture boundary violations** | N/A | 10 violating edges (`112` requires) | 0 violating edges across 28 cross-domain and 19 workspace edges | `pnpm check:layers`, `docs/adr/ADR-0001-v3-layer-rules.md` |
 
 ### 7.3 Key Trade-Offs and Interpretation
 
-1. **Cold-start delta versus compile-time safety:** Moving from the `08a40c23` JavaScript tree to the `v2.2.26` TypeScript tree increased cold router require time from `29.7 ms` to `44.11 ms` on the reference Linux Node v24.22.2 run (`+14.41 ms`). The shim-isolation measurement (`40.08 ms` via `src/` shim versus `40.29 ms` direct `dist/` require) confirms the `.js` compatibility shim adds no measurable overhead. Extra runtime features and tool modules account for that delta rather than TypeScript compilation itself.
-2. **Steady-state dispatch parity:** Warm tool dispatch (`0.46 ms` vs `0.40 ms`) remains sub-millisecond, far below LLM inference latency.
+1. **Cold-start delta versus compile-time safety:** Moving from `08a40c23` JS to `cf63752b` TypeScript raises cold router require from `29.7 ms` to `95.8 ms` on Linux Node v24.22.2 as extra subsystems (Vault, code search, schema v12) initialize. Earlier shim checks (`40.08 ms` vs `40.29 ms`) already showed indirection adds no penalty.
+2. **Steady-state dispatch:** Warm `read_file_head` calls average `2.57 ms` across 200 runs (`0.40 ms` pre-migration), tiny beside LLM turnaround.
 3. **Eliminating silent drift:** Compared with both raw harnesses and the legacy JS build, `v2.2.28` closes silent failure modes through enforced layer rules, forced clean-slate upgrades, zero deprecated aliases, native OOXML writers, self-contained `dist/` bundles, and deterministic HITL approval gates.
 
 
