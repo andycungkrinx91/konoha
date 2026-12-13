@@ -45,3 +45,12 @@ export { buildWorkflowHookHelperSource } from './workflow_hook_snippet.js';
 export type { GuardrailViolation } from './guardrails.js';
 export { createTar, readTar } from './ustar.js';
 export type { TarFileEntry } from './ustar.js';
+export {
+  VAULT_AGENT_BLOCK_ENV_VARS,
+  VAULT_CI_BLOCK_ENV_VARS,
+  VAULT_CLI_ALLOWED_ACTIONS,
+  VAULT_CLI_BLOCKED_ACTIONS,
+  VAULT_CLI_MUTATING_ACTIONS,
+  VAULT_DOT_PROTECTED_FILENAMES,
+  VAULT_HARNESS_CLIENTS
+} from './vault_constants.js';

@@ -8,9 +8,11 @@
 
 import type { GuardrailViolation } from './guardrails.js';
 import { DOT_VAULT_FILE_RE, KONOHA_VAULT_ENTRY_SOURCE } from './path_safety.js';
+import { VAULT_CLI_ALLOWED_ACTIONS } from './vault_constants.js';
 
 var _VAULT_ENTRY_SRC = KONOHA_VAULT_ENTRY_SOURCE;
 var _DOT_VAULT_RE = DOT_VAULT_FILE_RE;
+var _VAULT_ALLOWED_ACTIONS = VAULT_CLI_ALLOWED_ACTIONS.slice();
 
 interface SecretGuardConfig {
   REASON_SECRETS: string;
@@ -34,9 +36,9 @@ function _getSecretGuardConfig(): SecretGuardConfig {
       '.ssh/, .kube/config, .aws/, .gnupg/, .docker/config.json, .config/gh/, .config/gcloud/, ' +
       '.env*, secrets.*, *.pem, *.key, credentials*) or dumping environment variables is strictly forbidden.',
     REASON_VAULT_CLI:
-      'VAULT / SECRET PERIMETER BLOCKED: only read-only/brokered vault subcommands ' +
-      '(list, ls, doctor, lock, audit, status, help, run) are allowed from an AI agent shell; ' +
-      'secret reads, unlocks, mutations, and policy changes require the human operator CLI.',
+      'VAULT / SECRET PERIMETER BLOCKED: only read-only/brokered vault subcommands (' +
+      _VAULT_ALLOWED_ACTIONS.join(', ') +
+      ') are allowed from an AI agent shell; secret reads, unlocks, mutations, and policy changes require the human operator CLI.',
     SECRET_READERS: [
       'cat', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'less', 'more',
       'bat', 'wc', 'strings', 'xxd', 'od', 'awk', 'gawk', 'mawk', 'nawk', 'sed',
@@ -56,7 +58,7 @@ function _getSecretGuardConfig(): SecretGuardConfig {
       'rscript', 'julia', 'powershell', 'pwsh'
     ],
     SHELL_WRAPPERS: ['bash', 'sh', 'zsh', 'dash', 'ksh', 'csh', 'tcsh', 'fish', 'cmd'],
-    VAULT_ALLOWED_ACTIONS: ['list', 'ls', 'doctor', 'lock', 'audit', 'status', 'help', 'run'],
+    VAULT_ALLOWED_ACTIONS: _VAULT_ALLOWED_ACTIONS,
     SECRET_EXACT_NAMES: [
       '.npmrc', '.netrc', '.git-credentials', '.pypirc',
       '.vault_key', '.vault_salt', '.session_token'
@@ -765,6 +767,7 @@ function buildAlwaysOnSecretGuardrailSource(): string {
     'function checkAlwaysOnSecretGuardrails(command) {',
     'var _VAULT_ENTRY_SRC = ' + JSON.stringify(KONOHA_VAULT_ENTRY_SOURCE) + ';',
     'var _DOT_VAULT_RE = new RegExp(' + JSON.stringify(DOT_VAULT_FILE_RE.source) + ', ' + JSON.stringify(DOT_VAULT_FILE_RE.flags) + ');',
+    'var _VAULT_ALLOWED_ACTIONS = ' + JSON.stringify(VAULT_CLI_ALLOWED_ACTIONS) + ';',
     _getSecretGuardConfig.toString(),
     _stripSecretQuotes.toString(),
     _normalizeSecretBinName.toString(),
@@ -806,6 +809,7 @@ function buildAlwaysOnSecretFileCheckerSource(): string {
     'function isAlwaysOnSecretFilePath(filePath) {',
     'var _VAULT_ENTRY_SRC = ' + JSON.stringify(KONOHA_VAULT_ENTRY_SOURCE) + ';',
     'var _DOT_VAULT_RE = new RegExp(' + JSON.stringify(DOT_VAULT_FILE_RE.source) + ', ' + JSON.stringify(DOT_VAULT_FILE_RE.flags) + ');',
+    'var _VAULT_ALLOWED_ACTIONS = ' + JSON.stringify(VAULT_CLI_ALLOWED_ACTIONS) + ';',
     _getSecretGuardConfig.toString(),
     _stripSecretQuotes.toString(),
     _collapseSecretPosixPath.toString(),

@@ -18,7 +18,13 @@ import type {
   VaultCredentialKind,
   VaultSecretPayload
 } from '@konoha/contracts';
-import { zeroBuffer, zeroBuffers } from '@konoha/primitives';
+import {
+  VAULT_AGENT_BLOCK_ENV_VARS,
+  VAULT_CI_BLOCK_ENV_VARS,
+  VAULT_CLI_MUTATING_ACTIONS,
+  zeroBuffer,
+  zeroBuffers
+} from '@konoha/primitives';
 import {
   applyVaultSchema,
   createVaultCredential,
@@ -71,12 +77,8 @@ const FORBIDDEN_SECRET_FLAGS = [
   '--private-key', '--key', '--secret-key', '--value', '-p'
 ];
 
-const CI_BLOCK_ENV_VARS = ['CI', 'KONOHA_NON_INTERACTIVE'];
-const AGENT_BLOCK_ENV_VARS = [
-  'KONOHA_MANAGED_CONTEXT', 'KONOHA_IS_CHILD_WORKER', 'KONOHA_TASK_ID',
-  'KONOHA_ACTIVE_SESSION', 'KONOHA_AGENT', 'KONOHA_CLIENT', 'ACTIVE_CLIENT',
-  'CLAUDECODE', 'CODEX_SANDBOX'
-];
+const CI_BLOCK_ENV_VARS = VAULT_CI_BLOCK_ENV_VARS;
+const AGENT_BLOCK_ENV_VARS = VAULT_AGENT_BLOCK_ENV_VARS;
 
 function failCli(message: string): never {
   format.error(message);
@@ -645,15 +647,18 @@ export async function cmdVault(args: string[] = []): Promise<void> {
     });
     return;
   }
-  if (sub === 'add') { assertHumanOperatorContext('add'); await handleCliAdd(rest); return; }
+  if ((VAULT_CLI_MUTATING_ACTIONS as readonly string[]).includes(sub)) {
+    assertHumanOperatorContext(sub);
+  }
+  if (sub === 'add') { await handleCliAdd(rest); return; }
   if (sub === 'view') { await handleCliView(rest); return; }
-  if (sub === 'delete') { assertHumanOperatorContext('delete'); await handleCliDelete(rest); return; }
-  if (sub === 'import') { assertHumanOperatorContext('import'); handleCliImport(rest); return; }
-  if (sub === 'rotate') { assertHumanOperatorContext('rotate'); await handleCliRotate(rest); return; }
-  if (sub === 'rekey') { assertHumanOperatorContext('rekey'); await handleCliRekey(); return; }
-  if (sub === 'unlock') { assertHumanOperatorContext('unlock'); await handleCliUnlock(rest); return; }
+  if (sub === 'delete') { await handleCliDelete(rest); return; }
+  if (sub === 'import') { handleCliImport(rest); return; }
+  if (sub === 'rotate') { await handleCliRotate(rest); return; }
+  if (sub === 'rekey') { await handleCliRekey(); return; }
+  if (sub === 'unlock') { await handleCliUnlock(rest); return; }
   if (sub === 'lock') { lockVault(); format.success('Vault locked and RAM key zeroed.'); return; }
-  if (sub === 'policy') { assertHumanOperatorContext('policy'); handleCliPolicy(rest); return; }
+  if (sub === 'policy') { handleCliPolicy(rest); return; }
   if (sub === 'audit') { handleCliAudit(rest); return; }
   if (sub === 'doctor') { handleCliDoctor(rest); return; }
   failCli(`Unknown vault subcommand "${sub}". Run "konoha vault --help" for usage.`);

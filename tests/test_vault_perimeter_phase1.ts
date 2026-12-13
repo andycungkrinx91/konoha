@@ -30,6 +30,7 @@ const { buildOmpBlockerExtensionSource } = require('../dist/src/omp_blocker_temp
 const { buildCodexVaultGuardHookSource, buildCodexVaultExecPolicyRules, deployCodexHooks } = require('../dist/src/codex_hooks');
 const codexManager = require('../dist/src/codex_manager');
 const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { verifyEightClientTierAParity } = require('./helpers/vault_perimeter_parity.ts');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
@@ -53,9 +54,8 @@ function testFileToolsPerimeter(tmpBase: string): void {
   const deniedPaths = [
     '/home/alice/.konoha/konoha.db', '/home/alice/.konoha/konoha.db-wal', '/home/alice/.konoha/konoha.db-shm',
     '/home/alice/.konoha/konoha.db.backup-2026', '/home/alice/.konoha/extra.db',
-    '/home/alice/.konoha/.vault_key', '/home/alice/.konoha/.vault_key.dpapi', '/home/alice/.konoha/.vault_passphrase.json',
-    '/home/alice/.konoha/.vault_key_mode.json', '/home/alice/.konoha/.vault_key.bak', '/home/alice/.konoha/.vault_passphrase.json.bak',
-    '/home/alice/.konoha/.vault_salt', '/home/alice/.konoha/.session_token',
+    ...primitives.VAULT_DOT_PROTECTED_FILENAMES.map((name: string) => `/home/alice/.konoha/${name}`),
+    '/home/alice/.konoha/.session_token',
     '/home/alice/.konoha/vault.db', '/home/alice/.konoha/vault.db-wal', '/home/alice/.konoha/vault/master.enc',
     '/home/alice/.konoha/config.json', '/home/alice/.konoha/keys/signing.key',
     '/home/alice/.kube/config',
@@ -151,6 +151,9 @@ function testFileToolsPerimeter(tmpBase: string): void {
   fs.symlinkSync(vaultDb, symlinkToVault);
 
   const prevHome = process.env.HOME;
+  let ocRef: Record<string, (...a: unknown[]) => Promise<void>> | null = null;
+  let piRef: ((e: unknown) => { block?: boolean } | undefined) | null = null;
+  let ompRef: ((e: unknown) => { block?: boolean } | undefined) | null = null;
   const prevKonohaHome = process.env.KONOHA_HOME;
   const prevWs = fileToolsRouterPaths.getWorkspaceRoot();
   try {
@@ -315,13 +318,15 @@ async function testAllEightClientHooksInactiveSession(tmpBase: string): Promise<
     prompt: 'normal unrelated prompt'
   }).stdout);
   assert.strictEqual(agyAllow.decision, 'allow', 'Antigravity must allow benign command outside Konoha session');
-  // L10: Antigravity hook inline Tier A fallback when @konoha/primitives cannot be loaded
+  // L10: Antigravity hook fails closed when @konoha/primitives cannot be loaded
   const agyPreload = path.join(hookBin, 'fail-primitives.cjs');
   fs.writeFileSync(agyPreload, "const M = require('node:module'); const orig = M._load; M._load = function(r) { if (String(r).includes('primitives')) throw Object.assign(new Error('missing'), { code: 'MODULE_NOT_FOUND' }); return orig.apply(this, arguments); };", 'utf8');
   const agyFallbackCmd = JSON.parse(spawnSync(process.execPath, ['-r', agyPreload, agyScript], { input: JSON.stringify({ tool_name: 'run_command', tool_input: { CommandLine: 'konoha vault policy set x' } }), encoding: 'utf8', env: cleanEnv }).stdout);
-  assert.strictEqual(agyFallbackCmd.decision, 'deny', 'Antigravity fallback must block vault policy without primitives');
+  assert.strictEqual(agyFallbackCmd.decision, 'deny', 'Antigravity must fail closed on commands without primitives');
+  const agyFallbackBenign = JSON.parse(spawnSync(process.execPath, ['-r', agyPreload, agyScript], { input: JSON.stringify({ tool_name: 'run_command', tool_input: { CommandLine: 'echo hello' } }), encoding: 'utf8', env: cleanEnv }).stdout);
+  assert.strictEqual(agyFallbackBenign.decision, 'deny', 'Antigravity must fail closed even on benign commands without primitives');
   const agyFallbackFile = JSON.parse(spawnSync(process.execPath, ['-r', agyPreload, agyScript], { input: JSON.stringify({ tool_name: 'read_file', tool_input: { Path: '/home/u/.konoha/.vault_key.dpapi' } }), encoding: 'utf8', env: cleanEnv }).stdout);
-  assert.strictEqual(agyFallbackFile.decision, 'deny', 'Antigravity fallback must block .vault_key.dpapi without primitives');
+  assert.strictEqual(agyFallbackFile.decision, 'deny', 'Antigravity must fail closed on file paths without primitives');
 
   // Cursor client hook
   const cursorScript = path.join(hookBin, 'konoha-cursor-hook.js');
@@ -405,6 +410,9 @@ async function testAllEightClientHooksInactiveSession(tmpBase: string): Promise<
   }).stdout.trim(), '', 'Command Code must allow benign command when inactive');
 
   // OpenCode client plugin (transpile & execute real generated plugin)
+  let ocRef: Record<string, (...a: unknown[]) => Promise<void>> | null = null;
+  let piRef: ((e: unknown) => { block?: boolean } | undefined) | null = null;
+  let ompRef: ((e: unknown) => { block?: boolean } | undefined) | null = null;
   const prevKonohaHome = process.env.KONOHA_HOME;
   const prevManaged = process.env.KONOHA_MANAGED_CONTEXT;
   const prevTaskId = process.env.KONOHA_TASK_ID;
@@ -419,6 +427,7 @@ async function testAllEightClientHooksInactiveSession(tmpBase: string): Promise<
       default: { server: (i: { directory: string }) => Promise<Record<string, (...a: unknown[]) => Promise<void>>> };
     };
     const ocHandlers = await ocMod.default.server({ directory: fakeWorkspace });
+    ocRef = ocHandlers;
     await assert.rejects(
       () => ocHandlers['tool.execute.before']({ tool: 'bash', sessionID: 'inactive-oc' }, { args: { command: 'konoha vault view KEY' } }),
       /VAULT \/ SECRET PERIMETER BLOCKED/
@@ -441,6 +450,7 @@ async function testAllEightClientHooksInactiveSession(tmpBase: string): Promise<
     });
     assert.ok(piToolCall, 'Pi extension must register tool_call handler');
     const callPi = piToolCall as unknown as (e: unknown) => { block?: boolean } | undefined;
+    piRef = callPi;
     const piBlockCmd = callPi({ toolName: 'bash', input: { command: 'export -p' } });
     assert.strictEqual(piBlockCmd?.block, true, 'Pi must block export -p when session inactive');
     const piBlockFile = callPi({ toolName: 'read', input: { path: '~/.konoha/.session_token' } });
@@ -466,6 +476,7 @@ async function testAllEightClientHooksInactiveSession(tmpBase: string): Promise<
     assert.ok(ompToolCall, 'OMP extension must register tool_call handler');
     assert.ok(ompBeforeStart, 'OMP extension must register before_agent_start handler');
     const callOmp = ompToolCall as unknown as (e: unknown) => { block?: boolean } | undefined;
+    ompRef = callOmp;
     const callOmpStart = ompBeforeStart as unknown as (e: unknown) => unknown;
     assert.strictEqual(callOmpStart(undefined), undefined, 'OMP before_agent_start must not crash on undefined event');
     assert.strictEqual(callOmpStart({ prompt: 'normal question' }), undefined, 'OMP before_agent_start must return undefined when inactive');
@@ -529,7 +540,7 @@ async function testAllEightClientHooksInactiveSession(tmpBase: string): Promise<
   // Verify konoha-vault.rules content
   const rulesText = fs.readFileSync(deploy1.vaultRulesPath, 'utf8');
   assert.strictEqual(rulesText, buildCodexVaultExecPolicyRules());
-  for (const act of ['view', 'reveal', 'export', 'dump', 'unlock', 'rekey', 'policy', 'import', 'add', 'set', 'rotate', 'delete', 'rm', 'remove', 'init']) {
+  for (const act of primitives.VAULT_CLI_BLOCKED_ACTIONS) {
     assert.ok(rulesText.includes(`pattern = ["konoha", "vault", "${act}"]`), `Codex rules must forbid konoha vault ${act}`);
     assert.ok(rulesText.includes(`pattern = ["rtk", "konoha", "vault", "${act}"]`), `Codex rules must forbid rtk konoha vault ${act}`);
   }
@@ -572,7 +583,11 @@ async function testAllEightClientHooksInactiveSession(tmpBase: string): Promise<
     tool_input: { file_path: 'src/index.ts' }
   }).stdout.trim(), '', 'Codex hook must allow benign file');
 
-  console.log('  ✓ Section 3: All 8/8 clients (Antigravity, Cursor, Claude Code, Command Code, OpenCode, Pi, OMP, Codex) Tier A hooks verified');
+  await verifyEightClientTierAParity({
+    runHook, fakeWorkspace, agyScript, cursorScript, ccBash, ccNative, cmdCodeScript,
+    codexScript: deploy1.hookScriptPath, ocHandlers: ocRef!, callPi: piRef!, callOmp: ompRef!
+  });
+  console.log('  ✓ Section 3: Codex execpolicy + 8-client Tier A hook parity verified');
 }
 
 function testExactRedactionAndZeroBuffers(): void {

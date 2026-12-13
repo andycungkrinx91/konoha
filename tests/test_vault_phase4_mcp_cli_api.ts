@@ -29,6 +29,7 @@ process.env.KONOHA_DB_PATH = testDbPath;
 process.env.KONOHA_AUTH_FILE = testAuthFile;
 delete process.env.KONOHA_MASTER_KEY;
 
+const primitives = require('@konoha/primitives');
 const kernel = require('@konoha/kernel');
 const adapters = require('@konoha/adapters');
 const { handleVaultList, handleVaultRun } = require('../dist/src/mcp/vault_tools');
@@ -74,11 +75,7 @@ function runVaultCli(
     KONOHA_AUTH_FILE: testAuthFile,
     ...(opts.extraEnv || {})
   };
-  for (const agentVar of [
-    'KONOHA_MANAGED_CONTEXT', 'KONOHA_IS_CHILD_WORKER', 'KONOHA_TASK_ID',
-    'KONOHA_ACTIVE_SESSION', 'KONOHA_AGENT', 'KONOHA_CLIENT', 'ACTIVE_CLIENT',
-    'CLAUDECODE', 'CODEX_SANDBOX'
-  ]) {
+  for (const agentVar of primitives.VAULT_AGENT_BLOCK_ENV_VARS) {
     if (!(opts.extraEnv && Object.prototype.hasOwnProperty.call(opts.extraEnv, agentVar))) {
       delete env[agentVar];
     }
@@ -266,7 +263,7 @@ function testVaultCliAndRevealGates(): void {
   }
 
   // C4: Mutating/sensitive CLI subcommands refuse agent env vars and active Konoha sessions
-  for (const mutArgs of [
+  const mutArgsList: string[][] = [
     ['add', 'blocked-cred', '--kind', 'secret', '--stdin'],
     ['policy', 'set', 'cli-api', '--approval', 'always_allow'],
     ['delete', 'cli-api', '--yes'],
@@ -274,7 +271,9 @@ function testVaultCliAndRevealGates(): void {
     ['unlock'],
     ['rotate', 'cli-api', '--stdin'],
     ['import', '--from', 'ssh', '/tmp/id_rsa', '--name', 'bad']
-  ]) {
+  ];
+  assert.deepStrictEqual(mutArgsList.map((a) => a[0]).sort(), [...primitives.VAULT_CLI_MUTATING_ACTIONS].sort());
+  for (const mutArgs of mutArgsList) {
     const blockedEnv = runVaultCli(mutArgs, { extraEnv: { KONOHA_AGENT: 'anbu' } });
     assert.strictEqual(blockedEnv.status, 1, `konoha vault ${mutArgs[0]} must refuse KONOHA_AGENT`);
     assert.match(blockedEnv.stderr + blockedEnv.stdout, /VAULT_CLI_DENIED/i);
