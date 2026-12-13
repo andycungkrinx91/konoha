@@ -109,13 +109,41 @@ const SHELL_TOOL_NAMES = new Set([
   'run_command', 'runcommand', 'bash', 'shell', 'shell_command', 'shellcommand', 'exec', 'terminal', 'run_shell_command'
 ]);
 
+const PATH_ARG_KEYS = [
+  'Path', 'path', 'file_path', 'filepath', 'AbsolutePath', 'TargetFile', 'filePath',
+  'target', 'target_file', 'file', 'dir', 'directory', 'SearchPath', 'SearchDirectory', 'DirectoryPath'
+] as const;
+
+function _extractShellCommand(rawArgs: Record<string, unknown>): string {
+  const cmdLine = rawArgs.CommandLine || rawArgs.command || rawArgs.commandLine || rawArgs.cmd || '';
+  if (typeof cmdLine === 'string') return cmdLine.trim();
+  if (Array.isArray(cmdLine)) return cmdLine.map((v) => String(v)).join(' ').trim();
+  return '';
+}
+
+function _payloadHasShellOrPathArgs(payload: Record<string, unknown>): boolean {
+  try {
+    const toolCall = extractToolCall(payload);
+    if (!toolCall) return false;
+    const { name, args: rawArgs } = toolCall;
+    if (SHELL_TOOL_NAMES.has(name.toLowerCase()) || _extractShellCommand(rawArgs).length > 0) {
+      return true;
+    }
+    return PATH_ARG_KEYS.some((key) => {
+      const val = rawArgs[key];
+      return typeof val === 'string' && val.trim().length > 0;
+    });
+  } catch {
+    return true;
+  }
+}
+
 function _checkAlwaysOnSecretToolCall(
   name: string,
   rawArgs: Record<string, unknown>
 ): { category: string; reason: string } | null {
   if (SHELL_TOOL_NAMES.has(name.toLowerCase())) {
-    const cmdLine = rawArgs.CommandLine || rawArgs.command || rawArgs.commandLine || rawArgs.cmd || '';
-    const cmdStr = typeof cmdLine === 'string' ? cmdLine.trim() : '';
+    const cmdStr = _extractShellCommand(rawArgs);
     if (cmdStr) {
       if (!checkAlwaysOnSecretGuardrails) {
         return {
@@ -127,13 +155,8 @@ function _checkAlwaysOnSecretToolCall(
       if (violation) return violation;
     }
   }
-  const pathCandidates = [
-    rawArgs.Path, rawArgs.path, rawArgs.file_path, rawArgs.filepath,
-    rawArgs.AbsolutePath, rawArgs.TargetFile, rawArgs.filePath,
-    rawArgs.target, rawArgs.target_file, rawArgs.file, rawArgs.dir,
-    rawArgs.directory, rawArgs.SearchPath, rawArgs.SearchDirectory, rawArgs.DirectoryPath
-  ];
-  for (const cand of pathCandidates) {
+  for (const key of PATH_ARG_KEYS) {
+    const cand = rawArgs[key];
     if (typeof cand !== 'string' || !cand.trim()) continue;
     if (!isAlwaysOnSecretFilePath) {
       return {
@@ -237,7 +260,20 @@ async function main(): Promise<void> {
     respond({ decision: 'allow' });
   } catch (err) {
     process.stderr.write(`[konoha-hook] antigravity_tool_sanitize_hook error: ${err instanceof Error ? err.message : String(err)}\n`);
-    if (payload && isKonohaSessionActive(payload)) {
+    if (payload && _payloadHasShellOrPathArgs(payload)) {
+      respond({
+        decision: 'deny',
+        reason: 'Konoha Vault/Secret Perimeter: Tool sanitization check failed while payload carried a shell command or file path; failing closed.'
+      });
+      return;
+    }
+    let activeSession = false;
+    try {
+      activeSession = Boolean(payload && isKonohaSessionActive(payload));
+    } catch {
+      activeSession = true;
+    }
+    if (activeSession) {
       respond({
         decision: 'deny',
         reason: 'Konoha Enforcement: Tool sanitization check failed inside an active Konoha workflow; failing closed.'

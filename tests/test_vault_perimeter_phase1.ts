@@ -327,6 +327,17 @@ async function testAllEightClientHooksInactiveSession(tmpBase: string): Promise<
   assert.strictEqual(agyFallbackBenign.decision, 'deny', 'Antigravity must fail closed even on benign commands without primitives');
   const agyFallbackFile = JSON.parse(spawnSync(process.execPath, ['-r', agyPreload, agyScript], { input: JSON.stringify({ tool_name: 'read_file', tool_input: { Path: '/home/u/.konoha/.vault_key.dpapi' } }), encoding: 'utf8', env: cleanEnv }).stdout);
   assert.strictEqual(agyFallbackFile.decision, 'deny', 'Antigravity must fail closed on file paths without primitives');
+  // Unexpected throw inside try while session is inactive must still fail closed on shell/path payloads
+  const agyThrowPreload = path.join(hookBin, 'throw-primitives.cjs');
+  fs.writeFileSync(agyThrowPreload, "const M = require('node:module'); const orig = M._load; M._load = function(r) { if (String(r).includes('primitives')) return { checkCommandGuardrails: () => null, checkAlwaysOnSecretGuardrails: () => { throw new Error('boom-cmd'); }, isAlwaysOnSecretFilePath: () => { throw new Error('boom-path'); } }; return orig.apply(this, arguments); };", 'utf8');
+  for (const [payload, expected, msg] of [
+    [{ tool_name: 'run_command', tool_input: { CommandLine: 'echo hello' }, prompt: 'normal unrelated prompt' }, 'deny', 'Antigravity outer catch must fail closed on shell command outside Konoha session'],
+    [{ tool_name: 'read_file', tool_input: { Path: '/tmp/sample.txt' }, prompt: 'normal unrelated prompt' }, 'deny', 'Antigravity outer catch must fail closed on file path outside Konoha session'],
+    [{ tool_name: 'web_search', tool_input: { query: 'hello' }, prompt: 'normal unrelated prompt' }, 'allow', 'Antigravity outer catch may allow non-shell/non-path payload outside Konoha session']
+  ] as Array<[Record<string, unknown>, string, string]>) {
+    const res = JSON.parse(spawnSync(process.execPath, ['-r', agyThrowPreload, agyScript], { input: JSON.stringify(payload), encoding: 'utf8', env: cleanEnv }).stdout);
+    assert.strictEqual(res.decision, expected, msg);
+  }
 
   // Cursor client hook
   const cursorScript = path.join(hookBin, 'konoha-cursor-hook.js');

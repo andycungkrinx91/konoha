@@ -32,10 +32,60 @@ const FORBIDDEN_SECRET_REFLECTION_BINS = new Set<string>([
 
 const FORBIDDEN_SECRET_INTERPRETER_PREFIX_RE = /^(?:python|node|ruby|perl|php|bash|pwsh|powershell|lua|bun|deno)/i;
 
-const SSH_VALUE_FLAGS = new Set<string>([
-  '-b', '-B', '-c', '-D', '-E', '-e', '-F', '-I', '-i', '-J',
-  '-L', '-l', '-m', '-O', '-o', '-P', '-p', '-Q', '-R', '-S', '-W', '-w'
-]);
+interface SshToolFlagSpec {
+  readonly bool: ReadonlySet<string>;
+  readonly value: ReadonlySet<string>;
+  readonly forwardValue: ReadonlySet<string>;
+  readonly blocked: Readonly<Record<string, string>>;
+}
+
+const SSH_SHARED_BLOCKED: Readonly<Record<string, string>> = {
+  F: 'Custom SSH config (-F) is forbidden by vault policy.',
+  i: 'Agent-supplied SSH identity (-i) is forbidden by vault policy.',
+  E: 'SSH debug log file (-E) is forbidden by vault policy.',
+  W: 'SSH stdio forwarding (-W) is forbidden by vault policy.',
+  J: 'SSH ProxyJump (-J) is forbidden by vault policy.',
+  A: 'SSH agent forwarding (-A) is forbidden by vault policy.',
+  v: 'Verbose SSH tracing (-v) is forbidden by vault policy.'
+};
+
+const SSH_TOOL_SPECS: Readonly<Record<string, SshToolFlagSpec>> = {
+  ssh: {
+    bool: new Set(['4', '6', 'a', 'C', 'f', 'g', 'K', 'k', 'N', 'n', 'q', 's', 'T', 't', 'V', 'X', 'x', 'Y', 'y']),
+    value: new Set(['B', 'b', 'c', 'e', 'l', 'm', 'O', 'Q', 'p', 'w']),
+    forwardValue: new Set(['L', 'R', 'D']),
+    blocked: {
+      ...SSH_SHARED_BLOCKED,
+      S: 'ssh control/PKCS11 flag (-S) is forbidden by vault policy.',
+      M: 'ssh control/PKCS11 flag (-M) is forbidden by vault policy.',
+      I: 'ssh control/PKCS11 flag (-I) is forbidden by vault policy.'
+    }
+  },
+  scp: {
+    bool: new Set(['3', '4', '6', 'B', 'C', 'O', 'p', 'q', 'R', 'r', 's', 'T']),
+    value: new Set(['c', 'l', 'P']),
+    forwardValue: new Set(),
+    blocked: {
+      ...SSH_SHARED_BLOCKED,
+      S: 'scp custom program (-S) is forbidden by vault policy.',
+      D: 'scp custom SFTP server (-D) is forbidden by vault policy.'
+    }
+  },
+  sftp: {
+    bool: new Set(['4', '6', 'a', 'C', 'f', 'N', 'p', 'q', 'r']),
+    value: new Set(['B', 'c', 'l', 'P']),
+    forwardValue: new Set(),
+    blocked: {
+      ...SSH_SHARED_BLOCKED,
+      S: 'sftp custom program (-S) is forbidden by vault policy.',
+      b: 'sftp batch file (-b) is forbidden by vault policy.',
+      D: 'sftp custom SFTP server (-D) is forbidden by vault policy.',
+      s: 'sftp custom subsystem (-s) is forbidden by vault policy.'
+    }
+  }
+};
+
+const RSYNC_SHORT_VALUE_FLAGS = new Set<string>(['B', 'f', 'T', 'M', '@']);
 
 const RSYNC_VALUE_FLAGS = new Set<string>([
   '-e', '--rsh', '--rsync-path', '-B', '--block-size', '--bwlimit', '--max-size', '--min-size',
@@ -95,10 +145,80 @@ export function parseRemoteSpecHost(arg: string, tool: string, positionalIdx: nu
   return null;
 }
 
-export function collectSshPositionalArgs(tool: string, args: readonly string[]): string[] {
+function stepRsyncFlag(tok: string): { error: string | null; consumeNext: boolean } {
+  if (tok.startsWith('--')) {
+    const lower = tok.toLowerCase();
+    if (lower === '--rsh' || lower.startsWith('--rsh=')) {
+      return { error: 'Custom rsync remote shell (-e / --rsh) is forbidden by vault policy.', consumeNext: false };
+    }
+    if (lower === '--rsync-path' || lower.startsWith('--rsync-path=')) {
+      return { error: 'Custom --rsync-path is forbidden by vault policy.', consumeNext: false };
+    }
+    const blockedLong = RSYNC_BLOCKED_LONG_FLAGS.find((f) => lower === f || lower.startsWith(`${f}=`));
+    if (blockedLong) {
+      return { error: `rsync ${blockedLong} flag is forbidden by vault anti-exfiltration policy.`, consumeNext: false };
+    }
+    const eq = tok.indexOf('=');
+    const flagName = eq === -1 ? lower : lower.slice(0, eq);
+    return { error: null, consumeNext: eq === -1 && RSYNC_VALUE_FLAGS.has(flagName) };
+  }
+  for (let j = 1; j < tok.length; j += 1) {
+    const ch = tok[j];
+    if (ch === 'e') {
+      return { error: 'Custom rsync remote shell (-e / --rsh) is forbidden by vault policy.', consumeNext: false };
+    }
+    if (RSYNC_SHORT_VALUE_FLAGS.has(ch)) {
+      return { error: null, consumeNext: j === tok.length - 1 };
+    }
+  }
+  return { error: null, consumeNext: false };
+}
+
+function stepSshShortBundle(
+  tool: string,
+  spec: SshToolFlagSpec,
+  tok: string,
+  args: readonly string[],
+  idx: number,
+  allowPortForward: boolean
+): { error: string | null; consumeNext: boolean } {
+  if (tok.startsWith('--')) {
+    return { error: `Unsupported or dangerous ${tool} flag "${tok}" is forbidden by vault policy.`, consumeNext: false };
+  }
+  for (let j = 1; j < tok.length; j += 1) {
+    const ch = tok[j];
+    if (spec.blocked[ch]) {
+      return { error: spec.blocked[ch], consumeNext: false };
+    }
+    if (ch === 'o') {
+      const val = j < tok.length - 1 ? tok.slice(j + 1) : (args[idx + 1] ?? '');
+      return { error: checkSshOptionValue(val, allowPortForward), consumeNext: j === tok.length - 1 };
+    }
+    if (spec.forwardValue.has(ch)) {
+      if (!allowPortForward) {
+        return { error: `SSH port-forwarding flag (-${ch}) is forbidden unless explicitly permitted.`, consumeNext: false };
+      }
+      return { error: null, consumeNext: j === tok.length - 1 };
+    }
+    if (spec.value.has(ch)) {
+      return { error: null, consumeNext: j === tok.length - 1 };
+    }
+    if (!spec.bool.has(ch)) {
+      return { error: `Unsupported or dangerous ${tool} short flag "${tok}" (-${ch}) is forbidden by vault policy.`, consumeNext: false };
+    }
+  }
+  return { error: null, consumeNext: false };
+}
+
+function scanSshArgs(
+  tool: string,
+  args: readonly string[],
+  allowPortForward: boolean
+): { positional: string[]; error: string | null } {
   const positional: string[] = [];
-  const valueFlags = tool === 'rsync' ? RSYNC_VALUE_FLAGS : SSH_VALUE_FLAGS;
   let endOfFlags = false;
+  let firstError: string | null = null;
+  const spec = SSH_TOOL_SPECS[tool] ?? SSH_TOOL_SPECS.ssh;
   for (let i = 0; i < args.length; i += 1) {
     const tok = args[i];
     if (endOfFlags) {
@@ -113,20 +233,17 @@ export function collectSshPositionalArgs(tool: string, args: readonly string[]):
       positional.push(tok);
       continue;
     }
-    if (tok.startsWith('--')) {
-      const eq = tok.indexOf('=');
-      const flagName = (eq === -1 ? tok : tok.slice(0, eq)).toLowerCase();
-      if (eq === -1 && valueFlags.has(flagName)) {
-        i += 1;
-      }
-      continue;
-    }
-    if (valueFlags.has(tok)) {
-      i += 1;
-      continue;
-    }
+    const step = tool === 'rsync'
+      ? stepRsyncFlag(tok)
+      : stepSshShortBundle(tool, spec, tok, args, i, allowPortForward);
+    if (step.error && !firstError) firstError = step.error;
+    if (step.consumeNext) i += 1;
   }
-  return positional;
+  return { positional, error: firstError };
+}
+
+export function collectSshPositionalArgs(tool: string, args: readonly string[]): string[] {
+  return scanSshArgs(tool, args, true).positional;
 }
 
 export function checkSshArgs(
@@ -136,69 +253,9 @@ export function checkSshArgs(
   expectedTargetHost: string,
   allowPortForward: boolean
 ): string | null {
-  for (let i = 0; i < args.length; i += 1) {
-    const tok = args[i];
-    const lower = tok.toLowerCase();
-    if (tool === 'rsync') {
-      if (tok === '-e' || tok.startsWith('-e') || lower === '--rsh' || lower.startsWith('--rsh=')) {
-        return 'Custom rsync remote shell (-e / --rsh) is forbidden by vault policy.';
-      }
-      if (lower === '--rsync-path' || lower.startsWith('--rsync-path=')) {
-        return 'Custom --rsync-path is forbidden by vault policy.';
-      }
-      const blockedLong = RSYNC_BLOCKED_LONG_FLAGS.find((f) => lower === f || lower.startsWith(`${f}=`));
-      if (blockedLong) {
-        return `rsync ${blockedLong} flag is forbidden by vault anti-exfiltration policy.`;
-      }
-    }
-    if ((tool === 'scp' || tool === 'sftp') && (tok === '-S' || tok.startsWith('-S') || /^-[A-Za-z]*S/.test(tok))) {
-      return `${tool} custom program (-S) is forbidden by vault policy.`;
-    }
-    if (tool === 'sftp' && (tok === '-b' || tok.startsWith('-b') || /^-[A-Za-z]*b/.test(tok))) {
-      return 'sftp batch file (-b) is forbidden by vault policy.';
-    }
-    if (tok === '-o') {
-      const next = args[i + 1] || '';
-      const err = checkSshOptionValue(next, allowPortForward);
-      if (err) return err;
-      i += 1;
-      continue;
-    }
-    if (tok.startsWith('-o') && tok.length > 2) {
-      const err = checkSshOptionValue(tok.slice(2), allowPortForward);
-      if (err) return err;
-      continue;
-    }
-    if (tool === 'ssh' && !tok.startsWith('--') && /^-[A-Za-z0-9]*[SMI]/.test(tok)) {
-      return `ssh control/PKCS11 flag (${tok}) is forbidden by vault policy.`;
-    }
-    if (tok.startsWith('-F') || (tool !== 'rsync' && /^-[A-Za-z]*F/.test(tok))) {
-      return 'Custom SSH config (-F) is forbidden by vault policy.';
-    }
-    if (tok.startsWith('-i') || (tool !== 'rsync' && /^-[A-Za-z]*i/.test(tok))) {
-      return 'Agent-supplied SSH identity (-i) is forbidden by vault policy.';
-    }
-    if (tok.startsWith('-E') || (tool !== 'rsync' && /^-[A-Za-z]*E/.test(tok))) {
-      return 'SSH debug log file (-E) is forbidden by vault policy.';
-    }
-    if (tok.startsWith('-W') || (tool !== 'rsync' && /^-[A-Za-z]*W/.test(tok))) {
-      return 'SSH stdio forwarding (-W) is forbidden by vault policy.';
-    }
-    if (tok.startsWith('-J') || (tool !== 'rsync' && /^-[A-Za-z]*J/.test(tok))) {
-      return 'SSH ProxyJump (-J) is forbidden by vault policy.';
-    }
-    if (tool !== 'rsync' && /^-[A-Za-z]*A[A-Za-z]*$/.test(tok)) {
-      return 'SSH agent forwarding (-A) is forbidden by vault policy.';
-    }
-    if (tool !== 'rsync' && /^-[A-Za-z]*v[A-Za-z]*$/.test(tok)) {
-      return 'Verbose SSH tracing (-v) is forbidden by vault policy.';
-    }
-    if (!allowPortForward && (/^-[LRD]$/.test(tok) || /^-[LRD].+/.test(tok))) {
-      return `SSH port-forwarding flag (${tok.slice(0, 2)}) is forbidden unless explicitly permitted.`;
-    }
-  }
+  const { positional, error } = scanSshArgs(tool, args, allowPortForward);
+  if (error) return error;
 
-  const positional = collectSshPositionalArgs(tool, args);
   for (let idx = 0; idx < positional.length; idx += 1) {
     const host = parseRemoteSpecHost(positional[idx], tool, idx);
     if (!host) continue;
@@ -340,6 +397,23 @@ export function checkTerraformArgs(args: readonly string[], cwd?: string): strin
   return null;
 }
 
+const SQL_URI_EXTRACT_RE = /(?:postgres(?:ql)?|mysqlx?):\/\/[^\s'"]+/gi;
+const SQL_CONNINFO_HOST_RE = /(?<=^|[\s?&;,'"])host(?:addr)?\s*=\s*(?:(['"])([^'"]+)\1|([^\s'"&]+))/gi;
+
+function collectSqlHostsFromValue(raw: string, hosts: string[]): void {
+  for (const match of raw.matchAll(SQL_URI_EXTRACT_RE)) {
+    hosts.push(extractTargetHost(match[0]));
+  }
+  for (const match of raw.matchAll(SQL_CONNINFO_HOST_RE)) {
+    const rawHost = (match[2] ?? match[3] ?? '').trim();
+    if (!rawHost) continue;
+    for (const part of rawHost.split(',')) {
+      const cleaned = part.trim();
+      if (cleaned) hosts.push(extractTargetHost(cleaned));
+    }
+  }
+}
+
 export function extractSqlHostsFromArgs(args: readonly string[]): string[] {
   const hosts: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
@@ -359,14 +433,23 @@ export function extractSqlHostsFromArgs(args: readonly string[]): string[] {
       hosts.push(extractTargetHost(tok.slice('--host='.length)));
       continue;
     }
-    if (/^(?:postgres(?:ql)?|mysqlx?):\/\//i.test(tok)) {
-      hosts.push(extractTargetHost(tok));
+    if (tok === '-c' || lower === '--command' || tok === '-e' || lower === '--execute') {
+      i += 1;
       continue;
     }
-    const connMatch = /(?:^|\s)host(?:addr)?\s*=\s*([^\s'"]+)/i.exec(tok);
-    if (connMatch) {
-      hosts.push(extractTargetHost(connMatch[1]));
+    if (tok.startsWith('-c') || lower.startsWith('--command=') || tok.startsWith('-e') || lower.startsWith('--execute=')) {
+      continue;
     }
+    if (tok === '-d' || lower === '--dbname') {
+      const val = (args[i + 1] || '').trim();
+      if (val) collectSqlHostsFromValue(val, hosts);
+      i += 1;
+      continue;
+    }
+    const val = tok.startsWith('-d') && tok.length > 2
+      ? tok.slice(2).trim()
+      : (lower.startsWith('--dbname=') ? tok.slice('--dbname='.length).trim() : tok);
+    collectSqlHostsFromValue(val, hosts);
   }
   return hosts;
 }
