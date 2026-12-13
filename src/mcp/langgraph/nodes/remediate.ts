@@ -1,6 +1,7 @@
 'use strict';
 
 import fs = require('fs');
+import path = require('path');
 import workflowCommon = require('../../workflow_common');
 import circuitBreaker = require('@konoha/kernel');
 import budget = require('../budget');
@@ -20,6 +21,31 @@ export interface RemediateNodeConfig {
   configurable?: {
     thread_id?: string;
   };
+}
+
+/**
+ * Clear stale failed security/slop gate caches so a remediated execution cycle
+ * always re-scans the updated workspace instead of short-circuiting on cycle-0 failures.
+ */
+export function clearFailedGateCacheOnRemediate(status: Record<string, unknown>, taskDir = ''): void {
+  const staleReview = status.akatsuki_review as { gate_decision?: unknown } | undefined;
+  const staleGate = (status.akatsuki_gate || status.akatsuki_final_gate) as { passed?: unknown } | undefined;
+  if ((staleReview && staleReview.gate_decision !== 'passed') || (staleGate && staleGate.passed !== true)) {
+    delete status.akatsuki_review;
+    delete status.akatsuki_gate;
+    delete status.akatsuki_final_gate;
+    delete status.blue_mode_before_kage_verified;
+    if (taskDir) {
+      const reviewArtifact = path.join(taskDir, 'akatsuki_review.json');
+      if (fs.existsSync(reviewArtifact)) fs.unlinkSync(reviewArtifact);
+    }
+  }
+  if (status.ai_slop_clean === false) {
+    delete status.aislop_gate;
+    delete status.ai_slop_clean;
+    delete status.ai_slop_findings;
+    delete status.ai_slop_error;
+  }
 }
 
 export async function remediateNode(
@@ -61,6 +87,7 @@ export async function remediateNode(
   }
 
   status.phase = 'execute';
+  clearFailedGateCacheOnRemediate(status, taskDir);
   let pendingAgent = '';
   let resetCount = 0;
   if (Array.isArray(status.tasks)) {

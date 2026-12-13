@@ -63,7 +63,7 @@ interface ExecuteConfig {
 
 const fs = require('fs');
 const { resolveWorkflowNodeStatus, saveWorkflowStatus } = require('../../workflow_common');
-const { globalCircuitRegistry } = require('@konoha/kernel');
+const { globalCircuitRegistry, normalizeAgentName, getActiveClient } = require('@konoha/kernel');
 const {
   superviseLifecycleStage,
   evaluateWorkerTurnAsync,
@@ -71,9 +71,8 @@ const {
   formatSteerInjectionBlock
 } = require('../../../workflow/kage-reviewer/advisor_monitor');
 const { runAkatsukiFinalGate } = require('../../../workflow/akatsuki/workflows');
+const { clearFailedGateCacheOnRemediate } = require('./remediate');
 const { runMcpAgentAsync } = require('../../memory_subagent_runner');
-const { normalizeAgentName } = require('@konoha/kernel');
-const { getActiveClient } = require('@konoha/kernel');
 const { detectActiveClient, resolveFirstSpawnClient } = require('../../client_detection');
 const { finalizeNodeResult } = require('../budget');
 const { getSliceExecutor, getSubagentSpawner } = require('../slice_executor_registry');
@@ -483,15 +482,12 @@ function _tryMergeActiveParallelGroup(status: ExecuteStatus): { ok: boolean; err
 }
 
 function _runMandatoryAkatsukiPreReview(status: ExecuteStatus, state: ExecuteState, taskDir: string): unknown {
-  if (state.skipAkatsukiBlueMode || status.skip_akatsuki_blue_mode) {
-    return;
-  }
+  if (state.skipAkatsukiBlueMode || status.skip_akatsuki_blue_mode) return;
   const projectPath = state.projectPath || status.project_path || process.cwd();
+  const effectiveTaskDir = taskDir || state.taskDir || status.task_dir || '';
   try {
-    runAkatsukiFinalGate(projectPath, status, {
-      taskDir: taskDir || state.taskDir || status.task_dir || null,
-      skip_if_not_applicable: false
-    });
+    if (typeof status.slop_cycles === 'number' && status.slop_cycles > 0) clearFailedGateCacheOnRemediate(status, effectiveTaskDir);
+    runAkatsukiFinalGate(projectPath, status, { taskDir: effectiveTaskDir || null, skip_if_not_applicable: false });
   } catch (err) {
     status.akatsuki_gate = {
       gate: 'akatsuki_security',

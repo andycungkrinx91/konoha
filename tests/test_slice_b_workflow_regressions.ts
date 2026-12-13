@@ -388,3 +388,53 @@ test('Bug #11 & #12: hitl_picker and todo_walkthrough_sync normalize aliases, ad
   assert.ok(Array.isArray(agyDir.native_payload.update_steps_payload.steps));
   assert.ok(String(agyDir.native_payload.cli_fallback).includes('update_steps'));
 });
+
+test('Bug #13: remediateNode & executeNode clear stale failed Akatsuki gate cache so remediation re-scans cleanly', async () => {
+  const wsDir = mkTmp('konoha-b13-ws-');
+  const taskDir = mkTmp('konoha-b13-task-');
+  fs.mkdirSync(path.join(wsDir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(wsDir, 'src', 'app.ts'), 'export function run() { try { return 1; } catch {} }\n', 'utf8');
+
+  const reviewPath = path.join(taskDir, 'akatsuki_review.json');
+  const failedReview = { gate_decision: 'failed', mode: 'blue', critical_count: 0, high_count: 1, findings: [{ id: 'SUPPRESSED_EMPTY_CATCH', severity: 'high' }] };
+  fs.writeFileSync(reviewPath, JSON.stringify(failedReview), 'utf8');
+  saveWorkflowStatus(taskDir, {
+    task_id: 'b13_rem',
+    project_path: wsDir,
+    phase: 'review',
+    selected_agent: 'anbu',
+    slop_cycles: 0,
+    remediation_reason: 'akatsuki_blue_mode_failed',
+    akatsuki_review: failedReview,
+    akatsuki_gate: { gate: 'akatsuki_security', mode: 'blue', decision: 'failed', passed: false },
+    akatsuki_final_gate: { gate: 'akatsuki_security', mode: 'blue', decision: 'failed', passed: false },
+    tasks: [{ id: 'task_1', agent: 'anbu', task: 'Fix hidden catch', status: 'completed' }]
+  });
+
+  const remRes = await remediateNode({ taskDir, threadId: 'b13-thread' });
+  const remStatus = remRes.status as Record<string, any>;
+  assert.equal(remStatus.akatsuki_review, undefined, 'remediateNode must clear stale failed akatsuki_review');
+  assert.equal(remStatus.akatsuki_gate, undefined, 'remediateNode must clear stale failed akatsuki_gate');
+  assert.equal(remStatus.akatsuki_final_gate, undefined, 'remediateNode must clear stale failed akatsuki_final_gate');
+  assert.equal(fs.existsSync(reviewPath), false, 'remediateNode must remove stale failed akatsuki_review.json');
+
+  // Fix workspace file, simulate remediation_1 completion, and verify executeNode re-scans and passes
+  fs.writeFileSync(path.join(wsDir, 'src', 'app.ts'), 'export function run() { try { return 1; } catch (err) { throw err; } }\n', 'utf8');
+  remStatus.tasks = remStatus.tasks.map((t: Record<string, any>) => ({ ...t, status: 'completed' }));
+  // Re-inject a stale failed review like an in-flight checkpoint would, proving executeNode ALSO defensively invalidates on slop_cycles > 0
+  remStatus.akatsuki_review = failedReview;
+  remStatus.akatsuki_gate = { gate: 'akatsuki_security', mode: 'blue', decision: 'failed', passed: false };
+  saveWorkflowStatus(taskDir, remStatus);
+
+  const execRes = await executeNode({
+    taskDir,
+    projectPath: wsDir,
+    prompt: 'Fix hidden catch in app.ts',
+    skipAkatsukiBlueMode: false
+  }) as Record<string, any>;
+  const afterExec = execRes.status as Record<string, any>;
+  assert.equal(afterExec.akatsuki_gate?.passed, true, 'executeNode must re-scan after remediation and pass on clean code');
+
+  rmSyncWithRetry(wsDir, { recursive: true, force: true });
+  rmSyncWithRetry(taskDir, { recursive: true, force: true });
+});
