@@ -1423,7 +1423,7 @@
     },
     {
       "name": "migrate_skills",
-      "description": "Re-index skills into SQLite FTS5 for ranked search and reranking. Optional: `find_skill`, `get_skill`, and `list_skills` already read the project skill tree alongside the database.",
+      "description": "Re-index skills into SQLite FTS5 for ranked search. Optional: `find_skill`, `get_skill`, and `list_skills` also read the project skill tree.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1746,7 +1746,7 @@
     },
     {
       "name": "qa_e2e_run",
-      "description": "Runs Playwright end-to-end regression suites in a target project with JSON reporting and returns a compact, capped execution summary under 2,000 characters with a verifiable run_id.",
+      "description": "Run Playwright E2E regression suites with JSON reporting; returns a compact summary under 2,000 chars with a verifiable run_id.",
       "inputSchema": {
         "type": "object",
         "properties": {
