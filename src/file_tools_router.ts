@@ -6,7 +6,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getToolEntry, loadManifest } from './mcp/manifest';
+import { loadWorkspacePackage } from './workspace_pkg';
 const MCP_MANIFEST = loadManifest();
+const { swallow } = loadWorkspacePackage<{ swallow: <T>(err: T, site: string) => T }>(
+  '@konoha/kernel/swallowed_error',
+  'kernel'
+);
 
 import {
   isIdeInstallationDirectory,
@@ -264,7 +269,9 @@ function _formatSkillToolText(raw: unknown): { text: string; isError: boolean } 
       parsed !== null &&
       (Boolean(parsed.error) || parsed.status === 'error' || parsed.ok === false)
     );
-  } catch (_) { /* non-JSON tool output */ }
+  } catch (err) {
+    swallow(err, 'file_tools_router:formatSkillToolText');
+  }
   return { text, isError };
 }
 
@@ -509,7 +516,6 @@ export function validateInstall(): string[] {
   if (!fs.existsSync(path.join(__dirname, mcpEntry))) {
     errors.push(`${mcpEntry} missing`);
   }
-  const { loadWorkspacePackage } = require('./workspace_pkg') as typeof import('./workspace_pkg');
   const pkgRoot = loadWorkspacePackage<{ resolvePackageRoot: (d: string) => string }>(
     '@konoha/kernel/host_module_loader',
     'kernel'

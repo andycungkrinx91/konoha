@@ -15,6 +15,7 @@ import type {
   VaultTokenPayload,
   VaultUsernamePasswordPayload
 } from '@konoha/contracts';
+import { swallow } from '@konoha/kernel';
 import { validateHttpTargetUrl } from './ssrf.js';
 import type { DnsLookupFn } from './ssrf.js';
 
@@ -143,6 +144,18 @@ function stripBodyHeaders(headers: Record<string, string>): void {
   }
 }
 
+async function cancelBodySafely(
+  body: { cancel: () => Promise<unknown> } | null | undefined,
+  site: string
+): Promise<void> {
+  if (!body) return;
+  try {
+    await body.cancel();
+  } catch (err) {
+    swallow(err, site);
+  }
+}
+
 async function readCappedFetchBody(res: Response): Promise<string> {
   if (!res.body) {
     const rawBuf = Buffer.from(await res.arrayBuffer());
@@ -164,7 +177,7 @@ async function readCappedFetchBody(res: Response): Promise<string> {
         if (remaining > 0) chunks.push(chunk.subarray(0, remaining));
         totalBytes = MAX_HTTP_BODY_BYTES;
         truncated = true;
-        await reader.cancel().catch(() => undefined);
+        await cancelBodySafely(reader, 'http_injector#cancelTruncatedBody');
         break;
       }
       chunks.push(chunk);
@@ -375,7 +388,7 @@ export async function executeHttpVaultRequest(
         signal: AbortSignal.timeout(hopRemainingMs)
       });
       if (isRedirectStatus(res.status)) {
-        await res.body?.cancel().catch(() => undefined);
+        await cancelBodySafely(res.body, 'http_injector#cancelRedirectBody');
         hopRes = {
           status: res.status,
           statusText: res.statusText || '',

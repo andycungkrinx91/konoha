@@ -15,6 +15,7 @@ import os = require('os');
 import salvageMod = require('./db_recovery_salvage.js');
 import vaultSidecarsMod = require('./vault_sidecars.js');
 import { resolveKernelRepoRoot } from './host_module_loader.js';
+import { swallow } from './swallowed_error.js';
 
 type SwallowedErrorMod = typeof import('./swallowed_error.js');
 
@@ -166,13 +167,15 @@ function inspectExistingTargetFile(resolved: string, rawPath: string, options: V
   } catch (err) {
     const e = err as CodedErr;
     if (e && e.code === 'ENOENT') {
-      return options.mustExist
-        ? { ok: false, code: 'FILE_NOT_FOUND', reason: `Database file does not exist: ${rawPath}` }
-        : { ok: true, resolved };
+      if (options.mustExist) {
+        return { ok: false, code: 'FILE_NOT_FOUND', reason: `Database file does not exist: ${rawPath}` };
+      }
+    } else {
+      return { ok: false, code: 'INVALID_PATH', reason: `Cannot stat path ${rawPath}: ${e.message}` };
     }
-    return { ok: false, code: 'INVALID_PATH', reason: `Cannot stat path ${rawPath}: ${e.message}` };
   }
 
+  if (!lstat) return { ok: true, resolved };
   if (lstat.isSymbolicLink()) return { ok: false, code: 'SYMLINK_REJECTED', reason: `Symbolic link database file is not permitted: ${resolved}` };
   if (!lstat.isFile()) return { ok: false, code: 'NOT_REGULAR_FILE', reason: `Database path is not a regular file: ${resolved}` };
   const uid = typeof process.getuid === 'function' ? process.getuid() : 0;
@@ -256,7 +259,7 @@ function checkIntegrity(dbPath: string): IntegrityCheckResult {
     const msg = err instanceof Error ? err.message : '';
     return { ok: false, status: 'CORRUPTED', details: [msg || 'SQLite open/pragma execution failed'] };
   } finally {
-    if (db && db.isOpen) { try { db.close(); } catch (_) { /* best-effort cleanup */ } }
+    if (db && db.isOpen) { try { db.close(); } catch (err) { swallow(err, 'db_recovery#checkIntegrityClose'); } }
   }
 }
 
@@ -284,7 +287,7 @@ function findLatestVerifiedBackup(dbPath: string): string | null {
 
   const backupDir = path.join(path.dirname(resolvedDb), 'backups');
   if (!fs.existsSync(backupDir)) return null;
-  try { if (fs.lstatSync(backupDir).isSymbolicLink()) return null; } catch (_) { return null; }
+  try { if (fs.lstatSync(backupDir).isSymbolicLink()) return null; } catch (err) { swallow(err, 'db_recovery#backupDirStat'); return null; }
 
   let candidates: string[] = [];
   try {
@@ -293,7 +296,8 @@ function findLatestVerifiedBackup(dbPath: string): string | null {
       .map((f) => path.join(backupDir, f))
       .filter((p) => validateDatabasePath(p, { mustExist: true }).ok)
       .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'db_recovery#listBackups');
     return null;
   }
 
@@ -338,7 +342,7 @@ function acquireRecoveryLock(targetPath: string): () => void {
       const st = fs.lstatSync(lockPath);
       if (!st.isSymbolicLink() && Date.now() - st.mtimeMs > LOCK_STALE_MS) fs.unlinkSync(lockPath);
     }
-  } catch (_) { /* ignore stale probe error */ }
+  } catch (err) { swallow(err, 'db_recovery#staleLockProbe'); }
 
   let fd: number | null = null;
   try {
@@ -349,13 +353,13 @@ function acquireRecoveryLock(targetPath: string): () => void {
     if (e && e.code === 'EEXIST') throw new Error(`CONCURRENT_RECOVERY_LOCKED: Another recovery operation holds lock ${lockPath}`);
     throw new Error(`RECOVERY_LOCK_FAILED: Cannot acquire lock in ${path.dirname(targetPath)}: ${e.message}`);
   } finally {
-    if (fd !== null) { try { fs.closeSync(fd); } catch (_) { /* ignore */ } }
+    if (fd !== null) { try { fs.closeSync(fd); } catch (err) { swallow(err, 'db_recovery#lockFdClose'); } }
   }
 
   ACTIVE_IN_PROCESS_LOCKS.add(normKey);
   return function releaseLock(): void {
     ACTIVE_IN_PROCESS_LOCKS.delete(normKey);
-    try { if (fs.existsSync(lockPath)) fs.unlinkSync(lockPath); } catch (_) { /* best-effort lock cleanup */ }
+    try { if (fs.existsSync(lockPath)) fs.unlinkSync(lockPath); } catch (err) { swallow(err, 'db_recovery#releaseLock'); }
   };
 }
 
@@ -367,7 +371,7 @@ function archiveDatabaseWithSidecars(dbPath: string): string | null {
   fs.renameSync(dbPath, archivePath);
   for (const suffix of ['-wal', '-shm', '-journal']) {
     const sidecar = `${dbPath}${suffix}`;
-    if (fs.existsSync(sidecar)) { try { fs.renameSync(sidecar, `${archivePath}${suffix}`); } catch (_) { /* ignore */ } }
+    if (fs.existsSync(sidecar)) { try { fs.renameSync(sidecar, `${archivePath}${suffix}`); } catch (err) { swallow(err, 'db_recovery#archiveSidecar'); } }
   }
   return archivePath;
 }
@@ -517,7 +521,7 @@ function restoreDatabase(options: RestoreDatabaseOptions): RestoreDatabaseResult
     stagingDir = fs.mkdtempSync(path.join(path.dirname(resolvedTarget), '.konoha-recovery-stage-'));
     return executeStagedRestore(stagingDir, resolvedDb, resolvedTarget, chosenBackup, options);
   } finally {
-    try { if (stagingDir && fs.existsSync(stagingDir)) fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (_) { /* ignore */ }
+    try { if (stagingDir && fs.existsSync(stagingDir)) fs.rmSync(stagingDir, { recursive: true, force: true }); } catch (err) { swallow(err, 'db_recovery#stagingCleanup'); }
     releaseLock();
   }
 }
@@ -576,7 +580,7 @@ function checkDatabase(dbPath: string): DatabaseHealthReport {
     report.ok = false;
     report.integrity = `${report.integrity}: ${err instanceof Error ? err.message : String(err)}`;
   } finally {
-    if (db) { try { db.close(); } catch (_) { /* non-fatal */ } }
+    if (db) { try { db.close(); } catch (err) { swallow(err, 'db_recovery#checkDatabaseClose'); } }
   }
   return report;
 }

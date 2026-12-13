@@ -20,6 +20,7 @@ import type { VaultKeyProviderMode } from '@konoha/contracts';
 import { zeroBuffer, zeroBuffers } from '@konoha/primitives';
 import { getKeyFilePath, getVaultKey, restrictWindowsFileAcl } from './crypto_vault.js';
 import { findExecutableOnPath } from './platform_utils.js';
+import { swallow } from './swallowed_error.js';
 
 const KEY_LENGTH = 32;
 const SALT_LENGTH = 32;
@@ -346,8 +347,9 @@ function createDarwinKeychainAdapter(account: string): VaultKeychainAdapter {
         execFileSync('security', ['delete-generic-password', '-s', KEYCHAIN_SERVICE, '-a', account], {
           stdio: 'ignore'
         });
-      } catch {
+      } catch (err) {
         // Key entry may already be absent.
+        swallow(err, 'vault_key_provider#macos_delete_master_key');
       }
     }
   };
@@ -411,8 +413,9 @@ function createLinuxKeychainAdapter(account: string): VaultKeychainAdapter {
         execFileSync(bin, ['clear', 'service', KEYCHAIN_SERVICE, 'account', account], {
           stdio: 'ignore'
         });
-      } catch {
+      } catch (err) {
         // Key entry may already be absent.
+        swallow(err, 'vault_key_provider#linux_delete_master_key');
       }
     }
   };

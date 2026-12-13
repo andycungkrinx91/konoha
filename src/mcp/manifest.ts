@@ -37,14 +37,15 @@ function _indexTools(manifest: McpToolManifest): Map<string, ManifestToolEntry> 
 }
 
 function _readManifestFromDisk(): McpToolManifest {
+  const errors: string[] = [];
   const fastLocal = path.resolve(__dirname, '..', '..', '..', 'src', 'mcp_tool_manifest.json');
   const fastSibling = path.join(__dirname, '..', 'mcp_tool_manifest.json');
   for (const candidate of [fastLocal, fastSibling]) {
     if (!fs.existsSync(candidate)) continue;
     try {
       return JSON.parse(fs.readFileSync(candidate, 'utf8')) as McpToolManifest;
-    } catch {
-      /* unreadable candidate: fall through to package root scan */
+    } catch (err) {
+      errors.push(`${candidate}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -70,9 +71,12 @@ function _readManifestFromDisk(): McpToolManifest {
     if (!fs.existsSync(candidate)) continue;
     try {
       return JSON.parse(fs.readFileSync(candidate, 'utf8')) as McpToolManifest;
-    } catch {
-      /* unreadable candidate: fall through to the next one */
+    } catch (err) {
+      errors.push(`${candidate}: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+  if (errors.length > 0) {
+    console.warn(`[mcp/manifest] Failed to load manifest candidate(s): ${errors.join('; ')}`);
   }
   return { protocol_versions: ['2024-11-05'], tools: [] };
 }

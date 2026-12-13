@@ -80,12 +80,12 @@ function _migrateLegacySkillsDb(dir: string, targetPath: string): void {
   try {
     fs.copyFileSync(legacyPath, targetPath);
     if (fs.existsSync(legacyPath + '-wal')) {
-      try { fs.copyFileSync(legacyPath + '-wal', targetPath + '-wal'); } catch (_) { /* intentional best-effort fallback */ }
+      try { fs.copyFileSync(legacyPath + '-wal', targetPath + '-wal'); } catch (err) { swallow(err, 'db#migrateLegacyWal'); }
     }
     if (fs.existsSync(legacyPath + '-shm')) {
-      try { fs.copyFileSync(legacyPath + '-shm', targetPath + '-shm'); } catch (_) { /* intentional best-effort fallback */ }
+      try { fs.copyFileSync(legacyPath + '-shm', targetPath + '-shm'); } catch (err) { swallow(err, 'db#migrateLegacyShm'); }
     }
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'db#migrateLegacySkillsDb'); }
 }
 
 function _loadVectorSearchExtension(db: Database): void {
@@ -99,7 +99,7 @@ function _loadVectorSearchExtension(db: Database): void {
     if (enabled && typeof vectorSearch.loadVectorExtension === 'function') {
       vectorSearch.loadVectorExtension(db);
     }
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'db#loadVectorSearchExtension'); }
 }
 
 /**
@@ -294,19 +294,19 @@ function rebuildAllFts(conn: Database | null = null): RebuildFtsResult {
     try {
       activeConn.exec("INSERT INTO skills_fts(skills_fts) VALUES('rebuild')");
       rebuiltTables.push('skills_fts');
-    } catch (_) { /* skills_fts may not exist yet */ }
+    } catch (err) { swallow(err, 'db#rebuildSkillsFts'); }
     try {
       activeConn.exec("INSERT INTO persona_memories_fts(persona_memories_fts) VALUES('rebuild')");
       rebuiltTables.push('persona_memories_fts');
-    } catch (_) { /* persona_memories_fts may not exist yet */ }
+    } catch (err) { swallow(err, 'db#rebuildPersonaMemoriesFts'); }
     try {
       activeConn.exec("INSERT INTO code_chunks_fts(code_chunks_fts) VALUES('rebuild')");
       rebuiltTables.push('code_chunks_fts');
-    } catch (_) { /* code_chunks_fts may not exist yet */ }
+    } catch (err) { swallow(err, 'db#rebuildCodeChunksFts'); }
     return { rebuilt: rebuiltTables.length > 0, tables: rebuiltTables };
   } finally {
     if (shouldClose && activeConn) {
-      try { activeConn.close(); } catch (_) { /* ignore close error */ }
+      try { activeConn.close(); } catch (err) { swallow(err, 'db#rebuildFtsClose'); }
     }
   }
 }
@@ -331,7 +331,7 @@ function backupDatabase(
     if (!fs.existsSync(backupDir)) {
       fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
     } else {
-      try { fs.chmodSync(backupDir, 0o700); } catch (_) { /* ignore chmod error */ }
+      try { fs.chmodSync(backupDir, 0o700); } catch (err) { swallow(err, 'db#backupDirChmod'); }
     }
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     dest = path.join(backupDir, `konoha_backup_${timestamp}.db`);
@@ -342,7 +342,7 @@ function backupDatabase(
   if (!fs.existsSync(destDir)) {
     fs.mkdirSync(destDir, { recursive: true, mode: 0o700 });
   } else {
-    try { fs.chmodSync(destDir, 0o700); } catch (_) { /* ignore chmod error */ }
+    try { fs.chmodSync(destDir, 0o700); } catch (err) { swallow(err, 'db#destDirChmod'); }
   }
 
   if (fs.existsSync(dest) && !overwrite) {
@@ -401,7 +401,8 @@ function _getFileInodeIdentity(targetPath: string): string | null {
     const st = fs.statSync(targetPath, { throwIfNoEntry: false });
     if (!st || !st.isFile()) return null;
     return `${st.dev}:${st.ino}`;
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'db#getFileInodeIdentity');
     return null;
   }
 }

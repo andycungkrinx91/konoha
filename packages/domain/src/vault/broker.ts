@@ -28,7 +28,8 @@ import {
   getVaultCredentialMeta,
   isVaultLocked,
   listVaultPolicies,
-  recordVaultAudit
+  recordVaultAudit,
+  swallow
 } from '@konoha/kernel';
 import type { VaultStoreConnection, VaultStoreKeyOptions } from '@konoha/kernel';
 import { evaluateVaultPolicy } from './policy.js';
@@ -321,7 +322,8 @@ export async function runVaultBroker(
   let meta: VaultCredentialMeta | null = null;
   try {
     meta = rawName ? getVaultCredentialMeta(conn, rawName) : null;
-  } catch {
+  } catch (err) {
+    swallow(err, 'vault_broker#getCredentialMeta');
     meta = null;
   }
   if (!meta) {

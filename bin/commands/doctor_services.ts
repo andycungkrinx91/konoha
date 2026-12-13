@@ -30,7 +30,7 @@ interface McpConfigLike {
   [key: string]: unknown;
 }
 const agentManager = require('../../src/agent_manager');
-const { fileExists, dbRecovery } = require('@konoha/kernel');
+const { fileExists, dbRecovery, swallow } = require('@konoha/kernel');
 const {
   HOME,
   DB_PATH,
@@ -210,7 +210,7 @@ function checkMcpConfiguration(context: DoctorContext): void {
     try {
       const config = JSON.parse(fs.readFileSync(MCP_CONFIG_PATH, 'utf-8'));
       mcpHealthy = verifyMcpConfigContent(config, process.execPath);
-    } catch { /* intentional fallback */ }
+    } catch (err) { swallow(err, 'doctor_services:checkMcpConfiguration'); }
   }
 
   if (mcpHealthy) {
@@ -236,7 +236,7 @@ function checkGeminiAndAgentsConfig(context: DoctorContext): void {
     try {
       const content = fs.readFileSync(GEMINI_MD_PATH, 'utf-8');
       if (content.includes('find_skill')) geminiHealthy = true;
-    } catch { /* intentional fallback */ }
+    } catch (err) { swallow(err, 'doctor_services:checkGeminiMd'); }
   }
 
   if (geminiHealthy) {
@@ -258,7 +258,7 @@ function checkGeminiAndAgentsConfig(context: DoctorContext): void {
     try {
       const content = fs.readFileSync(USER_AGENTS_YAML_PATH, 'utf-8');
       if (content.includes('name:') || content.includes('genin')) agentsHealthy = true;
-    } catch { /* intentional fallback */ }
+    } catch (err) { swallow(err, 'doctor_services:checkAgentsYaml'); }
   }
 
   if (agentsHealthy) {
@@ -409,7 +409,8 @@ function restoreKageAntislopSkill(context: DoctorContext): boolean {
     context.incrementRepairs();
     context.record('Anti-Slop Gate (Kage)', 'REPAIRED', 'Restored and registered anti-slop skill for Kage reviewer');
     return true;
-  } catch {
+  } catch (err) {
+    swallow(err, 'doctor_services:restoreKageAntislopSkill');
     return false;
   }
 }
@@ -465,7 +466,7 @@ function inspectGovernanceConn(conn: DbConn, context: DoctorContext): void {
     checkCrossProviderReview(conn, context);
     checkAntiSlopGate(conn, context);
   } finally {
-    try { conn.close(); } catch (_) { /* intentional fallback */ }
+    try { conn.close(); } catch (err) { swallow(err, 'doctor_services:inspectGovernanceConn:close'); }
   }
 }
 
@@ -570,7 +571,7 @@ function checkEmbeddingHealth(context: DoctorContext): void {
     const lines = formatEmbedFailure(classifyEmbedFailure(err));
     context.record('Vector Embeddings (semantic search)', 'WARNING', lines.join(' ').slice(0, 240));
   } finally {
-    try { if (conn) conn.close(); } catch (_) { /* ignore */ }
+    try { if (conn) conn.close(); } catch (err) { swallow(err, 'doctor_services:checkEmbeddingHealth:close'); }
   }
 }
 
@@ -603,7 +604,7 @@ async function checkVpsPreflight(context: DoctorContext): Promise<void> {
   try {
     const stat = fs.statfsSync(HOME);
     freeGb = (stat.bavail * stat.bsize) / 1024 ** 3;
-  } catch (_) { /* statfs unsupported */ }
+  } catch (err) { swallow(err, 'doctor_services:checkVpsPreflight:statfs'); }
   const diskOk = freeGb >= 2;
   context.record('VPS: Disk', diskOk ? 'PASS' : 'FAIL', `${freeGb.toFixed(1)} GiB free at ${HOME} (need >= 2)`);
   if (!diskOk) context.markError();
@@ -612,7 +613,7 @@ async function checkVpsPreflight(context: DoctorContext): Promise<void> {
   try {
     fs.accessSync(HOME, fs.constants.W_OK);
     writable = true;
-  } catch (_) { /* not writable */ }
+  } catch (err) { swallow(err, 'doctor_services:checkVpsPreflight:access'); }
   context.record('VPS: ~/.konoha writable', writable ? 'PASS' : 'FAIL', HOME);
   if (!writable) context.markError();
 
@@ -628,7 +629,7 @@ async function checkVpsPreflight(context: DoctorContext): Promise<void> {
     } finally {
       conn.close();
     }
-  } catch (_) { /* DB absent: treat as clean */ }
+  } catch (err) { swallow(err, 'doctor_services:checkVpsPreflight:cyberPack'); }
   const packClean = state !== 'opted-in' && rows === 0;
   context.record('VPS: Cyber pack absent', packClean ? 'PASS' : 'FAIL', `state ${state}, ${rows} indexed rows`);
   if (!packClean) context.markError();

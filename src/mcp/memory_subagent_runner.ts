@@ -5,7 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { getAdvisorAgentDefinition, isResidentSupervisorAgent, sliceBytesPreservingHeadMiddleTail, slicePreservingHeadMiddleTail, getActiveClient, getWorkspaceRoot } from '@konoha/kernel';
+import { getAdvisorAgentDefinition, isResidentSupervisorAgent, sliceBytesPreservingHeadMiddleTail, slicePreservingHeadMiddleTail, getActiveClient, getWorkspaceRoot, swallow } from '@konoha/kernel';
 import { formatProjectContext as _formatProjectContext, loadBaseProjectContext as _loadBaseProjectContext } from './project_context_prompt';
 import { REMEDIATION_INVARIANT } from './remediation_contract';
 
@@ -93,7 +93,7 @@ const REMEDIATION_FALLBACK = `${REMEDIATION_INVARIANT} ${COMPACT_REMINDER}`;
 
 function _closeConn(conn: DbConnection | null): void {
   // Windows keeps open SQLite handles locked during temp-dir teardown; close explicitly.
-  try { conn?.close(); } catch { /* best-effort */ }
+  try { conn?.close(); } catch (err) { swallow(err, 'memory_subagent_runner:closeConn'); }
 }
 
 export function autoloadSkillsFromPrompt(
@@ -167,7 +167,8 @@ function _safeParseSkills(skillsRaw: string | undefined): string[] {
   try {
     const parsed = JSON.parse(skillsRaw) as unknown;
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
+  } catch (err) {
+    swallow(err, 'memory_subagent_runner:safeParseSkills');
     return [];
   }
 }
@@ -181,7 +182,7 @@ export function getMainModel(): string {
       const row = conn.prepare('SELECT model_tier FROM agents WHERE name = ?').get(candidate) as { model_tier?: string } | undefined;
       if (row?.model_tier) { model = row.model_tier; break; }
     }
-  } catch { /* default tier applies when DB is absent */ }
+  } catch (err) { swallow(err, 'memory_subagent_runner:getMainModel'); }
   finally { _closeConn(conn); }
   return model;
 }
@@ -247,7 +248,7 @@ function _detectPackageFramework(pkgPath: string): string | null {
     if (pkg.includes('svelte')) return 'svelte';
     if (pkg.includes('nuxt')) return 'nuxt';
     if (pkg.includes('angular') || pkg.includes('@angular')) return 'angular';
-  } catch { /* ignore */ }
+  } catch (err) { swallow(err, 'memory_subagent_runner:detectPackageFramework'); }
   return null;
 }
 
@@ -325,7 +326,7 @@ function _unsupportedSpawnError(raw: string): AnyRec | null {
   try {
     const parsed = JSON.parse(raw) as AnyRec;
     if (parsed && (parsed.error_code === 'UNSUPPORTED_NATIVE_SPAWN' || parsed.code === 'SKILL_AUTHORIZATION_DENIED')) return parsed;
-  } catch { /* keep raw directive */ }
+  } catch (err) { swallow(err, 'memory_subagent_runner:unsupportedSpawnError'); }
   return null;
 }
 
@@ -357,7 +358,7 @@ function _buildTaskInstructions(opts: ParsedTaskOptions, dorResult: { ready?: bo
       const { buildWorktreeDirective } = _requireModule<{ buildWorktreeDirective: (w: unknown) => string }>(['./worktree_isolation', '../../src/mcp/worktree_isolation']);
       const d = buildWorktreeDirective(typeof opts.worktree === 'string' ? { worktree_path: opts.worktree } : opts.worktree);
       if (d) out += `\n\n${d}`;
-    } catch { /* isolation is best-effort; never block the dispatch */ }
+    } catch (err) { swallow(err, 'memory_subagent_runner:buildWorktreeDirective'); }
   }
   return out;
 }
@@ -513,11 +514,11 @@ function _resolveSkillsAndAuth(
       if (flowSkills.length > 0) {
         skillsList = Array.isArray(opts.skills) && opts.skills.length > 0 ? Array.from(new Set([...skillsList, ...flowSkills])) : flowSkills;
       }
-    } catch { /* ignore */ }
+    } catch (err) { swallow(err, 'memory_subagent_runner:getFlowSkills'); }
   }
   let conn: DbConnection | null = null;
   let deniedSkillBlock: { denied: AnyRec } | null = null;
-  try { conn = getDb(); } catch { /* no DB */ }
+  try { conn = getDb(); } catch (err) { swallow(err, 'memory_subagent_runner:getDb'); }
   try {
     if (conn && skillsList.length === 0 && instructions) {
       try {
@@ -525,7 +526,7 @@ function _resolveSkillsAndAuth(
           (skillName) => authorizeSkillAccess({ skillName, tags: lookupSkillTags(conn as DbConnection, skillName), agentName: dbAgentName }).authorized
         );
         if (auto.length > 0) skillsList = auto;
-      } catch { /* skills table may not exist yet */ }
+      } catch (err) { swallow(err, 'memory_subagent_runner:autoloadSkillsFromPrompt'); }
     }
     if (dbAgentName === 'jonin') {
       skillsList = _resolveJoninSkills(resolvedProjPath, instructions, opts.context, skillsList);
@@ -584,13 +585,13 @@ export function _prepareAgentRun(
         status: 'in_progress',
         evidence: { ...existingEvidence, active_agent: dbAgentName, phase: 'execution', project_path: resolvedProjPath, skills_bound: skillsList }
       });
-    } catch { /* ignore */ }
+    } catch (err) { swallow(err, 'memory_subagent_runner:updateTask'); }
   }
   let soulBehaviorBlock = '';
   try {
     const soulInfo = personaMemory.getSoul({ agentName: dbAgentName, projectPath: resolvedProjPath });
     if (soulInfo?.behavior_directive) soulBehaviorBlock = `${soulInfo.behavior_directive}\n`;
-  } catch { /* ignore */ }
+  } catch (err) { swallow(err, 'memory_subagent_runner:getSoul'); }
   return {
     agentName, opts, dbAgentName, spawnClient, resolvedProjPath, resolvedSessionId, sdlcConfig, effTaskDir, steerCtx, meta, skillsList,
     instructions, skillsContent: _loadSkillsContent(skillsList, agentName), soulBehaviorBlock, sharedRows,
