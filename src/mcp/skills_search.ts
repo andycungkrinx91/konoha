@@ -152,30 +152,27 @@ function _fetchCandidateSkillRows(conn: Database | null, normKeyword: string, li
 }
 
 async function _runHybridSkillSearchWithTimeout(
-  conn: Database,
-  normKeyword: string,
-  candidateTopK: number,
-  timeoutMs: number
+  conn: Database, normKeyword: string, candidateTopK: number, timeoutMs: number,
+  onPendingHybrid?: (promise: Promise<unknown>, isSettled: () => boolean) => void
 ): Promise<Array<Record<string, unknown>>> {
   const vectorSearch = require('@konoha/kernel') as VectorSearchMod;
-  if (!vectorSearch.isSemanticSearchEnabled() || typeof vectorSearch.findSkillHybrid !== 'function') {
-    return [];
-  }
+  if (!vectorSearch.isSemanticSearchEnabled() || typeof vectorSearch.findSkillHybrid !== 'function') return [];
   let timedOut = false;
+  let settled = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const hybridPromise = vectorSearch.findSkillHybrid(conn, normKeyword, { topK: candidateTopK }).catch((err: unknown) => {
+  const deadlineMs = Date.now() + timeoutMs;
+  const hybridPromise = vectorSearch.findSkillHybrid(conn, normKeyword, { topK: candidateTopK, deadlineMs }).catch((err: unknown) => {
     if (timedOut) {
       process.stderr.write(`  [Warning] Timed-out hybrid search rejected: ${(err as Error).message}\n`);
       return [];
     }
     throw err;
-  });
+  }).finally(() => { settled = true; });
+  if (onPendingHybrid) onPendingHybrid(hybridPromise, () => settled);
   try {
     const timeoutPromise = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        timedOut = true;
-        reject(new Error(`Hybrid skill search timed out after ${timeoutMs}ms`));
-      }, timeoutMs);
+      timer = setTimeout(() => { timedOut = true; reject(new Error(`Hybrid skill search timed out after ${timeoutMs}ms`)); }, timeoutMs);
+      if (timer && typeof timer.unref === 'function') timer.unref();
     });
     const hybridResults = await Promise.race([hybridPromise, timeoutPromise]);
     return Array.isArray(hybridResults) ? hybridResults : [];
@@ -184,14 +181,17 @@ async function _runHybridSkillSearchWithTimeout(
   }
 }
 
-async function _fetchCandidateSkillRowsAsync(conn: Database | null, normKeyword: string, limit: number): Promise<SkillRow[]> {
+async function _fetchCandidateSkillRowsAsync(
+  conn: Database | null, normKeyword: string, limit: number,
+  onPendingHybrid?: (promise: Promise<unknown>, isSettled: () => boolean) => void
+): Promise<SkillRow[]> {
   if (!conn) return [];
   if (!normKeyword.trim()) return _fetchCandidateSkillRows(conn, normKeyword, limit);
 
   const candidateTopK = Math.max(limit * 2, 10);
   const timeoutMs = Math.max(500, Number(process.env.KONOHA_FIND_SKILL_TIMEOUT_MS) || 5000);
   try {
-    const hybridResults = await _runHybridSkillSearchWithTimeout(conn, normKeyword, candidateTopK, timeoutMs);
+    const hybridResults = await _runHybridSkillSearchWithTimeout(conn, normKeyword, candidateTopK, timeoutMs, onPendingHybrid);
     if (hybridResults.length > 0) {
       const rows = hybridResults.map(_toSkillRow);
       _hydrateMissingRowContent(conn, rows);
@@ -506,11 +506,8 @@ export function findSkill(
 }
 
 export async function findSkillAsync(
-  keyword: string,
-  limitArg: number | FindSkillOptions = 3,
-  agentNameArg: string | null = null,
-  compactArg = false,
-  ...rest: Array<string | null>
+  keyword: string, limitArg: number | FindSkillOptions = 3, agentNameArg: string | null = null,
+  compactArg = false, ...rest: Array<string | null>
 ): Promise<string> {
   const req = _prepareFindSkillRequest('hybrid', keyword, limitArg, agentNameArg, compactArg, ...rest);
   if (req.deniedResponse !== null) return req.deniedResponse;
@@ -518,12 +515,16 @@ export async function findSkillAsync(
 
   let conn: Database | null = null;
   try { conn = db.acquirePooledConnection(); } catch (_) { conn = null; }
+  let pendingHybrid: Promise<unknown> | null = null;
+  let isHybridSettled: () => boolean = () => true;
   try {
-    const rows = await _fetchCandidateSkillRowsAsync(conn, req.normKeyword, req.limit);
+    const rows = await _fetchCandidateSkillRowsAsync(conn, req.normKeyword, req.limit, (p, s) => { pendingHybrid = p; isHybridSettled = s; });
     return _finalizeFindSkillRows(rows, req);
   } finally {
     if (conn) {
-      try { conn.close(); } catch (_) { /* best-effort */ }
+      const closeConn = (): void => { try { conn?.close(); } catch (_) { /* best-effort */ } };
+      if (pendingHybrid && !isHybridSettled()) Promise.resolve(pendingHybrid).then(closeConn, closeConn);
+      else closeConn();
     }
   }
 }

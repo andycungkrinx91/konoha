@@ -504,6 +504,25 @@ async function runPhase2SkillSelectionRegressions(): Promise<void> {
     const autoDevops = selectAutoloadSkills('Deploy Terraform modules to Kubernetes production cluster', conn, 3, 'anbu');
     assert.ok(autoDevops.includes('ci-cd-devops-architect'), `selectAutoloadSkills must match ci-cd-devops-architect: ${autoDevops.join(', ')}`);
 
+    // M14: 2-char domain tokens (UI, 3D, Go, DB, CI, QA) and Unicode non-Latin tokens
+    const { selectAutoloadSkills: selectAutoloadDirect } = require('../dist/src/mcp/skills_autoload');
+    conn.prepare(`
+      INSERT OR REPLACE INTO skills (name, skill_name, type, tags, content, byte_size, line_count, file_path)
+      VALUES (?, ?, 'reference', ?, ?, 120, 4, ?)
+    `).run('go-db-ui-ref', 'go-db-ui-ref', 'go,db,ui', '# Go DB UI\nGo microservice DB and UI patterns.', '/tmp/mock/go-db-ui.md');
+    conn.prepare(`
+      INSERT OR REPLACE INTO skills (name, skill_name, type, tags, content, byte_size, line_count, file_path)
+      VALUES (?, ?, 'reference', ?, ?, 120, 4, ?)
+    `).run('unicode-cjk-ref', 'unicode-cjk-ref', '設計,データベース', '# データベース設計\n日本語データベーススキーマ設計ガイド。', '/tmp/mock/cjk.md');
+    try {
+      const twoCharOut = selectAutoloadDirect('UI Go DB', conn, 3, 'anbu');
+      assert.ok(twoCharOut.includes('go-db-ui-ref'), `M14: 2-char tokens must autoload go-db-ui-ref: ${twoCharOut.join(', ')}`);
+      const cjkOut = selectAutoloadDirect('データベース 設計', conn, 3, 'anbu');
+      assert.ok(cjkOut.includes('unicode-cjk-ref'), `M14: Unicode CJK tokens must autoload unicode-cjk-ref: ${cjkOut.join(', ')}`);
+    } finally {
+      conn.prepare("DELETE FROM skills WHERE name IN ('go-db-ui-ref', 'unicode-cjk-ref')").run();
+    }
+
     const sanninTaskDir = path.join(tmpDir, 'sannin_task');
     fs.mkdirSync(sanninTaskDir, { recursive: true });
     const sanninRes = JSON.parse(runSannin('Fix the backend sqlite typescript api bug', sanninTaskDir));
@@ -533,6 +552,72 @@ async function run(): Promise<void> {
   await runSkillResolution();
   runSkillUriResolution();
   await runPhase2SkillSelectionRegressions();
+
+  // H14/H15/M13/L8/L6 hook & session runtime regressions
+  const { spawnSync } = require('node:child_process');
+  const wfRemPath = path.join(ROOT, 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js');
+  const tmpHookHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-p3-hooks-'));
+  const prevKonohaHome = process.env.KONOHA_HOME;
+  process.env.KONOHA_HOME = tmpHookHome;
+  try {
+    for (const stdinText of ['', '{not-valid-json']) {
+      const res = spawnSync(process.execPath, [wfRemPath], {
+        input: stdinText, encoding: 'utf8',
+        env: { ...process.env, KONOHA_HOME: tmpHookHome, KONOHA_MANAGED_CONTEXT: '', KONOHA_TASK_ID: '', KONOHA_ACTIVE_SESSION: '' }
+      });
+      assert.strictEqual(res.status, 0);
+      assert.strictEqual(res.stdout.trim(), '', `H14: expected empty stdout for ${JSON.stringify(stdinText)}`);
+    }
+    const activeSessionsMod = require(path.join(ROOT, 'packages', 'domain', 'dist', 'workflow', 'sannin-orchestrator', 'active_sessions.js'));
+    const proj = path.join(tmpHookHome, 'proj');
+    const tOld = path.join(tmpHookHome, 'tmp', 'cursor', 'p', 's1', 'scratch', 'tasks', 't_old');
+    const tNew = path.join(tmpHookHome, 'tmp', 'cursor', 'p', 's1', 'scratch', 'tasks', 't_new');
+    const tOtherSid = path.join(tmpHookHome, 'tmp', 'cursor', 'p', 's2', 'scratch', 'tasks', 't_other');
+    for (const td of [tOld, tNew, tOtherSid]) {
+      fs.mkdirSync(td, { recursive: true });
+      fs.writeFileSync(path.join(td, 'status.json'), JSON.stringify({ task_id: path.basename(td), phase: 'execute', status: 'active' }), 'utf8');
+    }
+    activeSessionsMod.upsertActiveWorkflowSession({ taskDir: tOld, client: 'cursor', projectPath: proj, sessionId: 'sid-1', phase: 'execute', status: 'active' });
+    activeSessionsMod.upsertActiveWorkflowSession({ taskDir: tNew, client: 'cursor', projectPath: proj, sessionId: 'sid-1', phase: 'verify', status: 'active' });
+    activeSessionsMod.upsertActiveWorkflowSession({ client: 'cursor', projectPath: proj, sessionId: 'sid-1', explicitKonoha: true, preserveWorkflowFieldsIfPresent: true });
+    activeSessionsMod.upsertActiveWorkflowSession({ taskDir: tOtherSid, client: 'cursor', projectPath: proj, sessionId: '', phase: 'plan_approval', status: 'awaiting_human', awaitingHuman: true });
+    const activeFile = activeSessionsMod.resolveActiveSessionsPath();
+    const storePost = JSON.parse(fs.readFileSync(activeFile, 'utf8'));
+    assert.strictEqual(storePost.sessions[`task:${activeSessionsMod.normalizeSessionProjectPath(tNew)}`].explicit_konoha, true, 'H15: explicit_konoha preserved');
+    storePost.sessions[`task:${activeSessionsMod.normalizeSessionProjectPath(tOld)}`].updated_at = Date.now() - 50000;
+    storePost.sessions[`task:${activeSessionsMod.normalizeSessionProjectPath(tOtherSid)}`].updated_at = Date.now() + 1000;
+    fs.writeFileSync(activeFile, JSON.stringify(storePost), 'utf8');
+    activeSessionsMod.resolveWorkflowReminderOutput({ projectPath: proj, sessionId: 'sid-1', client: 'cursor', fullReminder: '[konoha] FULL', forceCompactOrResume: false });
+    const storeAfter = JSON.parse(fs.readFileSync(activeFile, 'utf8'));
+    assert.strictEqual(storeAfter.sessions[`task:${activeSessionsMod.normalizeSessionProjectPath(tNew)}`].reminder_emitted_turn, 1, 'H15: exact session_id + newest updated_at');
+
+    const { buildOpenCodePluginSource } = require('../dist/src/opencode_plugin_template');
+    const ocSrc = buildOpenCodePluginSource();
+    assert.ok(ocSrc.indexOf('ACTIVE WORKFLOW ENFORCEMENT') > 0 && ocSrc.indexOf('ACTIVE WORKFLOW ENFORCEMENT') < ocSrc.indexOf('konohaConsumeLiveReminder'), 'M13: prefix check precedes consume');
+    const { buildWorkflowHookHelperSource } = require('@konoha/primitives');
+    const hookSrc = buildWorkflowHookHelperSource();
+    assert.ok(hookSrc.includes("(sid || normClient || 'default')") && hookSrc.includes("konohaFindActiveWorkflow(cwd, sessionId, '', client, loaded)"), 'L8: single read + normClient key');
+
+    const runtimeDir = path.join(tmpHookHome, 'runtime');
+    fs.mkdirSync(runtimeDir, { recursive: true });
+    const stateFile = path.join(runtimeDir, 'prompt_hook_state.json');
+    const staleT = path.join(tmpHookHome, 'stale.jsonl');
+    const freshT = path.join(tmpHookHome, 'fresh.jsonl');
+    fs.writeFileSync(staleT, JSON.stringify({ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: 'hi' }) + '\n', 'utf8');
+    fs.writeFileSync(freshT, JSON.stringify({ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: '/konoha go' }) + '\n', 'utf8');
+    fs.writeFileSync(stateFile, JSON.stringify({ [staleT]: { count: 1, updatedAt: Date.now() - 48 * 60 * 60 * 1000 } }), 'utf8');
+    const phRes = spawnSync(process.execPath, [path.join(ROOT, 'dist', 'src', 'prompt_hook.js')], {
+      input: JSON.stringify({ transcriptPath: freshT }), encoding: 'utf8', env: { ...process.env, KONOHA_HOME: tmpHookHome }
+    });
+    assert.strictEqual(phRes.status, 0);
+    const pruned = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    assert.strictEqual(pruned[staleT], undefined, 'L6: stale transcript pruned');
+    assert.ok(pruned[freshT], 'L6: fresh transcript retained');
+  } finally {
+    if (prevKonohaHome === undefined) delete process.env.KONOHA_HOME;
+    else process.env.KONOHA_HOME = prevKonohaHome;
+    rmSyncWithRetry(tmpHookHome, { recursive: true, force: true, maxRetries: 10 });
+  }
   console.log('\nAll test_skill_retrieval tests passed cleanly!');
 }
 

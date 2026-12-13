@@ -353,7 +353,7 @@ async function _flushBackfillGroup(
   let writtenChunks = 0;
   let committedSkills = 0;
   for (const plan of plans) {
-    if (budgetExceeded && semanticEnabled && !_planHasAllEmbeddings(plan, computedBlobs, sessionReuse)) {
+    if ((budgetExceeded || !semanticEnabled) && !_planHasAllEmbeddings(plan, computedBlobs, sessionReuse)) {
       continue;
     }
     writtenChunks += _commitSkillChunkPlan(conn, plan, computedBlobs, sessionReuse);
@@ -368,7 +368,7 @@ async function backfillAllEmbeddings(
   maxTimeSeconds = 180.0,
   onProgress: ((progress: BackfillProgress) => void) | null = null
 ): Promise<number> {
-  if (!isSemanticSearchEnabled() && !forceRebuild) return 0;
+  if (!isSemanticSearchEnabled()) return 0;
   const startTime = Date.now();
   const deadlineMs = maxTimeSeconds > 0 ? startTime + maxTimeSeconds * 1000 : 0;
   const report = (done: number, total: number, stage: string): void => {

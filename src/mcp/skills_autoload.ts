@@ -14,6 +14,7 @@ type Database = KernelApi.SqliteDatabase;
 
 const AUTOLOAD_SKILL_STOPWORDS = new Set(
   (
+    'am an as at be by do he hi if in is it me my no of ok on or re so to up us vs we ' +
     'with from this that have make into then more some when will also about your using need want only after before first last each every both between under over ' +
     'task build create setup update test help work code tell style ' +
     'the and for are was but not you all can had her one our out day get has him his how its may new now old see two way who did let put say she too use try fix add run set bug app why bye'
@@ -94,6 +95,13 @@ function _selectViaFts(
   return { usedFts: true, selected };
 }
 
+function _tokenMatchesText(text: string, tok: string): boolean {
+  if (tok.length <= 2 && /^[a-z0-9]+$/i.test(tok)) {
+    return new RegExp(`(?:^|[^a-z0-9_])${tok}(?:$|[^a-z0-9_])`, 'i').test(text);
+  }
+  return text.includes(tok);
+}
+
 function _selectViaTableFallback(
   tokens: string[],
   conn: Pick<Database, 'prepare'>,
@@ -123,10 +131,10 @@ function _selectViaTableFallback(
     let score = 0;
     let hits = 0;
     for (const tok of tokens) {
-      if (nameLower.includes(tok)) {
+      if (_tokenMatchesText(nameLower, tok)) {
         score += 5;
         hits += 1;
-      } else if (haystack.includes(tok)) {
+      } else if (_tokenMatchesText(haystack, tok)) {
         score += 1;
         hits += 1;
       }
@@ -151,13 +159,7 @@ export function selectAutoloadSkills(
 ): string[] {
   if (!prompt || !prompt.trim()) return [];
   const lowerPrompt = prompt.toLowerCase();
-  const tokens = lowerPrompt
-    .replace(/[^a-z0-9_-]/g, ' ')
-    .split(/\s+/)
-    .filter((t) => t.length >= 3 && !AUTOLOAD_SKILL_STOPWORDS.has(t));
-  if (tokens.length === 0) return [];
-
-  const normAgent = normalizeAgentName(String(agentName || '').replace(/^mcp_/, ''));
+  const normAgent = normalizeAgentName(String(agentName || '').replace(/^mcp[_-]/, ''));
   const ctx: AutoloadGateContext = {
     normAgent,
     explicitDiscipline: queryExplicitlyTargetsDisciplineSkill(prompt),
@@ -168,5 +170,11 @@ export function selectAutoloadSkills(
 
   const ftsRes = _selectViaFts(prompt, conn, maxMatches, ctx);
   if (ftsRes.usedFts) return ftsRes.selected;
+
+  const tokens = lowerPrompt
+    .replace(/[^\p{L}\p{N}_-]/gu, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 2 && !AUTOLOAD_SKILL_STOPWORDS.has(t));
+  if (tokens.length === 0) return [];
   return _selectViaTableFallback(tokens, conn, maxMatches, ctx);
 }

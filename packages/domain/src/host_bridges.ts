@@ -14,8 +14,8 @@ export interface VectorPipelineHost {
   readonly EMBED_MODEL_REPO: string;
   isSemanticSearchEnabled: () => boolean;
   getRuntimeStatus: () => Record<string, unknown>;
-  embedText: (text: unknown, options?: { modelRepo?: string }) => Promise<Float32Array>;
-  embedBatch: (texts: readonly unknown[], options?: { modelRepo?: string }) => Promise<Float32Array[]>;
+  embedText: (text: unknown, options?: { modelRepo?: string; deadlineMs?: number; chunkTimeoutMs?: number }) => Promise<Float32Array>;
+  embedBatch: (texts: readonly unknown[], options?: { modelRepo?: string; deadlineMs?: number; chunkTimeoutMs?: number }) => Promise<Float32Array[]>;
   rerank: (
     query: unknown,
     documents: ReadonlyArray<string | RerankDocInput>,

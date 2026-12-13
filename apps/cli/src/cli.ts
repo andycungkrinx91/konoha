@@ -413,7 +413,7 @@ async function main(argv: readonly string[] = process.argv.slice(2)): Promise<vo
 
 const FLUSH_STREAM_TIMEOUT_MS = 500;
 
-const PIPELINE_CACHE_KEY_RE = /(?:^|[/\\])(?:vector_pipeline|kernel[/\\]dist[/\\]index)\.js$/;
+const PIPELINE_CACHE_KEY_RE = /(?:^|[/\\])(?:vector_pipeline|kernel[/\\](?:dist|src)[/\\]index)\.(?:js|ts)$/;
 
 interface DisposablePipelineExports {
   hasLoadedPipelines?: () => boolean;

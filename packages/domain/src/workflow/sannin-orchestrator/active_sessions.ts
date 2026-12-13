@@ -215,6 +215,7 @@ export function upsertActiveWorkflowSession(input: {
       for (const rec of activeTasks) {
         rec.updated_at = now;
         if (client && !rec.client) rec.client = client;
+        if (input.explicitKonoha) rec.explicit_konoha = true;
         if (sessionId && !rec.session_id) rec.session_id = sessionId;
         if (projectPath && !rec.project_path) rec.project_path = projectPath;
       }
@@ -375,6 +376,12 @@ export function resolveWorkflowReminderOutput(input: {
   }
   if (!rec) {
     const activeTasks = _findMatchingActiveTaskRecords(store, projectPath, sessionId, client);
+    activeTasks.sort((a, b) => {
+      const aExactSid = sessionId && a.session_id === sessionId ? 1 : 0;
+      const bExactSid = sessionId && b.session_id === sessionId ? 1 : 0;
+      if (bExactSid !== aExactSid) return bExactSid - aExactSid;
+      return (b.updated_at || 0) - (a.updated_at || 0);
+    });
     rec = activeTasks[0] || store.sessions[_buildKey('', projectPath, sessionId, client)] || store.sessions[_buildKey('', projectPath, sessionId)];
   }
   if (!rec) {

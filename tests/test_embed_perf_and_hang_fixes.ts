@@ -374,6 +374,81 @@ function testCliEmbedEndToEnd(): void {
   }
 }
 
+async function testTimedOutInferenceDeferredDisposal(): Promise<void> {
+  console.log('\n=== 5b. C5 Deferred ONNX Disposal After Timeout ===');
+  await kernel.resetPipelinesForTest();
+  let inputDisposed = false;
+  let lateOutDisposed = false;
+  let pipelineDisposed = false;
+  let resolveInference: ((v: unknown) => void) | null = null;
+
+  const session = {
+    tokenizer: () => ({
+      input_ids: {
+        dispose: () => { inputDisposed = true; }
+      }
+    }),
+    model: Object.assign(
+      () => new Promise((resolve) => { resolveInference = resolve; }),
+      { dispose: async () => { pipelineDisposed = true; } }
+    ),
+    repo: kernel.EMBED_MODEL_REPO,
+    cacheDir: null,
+    resolvedCacheDir: null,
+    cacheLayout: 'test',
+    offline: true
+  };
+  kernel.vectorPipeline.setEmbedPipelineForTest(session);
+  kernel._EMBED_CACHE.clear();
+
+  let caught: unknown = null;
+  try {
+    await kernel.embedBatch(['c5-deferred-disposal-probe'], { chunkTimeoutMs: 30 });
+  } catch (err) {
+    caught = err;
+  }
+  assert.ok(caught instanceof kernel.EmbeddingRuntimeUnavailableError, 'must throw EmbeddingRuntimeUnavailableError on timeout');
+  assert.strictEqual(inputDisposed, false, 'C5: inputs must NOT be disposed synchronously while timed-out ONNX inference is still in-flight');
+  assert.strictEqual(pipelineDisposed, false, 'C5: pipeline must NOT be disposed before timed-out inference settles');
+
+  assert.ok(resolveInference, 'mock inference promise resolver must be captured');
+  const lateOut = makeMockTensorOutput(1);
+  lateOut.last_hidden_state.dispose = () => { lateOutDisposed = true; };
+  resolveInference!(lateOut);
+  await new Promise((r) => setTimeout(r, 30));
+
+  assert.strictEqual(lateOutDisposed, true, 'C5: late output tensor must be disposed once inference settles');
+  assert.strictEqual(inputDisposed, true, 'C5: inputs tensor must be disposed once late inference settles');
+  assert.strictEqual(pipelineDisposed, true, 'C5: timed-out pipeline must be disposed once late inference settles');
+  console.log('  ✓ C5 zero premature disposal and clean late-settlement cleanup verified');
+}
+
+async function testSemanticDisabledForceRebuildPreservesEmbeddings(): Promise<void> {
+  console.log('\n=== 5c. M15 Semantic-Disabled forceRebuild Preserves Embeddings ===');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-m15-backfill-'));
+  const conn = db.getConnection(path.join(tmpDir, 'test.db'), false);
+  db.setupSchema(conn);
+  const prevSem = process.env.KONOHA_SEMANTIC_SEARCH;
+  try {
+    const mockBlob = Buffer.alloc(384 * 4);
+    mockBlob.writeFloatLE(0.5, 0);
+    conn.prepare("INSERT INTO skills (name, skill_name, type, content) VALUES ('m15-skill', 'm15-skill', 'skill', '# M15\nUpdated content body.')").run();
+    conn.prepare("INSERT INTO skill_chunks (skill_name, chunk_index, chunk_text, embedding) VALUES ('m15-skill', 0, '# M15\nOld content body.', ?)").run(mockBlob);
+
+    process.env.KONOHA_SEMANTIC_SEARCH = '0';
+    const written = await kernel.backfillAllEmbeddings(conn, true, 10);
+    assert.strictEqual(written, 0, 'M15: backfillAllEmbeddings(conn, true) must return 0 when semantic search is disabled');
+    const row = conn.prepare("SELECT embedding FROM skill_chunks WHERE skill_name = 'm15-skill'").get() as { embedding: Buffer | null } | undefined;
+    assert.ok(row && row.embedding && Buffer.from(row.embedding).equals(mockBlob), 'M15: existing embeddings must remain intact and never be wiped to NULL');
+    console.log('  ✓ M15 semantic-disabled forceRebuild=true preserved existing embeddings');
+  } finally {
+    if (prevSem === undefined) delete process.env.KONOHA_SEMANTIC_SEARCH;
+    else process.env.KONOHA_SEMANTIC_SEARCH = prevSem;
+    conn.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
 async function run(): Promise<void> {
   console.log('Running test_embed_perf_and_hang_fixes regression suite...');
   testCgroupQuotaParsing();
@@ -381,6 +456,8 @@ async function run(): Promise<void> {
   await testNonDestructiveForceRebuild();
   await testTimeBudgetAndChunkProgress();
   await testChunkTimeoutAndDispose();
+  await testTimedOutInferenceDeferredDisposal();
+  await testSemanticDisabledForceRebuildPreservesEmbeddings();
   testProgressBarHeartbeat();
   testCliEmbedEndToEnd();
   console.log('\nAll test_embed_perf_and_hang_fixes assertions passed cleanly!');

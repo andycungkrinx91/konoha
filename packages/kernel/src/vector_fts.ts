@@ -171,6 +171,10 @@ export function searchFtsSkills(conn: FtsConnectionLike, query: string, candidat
   return searchFtsSkillEntries(conn, query, candidateK).map((e) => e.name);
 }
 
+function _escapeLikePattern(raw: string): string {
+  return raw.replace(/[\\%_]/g, '\\$&');
+}
+
 export function collectLikeFallbackRows(
   conn: FtsConnectionLike,
   cleanQuery: string,
@@ -178,20 +182,32 @@ export function collectLikeFallbackRows(
 ): Array<Record<string, unknown>> {
   try {
     const coreTokens = extractCoreQueryTokens(cleanQuery.replace(/[^\p{L}\p{N}_\s-]/gu, ' ').trim());
+    const explicitDiscipline = queryExplicitlyTargetsDisciplineSkill(cleanQuery);
     if (coreTokens.length <= 1) {
-      return conn.prepare(`
+      const term = coreTokens.length === 1 ? coreTokens[0] : cleanQuery.trim();
+      const escaped = `%${_escapeLikePattern(term)}%`;
+      const rows = conn.prepare(`
         SELECT name FROM skills
-        WHERE name LIKE ? OR skill_name LIKE ? OR tags LIKE ?
+        WHERE name LIKE ? ESCAPE '\\' OR skill_name LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\'
         ORDER BY byte_size ASC
         LIMIT ?
-      `).all(`%${cleanQuery}%`, `%${cleanQuery}%`, `%${cleanQuery}%`, candidateK);
+      `).all(escaped, escaped, escaped, candidateK * 3);
+      return rows
+        .map((r, idx) => {
+          const name = String(r.name || '');
+          let score = 1 + 1 / (idx + 2);
+          if (isSoulBoundDisciplineSkill(name) && !explicitDiscipline) score *= 0.15;
+          return { name, _score: score };
+        })
+        .sort((a, b) => b._score - a._score)
+        .slice(0, candidateK);
     }
     const whereParts = coreTokens.slice(0, 6).map(
-      () => "(LOWER(name) LIKE ? OR LOWER(skill_name) LIKE ? OR LOWER(tags) LIKE ? OR LOWER(COALESCE(content, '')) LIKE ?)"
+      () => "(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(skill_name) LIKE ? ESCAPE '\\' OR LOWER(tags) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(content, '')) LIKE ? ESCAPE '\\')"
     );
     const params: unknown[] = [];
     for (const tok of coreTokens.slice(0, 6)) {
-      const lk = `%${tok}%`;
+      const lk = `%${_escapeLikePattern(tok)}%`;
       params.push(lk, lk, lk, lk);
     }
     const rows = conn.prepare(`
@@ -200,7 +216,6 @@ export function collectLikeFallbackRows(
       WHERE ${whereParts.join(' OR ')}
       LIMIT ?
     `).all(...params, candidateK * 3);
-    const explicitDiscipline = queryExplicitlyTargetsDisciplineSkill(cleanQuery);
     return rows
       .map((r) => {
         const name = String(r.name || '');

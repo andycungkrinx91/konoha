@@ -64,15 +64,15 @@ interface ReminderContext {
 function resolveReminderContext(env: NodeJS.ProcessEnv): ReminderContext {
   const fallbackClient = detectActiveHookClient(env);
   const envForce = env.COMMANDCODE_HOOK_EVENT === 'SessionStart';
+  const forcedActive = env.KONOHA_MANAGED_CONTEXT === '1' || Boolean(env.KONOHA_TASK_ID) || env.KONOHA_ACTIVE_SESSION === '1';
   const base: ReminderContext = {
-    skip: false,
+    skip: !forcedActive,
     sessionId: env.KONOHA_SESSION_ID || '',
     projectPath: env.KONOHA_WORKSPACE_ROOT || '',
     taskDir: env.KONOHA_TASK_DIR || '',
     client: fallbackClient !== 'generic' ? fallbackClient : '',
     forceCompactOrResume: envForce
   };
-  const forcedActive = env.KONOHA_MANAGED_CONTEXT === '1' || Boolean(env.KONOHA_TASK_ID) || env.KONOHA_ACTIVE_SESSION === '1';
   const hb = loadHookBase();
   if (!hb || process.stdin.isTTY) return base;
   let rawStdin = '';

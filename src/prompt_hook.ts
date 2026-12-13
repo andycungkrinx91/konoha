@@ -65,6 +65,9 @@ const SELF_NUDGE = {
   ]
 };
 
+const PROMPT_HOOK_STATE_TTL_MS = 24 * 60 * 60 * 1000;
+const PROMPT_HOOK_STATE_MAX_ENTRIES = 500;
+
 function _shouldEmitTranscriptNudge(transcriptPath: string, userInputCount: number): boolean {
   try {
     const konohaHome = process.env.KONOHA_HOME ? path.resolve(process.env.KONOHA_HOME) : path.join(os.homedir(), '.konoha');
@@ -76,9 +79,18 @@ function _shouldEmitTranscriptNudge(transcriptPath: string, userInputCount: numb
       const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
       if (parsed && typeof parsed === 'object') state = parsed as typeof state;
     }
+    const now = Date.now();
+    const validEntries = Object.entries(state).filter(
+      ([, v]) => v && typeof v === 'object' && typeof v.updatedAt === 'number' && (now - v.updatedAt) <= PROMPT_HOOK_STATE_TTL_MS
+    );
+    if (validEntries.length > PROMPT_HOOK_STATE_MAX_ENTRIES) {
+      validEntries.sort((a, b) => b[1].updatedAt - a[1].updatedAt);
+      validEntries.length = PROMPT_HOOK_STATE_MAX_ENTRIES;
+    }
+    state = Object.fromEntries(validEntries);
     const prev = state[transcriptPath];
     const shouldEmit = !prev || userInputCount <= 1 || userInputCount < prev.count;
-    state[transcriptPath] = { count: userInputCount, updatedAt: Date.now() };
+    state[transcriptPath] = { count: userInputCount, updatedAt: now };
     fs.mkdirSync(runtimeDir, { recursive: true });
     if (fs.lstatSync(runtimeDir).isSymbolicLink()) return userInputCount <= 1;
     if (fs.existsSync(stateFile) && fs.lstatSync(stateFile).isSymbolicLink()) return userInputCount <= 1;

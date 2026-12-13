@@ -252,6 +252,153 @@ async function testSkillRankingFixesAndStopWords() {
   }
 }
 
+async function testH13FindSkillAsyncTimeoutNoClosedDbError() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-vec-h13-'));
+  const testDbPath = path.join(tmp, 'h13.db');
+  const prevDbPath = db.DB_PATH;
+  const prevEnvDb = process.env.KONOHA_DB_PATH;
+  const prevTimeout = process.env.KONOHA_FIND_SKILL_TIMEOUT_MS;
+  const prevSem = process.env.KONOHA_SEMANTIC_SEARCH;
+  db.DB_PATH = testDbPath;
+  process.env.KONOHA_DB_PATH = testDbPath;
+  process.env.KONOHA_FIND_SKILL_TIMEOUT_MS = '500';
+  process.env.KONOHA_SEMANTIC_SEARCH = '1';
+
+  const conn = db.getConnection(testDbPath);
+  try {
+    db.setupSchema(conn);
+    conn.prepare(`
+      INSERT INTO skills (name, skill_name, type, tags, content, file_path, byte_size, line_count)
+      VALUES (?, ?, 'skill', ?, ?, ?, ?, 4)
+    `).run('h13-target-skill', 'h13-target-skill', 'h13token, backend', '# H13 Target\nh13token backend resilience.', '/tmp/h13.md', 48);
+    conn.prepare('INSERT INTO skills_fts (name, skill_name, tags, content) VALUES (?, ?, ?, ?)').run(
+      'h13-target-skill', 'h13-target-skill', 'h13token, backend', '# H13 Target\nh13token backend resilience.'
+    );
+    const seedVec = Buffer.alloc(384 * 4);
+    conn.prepare('INSERT INTO skill_chunks (skill_name, chunk_index, chunk_text, embedding) VALUES (?, 0, ?, ?)').run(
+      'h13-target-skill', 'h13token backend resilience', seedVec
+    );
+  } finally {
+    conn.close();
+  }
+
+  await vector_search.resetPipelinesForTest();
+  vector_search._EMBED_CACHE.clear();
+  const slowSession = {
+    tokenizer: (batchInputs: string[]) => ({ _len: batchInputs.length }),
+    model: Object.assign(
+      () => new Promise((resolve) => setTimeout(() => {
+        const data = new Float32Array(384).fill(0.1);
+        resolve({ last_hidden_state: { slice: () => ({ data, dims: [1, 384], normalize: () => ({ data, dims: [1, 384] }) }) } });
+      }, 650)),
+      { dispose: async () => {} }
+    ),
+    repo: vector_search.EMBED_MODEL_REPO,
+    cacheDir: null,
+    resolvedCacheDir: null,
+    cacheLayout: 'test',
+    offline: true
+  };
+  vector_search.vectorPipeline.setEmbedPipelineForTest(slowSession);
+
+  const stderrChunks: string[] = [];
+  const origErrWrite = process.stderr.write;
+  process.stderr.write = ((chunk: unknown) => {
+    stderrChunks.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+
+  try {
+    const { findSkillAsync, clearSkillQueryCache } = require('../dist/src/mcp/skills_search');
+    clearSkillQueryCache();
+    const res = JSON.parse(await findSkillAsync('h13token', 3));
+    assert.ok(res.results && res.results.some((r: { name: string }) => r.name === 'h13-target-skill'), 'H13: timed-out findSkillAsync must still return FTS5 fallback results');
+    // Wait for late hybrid promise to settle and verify zero SQLite connection closed errors
+    await new Promise((r) => setTimeout(r, 300));
+    const stderrOut = stderrChunks.join('');
+    assert.strictEqual(/database is not open|connection.*closed|SQLITE_MISUSE/i.test(stderrOut), false, `H13: unexpected closed-DB stderr error: ${stderrOut}`);
+  } finally {
+    process.stderr.write = origErrWrite;
+    await vector_search.resetPipelinesForTest();
+    if (typeof db.closePooledConnections === 'function') db.closePooledConnections(testDbPath);
+    db.DB_PATH = prevDbPath;
+    if (prevEnvDb === undefined) delete process.env.KONOHA_DB_PATH;
+    else process.env.KONOHA_DB_PATH = prevEnvDb;
+    if (prevTimeout === undefined) delete process.env.KONOHA_FIND_SKILL_TIMEOUT_MS;
+    else process.env.KONOHA_FIND_SKILL_TIMEOUT_MS = prevTimeout;
+    if (prevSem === undefined) delete process.env.KONOHA_SEMANTIC_SEARCH;
+    else process.env.KONOHA_SEMANTIC_SEARCH = prevSem;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+async function testH16RerankFailureReturnsHybridResults() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-vec-h16-'));
+  const conn = db.getConnection(path.join(tmp, 'h16.db'));
+  const prevSem = process.env.KONOHA_SEMANTIC_SEARCH;
+  const prevHfHome = process.env.HF_HOME;
+  const prevHfHubCache = process.env.HF_HUB_CACHE;
+  const prevOffline = process.env.HF_HUB_OFFLINE;
+  try {
+    db.setupSchema(conn);
+    conn.prepare("INSERT INTO skills (name, skill_name, type, tags, content, file_path, byte_size, line_count) VALUES ('h16-alpha', 'h16-alpha', 'skill', 'h16query, api', 'h16query alpha body', '/tmp/a.md', 20, 1)").run();
+    conn.prepare("INSERT INTO skills (name, skill_name, type, tags, content, file_path, byte_size, line_count) VALUES ('h16-beta', 'h16-beta', 'skill', 'h16query, db', 'h16query beta body', '/tmp/b.md', 20, 1)").run();
+    conn.prepare("INSERT INTO skills_fts (name, skill_name, tags, content) VALUES ('h16-alpha', 'h16-alpha', 'h16query, api', 'h16query alpha body')").run();
+    conn.prepare("INSERT INTO skills_fts (name, skill_name, tags, content) VALUES ('h16-beta', 'h16-beta', 'h16query, db', 'h16query beta body')").run();
+
+    // Point HF_HOME to an empty directory while keeping embed pipeline mocked so rerank() fails
+    const emptyHf = path.join(tmp, 'empty_hf');
+    fs.mkdirSync(emptyHf, { recursive: true });
+    process.env.KONOHA_SEMANTIC_SEARCH = '1';
+    process.env.HF_HOME = emptyHf;
+    process.env.HF_HUB_CACHE = emptyHf;
+    process.env.HF_HUB_OFFLINE = '1';
+    await vector_search.resetPipelinesForTest();
+
+    const hybridRes = await vector_search.findSkillHybrid(conn, 'h16query', { topK: 5, rerank: true });
+    assert.strictEqual(hybridRes.length, 2, `H16: failing rerank() must still return pre-rerank hybrid results, got ${hybridRes.length}`);
+  } finally {
+    await vector_search.resetPipelinesForTest();
+    if (prevSem === undefined) delete process.env.KONOHA_SEMANTIC_SEARCH;
+    else process.env.KONOHA_SEMANTIC_SEARCH = prevSem;
+    if (prevHfHome === undefined) delete process.env.HF_HOME;
+    else process.env.HF_HOME = prevHfHome;
+    if (prevHfHubCache === undefined) delete process.env.HF_HUB_CACHE;
+    else process.env.HF_HUB_CACHE = prevHfHubCache;
+    if (prevOffline === undefined) delete process.env.HF_HUB_OFFLINE;
+    else process.env.HF_HUB_OFFLINE = prevOffline;
+    conn.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+async function testL9LikeFallbackWildcardsAndDisciplineDemotion() {
+  const { collectLikeFallbackRows } = require('../packages/kernel/dist/vector_fts.js');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-vec-l9-'));
+  const conn = db.getConnection(path.join(tmp, 'l9.db'));
+  try {
+    db.setupSchema(conn);
+    const ins = conn.prepare("INSERT INTO skills (name, skill_name, type, tags, content, file_path, byte_size, line_count) VALUES (?, ?, 'skill', ?, ?, '/tmp/x.md', ?, 1)");
+    ins.run('foo_bar', 'foo_bar', 'literal', 'foo_bar skill', 200);
+    ins.run('fooXbar', 'fooXbar', 'other', 'fooXbar skill', 50);
+    ins.run('rate-100%-skill', 'rate-100%-skill', '100%', '100% literal percent', 150);
+    ins.run('i-have-adhd', 'i-have-adhd', 'l9single', 'l9single discipline', 30);
+    ins.run('l9single-expert', 'l9single-expert', 'l9single', 'l9single domain expert', 500);
+
+    const underscoreHits = collectLikeFallbackRows(conn, 'foo_bar', 10).map((r: { name: string }) => r.name);
+    assert.deepStrictEqual(underscoreHits, ['foo_bar'], `L9: '_' must be escaped in LIKE fallback, got ${underscoreHits.join(', ')}`);
+
+    const percentHits = collectLikeFallbackRows(conn, '100%', 10).map((r: { name: string }) => r.name);
+    assert.deepStrictEqual(percentHits, ['rate-100%-skill'], `L9: '%' must be escaped in LIKE fallback, got ${percentHits.join(', ')}`);
+
+    const singleHits = collectLikeFallbackRows(conn, 'l9single', 10).map((r: { name: string }) => r.name);
+    assert.strictEqual(singleHits[0], 'l9single-expert', `L9: single-token LIKE branch must demote i-have-adhd below domain skill, got ${singleHits.join(', ')}`);
+  } finally {
+    conn.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 async function run() {
   console.log('Running test_vector_search.js...');
   console.log('1. testRrfDeterministicOrdering');
@@ -270,6 +417,12 @@ async function run() {
   await testSearchChunksRagFusionAndRerank();
   console.log('8. testSkillRankingFixesAndStopWords');
   await testSkillRankingFixesAndStopWords();
+  console.log('9. testH13FindSkillAsyncTimeoutNoClosedDbError');
+  await testH13FindSkillAsyncTimeoutNoClosedDbError();
+  console.log('10. testH16RerankFailureReturnsHybridResults');
+  await testH16RerankFailureReturnsHybridResults();
+  console.log('11. testL9LikeFallbackWildcardsAndDisciplineDemotion');
+  await testL9LikeFallbackWildcardsAndDisciplineDemotion();
   console.log('test_vector_search.js passed cleanly.');
 }
 

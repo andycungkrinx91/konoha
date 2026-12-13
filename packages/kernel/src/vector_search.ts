@@ -54,7 +54,13 @@ interface SkillSearchResult {
   rerank_score?: number; engine?: string; similarity?: number | null; matched_chunk?: string;
   [key: string]: unknown;
 }
-interface FindSkillHybridOptions { topK?: number; limit?: number; candidateK?: number; rerank?: boolean; rerankLimit?: number; }
+interface FindSkillHybridOptions { topK?: number; limit?: number; candidateK?: number; rerank?: boolean; rerankLimit?: number; deadlineMs?: number; }
+
+function _throwIfDeadlineExpired(deadlineMs?: number): void {
+  if (typeof deadlineMs === 'number' && deadlineMs > 0 && Date.now() >= deadlineMs) {
+    throw new EmbedBudgetExceededError('Hybrid skill search deadline expired');
+  }
+}
 
 function scanQuantizedChunks(conn: BackfillConnectionLike, queryVec: Float32Array, candidateK: number): ChunkTuple[] | null {
   const qBlob = Buffer.from(queryVec.buffer, queryVec.byteOffset, queryVec.byteLength);
@@ -407,11 +413,12 @@ function processNearestVectorChunks(nearestChunks: ChunkTuple[], vecSkillMap: Ma
 }
 
 async function collectHybridVectorMap(
-  conn: BackfillConnectionLike, cleanQuery: string, candidateK: number
+  conn: BackfillConnectionLike, cleanQuery: string, candidateK: number, deadlineMs?: number
 ): Promise<{ vecSkillMap: Map<string, VecSkillEntry>; vecSkillNames: string[] }> {
   const vecSkillMap = new Map<string, VecSkillEntry>();
   const vecSkillNames: string[] = [];
   if (!isSemanticSearchEnabled()) return { vecSkillMap, vecSkillNames };
+  _throwIfDeadlineExpired(deadlineMs);
   let hasChunkRow: Record<string, unknown> | undefined;
   try {
     hasChunkRow = conn.prepare('SELECT 1 FROM skill_chunks WHERE embedding IS NOT NULL LIMIT 1').get();
@@ -421,8 +428,10 @@ async function collectHybridVectorMap(
     throw err;
   }
   if (!hasChunkRow) return { vecSkillMap, vecSkillNames };
-  const queryVec = await embedText(cleanQuery);
+  _throwIfDeadlineExpired(deadlineMs);
+  const queryVec = await embedText(cleanQuery, deadlineMs && deadlineMs > 0 ? { deadlineMs } : {});
   if (!queryVec) return { vecSkillMap, vecSkillNames };
+  _throwIfDeadlineExpired(deadlineMs);
   const nearestChunks = scanNearestChunks(conn, queryVec, candidateK);
   processNearestVectorChunks(nearestChunks, vecSkillMap, vecSkillNames);
   return { vecSkillMap, vecSkillNames };
@@ -528,10 +537,13 @@ async function findSkillHybrid(
   // skill contract guarantees whenever a caller passed no topK.
   const topK = options.topK || options.limit || getSkillTopK();
   const candidateK = options.candidateK || 30;
+  const deadlineMs = typeof options.deadlineMs === 'number' && options.deadlineMs > 0 ? options.deadlineMs : 0;
+  _throwIfDeadlineExpired(deadlineMs);
   if (!query || !query.trim()) return loadAllSkillsBrief(conn, topK);
 
   const cleanQuery = query.trim();
-  const { vecSkillMap, vecSkillNames } = await collectHybridVectorMap(conn, cleanQuery, candidateK);
+  const { vecSkillMap, vecSkillNames } = await collectHybridVectorMap(conn, cleanQuery, candidateK, deadlineMs);
+  _throwIfDeadlineExpired(deadlineMs);
   const { ftsSkillMap, ftsSkillNames } = collectHybridFtsMap(conn, cleanQuery, candidateK);
 
   const allCandidateNames = new Set([...vecSkillNames, ...ftsSkillNames]);
@@ -549,40 +561,47 @@ async function findSkillHybrid(
   const maxScore = poolCandidates[0]?.score || 1;
   for (const item of poolCandidates) item.normalized_score = Number((item.score / maxScore).toFixed(3));
 
+  _throwIfDeadlineExpired(deadlineMs);
   let results = populateHybridSkillResults(conn, poolCandidates);
   const explicitDiscipline = queryExplicitlyTargetsDisciplineSkill(cleanQuery);
   const useRerank = options.rerank !== false && isSemanticSearchEnabled() && results.length > 1;
   if (useRerank) {
+    _throwIfDeadlineExpired(deadlineMs);
     const rerankCap = Math.min(results.length, Math.max(topK, Number(options.rerankLimit) || 20));
     const rerankInputs = results.slice(0, rerankCap).map((r) => ({
       ...r,
       content: r.matched_chunk || [r.skill_name || r.name, r.tags].filter(Boolean).join(' — ')
     }));
-    const rerankedRaw = await rerank(cleanQuery, rerankInputs, { topK: rerankCap });
-    const reranked: SkillSearchResult[] = rerankedRaw.map((r) => {
-      const rest = { ...r };
-      delete rest.content;
-      const rrScore = Number(r.rerank_score || 0);
-      const baseScore = Number(r.score || 0);
-      const nameStr = String(r.name || '');
-      let blended = 0.55 * baseScore + 0.45 * rrScore;
-      if (!explicitDiscipline && isSoulBoundDisciplineSkill(nameStr)) blended *= 0.2;
-      return {
-        ...rest,
-        name: nameStr,
-        rerank_score: rrScore,
-        score: Number(blended.toFixed(3))
-      };
-    });
-    const tail = results.slice(rerankCap).map((r) => {
-      let blended = 0.55 * Number(r.score || 0);
-      if (!explicitDiscipline && isSoulBoundDisciplineSkill(r.name)) blended *= 0.2;
-      return {
-        ...r,
-        score: Number(blended.toFixed(3))
-      };
-    });
-    results = [...reranked, ...tail];
+    try {
+      const rerankedRaw = await rerank(cleanQuery, rerankInputs, { topK: rerankCap });
+      const reranked: SkillSearchResult[] = rerankedRaw.map((r) => {
+        const rest = { ...r };
+        delete rest.content;
+        const rrScore = Number(r.rerank_score || 0);
+        const baseScore = Number(r.score || 0);
+        const nameStr = String(r.name || '');
+        let blended = 0.55 * baseScore + 0.45 * rrScore;
+        if (!explicitDiscipline && isSoulBoundDisciplineSkill(nameStr)) blended *= 0.2;
+        return {
+          ...rest,
+          name: nameStr,
+          rerank_score: rrScore,
+          score: Number(blended.toFixed(3))
+        };
+      });
+      const tail = results.slice(rerankCap).map((r) => {
+        let blended = 0.55 * Number(r.score || 0);
+        if (!explicitDiscipline && isSoulBoundDisciplineSkill(r.name)) blended *= 0.2;
+        return {
+          ...r,
+          score: Number(blended.toFixed(3))
+        };
+      });
+      results = [...reranked, ...tail];
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err || 'unknown error');
+      process.stderr.write(`  [Warning] Cross-encoder rerank failed: ${msg}. Returning pre-rerank hybrid results.\n`);
+    }
   }
 
   sortSkillSearchResults(results, cleanQuery.toLowerCase());

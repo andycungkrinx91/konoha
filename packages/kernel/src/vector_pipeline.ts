@@ -407,11 +407,15 @@ async function _runEmbedBatchChunk(
     let out: Record<string, unknown> | null = null;
     let cls: DisposableTensor | null = null;
     let clsNorm: { data?: ArrayLike<number>; dims?: number[]; dispose?: () => void } | null = null;
+    let timedOut = false;
+    let modelPromise: Promise<{ last_hidden_state?: DisposableTensor; logits?: DisposableTensor } & Record<string, unknown>> | null = null;
     try {
+      modelPromise = pipeline.model(inputs);
       out = await _awaitWithTimeout(
-        pipeline.model(inputs),
+        modelPromise,
         chunkTimeoutMs,
         () => {
+          timedOut = true;
           _clearPipelineSlot('embed');
           return new EmbeddingRuntimeUnavailableError(`ONNX embed inference timed out after ${chunkTimeoutMs}ms`);
         }
@@ -431,7 +435,21 @@ async function _runEmbedBatchChunk(
       _disposeTensor(clsNorm);
       _disposeTensor(cls);
       _disposeTensorMap(out);
-      _disposeTensorMap(inputs);
+      if (timedOut && modelPromise) {
+        modelPromise.then(
+          (lateOut) => {
+            _disposeTensorMap(lateOut);
+            _disposeTensorMap(inputs);
+            return _disposePipeline(pipeline);
+          },
+          () => {
+            _disposeTensorMap(inputs);
+            return _disposePipeline(pipeline);
+          }
+        );
+      } else {
+        _disposeTensorMap(inputs);
+      }
     }
   });
 }
@@ -475,10 +493,17 @@ export async function embedBatch(texts: readonly unknown[], options: EmbedBatchO
     }
     const chunk = batches[i];
     const batchInputs = chunk.map((m) => (m.norm.length > preCharCap ? m.norm.slice(0, preCharCap) : m.norm));
-    const effectiveTimeout = deadlineMs > 0 && chunkTimeoutMs > 0
-      ? Math.min(chunkTimeoutMs, Math.max(1000, deadlineMs - Date.now()))
+    const effectiveTimeout = deadlineMs > 0
+      ? (chunkTimeoutMs > 0 ? Math.min(chunkTimeoutMs, Math.max(250, deadlineMs - Date.now())) : Math.max(250, deadlineMs - Date.now()))
       : chunkTimeoutMs;
-    await _runEmbedBatchChunk(pipeline, batchInputs, maxLength, chunk, results, effectiveTimeout);
+    try {
+      await _runEmbedBatchChunk(pipeline, batchInputs, maxLength, chunk, results, effectiveTimeout);
+    } catch (err) {
+      if (deadlineMs > 0 && Date.now() >= deadlineMs && !(err instanceof EmbedBudgetExceededError)) {
+        throw new EmbedBudgetExceededError(`Embedding time budget reached after ${completedMisses}/${totalMisses} chunks`);
+      }
+      throw err;
+    }
     completedMisses += chunk.length;
     if (typeof options.onChunkDone === 'function') {
       try {

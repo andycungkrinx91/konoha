@@ -196,17 +196,23 @@ function detectParallelWorkstreams(prompt = ''): WorkstreamEntry[] {
 }
 
 const ENGINEERING_SPECIALISTS = new Set(['anbu', 'jonin', 'kage', 'yamanaka', 'akatsuki']);
+const NON_ENGINEERING_SCOUTS = new Set(['genin', 'chunin']);
 
-function _isDocSpecialist(agent: string | null | undefined): boolean {
-  if (!agent) return false;
-  return agent.trim().toLowerCase().replace(/_/g, '-') === 'tokubetsu-jonin';
+function _normalizeSpecialistName(agent: string | null | undefined): string {
+  if (!agent) return '';
+  return agent.trim().toLowerCase().replace(/^mcp[_-]/, '').replace(/_/g, '-');
+}
+
+function _isNonEngineeringOverrideTarget(agent: string | null | undefined): boolean {
+  const norm = _normalizeSpecialistName(agent);
+  return norm === 'tokubetsu-jonin' || NON_ENGINEERING_SCOUTS.has(norm);
 }
 
 function _pickEngineeringCandidate(ranked: Array<{ agent: string; score: number }>): string | null {
-  const candidates = ranked.filter((r) => ENGINEERING_SPECIALISTS.has(r.agent.trim().toLowerCase().replace(/_/g, '-')));
+  const candidates = ranked.filter((r) => ENGINEERING_SPECIALISTS.has(_normalizeSpecialistName(r.agent)));
   if (candidates.length === 0) return null;
   const topScore = candidates[0].score;
-  const anbuTie = candidates.find((c) => c.score === topScore && c.agent.trim().toLowerCase() === 'anbu');
+  const anbuTie = candidates.find((c) => c.score === topScore && _normalizeSpecialistName(c.agent) === 'anbu');
   return anbuTie ? anbuTie.agent : candidates[0].agent;
 }
 
@@ -224,7 +230,7 @@ function resolveLeadAgentWithPrecedence(opts: {
   const maskedPromptLower = maskDocCompoundPhrases(promptLower);
 
   let bestAgent: string | null = ranked.length > 0 ? ranked[0].agent : null;
-  if (enforceEngineeringPrecedence && _isDocSpecialist(bestAgent)) {
+  if (enforceEngineeringPrecedence && _isNonEngineeringOverrideTarget(bestAgent)) {
     bestAgent = _pickEngineeringCandidate(ranked);
   }
 
@@ -248,13 +254,13 @@ function resolveLeadAgentWithPrecedence(opts: {
     }
   }
 
-  const effectiveSignal = (enforceEngineeringPrecedence && _isDocSpecialist(signalAgent)) ? null : signalAgent;
+  const effectiveSignal = (enforceEngineeringPrecedence && _isNonEngineeringOverrideTarget(signalAgent)) ? null : signalAgent;
   const overridden = Boolean(effectiveSignal);
   if (effectiveSignal) bestAgent = effectiveSignal;
   if (!overridden && detectArtifactOutputIntent(effectiveText).wantsReport && !securityAudit && !mutatesCode) {
     bestAgent = 'tokubetsu-jonin';
   }
-  if (precomputedAgent && !overridden && !(enforceEngineeringPrecedence && _isDocSpecialist(precomputedAgent))) {
+  if (precomputedAgent && !overridden && !(enforceEngineeringPrecedence && _isNonEngineeringOverrideTarget(precomputedAgent))) {
     return precomputedAgent;
   }
   return bestAgent;

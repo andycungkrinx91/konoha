@@ -630,6 +630,45 @@ async function run() {
     }
   });
 
+  check('M10: resolveLeadAgentWithPrecedence strips mcp_ prefix and overrides genin/chunin on code mutation', () => {
+    const { resolveLeadAgentWithPrecedence } = require('../dist/src/mcp/workflow_sannin_routing');
+    const leadFromScout = resolveLeadAgentWithPrecedence({
+      ranked: [{ agent: 'mcp_genin', score: 10 }, { agent: 'mcp_chunin', score: 9 }, { agent: 'mcp_anbu', score: 8 }],
+      promptLower: 'fix backend bug in sqlite handler',
+      effectiveText: 'fix backend bug in sqlite handler',
+      signalAgent: 'mcp_chunin'
+    });
+    assert.strictEqual(leadFromScout, 'mcp_anbu', `M10: expected mcp_anbu override, got ${leadFromScout}`);
+    const readOnlyScout = resolveLeadAgentWithPrecedence({
+      ranked: [{ agent: 'genin', score: 10 }],
+      promptLower: 'trace references in codebase without editing',
+      effectiveText: 'trace references in codebase without editing',
+      signalAgent: null
+    });
+    assert.strictEqual(readOnlyScout, 'genin', `M10: read-only prompt must keep genin, got ${readOnlyScout}`);
+  });
+
+  await (async () => {
+    const tmpDeferred = fs.mkdtempSync(path.join(os.tmpdir(), 'sannin-m11-'));
+    try {
+      const { saveWorkflowStatus } = require('../dist/src/mcp/workflow_common');
+      saveWorkflowStatus(tmpDeferred, {
+        task_id: 't_m11', phase: 'plan_approval', status: 'awaiting_human',
+        hitl_gate: 'Gate 1 (Plan Approval)', plan_approved: false,
+        assigned_agent: 'anbu', prompt: '/konoha fix backend bug', client: 'cursor'
+      });
+      const deferred = JSON.parse(await runSanninAsync(null, tmpDeferred, process.cwd(), 'sess-m11', {
+        deferGraphGateExecution: true, client: 'cursor'
+      }));
+      assert.strictEqual(deferred.status, 'gate_deferred');
+      assert.strictEqual(deferred.selected_agent, 'anbu', 'M11: gate_deferred must preserve selected_agent from assigned_agent');
+      passed += 1;
+      console.log('  ok M11: gate_deferred preserves selected_agent');
+    } finally {
+      tryRmSyncWithRetry(tmpDeferred);
+    }
+  })();
+
   console.log(`\n${passed} checks passed`);
 }
 

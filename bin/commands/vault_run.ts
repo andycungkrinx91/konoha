@@ -46,6 +46,7 @@ interface ParsedRunOptions {
   envOverrides: Record<string, string>;
   childArgs: string[];
   jsonOutput: boolean;
+  helpRequested?: boolean;
 }
 
 const VALUE_FLAGS = new Set([
@@ -91,7 +92,6 @@ function parseVaultRunArgs(args: readonly string[], deps: VaultRunCliDeps): Pars
   const dashIdx = args.indexOf('--');
   const optionArgs = dashIdx >= 0 ? args.slice(0, dashIdx) : [...args];
   const passthroughArgs = dashIdx >= 0 ? args.slice(dashIdx + 1) : [];
-  deps.assertNoSecretCliFlags(optionArgs);
 
   let credentialName = '';
   let tool = '';
@@ -118,6 +118,18 @@ function parseVaultRunArgs(args: readonly string[], deps: VaultRunCliDeps): Pars
       }
       deps.failCli(`Unexpected positional argument "${tok}". Pass tool arguments after "--".`);
     }
+    if (tok === '--help' || tok === '-h') {
+      return {
+        credentialName: '',
+        tool: '',
+        httpHeaders: {},
+        envOverrides: {},
+        childArgs: [],
+        useStdinPipe: false,
+        jsonOutput: false,
+        helpRequested: true
+      };
+    }
     if (tok === '--json') {
       jsonOutput = true;
       continue;
@@ -129,6 +141,7 @@ function parseVaultRunArgs(args: readonly string[], deps: VaultRunCliDeps): Pars
 
     const parsed = splitFlagAndValue(optionArgs, i);
     if (!VALUE_FLAGS.has(parsed.flag)) {
+      deps.assertNoSecretCliFlags([tok]);
       deps.failCli(`Unknown option "${parsed.flag}" for "konoha vault run".`);
     }
     if (parsed.value === undefined) {
@@ -156,8 +169,9 @@ function parseVaultRunArgs(args: readonly string[], deps: VaultRunCliDeps): Pars
       httpPath = val;
     } else if (parsed.flag === '--header') {
       const colon = val.indexOf(':');
-      if (colon <= 0) deps.failCli(`Invalid --header "${val}" (expected "Name: Value").`);
-      httpHeaders[val.slice(0, colon).trim()] = val.slice(colon + 1).trim();
+      const headerName = colon > 0 ? val.slice(0, colon).trim() : '';
+      if (colon <= 0 || !headerName) deps.failCli(`Invalid --header "${val}" (expected "Name: Value").`);
+      httpHeaders[headerName] = val.slice(colon + 1).trim();
     } else if (parsed.flag === '--body') {
       httpBody = val;
     } else if (parsed.flag === '--stdin') {
@@ -197,6 +211,30 @@ function parseVaultRunArgs(args: readonly string[], deps: VaultRunCliDeps): Pars
 /** Execute `konoha vault run` via the Zero-Leakage Credential Vault broker. */
 export async function handleCliRun(args: string[], deps: VaultRunCliDeps): Promise<void> {
   const opts = parseVaultRunArgs(args, deps);
+  if (opts.helpRequested) {
+    process.stdout.write([
+      'Usage: konoha vault run <alias> --tool <tool> [options] [-- <args...>]',
+      '',
+      'Options:',
+      '  --credential <name>      Credential alias (or pass as first positional arg)',
+      '  --tool <tool>            Tool or HTTP target (e.g. ssh, curl, http)',
+      '  --target, --host <host>  Target host for policy/SSRF verification',
+      '  --cwd <dir>              Working directory for child command',
+      '  --timeout-ms <ms>        Execution timeout in milliseconds',
+      '  --inject-mode <mode>     Injection mode: env or stdin',
+      '  --method <verb>          HTTP method (GET, POST, PUT, PATCH, DELETE, HEAD)',
+      '  --path <path>            HTTP request path',
+      '  --header <Name: Value>   HTTP header (repeatable)',
+      '  --body <text>            HTTP request body',
+      '  --stdin <text>           Pass text to child stdin',
+      '  --stdin-pipe             Read child stdin from standard input',
+      '  --env <KEY=VALUE>        Extra environment override (repeatable)',
+      '  --arg <value>            Extra child argument (repeatable)',
+      '  --json                   Emit structured JSON output',
+      '  -h, --help               Show this help message'
+    ].join('\n') + '\n');
+    return;
+  }
   const pipedStdin = opts.useStdinPipe ? await deps.readStdinAll() : opts.stdinText;
 
   const request: VaultRunRequest = {
@@ -216,7 +254,7 @@ export async function handleCliRun(args: string[], deps: VaultRunCliDeps): Promi
   };
 
   let hitlApprover: VaultHitlApprover | undefined;
-  if (!opts.useStdinPipe && isHumanTtyEnvironment(deps)) {
+  if (!opts.useStdinPipe && !opts.jsonOutput && isHumanTtyEnvironment(deps)) {
     hitlApprover = async (ctx) => {
       const targetPart = ctx.targetHost ? ` -> ${ctx.targetHost}` : '';
       const approved = await deps.confirmPrompt(

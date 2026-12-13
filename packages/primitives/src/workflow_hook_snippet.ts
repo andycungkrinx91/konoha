@@ -173,8 +173,8 @@ function konohaCompareWorkflowRecords(a, b, sid, normClient) {
   return (b.updated_at || 0) - (a.updated_at || 0);
 }
 
-function konohaFindActiveWorkflow(cwd, sessionId, transcriptPath, client) {
-  const loaded = konohaReadActiveSessionsStore();
+function konohaFindActiveWorkflow(cwd, sessionId, transcriptPath, client, preloaded) {
+  const loaded = preloaded || konohaReadActiveSessionsStore();
   const now = Date.now();
   const normCwd = konohaNormalizeProject(cwd);
   const sid = typeof sessionId === 'string' ? sessionId.trim() : '';
@@ -398,9 +398,9 @@ function konohaConsumeLiveReminder(cwd, sessionId, client, forceCompactOrResume)
   const normCwd = konohaNormalizeProject(cwd);
   const sid = typeof sessionId === 'string' ? sessionId.trim() : '';
   const normClient = konohaNormalizeClient(client);
-  const wf = konohaFindActiveWorkflow(cwd, sessionId, '', client);
+  const wf = konohaFindActiveWorkflow(cwd, sessionId, '', client, loaded);
   if (!wf || konohaIsWorkflowRecordCompleted(wf)) return '';
-  const targetKey = wf.key || ('sess:' + (normCwd || 'global') + '::' + (sid || 'default'));
+  const targetKey = wf.key || ('sess:' + (normCwd || 'global') + '::' + (sid || normClient || 'default'));
   const target = loaded.store.sessions[targetKey];
   if (!target) return KONOHA_LIVE_WORKFLOW_REMINDER;
   const phaseSig = [target.phase || 'active', target.spawn_pending ? 'spawn' : '', target.awaiting_human ? 'gate' : ''].filter(Boolean).join(':');

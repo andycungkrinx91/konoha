@@ -119,7 +119,7 @@ function parseTimeBudgetArg(args: string[]): number | undefined {
   return undefined;
 }
 
-const PIPELINE_CACHE_KEY_RE = /(?:^|[/\\])(?:vector_pipeline|kernel[/\\]dist[/\\]index)\.js$/;
+const PIPELINE_CACHE_KEY_RE = /(?:^|[/\\])(?:vector_pipeline|kernel[/\\](?:dist|src)[/\\]index)\.(?:js|ts)$/;
 
 async function disposePipelinesBestEffort(): Promise<void> {
   const seen = new Set<(timeoutMs?: number) => Promise<void>>();

@@ -104,6 +104,7 @@ interface SanninStatus {
   project_path?: string;
   client?: string;
   assigned_agent?: string;
+  selected_agent?: string;
   route_mode?: string;
   hitl_mode?: string;
   flow_hash?: string;
@@ -357,7 +358,8 @@ function _handlePendingGateSannin(
       prompt: status.prompt || prompt || '',
       flow_hash: status.flow_hash || undefined,
       session_id: status.session_id || undefined,
-      client: pickValidClient(options?.client, status.client) || undefined
+      client: pickValidClient(options?.client, status.client) || undefined,
+      selected_agent: status.assigned_agent || status.selected_agent || undefined
     });
   }
 

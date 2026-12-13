@@ -174,19 +174,24 @@ async function _prewarmRoot(args: CodeIntelToolArgs = {}): Promise<void> {
   }
 }
 
+const DEFAULT_CODE_INDEX_EMBED_TIMEOUT_MS = 45_000;
+
 function _buildIndexOptions(args: CodeIntelToolArgs = {}): {
   rootPath: string; conn: Database; force: boolean; verify: string; fast_stat: boolean;
   embed: boolean; embeddingModel: string | undefined; maxFiles: number | undefined; timeoutMs: number | undefined;
 } {
   const rootPath = _rootPath(args);
   const verify = (args.verify === 'fast_stat' || args.fast_stat === true) ? 'fast_stat' : 'strict';
-  const timeoutMs = args.timeout_ms !== undefined ? Number(args.timeout_ms) : undefined;
-  const hasTimeoutBudget = typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0;
+  const explicitTimeoutMs = args.timeout_ms !== undefined ? Number(args.timeout_ms) : undefined;
+  const hasTimeoutBudget = typeof explicitTimeoutMs === 'number' && Number.isFinite(explicitTimeoutMs) && explicitTimeoutMs > 0;
   // Default embed to false on timeout-bounded calls (e.g. 30s read-only agents / 60s auto-index)
   // so AST + FTS5 completes in milliseconds instead of tripping ONNX embedding timeouts.
   const embed = args.embed !== undefined
     ? args.embed !== false
     : (hasTimeoutBudget ? false : loadVectorPipeline().isSemanticSearchEnabled());
+  const timeoutMs = hasTimeoutBudget
+    ? explicitTimeoutMs
+    : (embed ? DEFAULT_CODE_INDEX_EMBED_TIMEOUT_MS : undefined);
   return {
     rootPath, conn: _conn(), force: args.force === true, verify, fast_stat: verify === 'fast_stat',
     embed,
