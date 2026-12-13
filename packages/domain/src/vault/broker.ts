@@ -232,16 +232,25 @@ async function resolveHitlGate(
   startedAt: number
 ): Promise<VaultRunResult | null> {
   const hitlPrompt = `Approve vault credential "${meta.name}" (${meta.kind}) for ${request.tool} on ${targetHost || 'default target'}?`;
-  if (!options.hitlApprover) {
-    return makeFailureResult(conn, startedAt, {
+  const hitlFailure = (
+    decision: VaultAuditDecision,
+    error: string,
+    extra: { requiresHitl?: boolean; hitlPrompt?: string; recordAuditRow?: boolean } = {}
+  ): VaultRunResult =>
+    makeFailureResult(conn, startedAt, {
       credentialName: meta.name,
       kind: meta.kind,
       toolName: request.tool,
       targetHost,
       commandSummary,
       request,
-      decision: 'denied',
-      error: `VAULT_HITL_REQUIRED: ${hitlPrompt}`,
+      decision,
+      error,
+      ...extra
+    });
+
+  if (!options.hitlApprover) {
+    return hitlFailure('denied', `VAULT_HITL_REQUIRED: ${hitlPrompt}`, {
       requiresHitl: true,
       hitlPrompt,
       recordAuditRow: false
@@ -260,28 +269,13 @@ async function resolveHitlGate(
   } catch (err) {
     const rawMsg = err instanceof Error ? err.message : String(err);
     const scrubbedErr = scrubExactSecrets(rawMsg, []).text;
-    return makeFailureResult(conn, startedAt, {
-      credentialName: meta.name,
-      kind: meta.kind,
-      toolName: request.tool,
-      targetHost,
-      commandSummary,
-      request,
-      decision: 'denied',
-      error: `VAULT_HITL_ERROR: ${scrubbedErr || 'HITL approval callback failed.'}`
-    });
+    return hitlFailure('denied', `VAULT_HITL_ERROR: ${scrubbedErr || 'HITL approval callback failed.'}`);
   }
   if (verdict !== 'approved') {
-    return makeFailureResult(conn, startedAt, {
-      credentialName: meta.name,
-      kind: meta.kind,
-      toolName: request.tool,
-      targetHost,
-      commandSummary,
-      request,
-      decision: 'hitl_rejected',
-      error: `VAULT_HITL_REJECTED: Human operator rejected use of credential "${meta.name}".`
-    });
+    return hitlFailure(
+      'hitl_rejected',
+      `VAULT_HITL_REJECTED: Human operator rejected use of credential "${meta.name}".`
+    );
   }
   return null;
 }

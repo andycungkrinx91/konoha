@@ -265,37 +265,35 @@ async function handleCliAdd(args: string[]): Promise<void> {
   format.success(`Stored encrypted credential "${meta.name}" (${meta.kind}, v${meta.keyVersion}).`);
 }
 
+function denyVaultCliContext(subcommand: string, msg: string): never {
+  recordVaultAudit(null, {
+    credentialName: '',
+    kind: '',
+    toolName: `cli_${subcommand}`,
+    commandSummary: `konoha vault ${subcommand}`,
+    actorClient: 'cli',
+    actorAgent: process.env.KONOHA_AGENT || 'unknown',
+    decision: 'denied',
+    errorSummary: msg
+  });
+  failCli(msg);
+}
+
 function assertHumanOperatorContext(subcommand: string): void {
   for (const key of AGENT_BLOCK_ENV_VARS) {
     if (process.env[key]) {
-      const msg = `VAULT_CLI_DENIED: "konoha vault ${subcommand}" is refused inside AI agent/harness environment (${key}).`;
-      recordVaultAudit(null, {
-        credentialName: '',
-        kind: '',
-        toolName: `cli_${subcommand}`,
-        commandSummary: `konoha vault ${subcommand}`,
-        actorClient: 'cli',
-        actorAgent: process.env.KONOHA_AGENT || 'unknown',
-        decision: 'denied',
-        errorSummary: msg
-      });
-      failCli(msg);
+      denyVaultCliContext(
+        subcommand,
+        `VAULT_CLI_DENIED: "konoha vault ${subcommand}" is refused inside AI agent/harness environment (${key}).`
+      );
     }
   }
   const activeTaskDir = resolveLatestActiveTaskDir({ projectPath: process.cwd() });
   if (activeTaskDir) {
-    const msg = `VAULT_CLI_DENIED: "konoha vault ${subcommand}" is refused while an active Konoha workflow session exists for this workspace.`;
-    recordVaultAudit(null, {
-      credentialName: '',
-      kind: '',
-      toolName: `cli_${subcommand}`,
-      commandSummary: `konoha vault ${subcommand}`,
-      actorClient: 'cli',
-      actorAgent: process.env.KONOHA_AGENT || 'unknown',
-      decision: 'denied',
-      errorSummary: msg
-    });
-    failCli(msg);
+    denyVaultCliContext(
+      subcommand,
+      `VAULT_CLI_DENIED: "konoha vault ${subcommand}" is refused while an active Konoha workflow session exists for this workspace.`
+    );
   }
 }
 

@@ -224,11 +224,7 @@ function executePinnedNodeRequest(
   const mod = targetUrl.protocol === 'https:' ? https : http;
   const signal = AbortSignal.timeout(Math.max(1, timeoutMs));
 
-  const lookup = (
-    _hostname: string,
-    lookupOpts: number | { all?: boolean },
-    cb: (err: NodeJS.ErrnoException | null, address: string | Array<{ address: string; family: number }>, family?: number) => void
-  ): void => {
+  const lookup: net.LookupFunction = (_hostname, lookupOpts, cb) => {
     if (typeof lookupOpts === 'object' && lookupOpts !== null && lookupOpts.all) {
       cb(null, [{ address: pinnedIp, family: pinnedFamily }]);
       return;
@@ -249,7 +245,7 @@ function executePinnedNodeRequest(
       {
         method,
         headers,
-        lookup: lookup as unknown as http.RequestOptions['lookup'],
+        lookup,
         agent: false,
         signal,
         ...(targetUrl.protocol === 'https:' ? { servername: targetUrl.hostname.replace(/^\[|\]$/g, '') } : {})

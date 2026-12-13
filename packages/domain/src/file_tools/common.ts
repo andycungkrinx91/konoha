@@ -205,10 +205,6 @@ function isTrustedKonohaTaskReadPath(rawPath: unknown): boolean {
   return true;
 }
 
-function _isProtectedKonohaHomeRelative(relPath: string): boolean {
-  return isProtectedKonohaHomeRelative(relPath);
-}
-
 function assertNotSecretPath(targetPath: string): void {
   if (isSecretFilePath(targetPath)) {
     throw new Error(`Access to secret or credential file is forbidden: ${targetPath}`);
@@ -300,7 +296,7 @@ function assertWithinAllowed(resolvedPath: string, baseDir: string | null = null
   const normKonoha = norm(getKonohaHome());
   if (containedIn(normKonoha, realNorm)) {
     const relKonoha = path.relative(normKonoha, realNorm);
-    if (_isProtectedKonohaHomeRelative(relKonoha)) {
+    if (isProtectedKonohaHomeRelative(relKonoha)) {
       throw new Error(`Access to secret or credential file is forbidden: ${cleanResolved}`);
     }
     return;
@@ -457,7 +453,7 @@ function* walkFiles(
       const normKonoha = norm(getKonohaHome());
       const normFull = norm(stripWinPrefix(fullPath));
       const relKonoha = path.relative(normKonoha, normFull);
-      if (relKonoha && relKonoha !== '..' && !relKonoha.startsWith('..' + path.sep) && !relKonoha.startsWith('../') && !path.isAbsolute(relKonoha) && _isProtectedKonohaHomeRelative(relKonoha)) {
+      if (relKonoha && relKonoha !== '..' && !relKonoha.startsWith('..' + path.sep) && !relKonoha.startsWith('../') && !path.isAbsolute(relKonoha) && isProtectedKonohaHomeRelative(relKonoha)) {
         continue;
       }
       yield fullPath;
@@ -474,6 +470,7 @@ export {
   isIdeInstallationDir,
   isTrustedKonohaTaskReadPath,
   isSecretFilePath,
+  isProtectedKonohaHomeRelative,
   assertNotSecretPath,
   buildMissingPathHint,
   buildNotDirectoryHint,

@@ -8,7 +8,7 @@
 
 ## 1. Overview & System Blueprint
 
-Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.32 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `313` `.ts` files in `packages/` and `75` `.ts` + `146` `.svelte` files in `apps/`, alongside `413` `.ts` modules/shims in `src/` and `73` in `bin/`).
+Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.32 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `316` `.ts` files in `packages/` and `75` `.ts` + `146` `.svelte` files in `apps/`, alongside `413` `.ts` modules/shims in `src/` and `73` in `bin/`).
 
 ```text
                                 KONOHA ARCHITECTURE
@@ -493,7 +493,7 @@ Do not mark a platform verified from static tests; update this table only after 
 ### 2.28 Zero-Leakage Credential Vault (`packages/domain/src/vault/`, `src/mcp/vault_tools.ts`)
 
 * **Purpose:** Encrypt credentials at rest with AES-256-GCM AAD (`enc:v3`) and run brokered external CLIs/HTTP calls without exposing plaintext secrets in agent context, argv, or child env.
-* **Canonical Implementation:** `packages/kernel/src/{crypto_vault,crypto_vault_v3,vault_key_provider,vault_schema_ddl,vault_store}.ts`, `packages/domain/src/vault/{broker,policy,injectors,http_injector,env,ssrf}.ts`, `src/mcp/vault_tools.ts`, `bin/commands/{vault,vault_run,vault_tui}.ts`, `packages/adapters/src/http/web/controllers/{vault_controller,vault_hitl_queue}.ts`.
+* **Canonical Implementation:** `packages/kernel/src/{crypto_vault,crypto_vault_v3,vault_key_provider,vault_schema_ddl,vault_store}.ts`, `packages/domain/src/vault/{broker,policy,policy_curl,policy_tools,injectors,injectors_ssh,http_injector,env,ssrf}.ts`, `src/mcp/vault_tools.ts`, `bin/commands/{vault,vault_run,vault_tui}.ts`, `packages/adapters/src/http/web/controllers/{vault_controller,vault_hitl_queue}.ts`.
 * **Entry Points:** MCP `vault_list` & `vault_run`; CLI `konoha vault {list|run|add|view|delete|import|rotate|rekey|unlock|lock|policy|audit|doctor}` + TUI; Web UI `/vault` + live-session-strict `/api/v1/vault/*`.
 * **Storage & Guards:** SQLite `vault_credentials`, `vault_policies`, `vault_audit` (`CURRENT_SCHEMA_VERSION = 12`); 7-gate `--reveal` lock; 8-client Tier A secret perimeter.
 * **Tests & Docs:** `tests/test_vault_{perimeter_phase1,kernel_phase2,broker_phase3,phase4_mcp_cli_api}.ts`, `tests/e2e/vault.spec.ts`, `docs/VAULT-GUIDE.md`.

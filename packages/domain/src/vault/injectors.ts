@@ -35,6 +35,7 @@ import type { InjectorExecResult, VaultFetchImpl } from './http_injector.js';
 import { extractCurlUrlEntries } from './policy.js';
 import { validateHttpTargetUrl } from './ssrf.js';
 import type { DnsLookupFn } from './ssrf.js';
+import { injectSshKey, injectSshPassword } from './injectors_ssh.js';
 
 export interface VaultSpawnSpec {
   command: string;
@@ -329,93 +330,25 @@ function escapeCurlConfigValue(val: string): string {
   return val.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]/g, '');
 }
 
-function buildAskpassScript(
-  ws: EphemeralWorkspace,
-  envVarName: string,
-  platform: NodeJS.Platform = process.platform
-): string {
-  if (!/^[A-Z0-9_]+$/.test(envVarName)) {
-    throw new Error(`Invalid askpass environment variable name: ${envVarName}`);
-  }
-  if (platform === 'win32') {
-    const script = `@echo off\r\n"${process.execPath}" -e "process.stdout.write((process.env.${envVarName}||'')+'\\n')"\r\n`;
-    return ws.writePrivateFile('askpass.cmd', script, 0o700);
-  }
-  const script = `#!/bin/sh\nprintf '%s\\n' "$${envVarName}"\n`;
-  return ws.writePrivateFile('askpass.sh', script, 0o700);
-}
-
-/** Quote a single token for rsync's internal RSYNC_RSH tokenizer (spaces/quotes wrap the full token). */
-export function quoteRsyncRshToken(token: string): string {
-  if (!/[\s'"]/.test(token)) return token;
-  if (!token.includes('"')) return `"${token}"`;
-  if (!token.includes("'")) return `'${token}'`;
-  return `"${token.replace(/"/g, '\\"')}"`;
-}
-
-function formatRsyncRsh(
-  sshFlags: readonly string[],
-  baseEnv: NodeJS.ProcessEnv | undefined,
-  platform: NodeJS.Platform
-): string {
-  const sshBin = resolveTrustedBinary('ssh', baseEnv ?? process.env, platform);
-  return [sshBin, ...sshFlags].map(quoteRsyncRshToken).join(' ');
-}
-
-interface SshCommonFlagOptions {
-  ws: EphemeralWorkspace;
-  baseArgs: readonly string[];
-  tool: string;
-  targetHost?: string;
-  identityPath?: string;
-  username?: string;
-  defaultPort?: number;
-  knownHostsEntry?: string;
-  batchMode?: boolean;
-  extraOptions?: readonly string[];
-}
-
-function buildSshCommonFlags(opts: SshCommonFlagOptions): { flags: string[]; finalArgs: string[] } {
-  const flags: string[] = ['-F', '/dev/null'];
-  if (opts.identityPath) {
-    flags.push('-i', opts.identityPath, '-o', 'IdentitiesOnly=yes');
-  } else {
-    flags.push('-o', 'IdentityFile=none');
-  }
-  flags.push('-o', `BatchMode=${opts.batchMode !== false ? 'yes' : 'no'}`);
-  if (opts.extraOptions) {
-    for (const opt of opts.extraOptions) {
-      flags.push('-o', opt);
-    }
-  }
-  if (opts.knownHostsEntry && opts.knownHostsEntry.trim()) {
-    const kh = opts.knownHostsEntry.endsWith('\n') ? opts.knownHostsEntry : `${opts.knownHostsEntry}\n`;
-    const khPath = opts.ws.writePrivateFile('known_hosts', kh, 0o600);
-    flags.push('-o', 'StrictHostKeyChecking=yes', '-o', `UserKnownHostsFile=${khPath}`);
-  }
-  if (opts.defaultPort) {
-    if (opts.tool === 'ssh' && !opts.baseArgs.includes('-p')) {
-      flags.push('-p', String(opts.defaultPort));
-    } else if ((opts.tool === 'scp' || opts.tool === 'sftp') && !opts.baseArgs.includes('-P')) {
-      flags.push('-P', String(opts.defaultPort));
-    } else if (opts.tool === 'rsync') {
-      flags.push('-p', String(opts.defaultPort));
-    }
-  }
-  let finalArgs = [...opts.baseArgs];
-  const target = (opts.targetHost || '').trim();
-  if (opts.tool === 'ssh' && target) {
-    const hostLower = target.toLowerCase();
-    const alreadyHasHost = finalArgs.some((a) => {
-      const low = a.toLowerCase();
-      return low === hostLower || low.endsWith(`@${hostLower}`);
-    });
-    if (!alreadyHasHost) {
-      const dest = target.includes('@') || !opts.username ? target : `${opts.username}@${target}`;
-      finalArgs = [dest, ...finalArgs];
-    }
-  }
-  return { flags, finalArgs };
+function runBrokeredTool(
+  runner: VaultSpawnRunner,
+  command: string,
+  args: string[],
+  brokerExtra: Record<string, string>,
+  request: VaultRunRequest,
+  options: VaultInjectorOptions,
+  safeOverrides: Record<string, string>,
+  stdinOverride?: string
+): Promise<InjectorExecResult> {
+  return runner({
+    command,
+    args,
+    env: buildVaultChildEnv(brokerExtra, options.baseEnv, safeOverrides),
+    cwd: request.cwd,
+    stdin: stdinOverride !== undefined ? stdinOverride : request.stdin,
+    timeoutMs: options.timeoutMs,
+    shell: false
+  });
 }
 
 async function buildHardenedCurlArgs(
@@ -471,128 +404,10 @@ async function buildHardenedCurlArgs(
   ];
 }
 
-async function injectSshKey(
-  payload: VaultSshKeyPayload,
-  request: VaultRunRequest,
-  ws: EphemeralWorkspace,
-  runner: VaultSpawnRunner,
-  options: VaultInjectorOptions
-): Promise<InjectorExecResult> {
-  const platform = options.platform ?? process.platform;
-  const tool = request.tool.trim().toLowerCase();
-  const baseArgs = Array.isArray(request.args) ? request.args.map(String) : [];
-  const safeOverrides = sanitizeUserEnvOverrides(request.envOverrides);
-  const keyPem = `${payload.privateKeyPem.replace(/\r\n/g, '\n').trimEnd()}\n`;
-
-  if (platform === 'win32') {
-    const keyPath = ws.writePrivateFile('id_vault', keyPem, 0o600);
-    const { flags: sshFlags, finalArgs } = buildSshCommonFlags({
-      ws,
-      baseArgs,
-      tool,
-      targetHost: request.targetHost,
-      identityPath: keyPath,
-      username: payload.username,
-      defaultPort: payload.defaultPort,
-      knownHostsEntry: payload.knownHostsEntry,
-      batchMode: true
-    });
-    const isRsync = tool === 'rsync';
-    const args = isRsync ? baseArgs : [...sshFlags, ...finalArgs];
-    const brokerExtra: Record<string, string> = isRsync
-      ? { RSYNC_RSH: formatRsyncRsh(sshFlags, options.baseEnv, platform) }
-      : {};
-    return runner({
-      command: tool,
-      args,
-      env: buildVaultChildEnv(brokerExtra, options.baseEnv, safeOverrides),
-      cwd: request.cwd,
-      stdin: request.stdin,
-      timeoutMs: options.timeoutMs,
-      shell: false
-    });
-  }
-
-  const sockPath = path.join(ws.dir, 'agent.sock');
-  const agentEnv = buildVaultChildEnv({}, options.baseEnv);
-  const agentRes = await runner({
-    command: 'ssh-agent',
-    args: ['-s', '-a', sockPath],
-    env: agentEnv,
-    timeoutMs: Math.min(options.timeoutMs, 10_000),
-    shell: false
-  });
-  if (agentRes.exitCode !== 0) {
-    throw new Error(`VAULT_SSH_AGENT_FAILED: Unable to start ephemeral ssh-agent: ${agentRes.stderr}`);
-  }
-  const pidMatch = /SSH_AGENT_PID=(\d+)/.exec(agentRes.stdout);
-  if (pidMatch) {
-    ws.trackPid(Number(pidMatch[1]));
-  }
-
-  const addExtra: Record<string, string> = { SSH_AUTH_SOCK: sockPath };
-  if (payload.passphrase) {
-    const askpass = buildAskpassScript(ws, 'KONOHA_VAULT_SSH_PASSPHRASE', platform);
-    addExtra.SSH_ASKPASS = askpass;
-    addExtra.SSH_ASKPASS_REQUIRE = 'force';
-    addExtra.DISPLAY = ':0';
-    addExtra.KONOHA_VAULT_SSH_PASSPHRASE = payload.passphrase;
-  }
-  const addRes = await runner({
-    command: 'ssh-add',
-    args: ['-'],
-    env: buildVaultChildEnv(addExtra, options.baseEnv),
-    stdin: keyPem,
-    timeoutMs: Math.min(options.timeoutMs, 10_000),
-    shell: false
-  });
-  if (addRes.exitCode !== 0) {
-    throw new Error(`VAULT_SSH_ADD_FAILED: Failed loading key into ephemeral ssh-agent: ${addRes.stderr}`);
-  }
-
-  // Export ONLY the non-secret public key from ephemeral ssh-agent so `-o IdentitiesOnly=yes` matches it strictly.
-  let pubKeyPath: string | undefined;
-  const listRes = await runner({
-    command: 'ssh-add',
-    args: ['-L'],
-    env: buildVaultChildEnv({ SSH_AUTH_SOCK: sockPath }, options.baseEnv),
-    timeoutMs: Math.min(options.timeoutMs, 10_000),
-    shell: false
-  });
-  const pubLine = listRes.exitCode === 0
-    ? listRes.stdout.split(/\r?\n/).find((l) => /^(?:ssh-|ecdsa-|sk-|rsa-sha2-)/.test(l.trim()))
-    : undefined;
-  if (pubLine) {
-    pubKeyPath = ws.writePrivateFile('agent.pub', `${pubLine.trim()}\n`, 0o600);
-  }
-
-  const { flags: commonFlags, finalArgs } = buildSshCommonFlags({
-    ws,
-    baseArgs,
-    tool,
-    targetHost: request.targetHost,
-    identityPath: pubKeyPath,
-    username: payload.username,
-    defaultPort: payload.defaultPort,
-    knownHostsEntry: payload.knownHostsEntry,
-    batchMode: true
-  });
-  const isRsync = tool === 'rsync';
-  const args = isRsync ? baseArgs : [...commonFlags, ...finalArgs];
-  const runExtra: Record<string, string> = {
-    SSH_AUTH_SOCK: sockPath,
-    ...(isRsync ? { RSYNC_RSH: formatRsyncRsh(commonFlags, options.baseEnv, platform) } : {})
-  };
-  return runner({
-    command: tool,
-    args,
-    env: buildVaultChildEnv(runExtra, options.baseEnv, safeOverrides),
-    cwd: request.cwd,
-    stdin: request.stdin,
-    timeoutMs: options.timeoutMs,
-    shell: false
-  });
-}
+const SSH_DEPS = {
+  resolveBinary: resolveTrustedBinary,
+  runTool: runBrokeredTool
+};
 
 async function injectUsernamePassword(
   meta: VaultCredentialMeta,
@@ -602,7 +417,6 @@ async function injectUsernamePassword(
   runner: VaultSpawnRunner,
   options: VaultInjectorOptions
 ): Promise<InjectorExecResult> {
-  const platform = options.platform ?? process.platform;
   const tool = request.tool.trim().toLowerCase();
   const baseArgs = Array.isArray(request.args) ? request.args.map(String) : [];
   const safeOverrides = sanitizeUserEnvOverrides(request.envOverrides);
@@ -613,71 +427,20 @@ async function injectUsernamePassword(
   if (tool === 'curl') {
     const cfgStdin = `user = "${escapeCurlConfigValue(`${payload.username}:${payload.password}`)}"\n`;
     const curlArgs = await buildHardenedCurlArgs(meta, baseArgs, request.targetHost, options.dnsLookup);
-    return runner({
-      command: 'curl',
-      args: curlArgs,
-      env: buildVaultChildEnv({}, options.baseEnv, safeOverrides),
-      cwd: request.cwd,
-      stdin: cfgStdin,
-      timeoutMs: options.timeoutMs,
-      shell: false
-    });
+    return runBrokeredTool(runner, 'curl', curlArgs, {}, request, options, safeOverrides, cfgStdin);
   }
   if (tool === 'ssh' || tool === 'scp' || tool === 'sftp' || tool === 'rsync') {
-    const askpass = buildAskpassScript(ws, 'KONOHA_VAULT_SSH_PASSWORD', platform);
-    const { flags: sshFlags, finalArgs } = buildSshCommonFlags({
-      ws,
-      baseArgs,
-      tool,
-      targetHost: request.targetHost,
-      username: payload.username,
-      batchMode: false,
-      extraOptions: ['PubkeyAuthentication=no', 'PreferredAuthentications=password,keyboard-interactive']
-    });
-    const isRsync = tool === 'rsync';
-    const args = isRsync ? baseArgs : [...sshFlags, ...finalArgs];
-    const brokerExtra: Record<string, string> = {
-      SSH_ASKPASS: askpass,
-      SSH_ASKPASS_REQUIRE: 'force',
-      DISPLAY: ':0',
-      KONOHA_VAULT_SSH_PASSWORD: payload.password,
-      ...(isRsync ? { RSYNC_RSH: formatRsyncRsh(sshFlags, options.baseEnv, platform) } : {})
-    };
-    return runner({
-      command: tool,
-      args,
-      env: buildVaultChildEnv(brokerExtra, options.baseEnv, safeOverrides),
-      cwd: request.cwd,
-      stdin: request.stdin,
-      timeoutMs: options.timeoutMs,
-      shell: false
-    });
+    return injectSshPassword(payload, { ws, runner, request, options, safeOverrides, deps: SSH_DEPS });
   }
   if (tool === 'psql') {
     const dbExtra: Record<string, string> = {
       PGPASSWORD: payload.password,
       ...(payload.username ? { PGUSER: payload.username } : {})
     };
-    return runner({
-      command: 'psql',
-      args: ['-X', ...baseArgs],
-      env: buildVaultChildEnv(dbExtra, options.baseEnv, safeOverrides),
-      cwd: request.cwd,
-      stdin: request.stdin,
-      timeoutMs: options.timeoutMs,
-      shell: false
-    });
+    return runBrokeredTool(runner, 'psql', ['-X', ...baseArgs], dbExtra, request, options, safeOverrides);
   }
   if (tool === 'mysql') {
-    return runner({
-      command: 'mysql',
-      args: ['--no-defaults', ...baseArgs],
-      env: buildVaultChildEnv({ MYSQL_PWD: payload.password }, options.baseEnv, safeOverrides),
-      cwd: request.cwd,
-      stdin: request.stdin,
-      timeoutMs: options.timeoutMs,
-      shell: false
-    });
+    return runBrokeredTool(runner, 'mysql', ['--no-defaults', ...baseArgs], { MYSQL_PWD: payload.password }, request, options, safeOverrides);
   }
   throw new Error(`VAULT_UNSUPPORTED_TOOL: Tool "${tool}" is not supported for username_password credentials.`);
 }
@@ -692,16 +455,8 @@ async function injectKubeconfig(
   const tool = request.tool.trim().toLowerCase();
   const kubePath = ws.writePrivateFile('kubeconfig.yaml', payload.kubeconfigYaml, 0o600);
   const safeOverrides = sanitizeUserEnvOverrides(request.envOverrides);
-  const env = buildVaultChildEnv({ KUBECONFIG: kubePath }, options.baseEnv, safeOverrides);
-  return runner({
-    command: tool,
-    args: Array.isArray(request.args) ? request.args.map(String) : [],
-    env,
-    cwd: request.cwd,
-    stdin: request.stdin,
-    timeoutMs: options.timeoutMs,
-    shell: false
-  });
+  const args = Array.isArray(request.args) ? request.args.map(String) : [];
+  return runBrokeredTool(runner, tool, args, { KUBECONFIG: kubePath }, request, options, safeOverrides);
 }
 
 async function injectAkSk(
@@ -741,15 +496,7 @@ async function injectAkSk(
   }
   const command = tool === 's3' ? 'aws' : tool;
   const args = tool === 's3' ? ['s3', ...baseArgs] : baseArgs;
-  return runner({
-    command,
-    args,
-    env: buildVaultChildEnv(awsExtra, options.baseEnv, safeOverrides),
-    cwd: request.cwd,
-    stdin: request.stdin,
-    timeoutMs: options.timeoutMs,
-    shell: false
-  });
+  return runBrokeredTool(runner, command, args, awsExtra, request, options, safeOverrides);
 }
 
 async function injectTokenOrApiKey(
@@ -776,15 +523,8 @@ async function injectTokenOrApiKey(
           return `${hName}: ${prefix ? `${prefix} ${ak.apiKey}` : ak.apiKey}`;
         })();
     const curlArgs = await buildHardenedCurlArgs(meta, baseArgs, request.targetHost, options.dnsLookup);
-    return runner({
-      command: 'curl',
-      args: curlArgs,
-      env: buildVaultChildEnv({}, options.baseEnv, safeOverrides),
-      cwd: request.cwd,
-      stdin: `header = "${escapeCurlConfigValue(headerLine)}"\n`,
-      timeoutMs: options.timeoutMs,
-      shell: false
-    });
+    const cfgStdin = `header = "${escapeCurlConfigValue(headerLine)}"\n`;
+    return runBrokeredTool(runner, 'curl', curlArgs, {}, request, options, safeOverrides, cfgStdin);
   }
   if (tool === 'gh') {
     for (let i = 0; i < baseArgs.length; i += 1) {
@@ -809,15 +549,7 @@ async function injectTokenOrApiKey(
   const tokenVal = meta.kind === 'token'
     ? (payload as VaultTokenPayload).token
     : (payload as VaultApiKeyPayload).apiKey;
-  return runner({
-    command: tool,
-    args: baseArgs,
-    env: buildVaultChildEnv({ GH_TOKEN: tokenVal }, options.baseEnv, safeOverrides),
-    cwd: request.cwd,
-    stdin: request.stdin,
-    timeoutMs: options.timeoutMs,
-    shell: false
-  });
+  return runBrokeredTool(runner, tool, baseArgs, { GH_TOKEN: tokenVal }, request, options, safeOverrides);
 }
 
 async function injectGenericSecret(
@@ -841,15 +573,16 @@ async function injectGenericSecret(
   }
   const args = tool === 'custom' ? baseArgs.slice(1) : baseArgs;
   const brokerExtra = useStdin ? {} : { [envVarName]: payload.value };
-  return runner({
+  return runBrokeredTool(
+    runner,
     command,
     args,
-    env: buildVaultChildEnv(brokerExtra, options.baseEnv, safeOverrides),
-    cwd: request.cwd,
-    stdin: useStdin ? payload.value : request.stdin,
-    timeoutMs: options.timeoutMs,
-    shell: false
-  });
+    brokerExtra,
+    request,
+    options,
+    safeOverrides,
+    useStdin ? payload.value : request.stdin
+  );
 }
 
 /**
@@ -866,7 +599,8 @@ export async function executeVaultInjection(
   const runner = options.spawnRunner ?? defaultVaultSpawnRunner;
   try {
     if (meta.kind === 'ssh_key') {
-      return await injectSshKey(payload as VaultSshKeyPayload, request, ws, runner, options);
+      const safeOverrides = sanitizeUserEnvOverrides(request.envOverrides);
+      return await injectSshKey(payload as VaultSshKeyPayload, { ws, runner, request, options, safeOverrides, deps: SSH_DEPS });
     }
     if (meta.kind === 'username_password') {
       return await injectUsernamePassword(meta, payload as VaultUsernamePasswordPayload, request, ws, runner, options);
