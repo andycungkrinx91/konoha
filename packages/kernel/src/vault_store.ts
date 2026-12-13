@@ -64,6 +64,7 @@ import {
   resolveVaultConn,
   runInVaultSavepoint,
   validateApprovalMode,
+  validateVaultExpiresAt,
   validateVaultPayload,
   withResolvedMasterKey
 } from './vault_store_meta.js';
@@ -96,7 +97,7 @@ export function createVaultCredential<K extends VaultCredentialKind>(
   const id = crypto.randomUUID();
   const nowIso = new Date().toISOString();
   const description = (input.description || '').trim();
-  const expiresAt = input.expiresAt ? input.expiresAt : null;
+  const expiresAt = validateVaultExpiresAt(input.expiresAt);
 
   const aad = buildVaultCredentialAad(name, input.kind, 1);
   const payloadEnc = withResolvedMasterKey(db, keyOpts, (key) =>
@@ -230,7 +231,9 @@ export function updateVaultCredentialMetaAndPolicy(
   const allowedTools = patch.allowedTools !== undefined
     ? normalizeStringList(patch.allowedTools)
     : existing.allowedTools;
-  const expiresAt = patch.expiresAt !== undefined ? (patch.expiresAt || null) : existing.expiresAt;
+  const expiresAt = patch.expiresAt !== undefined
+    ? validateVaultExpiresAt(patch.expiresAt)
+    : existing.expiresAt;
   const nowIso = new Date().toISOString();
 
   runInVaultSavepoint(db, () => {

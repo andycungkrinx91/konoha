@@ -14,8 +14,10 @@
     approvalBadgeClass,
     buildKindSecretPayload,
     createEmptySecretDraft,
+    formatUtcIsoToDatetimeLocal,
     formatVaultTimestamp,
     parseChipList,
+    parseDatetimeLocalToUtcIso,
     VAULT_APPROVAL_LABELS,
     VAULT_KIND_LABELS
   } from './vaultHelpers.ts';
@@ -63,7 +65,7 @@
       approvalMode = res.credential.approvalMode;
       allowedHostsRaw = (res.credential.allowedHosts || []).join(', ');
       allowedToolsRaw = (res.credential.allowedTools || []).join(', ');
-      expiresAt = res.credential.expiresAt ? res.credential.expiresAt.slice(0, 16) : '';
+      expiresAt = formatUtcIsoToDatetimeLocal(res.credential.expiresAt);
       policies = (res.policies || []).map((p) => ({
         id: p.id,
         toolName: p.toolName,
@@ -119,6 +121,12 @@
       rotatePayload = built.payload;
     }
 
+    const parsedExpiresAt = parseDatetimeLocalToUtcIso(expiresAt);
+    if (expiresAt.trim() && parsedExpiresAt === null) {
+      drawerError = 'Expiration date is invalid.';
+      return;
+    }
+
     const cleanPolicies = policies
       .map((p) => ({
         ...(p.id ? { id: p.id } : {}),
@@ -136,11 +144,12 @@
         approvalMode,
         allowedHosts: parseChipList(allowedHostsRaw),
         allowedTools: parseChipList(allowedToolsRaw),
-        expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
+        expiresAt: parsedExpiresAt,
         policies: cleanPolicies,
         ...(rotatePayload ? { rotatePayload } : {})
       });
       credential = res.credential;
+      expiresAt = formatUtcIsoToDatetimeLocal(res.credential.expiresAt);
       policies = (res.policies || []).map((p) => ({
         id: p.id,
         toolName: p.toolName,

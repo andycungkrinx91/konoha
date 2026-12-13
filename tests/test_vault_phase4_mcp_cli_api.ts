@@ -286,20 +286,10 @@ function testVaultCliAndRevealGates(): void {
   fs.writeFileSync(activeSessionsFile, JSON.stringify({
     sessions: {
       c4test: {
-        key: 'c4test',
-        project_path: tmpRoot.replace(/\\/g, '/'),
-        session_id: 'c4test',
-        task_dir: activeTaskDir,
-        phase: 'implement',
-        status: 'running',
-        explicit_konoha: true,
-        spawn_pending: false,
-        awaiting_human: false,
-        completed: false,
-        pending_agents: [],
-        active_child_dispatches: 0,
-        last_child_started_at: 0,
-        updated_at: Date.now()
+        key: 'c4test', project_path: tmpRoot.replace(/\\/g, '/'), session_id: 'c4test',
+        task_dir: activeTaskDir, phase: 'implement', status: 'running', explicit_konoha: true,
+        spawn_pending: false, awaiting_human: false, completed: false, pending_agents: [],
+        active_child_dispatches: 0, last_child_started_at: 0, updated_at: Date.now()
       }
     }
   }), 'utf8');
@@ -351,13 +341,7 @@ function testVaultCliAndRevealGates(): void {
   assert.strictEqual(addRunCred.status, 0, `vault add for run failed: ${addRunCred.stderr}`);
 
   // D4: custom tool without an explicit non-wildcard commandPattern requires HITL even when approval=always_allow
-  const runCustomNoPolicy = runVaultCli([
-    'run', 'cli-run-git',
-    '--tool', 'custom',
-    '--cwd', REPO_ROOT,
-    '--json',
-    '--', 'git', '--version'
-  ]);
+  const runCustomNoPolicy = runVaultCli(['run', 'cli-run-git', '--tool', 'custom', '--cwd', REPO_ROOT, '--json', '--', 'git', '--version']);
   assert.strictEqual(runCustomNoPolicy.status, 1);
   const noPolicyJson = JSON.parse(runCustomNoPolicy.stdout) as { ok: boolean; hitl_required?: boolean; error?: string };
   assert.strictEqual(noPolicyJson.ok, false);
@@ -365,22 +349,10 @@ function testVaultCliAndRevealGates(): void {
   assert.match(noPolicyJson.error || '', /VAULT_HITL_REQUIRED/i);
 
   // Add explicit non-wildcard custom commandPattern policy rule and verify execution succeeds
-  const addCustomRule = runVaultCli([
-    'policy', 'set', 'cli-run-git',
-    '--rule-tool', 'custom',
-    '--pattern', 'git --version'
-  ]);
+  const addCustomRule = runVaultCli(['policy', 'set', 'cli-run-git', '--rule-tool', 'custom', '--pattern', 'git --version']);
   assert.strictEqual(addCustomRule.status, 0, `policy set custom rule failed: ${addCustomRule.stderr}`);
 
-  const runExec = runVaultCli([
-    'run', 'cli-run-git',
-    '--tool', 'custom',
-    '--cwd', REPO_ROOT,
-    '--env', 'CUSTOM_TAG=phase4',
-    '--timeout-ms', '10000',
-    '--json',
-    '--', 'git', '--version'
-  ]);
+  const runExec = runVaultCli(['run', 'cli-run-git', '--tool', 'custom', '--cwd', REPO_ROOT, '--env', 'CUSTOM_TAG=phase4', '--timeout-ms', '10000', '--json', '--', 'git', '--version']);
   assert.strictEqual(runExec.status, 0, `vault run failed: ${runExec.stderr} ${runExec.stdout}`);
   const runJson = JSON.parse(runExec.stdout) as { ok: boolean; exit_code: number; stdout: string };
   assert.strictEqual(runJson.ok, true);
@@ -517,39 +489,51 @@ async function testWebVaultRestApiAndHitl(): Promise<void> {
   assert.strictEqual(patchedCred.approvalMode, 'always_allow');
   assert.ok(!JSON.stringify(patchRes.json).includes(rotatedApiVal));
 
+  // M18 + L1: Atomic PATCH rollback when rotatePayload succeeds but metadata/expiresAt fails
+  const failedPatchRes = await invokeWebApi(server, 'PATCH', '/api/v1/vault/credentials/web-prod-api', {
+    headers: sessionHeaders,
+    body: {
+      expiresAt: 'not-iso-8601',
+      rotatePayload: { apiKey: 'sk-should-roll-back-999', headerName: 'X-Api-Key' }
+    }
+  });
+  assert.strictEqual(failedPatchRes.status, 400, 'Invalid expiresAt during PATCH must return 400');
+  const afterRollback = await invokeWebApi(server, 'GET', '/api/v1/vault/credentials/web-prod-api', { headers: sessionHeaders });
+  assert.strictEqual((afterRollback.json.credential as { keyVersion: number }).keyVersion, 2, 'Failed PATCH must roll back keyVersion');
+  assert.strictEqual((kernel.decryptVaultCredentialPayload(null, 'web-prod-api').payload as { apiKey: string }).apiKey, rotatedApiVal, 'Failed PATCH must roll back secret payload');
+
+  // L11: Malformed URI percent encoding returns 400 & timing-safe token checks reject mismatches
+  const badCredUri = await invokeWebApi(server, 'GET', '/api/v1/vault/credentials/%E0%A4%A', { headers: sessionHeaders });
+  assert.strictEqual(badCredUri.status, 400, 'Malformed credential URI must return 400');
+  const badHitlUri = await invokeWebApi(server, 'POST', '/api/v1/vault/hitl/%E0%A4%A/decision', { headers: sessionHeaders, body: { decision: 'approved' } });
+  assert.strictEqual(badHitlUri.status, 400, 'Malformed HITL URI must return 400');
+  const apiAuth = require(path.join(REPO_ROOT, 'packages', 'adapters', 'dist', 'http', 'web', 'api_auth.js'));
+  assert.strictEqual(apiAuth.isValidSessionToken('tok-abc-123', { sessionToken: 'tok-abc-123' }), true);
+  assert.strictEqual(apiAuth.isValidSessionToken('tok-abc-124', { sessionToken: 'tok-abc-123' }), false);
+  assert.strictEqual(apiAuth.isValidSessionToken('short', { sessionToken: 'tok-abc-123' }), false);
+  assert.strictEqual(apiAuth.isValidCsrfToken(csrfToken, { sessionToken: masterToken }), true);
+  assert.strictEqual(apiAuth.isValidCsrfToken('f'.repeat(csrfToken.length), { sessionToken: masterToken }), false);
+
   // Import AWS INI via rawContent + reject unsafe filePath (traversal / .konoha / symlink)
   const importRes = await invokeWebApi(server, 'POST', '/api/v1/vault/import', {
     headers: sessionHeaders,
-    body: {
-      from: 'aws',
-      name: 'web-aws-import',
-      rawContent: '[default]\naws_access_key_id = AKIAEXAMPLEKEY123456\naws_secret_access_key = SuperSecretAwsKey99887766\nregion = ap-southeast-1\n'
-    }
+    body: { from: 'aws', name: 'web-aws-import', rawContent: '[default]\naws_access_key_id = AKIAEXAMPLEKEY123456\naws_secret_access_key = SuperSecretAwsKey99887766\nregion = ap-southeast-1\n' }
   });
   assert.strictEqual(importRes.status, 201);
   assert.ok(!JSON.stringify(importRes.json).includes('SuperSecretAwsKey99887766'));
 
-  const badImportKonoha = await invokeWebApi(server, 'POST', '/api/v1/vault/import', {
-    headers: sessionHeaders,
-    body: { source: 'ssh', name: 'bad-import-1', filePath: path.join(konohaDir, '.vault_key') }
-  });
+  const badImportKonoha = await invokeWebApi(server, 'POST', '/api/v1/vault/import', { headers: sessionHeaders, body: { source: 'ssh', name: 'bad-import-1', filePath: path.join(konohaDir, '.vault_key') } });
   assert.strictEqual(badImportKonoha.status, 403, 'Import of ~/.konoha/.vault_key must be rejected with 403');
 
   const sshDir = path.join(tmpRoot, '.ssh');
   fs.mkdirSync(sshDir, { recursive: true });
   const symlinkPath = path.join(sshDir, 'id_symlink');
   fs.symlinkSync(path.join(konohaDir, 'konoha.db'), symlinkPath);
-  const badImportSymlink = await invokeWebApi(server, 'POST', '/api/v1/vault/import', {
-    headers: sessionHeaders,
-    body: { source: 'ssh', name: 'bad-import-sym', filePath: symlinkPath }
-  });
+  const badImportSymlink = await invokeWebApi(server, 'POST', '/api/v1/vault/import', { headers: sessionHeaders, body: { source: 'ssh', name: 'bad-import-sym', filePath: symlinkPath } });
   assert.strictEqual(badImportSymlink.status, 403, 'Import of symlink inside ~/.ssh must be rejected with 403');
 
   // H4: Passphrase initialize:true on non-empty DB must return 409 VAULT_MODE_SWITCH_REQUIRES_REKEY
-  const nonEmptyInit = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
-    headers: sessionHeaders,
-    body: { passphrase: 'MasterVaultPassphrase!99', initialize: true, ttlMs: 60_000 }
-  });
+  const nonEmptyInit = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', { headers: sessionHeaders, body: { passphrase: 'MasterVaultPassphrase!99', initialize: true, ttlMs: 60_000 } });
   assert.strictEqual(nonEmptyInit.status, 409, 'initialize:true when vault_credentials is non-empty must return 409');
   assert.match(String(nonEmptyInit.json.error || ''), /VAULT_MODE_SWITCH_REQUIRES_REKEY/);
 
@@ -646,6 +630,20 @@ async function testWebVaultRestApiAndHitl(): Promise<void> {
   assert.strictEqual(decideRes.status, 200);
   assert.strictEqual(decideRes.json.decision, 'approved');
   assert.strictEqual(await pendingHitl.promise, 'approved');
+
+  // M18: HITL queue capacity cap (MAX_PENDING_HITL = 25) fails closed on overflow
+  assert.strictEqual(vaultHitlQueue.MAX_PENDING_HITL, 25);
+  for (let i = 0; i < vaultHitlQueue.MAX_PENDING_HITL; i += 1) {
+    vaultHitlQueue.createPendingVaultHitl({
+      credentialName: 'web-prod-api', kind: 'api_key', tool: 'http',
+      targetHost: 'api.prod.local', commandSummary: `req-${i}`, reason: 'cap check'
+    }, 30_000).promise.catch(() => 'rejected');
+  }
+  assert.throws(() => vaultHitlQueue.createPendingVaultHitl({
+    credentialName: 'web-prod-api', kind: 'api_key', tool: 'http',
+    targetHost: 'api.prod.local', commandSummary: 'overflow', reason: 'overflow'
+  }, 30_000), /VAULT_HITL_QUEUE_FULL/);
+  vaultHitlQueue.clearPendingVaultHitl();
 
   // Audit & Delete
   const delRes = await invokeWebApi(server, 'DELETE', '/api/v1/vault/credentials/web-prod-api', {

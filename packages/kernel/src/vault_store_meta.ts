@@ -24,7 +24,7 @@ import type {
   VaultTokenPayload,
   VaultUsernamePasswordPayload
 } from '@konoha/contracts';
-import { zeroBuffer } from '@konoha/primitives';
+import { hostMatchesPattern, parseStrictIso8601Ms, zeroBuffer } from '@konoha/primitives';
 import { assertValidVaultKeyBuffer } from './crypto_vault_v3.js';
 import { resolveVaultMasterKey } from './vault_key_provider.js';
 import type { VaultKeyProviderOptions } from './vault_key_provider.js';
@@ -212,6 +212,22 @@ export function validateApprovalMode(mode: VaultApprovalMode | undefined): Vault
   return effective;
 }
 
+export function validateVaultExpiresAt(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'string') {
+    throw new Error('VAULT_INVALID_INPUT: expiresAt must be an ISO 8601 timestamp string or null');
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsedMs = parseStrictIso8601Ms(trimmed);
+  if (parsedMs === null || Number.isNaN(parsedMs)) {
+    throw new Error(
+      `VAULT_INVALID_INPUT: expiresAt "${trimmed}" must be a valid strict ISO 8601 timestamp with timezone (e.g. 2027-01-01T00:00:00.000Z)`
+    );
+  }
+  return trimmed;
+}
+
 export function normalizeStringList(items: readonly string[] | undefined): string[] {
   if (!Array.isArray(items)) return [];
   const seen = new Set<string>();
@@ -372,17 +388,7 @@ export function mapAuditRow(row: RawAuditRow): VaultAuditEntry {
   };
 }
 
-export function hostMatchesAllowedPattern(host: string, pattern: string): boolean {
-  const h = host.trim().toLowerCase();
-  const p = pattern.trim().toLowerCase();
-  if (!h || !p) return false;
-  if (p === '*' || p === h) return true;
-  if (p.startsWith('*.')) {
-    const suffix = p.slice(1);
-    return h.endsWith(suffix) && h.length > suffix.length;
-  }
-  return false;
-}
+export { hostMatchesPattern as hostMatchesAllowedPattern };
 
 export function insertPolicyRows(
   conn: VaultStoreConnection,

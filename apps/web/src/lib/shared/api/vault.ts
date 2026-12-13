@@ -138,6 +138,7 @@ interface VaultImportRequest {
   allowedHosts?: string[];
   allowedTools?: string[];
   approvalMode?: WebVaultApprovalMode;
+  expiresAt?: string | null;
   description?: string;
 }
 

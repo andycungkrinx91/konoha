@@ -112,6 +112,7 @@
   function closeUnlockModal() {
     unlockPassphrase = '';
     unlockError = '';
+    unlockInitialize = false;
     showUnlockModal = false;
   }
 
@@ -120,16 +121,17 @@
     if (unlockBusy || !unlockPassphrase) return;
     unlockBusy = true;
     unlockError = '';
+    const wasInitializing = unlockInitialize;
     try {
       const ttlMs = Math.max(1, Number(unlockTtlMinutes) || 30) * 60 * 1000;
       const res = await vaultApi.unlock({
         passphrase: unlockPassphrase,
         ttlMs,
-        initialize: unlockInitialize
+        initialize: wasInitializing
       });
       status = res.status;
       closeUnlockModal();
-      toast.success(unlockInitialize ? 'Passphrase mode initialized and vault unlocked.' : 'Vault unlocked.');
+      toast.success(wasInitializing ? 'Passphrase mode initialized and vault unlocked.' : 'Vault unlocked.');
       await loadAll();
     } catch (err: unknown) {
       unlockError = getErrorMessage(err);

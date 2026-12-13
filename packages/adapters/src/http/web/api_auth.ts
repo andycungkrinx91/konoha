@@ -64,23 +64,31 @@ export function deriveCsrfToken(sessionToken: string | null | undefined): string
     .slice(0, 32);
 }
 
+function timingSafeEqualStrings(a: unknown, b: unknown): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 export function isValidSessionToken(candidate: unknown, ctx: ApiAuthTokenState | null): boolean {
   if (!candidate || typeof candidate !== 'string') return false;
   const state = ctx || {};
-  if (candidate === state.sessionToken) return true;
+  if (timingSafeEqualStrings(candidate, state.sessionToken)) return true;
   return Boolean(state.previousSessionToken)
-    && candidate === state.previousSessionToken
-    && Date.now() < Number(state.previousTokenExpiresAt || 0);
+    && Date.now() < Number(state.previousTokenExpiresAt || 0)
+    && timingSafeEqualStrings(candidate, state.previousSessionToken);
 }
 
 export function isValidCsrfToken(candidate: unknown, ctx: ApiAuthTokenState | null): boolean {
   if (!candidate || typeof candidate !== 'string') return false;
   const state = ctx || {};
   const current = deriveCsrfToken(state.sessionToken);
-  if (current && candidate === current) return true;
-  if (state.previousSessionToken) {
+  if (current && timingSafeEqualStrings(candidate, current)) return true;
+  if (state.previousSessionToken && Date.now() < Number(state.previousTokenExpiresAt || 0)) {
     const previous = deriveCsrfToken(state.previousSessionToken);
-    if (previous && candidate === previous && Date.now() < Number(state.previousTokenExpiresAt || 0)) {
+    if (previous && timingSafeEqualStrings(candidate, previous)) {
       return true;
     }
   }

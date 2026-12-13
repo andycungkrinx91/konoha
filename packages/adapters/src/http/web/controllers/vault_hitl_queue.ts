@@ -13,6 +13,7 @@ import type { VaultHitlContext } from '@konoha/domain/vault';
 import { swallow } from '@konoha/kernel';
 
 const DEFAULT_HITL_TTL_MS = 120_000;
+export const MAX_PENDING_HITL = 25;
 
 export type VaultHitlDecision = 'approved' | 'rejected';
 export type VaultHitlBroadcaster = (type: string, data: unknown) => void;
@@ -77,14 +78,28 @@ function finalizePendingEntry(
   return entry.item;
 }
 
+function pruneExpiredPendingEntries(nowMs: number): void {
+  for (const [id, entry] of pendingQueue.entries()) {
+    if (Date.parse(entry.item.expiresAt) <= nowMs) {
+      finalizePendingEntry(id, 'rejected', true);
+    }
+  }
+}
+
 export function createPendingVaultHitl(
   context: VaultHitlContext,
   timeoutMs: number = DEFAULT_HITL_TTL_MS
 ): { id: string; item: VaultHitlPendingItem; promise: Promise<VaultHitlDecision> } {
+  const now = Date.now();
+  pruneExpiredPendingEntries(now);
+  if (pendingQueue.size >= MAX_PENDING_HITL) {
+    throw new Error(
+      `VAULT_HITL_QUEUE_FULL: pending HITL approval queue reached capacity (${MAX_PENDING_HITL}); failing closed.`
+    );
+  }
   const effectiveTtl = Number.isFinite(timeoutMs) && timeoutMs > 0
     ? Math.floor(timeoutMs)
     : DEFAULT_HITL_TTL_MS;
-  const now = Date.now();
   const id = `vhitl_${crypto.randomBytes(8).toString('hex')}`;
   const item: VaultHitlPendingItem = {
     id,
@@ -120,21 +135,17 @@ export function createPendingVaultHitl(
   return { id, item, promise };
 }
 
-export function requestVaultHitlApproval(
+export async function requestVaultHitlApproval(
   context: VaultHitlContext,
   timeoutMs: number = DEFAULT_HITL_TTL_MS
 ): Promise<VaultHitlDecision> {
-  return createPendingVaultHitl(context, timeoutMs).promise;
+  return await createPendingVaultHitl(context, timeoutMs).promise;
 }
 
 export function listPendingVaultHitl(): VaultHitlPendingItem[] {
-  const now = Date.now();
+  pruneExpiredPendingEntries(Date.now());
   const items: VaultHitlPendingItem[] = [];
-  for (const [id, entry] of pendingQueue.entries()) {
-    if (Date.parse(entry.item.expiresAt) <= now) {
-      finalizePendingEntry(id, 'rejected', true);
-      continue;
-    }
+  for (const entry of pendingQueue.values()) {
     items.push({ ...entry.item });
   }
   return items;

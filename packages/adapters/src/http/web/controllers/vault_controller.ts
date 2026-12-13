@@ -163,6 +163,23 @@ function readSafeImportFile(source: string, rawFilePath: string): { ok: true; co
   return { ok: true, content: fs.readFileSync(realTarget, 'utf8') };
 }
 
+function parseOptionalExpiresAt(raw: unknown): string | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  if (typeof raw !== 'string') {
+    throw new Error('VAULT_INVALID_INPUT: expiresAt must be an ISO 8601 timestamp string or null');
+  }
+  return raw;
+}
+
+function safeDecodeUriComponent(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 function sendVaultError(res: ServerResponse, err: unknown, site: string): true {
   if (err instanceof BodyParseError) {
     return sendJson(res, err.statusCode, { ok: false, error: err.message });
@@ -325,7 +342,7 @@ async function handleCreateCredential(
     approvalMode: (typeof body.approvalMode === 'string' ? body.approvalMode : 'policy') as VaultApprovalMode,
     allowedHosts: Array.isArray(body.allowedHosts) ? body.allowedHosts.map(String) : [],
     allowedTools: Array.isArray(body.allowedTools) ? body.allowedTools.map(String) : [],
-    expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : null,
+    expiresAt: parseOptionalExpiresAt(body.expiresAt) ?? null,
     policies: Array.isArray(body.policies) ? body.policies as VaultPolicyRuleInput[] : undefined
   });
   broadcastVaultUpdate(ctx, 'created', credential.name);
@@ -366,7 +383,7 @@ async function handleImportCredential(
     approvalMode: (typeof body.approvalMode === 'string' ? body.approvalMode : 'policy') as VaultApprovalMode,
     allowedHosts: Array.isArray(body.allowedHosts) ? body.allowedHosts.map(String) : [],
     allowedTools: Array.isArray(body.allowedTools) ? body.allowedTools.map(String) : parsed.defaultTools,
-    expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : null
+    expiresAt: parseOptionalExpiresAt(body.expiresAt) ?? null
   });
   broadcastVaultUpdate(ctx, 'imported', credential.name);
   return sendJson(res, 201, { ok: true, credential });
@@ -379,26 +396,42 @@ async function handlePatchCredential(
   ctx: VaultControllerContext
 ): Promise<true> {
   const body = await parseBody(req);
-  let credential = getVaultCredentialMeta(null, name);
+  const db = dbFacade.getConnection(null, false);
+  let credential = getVaultCredentialMeta(db, name);
   if (!credential) {
     return sendJson(res, 404, { ok: false, error: `VAULT_NOT_FOUND: credential "${name}" does not exist` });
   }
+  const hasRotate = body.rotatePayload !== undefined && body.rotatePayload !== null;
+  if (hasRotate && (typeof body.rotatePayload !== 'object' || Array.isArray(body.rotatePayload))) {
+    return sendJson(res, 400, { ok: false, error: 'VAULT_INVALID_INPUT: rotatePayload must be a JSON object' });
+  }
+  const expiresAt = parseOptionalExpiresAt(body.expiresAt);
   const hasMetaPatch = ['description', 'approvalMode', 'allowedHosts', 'allowedTools', 'expiresAt', 'policies']
     .some((key) => body[key] !== undefined);
-  if (hasMetaPatch) {
-    credential = updateVaultCredentialMetaAndPolicy(null, name, {
-      description: typeof body.description === 'string' ? body.description : undefined,
-      approvalMode: typeof body.approvalMode === 'string' ? body.approvalMode as VaultApprovalMode : undefined,
-      allowedHosts: Array.isArray(body.allowedHosts) ? body.allowedHosts.map(String) : undefined,
-      allowedTools: Array.isArray(body.allowedTools) ? body.allowedTools.map(String) : undefined,
-      expiresAt: body.expiresAt === null || typeof body.expiresAt === 'string' ? body.expiresAt : undefined,
-      policies: Array.isArray(body.policies) ? body.policies as VaultPolicyRuleInput[] : undefined
-    });
+
+  if (hasRotate || hasMetaPatch) {
+    db.exec('SAVEPOINT konoha_vault_patch_tx');
+    try {
+      if (hasRotate) {
+        credential = rotateVaultCredentialSecret(db, name, body.rotatePayload as VaultSecretPayload);
+      }
+      if (hasMetaPatch) {
+        credential = updateVaultCredentialMetaAndPolicy(db, name, {
+          description: typeof body.description === 'string' ? body.description : undefined,
+          approvalMode: typeof body.approvalMode === 'string' ? body.approvalMode as VaultApprovalMode : undefined,
+          allowedHosts: Array.isArray(body.allowedHosts) ? body.allowedHosts.map(String) : undefined,
+          allowedTools: Array.isArray(body.allowedTools) ? body.allowedTools.map(String) : undefined,
+          expiresAt,
+          policies: Array.isArray(body.policies) ? body.policies as VaultPolicyRuleInput[] : undefined
+        });
+      }
+      db.exec('RELEASE konoha_vault_patch_tx');
+    } catch (err) {
+      db.exec('ROLLBACK TO konoha_vault_patch_tx; RELEASE konoha_vault_patch_tx;');
+      throw err;
+    }
   }
-  if (body.rotatePayload && typeof body.rotatePayload === 'object') {
-    credential = rotateVaultCredentialSecret(null, name, body.rotatePayload as VaultSecretPayload);
-  }
-  const policies = listVaultPolicies(null, credential.name);
+  const policies = listVaultPolicies(db, credential.name);
   broadcastVaultUpdate(ctx, 'updated', credential.name);
   return sendJson(res, 200, { ok: true, credential, policies });
 }
@@ -575,7 +608,10 @@ export async function handleVaultRoutes(
 
     const credMatch = pathname.match(/^\/api\/v1\/vault\/credentials\/([^/]+)$/);
     if (credMatch) {
-      const credName = decodeURIComponent(credMatch[1]);
+      const credName = safeDecodeUriComponent(credMatch[1]);
+      if (credName === null) {
+        return sendJson(res, 400, { ok: false, error: 'Invalid URL-encoded credential name.' });
+      }
       if (method === 'GET') return handleGetCredential(res, credName);
       if (method === 'PATCH') return await handlePatchCredential(req, res, credName, ctx);
       if (method === 'DELETE') return handleDeleteCredential(res, credName, ctx);
@@ -583,7 +619,11 @@ export async function handleVaultRoutes(
 
     const hitlMatch = pathname.match(/^\/api\/v1\/vault\/hitl\/([^/]+)\/decision$/);
     if (hitlMatch && method === 'POST') {
-      return await handleHitlDecision(req, res, decodeURIComponent(hitlMatch[1]));
+      const hitlId = safeDecodeUriComponent(hitlMatch[1]);
+      if (hitlId === null) {
+        return sendJson(res, 400, { ok: false, error: 'Invalid URL-encoded HITL request ID.' });
+      }
+      return await handleHitlDecision(req, res, hitlId);
     }
 
     return false;

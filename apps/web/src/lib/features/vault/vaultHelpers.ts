@@ -1,4 +1,5 @@
 import type {
+  VaultImportSource,
   WebVaultApprovalMode,
   WebVaultAuditDecision,
   WebVaultCredentialKind,
@@ -50,15 +51,25 @@ export const VAULT_COMMON_TOOLS: readonly string[] = [
   'custom'
 ];
 
-export const VAULT_DEFAULT_TOOLS_BY_KIND: Record<WebVaultCredentialKind, string[]> = {
-  ssh_key: ['ssh', 'scp', 'rsync'],
-  ak_sk: ['aws', 's3', 'terraform'],
-  token: ['gh', 'http', 'curl'],
-  api_key: ['http', 'curl'],
-  username_password: ['psql', 'mysql', 'docker'],
+export const VAULT_DEFAULT_TOOLS_BY_KIND: Record<WebVaultCredentialKind, readonly string[]> = {
+  ssh_key: ['ssh', 'scp', 'sftp', 'rsync'],
   kubeconfig: ['kubectl', 'helm'],
-  secret: ['custom']
+  ak_sk: ['aws', 'terraform', 's3'],
+  token: ['http', 'curl', 'gh'],
+  api_key: ['http', 'curl', 'gh'],
+  username_password: ['ssh', 'http', 'curl', 'psql', 'mysql'],
+  secret: ['docker', 'custom']
 };
+
+export const VAULT_IMPORT_SOURCE_TO_KIND: Record<VaultImportSource, WebVaultCredentialKind> = {
+  ssh: 'ssh_key',
+  kubeconfig: 'kubeconfig',
+  aws: 'ak_sk'
+};
+
+export function getDefaultToolsForImportSource(source: VaultImportSource): string[] {
+  return [...VAULT_DEFAULT_TOOLS_BY_KIND[VAULT_IMPORT_SOURCE_TO_KIND[source]]];
+}
 
 export interface VaultSecretDraftFields {
   accessKeyId: string;
@@ -187,7 +198,7 @@ export function buildKindSecretPayload(
       payload: {
         apiKey: draft.apiKey.trim(),
         ...(draft.headerName.trim() ? { headerName: draft.headerName.trim() } : {}),
-        ...(draft.prefix.trim() ? { prefix: draft.prefix.trim() } : {}),
+        prefix: draft.prefix.trim(),
         ...(draft.baseUrl.trim() ? { baseUrl: draft.baseUrl.trim() } : {})
       }
     };
@@ -225,6 +236,96 @@ export function buildKindSecretPayload(
       ...(draft.envVarName.trim() ? { envVarName: draft.envVarName.trim() } : {}),
       ...(draft.notes.trim() ? { notes: draft.notes.trim() } : {})
     }
+  };
+}
+
+const DATETIME_LOCAL_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/;
+
+function parseValidVaultDate(raw: string | null | undefined): Date | null {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed) return null;
+  const match = DATETIME_LOCAL_RE.exec(trimmed);
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const hours = Number(match[4]);
+    const minutes = Number(match[5]);
+    const seconds = match[6] ? Number(match[6]) : 0;
+    const ms = match[7] ? Number(match[7].padEnd(3, '0')) : 0;
+    const d = new Date(year, month - 1, day, hours, minutes, seconds, ms);
+    if (
+      Number.isNaN(d.getTime()) ||
+      d.getFullYear() !== year ||
+      d.getMonth() !== month - 1 ||
+      d.getDate() !== day ||
+      d.getHours() !== hours ||
+      d.getMinutes() !== minutes ||
+      d.getSeconds() !== seconds
+    ) {
+      return null;
+    }
+    return d;
+  }
+  const d = new Date(trimmed);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function formatUtcIsoToDatetimeLocal(iso: string | null | undefined): string {
+  const d = parseValidVaultDate(iso);
+  if (!d) return '';
+  const pad2 = (n: number): string => String(n).padStart(2, '0');
+  const year = String(d.getFullYear()).padStart(4, '0');
+  const month = pad2(d.getMonth() + 1);
+  const day = pad2(d.getDate());
+  const hours = pad2(d.getHours());
+  const minutes = pad2(d.getMinutes());
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+export function parseDatetimeLocalToUtcIso(localValue: string | null | undefined): string | null {
+  const d = parseValidVaultDate(localValue);
+  return d ? d.toISOString() : null;
+}
+
+export interface BuildVaultImportPayloadInput {
+  source: VaultImportSource;
+  name: string;
+  rawContent?: string;
+  filePath?: string;
+  username?: string;
+  approvalMode: WebVaultApprovalMode;
+  allowedHosts: string[];
+  allowedTools: string[];
+  description?: string;
+  expiresAt: string | null;
+}
+
+export interface VaultImportPayload {
+  source: VaultImportSource;
+  name: string;
+  rawContent?: string;
+  filePath?: string;
+  username?: string;
+  approvalMode?: WebVaultApprovalMode;
+  allowedHosts?: string[];
+  allowedTools?: string[];
+  description?: string;
+  expiresAt: string | null;
+}
+
+export function buildVaultImportPayload(input: BuildVaultImportPayloadInput): VaultImportPayload {
+  return {
+    source: input.source,
+    name: input.name,
+    rawContent: input.rawContent?.trim() || undefined,
+    filePath: input.filePath?.trim() || undefined,
+    username: input.source === 'ssh' ? (input.username?.trim() || undefined) : undefined,
+    approvalMode: input.approvalMode,
+    allowedHosts: input.allowedHosts,
+    allowedTools: input.allowedTools,
+    description: input.description?.trim() || undefined,
+    expiresAt: input.expiresAt
   };
 }
 

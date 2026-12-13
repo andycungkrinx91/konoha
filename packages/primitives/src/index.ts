@@ -45,6 +45,8 @@ export { buildWorkflowHookHelperSource } from './workflow_hook_snippet.js';
 export type { GuardrailViolation } from './guardrails.js';
 export { createTar, readTar } from './ustar.js';
 export type { TarFileEntry } from './ustar.js';
+export { ipv4ToInt, matchesIpv4Cidr, hostMatchesPattern } from './cidr.js';
+export { parseStrictIso8601Ms } from './iso8601.js';
 export {
   VAULT_AGENT_BLOCK_ENV_VARS,
   VAULT_CI_BLOCK_ENV_VARS,

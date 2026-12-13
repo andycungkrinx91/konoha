@@ -15,7 +15,7 @@ import type {
   VaultPolicyRule,
   VaultRunRequest
 } from '@konoha/contracts';
-import { checkCommandGuardrails } from '@konoha/primitives';
+import { checkCommandGuardrails, parseStrictIso8601Ms } from '@konoha/primitives';
 import {
   checkRawUrlSafety,
   extractTargetHost,
@@ -1045,9 +1045,15 @@ export function evaluateVaultPolicy(
   options: VaultPolicyOptions = {}
 ): VaultPolicyDecision {
   const now = options.now ?? new Date();
-  if (meta.expiresAt) {
-    const expiryMs = Date.parse(meta.expiresAt);
-    if (!Number.isNaN(expiryMs) && expiryMs <= now.getTime()) {
+  if (meta.expiresAt !== null && meta.expiresAt !== undefined && meta.expiresAt !== '') {
+    const expiryMs = parseStrictIso8601Ms(meta.expiresAt);
+    if (expiryMs === null || Number.isNaN(expiryMs)) {
+      return deny(
+        'VAULT_CREDENTIAL_INVALID_EXPIRY',
+        `Credential "${meta.name}" has invalid expiresAt timestamp "${String(meta.expiresAt)}"; failing closed.`
+      );
+    }
+    if (expiryMs <= now.getTime()) {
       return deny('VAULT_CREDENTIAL_EXPIRED', `Credential "${meta.name}" expired at ${meta.expiresAt}.`);
     }
   }

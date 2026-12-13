@@ -628,6 +628,32 @@ test('M6 KDF params (32768 new + 16384 legacy fallback), L4a symlinked mode file
     const credOnePolicies = kernel.listVaultPolicies(conn, 'cred-one');
     assert.equal(credOnePolicies.length, 1);
     assert.equal(credOnePolicies[0].toolName, 'http');
+
+    // M19: IPv4 CIDR matching in listVaultCredentialsMeta (reusing @konoha/primitives)
+    kernel.createVaultCredential(conn, {
+      name: 'cidr-subnet',
+      kind: 'ssh_key',
+      payload: { privateKeyPem: '-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----', username: 'ops' },
+      allowedHosts: ['10.20.0.0/16']
+    }, { key });
+    const cidrMatches = kernel.listVaultCredentialsMeta(conn, { host: '10.20.1.5' });
+    assert.equal(cidrMatches.some((m: { name: string }) => m.name === 'cidr-subnet'), true);
+    const cidrMisses = kernel.listVaultCredentialsMeta(conn, { host: '10.21.1.5' });
+    assert.equal(cidrMisses.some((m: { name: string }) => m.name === 'cidr-subnet'), false);
+
+    // L1: Strict ISO 8601 expiresAt validation on create and update
+    for (const badExpiry of ['not-a-date', '2026-02-30T00:00:00Z', '2027-01-01', 'January 1, 2030', 12345 as unknown as string]) {
+      assert.throws(
+        () => kernel.createVaultCredential(conn, { name: 'bad-exp-create', kind: 'token', payload: { token: 'tok-x' }, expiresAt: badExpiry }, { key }),
+        /VAULT_INVALID_INPUT/
+      );
+      assert.throws(
+        () => kernel.updateVaultCredentialMetaAndPolicy(conn, 'cred-one', { expiresAt: badExpiry }),
+        /VAULT_INVALID_INPUT/
+      );
+    }
+    const validUpdated = kernel.updateVaultCredentialMetaAndPolicy(conn, 'cred-one', { expiresAt: '2027-06-15T12:30:00+07:00' });
+    assert.equal(validUpdated.expiresAt, '2027-06-15T12:30:00+07:00');
   } finally {
     kernel.resetVaultKeyProviderState();
     conn.close();

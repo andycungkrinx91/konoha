@@ -36,11 +36,7 @@ function createIsolatedVaultDb(prefix: string) {
 
 function makeMeta(overrides: Record<string, unknown> = {}) {
   const now = new Date().toISOString();
-  return {
-    id: 'cred-id-1', name: 'test-cred', kind: 'token', description: 'test', metadata: {},
-    keyVersion: 1, approvalMode: 'always_allow', allowedHosts: ['api.internal.lan'], allowedTools: [],
-    expiresAt: null, lastUsedAt: null, createdAt: now, updatedAt: now, ...overrides
-  };
+  return { id: 'cred-id-1', name: 'test-cred', kind: 'token', description: 'test', metadata: {}, keyVersion: 1, approvalMode: 'always_allow', allowedHosts: ['api.internal.lan'], allowedTools: [], expiresAt: null, lastUsedAt: null, createdAt: now, updatedAt: now, ...overrides };
 }
 
 function assertNoSecretsInAudit(conn: unknown, secrets: readonly string[]): void {
@@ -61,11 +57,7 @@ test('Strict allowlist child environment strips host secrets, blocks dangerous e
     DOCKER_AUTH_CONFIG: '{"auths":{}}', CUSTOM_HOST_SECRET: 'must-not-leak'
   };
 
-  const childEnv = domainVault.buildVaultChildEnv(
-    { INJECTED_VAR: 'scoped-value' },
-    pollutedBase,
-    { APP_ENV: 'staging', LANG: 'C', INJECTED_VAR: 'override-attempt', PATH: '/evil', HOME: '/evil' }
-  );
+  const childEnv = domainVault.buildVaultChildEnv({ INJECTED_VAR: 'scoped-value' }, pollutedBase, { APP_ENV: 'staging', LANG: 'C', INJECTED_VAR: 'override-attempt', PATH: '/evil', HOME: '/evil' });
   assert.equal(childEnv.PATH, '/usr/bin:/bin');
   assert.equal(childEnv.HOME, '/home/dev');
   assert.equal(childEnv.LANG, 'en_US.UTF-8', 'userOverrides must not overwrite baseline LANG');
@@ -97,6 +89,11 @@ test('Policy engine enforces expiry, tool/host allowlists, dangerous flags, and 
   const expRes = domainVault.evaluateVaultPolicy(expiredMeta, [], { credentialName: 'test-cred', tool: 'http', targetHost: 'api.internal.lan' });
   assert.equal(expRes.allowed, false);
   assert.equal(expRes.code, 'VAULT_CREDENTIAL_EXPIRED');
+  for (const badExp of ['not-a-date', '2026-02-30T00:00:00Z']) {
+    const nanExpRes = domainVault.evaluateVaultPolicy(makeMeta({ expiresAt: badExp }), [], { credentialName: 'test-cred', tool: 'http', targetHost: 'api.internal.lan' });
+    assert.equal(nanExpRes.allowed, false);
+    assert.equal(nanExpRes.code, 'VAULT_CREDENTIAL_INVALID_EXPIRY');
+  }
 
   const hostMeta = makeMeta({ kind: 'ssh_key', allowedHosts: ['bastion.example.com', '10.20.0.0/16', '*.internal.lan'] });
   assert.equal(domainVault.evaluateVaultPolicy(hostMeta, [], { credentialName: 'test-cred', tool: 'ssh', targetHost: 'deploy@BASTION.EXAMPLE.COM:2222', args: ['uptime'] }).allowed, true);

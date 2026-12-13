@@ -12,8 +12,11 @@
   import VaultKindSecretFields from './VaultKindSecretFields.svelte';
   import {
     buildKindSecretPayload,
+    buildVaultImportPayload,
     createEmptySecretDraft,
+    getDefaultToolsForImportSource,
     parseChipList,
+    parseDatetimeLocalToUtcIso,
     VAULT_COMMON_TOOLS,
     VAULT_DEFAULT_TOOLS_BY_KIND,
     VAULT_KIND_OPTIONS
@@ -64,13 +67,18 @@
     allowedHostsRaw = '';
     customToolInput = '';
     expiresAt = '';
-    selectedTools = [...VAULT_DEFAULT_TOOLS_BY_KIND[kind]];
+    selectedTools = activeTab === 'create'
+      ? [...VAULT_DEFAULT_TOOLS_BY_KIND[kind]]
+      : getDefaultToolsForImportSource(importSource);
   }
 
   $effect(() => {
     if (open) {
       activeTab = initialTab;
       formError = '';
+      selectedTools = initialTab === 'create'
+        ? [...VAULT_DEFAULT_TOOLS_BY_KIND[kind]]
+        : getDefaultToolsForImportSource(importSource);
     } else {
       wipeAllSecrets();
     }
@@ -82,6 +90,20 @@
     kind = nextKind;
     draft = createEmptySecretDraft();
     selectedTools = [...VAULT_DEFAULT_TOOLS_BY_KIND[nextKind]];
+  }
+
+  function handleImportSourceChange(nextSource: VaultImportSource) {
+    importSource = nextSource;
+    if (nextSource !== 'ssh') importUsername = '';
+    selectedTools = getDefaultToolsForImportSource(nextSource);
+  }
+
+  function handleTabChange(nextTab: 'create' | 'import') {
+    activeTab = nextTab;
+    formError = '';
+    selectedTools = nextTab === 'create'
+      ? [...VAULT_DEFAULT_TOOLS_BY_KIND[kind]]
+      : getDefaultToolsForImportSource(importSource);
   }
 
   function toggleTool(tool: string) {
@@ -137,6 +159,11 @@
     }
     const allowedHosts = parseChipList(allowedHostsRaw);
     const allowedTools = [...selectedTools];
+    const parsedExpiresAt = parseDatetimeLocalToUtcIso(expiresAt);
+    if (expiresAt.trim() && parsedExpiresAt === null) {
+      formError = 'Expiration date is invalid.';
+      return;
+    }
 
     submitting = true;
     try {
@@ -155,7 +182,7 @@
           approvalMode,
           allowedHosts,
           allowedTools,
-          expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null
+          expiresAt: parsedExpiresAt
         });
         credential = res.credential;
       } else {
@@ -163,17 +190,19 @@
           formError = 'Paste file content, choose a local file, or enter a local file path to import.';
           return;
         }
-        const res = await vaultApi.importCredential({
+        const importPayload = buildVaultImportPayload({
           source: importSource,
           name: alias,
-          rawContent: importRawContent.trim() || undefined,
-          filePath: importFilePath.trim() || undefined,
-          username: importUsername.trim() || undefined,
+          rawContent: importRawContent,
+          filePath: importFilePath,
+          username: importUsername,
           approvalMode,
           allowedHosts,
           allowedTools,
-          description: description.trim() || undefined
+          description,
+          expiresAt: parsedExpiresAt
         });
+        const res = await vaultApi.importCredential(importPayload);
         credential = res.credential;
       }
       resetAllFields();
@@ -229,7 +258,7 @@
       <div class="px-6 pt-3 flex items-center gap-2 border-b shrink-0" style="border-color: var(--am-line);">
         <button
           type="button"
-          onclick={() => { activeTab = 'create'; formError = ''; }}
+          onclick={() => handleTabChange('create')}
           class="px-4 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer"
           style={activeTab === 'create'
             ? 'border-color: var(--theme-focus); color: var(--am-ink);'
@@ -239,7 +268,7 @@
         </button>
         <button
           type="button"
-          onclick={() => { activeTab = 'import'; formError = ''; }}
+          onclick={() => handleTabChange('import')}
           class="px-4 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer"
           style={activeTab === 'import'
             ? 'border-color: var(--theme-focus); color: var(--am-ink);'
@@ -290,7 +319,8 @@
               <label for="vault-import-source" class="block text-xs font-bold mb-1">Import Format *</label>
               <select
                 id="vault-import-source"
-                bind:value={importSource}
+                value={importSource}
+                onchange={(e) => handleImportSourceChange((e.currentTarget as HTMLSelectElement).value as VaultImportSource)}
                 class="w-full px-3 py-2 rounded-xl text-xs font-semibold border input-theme"
                 style="background: var(--am-well-bg); border-color: var(--am-line-strong); color: var(--am-ink);"
               >
