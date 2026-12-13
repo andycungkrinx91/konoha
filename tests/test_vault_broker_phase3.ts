@@ -284,31 +284,33 @@ test('Broker enforces HITL gate before decryption and fails closed when vault is
     }, { key, dbPath });
 
     const pending = await domainVault.runVaultBroker(conn, { credentialName: 'prod-secret', tool: 'docker', args: ['ps'] }, { keyOpts: { key, dbPath } });
-    assert.equal(pending.ok, false);
-    assert.equal(pending.requiresHitl, true);
+    assert.equal(pending.ok, false); assert.equal(pending.requiresHitl, true);
     assert.equal(kernel.getVaultCredentialMeta(conn, 'prod-secret')?.lastUsedAt, null);
-
     const rejected = await domainVault.runVaultBroker(conn, { credentialName: 'prod-secret', tool: 'docker', args: ['ps'] }, { keyOpts: { key, dbPath }, hitlApprover: async () => 'rejected' });
-    assert.equal(rejected.ok, false);
-    assert.equal(rejected.decision, 'hitl_rejected');
+    assert.equal(rejected.ok, false); assert.equal(rejected.decision, 'hitl_rejected');
     assert.equal(kernel.getVaultCredentialMeta(conn, 'prod-secret')?.lastUsedAt, null);
-
     const approved = await domainVault.runVaultBroker(conn, { credentialName: 'prod-secret', tool: 'docker', args: ['ps'] }, {
       keyOpts: { key, dbPath }, hitlApprover: async () => 'approved',
       spawnRunner: async (spec: { shell: boolean; env: Record<string, string>; args: string[] }) => {
-        assert.equal(spec.shell, false);
-        assert.equal(spec.env.MY_PROD_SECRET, secretVal);
+        assert.equal(spec.shell, false); assert.equal(spec.env.MY_PROD_SECRET, secretVal);
         assert.equal(spec.args.join(' ').includes(secretVal), false);
         return { exitCode: 0, stdout: `running leaked=${secretVal}`, stderr: '' };
       }
     });
-    assert.equal(approved.ok, true);
-    assert.equal(approved.stdout.includes(secretVal), false);
+    assert.equal(approved.ok, true); assert.equal(approved.stdout.includes(secretVal), false);
     assert.ok(approved.stdout.includes('[VAULT_REDACTED]'));
     assert.ok(kernel.getVaultCredentialMeta(conn, 'prod-secret')?.lastUsedAt);
+    const hitlErr = await domainVault.runVaultBroker(conn, { credentialName: 'prod-secret', tool: 'docker', args: ['ps'] }, {
+      keyOpts: { key, dbPath }, hitlApprover: async () => { throw new Error('approver error Bearer leaked-hitl-999999'); }
+    });
+    assert.equal(hitlErr.ok, false); assert.equal(hitlErr.decision, 'denied');
+    assert.match(hitlErr.error || '', /VAULT_HITL_ERROR/);
+    assert.equal((hitlErr.error || '').includes('leaked-hitl-999999'), false);
+    assert.ok(kernel.listVaultAudit(conn, { credentialName: 'prod-secret' }).some((a: { decision: string; errorSummary: string }) => a.decision === 'denied' && /VAULT_HITL_ERROR/.test(a.errorSummary)));
 
     kernel.resetVaultKeyProviderState();
-    kernel.initializePassphraseMode('TestPassphrase!2026', { dbPath });
+    assert.throws(() => kernel.initializePassphraseMode('TestPassphrase!2026', { dbPath }), /VAULT_MODE_SWITCH_REQUIRES_REKEY/);
+    kernel.rekeyVaultCredentials(conn, key, null, { mode: 'passphrase', newPassphrase: 'TestPassphrase!2026', dbPath });
     kernel.lockVault({ dbPath });
     const lockedRes = await domainVault.runVaultBroker(conn, { credentialName: 'prod-secret', tool: 'docker', args: ['ps'] }, { keyOpts: { dbPath } });
     assert.equal(lockedRes.ok, false);

@@ -25,7 +25,8 @@ let checkAlwaysOnSecretGuardrails: GuardrailsMod['checkAlwaysOnSecretGuardrails'
 let isAlwaysOnSecretFilePath: GuardrailsMod['isAlwaysOnSecretFilePath'] | null = null;
 for (const modId of [
   '@konoha/primitives',
-  require('node:path').resolve(__dirname, '..', '..', 'packages', 'primitives', 'dist', 'index.js')
+  require('node:path').resolve(__dirname, '..', '..', 'packages', 'primitives', 'dist', 'index.js'),
+  require('node:path').resolve(__dirname, '..', 'packages', 'primitives', 'dist', 'index.js')
 ]) {
   try {
     const loaded = require(modId) as Partial<GuardrailsMod>;
@@ -108,32 +109,77 @@ const SHELL_TOOL_NAMES = new Set([
   'run_command', 'runcommand', 'bash', 'shell', 'shell_command', 'shellcommand', 'exec', 'terminal', 'run_shell_command'
 ]);
 
+const FALLBACK_VAULT_ALLOWED = new Set(['list', 'ls', 'doctor', 'lock', 'audit', 'status', 'help', 'run', '--help', '-h']);
+const FALLBACK_SECRET_PATH_RE = /(?:^|[/\\])(?:\.konoha[/\\](?:keys(?:[/\\]|$)|\.?vault[^/\\]*(?:[/\\]|$)|\.session_token(?:[/\\]|$)|config\.json(?:[/\\]|$)|[^/\\]*\.db)|\.vault[^/\\]*$|\.kube[/\\]config|\.aws(?:[/\\]|$)|\.docker[/\\]config\.json|\.gnupg(?:[/\\]|$)|\.config[/\\](?:gh|gcloud)|proc[/\\](?:self|\d+)[/\\]environ|\.env(?:\.[^/\\]*)?$|secrets\.(?:ya?ml|json|toml|ini|env)$|id_(?:rsa|ed25519|ecdsa|dsa)(?:$|\.(?!pub$))|credentials(?:\.(?:json|ya?ml|toml|ini|txt|env|bak))?$|\.(?:tfvars|pem|key|p12|pfx|jks|keystore|p8|ppk|ovpn)$|\.(?:npmrc|netrc|git-credentials|pypirc)$|kubeconfig)/i;
+
+function _fallbackIsAlwaysOnSecretFilePath(rawPath: string): boolean {
+  const cleaned = rawPath.trim().replace(/\\/g, '/').replace(/\/+/g, '/');
+  if (!cleaned) return false;
+  if (/(?:^|\/)\.ssh(?:\/|$)/i.test(cleaned) && !/\.pub$/i.test(cleaned)) return true;
+  return FALLBACK_SECRET_PATH_RE.test(cleaned);
+}
+
+function _fallbackCheckAlwaysOnSecretCommand(cmdStr: string): { category: string; reason: string } | null {
+  const vaultMatch = /\b(?:konoha(?:-cli|-mcp)?|(?:bin|apps\/cli\/src)\/cli\.(?:ts|js|mjs|cjs))\s+vault\s+([^\s;|&]+)/i.exec(cmdStr);
+  if (vaultMatch) {
+    const act = vaultMatch[1].replace(/^['"]|['"]$/g, '').toLowerCase();
+    if (!FALLBACK_VAULT_ALLOWED.has(act)) {
+      return {
+        category: 'vault-secret',
+        reason: `VAULT / SECRET PERIMETER BLOCKED (fallback): "konoha vault ${act}" is restricted to the human operator CLI.`
+      };
+    }
+  }
+  if (/(?:^|[;|&]\s*|\|\s*)(?:printenv\b|env(?:\s*[|>;]|$)|export\s+-[A-Za-z]*p|declare\s+-[A-Za-z]*[xp]|(?:get-childitem|gci|dir|ls)\s+['"]?env:)/i.test(cmdStr)
+    || /\b(?:process\.env|Deno\.env|Bun\.env|os\.environ|os\.getenv)\b/i.test(cmdStr)
+    || /\bjq\b[^|;]*(?:^|[\s'"(|,;])(?:\$ENV\b|env\b)/.test(cmdStr)
+    || /\b[gnm]?awk\b[^|;]*\bENVIRON\b/.test(cmdStr)) {
+    return {
+      category: 'secrets',
+      reason: 'VAULT / SECRET PERIMETER BLOCKED (fallback): dumping environment variables is strictly forbidden.'
+    };
+  }
+  for (const tok of cmdStr.split(/[\s"'<>@]+/)) {
+    if (tok && _fallbackIsAlwaysOnSecretFilePath(tok)) {
+      return {
+        category: 'secrets',
+        reason: `VAULT / SECRET PERIMETER BLOCKED (fallback): protected secret path access is forbidden: ${tok}`
+      };
+    }
+  }
+  return null;
+}
+
 function _checkAlwaysOnSecretToolCall(
   name: string,
   rawArgs: Record<string, unknown>
 ): { category: string; reason: string } | null {
-  if (SHELL_TOOL_NAMES.has(name.toLowerCase()) && checkAlwaysOnSecretGuardrails) {
+  if (SHELL_TOOL_NAMES.has(name.toLowerCase())) {
     const cmdLine = rawArgs.CommandLine || rawArgs.command || rawArgs.commandLine || rawArgs.cmd || '';
     const cmdStr = typeof cmdLine === 'string' ? cmdLine.trim() : '';
     if (cmdStr) {
-      const violation = checkAlwaysOnSecretGuardrails(cmdStr);
+      const violation = checkAlwaysOnSecretGuardrails
+        ? checkAlwaysOnSecretGuardrails(cmdStr)
+        : _fallbackCheckAlwaysOnSecretCommand(cmdStr);
       if (violation) return violation;
     }
   }
-  if (isAlwaysOnSecretFilePath) {
-    const pathCandidates = [
-      rawArgs.Path, rawArgs.path, rawArgs.file_path, rawArgs.filepath,
-      rawArgs.AbsolutePath, rawArgs.TargetFile, rawArgs.filePath,
-      rawArgs.target, rawArgs.target_file, rawArgs.file, rawArgs.dir,
-      rawArgs.directory, rawArgs.SearchPath, rawArgs.SearchDirectory, rawArgs.DirectoryPath
-    ];
-    for (const cand of pathCandidates) {
-      if (typeof cand === 'string' && cand.trim() && isAlwaysOnSecretFilePath(cand)) {
-        return {
-          category: 'secrets',
-          reason: `VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ${cand}`
-        };
-      }
+  const pathCandidates = [
+    rawArgs.Path, rawArgs.path, rawArgs.file_path, rawArgs.filepath,
+    rawArgs.AbsolutePath, rawArgs.TargetFile, rawArgs.filePath,
+    rawArgs.target, rawArgs.target_file, rawArgs.file, rawArgs.dir,
+    rawArgs.directory, rawArgs.SearchPath, rawArgs.SearchDirectory, rawArgs.DirectoryPath
+  ];
+  for (const cand of pathCandidates) {
+    if (typeof cand !== 'string' || !cand.trim()) continue;
+    const isSecret = isAlwaysOnSecretFilePath
+      ? isAlwaysOnSecretFilePath(cand)
+      : _fallbackIsAlwaysOnSecretFilePath(cand);
+    if (isSecret) {
+      return {
+        category: 'secrets',
+        reason: `VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ${cand}`
+      };
     }
   }
   return null;

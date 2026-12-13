@@ -63,7 +63,7 @@ async function invokeWebApi(
 
 function runVaultCli(
   cliArgs: string[],
-  opts: { stdin?: string; extraEnv?: Record<string, string | undefined> } = {}
+  opts: { stdin?: string; extraEnv?: Record<string, string | undefined>; cwd?: string } = {}
 ): { status: number | null; stdout: string; stderr: string } {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -74,11 +74,20 @@ function runVaultCli(
     KONOHA_AUTH_FILE: testAuthFile,
     ...(opts.extraEnv || {})
   };
+  for (const agentVar of [
+    'KONOHA_MANAGED_CONTEXT', 'KONOHA_IS_CHILD_WORKER', 'KONOHA_TASK_ID',
+    'KONOHA_ACTIVE_SESSION', 'KONOHA_AGENT', 'KONOHA_CLIENT', 'ACTIVE_CLIENT',
+    'CLAUDECODE', 'CODEX_SANDBOX'
+  ]) {
+    if (!(opts.extraEnv && Object.prototype.hasOwnProperty.call(opts.extraEnv, agentVar))) {
+      delete env[agentVar];
+    }
+  }
   for (const [k, v] of Object.entries(opts.extraEnv || {})) {
     if (v === undefined) delete env[k];
   }
   const res = spawnSync(process.execPath, [CLI_ENTRY, 'vault', ...cliArgs], {
-    cwd: tmpRoot,
+    cwd: opts.cwd || tmpRoot,
     env,
     input: opts.stdin || '',
     encoding: 'utf8',
@@ -256,6 +265,54 @@ function testVaultCliAndRevealGates(): void {
     assert.match(revRes.stderr + revRes.stdout, /VAULT_REVEAL_DENIED/i);
   }
 
+  // C4: Mutating/sensitive CLI subcommands refuse agent env vars and active Konoha sessions
+  for (const mutArgs of [
+    ['add', 'blocked-cred', '--kind', 'secret', '--stdin'],
+    ['policy', 'set', 'cli-api', '--approval', 'always_allow'],
+    ['delete', 'cli-api', '--yes'],
+    ['rekey'],
+    ['unlock'],
+    ['rotate', 'cli-api', '--stdin'],
+    ['import', '--from', 'ssh', '/tmp/id_rsa', '--name', 'bad']
+  ]) {
+    const blockedEnv = runVaultCli(mutArgs, { extraEnv: { KONOHA_AGENT: 'anbu' } });
+    assert.strictEqual(blockedEnv.status, 1, `konoha vault ${mutArgs[0]} must refuse KONOHA_AGENT`);
+    assert.match(blockedEnv.stderr + blockedEnv.stdout, /VAULT_CLI_DENIED/i);
+  }
+  const activeTaskDir = path.join(konohaDir, 'tasks', 'task_active_c4');
+  const activeSessionsFile = path.join(konohaDir, 'runtime', 'active_sessions.json');
+  fs.mkdirSync(activeTaskDir, { recursive: true });
+  fs.mkdirSync(path.dirname(activeSessionsFile), { recursive: true });
+  fs.writeFileSync(path.join(activeTaskDir, 'status.json'), JSON.stringify({ task_id: 'task_active_c4', status: 'running' }), 'utf8');
+  fs.writeFileSync(activeSessionsFile, JSON.stringify({
+    sessions: {
+      c4test: {
+        key: 'c4test',
+        project_path: tmpRoot.replace(/\\/g, '/'),
+        session_id: 'c4test',
+        task_dir: activeTaskDir,
+        phase: 'implement',
+        status: 'running',
+        explicit_konoha: true,
+        spawn_pending: false,
+        awaiting_human: false,
+        completed: false,
+        pending_agents: [],
+        active_child_dispatches: 0,
+        last_child_started_at: 0,
+        updated_at: Date.now()
+      }
+    }
+  }), 'utf8');
+  try {
+    const blockedSession = runVaultCli(['policy', 'set', 'cli-api', '--approval', 'always_allow']);
+    assert.strictEqual(blockedSession.status, 1, 'konoha vault policy must refuse active Konoha session');
+    assert.match(blockedSession.stderr + blockedSession.stdout, /VAULT_CLI_DENIED/i);
+  } finally {
+    rmSyncWithRetry(activeSessionsFile, { force: true });
+    rmSyncWithRetry(activeTaskDir, { recursive: true, force: true });
+  }
+
   // policy set, audit, doctor, delete
   const policyRes = runVaultCli([
     'policy', 'set', 'cli-api',
@@ -293,6 +350,28 @@ function testVaultCliAndRevealGates(): void {
     { stdin: JSON.stringify({ value: secretCliVal, envVarName: 'TEST_DEPLOY_SECRET' }) }
   );
   assert.strictEqual(addRunCred.status, 0, `vault add for run failed: ${addRunCred.stderr}`);
+
+  // D4: custom tool without an explicit non-wildcard commandPattern requires HITL even when approval=always_allow
+  const runCustomNoPolicy = runVaultCli([
+    'run', 'cli-run-git',
+    '--tool', 'custom',
+    '--cwd', REPO_ROOT,
+    '--json',
+    '--', 'git', '--version'
+  ]);
+  assert.strictEqual(runCustomNoPolicy.status, 1);
+  const noPolicyJson = JSON.parse(runCustomNoPolicy.stdout) as { ok: boolean; hitl_required?: boolean; error?: string };
+  assert.strictEqual(noPolicyJson.ok, false);
+  assert.strictEqual(noPolicyJson.hitl_required, true);
+  assert.match(noPolicyJson.error || '', /VAULT_HITL_REQUIRED/i);
+
+  // Add explicit non-wildcard custom commandPattern policy rule and verify execution succeeds
+  const addCustomRule = runVaultCli([
+    'policy', 'set', 'cli-run-git',
+    '--rule-tool', 'custom',
+    '--pattern', 'git --version'
+  ]);
+  assert.strictEqual(addCustomRule.status, 0, `policy set custom rule failed: ${addCustomRule.stderr}`);
 
   const runExec = runVaultCli([
     'run', 'cli-run-git',
@@ -467,48 +546,81 @@ async function testWebVaultRestApiAndHitl(): Promise<void> {
   });
   assert.strictEqual(badImportSymlink.status, 403, 'Import of symlink inside ~/.ssh must be rejected with 403');
 
-  // Passphrase unlock/lock + brute-force 429 rate limit
-  const initUnlock = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
+  // H4: Passphrase initialize:true on non-empty DB must return 409 VAULT_MODE_SWITCH_REQUIRES_REKEY
+  const nonEmptyInit = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
     headers: sessionHeaders,
     body: { passphrase: 'MasterVaultPassphrase!99', initialize: true, ttlMs: 60_000 }
   });
-  assert.strictEqual(initUnlock.status, 200);
-  const initStatus = initUnlock.json.status as { locked: boolean; credentialsCount: number; auditCount: number };
-  assert.strictEqual(initStatus.locked, false);
-  assert.strictEqual(typeof initStatus.credentialsCount, 'number');
+  assert.strictEqual(nonEmptyInit.status, 409, 'initialize:true when vault_credentials is non-empty must return 409');
+  assert.match(String(nonEmptyInit.json.error || ''), /VAULT_MODE_SWITCH_REQUIRES_REKEY/);
 
-  const lockRes = await invokeWebApi(server, 'POST', '/api/v1/vault/lock', { headers: sessionHeaders, body: {} });
-  assert.strictEqual(lockRes.status, 200);
-  const lockStatus = lockRes.json.status as { locked: boolean; credentialsCount: number };
-  assert.strictEqual(lockStatus.locked, true);
-  assert.strictEqual(typeof lockStatus.credentialsCount, 'number');
+  // Passphrase unlock/lock + brute-force 429 rate limit on an isolated empty DB
+  const emptyVaultDir = path.join(tmpRoot, 'empty-passphrase-vault');
+  const emptyKonohaDir = path.join(emptyVaultDir, '.konoha');
+  fs.mkdirSync(emptyKonohaDir, { recursive: true });
+  const emptyDbPath = path.join(emptyKonohaDir, 'konoha.db');
+  const emptyConn = kernel.dbFacade.getConnection(emptyDbPath, false);
+  kernel.dbFacade.setupSchema(emptyConn);
+  kernel.applyVaultSchema(emptyConn);
+  emptyConn.close();
 
-  for (let attempt = 1; attempt <= 4; attempt += 1) {
-    const bad = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
-      headers: sessionHeaders,
-      body: { passphrase: `wrong-pass-${attempt}` }
-    });
-    assert.strictEqual(bad.status, 401, `Attempt ${attempt} should return 401`);
-  }
-  const fifthBad = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
-    headers: sessionHeaders,
-    body: { passphrase: 'wrong-pass-5' }
-  });
-  assert.strictEqual(fifthBad.status, 429, '5th failed unlock attempt within 60s must return 429');
-
-  const sixthBlocked = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
-    headers: sessionHeaders,
-    body: { passphrase: 'MasterVaultPassphrase!99' }
-  });
-  assert.strictEqual(sixthBlocked.status, 429, 'Subsequent unlock while rate-limited must stay 429');
-
+  const dbMod = kernel.dbFacade as { DB_PATH: string };
+  const prevDbPath = dbMod.DB_PATH;
+  const prevDbEnv = process.env.KONOHA_DB_PATH;
+  const prevKonohaHomeEnv = process.env.KONOHA_HOME;
   vaultController.resetVaultUnlockRateLimit();
-  const goodUnlock = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
-    headers: sessionHeaders,
-    body: { passphrase: 'MasterVaultPassphrase!99' }
-  });
-  assert.strictEqual(goodUnlock.status, 200);
-  assert.strictEqual((goodUnlock.json.status as { locked: boolean }).locked, false);
+  kernel.resetVaultKeyProviderState();
+  dbMod.DB_PATH = emptyDbPath;
+  process.env.KONOHA_DB_PATH = emptyDbPath;
+  process.env.KONOHA_HOME = emptyKonohaDir;
+  try {
+    const initUnlock = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
+      headers: sessionHeaders,
+      body: { passphrase: 'MasterVaultPassphrase!99', initialize: true, ttlMs: 60_000 }
+    });
+    assert.strictEqual(initUnlock.status, 200, `Empty-DB passphrase init failed: ${JSON.stringify(initUnlock.json)}`);
+    const initStatus = initUnlock.json.status as { locked: boolean; credentialsCount: number; auditCount: number };
+    assert.strictEqual(initStatus.locked, false);
+    assert.strictEqual(typeof initStatus.credentialsCount, 'number');
+
+    const lockRes = await invokeWebApi(server, 'POST', '/api/v1/vault/lock', { headers: sessionHeaders, body: {} });
+    assert.strictEqual(lockRes.status, 200);
+    const lockStatus = lockRes.json.status as { locked: boolean; credentialsCount: number };
+    assert.strictEqual(lockStatus.locked, true);
+    assert.strictEqual(typeof lockStatus.credentialsCount, 'number');
+
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      const bad = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
+        headers: sessionHeaders,
+        body: { passphrase: `wrong-pass-${attempt}` }
+      });
+      assert.strictEqual(bad.status, 401, `Attempt ${attempt} should return 401`);
+    }
+    const fifthBad = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
+      headers: sessionHeaders,
+      body: { passphrase: 'wrong-pass-5' }
+    });
+    assert.strictEqual(fifthBad.status, 429, '5th failed unlock attempt within 60s must return 429');
+
+    const sixthBlocked = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
+      headers: sessionHeaders,
+      body: { passphrase: 'MasterVaultPassphrase!99' }
+    });
+    assert.strictEqual(sixthBlocked.status, 429, 'Subsequent unlock while rate-limited must stay 429');
+
+    vaultController.resetVaultUnlockRateLimit();
+    const goodUnlock = await invokeWebApi(server, 'POST', '/api/v1/vault/unlock', {
+      headers: sessionHeaders,
+      body: { passphrase: 'MasterVaultPassphrase!99' }
+    });
+    assert.strictEqual(goodUnlock.status, 200);
+    assert.strictEqual((goodUnlock.json.status as { locked: boolean }).locked, false);
+  } finally {
+    kernel.resetVaultKeyProviderState();
+    dbMod.DB_PATH = prevDbPath;
+    if (prevDbEnv === undefined) delete process.env.KONOHA_DB_PATH; else process.env.KONOHA_DB_PATH = prevDbEnv;
+    if (prevKonohaHomeEnv === undefined) delete process.env.KONOHA_HOME; else process.env.KONOHA_HOME = prevKonohaHomeEnv;
+  }
 
   // Live HITL pending queue & decision resolution + SSE events
   const pendingHitl = vaultHitlQueue.createPendingVaultHitl({

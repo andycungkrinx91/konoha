@@ -7,6 +7,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
+import { isProtectedKonohaHomeRelative } from '@konoha/primitives';
 import platform = require('@konoha/kernel');
 
 // Support both dev (require bin/lib/paths) and deployed (~/.konoha/) contexts.
@@ -268,17 +269,8 @@ export function assertWithinAllowed(resolvedPath: string): void {
   // but deny vault/db/key/config secrets even when KONOHA_HOME uses a custom directory name.
   const konohaDirNorm = _getKonohaDirNorm();
   if (containedIn(konohaDirNorm, realNorm)) {
-    const relKonoha = path.relative(konohaDirNorm, realNorm).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
-    if (
-      relKonoha === 'config.json'
-      || relKonoha === '.vault_key'
-      || relKonoha === '.vault_salt'
-      || relKonoha === '.session_token'
-      || relKonoha === 'keys'
-      || relKonoha.startsWith('keys/')
-      || relKonoha.startsWith('vault')
-      || /^[^/]*\.db(?:[-.]|$)/.test(relKonoha)
-    ) {
+    const relKonoha = path.relative(konohaDirNorm, realNorm);
+    if (isProtectedKonohaHomeRelative(relKonoha)) {
       throw new Error(`Access to secret or credential file is forbidden: ${resolvedPath}`);
     }
     return;

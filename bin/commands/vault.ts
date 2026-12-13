@@ -263,6 +263,40 @@ async function handleCliAdd(args: string[]): Promise<void> {
   format.success(`Stored encrypted credential "${meta.name}" (${meta.kind}, v${meta.keyVersion}).`);
 }
 
+function assertHumanOperatorContext(subcommand: string): void {
+  for (const key of AGENT_BLOCK_ENV_VARS) {
+    if (process.env[key]) {
+      const msg = `VAULT_CLI_DENIED: "konoha vault ${subcommand}" is refused inside AI agent/harness environment (${key}).`;
+      recordVaultAudit(null, {
+        credentialName: '',
+        kind: '',
+        toolName: `cli_${subcommand}`,
+        commandSummary: `konoha vault ${subcommand}`,
+        actorClient: 'cli',
+        actorAgent: process.env.KONOHA_AGENT || 'unknown',
+        decision: 'denied',
+        errorSummary: msg
+      });
+      failCli(msg);
+    }
+  }
+  const activeTaskDir = resolveLatestActiveTaskDir({ projectPath: process.cwd() });
+  if (activeTaskDir) {
+    const msg = `VAULT_CLI_DENIED: "konoha vault ${subcommand}" is refused while an active Konoha workflow session exists for this workspace.`;
+    recordVaultAudit(null, {
+      credentialName: '',
+      kind: '',
+      toolName: `cli_${subcommand}`,
+      commandSummary: `konoha vault ${subcommand}`,
+      actorClient: 'cli',
+      actorAgent: process.env.KONOHA_AGENT || 'unknown',
+      decision: 'denied',
+      errorSummary: msg
+    });
+    failCli(msg);
+  }
+}
+
 function checkRevealEnvAndSessionGates(isJson: boolean): string | null {
   if (!process.stdin?.isTTY || !process.stdout?.isTTY) {
     return 'VAULT_REVEAL_DENIED (Gate 1): --reveal requires an interactive TTY on both stdin and stdout.';
@@ -611,15 +645,15 @@ export async function cmdVault(args: string[] = []): Promise<void> {
     });
     return;
   }
-  if (sub === 'add') { await handleCliAdd(rest); return; }
+  if (sub === 'add') { assertHumanOperatorContext('add'); await handleCliAdd(rest); return; }
   if (sub === 'view') { await handleCliView(rest); return; }
-  if (sub === 'delete') { await handleCliDelete(rest); return; }
-  if (sub === 'import') { handleCliImport(rest); return; }
-  if (sub === 'rotate') { await handleCliRotate(rest); return; }
-  if (sub === 'rekey') { await handleCliRekey(); return; }
-  if (sub === 'unlock') { await handleCliUnlock(rest); return; }
+  if (sub === 'delete') { assertHumanOperatorContext('delete'); await handleCliDelete(rest); return; }
+  if (sub === 'import') { assertHumanOperatorContext('import'); handleCliImport(rest); return; }
+  if (sub === 'rotate') { assertHumanOperatorContext('rotate'); await handleCliRotate(rest); return; }
+  if (sub === 'rekey') { assertHumanOperatorContext('rekey'); await handleCliRekey(); return; }
+  if (sub === 'unlock') { assertHumanOperatorContext('unlock'); await handleCliUnlock(rest); return; }
   if (sub === 'lock') { lockVault(); format.success('Vault locked and RAM key zeroed.'); return; }
-  if (sub === 'policy') { handleCliPolicy(rest); return; }
+  if (sub === 'policy') { assertHumanOperatorContext('policy'); handleCliPolicy(rest); return; }
   if (sub === 'audit') { handleCliAudit(rest); return; }
   if (sub === 'doctor') { handleCliDoctor(rest); return; }
   failCli(`Unknown vault subcommand "${sub}". Run "konoha vault --help" for usage.`);

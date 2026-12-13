@@ -11,7 +11,7 @@ function redactSecrets(str: unknown): unknown {
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED_PRIVATE_KEY]')
     .replace(/\b(https?|wss?|postgres(?:ql)?|mysql|redis|mongodb(?:\+srv)?|amqp):\/\/[^:\s/@]+:[^@\s/]+@/gi, '$1://[REDACTED]@')
     .replace(/([?&](?:token|api[_-]?key|apikey|access_token|refresh_token|client_secret|secret|password)=)[^&\s"'#]+/gi, '$1[REDACTED]')
-    .replace(/("(?:api[_-]?key|x-api-key|token|access[_-]?token|refresh[_-]?token|client[_-]?secret|session[_-]?token|authorization|password|secret|private[_-]?key|credential|dsn|connection[_-]?string)"\s*:\s*)"[^"]*"/gi, '$1"[REDACTED]"');
+    .replace(/("(?:api[_-]?key|x-api-key|token|access[_-]?token|refresh[_-]?token|client[_-]?secret|session[_-]?token|authorization|password|secret|private[_-]?key|credential|dsn|connection[_-]?string)"\s*:\s*)"(?:\\.|[^"\\])*"/gi, '$1"[REDACTED]"');
 }
 
 /** Recursively redact sensitive keys and secret-bearing strings from a JSON-compatible value. */
@@ -113,11 +113,23 @@ function _addEncodedVariants(variants: Set<string>, value: string): void {
   if (value.length < 4) return;
   const bytes = _encodeUtf8(value);
   _addVariant(variants, value);
+  const jsonEscaped = JSON.stringify(value).slice(1, -1);
+  if (jsonEscaped !== value) {
+    _addVariant(variants, jsonEscaped);
+  }
   const urlEnc = encodeURIComponent(value);
   _addVariant(variants, urlEnc);
+  const urlPlus = urlEnc.replace(/%20/g, '+');
+  if (urlPlus !== urlEnc) {
+    _addVariant(variants, urlPlus);
+  }
   const urlEncLower = urlEnc.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase());
   if (urlEncLower !== urlEnc) {
     _addVariant(variants, urlEncLower);
+    const urlPlusLower = urlEncLower.replace(/%20/g, '+');
+    if (urlPlusLower !== urlEncLower) {
+      _addVariant(variants, urlPlusLower);
+    }
   }
   const b64 = _toBase64(bytes);
   _addVariant(variants, b64);

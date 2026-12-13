@@ -16,6 +16,24 @@ const WIN_EXTENDED_PREFIXES = [
   '\\??\\'
 ] as const;
 
+/** Canonical regex source matching vault files/directories inside Konoha home (`.vault*` and `vault*`). */
+export const KONOHA_VAULT_ENTRY_SOURCE = '\\.?vault[^/]*';
+
+/** Canonical matcher for dot-prefixed `.vault*` secret files (`.vault_key`, `.vault_key.dpapi`, `.vault_passphrase.json`, `.vault_key_mode.json`, `.vault_key.bak`, `.vault_passphrase.json.bak`). */
+export const DOT_VAULT_FILE_RE = /^\.vault[^/]*$/i;
+
+const KONOHA_HOME_PROTECTED_RE = new RegExp(
+  `^(?:(?:config\\.json|\\.session_token)(?:\\/|$)|keys(?:\\/|$)|${KONOHA_VAULT_ENTRY_SOURCE}(?:\\/|$)|[^/]*\\.db(?:[-.]|$))`,
+  'i'
+);
+
+/** Return true when a path relative to `~/.konoha` / `KONOHA_HOME` targets protected vault, key, DB, or config files. */
+export function isProtectedKonohaHomeRelative(relPath: string): boolean {
+  const rel = relPath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+  if (!rel) return false;
+  return KONOHA_HOME_PROTECTED_RE.test(rel);
+}
+
 const SECRET_PART_PATTERNS: readonly RegExp[] = [
   /^\.env(?:\.|$)/i,
   /^secrets\.(?:ya?ml|json|toml|ini|env)$/i,
@@ -25,7 +43,8 @@ const SECRET_PART_PATTERNS: readonly RegExp[] = [
   /^konoha\.db(?:[-.].*)?$/i,
   /\.db\.backup/i,
   /^kubeconfig(?:\..+)?$/i,
-  /\.kubeconfig$/i
+  /\.kubeconfig$/i,
+  DOT_VAULT_FILE_RE
 ];
 
 const SECRET_EXACT_NAMES = new Set<string>([
@@ -39,7 +58,10 @@ const SECRET_EXACT_NAMES = new Set<string>([
 ]);
 
 const SECRET_PATH_PATTERNS: readonly RegExp[] = [
-  /(?:^|\/)\.konoha\/(?:keys(?:\/|$)|vault[^/]*(?:\/|$)|\.vault_key(?:\/|$)|\.vault_salt(?:\/|$)|\.session_token(?:\/|$)|config\.json(?:\/|$)|[^/]*\.db(?:[^/]*)(?:\/|$))/i,
+  new RegExp(
+    `(?:^|\\/)\\.konoha\\/(?:keys(?:\\/|$)|${KONOHA_VAULT_ENTRY_SOURCE}(?:\\/|$)|\\.session_token(?:\\/|$)|config\\.json(?:\\/|$)|[^/]*\\.db(?:[^/]*)(?:\\/|$))`,
+    'i'
+  ),
   /(?:^|\/)\.kube\/config(?:\/|$)/i,
   /(?:^|\/)\.aws(?:\/|$)/i,
   /(?:^|\/)\.docker\/config\.json(?:\/|$)/i,

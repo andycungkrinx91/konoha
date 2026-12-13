@@ -8,9 +8,12 @@ export { parseYaml, stringifyYaml } from './yaml.js';
 export type { YamlObject, YamlScalar, YamlValue } from './yaml.js';
 
 export {
+  DOT_VAULT_FILE_RE,
+  KONOHA_VAULT_ENTRY_SOURCE,
   assertSafeRelativePath,
   hasPathTraversalSegment,
   isPathWithinRoot,
+  isProtectedKonohaHomeRelative,
   isSecretFilePath,
   stripWinExtendedPrefix
 } from './path_safety.js';

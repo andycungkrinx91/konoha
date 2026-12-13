@@ -7,6 +7,10 @@
  */
 
 import type { GuardrailViolation } from './guardrails.js';
+import { DOT_VAULT_FILE_RE, KONOHA_VAULT_ENTRY_SOURCE } from './path_safety.js';
+
+var _VAULT_ENTRY_SRC = KONOHA_VAULT_ENTRY_SOURCE;
+var _DOT_VAULT_RE = DOT_VAULT_FILE_RE;
 
 interface SecretGuardConfig {
   REASON_SECRETS: string;
@@ -14,8 +18,7 @@ interface SecretGuardConfig {
   SECRET_READERS: string[];
   INTERPRETER_READERS: string[];
   SHELL_WRAPPERS: string[];
-  VAULT_BLOCKED_ACTIONS: string[];
-  VAULT_SAFE_ACTIONS: string[];
+  VAULT_ALLOWED_ACTIONS: string[];
   SECRET_EXACT_NAMES: string[];
   FILE_FULL_PATH_PATTERNS: RegExp[];
   SHELL_FULL_PATH_PATTERNS: RegExp[];
@@ -31,9 +34,9 @@ function _getSecretGuardConfig(): SecretGuardConfig {
       '.ssh/, .kube/config, .aws/, .gnupg/, .docker/config.json, .config/gh/, .config/gcloud/, ' +
       '.env*, secrets.*, *.pem, *.key, credentials*) or dumping environment variables is strictly forbidden.',
     REASON_VAULT_CLI:
-      'VAULT / SECRET PERIMETER BLOCKED: running "konoha vault view|reveal|export|dump|unlock" ' +
-      'from an AI agent shell is strictly forbidden. Only non-secret vault operations ' +
-      '(list, doctor, lock, audit) are allowed; secret reads/unlocks require the human operator CLI.',
+      'VAULT / SECRET PERIMETER BLOCKED: only read-only/brokered vault subcommands ' +
+      '(list, ls, doctor, lock, audit, status, help, run) are allowed from an AI agent shell; ' +
+      'secret reads, unlocks, mutations, and policy changes require the human operator CLI.',
     SECRET_READERS: [
       'cat', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'less', 'more',
       'bat', 'wc', 'strings', 'xxd', 'od', 'awk', 'gawk', 'mawk', 'nawk', 'sed',
@@ -53,17 +56,13 @@ function _getSecretGuardConfig(): SecretGuardConfig {
       'rscript', 'julia', 'powershell', 'pwsh'
     ],
     SHELL_WRAPPERS: ['bash', 'sh', 'zsh', 'dash', 'ksh', 'csh', 'tcsh', 'fish', 'cmd'],
-    VAULT_BLOCKED_ACTIONS: ['view', 'reveal', 'export', 'dump', 'unlock'],
-    VAULT_SAFE_ACTIONS: [
-      'list', 'ls', 'doctor', 'lock', 'audit', 'status', 'help', 'init',
-      'set', 'add', 'rotate', 'delete', 'rm', 'remove'
-    ],
+    VAULT_ALLOWED_ACTIONS: ['list', 'ls', 'doctor', 'lock', 'audit', 'status', 'help', 'run'],
     SECRET_EXACT_NAMES: [
       '.npmrc', '.netrc', '.git-credentials', '.pypirc',
       '.vault_key', '.vault_salt', '.session_token'
     ],
     FILE_FULL_PATH_PATTERNS: [
-      /(?:^|\/)\.konoha\/(?:keys(?:\/|$)|vault[^/]*(?:\/|$)|\.vault_key(?:\/|$)|\.vault_salt(?:\/|$)|\.session_token(?:\/|$)|config\.json(?:\/|$)|[^/]*\.db(?:[^/]*)(?:\/|$))/i,
+      new RegExp('(?:^|\\/)\\.konoha\\/(?:keys(?:\\/|$)|' + _VAULT_ENTRY_SRC + '(?:\\/|$)|\\.session_token(?:\\/|$)|config\\.json(?:\\/|$)|[^/]*\\.db(?:[^/]*)(?:\\/|$))', 'i'),
       /(?:^|\/)\.kube\/config(?:\/|$)/i,
       /(?:^|\/)\.aws(?:\/|$)/i,
       /(?:^|\/)\.docker\/config\.json(?:\/|$)/i,
@@ -72,7 +71,7 @@ function _getSecretGuardConfig(): SecretGuardConfig {
       /(?:^|\/)proc\/(?:self|\d+)\/environ(?:\/|$)/i
     ],
     SHELL_FULL_PATH_PATTERNS: [
-      /(?:^|\/)\.konoha\/(?:keys(?:\/|$)|vault[^/]*(?:\/|$)|\.vault_key(?:\/|$)|\.vault_salt(?:\/|$)|\.session_token(?:\/|$)|config\.json(?:\/|$)|[^/]*\.db(?:[^/]*)(?:\/|$)|[^/]*[*?[]|[^/]*vault[^/]*)/i,
+      new RegExp('(?:^|\\/)\\.konoha\\/(?:keys(?:\\/|$)|' + _VAULT_ENTRY_SRC + '(?:\\/|$)|\\.session_token(?:\\/|$)|config\\.json(?:\\/|$)|[^/]*\\.db(?:[^/]*)(?:\\/|$)|[^/]*[*?[]|[^/]*vault[^/]*)', 'i'),
       /(?:^|\/)\.kube\/(?:config(?:\/|$)|[^/]*[*?[])/i,
       /(?:^|\/)\.aws(?:\/|$)/i,
       /(?:^|\/)\.docker\/(?:config\.json(?:\/|$)|[^/]*[*?[])/i,
@@ -89,7 +88,8 @@ function _getSecretGuardConfig(): SecretGuardConfig {
       /^konoha\.db(?:[-.].*)?$/i,
       /\.db\.backup/i,
       /^kubeconfig(?:\..+)?$/i,
-      /\.kubeconfig$/i
+      /\.kubeconfig$/i,
+      _DOT_VAULT_RE
     ],
     SHELL_PART_PATTERNS: [
       /^\.env(?:\.|[*?[]|$)/i,
@@ -100,7 +100,8 @@ function _getSecretGuardConfig(): SecretGuardConfig {
       /^konoha\.db(?:[-.].*)?$/i,
       /\.db\.backup/i,
       /^kubeconfig(?:\..+)?$/i,
-      /\.kubeconfig$/i
+      /\.kubeconfig$/i,
+      _DOT_VAULT_RE
     ]
   };
 }
@@ -317,6 +318,10 @@ function _stripLeadingWrappers(rawTokens: string[]): string[] {
   return tokens;
 }
 
+function _isVersionedInterpreter(binLower: string): boolean {
+  return /^(?:python|pypy|ipython|node(?:js)?|ruby|php|perl|pwsh|lua|luajit|bun|deno|julia)(?:\d+(?:\.\d+)*)?$/.test(binLower);
+}
+
 function _resolveVaultCliScanStart(tokens: string[], binLower: string): number {
   if (binLower === 'konoha' || binLower === 'konoha-cli' || binLower === 'konoha-mcp') return 1;
   var pkgRunners = ['npx', 'pnpm', 'npm', 'yarn', 'bunx'];
@@ -334,8 +339,9 @@ function _resolveVaultCliScanStart(tokens: string[], binLower: string): number {
     }
     return -1;
   }
-  var jsRunners = ['node', 'nodejs', 'tsx', 'ts-node', 'bun'];
-  if (jsRunners.indexOf(binLower) === -1) return -1;
+  var isJsRunner = ['node', 'nodejs', 'tsx', 'ts-node', 'bun'].indexOf(binLower) !== -1
+    || /^(?:node(?:js)?|bun)\d+(?:\.\d+)*$/.test(binLower);
+  if (!isJsRunner) return -1;
   var nodeValueFlags = ['-r', '--require', '--import', '--loader', '-C', '--conditions'];
   for (var n = 1; n < tokens.length; n++) {
     var nt = _stripSecretQuotes(tokens[n]);
@@ -345,7 +351,7 @@ function _resolveVaultCliScanStart(tokens: string[], binLower: string): number {
       continue;
     }
     var scriptNorm = nt.replace(/\\/g, '/');
-    return /(?:^|\/)(?:bin\/cli\.(?:ts|js|mjs|cjs)|konoha(?:\.(?:ts|js|mjs|cjs))?)$/i.test(scriptNorm) ? n + 1 : -1;
+    return /(?:^|\/)(?:(?:bin|apps\/cli\/src)\/cli\.(?:ts|js|mjs|cjs)|konoha(?:\.(?:ts|js|mjs|cjs))?)$/i.test(scriptNorm) ? n + 1 : -1;
   }
   return -1;
 }
@@ -361,19 +367,17 @@ function _checkVaultCli(
   for (var v = scanStart; v < tokens.length; v++) {
     var vt = _stripSecretQuotes(tokens[v]).toLowerCase();
     if (!vt || vt.startsWith('-')) continue;
-    if (vt === 'vault') {
-      vaultIdx = v;
-      break;
-    }
+    if (vt === 'vault') vaultIdx = v;
+    break;
   }
   if (vaultIdx === -1) return null;
   for (var a = vaultIdx + 1; a < tokens.length; a++) {
     var act = _stripSecretQuotes(tokens[a]).toLowerCase();
-    if (!act || act.startsWith('-')) continue;
-    if (cfg.VAULT_BLOCKED_ACTIONS.indexOf(act) !== -1) {
-      return { category: 'vault-secret', reason: cfg.REASON_VAULT_CLI };
-    }
-    if (cfg.VAULT_SAFE_ACTIONS.indexOf(act) !== -1) break;
+    if (!act) continue;
+    if (act === '--help' || act === '-h') return null;
+    if (act.startsWith('-')) continue;
+    if (cfg.VAULT_ALLOWED_ACTIONS.indexOf(act) !== -1) return null;
+    return { category: 'vault-secret', reason: cfg.REASON_VAULT_CLI };
   }
   return null;
 }
@@ -435,7 +439,21 @@ function _splitOutsideQuotes(input: string, pipeOnly: boolean): string[] {
       cur = '';
       continue;
     }
-    if (!pipeOnly && ((ch === '&' && input[i + 1] === '&') || (ch === '|' && input[i + 1] === '|'))) {
+    if (!pipeOnly && ch === '&') {
+      if (input[i + 1] === '&') {
+        out.push(cur);
+        cur = '';
+        i++;
+        continue;
+      }
+      var prevCh = i > 0 ? input[i - 1] : '';
+      if (prevCh !== '>' && prevCh !== '<' && input[i + 1] !== '>') {
+        out.push(cur);
+        cur = '';
+        continue;
+      }
+    }
+    if (!pipeOnly && ch === '|' && input[i + 1] === '|') {
       out.push(cur);
       cur = '';
       i++;
@@ -485,7 +503,7 @@ function _checkEnvBuiltins(
     }
     return null;
   }
-  if (binLower === 'powershell' || binLower === 'pwsh') {
+  if (binLower === 'powershell' || /^pwsh(?:\d+(?:\.\d+)*)?$/.test(binLower)) {
     if (/\b(?:get-childitem|gci|dir|ls)\s+['"]?env:/i.test(rawStage) ||
         /\[(?:system\.)?environment\]::getenvironmentvariables/i.test(rawStage)) {
       return { category: 'secrets', reason: cfg.REASON_SECRETS };
@@ -538,11 +556,18 @@ function _checkSecretReaders(
   rawStage: string,
   cfg: SecretGuardConfig
 ): GuardrailViolation | null {
-  if (cfg.SECRET_READERS.indexOf(binLower) !== -1) {
+  var isInterpreter = cfg.INTERPRETER_READERS.indexOf(binLower) !== -1 || _isVersionedInterpreter(binLower);
+  if (isInterpreter || cfg.SECRET_READERS.indexOf(binLower) !== -1) {
     for (var ti = 1; ti < tokens.length; ti++) {
       if (_isSecretPathToken(tokens[ti], cfg)) return { category: 'secrets', reason: cfg.REASON_SECRETS };
     }
-    if (cfg.INTERPRETER_READERS.indexOf(binLower) === -1) return null;
+    if (binLower === 'jq' && /(?:^|[\s'"(|,;[{])(?:\$ENV\b|env\b)/.test(rawStage)) {
+      return { category: 'secrets', reason: cfg.REASON_SECRETS };
+    }
+    if ((binLower === 'awk' || binLower === 'gawk' || binLower === 'mawk' || binLower === 'nawk') && /\bENVIRON\b/.test(rawStage)) {
+      return { category: 'secrets', reason: cfg.REASON_SECRETS };
+    }
+    if (!isInterpreter) return null;
     if (/\b(?:process\.env|Deno\.env|Bun\.env|os\.environ|os\.getenv)\b/i.test(rawStage) ||
         /\bENV(?:\.to_h|\.each|\.inspect|\[)|%ENV\b|\$ENV\{|\$_ENV\b|\bgetenv\s*\(/i.test(rawStage)) {
       return { category: 'secrets', reason: cfg.REASON_SECRETS };
@@ -556,6 +581,89 @@ function _checkSecretReaders(
   if (binLower === 'git' && tokens.length > 1 && (tokens[1] === 'add' || tokens[1] === 'commit')) {
     for (var gi = 2; gi < tokens.length; gi++) {
       if (_isSecretPathToken(tokens[gi], cfg)) return { category: 'secrets', reason: cfg.REASON_SECRETS };
+    }
+  }
+  return null;
+}
+
+function _extractXargsPayload(tokens: string[], cfg: SecretGuardConfig): { payload: string[]; flagViolation: GuardrailViolation | null } {
+  var xargsValueFlags = ['-a', '--arg-file', '-d', '--delimiter', '-E', '-I', '-L', '-n', '-P', '-s'];
+  var idx = 1;
+  while (idx < tokens.length) {
+    var xt = _stripSecretQuotes(tokens[idx]);
+    if (xt === '--') { idx++; break; }
+    if (!xt.startsWith('-')) break;
+    if ((xt === '-a' || xt === '--arg-file') && idx + 1 < tokens.length && _isSecretPathToken(tokens[idx + 1], cfg)) {
+      return { payload: [], flagViolation: { category: 'secrets', reason: cfg.REASON_SECRETS } };
+    }
+    if (xt.startsWith('--arg-file=') && _isSecretPathToken(xt.slice('--arg-file='.length), cfg)) {
+      return { payload: [], flagViolation: { category: 'secrets', reason: cfg.REASON_SECRETS } };
+    }
+    if (xargsValueFlags.indexOf(xt) !== -1 && idx + 1 < tokens.length) idx += 2;
+    else idx++;
+  }
+  return { payload: tokens.slice(idx), flagViolation: null };
+}
+
+function _checkXargsCommand(
+  tokens: string[],
+  depth: number,
+  cfg: SecretGuardConfig
+): GuardrailViolation | null {
+  var parsed = _extractXargsPayload(tokens, cfg);
+  if (parsed.flagViolation) return parsed.flagViolation;
+  if (!parsed.payload.length) return null;
+  var nested = _stripLeadingWrappers(parsed.payload);
+  return _checkTokensForSecretViolation(nested, nested.join(' '), depth + 1, cfg);
+}
+
+function _checkFindCommand(
+  tokens: string[],
+  depth: number,
+  cfg: SecretGuardConfig
+): GuardrailViolation | null {
+  var hasSecretTarget = false;
+  var inRootArgs = true;
+  for (var fi = 1; fi < tokens.length; fi++) {
+    var ft = _stripSecretQuotes(tokens[fi]);
+    if (!ft) continue;
+    if (ft === '-exec' || ft === '-execdir' || ft === '-ok' || ft === '-okdir') {
+      inRootArgs = false;
+      var execTokens: string[] = [];
+      for (var ei = fi + 1; ei < tokens.length; ei++) {
+        var et = _stripSecretQuotes(tokens[ei]);
+        if (et === ';' || et === '\\;' || et === '+') { fi = ei; break; }
+        execTokens.push(tokens[ei]);
+        if (ei === tokens.length - 1) fi = ei;
+      }
+      if (execTokens.length > 0) {
+        var nestedExec = _stripLeadingWrappers(execTokens);
+        var execV = _checkTokensForSecretViolation(nestedExec, nestedExec.join(' '), depth + 1, cfg);
+        if (execV) return execV;
+        if (hasSecretTarget && nestedExec.length > 0) {
+          var execBin = _normalizeSecretBinName(nestedExec[0]);
+          if (cfg.SECRET_READERS.indexOf(execBin) !== -1 || _isVersionedInterpreter(execBin) || cfg.SHELL_WRAPPERS.indexOf(execBin) !== -1) {
+            return { category: 'secrets', reason: cfg.REASON_SECRETS };
+          }
+        }
+      }
+      continue;
+    }
+    if (ft.startsWith('-') || ft === '!' || ft === '(' || ft === ')') {
+      inRootArgs = false;
+      if ((ft === '-name' || ft === '-iname' || ft === '-path' || ft === '-ipath' || ft === '-wholename') && fi + 1 < tokens.length) {
+        if (_isSecretPathToken(tokens[fi + 1], cfg)) hasSecretTarget = true;
+        fi++;
+      }
+      continue;
+    }
+    if (inRootArgs) {
+      if (_isSecretPathToken(tokens[fi], cfg)) {
+        return { category: 'secrets', reason: cfg.REASON_SECRETS };
+      }
+      if (/(?:^|\/)\.konoha\/?$/i.test(_normalizeSecretPathCandidate(tokens[fi], true))) {
+        hasSecretTarget = true;
+      }
     }
   }
   return null;
@@ -575,9 +683,11 @@ function _checkTokensForSecretViolation(
   if (vaultV) return vaultV;
   if (binLower === 'printenv') return { category: 'secrets', reason: cfg.REASON_SECRETS };
   if (binLower === 'env') return _checkEnvCommand(tokens, rawStage, depth, cfg);
+  if (binLower === 'xargs') return _checkXargsCommand(tokens, depth, cfg);
+  if (binLower === 'find') return _checkFindCommand(tokens, depth, cfg);
 
   if (cfg.SHELL_WRAPPERS.indexOf(binLower) !== -1) {
-    var shellMatch = /(?:^|\s)(?:-[A-Za-z]*c|\/c)\s+([\s\S]+)$/i.exec(rawStage);
+    var shellMatch = /(?:^|\s)(?:-[A-Za-z]*c|\/c)(?:\s+|(?=['"]))([\s\S]+)$/i.exec(rawStage);
     if (shellMatch && shellMatch[1]) {
       var innerV = _scanSecretCommandText(_stripSecretQuotes(shellMatch[1].trim()), depth + 1, cfg);
       if (innerV) return innerV;
@@ -589,6 +699,14 @@ function _checkTokensForSecretViolation(
 
   return _checkEnvBuiltins(tokens, binLower, rawStage, cfg)
     || _checkSecretReaders(tokens, binLower, rawStage, cfg);
+}
+
+function _stageHasSecretSource(stageStr: string, cfg: SecretGuardConfig): boolean {
+  var rawTokens = stageStr.trim().split(/\s+/).filter(Boolean);
+  for (var i = 0; i < rawTokens.length; i++) {
+    if (_isSecretPathToken(rawTokens[i], cfg)) return true;
+  }
+  return false;
 }
 
 function _scanSecretStage(stageStr: string, depth: number, cfg: SecretGuardConfig): GuardrailViolation | null {
@@ -615,9 +733,20 @@ function _scanSecretCommandText(
   for (var s = 0; s < segments.length; s++) {
     if (!segments[s].trim()) continue;
     var stages = _splitOutsideQuotes(segments[s], true);
+    var pipeHasSecretSource = false;
     for (var g = 0; g < stages.length; g++) {
       var violation = _scanSecretStage(stages[g], depth, cfg);
       if (violation) return violation;
+      var stageTokens = _stripLeadingWrappers(stages[g].trim().split(/\s+/).filter(Boolean));
+      if (pipeHasSecretSource && stageTokens.length > 0 && _normalizeSecretBinName(stageTokens[0]) === 'xargs') {
+        var xargsParsed = _extractXargsPayload(stageTokens, cfg);
+        var xargsWrapped = _stripLeadingWrappers(xargsParsed.payload);
+        var xargsBin = xargsWrapped.length > 0 ? _normalizeSecretBinName(xargsWrapped[0]) : '';
+        if (!xargsBin || cfg.SECRET_READERS.indexOf(xargsBin) !== -1 || _isVersionedInterpreter(xargsBin) || cfg.SHELL_WRAPPERS.indexOf(xargsBin) !== -1) {
+          return { category: 'secrets', reason: cfg.REASON_SECRETS };
+        }
+      }
+      if (_stageHasSecretSource(stages[g], cfg)) pipeHasSecretSource = true;
     }
   }
   return null;
@@ -634,9 +763,12 @@ function _execAlwaysOnSecretGuardrails(command: unknown): GuardrailViolation | n
 function buildAlwaysOnSecretGuardrailSource(): string {
   return [
     'function checkAlwaysOnSecretGuardrails(command) {',
+    'var _VAULT_ENTRY_SRC = ' + JSON.stringify(KONOHA_VAULT_ENTRY_SOURCE) + ';',
+    'var _DOT_VAULT_RE = new RegExp(' + JSON.stringify(DOT_VAULT_FILE_RE.source) + ', ' + JSON.stringify(DOT_VAULT_FILE_RE.flags) + ');',
     _getSecretGuardConfig.toString(),
     _stripSecretQuotes.toString(),
     _normalizeSecretBinName.toString(),
+    _isVersionedInterpreter.toString(),
     _isSecretRedirToken.toString(),
     _collapseSecretPosixPath.toString(),
     _normalizeSecretPathCandidate.toString(),
@@ -655,7 +787,11 @@ function buildAlwaysOnSecretGuardrailSource(): string {
     _checkEnvBuiltins.toString(),
     _checkEnvCommand.toString(),
     _checkSecretReaders.toString(),
+    _extractXargsPayload.toString(),
+    _checkXargsCommand.toString(),
+    _checkFindCommand.toString(),
     _checkTokensForSecretViolation.toString(),
+    _stageHasSecretSource.toString(),
     _scanSecretStage.toString(),
     _scanSecretCommandText.toString(),
     _execAlwaysOnSecretGuardrails.toString(),
@@ -668,6 +804,8 @@ function buildAlwaysOnSecretGuardrailSource(): string {
 function buildAlwaysOnSecretFileCheckerSource(): string {
   return [
     'function isAlwaysOnSecretFilePath(filePath) {',
+    'var _VAULT_ENTRY_SRC = ' + JSON.stringify(KONOHA_VAULT_ENTRY_SOURCE) + ';',
+    'var _DOT_VAULT_RE = new RegExp(' + JSON.stringify(DOT_VAULT_FILE_RE.source) + ', ' + JSON.stringify(DOT_VAULT_FILE_RE.flags) + ');',
     _getSecretGuardConfig.toString(),
     _stripSecretQuotes.toString(),
     _collapseSecretPosixPath.toString(),

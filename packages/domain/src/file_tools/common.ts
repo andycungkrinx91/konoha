@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { swallow } from '@konoha/kernel';
-import { isSecretFilePath } from '@konoha/primitives';
+import { isProtectedKonohaHomeRelative, isSecretFilePath } from '@konoha/primitives';
 import { loadBinPathsOptional } from '../host_bridges.js';
 
 const devPaths = loadBinPathsOptional();
@@ -206,18 +206,7 @@ function isTrustedKonohaTaskReadPath(rawPath: unknown): boolean {
 }
 
 function _isProtectedKonohaHomeRelative(relPath: string): boolean {
-  const rel = relPath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
-  if (!rel) return false;
-  return (
-    rel === 'config.json'
-    || rel === '.vault_key'
-    || rel === '.vault_salt'
-    || rel === '.session_token'
-    || rel === 'keys'
-    || rel.startsWith('keys/')
-    || rel.startsWith('vault')
-    || /^[^/]*\.db(?:[-.]|$)/.test(rel)
-  );
+  return isProtectedKonohaHomeRelative(relPath);
 }
 
 function assertNotSecretPath(targetPath: string): void {

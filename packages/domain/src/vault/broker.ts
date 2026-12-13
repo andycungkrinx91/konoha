@@ -247,14 +247,30 @@ async function resolveHitlGate(
       recordAuditRow: false
     });
   }
-  const verdict = await options.hitlApprover({
-    credentialName: meta.name,
-    kind: meta.kind,
-    tool: request.tool,
-    targetHost,
-    commandSummary,
-    reason: hitlPrompt
-  });
+  let verdict: 'approved' | 'rejected';
+  try {
+    verdict = await options.hitlApprover({
+      credentialName: meta.name,
+      kind: meta.kind,
+      tool: request.tool,
+      targetHost,
+      commandSummary,
+      reason: hitlPrompt
+    });
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const scrubbedErr = scrubExactSecrets(rawMsg, []).text;
+    return makeFailureResult(conn, startedAt, {
+      credentialName: meta.name,
+      kind: meta.kind,
+      toolName: request.tool,
+      targetHost,
+      commandSummary,
+      request,
+      decision: 'denied',
+      error: `VAULT_HITL_ERROR: ${scrubbedErr || 'HITL approval callback failed.'}`
+    });
+  }
   if (verdict !== 'approved') {
     return makeFailureResult(conn, startedAt, {
       credentialName: meta.name,
@@ -330,7 +346,7 @@ export async function runVaultBroker(
     );
   }
 
-  if (policyEval.requiresHitl && !request.approvedHitl) {
+  if (policyEval.requiresHitl) {
     const hitlFailure = await resolveHitlGate(
       conn, meta, policyEval.extractedHost || rawTarget, rawSummary, request, options, startedAt
     );

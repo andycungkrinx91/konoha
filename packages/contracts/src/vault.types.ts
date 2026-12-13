@@ -175,7 +175,6 @@ export interface VaultRunRequest {
   actorClient?: string;
   actorAgent?: string;
   sessionId?: string;
-  approvedHitl?: boolean;
 }
 
 export interface VaultRunResult {

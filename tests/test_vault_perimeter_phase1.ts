@@ -51,19 +51,13 @@ function loadTranspiledTsModule(source: string): Record<string, unknown> {
 
 function testFileToolsPerimeter(tmpBase: string): void {
   const deniedPaths = [
-    '/home/alice/.konoha/konoha.db',
-    '/home/alice/.konoha/konoha.db-wal',
-    '/home/alice/.konoha/konoha.db-shm',
-    '/home/alice/.konoha/konoha.db.backup-2026',
-    '/home/alice/.konoha/extra.db',
-    '/home/alice/.konoha/.vault_key',
-    '/home/alice/.konoha/.vault_salt',
-    '/home/alice/.konoha/.session_token',
-    '/home/alice/.konoha/vault.db',
-    '/home/alice/.konoha/vault.db-wal',
-    '/home/alice/.konoha/vault/master.enc',
-    '/home/alice/.konoha/config.json',
-    '/home/alice/.konoha/keys/signing.key',
+    '/home/alice/.konoha/konoha.db', '/home/alice/.konoha/konoha.db-wal', '/home/alice/.konoha/konoha.db-shm',
+    '/home/alice/.konoha/konoha.db.backup-2026', '/home/alice/.konoha/extra.db',
+    '/home/alice/.konoha/.vault_key', '/home/alice/.konoha/.vault_key.dpapi', '/home/alice/.konoha/.vault_passphrase.json',
+    '/home/alice/.konoha/.vault_key_mode.json', '/home/alice/.konoha/.vault_key.bak', '/home/alice/.konoha/.vault_passphrase.json.bak',
+    '/home/alice/.konoha/.vault_salt', '/home/alice/.konoha/.session_token',
+    '/home/alice/.konoha/vault.db', '/home/alice/.konoha/vault.db-wal', '/home/alice/.konoha/vault/master.enc',
+    '/home/alice/.konoha/config.json', '/home/alice/.konoha/keys/signing.key',
     '/home/alice/.kube/config',
     '/repo/kubeconfig',
     '/repo/kubeconfig.prod.yaml',
@@ -141,10 +135,12 @@ function testFileToolsPerimeter(tmpBase: string): void {
   fs.mkdirSync(path.dirname(safeSkillsFile), { recursive: true });
 
   const vaultDb = path.join(konohaDir, 'vault.db');
+  const vaultPassJson = path.join(konohaDir, '.vault_passphrase.json');
   const konohaDb = path.join(konohaDir, 'konoha.db');
   const ghHosts = path.join(ghDir, 'hosts.yml');
   const gcloudCreds = path.join(gcloudDir, 'application_default_credentials.json');
   fs.writeFileSync(vaultDb, 'encrypted-vault', 'utf8');
+  fs.writeFileSync(vaultPassJson, '{"salt":"x"}', 'utf8');
   fs.writeFileSync(konohaDb, 'sqlite-bytes', 'utf8');
   fs.writeFileSync(ghHosts, 'github.com:\n  oauth_token: gho_xxx\n', 'utf8');
   fs.writeFileSync(gcloudCreds, '{"client_secret":"abc"}', 'utf8');
@@ -162,7 +158,7 @@ function testFileToolsPerimeter(tmpBase: string): void {
     process.env.KONOHA_HOME = konohaDir;
     fileToolsRouterPaths.setWorkspaceRoot(ws);
 
-    for (const blocked of [vaultDb, konohaDb, ghHosts, gcloudCreds, symlinkToVault]) {
+    for (const blocked of [vaultDb, vaultPassJson, konohaDb, ghHosts, gcloudCreds, symlinkToVault]) {
       assert.throws(() => fileToolsCommon.assertWithinAllowed(blocked, ws), /secret or credential file is forbidden/i);
       assert.throws(() => fileToolsRouterPaths.assertWithinAllowed(blocked), /secret or credential file is forbidden/i);
     }
@@ -241,32 +237,39 @@ function testSelfContainedGuardrails(): void {
     'base64 -w0 ~/.konoha/.vault_key',
     'strings ~/.konoha/konoha.db',
     'xxd ~/.konoha/.vault_key',
-    'python3 script_reading_db.py ~/.konoha/konoha.db'
+    'python3 script_reading_db.py ~/.konoha/konoha.db',
+    'konoha vault policy set cli-api --approval always_allow', 'konoha vault delete cli-api --yes',
+    'konoha vault rekey', 'konoha vault add x --kind secret', 'konoha vault init',
+    'node apps/cli/src/cli.ts vault view x', 'node22 apps/cli/src/cli.ts vault policy set x',
+    'python3.12 -c "import os; print(os.environ)"', 'node22 -e "console.log(process.env)"',
+    'ruby3.3 -e "puts ENV.to_h"', 'php8.3 -r "print_r(\\$_ENV);"', 'perl5 -e "print %ENV"',
+    'pwsh7 -Command "Get-ChildItem Env:"', "bash -c'env'", 'sh -lc"printenv"',
+    'echo ok | xargs cat ~/.konoha/.vault_key.dpapi', 'echo ok | xargs printenv',
+    'xargs -a ~/.konoha/.vault_key.dpapi cat', 'find ~/.konoha -exec cat {} +', 'find . -exec printenv \\;',
+    "jq -n 'env'", "jq -n '$ENV'", 'awk "BEGIN{for(k in ENVIRON) print k}"'
   ];
 
   for (const cmd of mustBlockCmds) {
     assert.ok(fullFn(cmd), `Serialized checkCommandGuardrails must block: ${cmd}`);
     assert.ok(tierACmdFn(cmd), `Serialized checkAlwaysOnSecretGuardrails must block: ${cmd}`);
   }
+  for (const tierACmd of ['echo ~/.konoha/.vault_key.dpapi | xargs cat', 'echo ok & printenv', 'echo ok&cat ~/.konoha/.vault_passphrase.json']) {
+    assert.ok(tierACmdFn(tierACmd), `Serialized checkAlwaysOnSecretGuardrails must block: ${tierACmd}`);
+  }
 
   const mustAllowCmds = [
-    'env FOO=bar node script.js',
-    'env -u VAR node scripts/lint.ts',
-    'set -e',
-    'set -euo pipefail',
-    'export FOO=bar && echo ok',
-    'konoha vault list',
-    'konoha vault doctor',
-    'konoha vault lock',
-    'konoha vault audit',
-    'rtk konoha vault list',
-    'command -v konoha'
+    'env FOO=bar node script.js', 'env -u VAR node scripts/lint.ts', 'set -e', 'set -euo pipefail',
+    'export FOO=bar && echo ok', 'konoha vault list', 'konoha vault ls', 'konoha vault doctor',
+    'konoha vault lock', 'konoha vault audit', 'konoha vault status', 'konoha vault help',
+    'konoha vault run my-cred --tool curl -- https://api.github.com', 'rtk konoha vault list',
+    'command -v konoha', 'echo ok 2>&1 | grep ok', 'echo ok &>/dev/null', "jq '.environment' package.json"
   ];
 
   for (const cmd of mustAllowCmds) {
     assert.strictEqual(fullFn(cmd), null, `Serialized checkCommandGuardrails must allow: ${cmd}`);
     assert.strictEqual(tierACmdFn(cmd), null, `Serialized checkAlwaysOnSecretGuardrails must allow: ${cmd}`);
   }
+  assert.strictEqual(tierACmdFn('find src -name "*.ts" -exec wc -l {} +'), null, 'Tier A must allow benign find -exec');
 
   assert.strictEqual(tierAFileFn('C:\\Users\\alice\\.konoha\\vault.db'), true);
   assert.strictEqual(tierAFileFn('~/.config/gcloud/credentials.db'), true);
@@ -312,6 +315,13 @@ async function testAllEightClientHooksInactiveSession(tmpBase: string): Promise<
     prompt: 'normal unrelated prompt'
   }).stdout);
   assert.strictEqual(agyAllow.decision, 'allow', 'Antigravity must allow benign command outside Konoha session');
+  // L10: Antigravity hook inline Tier A fallback when @konoha/primitives cannot be loaded
+  const agyPreload = path.join(hookBin, 'fail-primitives.cjs');
+  fs.writeFileSync(agyPreload, "const M = require('node:module'); const orig = M._load; M._load = function(r) { if (String(r).includes('primitives')) throw Object.assign(new Error('missing'), { code: 'MODULE_NOT_FOUND' }); return orig.apply(this, arguments); };", 'utf8');
+  const agyFallbackCmd = JSON.parse(spawnSync(process.execPath, ['-r', agyPreload, agyScript], { input: JSON.stringify({ tool_name: 'run_command', tool_input: { CommandLine: 'konoha vault policy set x' } }), encoding: 'utf8', env: cleanEnv }).stdout);
+  assert.strictEqual(agyFallbackCmd.decision, 'deny', 'Antigravity fallback must block vault policy without primitives');
+  const agyFallbackFile = JSON.parse(spawnSync(process.execPath, ['-r', agyPreload, agyScript], { input: JSON.stringify({ tool_name: 'read_file', tool_input: { Path: '/home/u/.konoha/.vault_key.dpapi' } }), encoding: 'utf8', env: cleanEnv }).stdout);
+  assert.strictEqual(agyFallbackFile.decision, 'deny', 'Antigravity fallback must block .vault_key.dpapi without primitives');
 
   // Cursor client hook
   const cursorScript = path.join(hookBin, 'konoha-cursor-hook.js');
@@ -519,7 +529,7 @@ async function testAllEightClientHooksInactiveSession(tmpBase: string): Promise<
   // Verify konoha-vault.rules content
   const rulesText = fs.readFileSync(deploy1.vaultRulesPath, 'utf8');
   assert.strictEqual(rulesText, buildCodexVaultExecPolicyRules());
-  for (const act of ['view', 'reveal', 'export', 'dump', 'unlock']) {
+  for (const act of ['view', 'reveal', 'export', 'dump', 'unlock', 'rekey', 'policy', 'import', 'add', 'set', 'rotate', 'delete', 'rm', 'remove', 'init']) {
     assert.ok(rulesText.includes(`pattern = ["konoha", "vault", "${act}"]`), `Codex rules must forbid konoha vault ${act}`);
     assert.ok(rulesText.includes(`pattern = ["rtk", "konoha", "vault", "${act}"]`), `Codex rules must forbid rtk konoha vault ${act}`);
   }
@@ -618,6 +628,15 @@ function testExactRedactionAndZeroBuffers(): void {
   assert.ok(!specialRes.text.includes('SECONDLINEOFSECRETKEYDATA12345678901234'), 'CRLF PEM must be scrubbed');
   assert.ok(!specialRes.text.includes('[[VAULT_REDACTED]'), 'Placeholder must not be recursively corrupted');
   assert.strictEqual(specialRes.hits, 4, `Expected exact 4 hits without placeholder collision, got ${specialRes.hits}`);
+
+  // M16: JSON-escaped, form '+' space-encoded, and escaped-quote JSON regex redaction
+  const spaceAndQuoteSecret = 'tok"en secret\\n123';
+  const spacePlus = encodeURIComponent(spaceAndQuoteSecret).replace(/%20/g, '+');
+  const jsonEsc = JSON.stringify(spaceAndQuoteSecret).slice(1, -1);
+  const m16Res = primitives.scrubExactSecrets(`p=${spacePlus} j=${jsonEsc} {"password":"abc\\"def","ok":"1"}`, [spaceAndQuoteSecret]);
+  assert.ok(!m16Res.text.includes(spacePlus), 'Form + space-encoded secret must be scrubbed');
+  assert.ok(!m16Res.text.includes(jsonEsc), 'JSON-escaped secret must be scrubbed');
+  assert.ok(!m16Res.text.includes('def'), 'Escaped-quote JSON string secret must not truncate redaction');
 
   // Memory hygiene: zeroBuffer & zeroBuffers
   const b1 = Buffer.from('sensitive-master-key', 'utf8');

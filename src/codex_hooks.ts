@@ -138,7 +138,11 @@ for (let j = 0; j < pathCandidates.length; j++) {
  * forbidding direct secret-reading vault CLI commands and environment dumps.
  */
 export function buildCodexVaultExecPolicyRules(): string {
-  const vaultActions = ['view', 'reveal', 'export', 'dump', 'unlock'];
+  const vaultActions = [
+    'view', 'reveal', 'export', 'dump', 'unlock',
+    'rekey', 'policy', 'import', 'add', 'set', 'rotate',
+    'delete', 'rm', 'remove', 'init'
+  ];
   const lines: string[] = [
     '# Konoha Zero-Leakage Vault Perimeter execpolicy rules (auto-managed by konoha codex_hooks).',
     '# Blocks AI-driven secret reads, vault unlocks, and environment dumps in Codex CLI.',
