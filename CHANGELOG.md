@@ -2,15 +2,15 @@
 
 ### Added
 
-- **Zero-Leakage Credential Vault (Phases 1–4) (`packages/primitives/src/vault*`, `packages/kernel/src/{vault_schema_ddl,crypto_vault,crypto_vault_v3,vault_key_provider,vault_store}.ts`, `packages/domain/src/vault/*`, `packages/adapters/src/http/web/controllers/vault_controller.ts`, `src/mcp/vault_tools.ts`, `bin/commands/{vault,vault_run,vault_tui}.ts`, `apps/web/src/routes/vault/+page.svelte`)**:
-  - Schema `v12` (`vault_credentials`, `vault_policies`, `vault_audit`; `56` base / `40` declared tables), `enc:v3:` AES-256-GCM payloads with AAD `{ name, kind, keyVersion }`, 3-tier master key provider (`keyfile`, `os_keychain`, `passphrase`), atomic rekey, pre-decryption policy engine, SSRF/DNS-rebinding & env sanitization, ephemeral `0700`/`0600` secret injection zero-wiped on exit, and two-way exact secret scrubbing (`scrubExactSecrets`).
+- **Zero-Leakage Credential Vault (Phases 1–4) (`packages/primitives/src/{always_on_secret_guardrails,cidr,iso8601,secret_redaction,vault_constants}.ts`, `packages/kernel/src/{vault_schema_ddl,crypto_vault,crypto_vault_v3,vault_key_provider,vault_store}.ts`, `packages/domain/src/vault/*`, `packages/adapters/src/http/web/controllers/vault_controller.ts`, `src/mcp/vault_tools.ts`, `bin/commands/{vault,vault_run,vault_tui}.ts`, `apps/web/src/routes/vault/+page.svelte`)**:
+  - Schema `v12` (`vault_credentials`, `vault_policies`, `vault_audit`; `56` base / `40` declared tables), `enc:v3:` AES-256-GCM payloads with AAD `{ name, kind, keyVersion }`, 3-tier master key provider (`sidecar`, `os_keychain`, `passphrase`), atomic rekey, pre-decryption policy engine, SSRF/DNS-rebinding & env sanitization, ephemeral `0700`/`0600` secret injection zero-wiped on exit, and two-way exact secret scrubbing (`scrubExactSecrets`).
   - Always-on Tier A secret-read perimeter hooks across all 8 supported coding clients (including `~/.codex/hooks.json` and `~/.codex/rules/konoha-vault.rules`).
   - Agent-safe MCP tools `vault_list` (metadata-only) and `vault_run` (`cwd`, `stdin`, `env_overrides`, `agent`, `client`, `session_id`, live SSE `VAULT_HITL` escalation), `konoha vault` CLI/TUI with 7-gate fail-closed `--reveal`, `konoha vault run` local broker, live-session-strict `/api/v1/vault/*`, Web UI `/vault`, LXC verification (`scripts/test_vault_lxc.ts`), and Playwright E2E (`tests/e2e/vault.spec.ts`).
 
 ### Fixed
 
 - **`@sannin` routing, subagent role contracts & hyphenated skill retrieval (`src/mcp/{sannin_router,subagent_tool_contract,lazy_subagent,skills_search}.ts`, `packages/kernel/src/vector_search.ts`, `packages/kernel/src/vector_pipeline.ts`)**:
-  - Restored accurate `@sannin` role selection and `CLI Parallel Batch Fallback`, enforced strict subagent tool contracts (`vault_list`/`vault_run` for `@anbu`/`@akatsuki`), added Tier 0 hyphenated skill slug matching (`find_skill`, `get_skill(..., full?)`), reduced prompt/tool token burn, and fixed `konoha embed` long/hung ONNX passes (`optTimeout`).
+  - Restored accurate `@sannin` role selection and `CLI Parallel Batch Fallback`, enforced strict subagent tool contracts (`vault_list`/`vault_run` for `@anbu`/`@akatsuki`), added Tier 0 hyphenated skill slug matching (`find_skill`, `get_skill(..., full?)`), reduced prompt/tool token burn, and fixed `konoha embed` long/hung ONNX passes (`EmbedOptions.chunkTimeoutMs`).
 
 ### Docs & Assets
 

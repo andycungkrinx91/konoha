@@ -144,7 +144,7 @@ Recorded via `scripts/bench_trust.ts` at `eb185475` on `opencode 1.19.5` (`openc
 
 Sample: `N = 6` read-only codebase tasks (1 run/arm), `8` delegates (excluded: yamanaka). Baseline disables `konoha` and `aislop` via `OPENCODE_CONFIG_CONTENT`; treatment prefixes `/konoha` with `konoha` enabled. Accuracy uses exact JSON ground-truth matching.
 
-Schema overhead control (`"Reply with only OK"`): baseline `12055` vs. treatment `12962` (**+907 tok/turn** across 60 canonical tools).
+Schema overhead control (`"Reply with only OK"`): baseline `12055` vs. treatment `12962` (**+907 tok/turn** across 58 canonical tools).
 
 | Metric | Baseline | Treatment | Delta |
 |:---|---:|---:|---:|
@@ -211,7 +211,7 @@ Almost the entire effect came from hiding 54 of 60 advertised schemas, which era
 
 Two identical controls differing by fifteen percent, plus repeat-level swings reaching tens of points, leave the middle variants statistically indistinguishable at this sample size even though none of them matched the control arm.
 
-Payload math from the served `tools/list`: 60 names cost 32022 bytes, the core subset of 4 costs 2753.
+Payload math from the served `tools/list`: 60 names cost 31928 bytes, the core subset of 4 costs 2753.
 
 Endpoint trouble shaped the run: OpenCode's usual `-free` route returned 402 for want of credit, rotating upstream accounts turned several aliases into 404 responses, and one free alias stalled mid-stream, so a dated alias on the local gateway carried the workload — a switch made after section 6B was recorded, which is why arithmetic across those two tables would be wrong.
 

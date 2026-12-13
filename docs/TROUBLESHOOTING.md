@@ -644,7 +644,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
 * **`↯ Migration timed out; run "konoha migrate" again to finish remaining references` on a large skill tree**:
   - **Symptom**: `konoha migrate`, `konoha embed`, or the migrate stage of `konoha upgrade` stops partway and asks to be re-run, even though the surrounding step waited 15–30 minutes.
   - **Reason**: earlier releases capped the embedding pass below `INSTALL_BUILD_MIGRATE_TIMEOUT_MS` (`1800000` ms), or stalled inside long ONNX inference passes without batched progress yielding.
-  - **Fix**: in 2.2.32+ the default migration/upgrade timeout budget is `1800 s` (`1800000` ms) and `konoha embed` enforces a bounded ONNX worker timeout (`optTimeout`). On an especially slow or large tree, override with `KONOHA_MIGRATE_TIME_BUDGET=1800 konoha migrate`; `konoha migrate` is resumable and indexes only missing chunks.
+  - **Fix**: in 2.2.32+ the default migration/upgrade timeout budget is `1800 s` (`1800000` ms) and `konoha embed` enforces a bounded ONNX worker timeout (`EmbedOptions.chunkTimeoutMs`). On an especially slow or large tree, override with `KONOHA_MIGRATE_TIME_BUDGET=1800 konoha migrate`; `konoha migrate` is resumable and indexes only missing chunks.
 
 * **Severe Token-Burn on Website & Mockup Build Requests (`build_from_text` / `build_from_source`)**:
   - **Symptom**: A single call to `build_from_text` or `build_from_source` returned over 100 KB (~26,000 tokens), causing context overflow and burning API quotas.

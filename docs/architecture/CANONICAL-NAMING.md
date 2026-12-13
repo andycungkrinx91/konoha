@@ -115,7 +115,7 @@ All MCP tools served by the `konoha` server follow strict canonical snake_case n
 
 #### Zero-Leakage Credential Vault (2 Tools)
 - `vault_list(kind?, host?)` — Non-secret credential metadata listing
-- `vault_run(credential, tool, target?, args?, cwd?, stdin?, env_overrides?, method?, path?, headers?, body?, timeout_ms?, inject_mode?)` — Brokered secret execution without plaintext leakage
+- `vault_run(credential, tool, target?, args?, cwd?, stdin?, env_overrides?, method?, path?, headers?, body?, timeout_ms?, inject_mode?, agent?, client?, session_id?)` — Brokered secret execution without plaintext leakage
 
 ---
 
@@ -181,7 +181,7 @@ Edge router module: `src/mcp/langgraph/edges/router.ts`, exporting `RESUMABLE_NO
 All persistent state and databases live strictly in standardized paths:
 
 - **Database:** `~/.konoha/konoha.db` (canonical SQLite FTS5 + Vault database, schema `v12`).
-- **Vault Key Material:** `~/.konoha/.vault_key`, `~/.konoha/.vault_salt`, `~/.konoha/.vault_verifier`.
+- **Vault Key Material:** `~/.konoha/.vault_key`, `~/.konoha/.vault_salt`, `~/.konoha/.vault_passphrase.json`, `~/.konoha/.vault_key_mode.json`, `~/.konoha/.vault_key.dpapi`.
 - **Global Config:** `~/.konoha/mcp_config.json`.
 - **Runtime Mirror:** `~/.konoha/dist/` (`~/.konoha/dist/src/file_tools_launcher.js`).
 - **Global Agents:** `~/.agents/agents.yaml`.

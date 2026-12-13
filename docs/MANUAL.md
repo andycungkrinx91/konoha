@@ -558,7 +558,7 @@ Global options, valid anywhere: `--force` (clean re-installation, used with `ini
 | `ui` | local Web UI on port 1404 | `start`, `build` |
 | `uninstall` | remove Konoha | keeps custom skill files |
 | `upgrade` | upgrade from the npm registry | `--yes`, `--force` |
-| `vault` | zero-leakage credential vault & TUI | `list`, `add`, `view`, `delete`, `import`, `rotate`, `rekey`, `unlock`, `lock`, `policy`, `audit`, `doctor` |
+| `vault` | zero-leakage credential vault & TUI | `list`, `run`, `add`, `view`, `delete`, `import`, `rotate`, `rekey`, `unlock`, `lock`, `policy`, `audit`, `doctor` |
 | `version` / `-v` | version, plus a registry freshness check | — |
 | `webhook` / `webhooks` | outbound notifications | Bearer, API Key, JWT |
 | `yamanaka` | 2D anime and 3D asset presets | `"<prompt>" --preset <name> --mode 2d\|3d --list-presets --run` |
@@ -730,7 +730,7 @@ konoha vault delete <alias> [--yes]
 konoha vault doctor [--json]
 ```
 
-`konoha vault` manages encrypted credentials stored in `vault_credentials` (`enc:v3:` AAD). Passing secrets on the command line (`--secret`, `--password`, `--passphrase`, `--token`, `--api-key`, `--private-key`, `--key`, `--secret-key`, `-p`) is rejected immediately so secrets never enter shell history or process listings; enter values interactively via the masked TTY prompt or pipe JSON over `--stdin`.
+`konoha vault` manages encrypted credentials stored in `vault_credentials` (`enc:v3:` AAD). Passing secrets on the command line (`--secret`, `--password`, `--passphrase`, `--token`, `--api-key`, `--private-key`, `--key`, `--secret-key`, `--value`, `-p`) is rejected immediately so secrets never enter shell history or process listings; enter values interactively via the masked TTY prompt or pipe JSON over `--stdin`.
 
 `konoha vault view <alias>` prints non-secret metadata only (alias, kind, allowed hosts/tools, policies). `konoha vault view <alias> --reveal` requires all 7 anti-exfiltration gates to pass: interactive TTY, no `--json`, no CI env (`CI`, `KONOHA_NON_INTERACTIVE`), no coding-agent/harness env (`KONOHA_MANAGED_CONTEXT`, `KONOHA_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, etc.), no active Konoha workflow session, explicit alias re-typing, and passphrase re-verification when passphrase mode is active. For Terraform, `kubectl`, `helm`, `aws`, `ssh`, `gh`, `docker`, and `vault_list` / `vault_run` MCP recipes, see [VAULT-GUIDE.md](VAULT-GUIDE.md).
 

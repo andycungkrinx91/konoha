@@ -55,6 +55,7 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 | `konoha ui` | `<start\|build> [options]` | Run the local Web Configuration UI in the foreground (`start`, blocking) or rebuild its bundle (`build`); port 1404 |
 | `konoha uninstall` | - | Safely remove Konoha MCP server (leaves custom skill files intact) |
 | `konoha upgrade` | `[--yes\|-y] [--force]` | Upgrade the global Konoha installation in place with forced package-manager flags (`--force`, plus `--prefer-online --no-cache` on npm), followed by `runForcedRuntimeSync()` (cache purge, runtime cleanup, file-tools install, CLI sync, DB migration, template skill sync) and stale mirror pruning. Exits 1 when no package manager can install the target or when `PATH` version verification fails |
+| `konoha vault` | `<subcommand> [options]` | Manage Zero-Leakage Credential Vault secrets, policies, brokered execution (`run`), passphrase locking, audit logs, and TUI (`list`, `run`, `add`, `view`, `delete`, `import`, `rotate`, `rekey`, `unlock`, `lock`, `policy`, `audit`, `doctor`) |
 | `konoha version` | `[-v] [--version]` | Display installed CLI version and check npm registry for updates |
 | `konoha webhook` | `<subcommand> [options]` | Manage outbound SDLC event webhooks (list, add, test, enable, disable, delete) |
 | `konoha yamanaka` | `"<prompt>" [--preset <name>] [--mode 2d\|3d] [--list-presets] [options]` | Generate 2D anime or 3D assets with curated studio presets (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`) |

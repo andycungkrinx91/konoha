@@ -1474,7 +1474,7 @@ flowchart TD
     HitlGate -- "Rejected / Offline" --> AuditHitl["Write vault_audit (decision=hitl_rejected)<br/>Return VAULT_HITL_REQUIRED (fail closed)"]
     HitlGate -- "Approved" --> UnlockCheck
 
-    PolicyGate -- "Allowed" --> UnlockCheck{"Master Key Provider<br/>• keyfile (~/.konoha/.vault_key / OS keychain)<br/>• passphrase (scrypt + ~/.konoha/.vault_verifier)"}
+    PolicyGate -- "Allowed" --> UnlockCheck{"Master Key Provider<br/>• sidecar (.vault_key + .vault_salt)<br/>• os_keychain (Keychain / .vault_key.dpapi)<br/>• passphrase (scrypt + .vault_passphrase.json)"}
 
     UnlockCheck -- "Locked" --> AuditErr["Return VAULT_LOCKED (fail closed)"]
     UnlockCheck -- "Unlocked" --> Decrypt["Decrypt enc:v3: Row from vault_credentials<br/>• AES-256-GCM + AAD {name, kind, keyVersion}<br/>• SSRF / DNS-rebinding & env sanitization"]
@@ -1495,4 +1495,4 @@ flowchart TD
     class AuditDeny,AuditHitl,AuditErr errNode;
 ```
 
-See [VAULT-GUIDE.md](VAULT-GUIDE.md) for the complete threat model, CLI reference (`konoha vault list|add|import|view|policy|rotate|rekey|lock|unlock|run|audit|doctor`), and tool recipes.
+See [VAULT-GUIDE.md](VAULT-GUIDE.md) for the complete threat model, CLI reference (`konoha vault list|add|import|view|delete|policy|rotate|rekey|lock|unlock|run|audit|doctor`), and tool recipes.

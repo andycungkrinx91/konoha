@@ -1673,7 +1673,7 @@
                 <mxCell id="p20-hitl" parent="p20-sub1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.5;fontFamily=Inter, system-ui;fontSize=10;fontColor=#991B1B;fontStyle=1;agent=host;" value="/vault Web UI &amp; CLI Lock&#10;HITL approve + 7-gate reveal" vertex="1">
                     <mxGeometry height="64" width="290" x="780" y="46" as="geometry" />
                 </mxCell>
-                <mxCell id="p20-kms" parent="p20-sub1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#F5F3FF;strokeColor=#8C4FFF;strokeWidth=1.5;fontFamily=Inter, system-ui;fontSize=10;fontColor=#4C1D95;fontStyle=1;" value="3-Tier Master Key Provider&#10;Keychain / Keyfile / Passphrase RAM" vertex="1">
+                <mxCell id="p20-kms" parent="p20-sub1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#F5F3FF;strokeColor=#8C4FFF;strokeWidth=1.5;fontFamily=Inter, system-ui;fontSize=10;fontColor=#4C1D95;fontStyle=1;" value="3-Tier Master Key Provider&#10;os_keychain / sidecar / passphrase RAM" vertex="1">
                     <mxGeometry height="64" width="280" x="30" y="156" as="geometry" />
                 </mxCell>
                 <mxCell id="p20-sqlite" parent="p20-sub1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#F0F8FF;strokeColor=#2E73B8;strokeWidth=1.5;fontFamily=Inter, system-ui;fontSize=10;fontColor=#1E3A8A;fontStyle=1;" value="SQLite vault_credentials&#10;AES-256-GCM enc:v3 + AAD" vertex="1">

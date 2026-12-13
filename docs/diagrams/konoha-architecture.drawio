@@ -1847,7 +1847,7 @@
                 <mxCell id="p20-reject" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fee2e2;strokeColor=#dc2626;fontColor=#991b1b;fontStyle=1;" value="Fail-Closed Stop&#10;VAULT_HITL_REQUIRED | REJECTED" vertex="1">
                     <mxGeometry height="70" width="320" x="870" y="250" as="geometry" />
                 </mxCell>
-                <mxCell id="p20-key" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f8fafc;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;agent=host;" value="Master Key &amp; SQLite Store&#10;AES-256-GCM enc:v3 + AAD · keyfile/RAM" vertex="1">
+                <mxCell id="p20-key" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f8fafc;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;agent=host;" value="Master Key &amp; SQLite Store&#10;AES-256-GCM enc:v3 + AAD · sidecar/keychain/RAM" vertex="1">
                     <mxGeometry height="70" width="320" x="60" y="390" as="geometry" />
                 </mxCell>
                 <mxCell id="p20-decrypt" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ecfdf5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;" value="Decrypt &amp; Ephemeral Workspace&#10;0700 tmpdir · allowlist env · shell:false" vertex="1">

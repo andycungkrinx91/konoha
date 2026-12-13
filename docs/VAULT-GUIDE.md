@@ -9,18 +9,21 @@ Operator and agent guide for storing, scoping, and running encrypted credentials
 Konoha keeps plaintext secrets out of agent context windows, tool arguments, logs, and shell histories by isolating secret storage from brokered execution:
 
 1. **Authenticated AES-256-GCM Storage (`vault_credentials`)**: Every secret payload is encrypted at rest in SQLite with a unique 96-bit IV, 128-bit auth tag, and Additional Authenticated Data (AAD) bound to `{ name, kind, keyVersion }`. Ciphertext rows cannot be transplanted across credential aliases.
-2. **Master Key Modes (`keyfile` vs. `passphrase`)**:
-   - **Keyfile / Keychain mode (default)**: 256-bit random master key in OS keychain or `~/.konoha/.vault_key` (`0600`).
-   - **Passphrase mode (`konoha vault unlock --init`)**: `scrypt` key derivation with a timing-safe verifier (`~/.konoha/.vault_verifier`); the derived key resides in RAM only until `konoha vault lock` or TTL expiry.
-3. **Pre-Decryption Policy Engine (`packages/domain/src/vault/policy.ts`)**: Before any payload is decrypted, `evaluateVaultPolicy` checks credential expiry, `allowedTools`, `allowedHosts` (exact host, IPv4 CIDR, or wildcard), per-tool anti-exfiltration flag rules, and HITL approval rules (`always_allow`, `policy`, `always_ask`).
-4. **Strict Environment & SSRF Boundaries (`env.ts`, `ssrf.ts`)**: Child processes never inherit host credentials (`AWS_*`, `KUBECONFIG`, `SSH_AUTH_SOCK`, `GH_TOKEN`, `KONOHA_MASTER_KEY`, proxy variables, or dynamic linker variables such as `LD_PRELOAD` and `NODE_OPTIONS`). HTTP targets undergo scheme, private-IP/metadata (`169.254.169.254`), DNS-rebinding, and redirect-origin checks.
+2. **Master Key Modes (`sidecar` / `os_keychain` / `passphrase`)**:
+   - **`os_keychain` mode**: Stores the 256-bit random master key in the native OS secret store (macOS Keychain, Linux Secret Service, or Windows DPAPI-sealed `~/.konoha/.vault_key.dpapi`) and fails closed if the keychain is unavailable or already holds a conflicting secret.
+   - **`sidecar` mode (headless default fallback)**: Stores the 256-bit master key and salt in `~/.konoha/.vault_key` and `~/.konoha/.vault_salt` (`0600`), with mode state pinned in `~/.konoha/.vault_key_mode.json`.
+   - **`passphrase` mode (`konoha vault unlock --init`)**: Derives a Key Encryption Key via `scrypt` verified against `~/.konoha/.vault_passphrase.json` (`timingSafeEqual`); the derived key resides strictly in RAM until `konoha vault lock` or TTL expiry.
+   - **Mode-aware atomic rekey (`rekeyVaultCredentials`)**: Switching between `sidecar`, `os_keychain`, and `passphrase` requires `konoha vault rekey` (`VAULT_MODE_SWITCH_REQUIRES_REKEY`), runs inside an atomic SQLite savepoint with rollback on failure, and blocks `KONOHA_MASTER_KEY` environment overrides during rekey.
+3. **Pre-Decryption Policy Engine (`packages/domain/src/vault/policy.ts`)**: Before any payload is decrypted, `evaluateVaultPolicy` checks strict ISO 8601 `expiresAt` with explicit timezone (`Z` or `±HH:MM`, failing closed on malformed dates with `VAULT_CREDENTIAL_INVALID_EXPIRY`), `allowedTools`, `allowedHosts` (exact host, IPv4 CIDR via `matchesIpv4Cidr`, or wildcard), per-tool anti-exfiltration flag rules, `D4` `custom` tool gating (forcing HITL unless an explicit non-wildcard `custom <executable>` policy with `requireHitl: false` matches), and HITL approval rules (`always_allow`, `policy`, `always_ask`).
+4. **Strict Environment & SSRF Boundaries (`env.ts`, `ssrf.ts`)**: Child processes never inherit host credentials (`AWS_*`, `KUBECONFIG`, `SSH_AUTH_SOCK`, `GH_TOKEN`, `KONOHA_MASTER_KEY`, proxy variables, or dynamic linker variables such as `LD_PRELOAD` and `NODE_OPTIONS`). Agent `envOverrides` pass through `sanitizeUserEnvOverrides`, which enforces key-format allowlists and blocks `PATH`, `HOME`, `TMPDIR`, loader, proxy, tool-config, and credential variables. HTTP targets undergo scheme, obfuscated-IP, private-IP/metadata (`169.254.169.254`), DNS-rebinding, and redirect-hop checks.
 5. **Ephemeral Zero-Wipe Injection & Two-Way Scrubbing (`injectors.ts`, `broker.ts`)**:
    - Temporary files (kubeconfigs, askpass helpers, ephemeral `ssh-agent` sockets) are written inside a private `0700` temp directory (`0600` files, `icacls` restricted on Windows), overwritten with zero bytes + `fsync`, and unlinked inside `finally` and `process.on('exit')`.
    - `stdout`, `stderr`, command summaries, and error messages are scrubbed against every extracted secret string (`scrubExactSecrets`), decrypted buffers are zeroed via `zeroBuffers`, and every run writes a redacted row to `vault_audit`.
 6. **Hard Exfiltration Locks**:
    - CLI rejects secret flags on `argv` (`--secret`, `--password`, `--passphrase`, `--token`, `--api-key`, `--private-key`, `--key`, `--secret-key`, `--value`, `-p`).
    - `konoha vault view --reveal` enforces 7 fail-closed gates: human interactive TTY, no `--json`, no `CI` env vars, no agent env vars (`KONOHA_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, etc.), no active workflow session, exact alias re-entry, and passphrase re-verification.
-   - Tier A file guardrails block agents on all 8 clients from directly reading `.env*`, `*.pem`, `*.key`, `~/.ssh/*`, `~/.aws/credentials`, `~/.kube/config`, `~/.konoha/.vault_*`, and `~/.konoha/konoha.db`.
+   - Tier A file guardrails enforce a strict shared allowlist across all 8 harness clients (`antigravity`, `cursor`, `claudecode`, `commandcode`, `opencode`, `pi`, `omp`, `codex`), blocking agent reads of `.env*`, `*.pem`, `*.key`, `~/.ssh/*`, `~/.aws/credentials`, `~/.kube/config`, `~/.konoha/.vault_*`, and `~/.konoha/konoha.db`.
+   - Live HITL approvals in `vault_hitl_queue.ts` are bounded by `MAX_PENDING_HITL = 25`, failing closed with `VAULT_HITL_QUEUE_FULL` if the queue reaches capacity.
 
 ---
 
@@ -36,7 +39,7 @@ Konoha keeps plaintext secrets out of agent context windows, tool arguments, log
 |---|---|---|---|
 | `ak_sk` | `accessKeyId`, `secretAccessKey`, `sessionToken?`, `region?` | `aws`, `terraform`, `s3` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_DEFAULT_REGION`, `AWS_REGION` |
 | `kubeconfig` | `kubeconfigYaml` | `kubectl`, `helm` | Ephemeral `0600` `kubeconfig.yaml` + `KUBECONFIG` env (zero-wiped on exit) |
-| `ssh_key` | `username`, `privateKeyPem`, `passphrase?`, `defaultPort?`, `knownHostsEntry?` | `ssh`, `scp`, `sftp`, `rsync` | POSIX ephemeral `ssh-agent` (`SSH_AUTH_SOCK`) + `-o IdentitiesOnly=yes`; Windows `0600` ACL keyfile |
+| `ssh_key` | `username`, `privateKeyPem`, `passphrase?`, `defaultPort?`, `knownHostsEntry?` | `ssh`, `scp`, `sftp`, `rsync` | POSIX ephemeral `ssh-agent` (`SSH_AUTH_SOCK`) + `-o IdentitiesOnly=yes`; Windows ACL-restricted temp key file |
 | `token` | `token`, `tokenType` (`bearer` \| `pat` \| `oauth`) | `http`, `curl`, `gh` | `http` fetch `Authorization: Bearer`; `curl -K -` via stdin; `GH_TOKEN` for `gh` |
 | `api_key` | `apiKey`, `headerName?`, `prefix?`, `baseUrl?` | `http`, `curl`, `gh` | Custom header via `http` or `curl -K -` stdin; `GH_TOKEN` fallback for `gh` |
 | `username_password` | `username`, `password`, `service?` | `ssh`, `http`, `curl`, `psql`, `mysql` | `Basic` auth (`http`/`curl`), `askpass` (`ssh`), `PGPASSWORD` (`psql`), `MYSQL_PWD` (`mysql`) |
@@ -64,6 +67,7 @@ rtk konoha vault policy set prod-api --hosts api.example.com --tools http,curl -
   --rule-tool http --pattern '*' --require-hitl --max-ttl 300
 rtk konoha vault rotate prod-api
 rtk konoha vault rekey
+rtk konoha vault delete prod-api [--yes]
 rtk konoha vault unlock --init --ttl-min 60
 rtk konoha vault lock
 rtk konoha vault audit --cred prod-api --limit 25
@@ -80,7 +84,7 @@ All 8 supported clients (Antigravity, Cursor, Claude Code, OpenCode, Command Cod
    ```json
    { "kind": "token" }
    ```
-   Returns only `ok`, `locked`, `mode`, and metadata (`name`, `kind`, `description`, `approvalMode`, `allowedHosts`, `allowedTools`, `expiresAt`, `lastUsedAt`, `keyVersion`). Secret payloads and ciphertexts are never queried or returned.
+   Returns only `ok`, `locked`, `mode`, and metadata (`id`, `name`, `kind`, `description`, `metadata`, `keyVersion`, `approvalMode`, `allowedHosts`, `allowedTools`, `expiresAt`, `lastUsedAt`, `createdAt`, `updatedAt`). Secret payloads and ciphertexts are never queried or returned.
 2. **Execute authenticated actions (`vault_run`)**:
    ```json
    {
@@ -109,7 +113,7 @@ Humans and CI runners can invoke the exact same broker locally via:
 konoha vault run <alias> --tool <tool> [options] [-- <tool-args...>]
 ```
 
-Supported CLI flags before `--`: `--tool`, `--target` / `--host`, `--cwd`, `--timeout-ms`, `--inject-mode <env|stdin>`, `--method`, `--path`, `--header "Name: Value"` (repeatable), `--body`, `--stdin <text>`, `--stdin-pipe`, `--env "KEY=VALUE"` (repeatable non-secret overrides sanitized by `env.ts`), `--arg <value>` (repeatable), and `--json`. Tool arguments after `--` are passed straight to the child executable with `shell: false`.
+Supported CLI flags before `--`: `--credential <alias>` (or positional `<alias>`), `--tool`, `--target` / `--host`, `--cwd`, `--timeout-ms`, `--inject-mode <env|stdin>`, `--method`, `--path`, `--header "Name: Value"` (repeatable), `--body`, `--stdin <text>`, `--stdin-pipe`, `--env "KEY=VALUE"` (repeatable non-secret overrides sanitized by `env.ts`), `--arg <value>` (repeatable), and `--json`. Tool arguments after `--` are passed straight to the child executable with `shell: false`.
 
 ### Terraform (`terraform`)
 
@@ -232,6 +236,12 @@ Run `rtk konoha vault doctor --json` and `rtk konoha vault audit --limit 20` to 
 | `VAULT_LOCKED` | Passphrase-mode master key is not active in RAM | Run `konoha vault unlock` interactively on a human TTY or `/vault` Web UI |
 | `VAULT_TOOL_NOT_ALLOWED` | Requested tool missing from `allowedTools` | Add tool via `konoha vault policy set <alias> --tools ...` |
 | `VAULT_HOST_NOT_ALLOWED` | Target host/URL outside `allowedHosts` allowlist | Specify allowed `--hosts` pattern or CIDR cleanly |
-| `VAULT_SSRF_BLOCKED` | Target resolves to cloud metadata or private/loopback IP | Use public/approved endpoint (metadata IPs are always denied) |
-| `VAULT_HITL_REQUIRED` | Credential requires human approval (`always_ask` / `policy`) | Approve via interactive TTY, `/vault` Web UI, or set policy when appropriate |
+| `VAULT_SSRF_METADATA_BLOCKED` | Target or DNS IP resolves to cloud metadata (`169.254.169.254`, `metadata.google.internal`, etc.) | Unconditionally denied; target a non-metadata host |
+| `VAULT_SSRF_PRIVATE_IP_BLOCKED` | Target resolves to a private, loopback, or link-local IP not explicitly allowlisted | Allowlist the exact IP or IPv4 CIDR in `allowedHosts` when intentional |
+| `VAULT_SSRF_OBFUSCATED_IP_BLOCKED` | Target uses hex, octal, or integer-encoded IP literal | Use canonical dotted-quad IPv4, IPv6, or hostname |
+| `VAULT_SSRF_PROTOCOL_BLOCKED` | Disallowed URL scheme (non-`http:` / `https:`) | Use `https://` (or `http://` when explicitly allowlisted) |
+| `VAULT_SSRF_REDIRECT_LIMIT` | HTTP redirect chain exceeded `MAX_REDIRECT_HOPS` | Target the final destination URL directly |
+| `VAULT_CREDENTIAL_INVALID_EXPIRY` | `expiresAt` failed strict ISO 8601 timezone/calendar validation | Set an ISO 8601 timestamp with explicit timezone (`Z` or `±HH:MM`) |
+| `VAULT_HITL_REQUIRED` | Credential requires human approval (`always_ask`, `policy`, or `D4` `custom` gate) | Approve via interactive TTY, `/vault` Web UI, or add explicit policy rule |
+| `VAULT_HITL_QUEUE_FULL` | Pending HITL queue reached `MAX_PENDING_HITL` (25) | Approve or reject pending `/vault` requests before retrying |
 | `VAULT_REVEAL_DENIED` | One of the 7 reveal safety gates tripped | Never run `--reveal` from agents, pipes, `--json`, or CI environments |

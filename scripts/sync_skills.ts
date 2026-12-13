@@ -7,7 +7,7 @@
  * `src/templates/skills` is the single source of truth. This script copies it, unchanged,
  * into the user's `~/.agents/skills` and then runs `syncAllGlobalClientSkills()`, which
  * patches every client's own global skill directory in place. The repository's tracked
- * `.agents/skills` is *not* a destination — `tests/test_skill_tree_parity.js` holds it
+ * `.agents/skills` is *not* a destination — `tests/test_client_skills_sync.ts` holds it
  * byte-identical to `src/templates/skills`, so an edit belongs in the template tree.
  */
 
@@ -221,7 +221,7 @@ function syncSkills() {
 
 /**
  * The package is generated FROM the template tree, never edited directly, which is
- * what keeps `test_skill_tree_parity.js` able to assert byte equality in one place.
+ * what keeps `test_client_skills_sync.ts` able to assert byte equality in one place.
  * Only packages that already declare themselves are touched, so adding a skill to
  * the npm surface is a package.json away.
  */
