@@ -5,8 +5,10 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { swallow } from '@konoha/kernel';
+import { loadKernelSwallow } from '../workspace_bridge.js';
 import * as common from './common';
+
+const swallow = loadKernelSwallow();
 
 const DEFAULT_MAX_MATCHES = 20;
 const HARD_MAX_MATCHES = 50;

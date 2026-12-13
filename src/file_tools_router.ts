@@ -5,7 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { loadManifest } from './mcp/manifest';
+import { getToolEntry, loadManifest } from './mcp/manifest';
 const MCP_MANIFEST = loadManifest();
 
 import {
@@ -408,18 +408,53 @@ function sanitizeValidationArgsForSchema(
   }
 }
 
+const GUARDED_TOOL_SET = new Set<string>([
+  'code_index',
+  'document_create',
+  'spreadsheet_create',
+  'presentation_create',
+  'diagram_create',
+  'diagram_export',
+  'animation_export',
+  'code_remove',
+  'save_project_context',
+  'save_persona_memory',
+  'delete_persona_memory',
+  'migrate_skills',
+  'qa_codify',
+  'akatsuki_init',
+  'vault_run',
+  'sannin',
+  'aislop_fix',
+  'aislop_baseline'
+]);
+
 function prepareToolCall(name: string, rawArgs: unknown): { args: AnyRec; error: string | null } {
-  const { checkGeninToolAccess, applyGeninCodeIndexBounds } = getGeninGuard();
   const args = normalizeToolArguments(name, (rawArgs || {}) as AnyRec) as AnyRec;
+  const hasAgentHint = Boolean(
+    args && typeof args === 'object' && !Array.isArray(args) && ('agent' in args || 'agent_name' in args)
+  );
+  const needsGuard = GUARDED_TOOL_SET.has(name) || hasAgentHint;
+  const schema = getToolEntry(name)?.inputSchema as JsonSchemaNode | undefined;
+
+  if (!needsGuard) {
+    try {
+      validateToolArguments(name, args, schema);
+    } catch (err) {
+      return { args, error: (err as Error).message || String(err) };
+    }
+    return { args, error: null };
+  }
+
+  const { checkGeninToolAccess, applyGeninCodeIndexBounds } = getGeninGuard();
   const geninCheck = checkGeninToolAccess(name, args);
   if (!geninCheck.allowed) {
     return { args, error: geninCheck.error };
   }
-  const schema = (MCP_MANIFEST.tools as { name: string; inputSchema?: JsonSchemaNode }[]).find((t) => t.name === name)?.inputSchema;
   const validationArgs = (args && typeof args === 'object' && !Array.isArray(args)) ? { ...args } : args;
   sanitizeValidationArgsForSchema(name, schema, validationArgs);
   try {
-    validateToolArguments(name, validationArgs);
+    validateToolArguments(name, validationArgs, schema);
   } catch (err) {
     return { args, error: (err as Error).message || String(err) };
   }
@@ -474,7 +509,11 @@ export function validateInstall(): string[] {
   if (!fs.existsSync(path.join(__dirname, mcpEntry))) {
     errors.push(`${mcpEntry} missing`);
   }
-  const pkgRoot = (require('@konoha/kernel') as { resolvePackageRoot: (d: string) => string }).resolvePackageRoot(__dirname);
+  const { loadWorkspacePackage } = require('./workspace_pkg') as typeof import('./workspace_pkg');
+  const pkgRoot = loadWorkspacePackage<{ resolvePackageRoot: (d: string) => string }>(
+    '@konoha/kernel/host_module_loader',
+    'kernel'
+  ).resolvePackageRoot(__dirname);
   const manifestCandidates = [
     path.join(__dirname, 'mcp_tool_manifest.json'),
     path.join(pkgRoot, 'src', 'mcp_tool_manifest.json'),

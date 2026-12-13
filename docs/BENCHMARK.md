@@ -112,8 +112,8 @@ Recorded with `scripts/bench_migration.js` on both trees with one workload, one 
 | Metric | Pre-migration (`08a40c23`) | Post-migration |
 |:---|:---:|:---:|
 | Canonical tools | 57 | 60 |
-| Cold require, median of 7 runs (ms) | 29.7 | 95.8 |
-| Dispatch `read_file_head`, per call (ms) | 0.4 | 2.57 |
+| Cold require, median of 7 runs (ms) | 29.7 | 19.48 |
+| Dispatch `read_file_head`, per call (ms) | 0.4 | 0.77 |
 
 Shim indirection measured alone in the post-migration tree:
 
@@ -126,6 +126,7 @@ Workload: require('./src/file_tools_router') in a fresh process, listToolSchemas
 
 Caveats:
 - The pre-migration revision is a full checkout from 2026-11-22, so the interval also contains unrelated commits (tool count 57 to 60, database schema v12, Vault, and skills changes). The whole-interval delta cannot be attributed to the migration alone.
+- Phase P7 eliminated an earlier barrel-import regression (95.8 ms cold require / 2.57 ms dispatch) by routing file_tools through @konoha/domain/file_tools/* subpaths, caching loadManifest(), indexing schemas in a Map, and lazy-loading @konoha/kernel/runtime_state and genin_guard.
 - The shim-isolation run measures the migration artifact directly: the shim and the direct dist require are within run-to-run noise of each other, so the shim adds no measurable cold-start cost.
 - Cold require includes module parsing and any top-level initialisation in the router, not only file I/O; it is not a pure import benchmark.
 - Numbers describe one machine and one Node build. They are recorded here as measured, and the command above reproduces them.

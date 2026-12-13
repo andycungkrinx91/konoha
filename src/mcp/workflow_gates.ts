@@ -14,7 +14,7 @@ import { writeWorkspacePlanFile } from './workspace_plan';
 import {
   PLAN_ARTIFACT_NAME, GATE1_COMPACT_PLAN_THRESHOLD,
   resolveGate1Plan, buildPlanSections, buildGate1MessagePlanBody,
-  compactGate1EnvelopeParts, compactTasksForEnvelope, compactCompletedWorkForEnvelope,
+  compactGate1EnvelopeParts, compactCompletedWorkForEnvelope,
   getGate1PickerOptions, taskSummaryLine as _taskSummaryLine,
   collectValidationEvidence, buildDeliveryRisks, type DeliveryTaskLike
 } from './gate_payload';
@@ -250,6 +250,8 @@ function _resolvePickerClient(options: { client?: string } = {}, status?: GateSt
   return null;
 }
 
+const GATE2_COMPACT_MESSAGE_THRESHOLD = 1200;
+
 function _serializeHitlPromptEnvelope(
   baseFields: Record<string, unknown>,
   meta: {
@@ -275,7 +277,7 @@ function _serializeHitlPromptEnvelope(
   const isCompactNativeMessage = Boolean(
     compactInteractivePrompt && (
       (stage === 'gate1' && planPath)
-      || (stage === 'gate2' && message.length > GATE1_COMPACT_PLAN_THRESHOLD)
+      || (stage === 'gate2' && message.length > GATE2_COMPACT_MESSAGE_THRESHOLD)
     )
   );
   const compactMessage = isCompactNativeMessage
@@ -422,9 +424,8 @@ function buildGate1Prompt(
 
   const baseEnvelope: Record<string, unknown> = {
     status: 'pending_plan_approval', phase: 'plan_approval', gate: 'gate_1',
-    ...(shouldCompact ? {} : { plan: planText, plan_sections: planSections }),
-    plan_path: planPath, workspace_plan_path: workspacePlanPath, plan_source: resolved.source,
-    tasks: shouldCompact ? compactTasksForEnvelope(status.tasks) : (status.tasks || [])
+    ...(shouldCompact ? {} : { plan: planText, plan_sections: planSections, tasks: status.tasks || [] }),
+    plan_path: planPath, workspace_plan_path: workspacePlanPath, plan_source: resolved.source
   };
 
   return _serializeHitlPromptEnvelope(baseEnvelope, {

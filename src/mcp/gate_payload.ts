@@ -16,7 +16,7 @@ import { readWorkspacePlanFile } from './workspace_plan';
 export const CONTRACT_JSONL_NAME = 'contract.jsonl';
 export const PLAN_ARTIFACT_NAME = 'contract.jsonl';
 export const LEGACY_PLAN_ARTIFACT_NAME = 'plan.md';
-export const GATE1_COMPACT_PLAN_THRESHOLD = 1200;
+export const GATE1_COMPACT_PLAN_THRESHOLD = 300;
 
 export const PLAN_MISSING_NOTICE = 'Plan text was not recorded for this task. Regenerate the plan (option 2) before approving.';
 

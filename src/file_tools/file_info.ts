@@ -1,13 +1,13 @@
 /**
- * src/file_tools/file_info.ts — thin re-export delegating to `@konoha/domain`.
+ * src/file_tools/file_info.ts — thin re-export delegating to `@konoha/domain/file_tools/file_info`.
  */
 
-import type * as DomainApi from '@konoha/domain';
+import type * as DomainFileInfoApi from '@konoha/domain/file_tools/file_info';
 import { loadWorkspacePackage } from '../workspace_pkg';
 
-const domain = loadWorkspacePackage<typeof DomainApi>('@konoha/domain', 'domain');
+const mod = loadWorkspacePackage<typeof DomainFileInfoApi>('@konoha/domain/file_tools/file_info', 'domain');
 
 export const {
   fileInfo,
   run
-} = domain.fileToolsInfo;
+} = mod;

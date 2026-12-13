@@ -32,19 +32,19 @@
     "dispatch_per_call_ms": 0.4
   },
   "post_migration": {
-    "revision": "working tree on top of cf63752b (feat/v2.2.33)",
+    "revision": "feat/v2.2.33 (P7 lazy-subpath router recovery)",
     "canonical_tools": 60,
-    "cold_require_ms_median": 95.8,
+    "cold_require_ms_median": 19.48,
     "cold_require_ms_samples": [
-      95.8,
-      103.14,
-      93.32,
-      100.28,
-      103.89,
-      95.49,
-      93.56
+      19.68,
+      19.48,
+      22.19,
+      19.22,
+      19.5,
+      19.06,
+      19.24
     ],
-    "dispatch_per_call_ms": 2.57
+    "dispatch_per_call_ms": 0.77
   },
   "shim_isolation": {
     "purpose": "measure the shim indirection alone, in the post-migration tree",
@@ -73,6 +73,7 @@
   },
   "caveats": [
     "The pre-migration revision is a full checkout from 2026-11-22, so the interval also contains unrelated commits (tool count 57 to 60, database schema v12, Vault, and skills changes). The whole-interval delta cannot be attributed to the migration alone.",
+    "Phase P7 eliminated an earlier barrel-import regression (95.8 ms cold require / 2.57 ms dispatch) by routing file_tools through @konoha/domain/file_tools/* subpaths, caching loadManifest(), indexing schemas in a Map, and lazy-loading @konoha/kernel/runtime_state and genin_guard.",
     "The shim-isolation run measures the migration artifact directly: the shim and the direct dist require are within run-to-run noise of each other, so the shim adds no measurable cold-start cost.",
     "Cold require includes module parsing and any top-level initialisation in the router, not only file I/O; it is not a pure import benchmark.",
     "Numbers describe one machine and one Node build. They are recorded here as measured, and the command above reproduces them."

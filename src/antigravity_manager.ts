@@ -646,20 +646,23 @@ function ensureAntigravitySetup(options: AnyRec = {}): AnyRec {
 
   try {
     const agentManager = require('./agent_manager') as typeof import('./agent_manager');
-    const { loadAgents, generateGeminiMd, generateAgentsMd, injectManagedConfig } = agentManager;
+    const { loadAgents, generateGeminiMd, generateAgentsMd, injectManagedConfig, removeManagedConfigRegion } = agentManager;
     const agents = loadAgents();
     const geminiContent = generateGeminiMd(agents);
     const agentsContent = generateAgentsMd(agents);
-    const mdTargets: Array<[string, string, boolean]> = [
-      [path.join(home, '.gemini', 'GEMINI.md'), geminiContent, true],
-      [path.join(home, '.agents', 'AGENTS.md'), agentsContent, true],
-      [path.join(home, '.gemini', 'config', 'GEMINI.md'), geminiContent, false],
-      [path.join(home, '.gemini', 'config', 'AGENTS.md'), agentsContent, false]
+    const mdTargets: Array<[string, string]> = [
+      [path.join(home, '.gemini', 'GEMINI.md'), geminiContent],
+      [path.join(home, '.agents', 'AGENTS.md'), agentsContent]
     ];
-    for (const [mdPath, mdBody, createAlways] of mdTargets) {
-      if (!createAlways && !fs.existsSync(mdPath)) continue;
-      if (createAlways) fs.mkdirSync(path.dirname(mdPath), { recursive: true });
+    for (const [mdPath, mdBody] of mdTargets) {
+      fs.mkdirSync(path.dirname(mdPath), { recursive: true });
       fs.writeFileSync(mdPath, injectManagedConfig(mdPath, mdBody, 'KONOHA', { client: 'antigravity', scope: 'global', ...options }), 'utf8');
+    }
+    for (const legacyMirror of [
+      path.join(home, '.gemini', 'config', 'GEMINI.md'),
+      path.join(home, '.gemini', 'config', 'AGENTS.md')
+    ]) {
+      removeManagedConfigRegion(legacyMirror, 'KONOHA', { client: 'antigravity', scope: 'global', ...options });
     }
     ensureAntigravityAgents(agents as Parameters<typeof ensureAntigravityAgents>[0], options as { home?: string });
   } catch (err) {

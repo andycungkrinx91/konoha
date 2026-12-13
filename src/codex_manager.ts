@@ -368,11 +368,18 @@ function deployCodexRules(
     const fullInstructions = generateAgentsMd(agents, 'codex');
     writeCodexInstructions(fullInstructions, opts);
 
-    // Also write CODEX.md and instructions.md
+    // Keep instructions.md for Codex bootstrap parity; replace CODEX.md duplicate with a lean pointer.
     const codexMdPath = path.join(codexDir, 'CODEX.md');
     const instructionsMdPath = path.join(codexDir, 'instructions.md');
-    const agentMgr = require('./agent_manager') as AgentManagerMod;
-    fs.writeFileSync(codexMdPath, agentMgr.injectManagedConfig(codexMdPath, fullInstructions, 'KONOHA', { client: 'codex', scope: 'global', ...opts }), 'utf8');
+    const agentMgr = require('./agent_manager') as AgentManagerMod & {
+      removeManagedConfigRegion?: (dest: string, tag: string, opts: Record<string, unknown>) => { existed: boolean; changed: boolean };
+    };
+    if (typeof agentMgr.removeManagedConfigRegion === 'function') {
+      agentMgr.removeManagedConfigRegion(codexMdPath, 'KONOHA', { client: 'codex', scope: 'global', ...opts });
+    }
+    if (!fileExists(codexMdPath) || !fs.readFileSync(codexMdPath, 'utf8').trim()) {
+      fs.writeFileSync(codexMdPath, 'See `~/.codex/AGENTS.md` for Konoha multi-agent instructions.\n', 'utf8');
+    }
     fs.writeFileSync(instructionsMdPath, agentMgr.injectManagedConfig(instructionsMdPath, fullInstructions, 'KONOHA', { client: 'codex', scope: 'global', ...opts }), 'utf8');
 
     // Deploy rules/konoha.md without clobbering user-authored rules

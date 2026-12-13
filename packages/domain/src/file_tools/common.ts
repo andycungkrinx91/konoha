@@ -6,9 +6,11 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { swallow } from '@konoha/kernel';
 import { isProtectedKonohaHomeRelative, isSecretFilePath } from '@konoha/primitives';
 import { loadBinPathsOptional } from '../host_bridges.js';
+import { loadKernelSwallow } from '../workspace_bridge.js';
+
+const swallow = loadKernelSwallow();
 
 const devPaths = loadBinPathsOptional();
 const DEV_ROOT_DEFAULT: string | null = devPaths?.PROJECT_ROOT ?? null;

@@ -69,8 +69,8 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
   - CLI: `konoha agent list`, `konoha agent status`.
 * **Consumers:** Antigravity IDE/CLI, Cursor, Claude Code, OpenCode, Command Code, Codex, Pi, OMP.
 * **Storage:** Ephemeral process memory, task evidence in SQLite `sdlc_tasks`.
-* **Configuration:** `~/.agents/agents.yaml`, managed agent contract headers in IDE rule files.
-* **Tests:** `tests/test_structured_delegation.ts`, `tests/test_agent_delegation.ts`, `tests/test_cross_client_contract.ts`.
+* **Configuration:** `~/.agents/agents.yaml`, managed agent contract headers in IDE rule files (`removeManagedConfigRegion` strips legacy duplicate Konoha mirrors from `~/.gemini/config/{GEMINI,AGENTS}.md` and `CODEX.md`; `GATE1_COMPACT_PLAN_THRESHOLD = 300` compacts Gate 1 HITL envelopes whenever `plan_path` exists).
+* **Tests:** `tests/test_structured_delegation.ts`, `tests/test_agent_delegation.ts`, `tests/test_cross_client_contract.ts`, `tests/test_konoha_goals_guardrails.ts`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `GEMINI.md`.
 * **Dependencies:** `js-yaml`, `node:sqlite`.
 * **Known Legacy Paths:** None — file-based IPC (`delegate.md`, `result.md`) is retired; `task_dir` is an isolated scratch directory only (`delegate_to_*` aliases removed in Batch 4.6; `report_from_agent` strictly rejects callers with `delegate_to_*` prefixes under G-18, requiring direct specialist names; compact prompts preserve `Constraints:` within the strict 1,400-byte cap under G-03).
@@ -81,12 +81,12 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 ### 2.3 Bounded Safe File Operations
 
 * **Purpose:** Provide bounded, line-limited, token-efficient file inspection without context exhaustion or IDE binary tampering.
-* **Canonical Implementation:** `src/file_tools/` (`read_file_head.ts`, `read_file_range.ts`, `file_info.ts`, `token_efficient_grep.ts`, `get_file_structure.ts`, `find_files_clean.ts`), `src/file_tools_router.ts`.
+* **Canonical Implementation:** `src/file_tools/` (`read_file_head.ts`, `read_file_range.ts`, `file_info.ts`, `token_efficient_grep.ts`, `get_file_structure.ts`, `find_files_clean.ts` delegating via `@konoha/domain/file_tools/*` subpaths), `src/file_tools_router.ts`, `src/mcp/manifest.ts` (cached manifest + `Map` tool index).
 * **Entry Points:** MCP file tools (`read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean`).
 * **Consumers:** All subagents for bounded file reading and code exploration.
 * **Storage:** Target project filesystem.
 * **Configuration:** Invariant limits (max 200 lines, 8000 chars/line) hardcoded in `src/file_tools/common.ts`.
-* **Tests:** `tests/test_file_tools_router.ts`, `tests/test_ide_directory_guard.ts`, `tests/test_token_hygiene_and_platform.ts`.
+* **Tests:** `tests/test_file_tools_router.ts`, `tests/test_ide_directory_guard.ts`, `tests/test_token_hygiene_and_platform.ts`, `tests/test_konoha_goals_guardrails.ts`.
 * **Documentation:** `docs/SETUP-IDE.md`, `docs/SETUP-CURSOR.md`.
 * **Dependencies:** Node.js native `fs`, `path`.
 * **Known Legacy Paths:** None.

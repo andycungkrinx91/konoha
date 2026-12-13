@@ -350,7 +350,7 @@ function buildCommandCodeSubagentMd(agent: CommandCodeAgentLike): string {
   if (instructions && !instructions.endsWith('.')) instructions += '.';
   if (Array.isArray(agent.skills) && agent.skills.length > 0) {
     const skillList = agent.skills.map((s) => `"${s}"`).join(', ');
-    instructions = `MANDATORY FIRST ACTION before writing code: Call konoha.use_skills({ skills: [${skillList}] }) or konoha.get_skill to load your assigned domain guidelines into context. ${instructions}`;
+    instructions = `Load assigned skills first: konoha.use_skills({ skills: [${skillList}] }) or konoha.get_skill. ${instructions}`;
   }
   const readOnlyNote = agentFileSafety.isReadOnlyAgent(agent)
     ? '\nRead-only enforcement: Never modify files or run shell commands.'

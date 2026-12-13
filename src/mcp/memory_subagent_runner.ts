@@ -370,10 +370,7 @@ function _assembleSystemPrompt(data: {
   const { dbAgentName, title, purpose, agentConstraints, personaInstructions, projectContextBlock, soulBehaviorBlock, tasteSkillBlock, docDesignBlock, skillsList, skillsContent, effFlowHash, agentName, client } = data;
   const staticHeader = (
     '[Konoha Token Preservation: Active - High-Efficiency Context]\n\n' +
-    'IMPORTANT: The TASK INSTRUCTIONS at the bottom of this prompt are the complete, ' +
-    'authoritative task. Never reinterpret, narrow, or replace them with a newly ' +
-    'discovered error. If you find an additional bug while fixing, fix the ORIGINAL ' +
-    'task first, then report the new finding — do not abandon or delete prior work.\n\n'
+    'IMPORTANT: TASK INSTRUCTIONS at the bottom are authoritative. Fix the ORIGINAL task first before reporting any new bug; never abandon prior work.\n\n'
   );
   const MAX_PERSONA_BYTES = 1100;
   const ceilingBytes = typeof data.maxBytes === 'number' && Number.isFinite(data.maxBytes) ? Math.floor(data.maxBytes) : PROMPT_CEILING_BYTES;
@@ -382,7 +379,10 @@ function _assembleSystemPrompt(data: {
   const instructionsPrefix = 'Instructions: ';
   const TRUNCATE_SUFFIX_LEN = 16;
   const personaCap = Math.max(0, MAX_PERSONA_BYTES - (prefix.length + constraintsBlock.length + instructionsPrefix.length + 1) - TRUNCATE_SUFFIX_LEN);
-  const DIFF_FOOTER = 'Conflict Diff Format:\nFILE: path/to/file\n<<<<<<< original\n[orig]\n=======\n[replacement]\n>>>>>>>\n';
+  const isReadOnlyRole = dbAgentName === 'genin' || dbAgentName === 'chunin' || dbAgentName === 'kage' || dbAgentName === 'advisor';
+  const DIFF_FOOTER = isReadOnlyRole
+    ? ''
+    : 'Conflict Diff Format:\nFILE: path/to/file\n<<<<<<< original\n[orig]\n=======\n[replacement]\n>>>>>>>\n';
 
   const flowSkillsHeader = effFlowHash && skillsList.length > 0 ? `Active Flow Skills (Bound to Flow ${effFlowHash}): ${skillsList.join(', ')}\n\n` : '';
   let skillsSection = '';

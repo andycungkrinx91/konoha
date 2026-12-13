@@ -16,6 +16,7 @@ import * as path from 'node:path';
 import { mapClientName } from '@konoha/kernel';
 import type PickerServerMod = require('./hitl_picker_server');
 import {
+  GATE1_COMPACT_PLAN_THRESHOLD,
   buildAskQuestionPreview,
   buildGatePreviewMarkdown,
   renderGatePreviewHtml,
@@ -158,7 +159,7 @@ function escapeHtml(value: unknown): string {
 function renderInlineForm(prompt: HitlGatePrompt): string {
   const options = prompt.options || [];
   const gateName = prompt.gate_name || prompt.title || 'HITL Gate';
-  const isCompactPlan = Boolean(prompt.gate !== 'gate_2' && prompt.plan_path && typeof prompt.plan === 'string' && prompt.plan.length > 1200);
+  const isCompactPlan = Boolean(prompt.gate !== 'gate_2' && prompt.plan_path && typeof prompt.plan === 'string' && prompt.plan.length > GATE1_COMPACT_PLAN_THRESHOLD);
   const previewHtml = isCompactPlan
     ? `<p>Plan artifact: <code>${escapeHtml(prompt.plan_path)}</code></p>`
     : renderGatePreviewHtml(prompt, escapeHtml);
@@ -249,7 +250,7 @@ function buildPickerBinding(
     ? buildNativeToolCall(prompt, binding.tool, { pickerUrl })
     : undefined;
   const isCompactNativePlan = Boolean(
-    binding.transport === 'native_tool' && prompt.gate !== 'gate_2' && typeof prompt.plan === 'string' && prompt.plan.length > 1200 && prompt.plan_path
+    binding.transport === 'native_tool' && prompt.gate !== 'gate_2' && typeof prompt.plan === 'string' && prompt.plan.length > GATE1_COMPACT_PLAN_THRESHOLD && prompt.plan_path
   );
   const preview = isCompactNativePlan
     ? `### Gate 1 · Plan Review — Plan Approval Required\n- **Plan Artifact:** \`${prompt.plan_path}\`${pickerUrl ? `\n- **Web picker:** ${pickerUrl}` : ''}`

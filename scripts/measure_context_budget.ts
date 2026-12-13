@@ -279,6 +279,7 @@ function main() {
 
   if (process.argv.includes('--check')) {
     const assert = require('assert');
+    const os = require('os');
     const { manifest, contractHead, skillEntry } = report.constant;
     // 32000 B: raised from 30000 on 2026-11-22 when `diagram_export` joined the
     // served surface (dual diagram output feature). Measured 31,428 B at that
@@ -286,7 +287,46 @@ function main() {
     assert.ok(manifest.bytes <= 32000, `manifest is ${manifest.bytes} B, over the 32000 B wire budget`);
     assert.ok(contractHead.bytes <= 1200, `worst contract head is ${contractHead.bytes} B, over the 1200 B budget`);
     assert.ok(skillEntry.bytes !== null && skillEntry.bytes <= skillEntry.cap, `konoha/SKILL.md is ${skillEntry.bytes} B, over the ${skillEntry.cap} B digest`);
-    console.log(`✓ budget check: manifest ${manifest.bytes} B, contract head ${contractHead.bytes} B, skill entry ${skillEntry.bytes} B`);
+
+    // Guard Gate 1 compaction (> 300-char plans with plan_path) across all 8 clients
+    const { buildGate1Prompt } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'workflow_gates'));
+    const tmpCheckDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-budget-check-'));
+    try {
+      const sampleTasks = [
+        { id: 't1', agent: 'anbu', task: 'Implement core backend route and regression suite', status: 'pending' },
+        { id: 't2', agent: 'jonin', task: 'Implement responsive frontend view and accessibility polish', status: 'pending' }
+      ];
+      const mediumPlan = `# Action Plan\n\n## Phase 1 Execution\n${sampleTasks.map((t) => `- [${t.agent}] (${t.id}) ${t.task}`).join('\n')}\n\n## Verification & Rollout\n- Run typecheck, build, layer checks, and deterministic unit verification across all modified modules before local commit.\n`.repeat(2);
+      const allClients = ['antigravity', 'omp', 'claudecode', 'codex', 'cursor', 'opencode', 'pi', 'commandcode'];
+      for (const client of allClients) {
+        const cDir = path.join(tmpCheckDir, `g1_${client}`);
+        fs.mkdirSync(cDir, { recursive: true });
+        const raw = buildGate1Prompt({ tasks: sampleTasks, plan: mediumPlan }, cDir, `budget_${client}`, mediumPlan, { client });
+        const byteLen = Buffer.byteLength(raw, 'utf8');
+        assert.ok(byteLen <= 4500, `${client} Gate 1 compacted payload (${byteLen} B) exceeded 4500 B budget`);
+        const parsed = JSON.parse(raw);
+        assert.strictEqual(parsed.plan, undefined, `${client} Gate 1 must omit top-level plan when compacted`);
+        assert.strictEqual(parsed.plan_sections, undefined, `${client} Gate 1 must omit top-level plan_sections when compacted`);
+      }
+
+      // Guard Q1: Antigravity setup must strip duplicate KONOHA-START blocks from ~/.gemini/config/*
+      const { ensureAntigravitySetup } = require(path.join(ROOT, 'dist', 'src', 'antigravity_manager'));
+      const simHome = path.join(tmpCheckDir, 'home');
+      fs.mkdirSync(path.join(simHome, '.gemini', 'config'), { recursive: true });
+      fs.writeFileSync(path.join(simHome, '.gemini', 'config', 'GEMINI.md'), 'User Note\n<!-- KONOHA-START -->\ndup\n<!-- KONOHA-END -->\n', 'utf8');
+      fs.writeFileSync(path.join(simHome, '.gemini', 'config', 'AGENTS.md'), '<!-- KONOHA-START -->\ndup\n<!-- KONOHA-END -->\n', 'utf8');
+      const simKonohaHome = path.join(tmpCheckDir, '.konoha');
+      ensureAntigravitySetup({ home: simHome, konohaHome: simKonohaHome, silent: true, skipExtensionInstall: true, skipRtkInstall: true });
+      const legacyGemini = fs.readFileSync(path.join(simHome, '.gemini', 'config', 'GEMINI.md'), 'utf8');
+      const legacyAgents = fs.readFileSync(path.join(simHome, '.gemini', 'config', 'AGENTS.md'), 'utf8');
+      assert.ok(!legacyGemini.includes('KONOHA-CONTRACT-START') && !legacyGemini.includes('KONOHA-START'), '~/.gemini/config/GEMINI.md must not retain Konoha duplicate block');
+      assert.ok(legacyGemini.includes('User Note'), '~/.gemini/config/GEMINI.md must preserve user prose outside markers');
+      assert.ok(!legacyAgents.includes('KONOHA-CONTRACT-START') && !legacyAgents.includes('KONOHA-START'), '~/.gemini/config/AGENTS.md must not retain Konoha duplicate block');
+    } finally {
+      fs.rmSync(tmpCheckDir, { recursive: true, force: true });
+    }
+
+    console.log(`✓ budget check: manifest ${manifest.bytes} B, contract head ${contractHead.bytes} B, skill entry ${skillEntry.bytes} B, Gate 1 + Q1 clean`);
     return report;
   }
 

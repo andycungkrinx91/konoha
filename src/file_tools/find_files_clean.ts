@@ -1,13 +1,13 @@
 /**
- * src/file_tools/find_files_clean.ts — thin re-export delegating to `@konoha/domain`.
+ * src/file_tools/find_files_clean.ts — thin re-export delegating to `@konoha/domain/file_tools/find_files_clean`.
  */
 
-import type * as DomainApi from '@konoha/domain';
+import type * as DomainFindFilesApi from '@konoha/domain/file_tools/find_files_clean';
 import { loadWorkspacePackage } from '../workspace_pkg';
 
-const domain = loadWorkspacePackage<typeof DomainApi>('@konoha/domain', 'domain');
+const mod = loadWorkspacePackage<typeof DomainFindFilesApi>('@konoha/domain/file_tools/find_files_clean', 'domain');
 
 export const {
   findFilesClean,
   run
-} = domain.fileToolsFindFilesClean;
+} = mod;

@@ -216,6 +216,33 @@ function injectManagedConfig(
   return result;
 }
 
+function removeManagedConfigRegion(
+  filePath: string,
+  marker = 'KONOHA',
+  options: InjectManagedConfigOptions = {}
+): { existed: boolean; changed: boolean } {
+  if (!filePath || !fs.existsSync(filePath)) {
+    return { existed: false, changed: false };
+  }
+  const original = fs.readFileSync(filePath, 'utf8');
+  const startMarker = `<!-- ${marker}-START -->`;
+  const endMarker = `<!-- ${marker}-END -->`;
+  const blockRe = new RegExp(`\\n?${startMarker}[\\s\\S]*?${endMarker}\\n?`, 'g');
+  let cleaned = stripLegacyKonohaPreamble(original).replace(blockRe, '\n\n');
+  if (cleaned === original) {
+    return { existed: true, changed: false };
+  }
+  const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
+  backupMgr.ensureBackupBeforeModify(filePath, {
+    client: (options.client as string) || 'antigravity',
+    scope: (options.scope as string) || 'global',
+    ...options
+  });
+  cleaned = cleaned.replace(/\n{3,}/g, '\n\n').trim();
+  fs.writeFileSync(filePath, cleaned ? `${cleaned}\n` : '', 'utf8');
+  return { existed: true, changed: true };
+}
+
 function isProtectedUserPath(targetPath: unknown): boolean {
   if (!targetPath || typeof targetPath !== 'string') return false;
   const normalized = path.resolve(targetPath).replace(/\\/g, '/');
@@ -354,15 +381,11 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
   try {
     const geminiConfigMdPath = path.join(effectiveHome, '.gemini', 'config', 'GEMINI.md');
     const geminiConfigAgentsMdPath = path.join(effectiveHome, '.gemini', 'config', 'AGENTS.md');
-    if (fs.existsSync(geminiConfigMdPath)) {
-      fs.writeFileSync(geminiConfigMdPath, injectManagedConfig(geminiConfigMdPath, generateGeminiMd(agents), 'KONOHA', { client: 'antigravity', scope: 'global', home: effectiveHome }), 'utf8');
-    }
-    if (fs.existsSync(geminiConfigAgentsMdPath)) {
-      fs.writeFileSync(geminiConfigAgentsMdPath, injectManagedConfig(geminiConfigAgentsMdPath, generateAgentsMd(agents), 'KONOHA', { client: 'antigravity', scope: 'global', home: effectiveHome }), 'utf8');
-    }
+    removeManagedConfigRegion(geminiConfigMdPath, 'KONOHA', { client: 'antigravity', scope: 'global', home: effectiveHome });
+    removeManagedConfigRegion(geminiConfigAgentsMdPath, 'KONOHA', { client: 'antigravity', scope: 'global', home: effectiveHome });
   } catch (err) {
     if (err instanceof Error && /backup/i.test(err.message)) throw err;
-    require('@konoha/kernel').swallow(err, 'agent_deployer:writeGeminiConfigMd');
+    require('@konoha/kernel').swallow(err, 'agent_deployer:stripGeminiConfigDuplicates');
     configFailures.push({ client: 'antigravity', error: err instanceof Error ? err.message : String(err) });
   }
 
@@ -428,6 +451,7 @@ export {
   generateAgentsMd,
   getCliVersion,
   injectManagedConfig,
+  removeManagedConfigRegion,
   stripLegacyKonohaPreamble,
   isProtectedUserPath,
   cleanObsoleteAgentDirs,

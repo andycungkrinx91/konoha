@@ -1094,6 +1094,15 @@ is byte-identical. `src/agent_contract.ts` builds it from constants and the clie
 interpolated. The test hashes two builds per client, asserts marker framing, rejects dates, clock times, uuids, pids,
 and per-request ids, and checks that a re-deploy over an existing block reproduces the same bytes.
 
+### 4. Router Lazy-Subpath Isolation, Anti-Bloat & Permanent Konoha Goals
+
+| Pillar | Enforced Mechanism | Guardrail Verification |
+|---|---|---|
+| **Router & `read_file_head` Isolation** | `src/file_tools/*.ts` load narrow `@konoha/domain/file_tools/*` subpaths; `src/mcp/manifest.ts` caches `loadManifest()` and indexes tool schemas in a `Map`; `src/file_tools_router_paths.ts` uses `@konoha/primitives` plus `@konoha/kernel/swallowed_error` and lazy `@konoha/kernel/runtime_state`; `prepareToolCall` skips loading `src/mcp/genin_guard.ts` unless a guarded tool or explicit `agent` override is active; `packages/domain/src/file_tools/read_file_head.ts` reuses a shared read buffer. | `tests/test_konoha_goals_guardrails.ts`, `scripts/bench_migration.ts` |
+| **Cross-Client Anti-Bloat (`Q1`–`Q3`)** | `removeManagedConfigRegion` (`src/agent_deployer.ts`, `src/antigravity_manager.ts`) strips Konoha markers from `~/.gemini/config/GEMINI.md` and `~/.gemini/config/AGENTS.md` while keeping user prose outside markers; `src/codex_manager.ts` strips duplicate contract text from `CODEX.md`; `GATE1_COMPACT_PLAN_THRESHOLD = 300` (`src/mcp/gate_payload.ts`, `src/mcp/hitl_picker.ts`, `src/mcp/workflow_gates.ts`) compacts Gate 1 payloads whenever `plan_path` exists. | `scripts/measure_context_budget.ts --check`, `tests/test_token_envelope_budget.ts` |
+| **Cognitive & Discipline Parity** | `packages/kernel/src/context_budget.ts` preserves `[plan-ref:middle-anchor]` and `[plan-ref:tail-anchor]` anchors; `src/mcp/discipline_contract.ts` binds `ASD-STE100` deterministic prose and `i-have-adhd` pacing (`Step X of Y`, `<= 5` list items, next runnable action). | `tests/test_i_have_adhd_skill.ts`, `tests/test_konoha_goals_guardrails.ts` |
+| **Orchestration, Security & Timeouts** | All 8 client harnesses enforce Tier A secret guardrails and Zero-Leakage Vault isolation; idle `@advisor` stays bounded at `<= 8,192` tokens/turn; fixed operation timeouts (`1800 s` embed/migrate, `3600 s` installer/CI) and `SQLITE_NOTADB` auto-recovery stay locked; final delivery requires `100/100` Anti-Slop, `< 3%` ZeroGPT docs, and `@kage >= 98%` confidence. | `tests/test_fixed_operation_timeouts.ts`, `tests/test_vault_perimeter_phase1.ts` |
+
 ### 📚 Official LangGraph.js Documentation Citations
 
 All research and architectural mappings in this specification are grounded in official LangGraph.js / LangChain documentation and specifications:
