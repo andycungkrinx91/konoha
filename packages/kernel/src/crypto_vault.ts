@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
+import { spawnSync } from 'child_process';
 import { zeroBuffer, zeroBuffers } from '@konoha/primitives';
 import {
   PREFIX_V3,
@@ -35,7 +36,8 @@ let cachedLegacyMasterInput: string | null = null;
 const autoCreatedSecretPaths = new Set<string>();
 const MEMORY_VAULT_KEY_DIR = path.join(os.tmpdir(), `konoha-vault-mem-${process.pid}`);
 
-const KNOWN_SECRET_TABLES = ['vault_credentials', 'bridges', 'webhooks', 'telegram_config'];
+const SHARED_SECRET_TABLES = ['bridges', 'webhooks', 'telegram_config'] as const;
+const KNOWN_SECRET_TABLES = ['vault_credentials', ...SHARED_SECRET_TABLES];
 const NON_SECRET_CORPUS_TABLES = new Set([
   'skills',
   'skill_chunks',
@@ -86,10 +88,33 @@ function getSaltFilePath(dbPath?: string): string {
   return path.join(path.dirname(getKeyFilePath(dbPath)), '.vault_salt');
 }
 
+function restrictWindowsFileAcl(filePath: string): void {
+  if (process.platform !== 'win32') return;
+  try {
+    const user = os.userInfo().username || process.env.USERNAME || '';
+    if (!user) return;
+    const sysRoot = process.env.SystemRoot || 'C:\\Windows';
+    const icaclsBin = path.join(sysRoot, 'System32', 'icacls.exe');
+    spawnSync(icaclsBin, [filePath, '/inheritance:r', '/grant:r', `${user}:(F)`], {
+      shell: false,
+      stdio: 'ignore'
+    });
+  } catch (err) {
+    process.emitWarning(
+      `konoha: failed to apply Windows ACL to ${filePath}: ${err instanceof Error ? err.message : String(err)}`,
+      'KonohaVaultWarning'
+    );
+  }
+}
+
 function _readValidatedHexSecretFile(filePath: string, byteLength: number, label: 'key' | 'salt'): Buffer {
   const expectedHexLength = byteLength * 2;
   let raw: string;
   try {
+    const stat = fs.lstatSync(filePath);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      throw new Error(`Refusing symbolic link or non-regular ${label} file`);
+    }
     raw = fs.readFileSync(filePath, 'utf8').trim();
   } catch (err) {
     throw new Error(`Crypto vault ${label} unavailable: failed to read ${filePath}: ${err instanceof Error ? err.message : String(err)}`);
@@ -312,8 +337,10 @@ function _getOrCreateHexSecretFile(
     const secret = crypto.randomBytes(byteLength);
     try {
       fs.writeFileSync(filePath, secret.toString('hex') + '\n', { flag: 'wx', mode: 0o600 });
-      // Ensure strict 0600 on POSIX regardless of process umask.
-      if (process.platform !== 'win32') {
+      // Ensure strict 0600 on POSIX regardless of process umask, and user-only ACL on Windows.
+      if (process.platform === 'win32') {
+        restrictWindowsFileAcl(filePath);
+      } else {
         fs.chmodSync(filePath, 0o600);
       }
       autoCreatedSecretPaths.add(path.resolve(filePath));
@@ -487,6 +514,55 @@ function _decryptDetailed(str: string): DecryptDetailedResult {
   );
 }
 
+function _encryptPlaintextWithKey(plaintext: string, vaultKey: Buffer): string {
+  const salt = crypto.randomBytes(16);
+  const iv = crypto.randomBytes(IV_LENGTH);
+  const plainBuf = Buffer.from(plaintext, 'utf8');
+  let key: Buffer | null = null;
+  try {
+    key = _deriveV2Key(vaultKey, salt);
+    const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
+    const ciphertext = Buffer.concat([cipher.update(plainBuf), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `${PREFIX_V2}${salt.toString('hex')}:${iv.toString('hex')}:${tag.toString('hex')}:${ciphertext.toString('hex')}`;
+  } finally {
+    zeroBuffers(salt, key, iv, plainBuf);
+  }
+}
+
+function encryptSecretWithKey(plainText: unknown, vaultKey: Buffer): string {
+  if (plainText === null || plainText === undefined || plainText === '') {
+    return '';
+  }
+  return _encryptPlaintextWithKey(String(plainText), vaultKey);
+}
+
+function decryptSecretWithKey(cipherText: unknown, vaultKey: Buffer): string {
+  if (cipherText === null || cipherText === undefined || cipherText === '') {
+    return '';
+  }
+  const str = String(cipherText);
+  if (!isEncrypted(str)) {
+    return str;
+  }
+  if (str.startsWith(PREFIX_V3)) {
+    throw new Error('Crypto vault key unavailable or corrupted: enc:v3 payload requires decryptSecretWithAad with matching AAD');
+  }
+  const envelope = _parseEncryptedEnvelope(str);
+  if (!envelope) {
+    throw new Error('Crypto vault key unavailable or corrupted: malformed encrypted payload');
+  }
+  try {
+    return _decryptEnvelopeWithKey(envelope, vaultKey);
+  } catch (err) {
+    throw new Error(
+      `Crypto vault key unavailable or corrupted: ${err instanceof Error ? err.message : String(err)}`
+    );
+  } finally {
+    zeroBuffers(envelope.salt, envelope.iv, envelope.tag, envelope.ciphertext);
+  }
+}
+
 function encryptSecret(plainText: unknown): string {
   if (plainText === null || plainText === undefined || plainText === '') {
     return '';
@@ -501,20 +577,7 @@ function encryptSecret(plainText: unknown): string {
     str = plaintext;
   }
 
-  const vaultKey = getVaultKey();
-  const salt = crypto.randomBytes(16);
-  const iv = crypto.randomBytes(IV_LENGTH);
-  const plainBuf = Buffer.from(str, 'utf8');
-  let key: Buffer | null = null;
-  try {
-    key = _deriveV2Key(vaultKey, salt);
-    const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-    const ciphertext = Buffer.concat([cipher.update(plainBuf), cipher.final()]);
-    const tag = cipher.getAuthTag();
-    return `${PREFIX_V2}${salt.toString('hex')}:${iv.toString('hex')}:${tag.toString('hex')}:${ciphertext.toString('hex')}`;
-  } finally {
-    zeroBuffers(salt, key, iv, plainBuf);
-  }
+  return _encryptPlaintextWithKey(str, getVaultKey());
 }
 
 function decryptSecret(cipherText: unknown): string {
@@ -564,11 +627,15 @@ function maskSecret(value: unknown, visibleCount = 8): string {
 
 export type { VaultAadCryptoOptions };
 export {
+  SHARED_SECRET_TABLES,
   getKeyFilePath,
   getSaltFilePath,
+  restrictWindowsFileAcl,
   isLegacyV1,
   encryptSecret,
   decryptSecret,
+  encryptSecretWithKey,
+  decryptSecretWithKey,
   buildVaultCredentialAad,
   encryptSecretWithAad,
   decryptSecretWithAad,

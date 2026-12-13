@@ -444,6 +444,9 @@ async function handleCliRotate(args: string[]): Promise<void> {
 }
 
 async function handleCliRekey(): Promise<void> {
+  if (process.env.KONOHA_MASTER_KEY && process.env.KONOHA_MASTER_KEY.trim().length > 0) {
+    failCli('VAULT_REKEY_FORBIDDEN: Cannot rekey vault while KONOHA_MASTER_KEY is set; environment owns the master key.');
+  }
   const status = getVaultKeyStatus();
   const oldKey = resolveVaultMasterKey();
   let newKey: Buffer | null = null;
@@ -451,15 +454,19 @@ async function handleCliRekey(): Promise<void> {
     if (status.mode === 'passphrase') {
       const nextPass = await promptLib.askSecretMasked('Enter new vault master passphrase: ');
       const confirmPass = await promptLib.askSecretMasked('Confirm new vault master passphrase: ');
+      if (!nextPass) failCli('Vault passphrase must be a non-empty string.');
       if (nextPass !== confirmPass) failCli('Passphrases do not match.');
-      initializePassphraseMode(nextPass);
-      newKey = resolveVaultMasterKey();
-    } else {
-      newKey = crypto.randomBytes(32);
-      const keyPath = getKeyFilePath();
-      fs.writeFileSync(keyPath, newKey.toString('hex'), { encoding: 'utf8', mode: 0o600 });
+      const { rekeyedCount } = rekeyVaultCredentials(null, oldKey, null, {
+        mode: 'passphrase',
+        newPassphrase: nextPass
+      });
+      format.success(`Atomically rekeyed ${rekeyedCount} credential(s).`);
+      return;
     }
-    const { rekeyedCount } = rekeyVaultCredentials(null, oldKey, newKey);
+    newKey = crypto.randomBytes(32);
+    const { rekeyedCount } = rekeyVaultCredentials(null, oldKey, newKey, {
+      mode: status.mode
+    });
     format.success(`Atomically rekeyed ${rekeyedCount} credential(s).`);
   } finally {
     zeroBuffers(oldKey, newKey);
@@ -469,12 +476,19 @@ async function handleCliRekey(): Promise<void> {
 async function handleCliUnlock(args: string[]): Promise<void> {
   assertNoSecretCliFlags(args);
   const ttlMinRaw = getFlagValue(args, '--ttl-min');
-  const ttlMs = ttlMinRaw ? Number(ttlMinRaw) * 60_000 : undefined;
+  const ttlMs = ttlMinRaw !== undefined ? Number(ttlMinRaw) * 60_000 : undefined;
+  if (ttlMs !== undefined && (!Number.isFinite(ttlMs) || ttlMs <= 0)) {
+    failCli('Invalid --ttl-min value: must be a positive number.');
+  }
   const passphrase = await promptLib.askSecretMasked('Enter vault master passphrase: ');
-  const status = hasFlag(args, '--init') || !getVaultKeyStatus().initialized
-    ? initializePassphraseMode(passphrase, { ttlMs })
-    : unlockVaultWithPassphrase(passphrase, { ttlMs });
-  format.success(`Vault unlocked (mode=${status.mode}, expires=${status.lockExpiresAt || 'n/a'}).`);
+  try {
+    const status = hasFlag(args, '--init') || !getVaultKeyStatus().initialized
+      ? initializePassphraseMode(passphrase, { ttlMs })
+      : unlockVaultWithPassphrase(passphrase, { ttlMs });
+    format.success(`Vault unlocked (mode=${status.mode}, expires=${status.lockExpiresAt || 'n/a'}).`);
+  } catch (err) {
+    failCli(err instanceof Error ? err.message : String(err));
+  }
 }
 
 function handleCliPolicy(args: string[]): void {

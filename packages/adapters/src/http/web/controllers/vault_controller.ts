@@ -467,7 +467,12 @@ async function handleUnlockVault(
     return sendJson(res, 200, { ok: true, status: formatFullVaultStatus(keyStatus) });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (/VAULT_INVALID_PASSPHRASE/i.test(msg)) {
+    const isInvalidPassphrase = /VAULT_INVALID_PASSPHRASE/i.test(msg);
+    const isConflictInit = /VAULT_ALREADY_INITIALIZED|VAULT_MODE_SWITCH_REQUIRES_REKEY/i.test(msg);
+    const isBadInitOrState = wantInit
+      || /VAULT_NOT_INITIALIZED|VAULT_INVALID_INPUT|VAULT_INVALID_STATE|Refusing symbolic link|Vault passphrase must be/i.test(msg);
+
+    if (isInvalidPassphrase || isConflictInit || isBadInitOrState) {
       const updatedIp = [...recentIp, nowMs];
       const updatedGlobal = [...recentGlobal, nowMs];
       unlockFailureLog.set(ipBucket, updatedIp);
@@ -476,14 +481,19 @@ async function handleUnlockVault(
       recordVaultAudit(null, {
         credentialName: '_vault',
         kind: '',
-        toolName: 'web_ui_unlock',
-        commandSummary: 'unlock vault passphrase verification failed',
+        toolName: wantInit ? 'web_ui_unlock_init' : 'web_ui_unlock',
+        commandSummary: wantInit
+          ? 'initialize vault passphrase mode rejected'
+          : 'unlock vault passphrase verification failed',
         actorClient: 'web_ui',
         actorAgent: 'human',
         decision: 'denied',
-        errorSummary: 'VAULT_INVALID_PASSPHRASE'
+        errorSummary: isConflictInit
+          ? 'VAULT_INIT_CONFLICT'
+          : (isInvalidPassphrase ? 'VAULT_INVALID_PASSPHRASE' : 'VAULT_UNLOCK_REJECTED')
       });
-      const status = count >= UNLOCK_MAX_FAILURES ? 429 : 401;
+      const baseStatus = isInvalidPassphrase ? 401 : (isConflictInit ? 409 : 400);
+      const status = count >= UNLOCK_MAX_FAILURES ? 429 : baseStatus;
       return sendJson(res, status, {
         ok: false,
         error: status === 429

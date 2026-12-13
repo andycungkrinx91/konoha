@@ -524,3 +524,113 @@ test('Policies, cascade delete, audit redaction, schema v11 -> v12 upgrade, and 
     rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('C2 fail-closed os_keychain reads refuse overwrite on locked error or existing enc:v3: rows', () => {
+  const { tmpDir, dbPath, conn } = createIsolatedDb('konoha-vault-c2-');
+  const originalKey = crypto.randomBytes(32);
+  try {
+    kernel.createVaultCredential(
+      conn,
+      { name: 'kc-protected', kind: 'token', payload: { token: 'kc-secret-token' } },
+      { key: originalKey, dbPath }
+    );
+    conn.close();
+
+    let writeCalled = false;
+    const lockedAdapter = {
+      isAvailable: () => true,
+      readMasterKey: () => { throw new Error('VAULT_KEYCHAIN_LOCKED: keychain locked'); },
+      writeMasterKey: () => { writeCalled = true; }
+    };
+    assert.throws(
+      () => kernel.resolveVaultMasterKey({ dbPath, mode: 'os_keychain', keychainAdapter: lockedAdapter }),
+      /VAULT_KEYCHAIN_LOCKED/
+    );
+    assert.equal(writeCalled, false, 'Transient keychain error must never trigger writeMasterKey');
+
+    const missingKeyAdapter = {
+      isAvailable: () => true,
+      readMasterKey: () => null,
+      writeMasterKey: () => { writeCalled = true; }
+    };
+    assert.throws(
+      () => kernel.resolveVaultMasterKey({ dbPath, mode: 'os_keychain', keychainAdapter: missingKeyAdapter }),
+      /VAULT_KEYCHAIN_MISSING_KEY/
+    );
+    assert.equal(writeCalled, false, 'Missing keychain key with enc:v3: rows must refuse regeneration');
+  } finally {
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('M6 KDF params (32768 new + 16384 legacy fallback), L4a symlinked mode file, and L5 policy guard', () => {
+  const { tmpDir, dbPath, conn } = createIsolatedDb('konoha-vault-m6-l4a-l5-');
+  const key = crypto.randomBytes(32);
+  try {
+    // M6: New passphrase verifier persists { N: 32768, r: 8, p: 1 }
+    const pass = 'kdf-upgrade-passphrase-2026';
+    kernel.initializePassphraseMode(pass, { dbPath, ttlMs: 30_000 });
+    const verifierPath = kernel.getPassphraseVerifierPath(dbPath);
+    const persisted = JSON.parse(fs.readFileSync(verifierPath, 'utf8')) as {
+      kdf?: { N: number; r: number; p: number };
+    };
+    assert.deepEqual(persisted.kdf, { N: 32768, r: 8, p: 1 });
+
+    // M6: Legacy verifier missing kdf still unlocks with { N: 16384, r: 8, p: 1 }
+    const legacyDir = path.join(tmpDir, 'legacy-kdf');
+    fs.mkdirSync(legacyDir, { recursive: true });
+    const legacyDb = path.join(legacyDir, 'konoha.db');
+    const legacySalt = crypto.randomBytes(32);
+    const legacyKek = crypto.scryptSync(pass, legacySalt, 32, { N: 16384, r: 8, p: 1 });
+    const legacyVerify = crypto.createHmac('sha256', legacyKek).update('konoha-vault-passphrase-verify-v1').digest('hex');
+    fs.writeFileSync(
+      kernel.getPassphraseVerifierPath(legacyDb),
+      JSON.stringify({
+        version: 1,
+        mode: 'passphrase',
+        saltHex: legacySalt.toString('hex'),
+        verifyHashHex: legacyVerify,
+        ttlMs: 60_000
+      }),
+      { mode: 0o600 }
+    );
+    const legacyStatus = kernel.unlockVaultWithPassphrase(pass, { dbPath: legacyDb });
+    assert.equal(legacyStatus.locked, false);
+
+    // L4a: Symlinked .vault_key_mode.json must be rejected
+    const symDir = path.join(tmpDir, 'sym-mode');
+    fs.mkdirSync(symDir, { recursive: true });
+    const symDb = path.join(symDir, 'konoha.db');
+    const targetMode = path.join(tmpDir, 'evil-mode.json');
+    fs.writeFileSync(targetMode, JSON.stringify({ version: 1, mode: 'sidecar' }), 'utf8');
+    fs.symlinkSync(targetMode, path.join(symDir, '.vault_key_mode.json'));
+    assert.throws(() => kernel.getVaultKeyStatus({ dbPath: symDb }), /symbolic link/i);
+
+    // L5: Cross-credential upsertVaultPolicy ID collision must throw VAULT_POLICY_CONFLICT
+    kernel.createVaultCredential(conn, { name: 'cred-one', kind: 'token', payload: { token: 'tok-1' } }, { key });
+    kernel.createVaultCredential(conn, { name: 'cred-two', kind: 'token', payload: { token: 'tok-2' } }, { key });
+    const polOne = kernel.upsertVaultPolicy(conn, {
+      id: 'shared-policy-id',
+      credentialName: 'cred-one',
+      toolName: 'http',
+      commandPattern: 'GET *'
+    });
+    assert.throws(
+      () =>
+        kernel.upsertVaultPolicy(conn, {
+          id: polOne.id,
+          credentialName: 'cred-two',
+          toolName: 'curl',
+          commandPattern: '*'
+        }),
+      /VAULT_POLICY_CONFLICT/
+    );
+    const credOnePolicies = kernel.listVaultPolicies(conn, 'cred-one');
+    assert.equal(credOnePolicies.length, 1);
+    assert.equal(credOnePolicies[0].toolName, 'http');
+  } finally {
+    kernel.resetVaultKeyProviderState();
+    conn.close();
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
+  }
+});
