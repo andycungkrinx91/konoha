@@ -5,6 +5,7 @@
  * for Konoha skills/references (`skill_chunks` table).
  */
 
+import { FIXED_EMBED_TIMEOUT_SECONDS, formatOperationTimeoutHandling } from '@konoha/primitives';
 import { VECTOR_DIMENSION, initVectorTableIfSupported, type VectorConnectionLike } from './vector_extension.js';
 import {
   _EMBED_CACHE,
@@ -36,6 +37,7 @@ export interface BackfillProgress {
   done: number;
   total: number;
   stage: string;
+  timeoutHandling?: string;
 }
 
 interface ExistingChunkRow {
@@ -365,7 +367,7 @@ async function _flushBackfillGroup(
 async function backfillAllEmbeddings(
   conn: BackfillConnectionLike,
   forceRebuild = false,
-  maxTimeSeconds = 180.0,
+  maxTimeSeconds = FIXED_EMBED_TIMEOUT_SECONDS,
   onProgress: ((progress: BackfillProgress) => void) | null = null
 ): Promise<number> {
   if (!isSemanticSearchEnabled()) return 0;
@@ -471,7 +473,27 @@ async function backfillAllEmbeddings(
   }
 
   const truncated = processedSkills < totalSkills;
-  report(processedSkills, totalSkills, truncated ? 'time budget reached' : 'finalizing');
+  const timeoutHandling = (truncated || budgetExceeded)
+    ? formatOperationTimeoutHandling({
+        operation: 'embed',
+        timeoutSeconds: maxTimeSeconds > 0 ? maxTimeSeconds : FIXED_EMBED_TIMEOUT_SECONDS,
+        committedChunks: totalChunks,
+        resumeCommand: 'konoha migrate --rebuild-embeddings'
+      })
+    : undefined;
+  if (timeoutHandling) {
+    process.stderr.write(`${timeoutHandling}\n`);
+  }
+  if (typeof onProgress === 'function') {
+    try {
+      onProgress({
+        done: processedSkills,
+        total: totalSkills,
+        stage: truncated ? 'time budget reached' : 'finalizing',
+        ...(timeoutHandling ? { timeoutHandling } : {})
+      });
+    } catch (_) { /* a broken reporter must never abort embedding */ }
+  }
 
   if (writtenChunks > 0) initVectorTableIfSupported(conn);
   return totalChunks;

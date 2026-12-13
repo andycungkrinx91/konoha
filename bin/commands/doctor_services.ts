@@ -30,7 +30,7 @@ interface McpConfigLike {
   [key: string]: unknown;
 }
 const agentManager = require('../../src/agent_manager');
-const { fileExists } = require('@konoha/kernel');
+const { fileExists, dbRecovery } = require('@konoha/kernel');
 const {
   HOME,
   DB_PATH,
@@ -103,22 +103,76 @@ function readSchemaVersion(): number | null {
   }
 }
 
+function _recoverOrFailCorruptDatabase(
+  context: DoctorContext,
+  failureReason: string,
+  appVersion: string,
+  expectedSchemaVersion: number
+): void {
+  const recovered = dbRecovery.autoRecoverIfNeeded(DB_PATH);
+  const postIntegrity = recovered ? dbRecovery.checkIntegrity(DB_PATH) : { ok: false };
+  if (!recovered || !postIntegrity.ok) {
+    const hint = dbRecovery.buildSqliteNotADbRecoveryHint(DB_PATH);
+    context.record('Database File (konoha.db)', 'FAILED', `${failureReason}. ${hint}`);
+    context.markError();
+    return;
+  }
+  try {
+    const recoveredVersion = readSchemaVersion();
+    context.incrementRepairs();
+    if (recoveredVersion !== expectedSchemaVersion) {
+      context.record(
+        'Database File (konoha.db)',
+        'WARN',
+        `Recovered from verified backup at schema ${recoveredVersion} (expected ${expectedSchemaVersion}), app ${appVersion} — run konoha migrate`
+      );
+      return;
+    }
+    context.record(
+      'Database File (konoha.db)',
+      'REPAIRED',
+      `Recovered from verified backup (schema ${recoveredVersion}, app ${appVersion})`
+    );
+  } catch (postErr) {
+    const hint = dbRecovery.buildSqliteNotADbRecoveryHint(DB_PATH);
+    context.record('Database File (konoha.db)', 'FAILED', `Post-recovery schema unreadable (${messageOf(postErr)}). ${hint}`);
+    context.markError();
+  }
+}
+
 async function checkDatabaseAndMigrations(context: DoctorContext): Promise<void> {
   if (fileExists(DB_PATH)) {
     const { CURRENT_SCHEMA_VERSION } = require('@konoha/kernel').dbSchemaFacade;
     const appVersion = require(path.join(require('@konoha/kernel').resolvePackageRoot(__dirname), 'package.json')).version;
-    let detail = `schema ${CURRENT_SCHEMA_VERSION}, app ${appVersion}`;
-    try {
-      const actual = readSchemaVersion();
-      if (actual !== CURRENT_SCHEMA_VERSION) {
-        detail = `schema ${actual} (expected ${CURRENT_SCHEMA_VERSION}), app ${appVersion} — run konoha migrate`;
-        context.record('Database File (konoha.db)', 'WARN', detail);
-        return;
+    const integrity = dbRecovery.checkIntegrity(DB_PATH);
+    let schemaVersion: number | null = null;
+    let schemaErrMsg: string | null = null;
+
+    if (integrity.ok) {
+      try {
+        schemaVersion = readSchemaVersion();
+      } catch (err) {
+        schemaErrMsg = messageOf(err);
       }
-    } catch (err) {
-      detail += ` (schema unreadable: ${messageOf(err)})`;
     }
-    context.record('Database File (konoha.db)', 'HEALTHY', detail);
+
+    if (!integrity.ok || schemaErrMsg !== null) {
+      const failureReason = !integrity.ok
+        ? `${integrity.status}: ${(integrity.details || []).join('; ') || 'integrity check failed'}`
+        : `schema unreadable: ${schemaErrMsg}`;
+      _recoverOrFailCorruptDatabase(context, failureReason, appVersion, CURRENT_SCHEMA_VERSION);
+      return;
+    }
+
+    if (schemaVersion !== CURRENT_SCHEMA_VERSION) {
+      context.record(
+        'Database File (konoha.db)',
+        'WARN',
+        `schema ${schemaVersion} (expected ${CURRENT_SCHEMA_VERSION}), app ${appVersion} — run konoha migrate`
+      );
+      return;
+    }
+    context.record('Database File (konoha.db)', 'HEALTHY', `schema ${CURRENT_SCHEMA_VERSION}, app ${appVersion}`);
     return;
   }
 

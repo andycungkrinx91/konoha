@@ -10,6 +10,7 @@ const {
 } = require('@konoha/kernel');
 
 const { getConfigValue } = require('./config_defaults');
+const { FIXED_INSTALLER_TIMEOUT_MS } = require('@konoha/primitives');
 const { buildWinCmdInvocation } = require('./runtime_shims');
 const { resolveCompatibleNodeEnv } = require('../../src/deploy_utils');
 
@@ -28,6 +29,7 @@ export interface InstallAttempt {
   error?: string;
   rawOutput?: string;
   permissionDenied?: boolean;
+  timedOut?: boolean;
 }
 
 export interface InstallRetryVariant {
@@ -42,7 +44,7 @@ const PNPM_BIN_DIR_PATH_RE = /ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH|ERR_PNPM_NO_GL
 const PNPM_MATURE_AGE_RE = /ERR_PNPM_NO_MATURE_MATCHING_VERSION|minimumReleaseAge/i;
 const NETWORK_TIMEOUT_RE = /TimeoutError|aborted due to timeout|ETIMEDOUT|ESOCKETTIMEDOUT|ECONNRESET|ERR_PNPM_FETCH_|error \(23\)/i;
 
-export const PM_FETCH_TIMEOUT_MS = 1800000;
+export const PM_FETCH_TIMEOUT_MS = FIXED_INSTALLER_TIMEOUT_MS;
 export const PM_FETCH_RETRIES = 5;
 export const PM_FETCH_RETRY_MIN_MS = 10000;
 export const PM_FETCH_RETRY_MAX_MS = 120000;

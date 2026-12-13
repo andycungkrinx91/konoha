@@ -1768,7 +1768,7 @@ lives in `docs/SecurityCompliance/`, and the interesting findings there concern 
 
 ### 16.2 Configuration keys
 
-`~/.konoha/config.json`, read at call time (no caching), so `konoha config set` takes effect immediately. The 72 keys
+`~/.konoha/config.json`, read at call time (no caching), so `konoha config set` takes effect immediately. The 73 keys
 declared in `bin/lib/config_defaults.ts` are the compiled defaults; the table lists the ones you are likely to tune.
 `konoha config list` prints only the keys actually present in the file — a key you never set still reads its default
 from code, and `konoha config get <key>` shows which of the two answered.
@@ -1779,8 +1779,9 @@ from code, and `konoha config get <key>` shows which of the two answered.
 | `gateway_port` | `19999` | model gateway |
 | `bridge_port` | `1313` | bridge router |
 | `nine_router_port` | `20128` | 9router integration |
-| `migrate_time_budget_seconds` | `1800` | embedding backfill budget |
-| `install_build_migrate_timeout_ms` | `1800000` | install/upgrade/migrate watchdog (1800s) |
+| `migrate_time_budget_seconds` | `1800` | embedding backfill and migrate budget (1800s) |
+| `install_timeout_ms` | `3600000` | installer package-manager timeout (3600s) |
+| `install_build_migrate_timeout_ms` | `3600000` | install/upgrade/build watchdog (3600s) |
 | `inference_timeout_ms` | `900000` | model call |
 | `stream_timeout_ms` | `300000` | streamed call |
 | `git_timeout_ms` | `30000` | git operations |

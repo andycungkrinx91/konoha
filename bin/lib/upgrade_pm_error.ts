@@ -1,4 +1,5 @@
 import { messageOf } from './cli_types.js';
+import { FIXED_INSTALLER_TIMEOUT_SECONDS, formatOperationTimeoutHandling, isTimeoutError } from '@konoha/primitives';
 
 export interface SpawnFailureInfo {
   status?: number | null;
@@ -32,4 +33,17 @@ export function extractPackageManagerError(res: SpawnFailureInfo): string {
   const unique = Array.from(new Set(errLines.length > 0 ? errLines : pool.slice(-2)));
   const joined = unique.slice(0, 3).join(' | ');
   return joined.length > 360 ? `${joined.slice(0, 357)}...` : joined;
+}
+
+export function isPackageManagerTimeout(res: SpawnFailureInfo, extractedError?: string): boolean {
+  return isTimeoutError(res.error) || res.signal === 'SIGTERM' || isTimeoutError(extractedError);
+}
+
+export function formatUpgradeTimeoutHandling(detail?: string | null): string {
+  return formatOperationTimeoutHandling({
+    operation: 'installer',
+    timeoutSeconds: FIXED_INSTALLER_TIMEOUT_SECONDS,
+    detail: detail || undefined,
+    resumeCommand: 'konoha upgrade --yes'
+  });
 }

@@ -6,7 +6,8 @@ const path = require("path");
 const { spawnSync } = require("child_process");
 const { swallow } = require("@konoha/kernel");
 
-const { HOME, SKILLS_DB_DIR, UI_PORT, INSTALL_BUILD_MIGRATE_TIMEOUT_MS } = require("../lib/paths");
+const { HOME, SKILLS_DB_DIR, UI_PORT, INSTALLER_TIMEOUT_MS } = require("../lib/paths");
+const { FIXED_INSTALLER_TIMEOUT_MS } = require("@konoha/primitives");
 import { writeUpgradePendingMarker, clearUpgradePendingMarker, readUpgradePendingMarker } from "./upgrade_marker.js";
 const { C, log, warn, error, header, getCliVersion } = require("../lib/format");
 const { fileExists, confirmPrompt, KonohaProgressBar } = require("../lib/prompt");
@@ -19,7 +20,7 @@ const { stopActiveKonohaDaemons } = require("../lib/runtime_lifecycle");
 const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync: defaultRunForcedRuntimeSync, assertForcedRuntimeSync: defaultAssertForcedRuntimeSync, syncMigratedClientPaths: defaultSyncMigratedClientPaths, assertClientPathMigration: defaultAssertClientPathMigration, expandGlobalPackageRoots, parseSemver, semverCompare, isAlreadyCurrentRegistryRelease } = require("../lib/upgrade_verify");
 import type { PostUpgradeDeps } from '../lib/upgrade_verify.js';
 import { messageOf } from '../lib/cli_types.js';
-import { extractPackageManagerError } from '../lib/upgrade_pm_error.js';
+import { extractPackageManagerError, formatUpgradeTimeoutHandling, isPackageManagerTimeout } from '../lib/upgrade_pm_error.js';
 import { fetchJsonUrl, getLatestVersion, resolveTargetVersion } from '../lib/upgrade_registry.js';
 import {
   buildInstallRetryAttempts,
@@ -119,15 +120,11 @@ function tryInstallCandidate(pm: PmCandidate, args: string[], spawnOptions: Reco
       : spawnSync(pm.cmd, args, spawnOptions);
     if (res.status === 0) return { success: true };
     const raw = `${(res.stderr ?? '').toString()}\n${(res.stdout ?? '').toString()}`;
-    return {
-      success: false,
-      error: extractPackageManagerError(res),
-      rawOutput: raw,
-      permissionDenied: PERMISSION_DENIED_RE.test(raw)
-    };
+    const errMsg = extractPackageManagerError(res);
+    return { success: false, error: errMsg, rawOutput: raw, permissionDenied: PERMISSION_DENIED_RE.test(raw), timedOut: isPackageManagerTimeout(res, errMsg) };
   } catch (err) {
     const msg = messageOf(err);
-    return { success: false, error: msg, rawOutput: msg, permissionDenied: PERMISSION_DENIED_RE.test(msg) };
+    return { success: false, error: msg, rawOutput: msg, permissionDenied: PERMISSION_DENIED_RE.test(msg), timedOut: isPackageManagerTimeout({ error: err }, msg) };
   }
 }
 
@@ -172,22 +169,24 @@ function runCandidateWithRetries(
   return false;
 }
 
-function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, targetTag: string, isWin: boolean, pbar: UpgradeBar): { ok: boolean; error?: string | null; permissionDenied?: boolean } {
+function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, targetTag: string, isWin: boolean, pbar: UpgradeBar): { ok: boolean; error?: string | null; permissionDenied?: boolean; timedOut?: boolean } {
   const neutralCwd = resolveNeutralPmCwd();
   const spawnEnv = buildPmSpawnEnv();
   const spawnOptions: Record<string, unknown> = {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS,
+    timeout: INSTALLER_TIMEOUT_MS,
     env: spawnEnv,
     ...(neutralCwd ? { cwd: neutralCwd } : {}),
     windowsHide: true
   };
   const errors: string[] = [];
   let permissionDenied = false;
+  let timedOut = false;
   const recordFailure = (label: string, result: InstallAttempt) => {
     if (result.error) errors.push(`${label}: ${result.error}`);
     permissionDenied = permissionDenied || Boolean(result.permissionDenied);
+    timedOut = timedOut || Boolean(result.timedOut);
   };
 
   for (const pm of pmCandidates) {
@@ -205,7 +204,7 @@ function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, t
     const lastError = errors.length > 0 ? errors.join('; ') : null;
     pbar.stopPulse();
     pbar.logStep(lastError ? `Package manager note (${lastError})` : 'Package manager could not install the local tarball');
-    return { ok: false, error: lastError, permissionDenied };
+    return { ok: false, error: lastError, permissionDenied, timedOut };
   }
 
   const registryTarballUrl = buildRegistryTarballUrl(pkgTarget);
@@ -240,7 +239,7 @@ function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, t
   const lastError = errors.length > 0 ? errors.join('; ') : null;
   pbar.stopPulse();
   pbar.logStep(lastError ? `Package manager install failed (${lastError})` : 'Package manager install failed');
-  return { ok: false, error: lastError, permissionDenied };
+  return { ok: false, error: lastError, permissionDenied, timedOut };
 }
 
 function readCandidateFromPkgDir(pkgDir: string): { dir: string; version: string } | null {
@@ -594,10 +593,15 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
   pbar.start(`${C.cyan}[Stage 1/7]${C.reset} Backing up client configurations & detecting package manager...`);
   try {
     const backupSummary = executePreInstallBackup({ projectRoot: process.cwd() });
-    for (const line of (backupSummary.summaryLines || [])) {
-      pbar.logStep(line.trim());
+    for (const line of (backupSummary.summaryLines || [])) pbar.logStep(line.trim());
+    const dbMig = runTransactionalDatabaseMigration();
+    if (!dbMig?.ok) {
+      pbar.stopPulse();
+      error(`Database migration failed: ${dbMig?.reason || 'unknown database error'}`);
+      if (dbMig?.recoveryHint) warn(dbMig.recoveryHint);
+      process.exit(1);
     }
-    runTransactionalDatabaseMigration();
+    if (dbMig.recovered && dbMig.recoveryNotice) pbar.logStep(dbMig.recoveryNotice);
   } catch (backupErr) {
     pbar.stopPulse();
     error(`Pre-upgrade configuration backup verification failed: ${messageOf(backupErr)}`);
@@ -674,13 +678,14 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
       error(`  Then re-run: konoha upgrade --yes`);
     } else {
       if (pkgInstall.error) error(`  Last error: ${pkgInstall.error}`);
+      if (pkgInstall.timedOut) error(`  ${formatUpgradeTimeoutHandling(pkgInstall.error)}`);
       if (isWin && /EBUSY|resource busy|used by another process/i.test(String(pkgInstall.error || ''))) {
         error('  Files appear locked by a running process; close Konoha/IDE terminals, then:');
       }
       error('  Recovery: install directly, then re-run this command:');
-      error(`    pnpm add -g ${pkgTarget} --fetch-timeout=1800000 --network-concurrency=1`);
+      error(`    pnpm add -g ${pkgTarget} --fetch-timeout=${FIXED_INSTALLER_TIMEOUT_MS} --network-concurrency=1`);
       error(`    # or via npm:`);
-      error(`    npm install -g ${pkgTarget} --fetch-timeout=1800000 --maxsockets=1`);
+      error(`    npm install -g ${pkgTarget} --fetch-timeout=${FIXED_INSTALLER_TIMEOUT_MS} --maxsockets=1`);
       error('    konoha upgrade --yes');
     }
     process.exit(1);

@@ -19,7 +19,7 @@ const {
   SKILLS_DB_DIR,
   SERVER_PATH,
   USER_AGENTS_YAML_PATH,
-  INSTALL_BUILD_MIGRATE_TIMEOUT_MS,
+  MIGRATION_TIMEOUT_MS,
   UI_PORT,
   resolvePackagedSkillsDir
 } = require('../lib/paths');
@@ -364,6 +364,7 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
 
   const clientFlags = detectAllClientFlags(args);
   ensureCoreDirectories();
+  let dbMig: { ok?: boolean; code?: string; dbPath?: string; reason?: string; recoveryHint?: string; recovered?: boolean; recoveryNotice?: string };
   try {
     const backupSummary = executePreInstallBackup({
       projectRoot: null,
@@ -372,10 +373,18 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
     for (const line of (backupSummary.summaryLines || [])) {
       log(`${C.dim}${line}${C.reset}`);
     }
-    runTransactionalDatabaseMigration();
+    dbMig = runTransactionalDatabaseMigration();
   } catch (backupErr) {
     error(`Configuration backup verification failed: ${messageOf(backupErr)}`);
     process.exit(1);
+  }
+  if (!dbMig || !dbMig.ok) {
+    error(`Database migration failed: ${(dbMig && dbMig.reason) || 'unknown database error'}`);
+    if (dbMig && dbMig.recoveryHint) warn(dbMig.recoveryHint);
+    process.exit(1);
+  }
+  if (dbMig.recovered && dbMig.recoveryNotice) {
+    warn(dbMig.recoveryNotice);
   }
   checkNodeAndToolchains(options);
   const python = checkPython() || 'node';
@@ -420,7 +429,7 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
     skillsDirs,
     skills,
     migrationArgs,
-    safeTimeoutMs: INSTALL_BUILD_MIGRATE_TIMEOUT_MS,
+    safeTimeoutMs: MIGRATION_TIMEOUT_MS,
     python,
     pkgSkillsDir,
     // The bar spans the client wiring that runs after the migration, so init

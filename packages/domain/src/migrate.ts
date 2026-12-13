@@ -18,9 +18,10 @@ import soulSeeds = require('./soul_seeds.js');
 import type { SqliteDatabase as Database } from '@konoha/kernel';
 import { loadDeployUtils } from './host_bridges.js';
 import { resolveDomainRepoRoot } from './repo_root.js';
-import { loadKernel } from './workspace_bridge.js';
+import { loadKernel, loadPrimitives } from './workspace_bridge.js';
 
-const { dbFacade: db, loadConfigAccess, vectorSearch, embedDiagnostics, swallow } = loadKernel();
+const { dbFacade: db, loadConfigAccess, vectorSearch, embedDiagnostics, swallow, dbRecovery } = loadKernel();
+const { FIXED_MIGRATE_TIMEOUT_SECONDS, formatOperationTimeoutHandling } = loadPrimitives();
 const configAccess = loadConfigAccess();
 
 type VectorSearchMod = typeof vectorSearch;
@@ -75,6 +76,24 @@ function seedAgents(conn: Database): unknown {
   return migrateHelpers.seedAgents(conn, log);
 }
 
+type CodedDbError = Error & { code?: string; dbPath?: string; reason?: string; recoveryHint?: string };
+
+function _buildSqlNotADbError(targetPath: string, reason: string, recoveryHint: string): CodedDbError {
+  const err = new Error(`${reason}\n${recoveryHint}`) as CodedDbError;
+  err.code = 'SQLITE_NOTADB';
+  err.dbPath = targetPath;
+  err.reason = reason;
+  err.recoveryHint = recoveryHint;
+  return err;
+}
+
+function _openAndSeedDb(targetPath: string): Database {
+  const conn = db.getConnection(targetPath, false);
+  db.setupSchema(conn);
+  soulSeeds.seedSoulArchetypes(conn);
+  return conn;
+}
+
 function setupDb(dbPath: DbOrPath = null): Database {
   if (dbPath && typeof dbPath === 'object' && typeof dbPath.prepare === 'function') {
     db.setupSchema(dbPath);
@@ -82,10 +101,25 @@ function setupDb(dbPath: DbOrPath = null): Database {
     return dbPath;
   }
   const targetPath = typeof dbPath === 'string' ? dbPath : DB_PATH;
-  const conn = db.getConnection(targetPath, false);
-  db.setupSchema(conn);
-  soulSeeds.seedSoulArchetypes(conn);
-  return conn;
+  const precheck = dbRecovery.recoverOrDiagnoseCorruptDb(targetPath);
+  if (!precheck.ok) throw _buildSqlNotADbError(precheck.dbPath, precheck.reason, precheck.recoveryHint);
+  if (precheck.recovered && precheck.recoveryNotice) log(`  ✓ ${precheck.recoveryNotice}`);
+  try {
+    return _openAndSeedDb(targetPath);
+  } catch (err) {
+    if (!dbRecovery.isSqliteNotADbError(err)) throw err;
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const diag = dbRecovery.recoverOrDiagnoseCorruptDb(targetPath, rawMsg);
+    if (diag.ok && diag.recovered) {
+      log(`  ✓ ${diag.recoveryNotice || `Recovered corrupted database from verified backup: ${targetPath}`}`);
+      return _openAndSeedDb(targetPath);
+    }
+    throw _buildSqlNotADbError(
+      targetPath,
+      diag.ok ? rawMsg : diag.reason,
+      diag.ok ? dbRecovery.buildSqliteNotADbRecoveryHint(targetPath) : diag.recoveryHint
+    );
+  }
 }
 
 function _computeSkillRowIdentity(
@@ -394,7 +428,7 @@ async function _syncVectorEmbeddings(
   conn: Database,
   options: MigrationOptions,
   timeBudget: number
-): Promise<{ ok: boolean; skipped?: boolean; chunksIndexed?: unknown; failure?: unknown }> {
+): Promise<{ ok: boolean; skipped?: boolean; chunksIndexed?: unknown; failure?: unknown; timedOut?: boolean; timeoutHandling?: string }> {
   let semanticEnabled = true;
   let vectorSearchMod: VectorSearchMod | null = null;
   try {
@@ -407,14 +441,23 @@ async function _syncVectorEmbeddings(
 
   _emitPhase(options, 'embeddings');
   const progressCb = typeof options.onProgress === 'function' ? options.onProgress : null;
+  const effectiveBudget = timeBudget || FIXED_MIGRATE_TIMEOUT_SECONDS;
+  let timedOut = false;
+  let timeoutHandling: string | undefined;
   try {
     const chunksIndexed = await vectorSearchMod.backfillAllEmbeddings(
       conn,
       Boolean(options.rebuildEmbeddings),
-      timeBudget || 180.0,
-      progressCb ? (progress) => { progressCb({ ...progress }); } : null
+      effectiveBudget,
+      (progress) => {
+        if (progress && (progress.stage === 'time budget reached' || progress.timeoutHandling)) {
+          timedOut = true;
+          if (typeof progress.timeoutHandling === 'string') timeoutHandling = progress.timeoutHandling;
+        }
+        if (progressCb) progressCb({ ...progress });
+      }
     );
-    return { ok: true, chunksIndexed };
+    return { ok: true, chunksIndexed, ...(timedOut ? { timedOut: true } : {}), ...(timeoutHandling ? { timeoutHandling } : {}) };
   } catch (err) {
     return { ok: false, failure: embedDiagnostics.classifyEmbedFailure(err) };
   }
@@ -502,6 +545,7 @@ async function _runMigration(options: MigrationOptions = {}): Promise<Record<str
     const parsed = parseFloat(process.env.KONOHA_MIGRATE_TIME_BUDGET);
     if (!Number.isNaN(parsed)) timeBudget = parsed;
   }
+  if (!Number.isFinite(timeBudget) || timeBudget <= 0) timeBudget = FIXED_MIGRATE_TIMEOUT_SECONDS;
 
   const startTime = Date.now();
   let deferredSkills = 0;
@@ -514,7 +558,21 @@ async function _runMigration(options: MigrationOptions = {}): Promise<Record<str
   const dbDir = path.dirname(DB_PATH);
   if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
 
-  const conn = setupDb(DB_PATH);
+  let conn: Database;
+  try {
+    conn = setupDb(DB_PATH);
+  } catch (setupErr) {
+    const coded = setupErr as CodedDbError;
+    if (coded && (coded.code === 'SQLITE_NOTADB' || dbRecovery.isSqliteNotADbError(setupErr))) {
+      const dbPathResolved = coded.dbPath || DB_PATH;
+      const reason = coded.reason || (setupErr instanceof Error ? setupErr.message : String(setupErr));
+      const recoveryHint = coded.recoveryHint || dbRecovery.buildSqliteNotADbRecoveryHint(dbPathResolved);
+      log(`  ✗ Database error (SQLITE_NOTADB): ${reason}`);
+      log(recoveryHint);
+      return { ok: false, code: 'SQLITE_NOTADB', dbPath: dbPathResolved, reason, recoveryHint, indexed: 0 };
+    }
+    throw setupErr;
+  }
   let total = 0;
   let embed: unknown = null;
   try {
@@ -569,8 +627,20 @@ async function _runMigration(options: MigrationOptions = {}): Promise<Record<str
     try { conn.pragma('foreign_keys = ON'); } catch (_) { /* closing connection */ }
     conn.close();
   }
+  const embedDoc = (embed && typeof embed === 'object') ? (embed as { timedOut?: boolean; chunksIndexed?: unknown }) : null;
+  const timedOut = deferredSkills > 0 || Boolean(embedDoc?.timedOut);
+  const timeoutHandling = timedOut
+    ? formatOperationTimeoutHandling({
+        operation: 'migrate',
+        timeoutSeconds: timeBudget,
+        deferredSkills,
+        committedChunks: typeof embedDoc?.chunksIndexed === 'number' ? embedDoc.chunksIndexed : undefined,
+        resumeCommand: 'konoha migrate --rebuild-embeddings'
+      })
+    : undefined;
+  if (timeoutHandling) log(`\n  ⚠ ${timeoutHandling}`);
   log(`\n✅ Migration complete! ${total} entries indexed.`);
-  return { ok: true, indexed: total, deferredSkills, dbPath: DB_PATH, embed };
+  return { ok: true, indexed: total, deferredSkills, timedOut, ...(timeoutHandling ? { timeoutHandling } : {}), dbPath: DB_PATH, embed };
 }
 
 async function main(): Promise<void> {

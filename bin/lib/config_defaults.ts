@@ -23,6 +23,10 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const {
+  FIXED_MIGRATE_TIMEOUT_SECONDS,
+  FIXED_INSTALLER_TIMEOUT_MS
+} = require('@konoha/primitives');
 
 export type ConfigValue = string | number | boolean | null;
 export interface UserConfig {
@@ -55,11 +59,12 @@ const CONFIG_FILE = path.join(HOME, '.konoha', 'config.json');
  */
 const CONFIG_DEFAULTS: Readonly<Record<string, ConfigValue>> = Object.freeze({
   // install / upgrade / migrate
-  migrate_time_budget_seconds: 1800,
+  migrate_time_budget_seconds: FIXED_MIGRATE_TIMEOUT_SECONDS,
   advisor_mode: null,
   spinners: true,
   offline_search: false,
-  install_build_migrate_timeout_ms: 1800000,
+  install_timeout_ms: FIXED_INSTALLER_TIMEOUT_MS,
+  install_build_migrate_timeout_ms: FIXED_INSTALLER_TIMEOUT_MS,
   git_timeout_ms: 30000,
   sqlite_busy_timeout_ms: 5000,
   inference_timeout_ms: 900000,

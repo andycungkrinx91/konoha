@@ -13,6 +13,7 @@ import {
   loadVectorPipeline,
   type FileToolsRouterPathsHost
 } from '../host_bridges.js';
+import { loadPrimitives } from '../workspace_bridge.js';
 
 export interface CodeIntelToolArgs {
   root?: string; dir?: string; directory?: string; repo?: string; path?: string;
@@ -174,7 +175,13 @@ async function _prewarmRoot(args: CodeIntelToolArgs = {}): Promise<void> {
   }
 }
 
-const DEFAULT_CODE_INDEX_EMBED_TIMEOUT_MS = 45_000;
+const {
+  FIXED_EMBED_TIMEOUT_MS,
+  FIXED_EMBED_TIMEOUT_SECONDS,
+  formatOperationTimeoutHandling,
+  isTimeoutError
+} = loadPrimitives();
+const DEFAULT_CODE_INDEX_EMBED_TIMEOUT_MS = FIXED_EMBED_TIMEOUT_MS;
 
 function _buildIndexOptions(args: CodeIntelToolArgs = {}): {
   rootPath: string; conn: Database; force: boolean; verify: string; fast_stat: boolean;
@@ -211,6 +218,9 @@ function _formatIndexResponse(result: Record<string, unknown>): Record<string, u
     duration_ms: result.durationMs, skipped: skipped.slice(0, 50)
   };
   if (result.semanticSkipped) out.semantic_skipped = result.semanticSkipped;
+  if (result.timeoutHandling || result.timeout_handling) {
+    out.timeout_handling = result.timeoutHandling || result.timeout_handling;
+  }
   if (result.incomplete) {
     out.incomplete = true;
     out.cap_reached = Boolean(result.capReached);
@@ -236,8 +246,27 @@ function codeIndex(args: CodeIntelToolArgs = {}): Record<string, unknown> {
 
 async function codeIndexAsync(args: CodeIntelToolArgs = {}): Promise<Record<string, unknown>> {
   const opts = _buildIndexOptions(args);
-  const result = await _withTimeoutAbort(opts.timeoutMs, (signal) => indexer.indexRepositoryAsync({ ...opts, signal }));
-  return _formatIndexResponse(result);
+  try {
+    const result = await _withTimeoutAbort(opts.timeoutMs, (signal) => indexer.indexRepositoryAsync({ ...opts, signal }));
+    return _formatIndexResponse(result);
+  } catch (err) {
+    if (isTimeoutError(err)) {
+      const budgetSec = opts.timeoutMs ? Math.max(1, Math.round(opts.timeoutMs / 1000)) : FIXED_EMBED_TIMEOUT_SECONDS;
+      const handling = formatOperationTimeoutHandling({
+        operation: 'embed',
+        timeoutSeconds: budgetSec,
+        resumeCommand: 'code_index({ root, embed: true })'
+      });
+      const baseMsg = err instanceof Error ? err.message : String(err);
+      const wrapped = new Error(`${baseMsg} — ${handling}`) as Error & { code?: string; timeoutHandling?: string };
+      if (err && typeof err === 'object' && typeof (err as { code?: unknown }).code === 'string') {
+        wrapped.code = (err as { code: string }).code;
+      }
+      wrapped.timeoutHandling = handling;
+      throw wrapped;
+    }
+    throw err;
+  }
 }
 
 function _formatSearchResponse(result: Record<string, unknown>): Record<string, unknown> {

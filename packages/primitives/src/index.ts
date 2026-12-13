@@ -56,3 +56,17 @@ export {
   VAULT_DOT_PROTECTED_FILENAMES,
   VAULT_HARNESS_CLIENTS
 } from './vault_constants.js';
+export {
+  FIXED_EMBED_TIMEOUT_SECONDS,
+  FIXED_EMBED_TIMEOUT_MS,
+  FIXED_MIGRATE_TIMEOUT_SECONDS,
+  FIXED_MIGRATE_TIMEOUT_MS,
+  FIXED_INSTALLER_TIMEOUT_SECONDS,
+  FIXED_INSTALLER_TIMEOUT_MS,
+  isTimeoutError,
+  formatOperationTimeoutHandling
+} from './timeout_constants.js';
+export type {
+  TimeoutOperationKind,
+  OperationTimeoutHandlingInput
+} from './timeout_constants.js';

@@ -9,6 +9,8 @@ const { createEmbedProgress, MIGRATION_PHASES } = require("../lib/embed_progress
 
 const { moveUnusedSkills, detectSkillsDirs, syncTemplateSkills } = require("../lib/runtime");
 const { executePreInstallBackup, runTransactionalDatabaseMigration } = require("../lib/install_lifecycle");
+const { FIXED_MIGRATE_TIMEOUT_SECONDS, formatOperationTimeoutHandling, isTimeoutError } = require('@konoha/primitives');
+const { measureEmbeddingCoverage } = require('./init_migration');
 const agentManager = require("../../src/agent_manager");
 
 
@@ -82,7 +84,7 @@ function errorMessage(err: unknown): string {
  */
 async function runMigrationWithFallback(options: MigrationOptions = {}) {
   const first = await runInProcessMigration(options);
-  if (first && first.ok !== false) return first;
+  if (first && (first.ok !== false || first.code === 'SQLITE_NOTADB')) return first;
   return runInProcessMigration({
     skillsDir: options.skillsDir || null,
     skillsDirs: options.skillsDirs,
@@ -160,6 +162,7 @@ async function runCustomDirMigration(
       logSink: progress && progress.detail ? progress.detail : undefined
     });
     if (result && result.ok === false) {
+      if (result.code === 'SQLITE_NOTADB') return result;
       throw new Error((result.missingRequired || []).join(', ') || result.reason || 'Migration failed');
     }
     success('Migration complete!');
@@ -167,6 +170,15 @@ async function runCustomDirMigration(
   } catch (e) {
     const msg = errorMessage(e);
     warn(`Migration timed out or partially failed: ${msg}`);
+    if (isTimeoutError(e)) {
+      const cov = measureEmbeddingCoverage();
+      warn(formatOperationTimeoutHandling({
+        operation: 'migrate',
+        timeoutSeconds: flags.timeBudgetSeconds || FIXED_MIGRATE_TIMEOUT_SECONDS,
+        pendingSkills: cov?.canonicalPending,
+        pendingReferences: cov?.referencePending
+      }));
+    }
     warn('Run "konoha migrate" again to finish remaining references.');
     return { ok: false, error: msg };
   }
@@ -190,6 +202,7 @@ async function runAutoDirsMigration(
       logSink: progress && progress.detail ? progress.detail : undefined
     });
     if (last && last.ok === false) {
+      if (last.code === 'SQLITE_NOTADB') return last;
       throw new Error((last.missingRequired || []).join(', ') || last.reason || 'Migration failed');
     }
     success('Migration complete for all skill directories!');
@@ -197,6 +210,15 @@ async function runAutoDirsMigration(
   } catch (e) {
     const msg = errorMessage(e);
     error(`Migration failed: ${msg}`);
+    if (isTimeoutError(e)) {
+      const cov = measureEmbeddingCoverage();
+      warn(formatOperationTimeoutHandling({
+        operation: 'migrate',
+        timeoutSeconds: flags.timeBudgetSeconds || FIXED_MIGRATE_TIMEOUT_SECONDS,
+        pendingSkills: cov?.canonicalPending,
+        pendingReferences: cov?.referencePending
+      }));
+    }
     return { ok: false, error: msg };
   }
 }
@@ -223,6 +245,7 @@ async function cmdMigrate(args: string[] = []): Promise<void> {
     syncTemplateSkills();
   }
   header(isEmbedOnly ? '📊 Rebuilding Skill Embeddings' : '📊 Re-running Skills Migration');
+  let dbMig: { ok?: boolean; code?: string; dbPath?: string; reason?: string; recoveryHint?: string; recovered?: boolean; recoveryNotice?: string };
   try {
     if (!isEmbedOnly) {
       const backupSummary = executePreInstallBackup({ projectRoot: process.cwd() });
@@ -230,11 +253,25 @@ async function cmdMigrate(args: string[] = []): Promise<void> {
         info(line.trim());
       }
     }
-    runTransactionalDatabaseMigration();
+    dbMig = runTransactionalDatabaseMigration();
   } catch (backupErr) {
     const backupMessage = errorMessage(backupErr);
     error(`Pre-migration configuration backup verification failed: ${backupMessage}`);
     process.exit(1);
+  }
+  if (!dbMig || !dbMig.ok) {
+    if (dbMig && dbMig.code === 'SQLITE_NOTADB') {
+      error(`Database file is corrupted or not a valid SQLite database: ${dbMig.dbPath || ''}`);
+      if (dbMig.reason) error(`  Reason: ${dbMig.reason}`);
+      if (dbMig.recoveryHint) warn(dbMig.recoveryHint);
+    } else {
+      error(`Database migration failed: ${(dbMig && dbMig.reason) || 'unknown database error'}`);
+      if (dbMig && dbMig.recoveryHint) warn(dbMig.recoveryHint);
+    }
+    process.exit(1);
+  }
+  if (dbMig.recovered && dbMig.recoveryNotice) {
+    warn(dbMig.recoveryNotice);
   }
 
   const startedAt = Date.now();
@@ -263,7 +300,13 @@ async function cmdMigrate(args: string[] = []): Promise<void> {
     const embed = run ? (run.embed as Record<string, unknown> | undefined) : undefined;
     const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
     if (!run || run.ok === false) {
-      progress.abort(`migration failed: ${typeof run?.error === 'string' ? run.error : 'see the errors above'}`);
+      const reasonText = typeof run?.reason === 'string'
+        ? run.reason
+        : (typeof run?.error === 'string' ? run.error : 'see the errors above');
+      progress.abort(`migration failed: ${reasonText}`);
+      if (run && run.code === 'SQLITE_NOTADB' && typeof run.recoveryHint === 'string') {
+        warn(run.recoveryHint);
+      }
       process.exitCode = 1;
       return;
     } else if (embed && embed.ok === false && embed.failure) {
@@ -276,6 +319,18 @@ async function cmdMigrate(args: string[] = []): Promise<void> {
       progress.succeed(`${embed.chunksIndexed || 0} chunks embedded (${elapsedSec}s)`);
     } else {
       progress.succeed(embed && embed.skipped ? 'migration complete (embeddings skipped)' : 'migration complete');
+    }
+
+    if (run.timedOut || run.deferredSkills || (embed && embed.timedOut)) {
+      const cov = measureEmbeddingCoverage();
+      warn(formatOperationTimeoutHandling({
+        operation: 'migrate',
+        timeoutSeconds: flags.timeBudgetSeconds || FIXED_MIGRATE_TIMEOUT_SECONDS,
+        deferredSkills: typeof run.deferredSkills === 'number' ? run.deferredSkills : undefined,
+        pendingSkills: cov?.canonicalPending,
+        pendingReferences: cov?.referencePending,
+        committedChunks: embed && typeof embed.chunksIndexed === 'number' ? embed.chunksIndexed : undefined
+      }));
     }
 
     if (!isEmbedOnly) {

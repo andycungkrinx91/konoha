@@ -42,10 +42,41 @@ interface RebuildFtsResult {
   tables: string[];
 }
 
+const SQLITE_HEADER_MAGIC = 'SQLite format 3\0';
+
+function _hasValidSqliteHeader(filePath: string): { valid: boolean; reason?: string } {
+  try {
+    const stat = fs.statSync(filePath);
+    if (stat.size < 100) {
+      return { valid: false, reason: `file smaller than 100-byte SQLite header (${stat.size} bytes)` };
+    }
+    const fd = fs.openSync(filePath, 'r');
+    const headerBuf = Buffer.alloc(16);
+    try {
+      fs.readSync(fd, headerBuf, 0, 16, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (headerBuf.toString('utf8', 0, 16) !== SQLITE_HEADER_MAGIC) {
+      return { valid: false, reason: 'missing SQLite format 3 header magic' };
+    }
+    return { valid: true };
+  } catch (err) {
+    return { valid: false, reason: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 function _migrateLegacySkillsDb(dir: string, targetPath: string): void {
   if (fs.existsSync(targetPath)) return;
   const legacyPath = path.join(dir, 'skills.db');
   if (!fs.existsSync(legacyPath)) return;
+  const headerCheck = _hasValidSqliteHeader(legacyPath);
+  if (!headerCheck.valid) {
+    process.stderr.write(
+      `[konoha db] Warning: skipping corrupt legacy skills.db at ${legacyPath} (${headerCheck.reason || 'invalid SQLite header'}).\n`
+    );
+    return;
+  }
   try {
     fs.copyFileSync(legacyPath, targetPath);
     if (fs.existsSync(legacyPath + '-wal')) {

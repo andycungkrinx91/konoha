@@ -581,6 +581,70 @@ function checkDatabase(dbPath: string): DatabaseHealthReport {
   return report;
 }
 
+type DbCorruptionRecoveryResult =
+  | { ok: true; recovered: boolean; recoveryNotice?: string }
+  | { ok: false; code: 'SQLITE_NOTADB'; dbPath: string; reason: string; recoveryHint: string };
+
+const SQLITE_NOTADB_RE =
+  /file is not a database|not a database|SQLITE_NOTADB|SQLITE_CORRUPT|INVALID_HEADER_MAGIC|smaller than minimum SQLite/i;
+
+function isSqliteNotADbError(err: unknown): boolean {
+  if (!err) return false;
+  if (typeof err === 'string') return SQLITE_NOTADB_RE.test(err);
+  if (typeof err !== 'object') return false;
+  const rec = err as { code?: unknown; message?: unknown };
+  if (rec.code === 'SQLITE_NOTADB' || rec.code === 'SQLITE_CORRUPT') return true;
+  return typeof rec.message === 'string' && SQLITE_NOTADB_RE.test(rec.message);
+}
+
+function buildSqliteNotADbRecoveryHint(dbPath: string): string {
+  const dir = path.dirname(dbPath);
+  const backupDir = path.join(dir, 'backups');
+  return [
+    `Database file is corrupted or unreadable and was preserved untouched at: ${dbPath}`,
+    `1. Inspect integrity and available backups: konoha db check "${dbPath}" && ls -la "${backupDir}"`,
+    `2. Restore from a verified backup if available: konoha db restore "${dbPath}" --from "<backup.db>" --force`,
+    `3. If no verified backup exists, archive/quarantine the corrupt file (do NOT delete "${dir}" or any .vault_* / vault.key files!):`,
+    `   mv "${dbPath}" "${dbPath}.corrupt.$(date +%s)" && konoha migrate`,
+    `   WARNING: Preserve all .vault_* sidecar files in "${dir}" so encrypted vault credentials remain decryptable.`
+  ].join('\n');
+}
+
+function _attemptDbAutoRecovery(resolvedPath: string, reason: string): DbCorruptionRecoveryResult {
+  if (autoRecoverIfNeeded(resolvedPath)) {
+    return {
+      ok: true,
+      recovered: true,
+      recoveryNotice: `Recovered corrupted database from verified backup: ${resolvedPath}`
+    };
+  }
+  return {
+    ok: false,
+    code: 'SQLITE_NOTADB',
+    dbPath: resolvedPath,
+    reason,
+    recoveryHint: buildSqliteNotADbRecoveryHint(resolvedPath)
+  };
+}
+
+function recoverOrDiagnoseCorruptDb(dbPath: string, reasonOverride?: string): DbCorruptionRecoveryResult {
+  if (!dbPath || dbPath === ':memory:' || !fs.existsSync(dbPath)) {
+    return { ok: true, recovered: false };
+  }
+  const resolvedPath = path.resolve(dbPath);
+  const hdr = readHeaderStatus(resolvedPath);
+  const pathValidation = validateDatabasePath(resolvedPath, { mustExist: true, requireDbExtension: true });
+  if (pathValidation.ok) {
+    const status = detectCorruption(resolvedPath);
+    if (!status.corrupt) return { ok: true, recovered: false };
+    return _attemptDbAutoRecovery(resolvedPath, reasonOverride || status.reason || 'file is not a database');
+  }
+  if (!hdr.ok || reasonOverride) {
+    return _attemptDbAutoRecovery(resolvedPath, reasonOverride || (!hdr.ok ? hdr.reason : 'file is not a database'));
+  }
+  return { ok: true, recovered: false };
+}
+
 export = {
   validateDatabasePath,
   checkIntegrity,
@@ -589,6 +653,9 @@ export = {
   findLatestVerifiedBackup,
   restoreDatabase,
   autoRecoverIfNeeded,
+  isSqliteNotADbError,
+  buildSqliteNotADbRecoveryHint,
+  recoverOrDiagnoseCorruptDb,
   salvageDatabase: salvageMod.salvageDatabase,
   buildSafeTableDdl: salvageMod.buildSafeTableDdl,
   createSchemaNeutralizedProbe: salvageMod.createSchemaNeutralizedProbe,

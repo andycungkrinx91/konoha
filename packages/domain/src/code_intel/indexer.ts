@@ -23,6 +23,7 @@ import walker = require('./walker');
 import store = require('./store');
 import type { SqliteDatabase as Database } from '@konoha/kernel';
 import { loadVectorPipeline } from '../host_bridges.js';
+import { loadPrimitives } from '../workspace_bridge.js';
 
 type ParsedChunk = ReturnType<typeof parser.buildChunks>[number] & {
   embedding?: Float32Array | number[] | Buffer | null;
@@ -70,6 +71,33 @@ interface IndexContext {
 }
 interface EmbedStats {
   embeddedChunks: number; embeddingModel: string | null; semanticSkipped?: string; semantic_skipped?: string;
+  timeoutHandling?: string; timeout_handling?: string;
+}
+
+function _buildEmbedTimeoutOutcome(
+  embeddedChunks: number,
+  totalPending: number,
+  timeoutMs: number | undefined,
+  modelRepo: string
+): EmbedStats {
+  const { FIXED_EMBED_TIMEOUT_SECONDS, formatOperationTimeoutHandling } = loadPrimitives();
+  const budgetSec = timeoutMs && timeoutMs > 0 ? Math.max(1, Math.round(timeoutMs / 1000)) : FIXED_EMBED_TIMEOUT_SECONDS;
+  const handling = formatOperationTimeoutHandling({
+    operation: 'embed',
+    timeoutSeconds: budgetSec,
+    committedChunks: embeddedChunks,
+    totalChunks: totalPending,
+    resumeCommand: 'code_index({ root, embed: true })'
+  });
+  const reason = `embedding time budget reached; AST and FTS5 index committed (${handling})`;
+  return {
+    embeddedChunks,
+    embeddingModel: modelRepo,
+    semanticSkipped: reason,
+    semantic_skipped: reason,
+    timeoutHandling: handling,
+    timeout_handling: handling
+  };
 }
 
 const CHUNK_LIMITS = { CHUNK_MAX_LINES: config.CHUNK_MAX_LINES, CHUNK_MAX_CHARS: config.CHUNK_MAX_CHARS, CHUNK_OVERLAP_LINES: config.CHUNK_OVERLAP_LINES };
@@ -503,8 +531,7 @@ async function _preparePendingEmbeddings(
     if (start > 0) await _yieldEventLoop();
     _checkExplicitCancelOnly(options.signal);
     if (_isTimeoutAbort(options.signal) || (ctx.deadlineMs > 0 && Date.now() + COMMIT_HEADROOM_MS >= ctx.deadlineMs)) {
-      const reason = 'embedding time budget reached; AST and FTS5 index committed';
-      return { embeddedChunks, embeddingModel: modelRepo, semanticSkipped: reason, semantic_skipped: reason };
+      return _buildEmbedTimeoutOutcome(embeddedChunks, pending.length, options.timeoutMs, modelRepo);
     }
     const slice = pending.slice(start, start + EMBED_SLAB_SIZE);
     const texts = slice.map((item) => _formatChunkForEmbed(item));
@@ -518,10 +545,12 @@ async function _preparePendingEmbeddings(
     } catch (err) {
       const e = err as NodeJS.ErrnoException & { name?: string };
       if (e && e.code === 'ABORT_ERR') throw err;
-      const isBudgetErr = (e && (e.code === 'EMBED_BUDGET_EXCEEDED' || e.name === 'EmbedBudgetExceededError'));
-      const reason = isBudgetErr
-        ? 'embedding time budget reached; AST and FTS5 index committed'
-        : ((e && e.message) || 'embedding runtime unavailable');
+      const { isTimeoutError } = loadPrimitives();
+      const isBudgetErr = (e && (e.code === 'EMBED_BUDGET_EXCEEDED' || e.name === 'EmbedBudgetExceededError')) || isTimeoutError(err);
+      if (isBudgetErr) {
+        return _buildEmbedTimeoutOutcome(embeddedChunks, pending.length, options.timeoutMs, modelRepo);
+      }
+      const reason = (e && e.message) || 'embedding runtime unavailable';
       return { embeddedChunks, embeddingModel: modelRepo, semanticSkipped: reason, semantic_skipped: reason };
     }
     _checkExplicitCancelOnly(options.signal);
@@ -533,8 +562,7 @@ async function _preparePendingEmbeddings(
     embeddedChunks += slabPairs.length;
     if (typeof options.onProgress === 'function') options.onProgress(`embedded ${embeddedChunks}/${pending.length} chunks`);
     if (_isTimeoutAbort(options.signal) || (ctx.deadlineMs > 0 && Date.now() + COMMIT_HEADROOM_MS >= ctx.deadlineMs)) {
-      const reason = 'embedding time budget reached; AST and FTS5 index committed';
-      return { embeddedChunks, embeddingModel: modelRepo, semanticSkipped: reason, semantic_skipped: reason };
+      return _buildEmbedTimeoutOutcome(embeddedChunks, pending.length, options.timeoutMs, modelRepo);
     }
   }
   return { embeddedChunks, embeddingModel: modelRepo };

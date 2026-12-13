@@ -3,20 +3,17 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import { loadBinLib, IS_WIN, swallow, isSamePath, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord, applyOnnxComputeInstallEnv, forceOnnxCpuInstallEnv } from '@konoha/kernel';
+import { FIXED_INSTALLER_TIMEOUT_MS, FIXED_INSTALLER_TIMEOUT_SECONDS, formatOperationTimeoutHandling, isTimeoutError } from '@konoha/primitives';
 import { pruneStaleRuntimeMirrors, applyPruneToCleanResult } from './deploy_runtime_prune';
 
-interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; TEMPLATES_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; INSTALL_BUILD_MIGRATE_TIMEOUT_MS?: number; }
+interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; TEMPLATES_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; INSTALLER_TIMEOUT_MS?: number; INSTALL_BUILD_MIGRATE_TIMEOUT_MS?: number; }
 
 const _deployPaths = loadBinLib<DeployPathsLib>('paths');
 const { HOME, SRC_DIR, DIST_SRC_DIR, TEMPLATES_DIR, SKILLS_DB_DIR, FILE_TOOLS_MCP_PATH, FILE_TOOLS_LAUNCHER_JS, FILE_TOOLS_LAUNCHER_PATH } = _deployPaths;
-const INSTALL_BUILD_MIGRATE_TIMEOUT_MS = Number(_deployPaths.INSTALL_BUILD_MIGRATE_TIMEOUT_MS) || 1800000;
+const INSTALLER_TIMEOUT_MS = Number(_deployPaths.INSTALLER_TIMEOUT_MS || _deployPaths.INSTALL_BUILD_MIGRATE_TIMEOUT_MS) || FIXED_INSTALLER_TIMEOUT_MS;
 
 function readPackageVersion(pkgJsonPath: string): string | null {
-  try {
-    return (JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8')) as { version?: string }).version || null;
-  } catch {
-    return null;
-  }
+  try { return (JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8')) as { version?: string }).version || null; } catch { return null; }
 }
 
 function resolvePackageDir(nodeModulesPath: string, depName: string): string {
@@ -24,11 +21,7 @@ function resolvePackageDir(nodeModulesPath: string, depName: string): string {
 }
 
 function readDependencySpecs(pkgJsonPath: string): Record<string, string> {
-  try {
-    return (JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8')) as { dependencies?: Record<string, string> }).dependencies || {};
-  } catch {
-    return {};
-  }
+  try { return (JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8')) as { dependencies?: Record<string, string> }).dependencies || {}; } catch { return {}; }
 }
 
 function readDeclaredDependencies(pkgJsonPath: string): string[] {
@@ -417,26 +410,31 @@ function installRuntimePackageDependencies(destDir: string, silent: boolean, sou
 
   const isWin = process.platform === 'win32';
   const pmCandidates = [
-    { cmd: isWin ? 'pnpm.cmd' : 'pnpm', args: ['install', '--prod', '--no-frozen-lockfile', '--fetch-timeout=1800000', '--network-concurrency=1', '--fetch-retries=5'] },
-    { cmd: isWin ? 'npm.cmd' : 'npm', args: ['install', '--omit=dev', '--no-audit', '--no-fund', '--fetch-timeout=1800000', '--fetch-retries=5', '--maxsockets=1'] }
+    { cmd: isWin ? 'pnpm.cmd' : 'pnpm', args: ['install', '--prod', '--no-frozen-lockfile', `--fetch-timeout=${FIXED_INSTALLER_TIMEOUT_MS}`, '--network-concurrency=1', '--fetch-retries=5'] },
+    { cmd: isWin ? 'npm.cmd' : 'npm', args: ['install', '--omit=dev', '--no-audit', '--no-fund', `--fetch-timeout=${FIXED_INSTALLER_TIMEOUT_MS}`, '--fetch-retries=5', '--maxsockets=1'] }
   ];
   const { env: nodeEnv } = resolveCompatibleNodeEnv(process.env);
   const { env: childEnv, detection } = applyOnnxComputeInstallEnv({
-    ...nodeEnv, npm_config_fetch_timeout: '1800000', npm_config_fetch_retries: '5', npm_config_maxsockets: '1', npm_config_network_concurrency: '1'
+    ...nodeEnv, npm_config_fetch_timeout: String(FIXED_INSTALLER_TIMEOUT_MS), npm_config_fetch_retries: '5', npm_config_maxsockets: '1', npm_config_network_concurrency: '1'
   });
   const envAttempts: NodeJS.ProcessEnv[] = detection.mode === 'cuda' ? [childEnv, forceOnnxCpuInstallEnv(childEnv)] : [childEnv];
+  let timeoutErr: unknown = null;
+  let lastErr: unknown = null;
   for (const pm of pmCandidates) {
     for (const attemptEnv of envAttempts) {
       try {
-        if (isWin) execSync(`"${pm.cmd}" ${pm.args.join(' ')}`, { cwd: destDir, timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', env: attemptEnv, windowsHide: true });
-        else execFileSync(pm.cmd, pm.args, { cwd: destDir, timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', env: attemptEnv });
+        if (isWin) execSync(`"${pm.cmd}" ${pm.args.join(' ')}`, { cwd: destDir, timeout: INSTALLER_TIMEOUT_MS, stdio: 'ignore', env: attemptEnv, windowsHide: true });
+        else execFileSync(pm.cmd, pm.args, { cwd: destDir, timeout: INSTALLER_TIMEOUT_MS, stdio: 'ignore', env: attemptEnv });
         if (listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps).length === 0) return true;
-      } catch { /* retry with CPU fallback or next package manager */ }
+      } catch (err) { lastErr = err; if (isTimeoutError(err)) timeoutErr = err; }
     }
   }
   const remaining = listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps);
-  if (!silent) {
-    console.warn(`[warning] Failed to install Konoha runtime dependencies in ${destDir}: ${remaining.join(', ')}`);
+  if (timeoutErr) {
+    process.stderr.write(`${formatOperationTimeoutHandling({ operation: 'installer', timeoutSeconds: FIXED_INSTALLER_TIMEOUT_SECONDS, detail: timeoutErr instanceof Error ? timeoutErr.message : String(timeoutErr), resumeCommand: 'konoha upgrade --yes' })}\n`);
+  } else if (!silent) {
+    const detail = lastErr instanceof Error ? ` (${lastErr.message})` : '';
+    console.warn(`[warning] Failed to install Konoha runtime dependencies in ${destDir}: ${remaining.join(', ')}${detail}`);
   }
   return remaining.length === 0;
 }

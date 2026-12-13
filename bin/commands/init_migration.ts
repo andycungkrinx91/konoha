@@ -14,6 +14,7 @@ const {
 } = require('../lib/paths');
 const cursorManager = require('../../src/cursor_manager');
 const { C, log, info, warn, error, success, drawBox, LEAF_THEME, getCliVersion } = require('../lib/format');
+const { FIXED_MIGRATE_TIMEOUT_SECONDS, formatOperationTimeoutHandling } = require('@konoha/primitives');
 const { createEmbedProgress, MIGRATION_PHASES } = require('../lib/embed_progress');
 const { verifySkillDatabaseContract, hasCompleteDatabaseSchema } = require('../lib/runtime_lifecycle');
 
@@ -74,9 +75,24 @@ async function runMigrationAttempts(migrationArgs: string[], safeTimeoutMs: numb
   // Embedding is the only part allowed to fail softly, and only the first
   // attempt produces a diagnosis. Keep it: the fallbacks below skip embedding
   // entirely, so without this the reason would be lost.
-  const resultDoc = (result || {}) as { ok?: boolean; embed?: { ok?: boolean; failure?: unknown; chunksIndexed?: number } };
+  const resultDoc = (result || {}) as {
+    ok?: boolean;
+    code?: string;
+    reason?: string;
+    recoveryHint?: string;
+    embed?: { ok?: boolean; failure?: unknown; chunksIndexed?: number };
+  };
   const embedFailure = resultDoc.embed && resultDoc.embed.ok === false ? resultDoc.embed.failure : null;
   if (result && resultDoc.ok !== false) return { status: 0, result, embedFailure };
+  if (resultDoc.code === 'SQLITE_NOTADB') {
+    return {
+      status: 1,
+      result: resultDoc,
+      embedFailure,
+      stderr: resultDoc.reason || 'Database file is not a valid SQLite database',
+      recoveryHint: resultDoc.recoveryHint
+    };
+  }
 
   // Retry without embeddings only when the first attempt actually asked for them.
   // `--no-embed` already passed --skip-embeddings, so re-running is identical.
@@ -147,6 +163,9 @@ async function executeInitMigration(options: Record<string, unknown>): Promise<R
     // Not an embedding failure: the migration itself failed, so classifying it
     // would print a remedy for the wrong problem.
     progress.abort(run.stderr || 'migration failed');
+    if (typeof run.recoveryHint === 'string' && run.recoveryHint) {
+      warn(run.recoveryHint);
+    }
     error('Skill database initialization failed. Nothing was installed.');
     process.exit(1);
   }
@@ -268,13 +287,14 @@ function renderInitSummary(flags: InitSummaryFlags): void {
     log('');
     warn(`Vector embeddings were skipped (--no-embed). Run ${C.cyan}konoha migrate${C.reset} to enable semantic skill search.`);
   } else if (!flags.embedFailed && flags.embedCoverage && (flags.embedCoverage.canonicalPending || flags.embedCoverage.referencePending)) {
-    // Backfill stops at its time budget; say so rather than implying full coverage.
-    // Both `konoha migrate` and `konoha embed` reuse unchanged chunk blobs incrementally (`--clean` wipes).
     const { canonicalPending, referencePending } = flags.embedCoverage;
     log('');
-    warn(`Embedding pass incomplete: ${canonicalPending} skill(s) and ${referencePending} reference doc(s) still pending.`);
-    log(`  Run ${C.cyan}konoha migrate${C.reset} again to finish the remainder; on a slow machine raise`);
-    log(`  the budget so it can finish in one pass: ${C.cyan}KONOHA_MIGRATE_TIME_BUDGET=900 konoha migrate${C.reset}`);
+    warn(formatOperationTimeoutHandling({
+      operation: 'migrate',
+      timeoutSeconds: FIXED_MIGRATE_TIMEOUT_SECONDS,
+      pendingSkills: canonicalPending,
+      pendingReferences: referencePending
+    }));
   }
   log('');
 }

@@ -226,7 +226,8 @@ function runMigrateFallback(): void {
 
 function runUpgradeTimeoutBudgets(): void {
   console.log('\n=== 3. Upgrade, Install & Migrate Timeout Budgets ===');
-  const SLOW_NETWORK_MS = 1800000;
+  const MIGRATE_BUDGET_MS = 1800000;
+  const SLOW_NETWORK_MS = 3600000;
   const SHORT_GUARD_MS = 60000;
 
   const SOURCES: Record<string, string> = {
@@ -261,7 +262,8 @@ function runUpgradeTimeoutBudgets(): void {
     return hits;
   };
   const BUDGET_CONSTANTS: Record<number, string[]> = {
-    [SLOW_NETWORK_MS]: ['INSTALL_BUILD_MIGRATE_TIMEOUT_MS', 'MIGRATION_TIMEOUT_MS'],
+    [MIGRATE_BUDGET_MS]: ['MIGRATION_TIMEOUT_MS', 'FIXED_MIGRATE_TIMEOUT_MS'],
+    [SLOW_NETWORK_MS]: ['INSTALLER_TIMEOUT_MS', 'INSTALL_BUILD_MIGRATE_TIMEOUT_MS', 'FIXED_INSTALLER_TIMEOUT_MS'],
     180000: ['AISLOP_GATE_TIMEOUT_MS'],
     30000: ['GIT_TIMEOUT_MS', 'CLI_PROBE_TIMEOUT_MS']
   };
@@ -381,13 +383,16 @@ function runUpgradeTimeoutBudgets(): void {
     return INSTALL_BUILD_MIGRATE_RE.test(line);
   };
 
-  expectTimeout('paths', /const MIGRATION_TIMEOUT_MS = (?:Number\()?getConfigValue\('install_build_migrate_timeout_ms'\)/, SLOW_NETWORK_MS, 'MIGRATION_TIMEOUT_MS (config-derived)', { allowConstant: true });
-  expectTimeout('paths', /const INSTALL_BUILD_MIGRATE_TIMEOUT_MS = (?:Number\()?getConfigValue\('install_build_migrate_timeout_ms'\)/, SLOW_NETWORK_MS, 'INSTALL_BUILD_MIGRATE_TIMEOUT_MS (config-derived)', { allowConstant: true });
+  expectTimeoutWindow('paths', /getConfigValue\('migrate_time_budget_seconds'\)/, MIGRATE_BUDGET_MS, 'MIGRATION_TIMEOUT_MS (config-derived)', { window: 4 });
+  expectTimeoutWindow('paths', /getConfigValue\('install_build_migrate_timeout_ms'\)/, SLOW_NETWORK_MS, 'INSTALL_BUILD_MIGRATE_TIMEOUT_MS (config-derived)', { window: 4 });
+  expectTimeoutWindow('paths', /getConfigValue\('install_timeout_ms'\)/, SLOW_NETWORK_MS, 'INSTALLER_TIMEOUT_MS (config-derived)', { window: 4 });
 
   checks += 1;
   const defaults = require(path.join(ROOT, 'dist', 'bin', 'lib', 'config_defaults'));
+  assert.strictEqual(defaults.CONFIG_DEFAULTS.migrate_time_budget_seconds, 1800);
+  assert.strictEqual(defaults.CONFIG_DEFAULTS.install_timeout_ms, SLOW_NETWORK_MS);
   assert.strictEqual(defaults.CONFIG_DEFAULTS.install_build_migrate_timeout_ms, SLOW_NETWORK_MS);
-  console.log(`  ok   CONFIG_DEFAULTS.install_build_migrate_timeout_ms = ${SLOW_NETWORK_MS}`);
+  console.log(`  ok   CONFIG_DEFAULTS migrate=1800s, installer=${SLOW_NETWORK_MS}ms`);
 
   expectTimeout('upgradeRegistry', /controller\.abort\(\)/, 30000, 'HTTP metadata fetch abort');
   expectTimeout('upgradePm', /spawnPmSync\(candidate, \['--version'\].*timeout: \d+/, 30000, 'CLI version probe');
@@ -396,8 +401,8 @@ function runUpgradeTimeoutBudgets(): void {
   expectTimeout('upgrade', /^      timeout: \d+,$/, 60000, 'installed version read');
   expectTimeoutWindow('upgrade', /const spawnOptions\b/, SLOW_NETWORK_MS, 'package install', { window: 5 });
   expectTimeout('install', /execSync\('(pnpm|npm) run build'.*timeout: (?:\d+|INSTALL_BUILD_MIGRATE_TIMEOUT_MS)/, SLOW_NETWORK_MS, 'web build', { allowConstant: true });
-  expectTimeout('deployInstaller', /timeout: (?:\d+|INSTALL_BUILD_MIGRATE_TIMEOUT_MS), stdio: 'ignore'/, SLOW_NETWORK_MS, 'runtime dependency install', { allowConstant: true });
-  expectTimeout('init', /safeTimeoutMs: (?:INSTALL_BUILD_MIGRATE_TIMEOUT_MS|\d+)/, SLOW_NETWORK_MS, 'init migration budget', { allowConstant: true });
+  expectTimeout('deployInstaller', /timeout: (?:\d+|INSTALLER_TIMEOUT_MS), stdio: 'ignore'/, SLOW_NETWORK_MS, 'runtime dependency install', { allowConstant: true });
+  expectTimeout('init', /safeTimeoutMs: (?:MIGRATION_TIMEOUT_MS|\d+)/, MIGRATE_BUDGET_MS, 'init migration budget', { allowConstant: true });
   expectNeverLiteralBudget('runtimeLifecycle', /timeout: (?:120000|180000|60000)\b/, 'runtime lifecycle migrate uses no sub-canonical literal');
   expectTimeout('uiBuild', /execSync\(pmCmd,.*timeout:/, SLOW_NETWORK_MS, 'apps/web install', { allowConstant: true });
   expectTimeout('uiBuild', /execSync\('npm install',.*timeout:/, SLOW_NETWORK_MS, 'apps/web install fallback', { allowConstant: true });
@@ -425,7 +430,7 @@ function runUpgradeTimeoutBudgets(): void {
     console.log(`  ok   MCP handshake spawns (${mcpHandshakeSpawns.map((h) => `mcp:${h.lineNo}`).join(', ')} -> timeoutMs)`);
   }
 
-  const approved = [SLOW_NETWORK_MS, SHORT_GUARD_MS, 30000, 180000];
+  const approved = [SLOW_NETWORK_MS, MIGRATE_BUDGET_MS, SHORT_GUARD_MS, 30000, 180000];
   expectNoStrayBudget('upgrade', approved);
   expectNoStrayBudget('upgradePm', approved);
   expectNoStrayBudget('upgradeRegistry', approved);
@@ -443,7 +448,7 @@ function runUpgradeTimeoutBudgets(): void {
       if (!isInstallBuildMigrateCall(lines[i])) continue;
       inspected += 1;
       const win = lines.slice(i, Math.min(i + 8, lines.length)).join(' ');
-      if (!hasCanonicalBudget(win, SLOW_NETWORK_MS)) {
+      if (!hasCanonicalBudget(win, SLOW_NETWORK_MS) && !hasCanonicalBudget(win, MIGRATE_BUDGET_MS)) {
         violations.push({ file: path.relative(ROOT, file), lineNo: i + 1, line: lines[i].trim() });
       }
     }
