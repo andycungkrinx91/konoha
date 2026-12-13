@@ -23,6 +23,7 @@ const CLI_PATH = path.join(ROOT, 'dist', 'bin', 'cli.js');
 const db = require('../dist/src/db');
 const kernel = require('@konoha/kernel');
 const { KonohaProgressBar } = require('../dist/bin/lib/prompt');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 function makeMockTensorOutput(batchSize: number, dim = 384) {
   const data = new Float32Array(batchSize * dim);
@@ -178,7 +179,7 @@ async function testNonDestructiveForceRebuild(): Promise<void> {
   } finally {
     await kernel.resetPipelinesForTest();
     conn.close();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
 }
 
@@ -220,7 +221,7 @@ async function testTimeBudgetAndChunkProgress(): Promise<void> {
   } finally {
     await kernel.resetPipelinesForTest();
     conn.close();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
 }
 
@@ -323,6 +324,7 @@ function testCliEmbedEndToEnd(): void {
     HOME: tmpHome,
     USERPROFILE: tmpHome,
     KONOHA_HOME: path.join(tmpHome, '.konoha'),
+    KONOHA_DB_PATH: path.join(tmpHome, '.konoha', 'konoha.db'),
     KONOHA_NON_INTERACTIVE: '1'
   };
 
@@ -370,7 +372,7 @@ function testCliEmbedEndToEnd(): void {
     );
     console.log(`  ✓ live CLI embed Run 1 (${d1}ms, ${embeddedCount} chunks) & incremental Run 2 (${d2}ms) exited 0 cleanly`);
   } finally {
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    rmSyncWithRetry(tmpHome, { recursive: true, force: true });
   }
 }
 
@@ -445,7 +447,7 @@ async function testSemanticDisabledForceRebuildPreservesEmbeddings(): Promise<vo
     if (prevSem === undefined) delete process.env.KONOHA_SEMANTIC_SEARCH;
     else process.env.KONOHA_SEMANTIC_SEARCH = prevSem;
     conn.close();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
 }
 

@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 const CLI_ENTRY = path.join(ROOT, 'dist', 'bin', 'cli.js');
@@ -22,9 +23,11 @@ const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-vault-m12-'));
 const konohaDir = path.join(tmpRoot, '.konoha');
 fs.mkdirSync(konohaDir, { recursive: true });
 const prevHome = process.env.HOME;
+const prevUserProfile = process.env.USERPROFILE;
 const prevKonohaHome = process.env.KONOHA_HOME;
 const prevDbPath = process.env.KONOHA_DB_PATH;
 process.env.HOME = tmpRoot;
+process.env.USERPROFILE = tmpRoot;
 process.env.KONOHA_HOME = konohaDir;
 process.env.KONOHA_DB_PATH = path.join(konohaDir, 'konoha.db');
 
@@ -36,7 +39,7 @@ async function testVaultRunCliParsing(): Promise<void> {
     // `--help` and `-h` exit 0 cleanly via CLI
     for (const helpFlag of ['--help', '-h']) {
       const helpRun = spawnSync(process.execPath, [CLI_ENTRY, 'vault', 'run', helpFlag], {
-        env: { ...process.env, HOME: tmpRoot, KONOHA_HOME: konohaDir },
+        env: { ...process.env, HOME: tmpRoot, USERPROFILE: tmpRoot, KONOHA_HOME: konohaDir },
         encoding: 'utf8'
       });
       assert.strictEqual(helpRun.status, 0, `M12: konoha vault run ${helpFlag} must exit 0, got ${helpRun.status}: ${helpRun.stderr}`);
@@ -157,11 +160,13 @@ async function testVaultRunCliParsing(): Promise<void> {
   } finally {
     if (prevHome === undefined) delete process.env.HOME;
     else process.env.HOME = prevHome;
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = prevUserProfile;
     if (prevKonohaHome === undefined) delete process.env.KONOHA_HOME;
     else process.env.KONOHA_HOME = prevKonohaHome;
     if (prevDbPath === undefined) delete process.env.KONOHA_DB_PATH;
     else process.env.KONOHA_DB_PATH = prevDbPath;
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }
 }
 

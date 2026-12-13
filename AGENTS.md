@@ -33,5 +33,4 @@ main agent on Antigravity IDE/CLI.
 <!-- KONOHA-CONTRACT-END -->
 <!-- KONOHA-END -->
 
-CI test timeout is fixed at 3600 s; never change it (see `docs/ARCHITECTURE.md`).
-Embed (`1800 s`), Migrate (`1800 s`), and Installer (`3600 s`) timeouts are fixed in `packages/primitives/src/timeout_constants.ts`; never change them (see `docs/ARCHITECTURE.md`).
+Fixed timeouts (docs/ARCHITECTURE.md): CI 3600s; Embed/Migrate 1800s; Installer 3600s.

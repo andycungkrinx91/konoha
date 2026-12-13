@@ -19,6 +19,7 @@ const http: typeof import('node:http') = require('node:http');
 const os: typeof import('node:os') = require('node:os');
 const path: typeof import('node:path') = require('node:path');
 const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const kernel = require(path.join(REPO_ROOT, 'packages', 'kernel', 'dist', 'index.js'));
@@ -495,8 +496,9 @@ test('H3 & M9: Real rsync executes RSYNC_RSH with spaces in TMPDIR and SIGTERM w
   // Fake ssh binary that records raw argv passed by real rsync's internal RSYNC_RSH tokenizer and execs local rsync --server
   const argvLog = path.join(spaceRoot, 'ssh_argv.json');
   const realRsync = injectorsMod.resolveTrustedBinary('rsync', process.env);
-  const fakeSshPath = path.join(fakeBin, 'ssh');
-  fs.writeFileSync(fakeSshPath, `#!/usr/bin/env node\nconst fs=require('fs'),{execFileSync}=require('child_process');const a=process.argv.slice(2);fs.writeFileSync(${JSON.stringify(argvLog)},JSON.stringify(a));const idx=a.indexOf('rsync');process.exitCode=0;try{execFileSync(${JSON.stringify(realRsync)},a.slice(idx+1).map(s=>s.replace(/\\\\(.)/g,'$1')),{stdio:'inherit'});}catch(e){process.exit(e.status||1);}\n`, { mode: 0o755 });
+  writeFakeCli(fakeBin, 'ssh', {
+    nodeScript: `const fs=require('fs'),{execFileSync}=require('child_process');const a=process.argv.slice(2);fs.writeFileSync(${JSON.stringify(argvLog)},JSON.stringify(a));const idx=a.indexOf('rsync');process.exitCode=0;try{execFileSync(${JSON.stringify(realRsync)},a.slice(idx+1).map(s=>s.replace(/\\\\(.)/g,'$1')),{stdio:'inherit'});}catch(e){process.exit(e.status||1);}\n`
+  });
 
   const prevTmp = process.env.TMPDIR;
   process.env.TMPDIR = spaceRoot;

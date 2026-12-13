@@ -144,7 +144,7 @@ Recorded via `scripts/bench_trust.ts` at `eb185475` on `opencode 1.19.5` (`openc
 
 Sample: `N = 6` read-only codebase tasks (1 run/arm), `8` delegates (excluded: yamanaka). Baseline disables `konoha` and `aislop` via `OPENCODE_CONFIG_CONTENT`; treatment prefixes `/konoha` with `konoha` enabled. Accuracy uses exact JSON ground-truth matching.
 
-Schema overhead control (`"Reply with only OK"`): baseline `12055` vs. treatment `12962` (**+907 tok/turn** across 58 canonical tools).
+Schema overhead control (`"Reply with only OK"`): baseline `12055` vs. treatment `12962` (**+907 tok/turn** across 60 canonical tools).
 
 | Metric | Baseline | Treatment | Delta |
 |:---|---:|---:|---:|

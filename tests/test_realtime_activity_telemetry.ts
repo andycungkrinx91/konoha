@@ -44,6 +44,17 @@ function sendJsonRpcLines(entryPath, env, messages) {
     let stderr = '';
     const responses: ReturnType<typeof JSON.parse>[] = [];
     let settled = false;
+    let nextIdx = 0;
+
+    const sendNextBatch = () => {
+      while (nextIdx < messages.length) {
+        const msg = messages[nextIdx++];
+        child.stdin.write(JSON.stringify(msg) + '\n');
+        // Wait for each request's response before dispatching the next request so
+        // concurrent MCP handlers (e.g. async find_skill vs sync file_info) log in turn order.
+        if (msg.id !== undefined) return;
+      }
+    };
 
     const timer = setTimeout(() => {
       if (settled) return;
@@ -69,6 +80,7 @@ function sendJsonRpcLines(entryPath, env, messages) {
           }
           return;
         }
+        sendNextBatch();
       }
       if (responses.length >= messages.filter((m) => m.id !== undefined).length && !settled) {
         child.stdin.end();
@@ -86,9 +98,7 @@ function sendJsonRpcLines(entryPath, env, messages) {
       resolve({ code, responses, stderr });
     });
 
-    for (const msg of messages) {
-      child.stdin.write(JSON.stringify(msg) + '\n');
-    }
+    sendNextBatch();
   });
 }
 

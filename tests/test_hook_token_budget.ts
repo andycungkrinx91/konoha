@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const REPO = path.resolve(__dirname, '..');
 const { REMINDER } = require(path.join(REPO, 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'));
@@ -155,7 +156,7 @@ function runTests(): void {
   } finally {
     if (prevKonohaHome === undefined) delete process.env.KONOHA_HOME;
     else process.env.KONOHA_HOME = prevKonohaHome;
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    rmSyncWithRetry(tmpHome, { recursive: true, force: true });
   }
 }
 

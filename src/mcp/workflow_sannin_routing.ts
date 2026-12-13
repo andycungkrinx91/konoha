@@ -3,6 +3,8 @@
 import * as crypto from 'node:crypto';
 
 const { sanitizePromptForRouting, stripExclusionClauses } = require('./sannin_keyword_scoring') as typeof import('./sannin_keyword_scoring');
+const { isDisciplineSkillName } = require('./skills_common') as typeof import('./skills_common');
+const { CANONICAL_NINJAS, normalizeAgentName } = require('@konoha/kernel') as typeof import('@konoha/kernel');
 const {
   detectArtifactOutputIntent,
   hasEngineeringCodeMutationIntent,
@@ -372,6 +374,43 @@ function mergeGate1WorkflowOutput(
   return wfRaw;
 }
 
+const _PERSONA_SKILL_OWNER = new Map<string, string>(
+  CANONICAL_NINJAS.map((n) => [n.skill.toLowerCase(), n.name])
+);
+
+function isSkillAllowedForRoutedAgent(skillName: string, selectedAgent: string): boolean {
+  if (!skillName || isDisciplineSkillName(skillName)) return false;
+  const normAgent = normalizeAgentName(selectedAgent);
+  if (!normAgent) return true;
+  const root = skillName.toLowerCase().split('/')[0].replace(/@.+$/, '');
+  const owner = _PERSONA_SKILL_OWNER.get(root);
+  return !owner || owner === normAgent;
+}
+
+function extractAgentSkills(
+  agentRow: { skills?: string } | undefined,
+  routedSkills: string[],
+  selectedAgent = '',
+  options: { includeBlocked?: boolean; conn?: unknown } = {}
+): void {
+  if (!agentRow?.skills) return;
+  try {
+    const dbSkills = JSON.parse(agentRow.skills) as unknown;
+    if (!Array.isArray(dbSkills)) return;
+    const { findUnauthorizedSkill } = options.includeBlocked
+      ? (require('@konoha/domain') as {
+          findUnauthorizedSkill: (skills: string[], agent: string, conn: unknown) => { skill: string } | null;
+        })
+      : { findUnauthorizedSkill: null };
+    for (const ds of dbSkills) {
+      if (typeof ds !== 'string' || !ds || routedSkills.includes(ds)) continue;
+      const allowed = isSkillAllowedForRoutedAgent(ds, selectedAgent)
+        || (Boolean(options.includeBlocked) && !isDisciplineSkillName(ds) && Boolean(findUnauthorizedSkill?.([ds], selectedAgent, options.conn || null)));
+      if (allowed) routedSkills.push(ds);
+    }
+  } catch (_) { /* ignore */ }
+}
+
 export {
   parseKonohaCommandInvocation,
   classifyExecutionTrack,
@@ -383,6 +422,8 @@ export {
   isExplicitGateAnswerInput,
   pickValidClient,
   cleanStaleTaskArtifactsIfChanged,
-  mergeGate1WorkflowOutput
+  mergeGate1WorkflowOutput,
+  isSkillAllowedForRoutedAgent,
+  extractAgentSkills
 };
 export type { ParsedInvocation, WorkstreamEntry };

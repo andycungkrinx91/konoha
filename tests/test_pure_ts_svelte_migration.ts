@@ -229,7 +229,15 @@ function checkConvertedModulesRuntime() {
     env: cleanEnv
   });
   assert.strictEqual(activeRun.status, 0, activeRun.stderr);
-  assert.ok(activeRun.stdout.includes('[konoha] Scoped Workflow Contract'));
+  assert.ok(activeRun.stdout.includes('[konoha] /konoha or /<ninja> active:'), `Expected workflow reminder stdout, got: ${activeRun.stdout}`);
+
+  const directNinjaRun = spawnSync(process.execPath, [reminderPath], {
+    input: JSON.stringify({ prompt: '/@anbu fix bug' }),
+    encoding: 'utf8',
+    env: cleanEnv
+  });
+  assert.strictEqual(directNinjaRun.status, 0, directNinjaRun.stderr);
+  assert.ok(directNinjaRun.stdout.includes('[konoha] /konoha or /<ninja> active:'), `Expected direct /@ninja reminder stdout, got: ${directNinjaRun.stdout}`);
 
   const ccRun = spawnSync(process.execPath, [reminderPath], {
     input: JSON.stringify({ prompt: '/konoha check' }),

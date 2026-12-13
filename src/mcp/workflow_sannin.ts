@@ -17,8 +17,6 @@ type SanninPrepareResult = SanninDispatchMod.SanninPrepareResult;
 const { getDb } = require('../db') as { getDb: () => Database };
 const { getKonohaTmpRoot } = require('./client_detection') as typeof import('./client_detection');
 const { logToolCall } = require('./skills') as typeof import('./skills');
-const { isDisciplineSkillName } = require('./skills_common') as typeof import('./skills_common');
-const { CANONICAL_NINJAS, normalizeAgentName } = require('@konoha/kernel') as typeof import('@konoha/kernel');
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus } = require('./workflow_common') as typeof WorkflowCommonMod;
 const {
   parseGateChoice,
@@ -39,7 +37,9 @@ const {
   isExplicitGateAnswerInput,
   pickValidClient,
   cleanStaleTaskArtifactsIfChanged,
-  mergeGate1WorkflowOutput
+  mergeGate1WorkflowOutput,
+  isSkillAllowedForRoutedAgent,
+  extractAgentSkills
 } = require('./workflow_sannin_routing') as typeof import('./workflow_sannin_routing');
 const {
   decideRoute,
@@ -205,32 +205,6 @@ function routeByKeywordsWithPrompt(
   });
 }
 
-const _PERSONA_SKILL_OWNER = new Map<string, string>(
-  CANONICAL_NINJAS.map((n) => [n.skill.toLowerCase(), n.name])
-);
-
-function _isSkillAllowedForRoutedAgent(skillName: string, selectedAgent: string): boolean {
-  if (!skillName || isDisciplineSkillName(skillName)) return false;
-  const normAgent = normalizeAgentName(selectedAgent);
-  if (!normAgent) return true;
-  const root = skillName.toLowerCase().split('/')[0].replace(/@.+$/, '');
-  const owner = _PERSONA_SKILL_OWNER.get(root);
-  return !owner || owner === normAgent;
-}
-
-function _extractAgentSkills(agentRow: { skills?: string } | undefined, routedSkills: string[], selectedAgent = ''): void {
-  if (!agentRow?.skills) return;
-  try {
-    const dbSkills = JSON.parse(agentRow.skills) as unknown;
-    if (!Array.isArray(dbSkills)) return;
-    for (const ds of dbSkills) {
-      if (typeof ds === 'string' && ds && _isSkillAllowedForRoutedAgent(ds, selectedAgent) && !routedSkills.includes(ds)) {
-        routedSkills.push(ds);
-      }
-    }
-  } catch (_) { /* ignore */ }
-}
-
 function _filterAuthorizedSkills(
   routedSkills: string[],
   agentName: string,
@@ -251,7 +225,12 @@ function _mergeUnique(target: string[], source: string[]): string[] {
   return target;
 }
 
-function _collectRoutedSkills(effPrompt: string, selectedAgent: string, sharedConn: Database | null = null): string[] {
+function _collectRoutedSkills(
+  effPrompt: string,
+  selectedAgent: string,
+  sharedConn: Database | null = null,
+  includeBlocked = false
+): string[] {
   const { autoloadSkillsFromPrompt } = require('./memory_reporting') as {
     autoloadSkillsFromPrompt: (p: string, conn: Database, max?: number, opts?: { agentName?: string }) => string[];
   };
@@ -263,13 +242,13 @@ function _collectRoutedSkills(effPrompt: string, selectedAgent: string, sharedCo
   const routedSkills: string[] = [];
   const collect = (conn: Database): string[] => {
     const autoLoaded = autoloadSkillsFromPrompt(effPrompt, conn, 3, { agentName: selectedAgent }).filter((skillName) =>
-      _isSkillAllowedForRoutedAgent(skillName, selectedAgent) &&
+      isSkillAllowedForRoutedAgent(skillName, selectedAgent) &&
       authorizeSkillAccess({ skillName, tags: lookupSkillTags(conn, skillName), agentName: selectedAgent }).authorized
     );
     _mergeUnique(routedSkills, autoLoaded);
     _mergeUnique(
       routedSkills,
-      resolveFrontendRoutedRefs(effPrompt, selectedAgent).filter((s) => _isSkillAllowedForRoutedAgent(s, selectedAgent))
+      resolveFrontendRoutedRefs(effPrompt, selectedAgent).filter((s) => isSkillAllowedForRoutedAgent(s, selectedAgent))
     );
     const dbAgent = selectedAgent.replace(/-/g, '_');
     const agentRow = conn.prepare('SELECT skills FROM agents WHERE name = ? OR name = ? OR name = ? OR name = ?').get(
@@ -280,7 +259,7 @@ function _collectRoutedSkills(effPrompt: string, selectedAgent: string, sharedCo
     ) as
       | { skills?: string }
       | undefined;
-    _extractAgentSkills(agentRow, routedSkills, selectedAgent);
+    extractAgentSkills(agentRow, routedSkills, selectedAgent, { includeBlocked, conn });
     return routedSkills;
   };
   _withDbConn(collect, routedSkills, sharedConn);
@@ -292,7 +271,7 @@ function _resolveRoutedSkills(
   selectedAgent = '',
   options: { includeBlocked?: boolean; conn?: Database | null } = {}
 ): string[] {
-  const collected = _collectRoutedSkills(effPrompt, selectedAgent, options.conn || null);
+  const collected = _collectRoutedSkills(effPrompt, selectedAgent, options.conn || null, Boolean(options.includeBlocked));
   return _filterAuthorizedSkills(collected, selectedAgent, options);
 }
 

@@ -245,7 +245,7 @@ test('Missing-key fail-closed detector blocks regeneration when vault_credential
     conn.close();
 
     // Deleting .vault_key while enc:v3: rows exist must fail closed and refuse to recreate .vault_key.
-    fs.rmSync(keyFile, { force: true });
+    rmSyncWithRetry(keyFile, { force: true });
     kernel.resetVaultKeyCache();
     assert.throws(() => kernel.getVaultKey(dbPath), /Crypto vault key unavailable or corrupted/i);
     assert.equal(fs.existsSync(keyFile), false, 'Missing .vault_key must NOT be silently regenerated');
@@ -264,7 +264,7 @@ test('Missing-key fail-closed detector blocks regeneration when vault_credential
 
     const saltFile = kernel.getSaltFilePath(saltDbPath);
     assert.equal(fs.existsSync(saltFile), true);
-    fs.rmSync(saltFile, { force: true });
+    rmSyncWithRetry(saltFile, { force: true });
     kernel.resetVaultKeyCache();
     assert.throws(() => kernel.getVaultKey(saltDbPath), /Crypto vault key unavailable or corrupted/i);
     assert.equal(fs.existsSync(saltFile), false, 'Missing .vault_salt must NOT be silently regenerated');

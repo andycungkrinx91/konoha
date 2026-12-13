@@ -326,7 +326,7 @@ test('C1 refuses rekey when KONOHA_MASTER_KEY is set and H4 refuses duplicate/no
     );
     const cliRekeyBlocked = spawnSync(process.execPath, [CLI_ENTRY, 'vault', 'rekey'], {
       cwd: tmpDir,
-      env: { ...process.env, HOME: tmpDir, KONOHA_HOME: konohaDir, KONOHA_DB_PATH: dbPath, KONOHA_MASTER_KEY: 'env-master-owns-key' },
+      env: { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir, KONOHA_HOME: konohaDir, KONOHA_DB_PATH: dbPath, KONOHA_MASTER_KEY: 'env-master-owns-key' },
       encoding: 'utf8',
       timeout: 15_000
     });

@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -223,12 +224,7 @@ async function testRuntimeTimeoutHandlingMessages(): Promise<void> {
     const { ensureFormaInstalled } = require('../dist/src/forma_installer.js');
     const { formatUpgradeTimeoutHandling, isPackageManagerTimeout } = require('../dist/bin/lib/upgrade_pm_error.js');
     const formaPrefix = path.join(tmpBase, 'forma-prefix');
-    const slowBin = path.join(tmpBase, process.platform === 'win32' ? 'slow_npm.cmd' : 'slow_npm.sh');
-    if (process.platform === 'win32') {
-      fs.writeFileSync(slowBin, '@echo off\nping -n 3 127.0.0.1 >nul\n', 'utf8');
-    } else {
-      fs.writeFileSync(slowBin, '#!/bin/sh\nsleep 2\n', { mode: 0o755 });
-    }
+    const slowBin = writeFakeCli(tmpBase, 'slow_npm', { nodeScript: 'setTimeout(() => {}, 2000);' });
     const formaFail = ensureFormaInstalled(true, { prefixDir: formaPrefix, npmBin: slowBin, timeoutMs: 80 });
     assert.strictEqual(formaFail.ok, false);
     assert.match(String(formaFail.error || ''), /KONOHA_SKIP_FORMA_INSTALL=1/);

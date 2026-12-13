@@ -526,7 +526,7 @@ async function testPnpmSiblingMaterializationAndAutoSetupMarkerUpdate(): Promise
         runMigration: async () => ({ ok: true, missingRequired: [] }),
         syncTemplateSkillsOrThrow: () => {},
         deployKonohaCommands: () => ({ deployed: [], skipped: [] }),
-        probeRuntimeMcpBoot: () => ({ ok: true, toolCount: 58 }),
+        probeRuntimeMcpBoot: () => ({ ok: true, toolCount: require('../src/mcp_tool_manifest.json').tools.length }),
         writeAutoSetupMarkers: (v?: string) => { writtenVer = String(v || ''); }
       }
     });

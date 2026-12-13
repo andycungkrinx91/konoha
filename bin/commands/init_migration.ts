@@ -289,12 +289,14 @@ function renderInitSummary(flags: InitSummaryFlags): void {
   } else if (!flags.embedFailed && flags.embedCoverage && (flags.embedCoverage.canonicalPending || flags.embedCoverage.referencePending)) {
     const { canonicalPending, referencePending } = flags.embedCoverage;
     log('');
+    warn(`Embedding pass incomplete: ${canonicalPending} skill(s) and ${referencePending} reference doc(s) still pending.`);
     warn(formatOperationTimeoutHandling({
       operation: 'migrate',
       timeoutSeconds: FIXED_MIGRATE_TIMEOUT_SECONDS,
       pendingSkills: canonicalPending,
       pendingReferences: referencePending
     }));
+    log(`  Resume via ${C.cyan}konoha migrate${C.reset} or tune ${C.cyan}KONOHA_MIGRATE_TIME_BUDGET${C.reset} if needed.`);
   }
   log('');
 }
