@@ -169,6 +169,9 @@ function unwrapEmbeddedIpv4(words: readonly number[]): string | null {
   if (allZeroPrefix && words[4] === 0 && words[5] === 0 && (words[6] !== 0 || words[7] > 1)) {
     return wordsToIpv4(words[6], words[7]);
   }
+  if (words[0] === 0x2002) {
+    return wordsToIpv4(words[1], words[2]);
+  }
   return null;
 }
 
@@ -180,7 +183,14 @@ function classifyIpv4(ip: string): ResolvedIpClass {
     matchesIpv4Cidr(ip, '10.0.0.0/8') ||
     matchesIpv4Cidr(ip, '172.16.0.0/12') ||
     matchesIpv4Cidr(ip, '192.168.0.0/16') ||
-    matchesIpv4Cidr(ip, '100.64.0.0/10')
+    matchesIpv4Cidr(ip, '100.64.0.0/10') ||
+    matchesIpv4Cidr(ip, '224.0.0.0/4') ||
+    matchesIpv4Cidr(ip, '240.0.0.0/4') ||
+    matchesIpv4Cidr(ip, '198.18.0.0/15') ||
+    matchesIpv4Cidr(ip, '192.0.0.0/24') ||
+    matchesIpv4Cidr(ip, '192.0.2.0/24') ||
+    matchesIpv4Cidr(ip, '198.51.100.0/24') ||
+    matchesIpv4Cidr(ip, '203.0.113.0/24')
   ) {
     return 'private';
   }
@@ -204,8 +214,9 @@ export function classifyResolvedIp(rawIp: string): ResolvedIpClass {
     if (embeddedV4) return classifyIpv4(embeddedV4);
     const isZeroOrLoopback = words.slice(0, 7).every((w) => w === 0) && (words[7] === 0 || words[7] === 1);
     if (isZeroOrLoopback) return 'loopback';
-    if ((words[0] & 0xffc0) === 0xfe80) return 'link_local';
-    if ((words[0] & 0xfe00) === 0xfc00) return 'private';
+    if ((words[0] & 0xffc0) === 0xfe80 || (words[0] & 0xffc0) === 0xfec0) return 'link_local';
+    if ((words[0] & 0xfe00) === 0xfc00 || (words[0] & 0xff00) === 0xff00) return 'private';
+    if (words[0] === 0x2001 && words[1] === 0x0000) return 'private';
   }
   return 'public';
 }
@@ -229,13 +240,16 @@ function isObfuscatedNumericHost(rawHost: string): boolean {
 function isPrivateIpExplicitlyAllowlisted(
   hostname: string,
   resolvedIp: string,
+  cls: ResolvedIpClass,
   allowedHosts: readonly string[]
 ): boolean {
   const concrete = allowedHosts.filter((p) => p.trim() !== '*');
   if (concrete.length === 0) return false;
   if (concrete.some((p) => hostMatchesPattern(resolvedIp, p))) return true;
-  const isLiteralOrLocal = hostname === 'localhost' || net.isIP(hostname) !== 0;
-  return isLiteralOrLocal && concrete.some((p) => hostMatchesPattern(hostname, p));
+  if (net.isIP(hostname) !== 0 && concrete.some((p) => hostMatchesPattern(hostname, p))) {
+    return true;
+  }
+  return hostname === 'localhost' && cls === 'loopback' && concrete.some((p) => hostMatchesPattern(hostname, p));
 }
 
 async function defaultDnsLookup(
@@ -245,11 +259,11 @@ async function defaultDnsLookup(
   return dns.lookup(hostname, options);
 }
 
-function checkRawUrlSafety(
+export function checkRawUrlSafety(
   urlStr: string,
   allowedHosts: readonly string[]
 ): { ok: true; url: URL; hostname: string } | { ok: false; code: string; reason: string } {
-  const rawMatch = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/([^/?#]+)/.exec(urlStr.trim());
+  const rawMatch = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/([^/?#\\]+)/.exec(urlStr.trim());
   const rawAuthority = rawMatch ? rawMatch[1] : '';
   const rawHostOnly = rawAuthority.includes('@')
     ? rawAuthority.slice(rawAuthority.lastIndexOf('@') + 1)
@@ -326,7 +340,7 @@ export async function validateHttpTargetUrl(
     if (cls === 'metadata') {
       return { ok: false, code: 'VAULT_SSRF_METADATA_BLOCKED', reason: `Target "${hostname}" resolved to cloud metadata IP ${addr}.` };
     }
-    if (cls !== 'public' && !isPrivateIpExplicitlyAllowlisted(hostname, addr, allowedHosts)) {
+    if (cls !== 'public' && !isPrivateIpExplicitlyAllowlisted(hostname, addr, cls, allowedHosts)) {
       return {
         ok: false,
         code: 'VAULT_SSRF_PRIVATE_IP_BLOCKED',
