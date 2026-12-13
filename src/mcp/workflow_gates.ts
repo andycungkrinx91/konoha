@@ -14,7 +14,7 @@ import { writeWorkspacePlanFile } from './workspace_plan';
 import {
   PLAN_ARTIFACT_NAME, GATE1_COMPACT_PLAN_THRESHOLD,
   resolveGate1Plan, buildPlanSections, buildGate1MessagePlanBody,
-  compactGate1EnvelopeParts, compactCompletedWorkForEnvelope,
+  compactGate1EnvelopeParts, compactTasksForEnvelope, compactCompletedWorkForEnvelope,
   getGate1PickerOptions, taskSummaryLine as _taskSummaryLine,
   collectValidationEvidence, buildDeliveryRisks, type DeliveryTaskLike
 } from './gate_payload';
@@ -424,8 +424,9 @@ function buildGate1Prompt(
 
   const baseEnvelope: Record<string, unknown> = {
     status: 'pending_plan_approval', phase: 'plan_approval', gate: 'gate_1',
-    ...(shouldCompact ? {} : { plan: planText, plan_sections: planSections, tasks: status.tasks || [] }),
-    plan_path: planPath, workspace_plan_path: workspacePlanPath, plan_source: resolved.source
+    ...(shouldCompact ? {} : { plan: planText, plan_sections: planSections }),
+    plan_path: planPath, workspace_plan_path: workspacePlanPath, plan_source: resolved.source,
+    tasks: shouldCompact ? compactTasksForEnvelope(status.tasks) : (status.tasks || [])
   };
 
   return _serializeHitlPromptEnvelope(baseEnvelope, {

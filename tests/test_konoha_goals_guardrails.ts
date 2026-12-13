@@ -152,7 +152,10 @@ test('Q3: Gate 1 compacts > 300-char plans with plan_path across all 8 clients w
       assert.ok(bytes <= 4500, `${client} Gate 1 envelope (${bytes} B) exceeded 4500 B budget`);
       assert.equal(parsed.plan, undefined, `${client} must omit top-level plan when compacted`);
       assert.equal(parsed.plan_sections, undefined, `${client} must omit top-level plan_sections when compacted`);
-      assert.equal(parsed.tasks, undefined, `${client} must omit redundant top-level tasks when compacted`);
+      assert.ok(
+        Array.isArray(parsed.tasks) && parsed.tasks.every((t: Record<string, unknown>) => t.task === undefined && t.content === undefined),
+        `${client} must compact top-level tasks without duplicating task prose when compacted`
+      );
       assert.ok(typeof parsed.plan_path === 'string' && fs.existsSync(parsed.plan_path), `${client} must persist plan_path`);
       assert.ok(
         parsed.interactive_prompt && typeof parsed.interactive_prompt.plan === 'string' && parsed.interactive_prompt.plan.length <= 120,

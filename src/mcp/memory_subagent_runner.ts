@@ -370,7 +370,8 @@ function _assembleSystemPrompt(data: {
   const { dbAgentName, title, purpose, agentConstraints, personaInstructions, projectContextBlock, soulBehaviorBlock, tasteSkillBlock, docDesignBlock, skillsList, skillsContent, effFlowHash, agentName, client } = data;
   const staticHeader = (
     '[Konoha Token Preservation: Active - High-Efficiency Context]\n\n' +
-    'IMPORTANT: TASK INSTRUCTIONS at the bottom are authoritative. Fix the ORIGINAL task first before reporting any new bug; never abandon prior work.\n\n'
+    'IMPORTANT: The TASK INSTRUCTIONS at the bottom are the complete, authoritative task. ' +
+    'Never reinterpret, narrow, or replace them. Fix the ORIGINAL task first, then report any new bug; never abandon prior work.\n\n'
   );
   const MAX_PERSONA_BYTES = 1100;
   const ceilingBytes = typeof data.maxBytes === 'number' && Number.isFinite(data.maxBytes) ? Math.floor(data.maxBytes) : PROMPT_CEILING_BYTES;

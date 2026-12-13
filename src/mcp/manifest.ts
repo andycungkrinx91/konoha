@@ -7,7 +7,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { loadWorkspacePackage } from '../workspace_pkg';
 
 export interface ManifestToolEntry {
   name: string;
@@ -49,11 +48,17 @@ function _readManifestFromDisk(): McpToolManifest {
     }
   }
 
-  const { resolvePackageRoot } = loadWorkspacePackage<{ resolvePackageRoot: (d: string) => string }>(
-    '@konoha/kernel/host_module_loader',
-    'kernel'
-  );
-  const pkgRoot = resolvePackageRoot(__dirname);
+  const wsPkgJs = path.join(__dirname, '..', 'workspace_pkg.js');
+  const wsPkgTs = path.join(__dirname, '..', 'workspace_pkg.ts');
+  let pkgRoot = path.resolve(__dirname, '..', '..', '..');
+  if (fs.existsSync(wsPkgJs) || fs.existsSync(wsPkgTs)) {
+    const { loadWorkspacePackage } = require('../workspace_pkg') as typeof import('../workspace_pkg');
+    const { resolvePackageRoot } = loadWorkspacePackage<{ resolvePackageRoot: (d: string) => string }>(
+      '@konoha/kernel/host_module_loader',
+      'kernel'
+    );
+    pkgRoot = resolvePackageRoot(__dirname);
+  }
   const home = process.env.HOME || process.env.USERPROFILE || os.homedir();
   const konohaHome = process.env.KONOHA_HOME ? path.resolve(process.env.KONOHA_HOME) : path.join(home, '.konoha');
   const candidates = [
