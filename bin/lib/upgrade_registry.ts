@@ -111,9 +111,9 @@ export async function fetchJsonUrl(
     throw aborted;
   }
   const controller = new AbortController();
-  const onExternalAbort = (): void => controller.abort();
+  const onExternalAbort = controller.abort.bind(controller);
   if (externalSignal) externalSignal.addEventListener('abort', onExternalAbort, { once: true });
-  const timeoutId = setTimeout(() => controller.abort(), Math.max(50, timeoutMs));
+  const timeoutId = setTimeout(() => controller.abort(), Math.max(50, timeoutMs || 30000));
   if (typeof timeoutId.unref === 'function') timeoutId.unref();
   try {
     const res = await fetch(url, {

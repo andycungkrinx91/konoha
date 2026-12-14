@@ -424,13 +424,6 @@ async function cmdStatus(args: string[] = []): Promise<void> {
   }
   const currentVersion = resolveInstalledVersion();
   const bypassCache = args.includes('--refresh');
-  const versionCheckPromise = checkVersionUpdateStatus({
-    currentVersion,
-    allowNetwork: !args.includes('--no-check'),
-    bypassCache,
-    forceRemote: bypassCache,
-    timeoutMs: 1500
-  });
 
   drawLogo(false);
   header('📋 Konoha MCP Status');
@@ -480,7 +473,13 @@ async function cmdStatus(args: string[] = []): Promise<void> {
   printDatabaseStats();
   printActiveWorkflowTasksSection();
   printSkillsDirectories();
-  const updateStatus = await versionCheckPromise;
+  const updateStatus = await checkVersionUpdateStatus({
+    currentVersion,
+    allowNetwork: !args.includes('--no-check'),
+    bypassCache,
+    forceRemote: bypassCache,
+    timeoutMs: 3000
+  });
   printVersionUpdateSection(updateStatus);
   log('');
 }

@@ -77,7 +77,8 @@ function probeExistingShimInDir(dir: string, isWin: boolean): boolean {
 
 /** Collect candidate PATH and package-manager bin directories containing or hosting konoha shims. */
 export function getCandidateShimDirs(isWin: boolean, homeDir: string): Set<string> {
-  const targetPath = isWin ? path.win32 : path.posix;
+  const useWinPath = isWin && (process.platform === 'win32' || /^[a-zA-Z]:[\\/]/.test(homeDir));
+  const targetPath = useWinPath ? path.win32 : path.posix;
   const candidateDirs = new Set<string>();
   const npmBin = probeNpmGlobalBinDir(isWin);
   if (npmBin) candidateDirs.add(npmBin);

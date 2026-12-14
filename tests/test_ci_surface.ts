@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
 const { SEED_SENTINELS } = require('./helpers/seed_sentinels.ts');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -169,20 +170,12 @@ function testPreflightDockerFailure(): void {
   const scriptPath = path.join(ROOT, 'scripts', 'sandbox_preflight.ts');
   const tmpBin = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-fake-docker-'));
   try {
-    if (process.platform === 'win32') {
-      fs.writeFileSync(
-        path.join(tmpBin, 'docker.cmd'),
-        '@echo off\r\nif "%1"=="info" (\r\n  echo Cannot connect to the Docker daemon 1>&2\r\n  exit /b 1\r\n)\r\nexit /b 1\r\n',
-        'utf8'
-      );
-    } else {
-      const shimPath = path.join(tmpBin, 'docker');
-      fs.writeFileSync(
-        shimPath,
-        '#!/bin/sh\nif [ "$1" = "info" ]; then\n  echo "Cannot connect to the Docker daemon" >&2\n  exit 1\nfi\nexit 1\n',
-        { encoding: 'utf8', mode: 0o755 }
-      );
-    }
+    writeFakeCli(tmpBin, 'docker', {
+      expectedFirstArg: 'info',
+      mismatchExitCode: 1,
+      stderr: 'Cannot connect to the Docker daemon',
+      exitCode: 1
+    });
 
     const childEnv: NodeJS.ProcessEnv = { ...process.env, KONOHA_SANDBOX_RUNTIME: 'docker' };
     const pathKey = Object.keys(childEnv).find((k) => k.toLowerCase() === 'path') || 'PATH';

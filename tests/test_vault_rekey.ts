@@ -478,13 +478,13 @@ test('P1 rekey rolls back DB and restores key/verifier/mode/config when persiste
           dbPath,
           configPath,
           beforeCommit: () => {
-            fs.rmSync(keyFile);
+            rmSyncWithRetry(keyFile, { force: true });
             fs.symlinkSync(symlinkTarget, keyFile);
           }
         }),
       /symbolic link/i
     );
-    fs.rmSync(keyFile);
+    rmSyncWithRetry(keyFile, { force: true });
     fs.writeFileSync(keyFile, savedKeyContent, { encoding: 'utf8', mode: 0o600 });
     assert.equal(kernel.decryptVaultCredentialPayload(conn, 'sidecar-cred', { key: seeded.oldKey }).payload.apiKey, 'cred-secret-sidecar-000');
     assert.equal(fs.existsSync(`${configPath}.bak`), false);

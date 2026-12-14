@@ -75,8 +75,14 @@ export function supportsPnpmAllowBuild(
 
   let supported = false;
   try {
-    const res = spawnPmSync(pnpmCmd, ['--version'], isWin, { cwd, env: spawnEnv, timeout: 30000 });
-    const match = String(res.stdout || '').trim().match(/^(\d+)\./);
+    let res = spawnPmSync(pnpmCmd, ['--version'], isWin, { cwd, env: spawnEnv, timeout: 30000 });
+    if (res.status !== 0 && isWin && pnpmCmd === 'pnpm') {
+      const resolved = resolvePmCommand('pnpm', isWin, spawnEnv, cwd);
+      if (resolved && resolved !== pnpmCmd) {
+        res = spawnPmSync(resolved, ['--version'], isWin, { cwd, env: spawnEnv, timeout: 30000 });
+      }
+    }
+    const match = String(res.stdout || '').trim().match(/(?:^|\r?\n)\s*v?(\d+)\.\d+/m);
     if (res.status === 0 && match) {
       supported = Number.parseInt(match[1], 10) >= 10;
     }

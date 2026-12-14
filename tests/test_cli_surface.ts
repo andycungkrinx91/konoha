@@ -442,7 +442,7 @@ async function testStarCtaAndStatusVersionChecks(): Promise<void> {
     assert.ok(cachedRes.stdout.includes('source: cache'), 'Cached konoha status must note cache source');
 
     // (c) Older/equal version produces zero false upgrade alert.
-    fs.rmSync(cacheFile, { force: true });
+    rmSyncWithRetry(cacheFile, { force: true });
     servedVersion = '2.2.32';
     const olderRes = await runWithHome(['status'], { KONOHA_NPM_REGISTRY_URL: mockUrl });
     assert.strictEqual(olderRes.status, 0, olderRes.stderr);
@@ -450,7 +450,7 @@ async function testStarCtaAndStatusVersionChecks(): Promise<void> {
     assert.ok(olderRes.stdout.includes(KONOHA_STAR_CTA_TEXT));
 
     // (d) Unreachable registry exits 0 cleanly and quickly.
-    fs.rmSync(cacheFile, { force: true });
+    rmSyncWithRetry(cacheFile, { force: true });
     const startMs = Date.now();
     const offlineRes = await runWithHome(['status'], { KONOHA_NPM_REGISTRY_URL: 'http://127.0.0.1:1' });
     const elapsedMs = Date.now() - startMs;
