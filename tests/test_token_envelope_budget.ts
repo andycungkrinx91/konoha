@@ -35,6 +35,31 @@ function makeRealisticPlan(byteTarget: number, tasks: Array<{ id: string; agent:
   return Buffer.from(body, 'utf8').subarray(0, byteTarget).toString('utf8');
 }
 
+function normalizeEnvelopeTempPath(rawEnvelope: string, actualDir: string, canonicalDir: string): string {
+  const resolved = path.resolve(actualDir);
+  const candidates = Array.from(
+    new Set(
+      fs.existsSync(resolved)
+        ? [fs.realpathSync.native(resolved), fs.realpathSync(resolved), resolved]
+        : [resolved]
+    )
+  ).sort((a, b) => b.length - a.length);
+  const jsonSep = JSON.stringify(path.sep).slice(1, -1);
+  // hitl_picker.ts uses URLSearchParams (encodes '~' as '%7E' in Windows 8.3 RUNNER~1 paths, '\' as '%5C', '/' as '%2F').
+  const urlCanonicalDir = new URLSearchParams({ task_dir: canonicalDir }).toString().slice('task_dir='.length);
+  let normalized = rawEnvelope;
+  for (const candidate of candidates) {
+    const jsonDir = JSON.stringify(candidate).slice(1, -1);
+    const urlDir = new URLSearchParams({ task_dir: candidate }).toString().slice('task_dir='.length);
+    normalized = normalized
+      .split(`${jsonDir}${jsonSep}`).join(`${canonicalDir}/`)
+      .split(jsonDir).join(canonicalDir)
+      .split(candidate).join(canonicalDir)
+      .split(urlDir).join(urlCanonicalDir);
+  }
+  return normalized;
+}
+
 async function runTests(): Promise<void> {
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_envelope_budget_'));
   const projDir = fs.mkdtempSync(path.join(os.homedir(), '.konoha-env-budget-'));
@@ -64,19 +89,8 @@ async function runTests(): Promise<void> {
       const taskDir = path.join(rootDir, `gate1_${client}`);
       fs.mkdirSync(taskDir, { recursive: true });
       const rawEnvelope = buildGate1Prompt({ tasks: eightTasks, plan: plan65kb }, taskDir, `root_${client}`, plan65kb, { client });
-      // Normalize OS temp path length & JSON backslash escaping (repeated 5x raw + 3x URL-encoded)
-      // to canonical POSIX /tmp baseline so Windows CI measures the envelope contract, not os.tmpdir() length.
-      const realTaskDir = fs.realpathSync(taskDir);
       const canonicalTaskDir = `/tmp/konoha_envelope_budget_XXXXXX/gate1_${client}`;
-      const jsonRealDir = JSON.stringify(realTaskDir).slice(1, -1);
-      const jsonRealSep = JSON.stringify(path.sep).slice(1, -1);
-      // hitl_picker.ts uses URLSearchParams (encodes '~' as '%7E' in Windows 8.3 RUNNER~1 paths, unlike encodeURIComponent).
-      const urlRealDir = new URLSearchParams({ task_dir: realTaskDir }).toString().slice('task_dir='.length);
-      const urlCanonicalDir = new URLSearchParams({ task_dir: canonicalTaskDir }).toString().slice('task_dir='.length);
-      const normalizedEnvelope = rawEnvelope
-        .split(`${jsonRealDir}${jsonRealSep}contract.jsonl`).join(`${canonicalTaskDir}/contract.jsonl`)
-        .split(jsonRealDir).join(canonicalTaskDir)
-        .split(urlRealDir).join(urlCanonicalDir);
+      const normalizedEnvelope = normalizeEnvelopeTempPath(rawEnvelope, taskDir, canonicalTaskDir);
       const totalBytes = Buffer.byteLength(normalizedEnvelope, 'utf8');
       assert.ok(
         totalBytes <= 5000,
@@ -116,9 +130,11 @@ async function runTests(): Promise<void> {
         { id: 't1', agent: 'anbu', task: 'Fix token burn regression', status: 'completed', result: 'Patched envelope', files_modified: ['src/mcp/workflow_gates.ts'], validation: ['node tests/test_token_envelope_budget.ts exited 0'] }
       ]
     }, g2Dir, 'root_g2', { confidence: 100, report: path.join(g2Dir, 'final_report.md'), client: 'antigravity' });
-    const g2Bytes = Buffer.byteLength(gate2Raw, 'utf8');
-    assert.ok(g2Bytes <= 5500, `Gate 2 envelope (${g2Bytes} B) must stay <= 5500 B`);
-    console.log(`✓ Gate 2 compacted envelope: ${g2Bytes} B <= 5500 B`);
+    const canonicalG2Dir = '/tmp/konoha_envelope_budget_XXXXXX/gate2_budget';
+    const g2Normalized = normalizeEnvelopeTempPath(gate2Raw, g2Dir, canonicalG2Dir);
+    const g2Bytes = Buffer.byteLength(g2Normalized, 'utf8');
+    assert.ok(g2Bytes <= 5500, `Gate 2 envelope (${g2Bytes} B normalized, ${Buffer.byteLength(gate2Raw, 'utf8')} B raw) must stay <= 5500 B`);
+    console.log(`✓ Gate 2 compacted envelope: ${g2Bytes} B normalized (${Buffer.byteLength(gate2Raw, 'utf8')} B raw) <= 5500 B`);
 
     // Phase 3: get_skill('konoha/contract') bounded digest by default (was ~22.9 KB)
     const contractRaw = String(getSkill('konoha/contract'));

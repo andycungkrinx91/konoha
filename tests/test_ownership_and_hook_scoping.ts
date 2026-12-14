@@ -18,7 +18,7 @@ const { buildPiBlockerExtensionSource } = require('../dist/src/pi_blocker_templa
 const { buildOmpBlockerExtensionSource } = require('../dist/src/omp_blocker_template');
 const { buildOpenCodePluginSource } = require('../dist/src/opencode_plugin_template');
 const { buildCursorEnforcementHookSource } = require('../dist/src/cursor_hooks');
-const { resolveActiveSessionsPath, upsertActiveWorkflowSession } = require('@konoha/domain');
+const { normalizeSessionProjectPath, resolveActiveSessionsPath, upsertActiveWorkflowSession } = require('@konoha/domain');
 const { buildWorkflowHookHelperSource, checkCommandGuardrails } = require('@konoha/primitives');
 
 function runTests() {
@@ -402,8 +402,7 @@ function runTests() {
     // Codex P1: persisted hitl_gate values mark awaiting_human=true; empty/'none'/already-approved do not
     const sessionsFile = resolveActiveSessionsPath();
     const readSessions = () => JSON.parse(fs.readFileSync(sessionsFile, 'utf8')).sessions;
-    const taskKeyOf = (dir: string) => `task:${path.resolve(dir).replace(/\\/g, '/').replace(/\/+$/, '')}`;
-    const normTaskKey = (dir: string) => (process.platform === 'win32' ? taskKeyOf(dir).toLowerCase() : taskKeyOf(dir));
+    const normTaskKey = (dir: string) => `task:${normalizeSessionProjectPath(dir)}`;
 
     for (const [idx, gateVal] of [
       'pending_plan_approval',
@@ -502,7 +501,7 @@ function runTests() {
     fs.mkdirSync(lookupTask, { recursive: true });
     saveWorkflowStatus(lookupTask, { project_path: lookupProj, session_id: '', phase: 'execute', status: 'in_progress', tasks: [] });
     const storePreLookup = JSON.parse(fs.readFileSync(sessionsFile, 'utf8'));
-    const normLookupProj = (process.platform === 'win32' ? path.resolve(lookupProj).toLowerCase() : path.resolve(lookupProj)).replace(/\\/g, '/');
+    const normLookupProj = normalizeSessionProjectPath(lookupProj);
     storePreLookup.sessions[`sess:${normLookupProj}::s-lookup`] = {
       key: `sess:${normLookupProj}::s-lookup`,
       project_path: normLookupProj,

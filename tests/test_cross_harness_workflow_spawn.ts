@@ -12,7 +12,7 @@ const { buildPiBlockerExtensionSource } = require('../dist/src/pi_blocker_templa
 const { buildOmpBlockerExtensionSource } = require('../dist/src/omp_blocker_template');
 const { saveWorkflowStatus, loadWorkflowStatus } = require('../dist/src/mcp/workflow_common');
 const { applyAgentReportToTodos, resolveInferredReportTaskDir } = require('../dist/src/mcp/todo_walkthrough_sync');
-const { resolveActiveSessionsPath, upsertActiveWorkflowSession } = require('@konoha/domain');
+const { normalizeSessionProjectPath, resolveActiveSessionsPath, upsertActiveWorkflowSession } = require('@konoha/domain');
 const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 function runCrossHarnessTests(): void {
@@ -41,7 +41,7 @@ function runCrossHarnessTests(): void {
       spawnSync(process.execPath, [script], { input: JSON.stringify(payload), encoding: 'utf8', env: cleanEnv });
 
     const sessionsFile = resolveActiveSessionsPath();
-    const normTaskKey = (d: string) => `task:${(process.platform === 'win32' ? path.resolve(d).toLowerCase() : path.resolve(d)).replace(/\\/g, '/')}`;
+    const normTaskKey = (d: string) => `task:${normalizeSessionProjectPath(d)}`;
     const readSessions = () => (fs.existsSync(sessionsFile) ? JSON.parse(fs.readFileSync(sessionsFile, 'utf8')).sessions || {} : {});
 
     // Claude Code XML slash-command & expanded skill banner recognition

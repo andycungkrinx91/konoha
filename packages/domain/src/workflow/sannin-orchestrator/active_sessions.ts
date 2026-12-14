@@ -166,12 +166,13 @@ function _findMatchingActiveTaskRecords(
     if (!isTaskRecord) continue;
     const recClient = normalizeSessionClient(rec.client) || _inferClientFromTaskDir(rec.task_dir || '');
     if (normClient && recClient && recClient !== normClient) continue;
+    const recProjectPath = normalizeSessionProjectPath(rec.project_path);
     if (sessionId && rec.session_id) {
       if (rec.session_id !== sessionId) continue;
-      if (!projectPath || !rec.project_path || rec.project_path === projectPath) matches.push(rec);
+      if (!projectPath || !recProjectPath || recProjectPath === projectPath) matches.push(rec);
       continue;
     }
-    if (projectPath && rec.project_path === projectPath) {
+    if (projectPath && recProjectPath === projectPath) {
       if (!sessionId || !rec.session_id || rec.session_id === sessionId) matches.push(rec);
       continue;
     }
