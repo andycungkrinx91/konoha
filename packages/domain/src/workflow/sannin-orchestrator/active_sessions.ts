@@ -41,10 +41,25 @@ export function resolveActiveSessionsPath(): string {
   return path.join(resolveKonohaHomeDir(), 'runtime', 'active_sessions.json');
 }
 
+function _canonicalizeExistingPath(resolved: string): string {
+  try {
+    return fs.realpathSync.native(resolved);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+      swallow(err, 'active_sessions#realpathProjectPath');
+    }
+    return resolved;
+  }
+}
+
 export function normalizeSessionProjectPath(rawPath: unknown): string {
   if (typeof rawPath !== 'string' || !rawPath.trim()) return '';
-  const resolved = path.resolve(rawPath.trim()).replace(/\\/g, '/').replace(/\/+$/, '');
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  let resolved = path.resolve(rawPath.trim());
+  if (fs.existsSync(resolved)) {
+    resolved = _canonicalizeExistingPath(resolved);
+  }
+  const normalized = resolved.replace(/\\/g, '/').replace(/\/+$/, '');
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
 }
 
 function _readStoreSafe(filePath: string): ActiveSessionsStore {
