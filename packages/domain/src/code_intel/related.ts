@@ -414,6 +414,7 @@ function _buildRelatedEnvelopeMeta(conn: Database, anchor: AnchorSuccess): { anc
     anchor: {
       relPath: anchor.relPath,
       rootHash: anchor.file.root_hash,
+      ...(rootRow && typeof rootRow.root_path === 'string' && rootRow.root_path ? { rootPath: rootRow.root_path } : {}),
       language: anchor.file.language,
       symbol: anchor.symbol ? anchor.symbol.name : '',
       contentHash: anchorProv.contentHash,
@@ -581,8 +582,15 @@ async function relatedAsync(options: RelatedOptions = {}): Promise<SqlRow> {
     const outcome = provenance.classifySemanticStatus({
       enabled: envEnabled && (wantSemantic || wantRerank), runtime, semanticFailed, failureReason: semanticReason
     });
+    const rootRow = anchor.root || conn.prepare('SELECT root_path FROM code_index_roots WHERE root_hash = ?').get(anchor.file.root_hash);
     return {
-      anchor: { relPath: anchor.relPath, rootHash: anchor.file.root_hash, language: anchor.file.language, symbol: anchor.symbol ? anchor.symbol.name : '' },
+      anchor: {
+        relPath: anchor.relPath,
+        rootHash: anchor.file.root_hash,
+        ...(rootRow && typeof rootRow.root_path === 'string' && rootRow.root_path ? { rootPath: rootRow.root_path } : {}),
+        language: anchor.file.language,
+        symbol: anchor.symbol ? anchor.symbol.name : ''
+      },
       related: [],
       total: 0,
       semantic_status: outcome.semanticStatus,

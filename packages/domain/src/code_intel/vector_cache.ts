@@ -12,6 +12,8 @@ const VECTOR_SCAN_PAGE_SIZE = 2048;
 
 export interface VectorSlabMeta {
   chunkId: unknown;
+  rootHash?: string;
+  rootPath?: string;
   fileId: unknown;
   relPath: unknown;
   language: unknown;
@@ -41,6 +43,8 @@ export interface ScoredCandidate extends VectorSlabMeta {
 
 interface VectorRow {
   chunk_id: unknown;
+  root_hash?: unknown;
+  root_path?: unknown;
   file_id: unknown;
   rel_path: unknown;
   language: unknown;
@@ -117,6 +121,8 @@ function toVectorRow(r: Record<string, unknown>): VectorRow | null {
   if (!(emb instanceof Uint8Array)) return null;
   return {
     chunk_id: r.chunk_id,
+    root_hash: r.root_hash,
+    root_path: r.root_path,
     file_id: r.file_id,
     rel_path: r.rel_path,
     language: r.language,
@@ -161,6 +167,8 @@ function buildSlabFromRows(rows: Record<string, unknown>[], model: unknown): Vec
     metaBytes += 256 + (r.body ? String(r.body).length * 2 : 0);
     return {
       chunkId: r.chunk_id,
+      rootHash: typeof r.root_hash === 'string' ? r.root_hash : (r.root_hash ? String(r.root_hash) : ''),
+      rootPath: typeof r.root_path === 'string' ? r.root_path : (r.root_path ? String(r.root_path) : ''),
       fileId: r.file_id,
       relPath: r.rel_path,
       language: r.language,
@@ -183,6 +191,25 @@ function buildSlabFromRows(rows: Record<string, unknown>[], model: unknown): Vec
     meta,
     estimatedBytes: vectors.byteLength + metaBytes
   };
+}
+
+function buildVectorChunkSelectSql(paged: boolean): string {
+  return `
+    SELECT c.id AS chunk_id, c.root_hash, COALESCE(r.root_path, '') AS root_path,
+           c.file_id, c.rel_path, c.language, c.start_line, c.end_line,
+           c.chunk_kind, c.body, c.embedding, s.name AS symbol_name,
+           COALESCE(f.content_kind, 'code') AS content_kind,
+           COALESCE(f.content_hash, '') AS content_hash,
+           COALESCE(f.parser_version, '') AS parser_version,
+           COALESCE(f.metrics_json, '{}') AS metrics_json
+    FROM code_chunks c
+    LEFT JOIN code_files f ON f.id = c.file_id
+    LEFT JOIN code_index_roots r ON r.root_hash = c.root_hash
+    LEFT JOIN code_symbols s ON s.id = c.symbol_id
+    WHERE c.root_hash = ? AND c.embedding IS NOT NULL AND c.embedding_model = ?${paged ? ' AND c.id > ?' : ''}
+    ORDER BY c.id ASC
+    ${paged ? 'LIMIT ?' : ''}
+  `;
 }
 
 function getVectorSlab(
@@ -211,19 +238,7 @@ function getVectorSlab(
   const rowCount = countRow ? Number(countRow.n) : 0;
   if (rowCount > maxChunks) return null;
 
-  const rows = conn.prepare(`
-    SELECT c.id AS chunk_id, c.file_id, c.rel_path, c.language, c.start_line, c.end_line,
-           c.chunk_kind, c.body, c.embedding, s.name AS symbol_name,
-           COALESCE(f.content_kind, 'code') AS content_kind,
-           COALESCE(f.content_hash, '') AS content_hash,
-           COALESCE(f.parser_version, '') AS parser_version,
-           COALESCE(f.metrics_json, '{}') AS metrics_json
-    FROM code_chunks c
-    LEFT JOIN code_files f ON f.id = c.file_id
-    LEFT JOIN code_symbols s ON s.id = c.symbol_id
-    WHERE c.root_hash = ? AND c.embedding IS NOT NULL AND c.embedding_model = ?
-    ORDER BY c.id ASC
-  `).all(rootHash, model);
+  const rows = conn.prepare(buildVectorChunkSelectSql(false)).all(rootHash, model);
 
   const slab = buildSlabFromRows(rows, model);
   if (slab.estimatedBytes <= maxBytes) {
@@ -286,6 +301,8 @@ function _scorePagedRow(
   for (let d = 0; d < unitQuery.length; d++) dot += unitQuery[d] * unitVec[d];
   pushTopCandidate(out, {
     chunkId: r.chunk_id,
+    rootHash: typeof r.root_hash === 'string' ? r.root_hash : (r.root_hash ? String(r.root_hash) : ''),
+    rootPath: typeof r.root_path === 'string' ? r.root_path : (r.root_path ? String(r.root_path) : ''),
     fileId: fid,
     relPath: r.rel_path,
     language: r.language,
@@ -322,20 +339,7 @@ function searchPagedRoot({
   const pageSize = Math.max(1, Number(options.pageSize) || VECTOR_SCAN_PAGE_SIZE);
   const excludeFileIds = options.excludeFileIds || null;
   const contentKind = options.contentKind || null;
-  const stmt = conn.prepare(`
-    SELECT c.id AS chunk_id, c.file_id, c.rel_path, c.language, c.start_line, c.end_line,
-           c.chunk_kind, c.body, c.embedding, s.name AS symbol_name,
-           COALESCE(f.content_kind, 'code') AS content_kind,
-           COALESCE(f.content_hash, '') AS content_hash,
-           COALESCE(f.parser_version, '') AS parser_version,
-           COALESCE(f.metrics_json, '{}') AS metrics_json
-    FROM code_chunks c
-    LEFT JOIN code_files f ON f.id = c.file_id
-    LEFT JOIN code_symbols s ON s.id = c.symbol_id
-    WHERE c.root_hash = ? AND c.embedding IS NOT NULL AND c.embedding_model = ? AND c.id > ?
-    ORDER BY c.id ASC
-    LIMIT ?
-  `);
+  const stmt = conn.prepare(buildVectorChunkSelectSql(true));
 
   let cursor = 0;
   for (;;) {

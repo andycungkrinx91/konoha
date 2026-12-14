@@ -15,6 +15,9 @@ import { related, relatedAsync } from './related';
 import { impact } from './impact';
 import type { SqliteDatabase as Database } from '@konoha/kernel';
 import { loadVectorChunker, loadVectorPipeline, type RerankDocInput } from '../host_bridges.js';
+import { loadKernelSwallow } from '../workspace_bridge.js';
+
+const swallow = loadKernelSwallow();
 
 type SqlRow = Record<string, unknown>;
 
@@ -27,6 +30,8 @@ interface SearchOptions extends SearchSetupOptions {
 interface SearchCandidate extends RerankDocInput {
   chunkId: unknown;
   fileId: unknown;
+  rootHash?: string;
+  rootPath?: string;
   relPath: string;
   relative_path: string;
   language: string;
@@ -103,7 +108,7 @@ function _queryFtsChunks(conn: Database, params: { ftsExpr: string; terms: strin
     contentKind ? 'AND f.content_kind = ?' : ''
   ].filter(Boolean).join('\n      ');
   const sql = `
-    SELECT c.id, c.rel_path, c.language, c.start_line, c.end_line, c.body,
+    SELECT c.id, c.root_hash, r.root_path, c.rel_path, c.language, c.start_line, c.end_line, c.body,
            f.id AS file_id, f.content_hash, f.parser_version, f.metrics_json,
            s.name AS symbol_name,
            bm25(code_chunks_fts, 10.0, 4.0, 1.0) AS score,
@@ -111,6 +116,7 @@ function _queryFtsChunks(conn: Database, params: { ftsExpr: string; terms: strin
     FROM code_chunks_fts
     JOIN code_chunks c ON c.id = code_chunks_fts.rowid
     JOIN code_files f ON f.id = c.file_id
+    LEFT JOIN code_index_roots r ON r.root_hash = c.root_hash
     LEFT JOIN code_symbols s ON s.id = c.symbol_id
     WHERE code_chunks_fts MATCH ?
       ${whereExtra}
@@ -131,11 +137,12 @@ function _queryLikeChunks(conn: Database, query: string, rootHash: string | null
     contentKind ? 'AND f.content_kind = ?' : ''
   ].filter(Boolean).join('\n      ');
   const sql = `
-    SELECT c.id, c.file_id, c.rel_path, c.language, c.start_line, c.end_line, c.body,
+    SELECT c.id, c.file_id, c.root_hash, r.root_path, c.rel_path, c.language, c.start_line, c.end_line, c.body,
            f.content_hash, f.parser_version, f.metrics_json,
            s.name AS symbol_name
     FROM code_chunks c
     JOIN code_files f ON f.id = c.file_id
+    LEFT JOIN code_index_roots r ON r.root_hash = c.root_hash
     LEFT JOIN code_symbols s ON s.id = c.symbol_id
     WHERE lower(c.body) LIKE ? ESCAPE '\\'
       ${whereExtra}
@@ -173,7 +180,8 @@ function search(options: SearchOptions = {}): Record<string, unknown> {
   if (ftsQuery && store.ftsAvailable(conn)) {
     try {
       rows = _queryFtsChunks(conn, { ftsExpr: ftsQuery, terms, rootHash, contentKind, limit });
-    } catch (_) {
+    } catch (err) {
+      swallow(err, 'code_intel_query#search_fts');
       rows = null;
     }
   }
@@ -199,6 +207,8 @@ function _recordSearchCandidate(candMap: Map<string, SearchCandidate>, key: stri
   if (existing) {
     if (row.vectorScore !== undefined) existing.vectorScore = row.vectorScore;
     if (row.defRank === 0) existing.defRank = 0;
+    if (!existing.rootHash && row.rootHash) existing.rootHash = row.rootHash;
+    if (!existing.rootPath && row.rootPath) existing.rootPath = row.rootPath;
     return existing;
   }
   const relPath = String(row.relPath || '');
@@ -209,6 +219,8 @@ function _recordSearchCandidate(candMap: Map<string, SearchCandidate>, key: stri
   const entry: SearchCandidate = {
     chunkId: row.chunkId,
     fileId: row.fileId,
+    ...(row.rootHash ? { rootHash: row.rootHash } : {}),
+    ...(row.rootPath ? { rootPath: row.rootPath } : {}),
     relPath,
     relative_path: relPath,
     language: String(row.language || ''),
@@ -266,7 +278,8 @@ function _collectLexicalLists(conn: Database, query: string, rootHash: string | 
         relaxedRows = _queryFtsChunks(conn, { ftsExpr: ftsRelaxed, terms, rootHash, contentKind, limit: candidateK });
       }
       return { strictRows, relaxedRows, likeRows: [], degradedLexical };
-    } catch (_) {
+    } catch (err) {
+      swallow(err, 'code_intel_query#collectLexicalLists');
       degradedLexical = true;
     }
   } else {
@@ -346,22 +359,39 @@ async function searchAsync(options: SearchOptions = {}): Promise<Record<string, 
   const { query, conn, limit, contentKind, root, rootHash } = setup;
   const candidateK = Math.max(limit * 3, 40);
 
+  const rootPathByHash = new Map<string, string>();
+  if (root && root.root_hash && typeof root.root_path === 'string') {
+    rootPathByHash.set(String(root.root_hash), root.root_path);
+  } else {
+    for (const rr of store.listRoots(conn)) {
+      if (rr.root_hash && typeof rr.root_path === 'string') {
+        rootPathByHash.set(String(rr.root_hash), rr.root_path);
+      }
+    }
+  }
+
   const lex = _collectLexicalLists(conn, query, rootHash, candidateK, contentKind);
   const candMap = new Map<string, SearchCandidate>();
-  const mapSqlRow = (r: SqlRow): Partial<SearchCandidate> => ({
-    chunkId: r.id,
-    fileId: r.file_id,
-    relPath: String(r.rel_path || ''),
-    language: String(r.language || ''),
-    startLine: Number(r.start_line || 0),
-    endLine: Number(r.end_line || 0),
-    symbolName: String(r.symbol_name || ''),
-    contentHash: String(r.content_hash || ''),
-    parserVersion: String(r.parser_version || ''),
-    metricsJson: String(r.metrics_json || '{}'),
-    body: String(r.body || ''),
-    defRank: r.def_rank !== undefined ? Number(r.def_rank) : 1
-  });
+  const mapSqlRow = (r: SqlRow): Partial<SearchCandidate> => {
+    const rh = String(r.root_hash || rootHash || '');
+    const rp = String(r.root_path || rootPathByHash.get(rh) || '');
+    return {
+      chunkId: r.id,
+      fileId: r.file_id,
+      rootHash: rh,
+      rootPath: rp,
+      relPath: String(r.rel_path || ''),
+      language: String(r.language || ''),
+      startLine: Number(r.start_line || 0),
+      endLine: Number(r.end_line || 0),
+      symbolName: String(r.symbol_name || ''),
+      contentHash: String(r.content_hash || ''),
+      parserVersion: String(r.parser_version || ''),
+      metricsJson: String(r.metrics_json || '{}'),
+      body: String(r.body || ''),
+      defRank: r.def_rank !== undefined ? Number(r.def_rank) : 1
+    };
+  };
 
   const rankLists: string[][] = [];
   const strictKeys = _addRowListToRank(candMap, lex.strictRows, mapSqlRow);
@@ -383,20 +413,26 @@ async function searchAsync(options: SearchOptions = {}): Promise<Record<string, 
       const queryVec = await vectorPipeline.embedText(String(query), { modelRepo });
       const vecRows = store.searchVectorCandidates(conn, rootHash, queryVec, { model: modelRepo, limit: candidateK, contentKind });
       vecCount = vecRows.length;
-      const vecKeys = _addRowListToRank(candMap, vecRows, (v) => ({
-        chunkId: v.chunkId,
-        fileId: v.fileId,
-        relPath: String(v.relPath || ''),
-        language: String(v.language || ''),
-        startLine: Number(v.startLine || 0),
-        endLine: Number(v.endLine || 0),
-        symbolName: v.symbolName || '',
-        contentHash: v.contentHash || '',
-        parserVersion: v.parserVersion || '',
-        metricsJson: v.metricsJson || '{}',
-        body: String(v.body || ''),
-        vectorScore: Number(v.score)
-      }));
+      const vecKeys = _addRowListToRank(candMap, vecRows, (v) => {
+        const rh = String(v.rootHash || rootHash || '');
+        const rp = String(v.rootPath || rootPathByHash.get(rh) || '');
+        return {
+          chunkId: v.chunkId,
+          fileId: v.fileId,
+          rootHash: rh,
+          rootPath: rp,
+          relPath: String(v.relPath || ''),
+          language: String(v.language || ''),
+          startLine: Number(v.startLine || 0),
+          endLine: Number(v.endLine || 0),
+          symbolName: v.symbolName || '',
+          contentHash: v.contentHash || '',
+          parserVersion: v.parserVersion || '',
+          metricsJson: v.metricsJson || '{}',
+          body: String(v.body || ''),
+          vectorScore: Number(v.score)
+        };
+      });
       if (vecKeys.length > 0) rankLists.push(vecKeys);
     } catch (err) {
       if (!_isSemanticUnavailableError(err)) throw err;
@@ -486,16 +522,26 @@ function findSymbol(options: { name?: unknown; conn?: Database; rootPath?: strin
     return { name, symbols: [], ambiguous: false, error: describeMissingRoot(conn, options.rootPath) };
   }
   const rows = root
-    ? conn.prepare(`SELECT s.*, f.rel_path, f.content_hash, f.parser_version, f.metrics_json FROM code_symbols s
+    ? conn.prepare(`SELECT s.*, f.rel_path, f.content_hash, f.parser_version, f.metrics_json, r.root_path
+        FROM code_symbols s
         JOIN code_files f ON f.id = s.file_id
+        LEFT JOIN code_index_roots r ON r.root_hash = s.root_hash
         WHERE s.name = ? AND s.root_hash = ?
-        ORDER BY f.rel_path ASC, s.start_line ASC`).all(name, root.root_hash)
-    : conn.prepare(`SELECT s.*, f.rel_path, f.content_hash, f.parser_version, f.metrics_json FROM code_symbols s
+        ORDER BY f.rel_path ASC, s.root_hash ASC, s.start_line ASC`).all(name, root.root_hash)
+    : conn.prepare(`SELECT s.*, f.rel_path, f.content_hash, f.parser_version, f.metrics_json, r.root_path
+        FROM code_symbols s
         JOIN code_files f ON f.id = s.file_id
+        LEFT JOIN code_index_roots r ON r.root_hash = s.root_hash
         WHERE s.name = ?
-        ORDER BY f.rel_path ASC, s.start_line ASC`).all(name);
+        ORDER BY f.rel_path ASC, s.root_hash ASC, s.start_line ASC`).all(name);
 
-  const files = new Set(rows.map((r) => r.rel_path));
+  const files = new Set(
+    rows.map((r) => (
+      r.file_id !== undefined && r.file_id !== null
+        ? `file:${String(r.file_id)}`
+        : `${String(r.root_hash || '')}:${String(r.rel_path || '')}`
+    ))
+  );
   const snapshot = root ? provenance.buildSnapshotMetadata(root) : null;
   return {
     name,
@@ -508,6 +554,8 @@ function findSymbol(options: { name?: unknown; conn?: Database; rootPath?: strin
       kind: r.kind,
       parentName: r.parent_name,
       relPath: r.rel_path,
+      ...(r.root_hash ? { rootHash: String(r.root_hash) } : {}),
+      ...(r.root_path ? { rootPath: String(r.root_path) } : {}),
       language: r.language,
       startLine: r.start_line,
       endLine: r.end_line,
@@ -547,6 +595,8 @@ function getContext(options: { relPath?: string; conn?: Database; rootPath?: str
   const rootRow = root || conn.prepare('SELECT * FROM code_index_roots WHERE root_hash = ?').get(file.root_hash);
   return {
     relPath,
+    ...(file.root_hash ? { rootHash: String(file.root_hash) } : {}),
+    ...(rootRow && typeof rootRow.root_path === 'string' && rootRow.root_path ? { rootPath: rootRow.root_path } : {}),
     language: file.language,
     startLine: assembled.actualStart,
     endLine: assembled.actualEnd,

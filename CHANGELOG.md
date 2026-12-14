@@ -1,3 +1,25 @@
+## [2.2.34] - 2026-12-14
+
+### Fixed
+
+- **Repository isolation in Code Intelligence & async LSP root anchoring (Fixes #65) (`packages/domain/src/code_intel/{impact,lsp_manager,provenance,query,related,tools,vector_cache}.ts`)**:
+  - Propagated repository identity (`root` / `rootPath` and `root_hash` / `rootHash`) across `code_search` (`query.search`, `query.searchAsync`, degraded `LIKE` fallback, and `vector_cache.ts` slab + keyset-paged cosine scoring), `code_symbol` (`query.findSymbol` and `impact_summary.sample_callers`), `code_context` (`query.getContext`), `code_impact` (`impact.ts`), and `code_related` (`related.ts` anchor metadata) so unscoped multi-repo queries always distinguish colliding relative paths.
+  - Updated `findSymbol` ambiguity detection to count distinct indexed files/roots (`file:${file_id}` / `${root_hash}:${rel_path}`) rather than collapsing same-`rel_path` definitions across separate repositories into `ambiguous: false`.
+  - Scoped `impact()` reverse-reachability BFS strictly within each `root_hash` boundary using `FrontierTarget` (`{ name, rootHash, rootPath }`), `WHERE ... root_hash = ?` filters on `code_refs` and `code_edges`, and `\0`-delimited `visited` (`${rootHash}\0${symbolName}`) and `seenSites` (`${rootHash}\0${relPath}\0${line}`) keys so same-named intermediate symbols never bleed across repositories.
+  - Anchored `_resolveRootForLsp` (`_resolveAnchoredRootPath` in `tools.ts`) to the selected symbol, context, or anchor's exact `rootHash` / `rootPath` across `code_symbol_async`, `code_impact_async`, `code_context_async`, and `code_related_async`, filtering `enrichSymbol` inputs to `targetRootHash` and deduplicating merged LSP references by `${rootHash}:${path}:${line}`.
+- **Hardened `anbu-skill` templates against `agent-trust-hub` critical findings (`src/templates/skills/anbu-skill/references/*`, `scripts/audit_skill_privileged_patterns.ts`)**:
+  - Replaced `shell=True` string execution in `production_readiness_scanner.py` with `shell=False` fixed command argument arrays (`List[str]`).
+  - Removed conflicting `author` metadata URLs and `jeffallan.github.io` external documentation links from `devops-engineer.md`, `laravel-specialist.md`, and `wordpress-pro.md` while keeping MIT attribution in `README.md` and in-file license notes.
+  - Sanitized prompt-injection test fixtures and delimiter instructions in `ai-prompt-engineering-expert.md` and extended `scripts/audit_skill_privileged_patterns.ts` (including `.py` script scanning) to prevent regressions.
+
+### Tests
+
+- Added `tests/test_code_intel_isolation.ts` covering two-repo colliding relative paths and symbol names across sync/async `code_search` (FTS5, degraded LIKE, vector slab/paged cache), `code_symbol` ambiguity, `code_impact` ref/edge traversal isolation, and async LSP root anchoring.
+
+### Docs & Assets
+
+- Synchronized `README.md`, `docs/*`, `docs/architecture/*`, `docs/diagrams/*.drawio`, `docs/diagrams/konoha-architecture.{model.json,mmd}`, `docs/benchmarks/konoha-goals-benchmark.json`, `docs/BENCHMARK.md`, `docs/MANUAL.pdf`, `assets/*.webp`, `src/templates/skills/*`, and `.agents/dev-skills/konoha-maintenance/*` for `v2.2.34`.
+
 ## [2.2.33] - Unreleased (`feat/v2.2.33`)
 
 ### Added

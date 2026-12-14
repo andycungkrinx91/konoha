@@ -5,8 +5,9 @@
  * for native code intelligence DB rows and tool responses.
  */
 
-import { loadPrimitives } from '../workspace_bridge.js';
+import { loadKernelSwallow, loadPrimitives } from '../workspace_bridge.js';
 
+const swallow = loadKernelSwallow();
 const {
   classifySemanticStatus,
   mergeSemanticStatuses
@@ -32,7 +33,8 @@ function parseMetricsJson(raw: unknown): Record<string, unknown> {
   if (typeof raw === 'object') return raw as Record<string, unknown>;
   try {
     return (JSON.parse(String(raw)) as Record<string, unknown>) || {};
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'code_intel_provenance#parseMetricsJson');
     return {};
   }
 }
@@ -153,8 +155,12 @@ function buildHitProvenance(row: Record<string, unknown> = {}): {
 }
 
 function formatSyncHit(r: Record<string, unknown>, score: number, snippet: string): Record<string, unknown> {
+  const rootHash = typeof r.root_hash === 'string' ? r.root_hash : (typeof r.rootHash === 'string' ? r.rootHash : '');
+  const rootPath = typeof r.root_path === 'string' ? r.root_path : (typeof r.rootPath === 'string' ? r.rootPath : '');
   return {
     relPath: r.rel_path,
+    ...(rootHash ? { rootHash } : {}),
+    ...(rootPath ? { rootPath } : {}),
     language: r.language,
     startLine: r.start_line,
     endLine: r.end_line,
@@ -170,8 +176,12 @@ function formatAsyncHit(
   rerankScore: number | null,
   snippet: string
 ): Record<string, unknown> {
+  const rootHash = typeof r.rootHash === 'string' ? r.rootHash : (typeof r.root_hash === 'string' ? r.root_hash : '');
+  const rootPath = typeof r.rootPath === 'string' ? r.rootPath : (typeof r.root_path === 'string' ? r.root_path : '');
   return {
     relPath: r.relPath,
+    ...(rootHash ? { rootHash } : {}),
+    ...(rootPath ? { rootPath } : {}),
     language: r.language,
     startLine: r.startLine,
     endLine: r.endLine,

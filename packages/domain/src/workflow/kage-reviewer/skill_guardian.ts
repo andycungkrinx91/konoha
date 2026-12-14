@@ -253,7 +253,9 @@ const REPO_SHIPPED_SKILLS_DIRS = [
 const HASH_PINNED_INTERNAL_LINES = new Map<string, string>([
   ['kage-skill:SKILL.md:109', 'e347bce4b6757038fcb6494b1eb7d3058a1676a40313a872c8756d5cea5feeab'],
   ['sannin-skill:SKILL.md:109', '3cd07b6cce8af5f06fe3eca6ceef4b344aba81284cbf728627a8f99d81752bdb'],
-  ['konoha:SKILL.md:546', 'deaea5f3c3cf1d0795118c2868efeae8eb704b24f08cd175b18dd462fcda352b'],
+  ['konoha:SKILL.md:47', '3458cb30843df3bee8e10bfdb25583bbe7d70aa3c9345f8ae739e5f7e9c988dd'],
+  ['konoha:references/contract.md:41', '7e4dd56333612c06fa80d093e24108ffb5a7304dd2f6bebe5e4a0d123309b36d'],
+  ['konoha:references/mcp-tools-block.md:38', '3b2d2ddf436a034adfa5ec828d07a16ff294353708864665d9bb7fcd7aebce9f'],
   ['jonin-skill:references/owasp-security.md:198', '152be3ef15ce5a59c0d040bce9f4de0b6900d5f58430b9b78ae533f4acb72b89']
 ]);
 

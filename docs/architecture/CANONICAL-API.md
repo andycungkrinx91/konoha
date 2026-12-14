@@ -1,8 +1,8 @@
 # Konoha Canonical API Snapshot
 
-**Document Version:** 2.2.33  
-**Date:** 2026-12-11  
-**Status:** Machine-Readable & Authoritative Architecture Snapshot (v2.2.33)
+**Document Version:** 2.2.34  
+**Date:** 2026-12-14  
+**Status:** Machine-Readable & Authoritative Architecture Snapshot (v2.2.34)
 
 ---
 
@@ -63,10 +63,10 @@ All tools (60 active) are served through the `konoha` MCP server over stdio JSON
 | `animation_export` | `input_path?: string, html_content?: string, output_path: string, format?: string, duration_ms?: number, duration_sec?: number, fps?: number, width?: number, height?: number` | Convert a diagram SVG (or raw html_content) into an animated WebP, GIF, or static PNG. | Animation export result with format & frame metadata JSON |
 | `diagram_export` | `output_path: string, mermaid_path?: string, webp_path?: string, title: string, nodes: array, edges?: array, groups?: array, direction?: string, orientation?: string, duration_sec?: number, fps?: number, width?: number, height?: number` | Render one diagram model to Mermaid, animated WebP and SVG in one call. | JSON result object |
 | `code_index` | `root?: string, force?: boolean, max_files?: number, timeout_ms?: number, verify?: string, embed?: boolean` | Incrementally index repo AST, symbols, chunks, and embeddings into Konoha DB. | Index summary JSON: files, symbols, chunks, changed and removed counts |
-| `code_search` | `query: string, root?: string, limit?: number, filter?: string` | Hybrid AST/FTS5 + vector + cross-encoder search over indexed code chunks. | Ranked hit list JSON with path, line span, bm25 score and snippet |
-| `code_symbol` | `name: string, root?: string` | Look up symbol definitions by exact name. Sets ambiguous=true when more than one file defines the name. | Symbol definition list JSON with kind, parent, span and signature |
-| `code_context` | `file: string, root?: string, start_line?: number, end_line?: number` | Return indexed source text for a file, optionally limited to a line range. | Indexed source JSON for a file or line window |
-| `code_impact` | `name: string, root?: string, max_depth?: number, max_nodes?: number` | Reverse reachability: which symbols reference the named symbol, transitively, up to a bounded depth. | Reverse-dependency list JSON with depth and enclosing symbol |
+| `code_search` | `query: string, root?: string, limit?: number, filter?: string` | Hybrid AST/FTS5 + vector + cross-encoder search over indexed code chunks. | Ranked hit list JSON with path, root, root_hash, line span, bm25 score and snippet |
+| `code_symbol` | `name: string, root?: string` | Look up symbol definitions by exact name. Sets ambiguous=true when more than one file defines the name. | Symbol definition list JSON with root, root_hash, kind, parent, span and signature |
+| `code_context` | `file: string, root?: string, start_line?: number, end_line?: number` | Return indexed source text for a file, optionally limited to a line range. | Indexed source JSON with root and root_hash for a file or line window |
+| `code_impact` | `name: string, root?: string, max_depth?: number, max_nodes?: number` | Reverse reachability: which symbols reference the named symbol, transitively, up to a bounded depth. | Reverse-dependency list JSON with root, root_hash, depth and enclosing symbol |
 | `code_related` | `file?: string, symbol?: string, root?: string, limit?: number, filter?: string` | Find files structurally and semantically related to a file or symbol. | Related chunks and call-graph neighbors JSON |
 | `code_status` | `root?: string` | List indexed repository roots with file, symbol, and chunk counts. | Indexed root list JSON with status, counts and last index time |
 | `code_remove` | `root?: string` | Delete a repository root and all of its indexed rows. | Removal confirmation JSON |

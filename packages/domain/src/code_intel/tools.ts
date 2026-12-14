@@ -31,19 +31,20 @@ export interface CodeIntelToolArgs {
 }
 
 interface SearchHitRaw {
-  relPath?: string; language?: string; startLine?: number; endLine?: number;
+  relPath?: string; rootHash?: string; rootPath?: string; language?: string; startLine?: number; endLine?: number;
   symbolName?: string; score?: number; vectorScore?: number; rerankScore?: number;
   provenance?: string; confidence?: number; parseEngine?: string; contentHash?: string; snippet?: string;
 }
 
 interface SymbolEntryRaw {
   name?: string; kind?: string; parentName?: string | null; relPath?: string;
+  rootHash?: string; rootPath?: string;
   language?: string; startLine?: number; endLine?: number; signature?: string;
   provenance?: string; confidence?: number; parseEngine?: string; contentHash?: string;
 }
 
 interface ImpactNodeRaw {
-  relPath?: string; line?: number; depth?: number; kind?: string;
+  relPath?: string; rootHash?: string; rootPath?: string; line?: number; depth?: number; kind?: string;
   target?: string; enclosing?: unknown; provenance?: string;
   confidence?: number; resolved?: boolean; contentHash?: string;
 }
@@ -282,7 +283,10 @@ function _formatSearchResponse(result: Record<string, unknown>): Record<string, 
     ...(result.index_incomplete ? { index_incomplete: true } : {}),
     ...(result.error ? { error: result.error } : {}),
     hits: rawHits.map((h) => ({
-      path: h.relPath, language: h.language, lines: [h.startLine, h.endLine],
+      path: h.relPath,
+      ...(h.rootPath ? { root: h.rootPath } : {}),
+      ...(h.rootHash ? { root_hash: h.rootHash } : {}),
+      language: h.language, lines: [h.startLine, h.endLine],
       ...(h.symbolName ? { symbol: h.symbolName } : {}), score: h.score,
       ...(h.vectorScore ? { vector_score: h.vectorScore } : {}),
       ...(h.rerankScore ? { rerank_score: h.rerankScore } : {}),
@@ -322,6 +326,8 @@ function _buildSymbolImpactSummary(name: unknown, conn: Database, rootPath: stri
     truncated: Boolean(impactRes.truncated || nodes.length > 5),
     sample_callers: nodes.slice(0, 5).map((n) => ({
       path: n.relPath,
+      ...(n.rootPath ? { root: n.rootPath } : {}),
+      ...(n.rootHash ? { root_hash: n.rootHash } : {}),
       line: n.line,
       kind: n.kind,
       enclosing: n.enclosing
@@ -347,12 +353,37 @@ function codeSymbol(args: CodeIntelToolArgs = {}): Record<string, unknown> {
     ...(result.error ? { error: result.error } : {}),
     ...(impactSummary ? { impact_summary: impactSummary } : {}),
     symbols: rawSymbols.map((s) => ({
-      name: s.name, kind: s.kind, parent: s.parentName || null, path: s.relPath, language: s.language,
+      name: s.name, kind: s.kind, parent: s.parentName || null, path: s.relPath,
+      ...(s.rootPath ? { root: s.rootPath } : {}),
+      ...(s.rootHash ? { root_hash: s.rootHash } : {}),
+      language: s.language,
       lines: [s.startLine, s.endLine], signature: s.signature, provenance: s.provenance || 'heuristic',
       confidence: s.confidence !== undefined ? s.confidence : 0.6,
       ...(s.parseEngine ? { parse_engine: s.parseEngine } : {}), ...(s.contentHash ? { content_hash: s.contentHash } : {})
     }))
   };
+}
+
+interface LspRootHint {
+  rootPath?: string;
+  rootHash?: string;
+  allowPathRootArg?: boolean;
+}
+
+function _resolveAnchoredRootPath(anchorRoot?: LspRootHint): string | null {
+  if (!anchorRoot) return null;
+  try {
+    if (anchorRoot.rootHash) {
+      const row = _conn().prepare('SELECT root_path FROM code_index_roots WHERE root_hash = ?').get(anchorRoot.rootHash);
+      if (row && typeof row.root_path === 'string' && row.root_path && fs.existsSync(row.root_path)) {
+        return _validateRootPath(row.root_path);
+      }
+    }
+    if (anchorRoot.rootPath && fs.existsSync(anchorRoot.rootPath)) {
+      return _validateRootPath(anchorRoot.rootPath);
+    }
+    return null;
+  } catch (err) { swallow(err, 'code_intel_tools#resolveAnchoredRootPath'); return null; }
 }
 
 function _resolveRootByRelPath(relPath: string | undefined): string | null {
@@ -364,9 +395,11 @@ function _resolveRootByRelPath(relPath: string | undefined): string | null {
   } catch (err) { swallow(err, 'code_intel_tools#resolveRootByRelPath'); return null; }
 }
 
-function _resolveRootForLsp(args: CodeIntelToolArgs, relPath = ''): string | null {
-  const explicit = args.root || args.dir || args.directory || args.repo;
+function _resolveRootForLsp(args: CodeIntelToolArgs, relPath = '', anchorRoot?: LspRootHint): string | null {
+  const explicit = args.root || args.dir || args.directory || args.repo || (anchorRoot?.allowPathRootArg ? args.path : undefined);
   if (explicit) return _validateRootPath(explicit);
+  const anchored = _resolveAnchoredRootPath(anchorRoot);
+  if (anchored) return anchored;
   const byRelPath = _resolveRootByRelPath(relPath);
   if (byRelPath) return byRelPath;
   const ws = _router().getWorkspaceRoot();
@@ -383,15 +416,25 @@ function _resolveRootForLsp(args: CodeIntelToolArgs, relPath = ''): string | nul
 async function codeSymbolAsync(args: CodeIntelToolArgs = {}): Promise<Record<string, unknown>> {
   await _prewarmRoot(args);
   const base = codeSymbol(args);
-  const symbolsList = Array.isArray(base.symbols) ? (base.symbols as Array<{ name?: string; path?: string; language?: string; lines?: Array<number | undefined> }>) : [];
+  const symbolsList = Array.isArray(base.symbols)
+    ? (base.symbols as Array<{ name?: string; path?: string; root?: string; root_hash?: string; language?: string; lines?: Array<number | undefined> }>)
+    : [];
   if (base.error || args.lsp === false || symbolsList.length === 0) return base;
   const first = symbolsList[0];
-  const rootPath = _resolveRootForLsp(args, first.path);
+  const rootPath = _resolveRootForLsp(args, first.path, {
+    rootPath: first.root,
+    rootHash: first.root_hash,
+    allowPathRootArg: true
+  });
   if (!rootPath) return base;
+  const targetRootHash = first.root_hash || store.computeRootHash(rootPath);
+  const scopedSymbols = targetRootHash
+    ? symbolsList.filter((s) => !s.root_hash || s.root_hash === targetRootHash)
+    : symbolsList;
   const lsp = await lspMod.defaultManager.enrichSymbol({
     rootPath,
     name: typeof base.name === 'string' ? base.name : undefined,
-    symbols: symbolsList.map((s) => ({
+    symbols: scopedSymbols.map((s) => ({
       name: s.name, relPath: s.path, language: s.language,
       startLine: Array.isArray(s.lines) && typeof s.lines[0] === 'number' ? s.lines[0] : 1
     })),
@@ -414,7 +457,10 @@ function codeContext(args: CodeIntelToolArgs = {}): Record<string, unknown> {
   const startLine = Number(result.startLine || 0);
   const endLine = Number(result.endLine || 0);
   return {
-    path: result.relPath, language: result.language, lines: startLine > 0 ? [startLine, endLine] : [0, 0],
+    path: result.relPath,
+    ...(result.rootPath ? { root: result.rootPath } : {}),
+    ...(result.rootHash ? { root_hash: result.rootHash } : {}),
+    language: result.language, lines: startLine > 0 ? [startLine, endLine] : [0, 0],
     empty: !result.text, out_of_range: Boolean(result.outOfRange), truncated: Boolean(result.truncated),
     provenance: result.provenance || 'heuristic', confidence: result.confidence !== undefined ? result.confidence : 0.6,
     ...(result.parseEngine ? { parse_engine: result.parseEngine } : {}),
@@ -429,7 +475,13 @@ async function codeContextAsync(args: CodeIntelToolArgs = {}): Promise<Record<st
   const base = codeContext(args);
   if (base.error || base.out_of_range || base.empty || args.lsp === false) return base;
   const basePath = typeof base.path === 'string' ? base.path : '';
-  const rootPath = _resolveRootForLsp(args, basePath);
+  const snapshotRootHash = base.snapshot && typeof (base.snapshot as { root_hash?: unknown }).root_hash === 'string'
+    ? (base.snapshot as { root_hash: string }).root_hash
+    : undefined;
+  const rootPath = _resolveRootForLsp(args, basePath, {
+    rootPath: typeof base.root === 'string' ? base.root : undefined,
+    rootHash: typeof base.root_hash === 'string' ? base.root_hash : snapshotRootHash
+  });
   if (!rootPath) return base;
   const linesArr = Array.isArray(base.lines) ? (base.lines as number[]) : [1];
   const lsp = await lspMod.defaultManager.enrichContext({
@@ -453,7 +505,10 @@ function codeImpact(args: CodeIntelToolArgs = {}): Record<string, unknown> {
     name: result.name, truncated: result.truncated, max_depth: result.maxDepth,
     ...(result.snapshot ? { snapshot: result.snapshot } : {}),
     dependents: nodes.map((n) => ({
-      path: n.relPath, line: n.line, depth: n.depth, kind: n.kind, of: n.target, enclosing: n.enclosing,
+      path: n.relPath,
+      ...(n.rootPath ? { root: n.rootPath } : {}),
+      ...(n.rootHash ? { root_hash: n.rootHash } : {}),
+      line: n.line, depth: n.depth, kind: n.kind, of: n.target, enclosing: n.enclosing,
       provenance: n.provenance || 'unresolved', confidence: n.confidence !== undefined ? n.confidence : 0.35,
       resolved: Boolean(n.resolved), ...(n.contentHash ? { content_hash: n.contentHash } : {})
     }))
@@ -474,19 +529,27 @@ async function codeImpactAsync(args: CodeIntelToolArgs = {}): Promise<Record<str
   const symList = Array.isArray(symRes && symRes.symbols) ? (symRes.symbols as lspMod.AnchorSymbolLike[]) : [];
   const anchor = symList[0] || null;
   if (!anchor) return base;
-  const rootPath = rootPathOpt || _resolveRootForLsp(args, anchor.relPath);
+  const rootPath = rootPathOpt || _resolveRootForLsp(args, anchor.relPath, {
+    rootPath: anchor.rootPath,
+    rootHash: anchor.rootHash,
+    allowPathRootArg: true
+  });
   if (!rootPath) return base;
   const lsp = await lspMod.defaultManager.enrichImpact({ rootPath, anchorSymbol: anchor, name: baseName, timeoutMs: args.lsp_timeout_ms });
   if (!lsp || !lsp.lsp_available) return base;
+  const anchorRootHash = anchor.rootHash || store.computeRootHash(rootPath) || '';
   const dependents = Array.isArray(base.dependents) ? (base.dependents as Array<Record<string, unknown>>) : [];
-  const existingKeys = new Set(dependents.map((d) => `${String(d.path)}:${String(d.line)}`));
+  const existingKeys = new Set(dependents.map((d) => `${String(d.root_hash || '')}:${String(d.path)}:${String(d.line)}`));
   const merged = [...dependents];
   for (const ref of lsp.references || []) {
-    const key = `${ref.relPath}:${ref.line}`;
+    const key = `${anchorRootHash}:${ref.relPath}:${ref.line}`;
     if (existingKeys.has(key)) continue;
     existingKeys.add(key);
     merged.push({
-      path: ref.relPath, line: ref.line, depth: 1, kind: 'lsp_reference',
+      path: ref.relPath,
+      root: rootPath,
+      ...(anchorRootHash ? { root_hash: anchorRootHash } : {}),
+      line: ref.line, depth: 1, kind: 'lsp_reference',
       of: baseName, enclosing: null, provenance: 'lsp', confidence: 1.0, resolved: true
     });
   }
@@ -538,9 +601,14 @@ async function codeRelatedAsync(args: CodeIntelToolArgs = {}): Promise<Record<st
   if (opts.error) return { error: opts.error };
   await _prewarmRoot(args);
   const base = _formatRelatedResponse(await query.relatedAsync(opts));
-  const anchor = (base.anchor && typeof base.anchor === 'object') ? (base.anchor as { relPath?: string; symbol?: string; language?: string }) : null;
+  const anchor = (base.anchor && typeof base.anchor === 'object')
+    ? (base.anchor as { relPath?: string; rootHash?: string; rootPath?: string; symbol?: string; language?: string })
+    : null;
   if (base.error || args.lsp === false || !anchor || !anchor.relPath) return base;
-  const rootPath = opts.rootPath || _resolveRootForLsp(args, anchor.relPath);
+  const rootPath = opts.rootPath || _resolveRootForLsp(args, anchor.relPath, {
+    rootPath: anchor.rootPath,
+    rootHash: anchor.rootHash
+  });
   if (!rootPath) return base;
   let anchorLine = Number(args.line) || 1;
   const targetSym = opts.symbol || anchor.symbol;

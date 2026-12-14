@@ -1,12 +1,12 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.33**
+**Version of record: 2.2.34**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.33 |
-| Code reference | `package.json` version `2.2.33` on branch `feat/2.2.32` (release `2026-12-11`; local branch build) |
-| Release | **2.2.32** — 2026-12-11. Release record: [CHANGELOG.md](../CHANGELOG.md). Adds automatic CPU/GPU ONNX compute detection and CPU fallback across installers and `konoha upgrade` (Fixes #62), plus deep project/episodic/long-term memory & hybrid retrieval hardening (FTS5 binding & `rowid` joins, live cross-encoder reranking, hybrid Granite+BM25 recall, U-curve zero-lost-in-the-middle ordering, and atomic tool-call compaction) |
+| Manual version | 2.2.34 |
+| Code reference | `package.json` version `2.2.34` on branch `feat/issue-65` (local branch build) |
+| Release | **2.2.34** — 2026-12-14. Release record: [CHANGELOG.md](../CHANGELOG.md). Preserves per-repository isolation in Code Intelligence (`root` / `root_hash` identity, cross-root `ambiguous` detection, `root_hash`-scoped `code_impact` BFS, and `_resolveAnchoredRootPath` async LSP anchoring; Fixes #65), building on `v2.2.33` Zero-Leakage Credential Vault and `v2.2.32` ONNX compute auto-detection (Fixes #62) & hybrid memory hardening |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
@@ -19,7 +19,7 @@ bump. Whenever a statement rests on source
 inspection rather than live execution, or when a platform constraint prevented exercising a path directly, the text names
 the exact file, line, and substitute evidence.
 
-This manual documents release 2.2.32. Until `konoha-mcp@2.2.32` is published to npm, the source/branch install path is documented in Section 2.6.
+This manual documents release 2.2.34. Until `konoha-mcp@2.2.34` is published to npm, the source/branch install path is documented in Section 2.6.
 Section 2.6 gives the exact commands.
 
 ## Surfaces and their legend
@@ -839,7 +839,7 @@ agent state changing without a manual refresh.
 | `/persona` | Persona & Memory | per-agent memories, searchable |
 | `/context` | Workspace Context | per-project invariants and stacked detection |
 | `/search` | Web Search (SearXNG) | keyless web search from the browser |
-| `/code` | Code Intelligence | native WASM AST, FTS5, and Granite/MiniLM hybrid code search over a repository path |
+| `/code` | Code Intelligence | native WASM AST, FTS5, and Granite/MiniLM hybrid code search with per-repository `root` / `root_hash` isolation |
 | `/detector` | AI Detector (Web & Docs) | scan a site or document for AI fingerprints |
 | `/tasks` | SDLC Tasks | workflow tasks, gate state, readiness |
 | `/doctor` | Health & Doctor | diagnostics, the same checks as `konoha doctor` |
@@ -1031,8 +1031,7 @@ Selecting a single client updates only that target harness. Passing `--client=al
 
 ### 9.5 Slash commands (`/konoha` and the agent shorthands)
 
-Init also writes a `/konoha` prompt file into every client whose prompt directory it can confirm. The file is a
-template the client expands with your argument, not a server route:
+Init also writes a `/konoha` prompt file into every client whose prompt directory it can confirm — a local template the client expands with your argument, not a server route:
 
 | Client | Prompt file |
 |---|---|
@@ -1488,7 +1487,7 @@ Run `konoha status`, `konoha test`, and `konoha doctor` in order to answer these
 
 It then runs the repository's own JavaScript suites and prints `All tests passed`. Two things to read carefully:
 
-- `Total indexed: undefined entries` is a known display bug in the `list_skills` summary line (defect D2); the underlying RPC call succeeded.
+- `Total indexed: undefined entries` is a known display bug in the `list_skills` summary line (defect D2) — ignore it, because the underlying RPC call succeeded.
 - Running `konoha test` outside a git checkout skips the JavaScript test files while still executing all 15 MCP protocol checks.
 
 `konoha test` is the command to run after any upgrade, and the one to paste into a bug report.
@@ -1581,6 +1580,7 @@ Symptom first. Every entry names the observed message, the cause, and the recove
 | Client shows no tools, `status` healthy | client caches the tool list per process | restart the client |
 | `Server is not initialized` (`-32002`) | a call arrived before `initialize` | restart the client; a raw JSON-RPC probe must send `initialize` first |
 | `code_search` returns `degraded: true` | FTS5 is unavailable/missing, or semantic search is enabled (`KONOHA_SEMANTIC_SEARCH != 0`) and offline/uncached (`semantic_status: 'degraded'`) | inspect `reason`, `semantic_status`, and `semantic_applied` in the response: upgrade Node to >= 24 (or run `setupSchema` to repair `code_chunks_fts`), pre-populate `HF_HOME` cache if offline, or set `KONOHA_SEMANTIC_SEARCH=0` for intentional lexical mode (`semantic_status: 'disabled'`, `degraded: false`) |
+| `code_symbol` returns `ambiguous: true` across repos | multiple indexed repositories define the same symbol name, even at identical relative paths | inspect `root` and `root_hash` on each entry in `symbols`, then re-run `code_symbol` / `code_search` / `code_impact` with an explicit `root` path to scope to one repository |
 | Embedding generation stalls or burns bandwidth | first run downloads ONNX models | `konoha migrate --skip-embeddings`, or `KONOHA_SEMANTIC_SEARCH=0` |
 | `EACCES` on global install | installing into a root-owned prefix | use a user-owned prefix, never `sudo` |
 | Web UI unreachable | different port configured or process died | read `ui_port` from `~/.konoha/config.json`; `curl 127.0.0.1:<port>/api/v1/health` |
@@ -1854,7 +1854,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual documents release **2.2.32** (`package.json` version on `feat/v2.2.33`); prior release `konoha-mcp@2.2.29` is on the npm registry. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
+This manual documents release **2.2.34** (`package.json` version on `feat/issue-65`); prior release `konoha-mcp@2.2.29` is on the npm registry. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

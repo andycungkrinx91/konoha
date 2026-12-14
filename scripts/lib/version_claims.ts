@@ -8,7 +8,7 @@
  * assert the current release, including ones nobody added to that manifest. A
  * stale claim is a documentation bug even when no bump touched it.
  *
- * Discovery is by shape, so a new doc that says "**Version of record: 2.2.33**"
+ * Discovery is by shape, so a new doc that says "**Version of record: 2.2.34**"
  * is covered the day it lands, without editing a list here.
  *
  * Only release-identity shapes count. Incidental semver in prose or third-party
@@ -56,7 +56,7 @@ function isThirdPartyReference(relPath) {
 /** The web app's agent mirrors are generated locally and gitignored. */
 function isGeneratedMirror(relPath) {
   return relPath.startsWith('apps/web/')
-    && /^(AGENTS|CLAUDE|GEMINI)\.md$/.test(path.basename(relPath));
+    && /^(AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules)$/.test(path.basename(relPath));
 }
 
 /**
@@ -81,7 +81,16 @@ const CLAIM_PATTERNS = [
   { label: 'index row security', re: /\| v(\d+\.\d+\.\d+) ingress, auth/g },
   { label: 'svelte layout version', re: /\bversion: '(\d+\.\d+\.\d+)'/g, only: /^apps[\\/]web[\\/]src[\\/]routes[\\/]\+layout\.svelte$/ },
   { label: 'build meta version', re: /"version":\s*"(\d+\.\d+\.\d+)"/g, only: /^apps[\\/]web[\\/]build[\\/]build-meta\.json$/ },
-  { label: 'document title', re: /^#\s.*\(v(\d+\.\d+\.\d+)\)[ \t]*$/gm, only: /^(docs|src[\\/]templates|\.agents[\\/]skills)[\\/]/ }
+  { label: 'document title', re: /^#\s.*\(v(\d+\.\d+\.\d+)\)[ \t]*$/gm, only: /^(docs|src[\\/]templates|\.agents[\\/]skills)[\\/]/ },
+  { label: 'experimental in release', re: /Experimental in `v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]architecture[\\/]SCOPE\.md$/ },
+  { label: 'live surface header', re: /Live v(\d+\.\d+\.\d+) surface:/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
+  { label: 'live footprint label', re: /\b[Ll]ive `v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
+  { label: 'live catalog row', re: /live `v(\d+\.\d+\.\d+)`: 60 tools/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
+  { label: 'live catalog bytes', re: /\(`v(\d+\.\d+\.\d+)`: 31,928\)/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
+  { label: 'live catalog tokens', re: /\(`v(\d+\.\d+\.\d+)`: \*\*7,437\*\*\)/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
+  { label: 'benchmark canonical header', re: /Canonical TypeScript \(`v(\d+\.\d+\.\d+)`\)/g, only: /^docs[\\/]BENCHMARK\.md$/ },
+  { label: 'benchmark goal proof', re: /Measured Goal Proof \(`v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]BENCHMARK\.md$/ },
+  { label: 'benchmark canonical col', re: /Canonical TS \(`v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]BENCHMARK\.md$/ }
 ];
 
 /** The heading a claim sits under, used to drop historical sections. */
@@ -97,7 +106,7 @@ function isHistoricalHeading(heading) {
 }
 
 function isScanned(name) {
-  return SCANNED_EXT.has(path.extname(name));
+  return name === '.cursorrules' || SCANNED_EXT.has(path.extname(name));
 }
 
 function isExcluded(relPath) {

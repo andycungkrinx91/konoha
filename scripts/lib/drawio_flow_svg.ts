@@ -580,7 +580,7 @@ function svgForPage(page, options) {
   // bottom Ninja Roster bar + monospace footer, with the drawio topology scaled
   // cleanly into the safe interior band so zero elements collide.
   const theme = resolvePageTheme(page.name);
-  const version = String(options.version || '2.2.32');
+  const version = String(options.version || '2.2.34');
   const headerChrome = renderTokubetsuHeader(page.pageWidth, page.name, version, theme);
   const footerChrome = renderTokubetsuFooterAndRoster(page.pageWidth, page.pageHeight, theme);
   const bounds = contentBounds(page);
