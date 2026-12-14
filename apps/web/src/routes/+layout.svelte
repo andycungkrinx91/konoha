@@ -22,6 +22,7 @@
     NinjaLoader,
     NinjaCompanionStage,
     AnimatedNinjaSprite,
+    StarRepoFooter,
     getNavSections,
     isNavItemActive,
     getNinjasForRoute
@@ -33,7 +34,7 @@
 
   registerViewTransitions(onNavigate);
 
-  let health = $state({ status: 'checking', port: 1404, version: '2.2.32' });
+  let health = $state({ status: 'checking', port: 1404, version: '2.2.33' });
   let yoloMode = $state(false);
   let yoloLoading = $state(false);
 
@@ -387,6 +388,9 @@
           Andy Setiyawan
         </a>
       </div>
+      <div class="mt-2 pt-2 border-t" style="border-color: var(--am-line);">
+        <StarRepoFooter compact={true} />
+      </div>
     </div>
   </aside>
 
@@ -457,15 +461,12 @@
         </div>
       {/if}
 
-      {#if isCustomLayoutRoute}
-        <div class="w-full px-4 lg:px-8">
-          {@render children()}
-        </div>
-      {:else}
-        <div class="console-content-container mx-auto w-full">
-          {@render children()}
-        </div>
-      {/if}
+      <div class={isCustomLayoutRoute ? 'w-full px-4 lg:px-8' : 'console-content-container mx-auto w-full'}>
+        {@render children()}
+        <footer data-testid="konoha-ui-footer" class="mt-8 pt-4 border-t text-center" style="border-color: var(--am-line);">
+          <StarRepoFooter />
+        </footer>
+      </div>
     </div>
   </main>
 

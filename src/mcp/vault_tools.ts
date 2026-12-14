@@ -80,15 +80,20 @@ export function handleVaultList(
   const filter: { kind?: VaultCredentialKind; host?: string } = {};
   if (rawKind) filter.kind = rawKind as VaultCredentialKind;
   if (host) filter.host = host;
-  const conn = deps.conn ?? dbFacade.getConnection(deps.keyOpts?.dbPath || null, false);
-  applyVaultSchema(conn);
-  const credentials = listVaultCredentialsMeta(conn, filter);
-  return {
-    ok: true,
-    locked: status.locked,
-    mode: status.mode,
-    credentials
-  };
+  const ownedConn = deps.conn ? null : dbFacade.getConnection(deps.keyOpts?.dbPath || null, false);
+  const conn = deps.conn ?? ownedConn!;
+  try {
+    applyVaultSchema(conn);
+    const credentials = listVaultCredentialsMeta(conn, filter);
+    return {
+      ok: true,
+      locked: status.locked,
+      mode: status.mode,
+      credentials
+    };
+  } finally {
+    if (ownedConn) ownedConn.close();
+  }
 }
 
 function buildBrokerRequest(rawArgs: Record<string, unknown>): VaultRunRequest & { target?: string } {
@@ -169,14 +174,20 @@ export async function handleVaultRun(
     ? rawArgs.inject_mode
     : deps.brokerOptions?.injectMode;
 
-  const conn = deps.conn ?? dbFacade.getConnection(deps.keyOpts?.dbPath || null, false);
-  applyVaultSchema(conn);
-  const brokerRes = await runVaultBroker(conn, request, {
-    ...deps.brokerOptions,
-    ...(deps.keyOpts ? { keyOpts: deps.keyOpts } : {}),
-    ...(hitlApprover ? { hitlApprover } : {}),
-    ...(injectMode ? { injectMode } : {})
-  });
+  const ownedConn = deps.conn ? null : dbFacade.getConnection(deps.keyOpts?.dbPath || null, false);
+  const conn = deps.conn ?? ownedConn!;
+  let brokerRes: Awaited<ReturnType<typeof runVaultBroker>>;
+  try {
+    applyVaultSchema(conn);
+    brokerRes = await runVaultBroker(conn, request, {
+      ...deps.brokerOptions,
+      ...(deps.keyOpts ? { keyOpts: deps.keyOpts } : {}),
+      ...(hitlApprover ? { hitlApprover } : {}),
+      ...(injectMode ? { injectMode } : {})
+    });
+  } finally {
+    if (ownedConn) ownedConn.close();
+  }
 
   return {
     ok: brokerRes.ok,

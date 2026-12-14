@@ -40,7 +40,7 @@ different, re-run `konoha migrate` and report it.
 
 ### Rules section contract
 
-The standing rules are the 26 canonical rules in
+The standing rules are the 27 canonical rules in
 `src/templates/skills/konoha/references/contract.md`. They apply to every
 task without being restated. `konoha.get_skill('konoha/contract')` returns the
 runtime rendering of the same document (agent header plus the numbered rules), so

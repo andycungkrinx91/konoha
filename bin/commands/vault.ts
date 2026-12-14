@@ -603,7 +603,12 @@ export async function cmdVault(args: string[] = []): Promise<void> {
   const sub = args[0];
   const rest = args.slice(1);
   if (sub !== 'help' && sub !== '--help' && sub !== '-h') {
-    applyVaultSchema(dbFacade.getConnection(null, false));
+    const schemaConn = dbFacade.getConnection(null, false);
+    try {
+      applyVaultSchema(schemaConn);
+    } finally {
+      schemaConn.close();
+    }
   }
 
   if (!sub) {

@@ -24,7 +24,13 @@ import type {
   VaultTokenPayload,
   VaultUsernamePasswordPayload
 } from '@konoha/contracts';
-import { hostMatchesPattern, parseStrictIso8601Ms, zeroBuffer } from '@konoha/primitives';
+import {
+  MIN_VAULT_SECRET_LENGTH,
+  hostMatchesPattern,
+  inspectKubeconfigSecretFields,
+  parseStrictIso8601Ms,
+  zeroBuffer
+} from '@konoha/primitives';
 import { assertValidVaultKeyBuffer } from './crypto_vault_v3.js';
 import { resolveVaultMasterKey } from './vault_key_provider.js';
 import type { VaultKeyProviderOptions } from './vault_key_provider.js';
@@ -139,15 +145,21 @@ export interface RawAuditRow {
   error_summary: string;
 }
 
-export function resolveVaultConn(
+export function withVaultConn<T>(
   conn: VaultStoreConnection | null | undefined,
-  dbPath?: string
-): VaultStoreConnection {
-  if (conn) return conn;
+  dbPath: string | undefined,
+  fn: (db: VaultStoreConnection) => T
+): T {
+  if (conn) return fn(conn);
   const dbMod = require('./db.js') as {
-    getConnection(p?: string | null, loadVector?: boolean): VaultStoreConnection;
+    getConnection(p?: string | null, loadVector?: boolean): VaultStoreConnection & { close(): void };
   };
-  return dbMod.getConnection(dbPath || null, false);
+  const owned = dbMod.getConnection(dbPath || null, false);
+  try {
+    return fn(owned);
+  } finally {
+    owned.close();
+  }
 }
 
 export function runInVaultSavepoint<T>(conn: VaultStoreConnection, fn: () => T): T {
@@ -182,6 +194,19 @@ function assertNonEmptyField(obj: Record<string, unknown>, field: string, kind: 
   }
 }
 
+function assertMinSecretLength(
+  val: unknown,
+  field: string,
+  kind: VaultCredentialKind
+): void {
+  if (typeof val !== 'string' || val.length === 0) return;
+  if (val.length < MIN_VAULT_SECRET_LENGTH || val.trim().length < MIN_VAULT_SECRET_LENGTH) {
+    throw new Error(
+      `VAULT_INVALID_INPUT: Vault credential (${kind}) field "${field}" must be at least ${MIN_VAULT_SECRET_LENGTH} characters (required for broker exact secret redaction)`
+    );
+  }
+}
+
 export function validateVaultPayload(kind: VaultCredentialKind, payload: unknown): void {
   if (!VALID_KINDS.has(kind)) {
     throw new Error(`Unsupported vault credential kind: ${String(kind)}`);
@@ -201,6 +226,27 @@ export function validateVaultPayload(kind: VaultCredentialKind, payload: unknown
   };
   for (const field of requiredByKind[kind]) {
     assertNonEmptyField(rec, field, kind);
+  }
+  const sensitiveByKind: Record<VaultCredentialKind, readonly string[]> = {
+    ak_sk: ['secretAccessKey', 'sessionToken'],
+    ssh_key: ['privateKeyPem', 'passphrase'],
+    token: ['token'],
+    api_key: ['apiKey'],
+    username_password: ['password'],
+    kubeconfig: ['kubeconfigYaml'],
+    secret: ['value']
+  };
+  for (const field of sensitiveByKind[kind]) {
+    assertMinSecretLength(rec[field], field, kind);
+  }
+  if (kind === 'kubeconfig' && typeof rec.kubeconfigYaml === 'string') {
+    const inspected = inspectKubeconfigSecretFields(rec.kubeconfigYaml);
+    if (!inspected.ok) {
+      throw new Error(`VAULT_INVALID_INPUT: Vault credential (${kind}) ${inspected.reason}`);
+    }
+    for (const entry of inspected.secrets) {
+      assertMinSecretLength(entry.value, `kubeconfigYaml (${entry.key})`, kind);
+    }
   }
 }
 

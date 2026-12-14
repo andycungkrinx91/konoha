@@ -151,9 +151,6 @@ function testFileToolsPerimeter(tmpBase: string): void {
   fs.symlinkSync(vaultDb, symlinkToVault);
 
   const prevHome = process.env.HOME;
-  let ocRef: Record<string, (...a: unknown[]) => Promise<void>> | null = null;
-  let piRef: ((e: unknown) => { block?: boolean } | undefined) | null = null;
-  let ompRef: ((e: unknown) => { block?: boolean } | undefined) | null = null;
   const prevKonohaHome = process.env.KONOHA_HOME;
   const prevWs = fileToolsRouterPaths.getWorkspaceRoot();
   try {
@@ -499,13 +496,6 @@ async function testAllEightClientHooksInactiveSession(tmpBase: string): Promise<
     assert.strictEqual(ompMultiKeyBlock?.block, true, 'OMP must inspect all path keys, not only the first');
     assert.strictEqual(callOmp({ toolName: 'bash', input: { command: 'echo ok' } }), undefined, 'OMP must allow benign bash when inactive');
     assert.strictEqual(callOmp({ toolName: 'read', input: { path: 'src/index.ts' } }), undefined, 'OMP must allow benign read when inactive');
-  } finally {
-    if (prevKonohaHome === undefined) delete process.env.KONOHA_HOME;
-    else process.env.KONOHA_HOME = prevKonohaHome;
-    if (prevManaged !== undefined) process.env.KONOHA_MANAGED_CONTEXT = prevManaged;
-    if (prevTaskId !== undefined) process.env.KONOHA_TASK_ID = prevTaskId;
-    if (prevStrict !== undefined) process.env.KONOHA_STRICT_BLOCKER = prevStrict;
-  }
 
   // Codex client hook (PreToolUse hook script + hooks.json merge/backup/idempotency + konoha-vault.rules)
   assert.strictEqual(typeof codexManager.deployCodexHooks, 'function', 'codex_manager must export deployCodexHooks');
@@ -599,6 +589,12 @@ async function testAllEightClientHooksInactiveSession(tmpBase: string): Promise<
     codexScript: deploy1.hookScriptPath, ocHandlers: ocRef!, callPi: piRef!, callOmp: ompRef!
   });
   console.log('  ✓ Section 3: Codex execpolicy + 8-client Tier A hook parity verified');
+  } finally {
+    if (prevKonohaHome === undefined) delete process.env.KONOHA_HOME; else process.env.KONOHA_HOME = prevKonohaHome;
+    if (prevManaged === undefined) delete process.env.KONOHA_MANAGED_CONTEXT; else process.env.KONOHA_MANAGED_CONTEXT = prevManaged;
+    if (prevTaskId === undefined) delete process.env.KONOHA_TASK_ID; else process.env.KONOHA_TASK_ID = prevTaskId;
+    if (prevStrict === undefined) delete process.env.KONOHA_STRICT_BLOCKER; else process.env.KONOHA_STRICT_BLOCKER = prevStrict;
+  }
 }
 
 function testExactRedactionAndZeroBuffers(): void {

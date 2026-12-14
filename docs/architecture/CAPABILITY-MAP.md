@@ -1,14 +1,14 @@
 # Konoha Architecture Capability Map
 
-**Document Version:** 2.2.32  
+**Document Version:** 2.2.33  
 **Date:** 2026-12-11  
-**Status:** Canonical Reference (v2.2.32 Branch Audit)  
+**Status:** Canonical Reference (v2.2.33 Branch Audit)  
 
 ---
 
 ## 1. Overview & System Blueprint
 
-Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.32 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `317` `.ts` files in `packages/` and `75` `.ts` + `146` `.svelte` files in `apps/`, alongside `413` `.ts` modules/shims in `src/` and `73` in `bin/`).
+Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.33 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `317` `.ts` files in `packages/` and `75` `.ts` + `146` `.svelte` files in `apps/`, alongside `413` `.ts` modules/shims in `src/` and `73` in `bin/`).
 
 ```text
                                 KONOHA ARCHITECTURE
@@ -376,7 +376,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 * **Purpose:** Production state-machine orchestrator mapping Konoha's canonical workflow into a LangGraph.js `StateGraph` model with two authoritative HITL gates, thread identity isolation, hard token budget governor, and circuit breaker loop cap.
 * **Canonical Specification:** `docs/ARCHITECTURE.md` (Section: *LangGraph.js Workflow Orchestration Engine*).
-* **Runtime Status:** **Active Production Orchestration Engine in v2.2.32** (`src/mcp/langgraph/`). Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.1` (`RunnableSequence` + `PromptTemplate` specialist chains in `agent_chains.ts`), `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, with custom `node:sqlite` checkpointer (`KonohaCheckpointSaver`) and backward-compatible facade preservation via `src/mcp/workflow.ts`.
+* **Runtime Status:** **Active Production Orchestration Engine in v2.2.33** (`src/mcp/langgraph/`). Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.1` (`RunnableSequence` + `PromptTemplate` specialist chains in `agent_chains.ts`), `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, with custom `node:sqlite` checkpointer (`KonohaCheckpointSaver`) and backward-compatible facade preservation via `src/mcp/workflow.ts`.
 * **Mapping Invariants:**
   - One-to-one node preservation for the 8 canonical phases (`route`, `explore`, `plan`, `research`, `execute`, `document`, `review`, `synthesize`) plus Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`).
   - Thread identity and state channels partitioned per client, project hash, and session ID; zero cross-session or cross-client checkpoint leakage.
@@ -388,7 +388,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 ### 2.20 Generative 3D & GPU Telemetry (`src/mcp/three_asset/`, `src/workflow/yamanaka/`) — *Planned Post-`2.2` / UI-Hidden in `2.2.*`*
 
 * **Purpose:** Unlocked 2D & 3D generative art — pure-script `2d_image`, `2d_video`, `3d_image`, and `3d_video` synthesis across 7 cinematic art profiles (`src/workflow/yamanaka/creative_studio.ts`) plus headless Forma 3D (`forma-3d` / `forma-mcp`) watertight `.glb` generation and refinement with Three.js + Manifold-3D fallback (zero Blender dependency).
-* **Release Status (`v2.2.32`):** Backend APIs, Pure-Script Creative Studio (`/api/v1/yamanaka/creative/*`), and Headless Forma 3D Graph modules ship in-tree and Web UI navigation exposes **Yamanaka Studio** (`/yamanaka` Pure-Script 2D/3D Studio + 2D Anime Studio, `/3d/maker` 3D Studio, `/3d/setup` Headless Forma 3D Setup).
+* **Release Status (`v2.2.33`):** Backend APIs, Pure-Script Creative Studio (`/api/v1/yamanaka/creative/*`), and Headless Forma 3D Graph modules ship in-tree and Web UI navigation exposes **Yamanaka Studio** (`/yamanaka` Pure-Script 2D/3D Studio + 2D Anime Studio, `/3d/maker` 3D Studio, `/3d/setup` Headless Forma 3D Setup).
 * **Canonical Implementation:** `src/workflow/yamanaka/{graph,graph_nodes,state_annotation,workflows,creative_studio}.ts`, `src/mcp/three_asset/{forma_engine,asset_handoff,spec_schema,style_profile,compute_selector,exporter,geometry_quality,image_relief,scene_builder,scene_csg,storage_manager,svg_extruder,db_3d_schema,db_3d_promotion}.ts`, `apps/web/src/lib/features/yamanaka/{PureScriptStudioCard.svelte,YamanakaStudio.svelte,yamanakaClient.ts}`, `apps/web/src/lib/features/studio3d/{ThreeViewportScene.svelte,Tools3DSetup.svelte,animeStudioShaders.ts}`, `packages/adapters/src/http/web/controllers/{model_3d_controller,yamanaka_studio_controller,yamanaka_creative_routes}.ts`, `src/doctor_3d.ts`, `packages/kernel/src/gpu_telemetry.ts`.
 * **Entry Points:**
   - MCP Tool: `yamanaka` (`output_type`: `2d_image|2d_video|3d_image|3d_video`, `art_style`, `source_mode`, `image_path`, `target_polycount`, `texture_resolution`, `compute`).
@@ -416,7 +416,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 |---|---|---|
 | Linux x64 | **yes** (2026-11-08) | Fresh tarball (`pnpm pack`, 2.2.19) installed into an isolated `--prefix`/`HOME`: `npm install -g` exit 0, `konoha --version` → 2.2.19, `konoha init --yes` exit 0 provisioning `~/.konoha`, `src/mcp/langgraph/nodes/plan.ts` ships and installs, and the deployed runtime loads `./mcp/runtime_state`, `./workflow/qa-automation/qa_tools`, and `src/mcp/langgraph/index.ts`; reinstall over the same prefix exits 0 with the version unchanged. The targeted suites pass (install layout, MCP args, skill URI, pnpm config, upgrade failure, no-filesystem-mirrors, skill tree parity, skill resolution, 8-client sync, client skill loading, argument aliases, QA, pagination, doctor coverage, 3D isolation, upgrade budgets, install lifecycle, clean reinstall). The full `pnpm test` runner has since completed end to end in the container sandbox (`pnpm test:sandbox`): 284 suites, 0 failed, on 2026-11-11. |
 | Windows 11 x64 | **yes** (2026-11-12) | `docker/windows-vm/` (dockur/QEMU guest, native NTFS checkout at `C:\konoha`) runs `scripts/windows-ci.ps1`, which mirrors the `windows-latest` job step for step: install, Playwright browsers, web build, ffmpeg `libwebp_anim` assert, lint, full suite, fresh-install smoke (`init --yes --no-project`, `migrate --skip-embeddings`, `version`). The `windows-latest` leg runs the same steps in `.github/workflows/cross-platform.yml`. The upgrade-pending marker is covered by `tests/test_upgrade_failure_reporting.ts`, which runs on both; a real locked-file `EBUSY` was not reproduced. |
-| macOS arm64 | **yes** (2026-11-18) | `macos-latest checks`, all four `macos-latest shard` jobs, and `Build golden seed (macos-latest)` all succeeded; the cited runs `44224126588` at `7f312c1f` and `44059199230` at `6a5a4e1f` predate the move from five macOS shards to four, so they cover five. Worst observed shard 741 s. The `/var` → `/private/var` allowlist canonicalization and APFS case-insensitivity fixes are therefore covered by real runs, not only by the symlinked-`HOME` proxy. |
+| macOS arm64 | **yes** (2026-11-18) | `macos-latest checks`, all five `macos-latest shard` jobs, and `Build golden seed (macos-latest)` all succeeded in runs `44224126588` at `7f312c1f` and `44059199230` at `6a5a4e1f` (`.github/workflows/cross-platform.yml` runs 5 macOS shards sequenced behind `checks`). Worst observed shard 741 s. The `/var` → `/private/var` allowlist canonicalization and APFS case-insensitivity fixes are therefore covered by real runs, not only by the symlinked-`HOME` proxy. |
 
 `bin/cli.ts#isUninitializedRuntimeError` is defence in depth: unit-tested against runtime-root, forward-slash, third-party and relative module errors, but no shipped command was observed to reach it — commands run against an empty `~/.konoha` already exit cleanly without leaking a stack. Keep the classifier; do not treat it as a user-visible guarantee.
 

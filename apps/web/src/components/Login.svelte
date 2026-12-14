@@ -13,6 +13,7 @@
   } from '#lib/shared/motion/index.ts';
   import { NINJA_ROSTER, pickRandomNinja } from '#lib/shared/ui/ninjaRoster.ts';
   import AnimatedNinjaSprite from '#lib/shared/ui/AnimatedNinjaSprite.svelte';
+  import { StarRepoFooter } from '#lib/shared/ui/index.ts';
 
   const PHASE_FRACTURE_MS = 900;
   const PHASE_IMPACT_MS = 1400;
@@ -247,7 +248,7 @@
 
 <!-- Atmosphere Tactile Soft-Clay Login Console (1:1 Design Parity with Dashboard) -->
 <div
-  class="relative min-h-dvh w-full flex flex-col items-center justify-center p-4 sm:p-6 lg:p-10 overflow-hidden"
+  class="relative min-h-dvh w-full flex flex-col items-center justify-center p-4 py-6 sm:p-6 lg:p-10 overflow-x-hidden overflow-y-auto"
   style="background: transparent; color: var(--am-ink);"
 >
   <div
@@ -546,6 +547,12 @@
       </div>
     {/key}
   </div>
+
+  <footer data-testid="konoha-login-footer" class="relative z-10 mt-4 w-full max-w-[920px]">
+    <div class="glass-card-3d px-4 py-2.5 text-center">
+      <StarRepoFooter />
+    </div>
+  </footer>
 
   {#if authPhase !== 'idle'}
     <div

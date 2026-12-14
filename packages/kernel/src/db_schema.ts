@@ -452,6 +452,7 @@ function _applyCoreColumnAndIndexMigrations(conn: DbSchemaConnection, ftsSupport
     "ALTER TABLE persona_memories ADD COLUMN session_id TEXT DEFAULT '';",
     "ALTER TABLE sdlc_tasks ADD COLUMN session_id TEXT DEFAULT '';",
     "ALTER TABLE sdlc_tasks ADD COLUMN client TEXT DEFAULT '';",
+    'ALTER TABLE sdlc_tasks ADD COLUMN remediation_count INTEGER DEFAULT 0;',
     'ALTER TABLE agents ADD COLUMN model TEXT;',
     "ALTER TABLE projects ADD COLUMN dor_mode TEXT DEFAULT 'advisory';",
     "ALTER TABLE projects ADD COLUMN review_mode TEXT DEFAULT 'self';",

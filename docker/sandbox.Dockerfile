@@ -6,7 +6,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl git tar xz-utils ffmpeg \
+      ca-certificates curl git tar xz-utils ffmpeg xvfb \
  && rm -rf /var/lib/apt/lists/*
 
 # Debian bookworm ffmpeg must expose the animated-WebP encoder: the workflow

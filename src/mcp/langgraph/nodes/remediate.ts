@@ -4,6 +4,7 @@ import fs = require('fs');
 import path = require('path');
 import workflowCommon = require('../../workflow_common');
 import circuitBreaker = require('@konoha/kernel');
+import sdlcManager = require('../../../workflow/kage-reviewer/sdlc_manager');
 import budget = require('../budget');
 import todoSyncMod = require('../../todo_walkthrough_sync');
 
@@ -55,6 +56,8 @@ export async function remediateNode(
   const taskDir = state.taskDir || '';
   if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
   const status: Record<string, unknown> = workflowCommon.loadWorkflowStatus(taskDir) || state.status || {};
+  const statusTaskId = typeof status.task_id === 'string' ? status.task_id : '';
+  const rootId = statusTaskId || path.basename(taskDir) || process.env.KONOHA_TASK_ID || state.threadId || '';
   const threadId = state.threadId || config?.configurable?.thread_id || '';
   const breakerKey = threadId ? `workflow:${threadId}` : 'workflow';
   const breaker = circuitBreaker.globalCircuitRegistry.getOrCreate(breakerKey);
@@ -72,6 +75,24 @@ export async function remediateNode(
     status.phase = 'error';
     status.gateVerdict = 'circuit_open';
     if (taskDir) workflowCommon.saveWorkflowStatus(taskDir, status);
+    if (rootId) {
+      try {
+        if (sdlcManager.getTask(rootId)) {
+          sdlcManager.updateTask(rootId, {
+            status: 'circuit_open',
+            remediation_count: currentCycles,
+            slop_cycles: currentCycles,
+            evidence: {
+              circuit_breaker_tripped: true,
+              breaker_state: breakerStatus.state,
+              remediation_cycles: currentCycles
+            }
+          });
+        }
+      } catch (err) {
+        circuitBreaker.swallow(err, 'langgraph:remediate:circuitOpenUpdate');
+      }
+    }
 
     const payload = {
       status,
@@ -142,6 +163,19 @@ export async function remediateNode(
   const clientStr = state.client || (typeof status.client === 'string' ? status.client : '');
   const todoSync = todoSyncMod.syncTodoAndWalkthrough(status, { client: clientStr, taskDir });
   if (taskDir) workflowCommon.saveWorkflowStatus(taskDir, status);
+  if (rootId) {
+    try {
+      if (sdlcManager.getTask(rootId)) {
+        sdlcManager.updateTask(rootId, {
+          status: 'remediating',
+          remediation_count: currentCycles,
+          slop_cycles: currentCycles
+        });
+      }
+    } catch (err) {
+      circuitBreaker.swallow(err, 'langgraph:remediate:updateTask');
+    }
+  }
 
   const payload = {
     status,

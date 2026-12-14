@@ -304,7 +304,7 @@ export interface KernelDbFacade {
   getDb(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
   openRawConnection(dbPath: string, options?: KernelOpenRawConnectionOptions): SqliteDatabase;
   hasFts5Support(conn: Partial<dbSchemaModule.DbSchemaConnection> | null | undefined): boolean;
-  sanitizeFts5Query(input: unknown): string;
+  sanitizeFts5Query(input: unknown, options?: { exactPhraseBoost?: boolean }): string;
   setupSchema(conn: dbSchemaModule.DbSchemaConnection): dbSchemaModule.DbSchemaConnection;
   ensureSchema(conn: dbSchemaModule.DbSchemaConnection): void;
   backupDatabase(

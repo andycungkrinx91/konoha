@@ -328,6 +328,63 @@ async function runTests(): Promise<void> {
     }
     console.log('  ✓ Mixed bug-fix + docs lead precedence, slice-stub replacement, and todoNode decomposition verified');
 
+    console.log('=== 8. Verify Gap 2 SDLC remediation_count persistence, circuit_open DB state, and legacy migration ===');
+    const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager') as {
+      createTask: (data: Record<string, unknown>, dbPath?: string | null) => Record<string, any> | null;
+      getTask: (id: string, dbPath?: string | null) => Record<string, any> | null;
+    };
+    const kernelDbMod = require('@konoha/kernel');
+    const gap2TaskId = 'task_gap2_remediation_bound';
+    const gap2TaskDir = path.join(tmpHome, 'tasks', gap2TaskId);
+    fs.mkdirSync(gap2TaskDir, { recursive: true });
+    sdlcManager.createTask({ id: gap2TaskId, description: 'Gap 2 remediation bound task', status: 'in_progress', project_path: tmpProj });
+
+    fs.writeFileSync(path.join(gap2TaskDir, 'status.json'), JSON.stringify({
+      task_id: gap2TaskId,
+      project_path: tmpProj,
+      slop_cycles: 1,
+      tasks: [{ id: 't1', agent: 'anbu', task: 'Fix lint', status: 'pending' }]
+    }));
+    const remCycle2 = await remediateNode({ taskDir: gap2TaskDir, threadId: 'gap2-thread-1' });
+    assert.strictEqual(remCycle2.remediationCount, 2);
+    const activeRecord = sdlcManager.getTask(gap2TaskId);
+    assert.ok(activeRecord, 'Existing sdlc_tasks row must remain readable after remediateNode');
+    assert.strictEqual(activeRecord!.status, 'remediating');
+    assert.strictEqual(activeRecord!.remediation_count, 2);
+
+    fs.writeFileSync(path.join(gap2TaskDir, 'status.json'), JSON.stringify({
+      task_id: gap2TaskId,
+      project_path: tmpProj,
+      slop_cycles: 6,
+      tasks: [{ id: 't1', agent: 'anbu', task: 'Fix lint', status: 'pending' }]
+    }));
+    const remTrip = await remediateNode({ taskDir: gap2TaskDir, threadId: 'gap2-thread-1' });
+    assert.strictEqual(remTrip.circuitOpen, true);
+    assert.strictEqual(remTrip.remediationCount, 7);
+    const trippedRecord = sdlcManager.getTask(gap2TaskId);
+    assert.strictEqual(trippedRecord!.status, 'circuit_open');
+    assert.strictEqual(trippedRecord!.remediation_count, 7);
+    assert.strictEqual(trippedRecord!.evidence.circuit_breaker_tripped, true);
+
+    // Verify SQLite ALTER TABLE migration adds remediation_count and persists across DB reopen
+    const legDbPath = path.join(tmpHome, 'legacy_gap2_reopen.db');
+    const SqliteDb = kernelDbMod.SqliteDatabase;
+    const legConn = new SqliteDb(legDbPath);
+    legConn.exec(`
+      CREATE TABLE sdlc_tasks (
+        id TEXT PRIMARY KEY, description TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
+        dor_result TEXT DEFAULT '{}', review_mode TEXT DEFAULT 'self', evidence TEXT DEFAULT '{}',
+        slop_result TEXT DEFAULT '{}', slop_cycles INTEGER DEFAULT 0, project_path TEXT DEFAULT '',
+        session_id TEXT DEFAULT '', client TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+    `);
+    kernelDbMod.dbSchemaFacade.setupSchema(legConn);
+    legConn.close();
+    sdlcManager.createTask({ id: 'migrated_task', description: 'Migrated task', status: 'remediating', remediation_count: 3 }, legDbPath);
+    const reopened = sdlcManager.getTask('migrated_task', legDbPath);
+    assert.strictEqual(reopened!.remediation_count, 3);
+    console.log('  ✓ Gap 2 remediation_count, circuit_open persistence, and SQLite migration/reopen verified');
+
     console.log('\nAll test_agent_langgraph_workflows assertions passed cleanly!');
   } finally {
     if (prevHome === undefined) delete process.env.KONOHA_HOME;

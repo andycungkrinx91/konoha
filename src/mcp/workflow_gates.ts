@@ -392,7 +392,7 @@ function buildGate1Prompt(
   resolvedTaskDir: string,
   rootTaskId: string,
   planContent?: unknown,
-  options: { client?: string; projectPath?: string } = {}
+  options: { client?: string; projectPath?: string; compact?: boolean } = {}
 ): string {
   const effProjectPath = options.projectPath || (typeof status.project_path === 'string' ? status.project_path : '') || '';
   const resolved = resolveGate1Plan(status, resolvedTaskDir, planContent, effProjectPath);
@@ -408,7 +408,7 @@ function buildGate1Prompt(
   });
   const planSections = buildPlanSections(planText);
   const trimmedPlan = String(planText || '').trim();
-  const shouldCompact = Boolean(planPath && trimmedPlan.length > GATE1_COMPACT_PLAN_THRESHOLD);
+  const shouldCompact = options.compact !== false && Boolean(planPath && trimmedPlan.length > GATE1_COMPACT_PLAN_THRESHOLD);
   const choices = [...GATE1_CHOICES, CUSTOM_CHOICE_LABEL];
   const promptPayload = buildPromptPayload({
     gate: 'gate_1', gateName: 'Gate 1 (Plan Approval)', title: 'Gate 1: Action Plan Approval Required',
@@ -439,7 +439,7 @@ function buildGate2Prompt(
   status: GateStatus,
   resolvedTaskDir: string,
   rootId: string,
-  options: { confidence?: number; report?: string; client?: string } = {}
+  options: { confidence?: number; report?: string; client?: string; compact?: boolean } = {}
 ): string {
   const confidenceVal = options.confidence !== undefined ? options.confidence : 100;
   const finalReport = options.report || status?.report || '';
@@ -477,24 +477,25 @@ function buildGate2Prompt(
     `Validation evidence:\n${evidenceLines.length > 0 ? evidenceLines.join('\n') : '- none recorded'}\n\n` +
     `Risks:\n${riskLines}\n\nReply with the option label (or its number):\n` + renderChoiceList(choices);
 
-  const compactWork = compactCompletedWorkForEnvelope(completedWork);
+  const shouldCompact = options.compact !== false;
+  const completedWorkOut = shouldCompact ? compactCompletedWorkForEnvelope(completedWork) : completedWork;
   const reportIsPath = Boolean(finalReport && (finalReport.includes('/') || finalReport.includes('\\')));
   return _serializeHitlPromptEnvelope(
     {
       status: 'pending_human_signoff', phase: 'delivery_signoff', gate: 'gate_2', confidence: confidenceVal,
       ...(!reportIsPath && finalReport ? { report: finalReport.length > 320 ? `${finalReport.slice(0, 317)}...` : finalReport } : {}),
-      report_path: finalReport || null, modified_files: modifiedFiles, completed_work: compactWork,
+      report_path: finalReport || null, modified_files: modifiedFiles, completed_work: completedWorkOut,
       validation_evidence: validationEvidence, risks
     },
-    { stage: 'gate2', gateName: 'Gate 2 (Delivery Sign-Off)', choices, status, resolvedTaskDir, taskId: rootId, message, promptPayload, client: options.client, compactInteractivePrompt: true }
+    { stage: 'gate2', gateName: 'Gate 2 (Delivery Sign-Off)', choices, status, resolvedTaskDir, taskId: rootId, message, promptPayload, client: options.client, compactInteractivePrompt: shouldCompact }
   );
 }
 
 function buildPendingGatePayload(params: {
   status?: GateStatus | null; resolvedTaskDir?: string | null; taskId?: string;
-  confidence?: number; report?: string; client?: string;
+  confidence?: number; report?: string; client?: string; compact?: boolean;
 } = {}): PendingGatePayload | null {
-  const { status, resolvedTaskDir, taskId, confidence, report, client } = params;
+  const { status, resolvedTaskDir, taskId, confidence, report, client, compact } = params;
   if (!resolvedTaskDir) return null;
   let state: GateStatus | null | undefined = status;
   if (!state) {
@@ -504,6 +505,10 @@ function buildPendingGatePayload(params: {
   const pending = state.hitl_gate || state.status;
   const id = taskId || state.task_id || path.basename(resolvedTaskDir);
   const effClient = client || (typeof state.client === 'string' && state.client ? state.client : undefined);
+  const promptOpts = {
+    ...(effClient ? { client: effClient } : {}),
+    ...(compact !== undefined ? { compact } : {})
+  };
   if (
     !state.human_signed_off &&
     (pending === 'pending_human_signoff' || pending === 'delivery_signoff' || pending === 'Gate 2 (Delivery Sign-Off)' || state.phase === 'delivery_signoff')
@@ -511,14 +516,14 @@ function buildPendingGatePayload(params: {
     return JSON.parse(buildGate2Prompt(state, resolvedTaskDir, id, {
       confidence: confidence !== undefined ? confidence : Number(state.confidence) || 100,
       report: report || (typeof state.report === 'string' ? state.report : undefined),
-      ...(effClient ? { client: effClient } : {})
+      ...promptOpts
     })) as PendingGatePayload;
   }
   if (
     !state.plan_approved &&
     (pending === 'pending_plan_approval' || pending === 'plan_approval' || pending === 'Gate 1 (Plan Approval)' || state.phase === 'plan_approval')
   ) {
-    return JSON.parse(buildGate1Prompt(state, resolvedTaskDir, id, undefined, effClient ? { client: effClient } : undefined)) as PendingGatePayload;
+    return JSON.parse(buildGate1Prompt(state, resolvedTaskDir, id, undefined, Object.keys(promptOpts).length > 0 ? promptOpts : undefined)) as PendingGatePayload;
   }
   return null;
 }

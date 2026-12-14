@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { workflowKageSdlcManager as sdlcManager } from '@konoha/domain';
+import { swallow } from '@konoha/kernel';
 import { requireHostModule } from '../../../host_bridges.js';
 
 const clientTaskIngest = requireHostModule<any>('client_task_ingest');
@@ -79,8 +80,8 @@ function _resolveGateDir(task: sdlcManager.SdlcTaskRecord | null | undefined): s
     if (!safe) continue;
     try {
       if (fs.statSync(path.join(safe, 'status.json')).isFile()) return safe;
-    } catch (_) {
-      // Candidate directory may be a code repo lacking status.json; inspect next candidate
+    } catch (err) {
+      swallow(err, 'sdlc_controller#probeGateDir');
     }
   }
   return null;
@@ -98,7 +99,7 @@ function _isWorkflowGatedCandidate(task: sdlcManager.SdlcTaskRecord, evObj: Reco
 function _gateForTask(task: sdlcManager.SdlcTaskRecord | null | undefined): PendingGatePayload | null {
   const dir = _resolveGateDir(task);
   if (!dir || !task) return null;
-  const gate = buildPendingGatePayload({ resolvedTaskDir: dir, taskId: task.id });
+  const gate = buildPendingGatePayload({ resolvedTaskDir: dir, taskId: task.id, compact: false });
   if (gate && gate.gate === 'gate_1' && !Array.isArray(gate.plan_sections) && typeof gate.plan === 'string') {
     return { ...gate, plan_sections: gatePayload.buildPlanSections(gate.plan) };
   }
@@ -262,7 +263,7 @@ function _applyGateVerdict({
 
 function _handleListTasks(res: ServerResponse, parsedUrl: URL): true {
   try {
-    try { ingestClientTasks(); } catch (_) { /* best-effort non-blocking ingest */ }
+    try { ingestClientTasks(); } catch (err) { swallow(err, 'sdlc_controller#ingestClientTasks'); }
     const status = parsedUrl.searchParams.get('status') || null;
     const project = parsedUrl.searchParams.get('project') || null;
     const limitParam = parseInt(parsedUrl.searchParams.get('limit') || '', 10);

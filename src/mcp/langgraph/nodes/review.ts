@@ -258,141 +258,120 @@ async function _applySlopGate(projectPath: string, status: AnyRec): Promise<bool
   return aislopTestBypass;
 }
 
-export async function reviewNode(state: AnyRec): Promise<AnyRec> {
-  const taskDir = state.taskDir || '';
-  if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
-  const status = (loadWorkflowStatus(taskDir) || state.status || {}) as AnyRec;
-  const rootId = (typeof status.task_id === 'string' && status.task_id) || path.basename(taskDir) || process.env.KONOHA_TASK_ID || state.threadId;
-  const projectPath = state.projectPath || status.project_path || process.cwd();
-
-  const delegationBlocked = _delegationGuard(state, status, taskDir);
-  if (delegationBlocked) return delegationBlocked;
-
-  const aislopTestBypass = await _applySlopGate(projectPath, status);
-
-  const rootRecord = sdlcManager.getTask(rootId);
-  const rootEvidence = (rootRecord && rootRecord.evidence && typeof rootRecord.evidence === 'object') ? rootRecord.evidence : null;
-  const storedConfidence = rootEvidence && typeof rootEvidence.confidence === 'number' ? rootEvidence.confidence : undefined;
-  if (status.confidence === undefined && storedConfidence !== undefined) {
-    status.confidence = storedConfidence;
+function _recordReviewCircuitOpen(rootId: string, status: AnyRec): void {
+  if (!rootId) return;
+  try {
+    if (!sdlcManager.getTask(rootId)) return;
+    sdlcManager.updateTask(rootId, {
+      status: 'circuit_open',
+      remediation_count: Number(status.remediation_cycles || status.slop_cycles || 0),
+      evidence: { circuit_breaker_tripped: true, gate2_blocked: true }
+    });
+  } catch (err) {
+    require('@konoha/kernel').swallow(err, 'langgraph:review:circuitOpenUpdate');
   }
+}
 
-  const { akatsukiGate, akatsukiPassed } = _evaluateAkatsukiPreGate(state, status, projectPath, taskDir);
-  const uiAudit = projectPath ? inspectStandaloneFrontendUiGate(projectPath) : null;
-  const uiPassed = uiAudit ? Boolean(uiAudit.passed) : true;
-  if (uiAudit) status.ui_gate = uiAudit;
-
-  const confidence = status.confidence !== undefined
-    ? status.confidence
-    : (aislopTestBypass ? 100 : 0);
-  // Persist the number the gate actually judged: the sign-off response reads it
-  // back from the saved status, and an unscored run must not report `undefined`.
-  status.confidence = confidence;
-  const slopFindings = status.ai_slop_findings || 0;
-  const isSlopClean = status.ai_slop_clean !== false && slopFindings === 0;
-  const activeSlice = Array.isArray(status.tasks)
-    ? ((status.tasks as AnyRec[]).find((t) => t && (t.advisor_interrupted === true || t.status !== 'completed'))
-      || (status.tasks as AnyRec[])[status.tasks.length - 1]
-      || null)
-    : null;
-  const advisorReview = superviseLifecycleStage('review', {
+function _buildRemediateOutcome(
+  state: AnyRec,
+  status: AnyRec,
+  taskDir: string,
+  diag: { confidence: number; slopFindings: number; akatsukiGate: AnyRec; akatsukiPassed: boolean; uiPassed: boolean }
+): AnyRec {
+  status.phase = 'remediate';
+  status.gateVerdict = 'remediate';
+  if (!diag.akatsukiPassed) {
+    status.remediation_reason = diag.akatsukiGate?.decision === 'skipped_violation'
+      ? 'akatsuki_blue_mode_skipped'
+      : 'akatsuki_blue_mode_failed';
+  } else if (!diag.uiPassed) {
+    status.remediation_reason = 'jonin_ui_gate_failed';
+  }
+  const payload = _attachTodoSync(status, state, taskDir, {
     status,
-    taskDir,
-    projectPath,
-    client: state.client || status.client,
-    goal: status.prompt || state.prompt || '',
-    plan: status.plan || state.plan || '',
-    todos: status.tasks || [],
-    ...(activeSlice && activeSlice.agent ? { targetAgent: String(activeSlice.agent) } : {})
+    phase: 'remediate',
+    confidence: diag.confidence,
+    akatsukiPassed: diag.akatsukiPassed,
+    uiPassed: diag.uiPassed,
+    gateVerdict: 'remediate',
+    delegationPending: false,
+    hitlPending: false,
+    hitlStage: null,
   });
+  return finalizeNodeResult(state, payload, 'node_remediate', {
+    source: {
+      verdict: 'remediate',
+      confidence: diag.confidence,
+      slopFindings: diag.slopFindings,
+      akatsukiPassed: diag.akatsukiPassed,
+      uiPassed: diag.uiPassed
+    },
+  });
+}
 
-  if (confidence < 98 || !isSlopClean || !advisorReview.approved || !akatsukiPassed || !uiPassed) {
+function _resolveGate2ChoiceResult(
+  state: AnyRec,
+  status: AnyRec,
+  taskDir: string,
+  rootId: string,
+  confidence: number
+): AnyRec {
+  const choiceObj = parseGateChoice(state.hitlChoice, state.hitlRefinement);
+  const g2Res = applyGate2Choice(choiceObj, status, taskDir, sdlcManager);
+  if (g2Res && g2Res.signed_off) {
+    return createPassResult(status, taskDir, state, g2Res);
+  }
+  if (g2Res && g2Res.blocked) {
+    const blockErr = (typeof g2Res.error === 'string' && g2Res.error) || 'Advisor remediation limit exceeded (7 cycles). Manual developer intervention required.';
+    status.phase = 'error';
+    status.gateVerdict = 'circuit_open';
+    status.hitl_gate = null;
+    _recordReviewCircuitOpen(rootId, status);
+    const payload = _attachTodoSync(status, state, taskDir, {
+      status,
+      phase: 'error',
+      gateVerdict: 'circuit_open',
+      circuitOpen: true,
+      circuitState: 'OPEN',
+      delegationPending: false,
+      hitlPending: false,
+      hitlStage: null,
+      hitlChoice: null,
+      hitlRefinement: null,
+      error: blockErr,
+    });
+    return finalizeNodeResult(state, payload, 'node_error', {
+      source: { verdict: 'blocked', choiceObj, g2Res },
+    });
+  }
+  if (g2Res && g2Res.remediation) {
     status.phase = 'remediate';
     status.gateVerdict = 'remediate';
-    if (!akatsukiPassed) {
-      status.remediation_reason = akatsukiGate?.decision === 'skipped_violation'
-        ? 'akatsuki_blue_mode_skipped'
-        : 'akatsuki_blue_mode_failed';
-    } else if (!uiPassed) {
-      status.remediation_reason = 'jonin_ui_gate_failed';
-    }
-
+    status.hitl_gate = null;
     const payload = _attachTodoSync(status, state, taskDir, {
       status,
       phase: 'remediate',
-      confidence,
-      akatsukiPassed,
-      uiPassed,
       gateVerdict: 'remediate',
       delegationPending: false,
       hitlPending: false,
       hitlStage: null,
+      hitlChoice: null,
+      hitlRefinement: null,
     });
     return finalizeNodeResult(state, payload, 'node_remediate', {
-      source: { verdict: 'remediate', confidence, slopFindings, akatsukiPassed, uiPassed },
+      source: { verdict: 'remediate', choiceObj, g2Res },
     });
   }
+  const g2Err = (g2Res && typeof g2Res.error === 'string' && g2Res.error) || 'Invalid Gate 2 Delivery Sign-Off choice.';
+  return _pauseAtGate2(status, state, taskDir, rootId, confidence, g2Err);
+}
 
-  const isGate2Pending = Boolean(
-    !status.human_signed_off && (
-      state.hitlStage === 'gate2' ||
-      status.hitl_gate === 'pending_human_signoff' ||
-      status.hitl_gate === 'delivery_signoff' ||
-      status.hitl_gate === 'Gate 2 (Delivery Sign-Off)' ||
-      status.phase === 'delivery_signoff'
-    )
-  );
-  if (state.hitlChoice && isGate2Pending) {
-    const choiceObj = parseGateChoice(state.hitlChoice, state.hitlRefinement);
-    const g2Res = applyGate2Choice(choiceObj, status, taskDir, sdlcManager);
-    if (g2Res && g2Res.signed_off) {
-      return createPassResult(status, taskDir, state, g2Res);
-    }
-    if (g2Res && g2Res.blocked) {
-      const blockErr = (typeof g2Res.error === 'string' && g2Res.error) || 'Advisor remediation limit exceeded (7 cycles). Manual developer intervention required.';
-      status.phase = 'error';
-      status.gateVerdict = 'circuit_open';
-      status.hitl_gate = null;
-      const payload = _attachTodoSync(status, state, taskDir, {
-        status,
-        phase: 'error',
-        gateVerdict: 'circuit_open',
-        circuitOpen: true,
-        circuitState: 'OPEN',
-        delegationPending: false,
-        hitlPending: false,
-        hitlStage: null,
-        hitlChoice: null,
-        hitlRefinement: null,
-        error: blockErr,
-      });
-      return finalizeNodeResult(state, payload, 'node_error', {
-        source: { verdict: 'blocked', choiceObj, g2Res },
-      });
-    }
-    if (g2Res && g2Res.remediation) {
-      status.phase = 'remediate';
-      status.gateVerdict = 'remediate';
-      status.hitl_gate = null;
-
-      const payload = _attachTodoSync(status, state, taskDir, {
-        status,
-        phase: 'remediate',
-        gateVerdict: 'remediate',
-        delegationPending: false,
-        hitlPending: false,
-        hitlStage: null,
-        hitlChoice: null,
-        hitlRefinement: null,
-      });
-      return finalizeNodeResult(state, payload, 'node_remediate', {
-        source: { verdict: 'remediate', choiceObj, g2Res },
-      });
-    }
-    const g2Err = (g2Res && typeof g2Res.error === 'string' && g2Res.error) || 'Invalid Gate 2 Delivery Sign-Off choice.';
-    return _pauseAtGate2(status, state, taskDir, rootId, confidence, g2Err);
-  }
-
+function _resolveAutoSignoffVerdict(
+  state: AnyRec,
+  status: AnyRec,
+  rootRecord: AnyRec | null,
+  rootEvidence: AnyRec | null
+): { passed: boolean; autoSignoffActive: boolean } {
   const isSignedOffInDb = Boolean(rootRecord && rootRecord.status === 'completed' && rootEvidence && rootEvidence.gate2_verdict === 'signed_off');
   const envHitl = String(process.env.KONOHA_HITL_MODE || '').trim().toLowerCase();
   const isDirectSubagent = status.invocation_mode === 'direct_subagent' || state.invocationMode === 'direct_subagent';
@@ -401,7 +380,9 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
     try {
       const cfg = sdlcManager.getProjectSdlcConfig(String(explicitProjectPath)) as { hitl_mode?: string };
       if (cfg.hitl_mode) status.hitl_mode = cfg.hitl_mode;
-    } catch { /* keep whatever the task recorded */ }
+    } catch (err) {
+      require('@konoha/kernel').swallow(err, 'langgraph:review:projectSdlcConfig');
+    }
   }
   const hitlEnforced = Boolean(
     envHitl === 'enabled' ||
@@ -414,11 +395,71 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
   const autoSignoffActive = hitlEnforced
     ? false
     : Boolean(state.autoSignoff || status.auto_signoff || isDirectSubagent || yoloActive);
+  return {
+    passed: Boolean(status.human_signed_off || isSignedOffInDb || autoSignoffActive),
+    autoSignoffActive
+  };
+}
 
-  if (status.human_signed_off || isSignedOffInDb || autoSignoffActive) {
-    return createPassResult(status, taskDir, state, { verdict: 'pass', auto_signoff: autoSignoffActive });
+export async function reviewNode(state: AnyRec): Promise<AnyRec> {
+  const taskDir = state.taskDir || '';
+  if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
+  const status = (loadWorkflowStatus(taskDir) || state.status || {}) as AnyRec;
+  const rootId = (typeof status.task_id === 'string' && status.task_id) || path.basename(taskDir) || process.env.KONOHA_TASK_ID || state.threadId;
+  const projectPath = state.projectPath || status.project_path || process.cwd();
+
+  const delegationBlocked = _delegationGuard(state, status, taskDir);
+  if (delegationBlocked) return delegationBlocked;
+
+  const aislopTestBypass = await _applySlopGate(projectPath, status);
+  const rootRecord = sdlcManager.getTask(rootId);
+  const rootEvidence = (rootRecord && rootRecord.evidence && typeof rootRecord.evidence === 'object') ? rootRecord.evidence : null;
+  const storedConfidence = rootEvidence && typeof rootEvidence.confidence === 'number' ? rootEvidence.confidence : undefined;
+  if (status.confidence === undefined && storedConfidence !== undefined) {
+    status.confidence = storedConfidence;
   }
 
+  const { akatsukiGate, akatsukiPassed } = _evaluateAkatsukiPreGate(state, status, projectPath, taskDir);
+  const uiAudit = projectPath ? inspectStandaloneFrontendUiGate(projectPath) : null;
+  const uiPassed = uiAudit ? Boolean(uiAudit.passed) : true;
+  if (uiAudit) status.ui_gate = uiAudit;
+
+  const confidence = status.confidence !== undefined ? status.confidence : (aislopTestBypass ? 100 : 0);
+  // Persist the number the gate actually judged: the sign-off response reads it
+  // back from the saved status, and an unscored run must not report `undefined`.
+  status.confidence = confidence;
+  const slopFindings = status.ai_slop_findings || 0;
+  const isSlopClean = status.ai_slop_clean !== false && slopFindings === 0;
+  const activeSlice = Array.isArray(status.tasks)
+    ? ((status.tasks as AnyRec[]).find((t) => t && (t.advisor_interrupted === true || t.status !== 'completed'))
+      || (status.tasks as AnyRec[])[status.tasks.length - 1]
+      || null)
+    : null;
+  const advisorReview = superviseLifecycleStage('review', {
+    status, taskDir, projectPath, client: state.client || status.client,
+    goal: status.prompt || state.prompt || '', plan: status.plan || state.plan || '', todos: status.tasks || [],
+    ...(activeSlice && activeSlice.agent ? { targetAgent: String(activeSlice.agent) } : {})
+  });
+
+  if (confidence < 98 || !isSlopClean || !advisorReview.approved || !akatsukiPassed || !uiPassed) {
+    return _buildRemediateOutcome(state, status, taskDir, { confidence, slopFindings, akatsukiGate, akatsukiPassed, uiPassed });
+  }
+
+  const isGate2Pending = Boolean(
+    !status.human_signed_off && (
+      state.hitlStage === 'gate2' || status.hitl_gate === 'pending_human_signoff' ||
+      status.hitl_gate === 'delivery_signoff' || status.hitl_gate === 'Gate 2 (Delivery Sign-Off)' ||
+      status.phase === 'delivery_signoff'
+    )
+  );
+  if (state.hitlChoice && isGate2Pending) {
+    return _resolveGate2ChoiceResult(state, status, taskDir, rootId, confidence);
+  }
+
+  const signoff = _resolveAutoSignoffVerdict(state, status, rootRecord, rootEvidence);
+  if (signoff.passed) {
+    return createPassResult(status, taskDir, state, { verdict: 'pass', auto_signoff: signoff.autoSignoffActive });
+  }
   return _pauseAtGate2(status, state, taskDir, rootId, confidence);
 }
 

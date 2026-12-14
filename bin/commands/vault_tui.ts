@@ -19,6 +19,7 @@ const format = require('../lib/format') as {
   log: (msg: string) => void;
   warn: (msg: string) => void;
   error: (msg: string) => void;
+  getStarFooterText?: () => string;
 };
 const promptLib = require('../lib/prompt') as {
   askQuestion: (q: string) => Promise<string>;
@@ -142,6 +143,9 @@ export async function runVaultTui(handlers: VaultTuiHandlers): Promise<void> {
     format.log('');
     const lockAction = locked ? '[u]nlock' : '[l]ock';
     format.log(`  Actions: [a]dd  [v]iew  [d]elete  [p]olicy  ${lockAction}  [t] audit  [q]uit`);
+    if (typeof format.getStarFooterText === 'function') {
+      format.log(`  ${format.getStarFooterText()}`);
+    }
     const choice = await promptLib.askQuestion('  vault> ');
     try {
       const outcome = await dispatchMenuChoice(choice, locked, handlers);

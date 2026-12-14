@@ -61,6 +61,7 @@ interface FormatHost {
   C: { cyan: string; reset: string; [key: string]: string };
   log: (msg: string) => void;
   error: (msg: string) => void;
+  printStarFooter?: () => void;
 }
 
 interface PromptHost {
@@ -345,6 +346,17 @@ function warnInterruptedUpgrade(): void {
   }
 }
 
+function shouldPrintStarFooter(command: string | undefined, args: readonly string[]): boolean {
+  if (process.env.KONOHA_NO_STAR_BANNER === '1') return false;
+  if (command === 'vault' && args[0] === 'run') return false;
+  if (command === 'run-agent') return false;
+  if (command === 'queue' && args[0] === 'next') return false;
+  if (args.some((a) => a === '--json' || a === '--raw' || a === '--quiet' || a === '-j' || a === '-r' || a.startsWith('--format=json'))) {
+    return false;
+  }
+  return true;
+}
+
 async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   const command = argv[0];
   const args = argv.slice(1);
@@ -407,6 +419,9 @@ async function main(argv: readonly string[] = process.argv.slice(2)): Promise<vo
       fmt.error(`Unknown command: ${command}`);
       fmt.log(`Run ${fmt.C.cyan}konoha help${fmt.C.reset} for usage.`);
       process.exit(1);
+    }
+    if ((Number(process.exitCode ?? 0) || 0) === 0 && shouldPrintStarFooter(command, args)) {
+      getFormatHost().printStarFooter?.();
     }
   } finally {
     closeReadlineIfLoaded();

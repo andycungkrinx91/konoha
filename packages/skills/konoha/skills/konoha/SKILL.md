@@ -10,7 +10,7 @@ tags:
   - fts5
 ---
 
-# 🍃 Konoha MCP Tools Orchestrator Skill (v2.2.32)
+# 🍃 Konoha MCP Tools Orchestrator Skill (v2.2.33)
 
 > **MANDATORY `/konoha` EXECUTION WORKFLOW (DO NOT SKIP):**
 > Whenever this skill or `/konoha <prompt>` is invoked on ANY client (Antigravity, Claude Code, Cursor, OpenCode, Command Code, Codex, Pi, OMP), execute these steps immediately in order — NEVER answer or edit code inline by skipping Sannin:
@@ -56,7 +56,7 @@ Konoha serves ALL 60 canonical tools through standard MCP protocols across 8 sup
 | Per-agent tool permissions, worktrees, compact skill loading | `get_skill("konoha/peragent-usage")` |
 | Zero-Leakage Vault for DevOps/HTTP CLIs (`vault_list`, `vault_run`, Web UI `/vault`) | `docs/VAULT-GUIDE.md` |
 
-Maintenance, architecture, invariants, benchmark evidence, and test inventory are maintainer-only: they live in the repository at `.agents/dev-skills/konoha-maintenance/` and are not shipped to client skill directories.
+Maintenance, architecture, invariants, benchmark evidence, test inventory, and the host-aware local 3-OS CI gate (`scripts/sandbox_preflight.ts`, Linux sandbox/`ci:act`, Windows VM, macOS native or honest `proxy-verified`/`BLOCKED` reporting) are maintainer-only: they live in the repository at `.agents/dev-skills/konoha-maintenance/` and are not shipped to client skill directories.
 
 ## 🚀 Quick Commands
 

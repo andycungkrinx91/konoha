@@ -23,9 +23,9 @@ function getRuntimeState() {
   };
 }
 
-function sanitizeFts5Query(keyword: string): string {
+function sanitizeFts5Query(keyword: string, options?: { exactPhraseBoost?: boolean }): string {
   const db = getDb();
-  return db && typeof db.sanitizeFts5Query === 'function' ? db.sanitizeFts5Query(keyword) : keyword;
+  return db && typeof db.sanitizeFts5Query === 'function' ? db.sanitizeFts5Query(keyword, options) : keyword;
 }
 
 function getWorkspaceRoot(dir?: string): string {
@@ -410,11 +410,20 @@ function _scoreKeywordRows(
     if (mag > maxBm25) maxBm25 = mag;
   }
   const denom = Math.max(1, coreTokens.length);
+  const cleanTokens = String(keyword || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}_-]+/gu, ' ')
+    .split(/[\s-]+/)
+    .filter(Boolean);
+  const exactSlug = cleanTokens.join('-');
+  const exactSpace = cleanTokens.join(' ');
   return rows
     .map((r) => {
       const name = String(r.name || '');
       const skillName = String(r.skill_name || '');
-      const nameBag = `${name} ${skillName}`.toLowerCase();
+      const nameLower = name.toLowerCase();
+      const skillNameLower = skillName.toLowerCase();
+      const nameBag = `${nameLower} ${skillNameLower}`;
       const tagsLower = String(r.tags || '').toLowerCase();
       const bodyLower = String(r.content || '').slice(0, 4000).toLowerCase();
       let nameHits = 0;
@@ -431,8 +440,21 @@ function _scoreKeywordRows(
           covered += 1;
         }
       }
+      let exactBoost = 0;
+      if (exactSlug) {
+        if (nameLower === exactSlug || nameLower === exactSpace || skillNameLower === exactSlug || skillNameLower === exactSpace) {
+          exactBoost = 2.5;
+        } else if (
+          nameLower.startsWith(exactSlug) || nameLower.startsWith(exactSpace)
+          || skillNameLower.startsWith(exactSlug) || skillNameLower.startsWith(exactSpace)
+          || nameLower.includes(exactSlug) || nameLower.includes(exactSpace)
+          || skillNameLower.includes(exactSlug) || skillNameLower.includes(exactSpace)
+        ) {
+          exactBoost = 1.2;
+        }
+      }
       const bm25Norm = maxBm25 > 0 ? Math.max(0, -Number(r.rank || 0)) / maxBm25 : 0;
-      let score = (covered / denom) * 2.2 + (nameHits / denom) * 1.8 + (tagHits / denom) * 0.6 + bm25Norm * 1.0;
+      let score = (covered / denom) * 2.2 + (nameHits / denom) * 1.8 + (tagHits / denom) * 0.6 + bm25Norm * 1.0 + exactBoost;
       if (isDiscipline(name) && !explicitDiscipline) score *= 0.15;
       return { ...r, score: Number(score.toFixed(4)) };
     })
@@ -450,9 +472,17 @@ function querySkillsByKeyword(conn: Database, keyword: string, limit = 50): Reco
 
   if (!db || !db.hasFts5Support || db.hasFts5Support(conn)) {
     const tokenSet = typeof k.extractTokenSet === 'function' ? k.extractTokenSet(cleanQ) : new Set(coreTokens);
-    const ftsQuery = tokenSet.size > 0
-      ? Array.from(tokenSet).map((t) => `"${t}"*`).join(' OR ')
-      : sanitizeFts5Query(keyword);
+    const baseTerms = Array.from(tokenSet).map((t) => `"${t}"*`);
+    const phraseExpr = coreTokens.length >= 2 ? sanitizeFts5Query(cleanQ, { exactPhraseBoost: true }) : '';
+    let ftsQuery = '';
+    if (phraseExpr && phraseExpr.startsWith('"')) {
+      const phrasePrefix = phraseExpr.split(' OR ')[0];
+      ftsQuery = [phrasePrefix, ...baseTerms.filter((t) => t !== phrasePrefix)].join(' OR ');
+    } else if (baseTerms.length > 0) {
+      ftsQuery = baseTerms.join(' OR ');
+    } else {
+      ftsQuery = sanitizeFts5Query(keyword);
+    }
     if (ftsQuery) {
       try {
         rows = conn.prepare(`

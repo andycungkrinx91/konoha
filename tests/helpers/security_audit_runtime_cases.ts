@@ -80,7 +80,7 @@ async function testRouterProtocolInboxWorkerAndVault(ctx: AuditEnvContext): Prom
     process.env.KONOHA_MASTER_KEY = 'secret-master-v3-only';
     process.env.KONOHA_VAULT_KEY_PATH = '/tmp/secret-vault-key-path';
     const envPrompt = process.platform === 'win32'
-      ? '/sh echo PATH=%PATH%& echo KONOHA_MASTER_KEY=%KONOHA_MASTER_KEY%& echo KONOHA_VAULT_KEY_PATH=%KONOHA_VAULT_KEY_PATH%'
+      ? '/sh echo PATH=%PATH%& if defined KONOHA_MASTER_KEY (echo KONOHA_MASTER_KEY=%KONOHA_MASTER_KEY%) else (echo KONOHA_MASTER_KEY=)& if defined KONOHA_VAULT_KEY_PATH (echo KONOHA_VAULT_KEY_PATH=%KONOHA_VAULT_KEY_PATH%) else (echo KONOHA_VAULT_KEY_PATH=)'
       : '/sh printf "PATH=%s\\nKONOHA_MASTER_KEY=%s\\nKONOHA_VAULT_KEY_PATH=%s\\n" "$PATH" "${KONOHA_MASTER_KEY:-}" "${KONOHA_VAULT_KEY_PATH:-}"';
     const queuedEnv = inbox.enqueuePrompt({
       prompt: envPrompt,

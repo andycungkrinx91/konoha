@@ -1,9 +1,23 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 const CUSTOM_PASSWORD = 'secure-shinobi-2026!';
+const STAR_REPO_URL = 'https://github.com/andycungkrinx91/konoha/';
+const STAR_REPO_TEXT = `★ If this konoha MCP useful, dont forget star us at ${STAR_REPO_URL}`;
+
+async function expectLoginStarFooter(page: Page) {
+  const loginFooter = page.getByTestId("konoha-login-footer");
+  await expect(loginFooter).toBeVisible();
+  await expect(loginFooter).toHaveText(STAR_REPO_TEXT);
+  const starLink = loginFooter.getByTestId("konoha-star-repo-link");
+  await expect(starLink).toBeVisible();
+  await expect(starLink).toHaveAttribute("href", STAR_REPO_URL);
+  await expect(starLink).toHaveText(STAR_REPO_URL);
+  await expect(starLink).toHaveAttribute("target", "_blank");
+  await expect(starLink).toHaveAttribute("rel", "noopener noreferrer");
+}
 
 test.describe("Cyberpunk 3D Login, Rasengan Animation & Auth Gating E2E", () => {
   test.beforeEach(async () => {
@@ -23,6 +37,7 @@ test.describe("Cyberpunk 3D Login, Rasengan Animation & Auth Gating E2E", () => 
     await expect(page.locator("#login-password")).toHaveCount(0);
     await expect(page.getByText("default passphrase")).toHaveCount(0);
     await expect(page.getByTestId("first-run-login-tab")).toHaveCount(0);
+    await expectLoginStarFooter(page);
 
     // Complete first-run setup with the two strict fields
     await page.locator("#setup-new-password").fill(CUSTOM_PASSWORD);
@@ -32,6 +47,7 @@ test.describe("Cyberpunk 3D Login, Rasengan Animation & Auth Gating E2E", () => 
     // Sign-in form replaces the setup form once the server clears is_bootstrap
     await expect(page.locator("#login-password")).toBeVisible({ timeout: 10000 });
     await expect(page.locator("#setup-new-password")).toHaveCount(0);
+    await expectLoginStarFooter(page);
     const tag = page.getByText("passphrase protected");
     await expect(tag).toBeVisible();
     const tagTransform = await tag.evaluate(el => window.getComputedStyle(el).textTransform);
@@ -106,6 +122,7 @@ test.describe("Cyberpunk 3D Login, Rasengan Animation & Auth Gating E2E", () => 
 
     // Returns to Cyberpunk Login screen
     await expect(page.getByRole("heading", { name: "KONOHA CONSOLE" })).toBeVisible({ timeout: 10000 });
+    await expectLoginStarFooter(page);
 
     // Assert zero uncaught JavaScript page errors
     expect(pageErrors).toEqual([]);

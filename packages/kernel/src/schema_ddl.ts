@@ -114,6 +114,7 @@ export const CORE_SCHEMA_DDL = `
         evidence TEXT DEFAULT '{}',
         slop_result TEXT DEFAULT '{}',
         slop_cycles INTEGER DEFAULT 0,
+        remediation_count INTEGER DEFAULT 0,
         project_path TEXT DEFAULT '',
         session_id TEXT DEFAULT '',
         client TEXT DEFAULT '',

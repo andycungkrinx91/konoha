@@ -22,7 +22,12 @@ import type {
   VaultTokenPayload,
   VaultUsernamePasswordPayload
 } from '@konoha/contracts';
-import { scrubExactSecrets, zeroBuffers } from '@konoha/primitives';
+import {
+  MIN_VAULT_SECRET_LENGTH,
+  inspectKubeconfigSecretFields,
+  scrubExactSecrets,
+  zeroBuffers
+} from '@konoha/primitives';
 import {
   decryptVaultCredentialPayload,
   getVaultCredentialMeta,
@@ -67,6 +72,48 @@ export interface VaultBrokerOptions {
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
+function isTooShortSecretValue(val: unknown): boolean {
+  return typeof val === 'string' && val.length > 0 && (val.length < MIN_VAULT_SECRET_LENGTH || val.trim().length < MIN_VAULT_SECRET_LENGTH);
+}
+
+function validateBrokerPayloadSecrets(
+  kind: VaultCredentialKind,
+  payload: VaultSecretPayload
+): { code: 'VAULT_SECRET_TOO_SHORT' | 'VAULT_UNSUPPORTED_KUBECONFIG'; field?: string; reason?: string } | null {
+  if (kind === 'ak_sk') {
+    const p = payload as VaultAkSkPayload;
+    if (isTooShortSecretValue(p.secretAccessKey)) return { code: 'VAULT_SECRET_TOO_SHORT', field: 'secretAccessKey' };
+    if (isTooShortSecretValue(p.sessionToken)) return { code: 'VAULT_SECRET_TOO_SHORT', field: 'sessionToken' };
+  } else if (kind === 'ssh_key') {
+    const p = payload as VaultSshKeyPayload;
+    if (isTooShortSecretValue(p.privateKeyPem)) return { code: 'VAULT_SECRET_TOO_SHORT', field: 'privateKeyPem' };
+    if (isTooShortSecretValue(p.passphrase)) return { code: 'VAULT_SECRET_TOO_SHORT', field: 'passphrase' };
+  } else if (kind === 'token') {
+    if (isTooShortSecretValue((payload as VaultTokenPayload).token)) return { code: 'VAULT_SECRET_TOO_SHORT', field: 'token' };
+  } else if (kind === 'api_key') {
+    if (isTooShortSecretValue((payload as VaultApiKeyPayload).apiKey)) return { code: 'VAULT_SECRET_TOO_SHORT', field: 'apiKey' };
+  } else if (kind === 'username_password') {
+    if (isTooShortSecretValue((payload as VaultUsernamePasswordPayload).password)) return { code: 'VAULT_SECRET_TOO_SHORT', field: 'password' };
+  } else if (kind === 'kubeconfig') {
+    const yaml = (payload as VaultKubeconfigPayload).kubeconfigYaml;
+    if (isTooShortSecretValue(yaml)) return { code: 'VAULT_SECRET_TOO_SHORT', field: 'kubeconfigYaml' };
+    if (typeof yaml === 'string') {
+      const inspected = inspectKubeconfigSecretFields(yaml);
+      if (!inspected.ok) {
+        return { code: 'VAULT_UNSUPPORTED_KUBECONFIG', reason: inspected.reason };
+      }
+      for (const entry of inspected.secrets) {
+        if (isTooShortSecretValue(entry.value)) {
+          return { code: 'VAULT_SECRET_TOO_SHORT', field: `kubeconfigYaml (${entry.key})` };
+        }
+      }
+    }
+  } else if (kind === 'secret') {
+    if (isTooShortSecretValue((payload as VaultGenericSecretPayload).value)) return { code: 'VAULT_SECRET_TOO_SHORT', field: 'value' };
+  }
+  return null;
+}
+
 /** Extract all sensitive string values from a decrypted vault payload for exact scrubbing. */
 export function extractPayloadSecrets(
   kind: VaultCredentialKind,
@@ -74,7 +121,7 @@ export function extractPayloadSecrets(
 ): string[] {
   const secrets: string[] = [];
   const pushIfPresent = (val: unknown): void => {
-    if (typeof val === 'string' && val.length >= 4) secrets.push(val);
+    if (typeof val === 'string' && val.length >= MIN_VAULT_SECRET_LENGTH) secrets.push(val);
   };
   if (kind === 'ak_sk') {
     const p = payload as VaultAkSkPayload;
@@ -97,10 +144,11 @@ export function extractPayloadSecrets(
   } else if (kind === 'kubeconfig') {
     const yaml = (payload as VaultKubeconfigPayload).kubeconfigYaml;
     pushIfPresent(yaml);
-    const kvRe = /^\s*(?:token|password|client-key-data|client-certificate-data)\s*:\s*["']?([^"'\s#]+)["']?/gim;
-    let m: RegExpExecArray | null;
-    while ((m = kvRe.exec(yaml)) !== null) {
-      pushIfPresent(m[1]);
+    if (typeof yaml === 'string') {
+      const inspected = inspectKubeconfigSecretFields(yaml);
+      for (const entry of inspected.secrets) {
+        pushIfPresent(entry.value);
+      }
     }
   } else if (kind === 'secret') {
     pushIfPresent((payload as VaultGenericSecretPayload).value);
@@ -358,6 +406,16 @@ export async function runVaultBroker(
       touchLastUsed: true
     });
     decryptedPayload = decrypted.payload;
+    const payloadProblem = validateBrokerPayloadSecrets(meta.kind, decryptedPayload);
+    if (payloadProblem) {
+      const errorMsg = payloadProblem.code === 'VAULT_UNSUPPORTED_KUBECONFIG'
+        ? `VAULT_UNSUPPORTED_KUBECONFIG: Credential "${meta.name}" (${meta.kind}) uses unsupported YAML syntax (${payloadProblem.reason || 'invalid scalar'}); refusing execution because broker exact secret extraction requires plain inline scalar fields.`
+        : `VAULT_SECRET_TOO_SHORT: Credential "${meta.name}" (${meta.kind}) field "${payloadProblem.field}" is shorter than ${MIN_VAULT_SECRET_LENGTH} characters; refusing execution because broker exact redaction requires at least ${MIN_VAULT_SECRET_LENGTH} characters.`;
+      return fail(
+        errorMsg,
+        { credentialName: meta.name, kind: meta.kind, targetHost: policyEval.extractedHost || rawTarget, decision: 'denied' }
+      );
+    }
     secretValues = extractPayloadSecrets(meta.kind, decryptedPayload);
     for (const s of secretValues) {
       secretBuffers.push(Buffer.from(s, 'utf8'));

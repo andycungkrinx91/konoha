@@ -1,11 +1,11 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.32**
+**Version of record: 2.2.33**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.32 |
-| Code reference | `package.json` version `2.2.32` on branch `feat/2.2.32` (release `2026-12-11`; local branch build) |
+| Manual version | 2.2.33 |
+| Code reference | `package.json` version `2.2.33` on branch `feat/2.2.32` (release `2026-12-11`; local branch build) |
 | Release | **2.2.32** — 2026-12-11. Release record: [CHANGELOG.md](../CHANGELOG.md). Adds automatic CPU/GPU ONNX compute detection and CPU fallback across installers and `konoha upgrade` (Fixes #62), plus deep project/episodic/long-term memory & hybrid retrieval hardening (FTS5 binding & `rowid` joins, live cross-encoder reranking, hybrid Granite+BM25 recall, U-curve zero-lost-in-the-middle ordering, and atomic tool-call compaction) |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |

@@ -271,7 +271,12 @@ export async function handleCliRun(args: string[], deps: VaultRunCliDeps): Promi
   };
 
   const conn = dbFacade.getConnection(null, false);
-  const res = await runVaultBroker(conn, request, brokerOpts);
+  let res: Awaited<ReturnType<typeof runVaultBroker>>;
+  try {
+    res = await runVaultBroker(conn, request, brokerOpts);
+  } finally {
+    conn.close();
+  }
 
   if (opts.jsonOutput) {
     process.stdout.write(`${JSON.stringify({

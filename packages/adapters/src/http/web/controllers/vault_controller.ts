@@ -391,6 +391,40 @@ async function handleImportCredential(
   return sendJson(res, 201, { ok: true, credential });
 }
 
+function applyCredentialPatchTx(
+  db: ReturnType<typeof dbFacade.getConnection>,
+  name: string,
+  body: Record<string, unknown>,
+  expiresAt: string | null | undefined,
+  hasRotate: boolean,
+  hasMetaPatch: boolean
+): void {
+  db.exec('SAVEPOINT konoha_vault_patch_tx');
+  try {
+    if (hasRotate) {
+      rotateVaultCredentialSecret(db, name, body.rotatePayload as VaultSecretPayload);
+    }
+    if (hasMetaPatch) {
+      updateVaultCredentialMetaAndPolicy(db, name, {
+        description: typeof body.description === 'string' ? body.description : undefined,
+        approvalMode: typeof body.approvalMode === 'string' ? body.approvalMode as VaultApprovalMode : undefined,
+        allowedHosts: Array.isArray(body.allowedHosts) ? body.allowedHosts.map(String) : undefined,
+        allowedTools: Array.isArray(body.allowedTools) ? body.allowedTools.map(String) : undefined,
+        expiresAt,
+        policies: Array.isArray(body.policies) ? body.policies as VaultPolicyRuleInput[] : undefined
+      });
+    }
+    db.exec('RELEASE konoha_vault_patch_tx');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK TO konoha_vault_patch_tx; RELEASE konoha_vault_patch_tx;');
+    } catch (rbErr) {
+      swallow(rbErr, 'vault_controller#patchRollback', { fatal: true });
+    }
+    throw err;
+  }
+}
+
 async function handlePatchCredential(
   req: IncomingMessage,
   res: ServerResponse,
@@ -399,43 +433,29 @@ async function handlePatchCredential(
 ): Promise<true> {
   const body = await parseBody(req);
   const db = dbFacade.getConnection(null, false);
-  let credential = getVaultCredentialMeta(db, name);
-  if (!credential) {
-    return sendJson(res, 404, { ok: false, error: `VAULT_NOT_FOUND: credential "${name}" does not exist` });
-  }
-  const hasRotate = body.rotatePayload !== undefined && body.rotatePayload !== null;
-  if (hasRotate && (typeof body.rotatePayload !== 'object' || Array.isArray(body.rotatePayload))) {
-    return sendJson(res, 400, { ok: false, error: 'VAULT_INVALID_INPUT: rotatePayload must be a JSON object' });
-  }
-  const expiresAt = parseOptionalExpiresAt(body.expiresAt);
-  const hasMetaPatch = ['description', 'approvalMode', 'allowedHosts', 'allowedTools', 'expiresAt', 'policies']
-    .some((key) => body[key] !== undefined);
-
-  if (hasRotate || hasMetaPatch) {
-    db.exec('SAVEPOINT konoha_vault_patch_tx');
-    try {
-      if (hasRotate) {
-        credential = rotateVaultCredentialSecret(db, name, body.rotatePayload as VaultSecretPayload);
-      }
-      if (hasMetaPatch) {
-        credential = updateVaultCredentialMetaAndPolicy(db, name, {
-          description: typeof body.description === 'string' ? body.description : undefined,
-          approvalMode: typeof body.approvalMode === 'string' ? body.approvalMode as VaultApprovalMode : undefined,
-          allowedHosts: Array.isArray(body.allowedHosts) ? body.allowedHosts.map(String) : undefined,
-          allowedTools: Array.isArray(body.allowedTools) ? body.allowedTools.map(String) : undefined,
-          expiresAt,
-          policies: Array.isArray(body.policies) ? body.policies as VaultPolicyRuleInput[] : undefined
-        });
-      }
-      db.exec('RELEASE konoha_vault_patch_tx');
-    } catch (err) {
-      db.exec('ROLLBACK TO konoha_vault_patch_tx; RELEASE konoha_vault_patch_tx;');
-      throw err;
+  try {
+    let credential = getVaultCredentialMeta(db, name);
+    if (!credential) {
+      return sendJson(res, 404, { ok: false, error: `VAULT_NOT_FOUND: credential "${name}" does not exist` });
     }
+    const hasRotate = body.rotatePayload !== undefined && body.rotatePayload !== null;
+    if (hasRotate && (typeof body.rotatePayload !== 'object' || Array.isArray(body.rotatePayload))) {
+      return sendJson(res, 400, { ok: false, error: 'VAULT_INVALID_INPUT: rotatePayload must be a JSON object' });
+    }
+    const expiresAt = parseOptionalExpiresAt(body.expiresAt);
+    const hasMetaPatch = ['description', 'approvalMode', 'allowedHosts', 'allowedTools', 'expiresAt', 'policies']
+      .some((key) => body[key] !== undefined);
+
+    if (hasRotate || hasMetaPatch) {
+      applyCredentialPatchTx(db, name, body, expiresAt, hasRotate, hasMetaPatch);
+      credential = getVaultCredentialMeta(db, name) || credential;
+    }
+    const policies = listVaultPolicies(db, credential.name);
+    broadcastVaultUpdate(ctx, 'updated', credential.name);
+    return sendJson(res, 200, { ok: true, credential, policies });
+  } finally {
+    db.close();
   }
-  const policies = listVaultPolicies(db, credential.name);
-  broadcastVaultUpdate(ctx, 'updated', credential.name);
-  return sendJson(res, 200, { ok: true, credential, policies });
 }
 
 function handleDeleteCredential(
@@ -461,6 +481,21 @@ function handleDeleteCredential(
   return sendJson(res, 200, { ok: true, deleted: true, name: existing?.name || name });
 }
 
+function checkUnlockRateLimit(
+  ipBucket: string,
+  globalBucket: string,
+  nowMs: number
+): { limited: false } | { limited: true; retryAfterMs: number } {
+  const recentIp = getRecentUnlockFailures(ipBucket, nowMs);
+  const recentGlobal = getRecentUnlockFailures(globalBucket, nowMs);
+  const limitingBucket = recentGlobal.length >= recentIp.length ? recentGlobal : recentIp;
+  if (limitingBucket.length >= UNLOCK_MAX_FAILURES) {
+    const oldest = limitingBucket[0];
+    return { limited: true, retryAfterMs: Math.max(1000, UNLOCK_WINDOW_MS - (nowMs - oldest)) };
+  }
+  return { limited: false };
+}
+
 async function handleUnlockVault(
   req: IncomingMessage,
   res: ServerResponse,
@@ -468,17 +503,12 @@ async function handleUnlockVault(
 ): Promise<true> {
   const ipBucket = getTrustedClientIp(req) || 'local';
   const globalBucket = '__global__';
-  const nowMs = Date.now();
-  const recentIp = getRecentUnlockFailures(ipBucket, nowMs);
-  const recentGlobal = getRecentUnlockFailures(globalBucket, nowMs);
-  const limitingBucket = recentGlobal.length >= recentIp.length ? recentGlobal : recentIp;
-  if (limitingBucket.length >= UNLOCK_MAX_FAILURES) {
-    const oldest = limitingBucket[0];
-    const retryAfterMs = Math.max(1000, UNLOCK_WINDOW_MS - (nowMs - oldest));
+  const preCheck = checkUnlockRateLimit(ipBucket, globalBucket, Date.now());
+  if (preCheck.limited) {
     return sendJson(res, 429, {
       ok: false,
       error: 'Too many failed vault unlock attempts. Wait 60 seconds before retrying.',
-      retryAfterMs
+      retryAfterMs: preCheck.retryAfterMs
     });
   }
 
@@ -491,6 +521,14 @@ async function handleUnlockVault(
 
   if (!passphrase) {
     return sendJson(res, 400, { ok: false, error: 'Passphrase is required to unlock vault.' });
+  }
+  const attemptCheck = checkUnlockRateLimit(ipBucket, globalBucket, Date.now());
+  if (attemptCheck.limited) {
+    return sendJson(res, 429, {
+      ok: false,
+      error: 'Too many failed vault unlock attempts. Wait 60 seconds before retrying.',
+      retryAfterMs: attemptCheck.retryAfterMs
+    });
   }
   try {
     const keyStatus = wantInit
@@ -508,8 +546,9 @@ async function handleUnlockVault(
       || /VAULT_NOT_INITIALIZED|VAULT_INVALID_INPUT|VAULT_INVALID_STATE|Refusing symbolic link|Vault passphrase must be/i.test(msg);
 
     if (isInvalidPassphrase || isConflictInit || isBadInitOrState) {
-      const updatedIp = [...recentIp, nowMs];
-      const updatedGlobal = [...recentGlobal, nowMs];
+      const failNowMs = Date.now();
+      const updatedIp = [...getRecentUnlockFailures(ipBucket, failNowMs), failNowMs];
+      const updatedGlobal = [...getRecentUnlockFailures(globalBucket, failNowMs), failNowMs];
       unlockFailureLog.set(ipBucket, updatedIp);
       unlockFailureLog.set(globalBucket, updatedGlobal);
       const count = Math.max(updatedIp.length, updatedGlobal.length);
@@ -573,7 +612,12 @@ export async function handleVaultRoutes(
   if (!requireHumanWebSession(res, ctx)) return true;
 
   try {
-    applyVaultSchema(dbFacade.getConnection(null, false));
+    const schemaConn = dbFacade.getConnection(null, false);
+    try {
+      applyVaultSchema(schemaConn);
+    } finally {
+      schemaConn.close();
+    }
     if (pathname === '/api/v1/vault/status' && method === 'GET') {
       return handleGetStatus(res);
     }

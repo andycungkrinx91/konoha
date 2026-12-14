@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { IncomingMessage, ServerResponse } from 'http';
-import { dbFacade as db, dbBridges, dbSavings, configAccess } from '@konoha/kernel';
+import { dbFacade as db, dbBridges, dbSavings, configAccess, swallow } from '@konoha/kernel';
 import * as platformUtils from '@konoha/kernel';
 import common = require('./common');
 import bridgeModelsController = require('./bridge_models_controller');
@@ -16,6 +16,7 @@ import csrfHealth = require('./csrf_health');
 type BridgeRecord = { name: string; port: number; provider: string; enabled: boolean; targetUrl?: string; apiKey?: string | null; supportsStreamUsage?: boolean };
 import type { SdlcTaskRecord } from '@konoha/domain';
 import { requireHostModule } from '../../../host_bridges.js';
+import type { WebVersionChecker } from '../version_checker.js';
 
 const pathsLib = configAccess.loadBinLib<{ SKILLS_DB_DIR: string; GATEWAY_PORT: number }>('paths');
 
@@ -46,7 +47,7 @@ interface CoreRouteContext {
   SERVER_VERSION?: string | null;
   PORT?: unknown;
   deriveCsrfToken?: () => string;
-
+  versionChecker?: WebVersionChecker;
 }
 
 function _decodeSegment(res: ServerResponse, raw: string): string | null {
@@ -106,9 +107,9 @@ function _collectDiskMounts(): Array<Record<string, unknown>> {
           used_bytes: totalBytes - freeBytes,
           used_pct: totalBytes > 0 ? Math.round(((totalBytes - freeBytes) / totalBytes) * 1000) / 10 : null
         });
-      } catch (_) { /* skip unreachable mount */ }
+      } catch (err) { swallow(err, 'core_controller#statfsMount'); }
     }
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'core_controller#collectDiskMounts'); }
   return diskMounts;
 }
 
@@ -132,9 +133,9 @@ function _collectDbFeatures(features: AnyRec): void {
         features.persona_projects = Number(conn.prepare('SELECT COUNT(DISTINCT project_hash) as c FROM persona_memories').get()?.c) || 0;
       } catch (_) { features.persona_memories = 0; features.persona_projects = 0; }
     } finally {
-      try { conn.close(); } catch (_) { /* ignore close error */ }
+      try { conn.close(); } catch (err) { swallow(err, 'core_controller#dbFeaturesClose'); }
     }
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'core_controller#collectDbFeatures'); }
 }
 
 async function _collectBridgeFeatures(features: AnyRec): Promise<void> {
@@ -151,7 +152,7 @@ async function _collectBridgeFeatures(features: AnyRec): Promise<void> {
     features.bridges_enabled = bridges.filter(b => b.enabled !== false).length;
     features.bridges_running = bridgeStatuses.filter(b => b.running).length;
     features.bridges_detail = bridgeStatuses;
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'core_controller#collectBridgeFeatures'); }
 }
 
 function _collectSdlcAndClientFeatures(features: AnyRec): void {
@@ -169,7 +170,7 @@ function _collectSdlcAndClientFeatures(features: AnyRec): void {
     const sdlcConfig = sdlcManager.getProjectSdlcConfig(process.cwd());
     features.sdlc_dor_mode = sdlcConfig.dor_mode;
     features.sdlc_review_mode = sdlcConfig.review_mode;
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'core_controller#collectSdlcFeatures'); }
 
   const clientDefs = [
     { id: 'antigravity', name: 'Antigravity' }, { id: 'cursor', name: 'Cursor' },
@@ -206,7 +207,7 @@ function _collectSavingsFeatures(features: AnyRec): void {
     features.savings_alltime_pct = toNullableNumber(report.alltime?.pct);
     const netAllTime = report.alltime?.net_saved_usd;
     features.savings_alltime_usd = typeof netAllTime === 'number' && Number.isFinite(netAllTime) ? netAllTime : null;
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'core_controller#collectSavingsFeatures'); }
   const searxngDir = path.join(os.homedir(), '.konoha', 'searxng');
   features.search_engine_active = fs.existsSync(path.join(searxngDir, 'best_instance.json'));
 }
@@ -221,7 +222,13 @@ async function _collectGpuMetrics(): Promise<AnyRec> {
   }
 }
 
-async function _handleSystemMetrics(req: IncomingMessage, res: ServerResponse, sessionToken: string, systemMetrics: SystemMetricsState): Promise<boolean> {
+async function _handleSystemMetrics(
+  req: IncomingMessage,
+  res: ServerResponse,
+  sessionToken: string,
+  systemMetrics: SystemMetricsState,
+  versionChecker?: WebVersionChecker
+): Promise<boolean> {
   const isLoopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress || '');
   if (!isLoopback && !isAuthorizedRequest(req, sessionToken)) {
     return sendJson(res, 401, { error: 'Unauthorized: Authentication required to view system metrics' });
@@ -233,7 +240,7 @@ async function _handleSystemMetrics(req: IncomingMessage, res: ServerResponse, s
   const mem = process.memoryUsage();
   const loadAvg = os.platform() === 'win32' ? null : os.loadavg();
   let dbSizeBytes: number | null = null;
-  try { dbSizeBytes = fs.statSync(db.DB_PATH).size; } catch (_) { /* ignore */ }
+  try { dbSizeBytes = fs.statSync(db.DB_PATH).size; } catch (err) { swallow(err, 'core_controller#statDbSize'); }
 
   const features: AnyRec = {};
   _collectDbFeatures(features);
@@ -275,7 +282,38 @@ async function _handleSystemMetrics(req: IncomingMessage, res: ServerResponse, s
       hostname: os.hostname(),
       node: process.version
     },
-    features
+    features,
+    version_status: versionChecker ? versionChecker.getSnapshot() : null
+  });
+}
+
+async function _handleVersionStatus(
+  req: IncomingMessage,
+  res: ServerResponse,
+  sessionToken: string,
+  parsedUrl: URL | undefined,
+  versionChecker: WebVersionChecker | undefined,
+  serverVersion: unknown
+): Promise<boolean> {
+  const isLoopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress || '');
+  if (!isLoopback && !isAuthorizedRequest(req, sessionToken)) {
+    return sendJson(res, 401, { error: 'Unauthorized: Authentication required to view version status' });
+  }
+  const refresh = parsedUrl?.searchParams?.get('refresh') === '1';
+  if (versionChecker) {
+    const status = refresh
+      ? await versionChecker.refreshNow({ force: true })
+      : versionChecker.getSnapshot();
+    return sendJson(res, 200, status);
+  }
+  const cleanVer = String(serverVersion || '').trim().replace(/^v+/, '');
+  return sendJson(res, 200, {
+    current_version: cleanVer,
+    latest_version: null,
+    update_available: false,
+    checked_at: null,
+    source: 'none',
+    upgrade_command: 'konoha upgrade'
   });
 }
 
@@ -417,12 +455,12 @@ async function _stopGatewayProcess(): Promise<void> {
   if (fs.existsSync(pidFile)) {
     const pid = parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10);
     if (Number.isFinite(pid) && pid > 0) {
-      try { process.kill(pid, 'SIGTERM'); } catch (_) { /* ignore */ }
+      try { process.kill(pid, 'SIGTERM'); } catch (err) { swallow(err, 'core_controller#killGatewayPid'); }
     }
   }
   await killProcessOnPort(GATEWAY_PORT);
   if (fs.existsSync(pidFile)) {
-    try { fs.unlinkSync(pidFile); } catch (_) { /* ignore */ }
+    try { fs.unlinkSync(pidFile); } catch (err) { swallow(err, 'core_controller#unlinkGatewayPid'); }
   }
 }
 
@@ -602,7 +640,7 @@ const agentManager: AgentManagerApi = new Proxy({} as AgentManagerApi, {
   }
 });
 
-async function handleCoreRoutes(req: IncomingMessage, res: ServerResponse, ctx: CoreRouteContext, _parsedUrl: URL, ...rest: unknown[]): Promise<boolean> {
+async function handleCoreRoutes(req: IncomingMessage, res: ServerResponse, ctx: CoreRouteContext, parsedUrl: URL, ...rest: unknown[]): Promise<boolean> {
   const [pathname, method] = rest as [string, string];
   const { broadcastEvent, systemMetrics } = ctx;
   // `isAuthorizedRequest` accepts a bare token or the same validator csrf_health builds;
@@ -613,7 +651,10 @@ async function handleCoreRoutes(req: IncomingMessage, res: ServerResponse, ctx: 
   if (csrfOrHealth !== false) return csrfOrHealth;
 
   if (method === 'GET' && pathname === '/api/v1/system/metrics') {
-    return await _handleSystemMetrics(req, res, sessionToken, systemMetrics);
+    return await _handleSystemMetrics(req, res, sessionToken, systemMetrics, ctx.versionChecker);
+  }
+  if (method === 'GET' && pathname === '/api/v1/version') {
+    return await _handleVersionStatus(req, res, sessionToken, parsedUrl, ctx.versionChecker, ctx.SERVER_VERSION);
   }
 
   if (pathname === '/api/v1/bridges' || pathname.startsWith('/api/v1/bridges/')) {

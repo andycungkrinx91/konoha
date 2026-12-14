@@ -160,23 +160,32 @@ try {
   console.log('  ok   pnpm 12 PNPM_HOME vs PNPM_HOME/bin and CI=true verified');
 
   // Cross-platform global package root hints & shim dirs (Linux, macOS, Windows + custom prefixes)
+  const isHostWin = process.platform === 'win32';
   const customPrefix = path.join(tmpBase, 'custom-npm-prefix');
   const customPnpmHome = path.join(tmpBase, 'custom-pnpm-home');
-  const customNpmPkg = path.join(customPrefix, 'lib', 'node_modules', 'konoha-mcp');
+  const customNpmPkg = isHostWin
+    ? path.join(customPrefix, 'node_modules', 'konoha-mcp')
+    : path.join(customPrefix, 'lib', 'node_modules', 'konoha-mcp');
   writeJson(path.join(customNpmPkg, 'package.json'), { name: 'konoha-mcp', version: '2.2.99' });
   fs.mkdirSync(path.join(customNpmPkg, 'dist', 'bin'), { recursive: true });
   fs.writeFileSync(path.join(customNpmPkg, 'dist', 'bin', 'cli.js'), '// cli\n', 'utf8');
 
+  const posixPrefix = '/tmp/tester-npm-prefix';
+  const posixPnpmHome = '/tmp/tester-pnpm-home';
   const posixHints = upgradePmMod.collectPlatformGlobalRootHints(
     false,
     '/home/tester',
-    { PNPM_HOME: customPnpmHome, npm_config_prefix: customPrefix },
+    { PNPM_HOME: posixPnpmHome, npm_config_prefix: posixPrefix },
     '/usr/local/bin/node'
   );
-  assert.ok(posixHints.includes(path.join(customPnpmHome, 'global')));
-  assert.ok(posixHints.includes(path.join(customPrefix, 'lib', 'node_modules')));
+  assert.ok(posixHints.includes(path.posix.join(posixPnpmHome, 'global')));
+  assert.ok(posixHints.includes(path.posix.join(posixPrefix, 'lib', 'node_modules')));
   assert.ok(posixHints.includes('/home/tester/.local/share/pnpm/global'));
   assert.ok(posixHints.includes('/home/tester/Library/pnpm/global'));
+  assert.ok(posixHints.includes('/usr/local/lib/node_modules'));
+  for (const hint of posixHints) {
+    assert.ok(!hint.includes('\\'), `posixHint must use pure '/' separators: ${hint}`);
+  }
 
   const winHints = upgradePmMod.collectPlatformGlobalRootHints(
     true,
@@ -189,24 +198,39 @@ try {
     },
     'C:\\Program Files\\nodejs\\node.exe'
   );
-  assert.ok(winHints.includes(path.join('D:\\pnpm-home', 'global')));
-  assert.ok(winHints.includes(path.join('D:\\npm-prefix', 'node_modules')));
-  assert.ok(winHints.includes(path.join('C:\\Users\\Tester\\AppData\\Roaming', 'npm', 'node_modules')));
-  assert.ok(winHints.includes(path.join('C:\\Users\\Tester\\AppData\\Local', 'pnpm', 'global')));
+  assert.ok(winHints.includes(path.win32.join('D:\\pnpm-home', 'global')));
+  assert.ok(winHints.includes(path.win32.join('D:\\npm-prefix', 'node_modules')));
+  assert.ok(winHints.includes(path.win32.join('C:\\Users\\Tester\\AppData\\Roaming', 'npm', 'node_modules')));
+  assert.ok(winHints.includes(path.win32.join('C:\\Users\\Tester\\AppData\\Local', 'pnpm', 'global')));
+  assert.ok(winHints.includes('C:\\Program Files\\nodejs\\node_modules'));
+  for (const hint of winHints) {
+    assert.ok(!hint.includes('/'), `winHint must use pure '\\' separators: ${hint}`);
+  }
 
-  withEnv({ PNPM_HOME: customPnpmHome, npm_config_prefix: customPrefix }, () => {
+  withEnv({ PNPM_HOME: posixPnpmHome, npm_config_prefix: posixPrefix }, () => {
     const posixShims = shimsMod.getCandidateShimDirs(false, '/home/tester');
-    assert.ok(posixShims.has(customPnpmHome));
-    assert.ok(posixShims.has(path.join(customPnpmHome, 'bin')));
-    assert.ok(posixShims.has(path.join(customPrefix, 'bin')));
+    assert.ok(posixShims.has(posixPnpmHome));
+    assert.ok(posixShims.has(path.posix.join(posixPnpmHome, 'bin')));
+    assert.ok(posixShims.has(path.posix.join(posixPrefix, 'bin')));
     assert.ok(posixShims.has('/home/tester/.local/share/pnpm/bin'));
     assert.ok(posixShims.has('/home/tester/Library/pnpm/bin'));
+  });
 
+  withEnv({
+    PNPM_HOME: 'D:\\pnpm-home',
+    npm_config_prefix: 'D:\\npm-prefix',
+    APPDATA: 'C:\\Users\\Tester\\AppData\\Roaming',
+    LOCALAPPDATA: 'C:\\Users\\Tester\\AppData\\Local'
+  }, () => {
     const winShims = shimsMod.getCandidateShimDirs(true, 'C:\\Users\\Tester');
-    assert.ok(winShims.has(customPnpmHome));
-    assert.ok(winShims.has(customPrefix));
+    assert.ok(winShims.has('D:\\pnpm-home'));
+    assert.ok(winShims.has('D:\\npm-prefix'));
+    assert.ok(winShims.has('C:\\Users\\Tester\\AppData\\Roaming\\npm'));
+    assert.ok(winShims.has('C:\\Users\\Tester\\AppData\\Local\\pnpm'));
+  });
 
-    const foundRoot = upgradeMod.locateGlobalPackageRoot(false, '2.2.99');
+  withEnv({ PNPM_HOME: customPnpmHome, npm_config_prefix: customPrefix }, () => {
+    const foundRoot = upgradeMod.locateGlobalPackageRoot(isHostWin, '2.2.99');
     assert.strictEqual(foundRoot, customNpmPkg, 'locateGlobalPackageRoot must find custom npm_config_prefix install');
   });
   console.log('  ok   cross-platform global roots and shim dirs verified');

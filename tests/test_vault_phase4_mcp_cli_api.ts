@@ -666,7 +666,12 @@ async function testWebVaultRestApiAndHitl(): Promise<void> {
 
 async function main(): Promise<void> {
   console.log('Running test_vault_phase4_mcp_cli_api tests...');
-  kernel.applyVaultSchema(kernel.dbFacade.getConnection(testDbPath, false));
+  const initConn = kernel.dbFacade.getConnection(testDbPath, false);
+  try {
+    kernel.applyVaultSchema(initConn);
+  } finally {
+    initConn.close();
+  }
   try {
     await testMcpVaultTools();
     testVaultCliAndRevealGates();
@@ -674,7 +679,7 @@ async function main(): Promise<void> {
     console.log('\nAll test_vault_phase4_mcp_cli_api tests passed!');
   } finally {
     kernel.resetVaultKeyProviderState();
-    try { kernel.dbFacade.closeConnection(testDbPath); } catch (err) { kernel.swallow(err, 'test_vault_phase4:close_db'); }
+    kernel.dbFacade.closePooledConnections(testDbPath);
     rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }
 }

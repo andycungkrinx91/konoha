@@ -329,31 +329,32 @@ export function collectPlatformGlobalRootHints(
   env: NodeJS.ProcessEnv = process.env,
   execPath: string = process.execPath
 ): string[] {
+  const targetPath = isWin ? path.win32 : path.posix;
   const hints: string[] = [];
   const pnpmHome = (env.PNPM_HOME || '').trim();
   if (pnpmHome) {
-    hints.push(path.join(pnpmHome, 'global'), pnpmHome);
+    hints.push(targetPath.join(pnpmHome, 'global'), pnpmHome);
   }
   const npmPrefix = (env.npm_config_prefix || env.NPM_CONFIG_PREFIX || '').trim();
   if (npmPrefix) {
-    hints.push(isWin ? path.join(npmPrefix, 'node_modules') : path.join(npmPrefix, 'lib', 'node_modules'));
+    hints.push(isWin ? targetPath.join(npmPrefix, 'node_modules') : targetPath.join(npmPrefix, 'lib', 'node_modules'));
   }
 
   if (isWin) {
-    const localAppData = env.LOCALAPPDATA || path.join(homeDir, 'AppData', 'Local');
-    const appData = env.APPDATA || path.join(homeDir, 'AppData', 'Roaming');
+    const localAppData = env.LOCALAPPDATA || targetPath.join(homeDir, 'AppData', 'Local');
+    const appData = env.APPDATA || targetPath.join(homeDir, 'AppData', 'Roaming');
     hints.push(
-      path.join(localAppData, 'pnpm', 'global'),
-      path.join(localAppData, 'pnpm-global'),
-      path.join(appData, 'npm', 'node_modules'),
-      path.join(localAppData, 'npm', 'node_modules'),
-      path.resolve(execPath, '..', 'node_modules')
+      targetPath.join(localAppData, 'pnpm', 'global'),
+      targetPath.join(localAppData, 'pnpm-global'),
+      targetPath.join(appData, 'npm', 'node_modules'),
+      targetPath.join(localAppData, 'npm', 'node_modules'),
+      targetPath.resolve(execPath, '..', 'node_modules')
     );
   } else {
     hints.push(
-      path.join(homeDir, '.local', 'share', 'pnpm', 'global'),
-      path.join(homeDir, 'Library', 'pnpm', 'global'),
-      path.resolve(execPath, '..', '..', 'lib', 'node_modules')
+      targetPath.join(homeDir, '.local', 'share', 'pnpm', 'global'),
+      targetPath.join(homeDir, 'Library', 'pnpm', 'global'),
+      targetPath.resolve(execPath, '..', '..', 'lib', 'node_modules')
     );
   }
   return Array.from(new Set(hints));

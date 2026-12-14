@@ -17,7 +17,12 @@ const testDbPath = path.join(tmpDir, 'test.db');
 process.env.KONOHA_DB_PATH = testDbPath;
 
 const db = require('../dist/src/db');
-db.setupSchema(db.getConnection());
+const initConn = db.getConnection();
+try {
+  db.setupSchema(initConn);
+} finally {
+  initConn.close();
+}
 
 const vault = require('@konoha/kernel');
 const tgConfig = require('../dist/src/telegram/config');
@@ -105,7 +110,13 @@ async function runTests() {
     enabled: true
   });
 
-  const rawTgRow = db.getConnection().prepare('SELECT bot_token, webhook_secret FROM telegram_config WHERE id = 1').get();
+  const rawConn = db.getConnection();
+  let rawTgRow;
+  try {
+    rawTgRow = rawConn.prepare('SELECT bot_token, webhook_secret FROM telegram_config WHERE id = 1').get();
+  } finally {
+    rawConn.close();
+  }
   assert.ok(rawTgRow.bot_token.startsWith('enc:v2:'), 'Telegram bot_token in SQLite must be encrypted at rest');
   assert.ok(!rawTgRow.bot_token.includes(rawBotToken), 'Raw SQLite bot_token must NEVER contain plaintext');
   assert.ok(rawTgRow.webhook_secret.startsWith('enc:v2:'), 'Telegram webhook_secret in SQLite must be encrypted at rest');
@@ -118,6 +129,7 @@ async function runTests() {
   testV3AadAndMemoryHygiene();
 
   // Cleanup test database
+  db.closePooledConnections(testDbPath);
   fs.rmSync(tmpDir, { recursive: true, force: true });
 
   console.log('✓ All Crypto Vault & At-Rest Encryption tests passed cleanly.');

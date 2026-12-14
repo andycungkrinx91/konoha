@@ -77,34 +77,35 @@ function probeExistingShimInDir(dir: string, isWin: boolean): boolean {
 
 /** Collect candidate PATH and package-manager bin directories containing or hosting konoha shims. */
 export function getCandidateShimDirs(isWin: boolean, homeDir: string): Set<string> {
+  const targetPath = isWin ? path.win32 : path.posix;
   const candidateDirs = new Set<string>();
   const npmBin = probeNpmGlobalBinDir(isWin);
   if (npmBin) candidateDirs.add(npmBin);
 
   const npmPrefix = (process.env.npm_config_prefix || process.env.NPM_CONFIG_PREFIX || '').trim();
   if (npmPrefix) {
-    candidateDirs.add(isWin ? npmPrefix : path.join(npmPrefix, 'bin'));
+    candidateDirs.add(isWin ? npmPrefix : targetPath.join(npmPrefix, 'bin'));
   }
 
   const pnpmHome = (process.env.PNPM_HOME || '').trim();
   if (pnpmHome) {
     candidateDirs.add(pnpmHome);
-    if (!isWin) candidateDirs.add(path.join(pnpmHome, 'bin'));
+    if (!isWin) candidateDirs.add(targetPath.join(pnpmHome, 'bin'));
   }
 
   if (isWin) {
-    const appData = process.env.APPDATA || path.join(homeDir, 'AppData', 'Roaming');
-    const localAppData = process.env.LOCALAPPDATA || path.join(homeDir, 'AppData', 'Local');
-    candidateDirs.add(path.join(appData, 'npm'));
-    candidateDirs.add(path.join(localAppData, 'npm'));
-    candidateDirs.add(path.join(localAppData, 'pnpm'));
-    candidateDirs.add(path.dirname(process.execPath));
+    const appData = process.env.APPDATA || targetPath.join(homeDir, 'AppData', 'Roaming');
+    const localAppData = process.env.LOCALAPPDATA || targetPath.join(homeDir, 'AppData', 'Local');
+    candidateDirs.add(targetPath.join(appData, 'npm'));
+    candidateDirs.add(targetPath.join(localAppData, 'npm'));
+    candidateDirs.add(targetPath.join(localAppData, 'pnpm'));
+    candidateDirs.add(targetPath.dirname(process.execPath));
   } else {
-    candidateDirs.add(path.join(homeDir, '.local', 'share', 'pnpm', 'bin'));
-    candidateDirs.add(path.join(homeDir, '.local', 'share', 'pnpm'));
-    candidateDirs.add(path.join(homeDir, 'Library', 'pnpm', 'bin'));
-    candidateDirs.add(path.join(homeDir, 'Library', 'pnpm'));
-    candidateDirs.add(path.join(homeDir, '.local', 'bin'));
+    candidateDirs.add(targetPath.join(homeDir, '.local', 'share', 'pnpm', 'bin'));
+    candidateDirs.add(targetPath.join(homeDir, '.local', 'share', 'pnpm'));
+    candidateDirs.add(targetPath.join(homeDir, 'Library', 'pnpm', 'bin'));
+    candidateDirs.add(targetPath.join(homeDir, 'Library', 'pnpm'));
+    candidateDirs.add(targetPath.join(homeDir, '.local', 'bin'));
   }
 
   for (const rawDir of (process.env.PATH || '').split(path.delimiter)) {

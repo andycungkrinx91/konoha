@@ -14,73 +14,24 @@ import {
   generateSlopFixTask
 } from './sdlc_readiness';
 
+import {
+  applySdlcMigrations,
+  parseSdlcTaskRow,
+  safeJsonParse,
+  type ProjectSdlcConfig,
+  type SdlcTaskRecord,
+  type TaskDataInput,
+  type TaskScope
+} from './sdlc_task_helpers';
+
 const personaMemory = loadPersonaMemory();
 type DbOrPath = string | null;
-
-export interface TaskScope { sessionId?: string | null; client?: string | null; projectPath?: string | null; }
-
-export interface TaskDataInput {
-  id?: string;
-  description?: string;
-  task?: string;
-  status?: string;
-  dor_result?: unknown;
-  review_mode?: string;
-  evidence?: unknown;
-  slop_result?: unknown;
-  slop_cycles?: unknown;
-  project_path?: string;
-  session_id?: string;
-  client?: string;
-}
-
-export interface SdlcTaskRecord {
-  id: string;
-  description: string;
-  status: string;
-  dor_result: Record<string, unknown>;
-  review_mode: string;
-  evidence: Record<string, unknown>;
-  slop_result: Record<string, unknown>;
-  slop_cycles: number;
-  project_path: string;
-  session_id: string;
-  client: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface ProjectSdlcConfig {
-  dor_mode: string;
-  review_mode: string;
-  hitl_mode: string;
-  advisor_mode: string;
-  advisor_max_tokens: number;
-  agent_input_token_quota: number;
-}
 
 const GateLevel = Object.freeze({
   ADVISORY: 'advisory',
   SOFT_MANDATORY: 'soft-mandatory',
   HARD_MANDATORY: 'hard-mandatory'
 });
-
-const SDLC_MIGRATIONS = [
-  "ALTER TABLE sdlc_tasks ADD COLUMN session_id TEXT DEFAULT '';",
-  "ALTER TABLE sdlc_tasks ADD COLUMN client TEXT DEFAULT '';",
-  "ALTER TABLE projects ADD COLUMN hitl_mode TEXT DEFAULT 'enabled';",
-  "ALTER TABLE projects ADD COLUMN advisor_mode TEXT DEFAULT 'realtime-idle';",
-  "ALTER TABLE projects ADD COLUMN advisor_max_tokens INTEGER DEFAULT 8192;",
-  "ALTER TABLE projects ADD COLUMN agent_input_token_quota INTEGER DEFAULT 100000;"
-];
-
-function applySdlcMigrations(conn: Database): void {
-  for (const s of SDLC_MIGRATIONS) {
-    try { conn.exec(s); } catch (alterErr) {
-      if (!/duplicate column name/i.test(alterErr instanceof Error ? alterErr.message : String(alterErr))) swallow(alterErr, 'sdlc_manager:alterTable');
-    }
-  }
-}
 
 function getDbConn(dbPath: DbOrPath = null): Database {
   const conn = db.getConnection(dbPath);
@@ -90,8 +41,9 @@ function getDbConn(dbPath: DbOrPath = null): Database {
       CREATE TABLE IF NOT EXISTS sdlc_tasks (
         id TEXT PRIMARY KEY, description TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
         dor_result TEXT DEFAULT '{}', review_mode TEXT DEFAULT 'self', evidence TEXT DEFAULT '{}',
-        slop_result TEXT DEFAULT '{}', slop_cycles INTEGER DEFAULT 0, project_path TEXT DEFAULT '',
-        session_id TEXT DEFAULT '', client TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        slop_result TEXT DEFAULT '{}', slop_cycles INTEGER DEFAULT 0, remediation_count INTEGER DEFAULT 0,
+        project_path TEXT DEFAULT '', session_id TEXT DEFAULT '', client TEXT DEFAULT '',
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_sdlc_tasks_status ON sdlc_tasks(status);
       CREATE INDEX IF NOT EXISTS idx_sdlc_tasks_project ON sdlc_tasks(project_path);
@@ -105,31 +57,19 @@ function getDbConn(dbPath: DbOrPath = null): Database {
   return conn;
 }
 
+function _closeConnSafely(conn: Database | null): void {
+  if (!conn) return;
+  try {
+    conn.close();
+  } catch (err) {
+    swallow(err, 'sdlc_manager:closeConn');
+  }
+}
+
 function generateTaskId(): string {
   const ts = Date.now().toString(36);
   const rand = Math.random().toString(36).substring(2, 7);
   return `task_${ts}_${rand}`;
-}
-
-function safeJsonParse(str: unknown, fallback: Record<string, unknown> = {}): Record<string, unknown> {
-  if (str === null || str === undefined || str === '') {
-    return fallback;
-  }
-  if (typeof str === 'object') {
-    return str as Record<string, unknown>;
-  }
-  let parsed: unknown = null;
-  let parseErr: unknown = null;
-  try {
-    parsed = JSON.parse(String(str));
-  } catch (err) {
-    parseErr = err;
-  }
-  if (parseErr) {
-    process.stderr.write(`[sdlc] safeJson: parse failed: ${(parseErr as Error).message}\n`);
-    return fallback;
-  }
-  return (parsed !== null && typeof parsed === 'object') ? (parsed as Record<string, unknown>) : fallback;
 }
 
 function _resolveSessionId(data: TaskDataInput | string | null | undefined, projectPath?: string): string {
@@ -137,7 +77,8 @@ function _resolveSessionId(data: TaskDataInput | string | null | undefined, proj
   try {
     const cd = loadClientDetection();
     return cd.getActiveSessionId(projectPath || null) || '';
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'sdlc_manager:_resolveSessionId');
     return '';
   }
 }
@@ -149,31 +90,16 @@ function _resolveClient(data: TaskDataInput = {}): string {
     const runtimeState = loadRuntimeStateOptional();
     const detected = runtimeState ? runtimeState.getActiveClient() : null;
     if (detected) return detected;
-  } catch (_) { /* fall through to detection */ }
+  } catch (err) {
+    swallow(err, 'sdlc_manager:_resolveClient_runtimeState');
+  }
   try {
     const cd = loadClientDetection();
     return typeof cd.detectActiveClient === 'function' ? (cd.detectActiveClient() || '') : '';
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'sdlc_manager:_resolveClient_detection');
     return '';
   }
-}
-
-function _parseRow(row: Record<string, unknown>): SdlcTaskRecord {
-  return {
-    id: String(row.id || ''),
-    description: String(row.description || ''),
-    status: String(row.status || 'draft'),
-    dor_result: safeJsonParse(row.dor_result, {}),
-    review_mode: String(row.review_mode || 'self'),
-    evidence: safeJsonParse(row.evidence, {}),
-    slop_result: safeJsonParse(row.slop_result, {}),
-    slop_cycles: Number(row.slop_cycles || 0),
-    project_path: String(row.project_path || ''),
-    session_id: String(row.session_id || ''),
-    client: String(row.client || ''),
-    created_at: String(row.created_at || ''),
-    updated_at: String(row.updated_at || '')
-  };
 }
 
 function createTask(data: TaskDataInput = {}, dbPath: DbOrPath = null): SdlcTaskRecord | null {
@@ -187,24 +113,27 @@ function createTask(data: TaskDataInput = {}, dbPath: DbOrPath = null): SdlcTask
     const evidence = (data.evidence && typeof data.evidence === 'object') ? JSON.stringify(data.evidence) : String(data.evidence || '{}');
     const slopResult = (data.slop_result && typeof data.slop_result === 'object') ? JSON.stringify(data.slop_result) : String(data.slop_result || '{}');
     const slopCycles = typeof data.slop_cycles === 'number' ? data.slop_cycles : 0;
+    const remediationCount = typeof data.remediation_count === 'number'
+      ? data.remediation_count
+      : (parseInt(String(data.remediation_count || 0), 10) || 0);
     const projectPath = data.project_path || '';
     const sessionId = _resolveSessionId(data, projectPath);
     const client = _resolveClient(data);
     const now = new Date().toISOString();
     const stmt = conn.prepare(`
       INSERT OR REPLACE INTO sdlc_tasks
-      (id, description, status, dor_result, review_mode, evidence, slop_result, slop_cycles, project_path, session_id, client, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (id, description, status, dor_result, review_mode, evidence, slop_result, slop_cycles, remediation_count, project_path, session_id, client, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    stmt.run(id, description, status, dorResult, reviewMode, evidence, slopResult, slopCycles, projectPath, sessionId, client, now, now);
+    stmt.run(id, description, status, dorResult, reviewMode, evidence, slopResult, slopCycles, remediationCount, projectPath, sessionId, client, now, now);
     contractStore.recordContract({
       task_id: id, session_id: sessionId, client,
       record_type: 'task_created', payload: { description, status, project_path: projectPath }
     }, dbPath === ':memory:' ? conn : dbPath);
     const row = conn.prepare('SELECT * FROM sdlc_tasks WHERE id = ?').get(id);
-    return row ? _parseRow(row) : null;
+    return row ? parseSdlcTaskRow(row) : null;
   } finally {
-    try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
+    _closeConnSafely(conn);
   }
 }
 
@@ -226,9 +155,9 @@ function getTask(id: string | null | undefined, dbPath: DbOrPath = null, scope: 
   try {
     const row = conn.prepare('SELECT * FROM sdlc_tasks WHERE id = ?').get(id);
     if (!row || (scope && !_matchesScope(row, scope))) return null;
-    return _parseRow(row);
+    return parseSdlcTaskRow(row);
   } finally {
-    try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
+    _closeConnSafely(conn);
   }
 }
 
@@ -270,7 +199,7 @@ function reconcileStaleTasks(options: { maxAgeMs?: number } | number = {}, dbPat
     });
     if (claimable.length > 0) contractEvents = _applyReconcileUpdates(conn, claimable, maxAgeMs);
   } finally {
-    try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
+    _closeConnSafely(conn);
   }
   for (const event of contractEvents) contractStore.recordContract(event, dbPath);
   return { reconciled_count: contractEvents.length, reconciled_ids: contractEvents.map((e) => e.task_id) };
@@ -290,7 +219,7 @@ function restartTask(taskId: string, options: { status?: string } = {}, dbPath: 
     conn.prepare('UPDATE sdlc_tasks SET status = ?, evidence = ?, updated_at = ? WHERE id = ?').run(newStatus, JSON.stringify(ev), now, taskId);
     contractInput = _statusContract(taskId, task, newStatus, ev);
   } finally {
-    try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
+    _closeConnSafely(conn);
   }
   if (contractInput) contractStore.recordContract(contractInput, dbPath);
   return getTask(taskId, dbPath);
@@ -336,9 +265,9 @@ function listTasks(
     params.push(parseInt(String(limit), 10) || 50);
 
     const rows = conn.prepare(sql).all(...params);
-    return rows.map(_parseRow);
+    return rows.map(parseSdlcTaskRow);
   } finally {
-    try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
+    _closeConnSafely(conn);
   }
 }
 
@@ -362,6 +291,7 @@ function updateTask(
         evidence: updates.evidence || null,
         slop_result: updates.slop_result || null,
         slop_cycles: updates.slop_cycles || 0,
+        remediation_count: updates.remediation_count || 0,
         project_path: updates.project_path || '',
         session_id: updates.session_id || _resolveSessionId(updates, updates.project_path || ''),
         client: updates.client || _resolveClient()
@@ -390,6 +320,10 @@ function updateTask(
       fields.push('slop_cycles = ?');
       values.push(parseInt(String(updates.slop_cycles), 10) || 0);
     }
+    if (updates.remediation_count !== undefined) {
+      fields.push('remediation_count = ?');
+      values.push(parseInt(String(updates.remediation_count), 10) || 0);
+    }
     if (updates.project_path !== undefined) assignStr('project_path', updates.project_path);
     if (updates.session_id !== undefined) assignStr('session_id', updates.session_id);
     if (updates.client !== undefined) assignStr('client', updates.client);
@@ -411,9 +345,9 @@ function updateTask(
       }, dbPath === ':memory:' ? conn : dbPath);
     }
     const updatedRow = conn.prepare('SELECT * FROM sdlc_tasks WHERE id = ?').get(id);
-    return updatedRow ? _parseRow(updatedRow) : null;
+    return updatedRow ? parseSdlcTaskRow(updatedRow) : null;
   } finally {
-    try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
+    _closeConnSafely(conn);
   }
 }
 
@@ -428,7 +362,7 @@ function deleteTask(id: string | null | undefined, dbPath: DbOrPath = null, scop
     const info = conn.prepare('DELETE FROM sdlc_tasks WHERE id = ?').run(id);
     return info.changes > 0;
   } finally {
-    try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
+    _closeConnSafely(conn);
   }
 }
 
@@ -477,7 +411,7 @@ function deleteTasks(
     const info = conn.prepare(sql).run(...params);
     return { deleted: Number(info.changes) };
   } finally {
-    try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
+    _closeConnSafely(conn);
   }
 }
 
@@ -604,7 +538,7 @@ function getProjectSdlcConfig(projectPath: string | null | undefined, dbPath: Db
     swallow(err, 'sdlc_manager:getProjectSdlcConfig');
     return fallbackCfg();
   } finally {
-    try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
+    _closeConnSafely(conn);
   }
 }
 
@@ -656,7 +590,7 @@ function setProjectSdlcConfig(
     }
     return getProjectSdlcConfig(projectPath, dbPath);
   } finally {
-    try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
+    _closeConnSafely(conn);
   }
 }
 
@@ -669,11 +603,12 @@ function hasExplicitHitlEnabled(projectPath: string | null | undefined, dbPath: 
     const row = conn.prepare('SELECT hitl_mode FROM projects WHERE project_hash = ?').get(hash);
     if (!row) return false;
     return String(row.hitl_mode || 'enabled').toLowerCase() !== 'disabled';
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'sdlc_manager:hasExplicitHitlEnabled');
     return false;
   } finally {
     if (conn) {
-      try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
+      _closeConnSafely(conn);
     }
   }
 }
@@ -698,3 +633,4 @@ export {
   safeJsonParse, recordContract, getContracts, getLatestContract,
   writePlanContract, getLatestPlanFromContract, writeFinalReportContract
 };
+export type { ProjectSdlcConfig, SdlcTaskRecord, TaskDataInput, TaskScope };

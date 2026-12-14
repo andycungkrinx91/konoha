@@ -2,7 +2,8 @@
   import { onMount } from 'svelte';
   import { getErrorMessage } from '#lib/api.ts';
   import { konohaApi } from '#lib/shared/api/index.ts';
-  import type { SystemMetricsResponse } from '#lib/shared/api/contracts.ts';
+  import type { SystemMetricsResponse, VersionStatusSnapshot } from '#lib/shared/api/contracts.ts';
+  import { toast } from '#lib/state/toast.svelte.ts';
   import AgentActivity from './AgentActivity.svelte';
   import SystemTelemetryGrid from '#lib/features/dashboard/SystemTelemetryGrid.svelte';
   import SystemGaugesGrid from '#lib/features/dashboard/SystemGaugesGrid.svelte';
@@ -20,6 +21,47 @@
   let procCpuHistory = $state<number[]>([]);
   let memHistory = $state<number[]>([]);
   let activeLens = $state('all');
+  let dismissedVersion = $state<string | null>(null);
+  let manualCheckingVersion = $state(false);
+  let manualVersionStatus = $state<VersionStatusSnapshot | null>(null);
+
+  function formatVersion(version: string): string {
+    return String(version).replace(/^v+/i, '');
+  }
+
+  const versionStatus = $derived.by<VersionStatusSnapshot | null>(() => {
+    const polled = metrics?.version_status ?? null;
+    if (!manualVersionStatus) return polled;
+    if (!polled) return manualVersionStatus;
+    if (polled.latest_version && !manualVersionStatus.latest_version) return polled;
+    if (polled.checked_at && manualVersionStatus.checked_at && polled.checked_at > manualVersionStatus.checked_at) {
+      return polled;
+    }
+    if (polled.latest_version && manualVersionStatus.latest_version && polled.latest_version !== manualVersionStatus.latest_version) {
+      return polled;
+    }
+    return manualVersionStatus;
+  });
+
+  async function checkVersionNow() {
+    if (manualCheckingVersion) return;
+    manualCheckingVersion = true;
+    try {
+      const latest = await konohaApi.system.version(true);
+      manualVersionStatus = latest;
+      if (latest.update_available && latest.latest_version) {
+        if (dismissedVersion === latest.latest_version) {
+          dismissedVersion = null;
+        }
+      } else {
+        toast.info(`Konoha v${formatVersion(latest.current_version)} is up to date.`);
+      }
+    } catch (err: unknown) {
+      toast.error(`Version check failed: ${getErrorMessage(err)}`);
+    } finally {
+      manualCheckingVersion = false;
+    }
+  }
 
   const LENSES = [
     { id: 'all', label: 'All Telemetry' },
@@ -124,15 +166,84 @@
         {/each}
       </div>
 
-      {#if lastUpdated}
+      {#if lastUpdated || versionStatus?.current_version}
         <div class="flex flex-wrap items-center gap-2">
-          <span class="am-well-pill text-[11.5px] font-mono px-3.5 py-1.5" style="color: var(--am-ink-2);">
-            Updated {lastUpdated.toLocaleTimeString()}
-          </span>
+          {#if lastUpdated}
+            <span class="am-well-pill text-[11.5px] font-mono px-3.5 py-1.5" style="color: var(--am-ink-2);">
+              Updated {lastUpdated.toLocaleTimeString()}
+            </span>
+          {/if}
+          {#if versionStatus?.current_version}
+            <span
+              data-testid="dashboard-version-badge"
+              class="am-well-pill text-[11.5px] font-mono font-semibold px-3 py-1.5"
+              style="color: var(--am-ink-2);"
+            >
+              v{formatVersion(versionStatus.current_version)}
+            </span>
+          {/if}
         </div>
       {/if}
     </div>
   </div>
+
+  {#if versionStatus?.update_available && versionStatus.latest_version && dismissedVersion !== versionStatus.latest_version}
+    {@const rawLatestVersion = versionStatus.latest_version}
+    {@const latestVer = formatVersion(rawLatestVersion)}
+    {@const currentVer = formatVersion(versionStatus.current_version)}
+    {@const upgradeCmd = versionStatus.upgrade_command || 'konoha upgrade'}
+    <div
+      data-testid="dashboard-upgrade-notice"
+      role="status"
+      aria-live="polite"
+      class="glass-card-3d p-4 sm:p-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border"
+      style="border-color: color-mix(in srgb, var(--theme-focus) 42%, var(--am-line-strong));"
+    >
+      <div class="flex items-start gap-3 min-w-0">
+        <div
+          class="w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 text-white"
+          style="background: var(--theme-4gradient); box-shadow: 0 3px 0 color-mix(in srgb, var(--theme-grad-1) 68%, #0b0e14);"
+          aria-hidden="true"
+        >
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
+          </svg>
+        </div>
+        <div class="space-y-1 min-w-0">
+          <p class="font-display text-sm sm:text-[15px] font-extrabold tracking-tight" style="color: var(--am-ink);">
+            Upgrade Available: v{latestVer} (current v{currentVer})
+          </p>
+          <p class="text-xs font-medium leading-relaxed break-words" style="color: var(--am-ink-2);">
+            Auto-upgrade is disabled. Upgrade manually in your terminal:
+            <code
+              class="am-well-pill inline-block ml-1 px-2.5 py-0.5 text-[11.5px] font-mono font-bold select-all"
+              style="color: var(--am-ink);"
+            >{upgradeCmd}</code>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onclick={checkVersionNow}
+          disabled={manualCheckingVersion}
+          data-testid="dashboard-upgrade-check-btn"
+          class="btn-3d px-3.5 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+        >
+          {manualCheckingVersion ? 'Checking…' : 'Check Now'}
+        </button>
+        <button
+          type="button"
+          onclick={() => { dismissedVersion = rawLatestVersion; }}
+          data-testid="dashboard-upgrade-dismiss-btn"
+          class="btn-3d-secondary px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+        >
+          Dismiss
+        </button>
+      </div>
+    </div>
+  {/if}
 
   <!-- Interactive All-9 Shinobi Anime Stage (when Squad lens or below KPI row) -->
   {#if activeLens === 'squad'}

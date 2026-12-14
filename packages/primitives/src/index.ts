@@ -48,13 +48,20 @@ export type { TarFileEntry } from './ustar.js';
 export { ipv4ToInt, matchesIpv4Cidr, hostMatchesPattern } from './cidr.js';
 export { parseStrictIso8601Ms } from './iso8601.js';
 export {
+  KUBECONFIG_SECRET_FIELD_RE,
+  MIN_VAULT_SECRET_LENGTH,
   VAULT_AGENT_BLOCK_ENV_VARS,
   VAULT_CI_BLOCK_ENV_VARS,
   VAULT_CLI_ALLOWED_ACTIONS,
   VAULT_CLI_BLOCKED_ACTIONS,
   VAULT_CLI_MUTATING_ACTIONS,
   VAULT_DOT_PROTECTED_FILENAMES,
-  VAULT_HARNESS_CLIENTS
+  VAULT_HARNESS_CLIENTS,
+  inspectKubeconfigSecretFields
+} from './vault_constants.js';
+export type {
+  KubeconfigSecretFieldEntry,
+  KubeconfigSecretInspectionResult
 } from './vault_constants.js';
 export {
   FIXED_EMBED_TIMEOUT_SECONDS,
@@ -70,3 +77,8 @@ export type {
   TimeoutOperationKind,
   OperationTimeoutHandlingInput
 } from './timeout_constants.js';
+export {
+  KONOHA_GITHUB_REPO_URL,
+  KONOHA_STAR_CTA_PREFIX,
+  KONOHA_STAR_CTA_TEXT
+} from './konoha_branding.js';

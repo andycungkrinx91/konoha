@@ -484,53 +484,53 @@ test('Injectors enforce shell:false, config flags, curl IP pinning, SSH port map
 });
 
 test('H3 & M9: Real rsync executes RSYNC_RSH with spaces in TMPDIR and SIGTERM wipes active workspace', async () => {
-  const spaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha rsync space '));
-  const fakeBin = path.join(spaceRoot, 'bin');
-  const srcDir = path.join(spaceRoot, 'src');
-  const dstDir = path.join(spaceRoot, 'dst');
-  fs.mkdirSync(fakeBin, { recursive: true });
-  fs.mkdirSync(srcDir, { recursive: true });
-  fs.mkdirSync(dstDir, { recursive: true });
-  fs.writeFileSync(path.join(srcDir, 'hello.txt'), 'world', 'utf8');
-
-  // Fake ssh binary that records raw argv passed by real rsync's internal RSYNC_RSH tokenizer and execs local rsync --server
-  const argvLog = path.join(spaceRoot, 'ssh_argv.json');
   const realRsync = injectorsMod.resolveTrustedBinary('rsync', process.env);
-  writeFakeCli(fakeBin, 'ssh', {
-    nodeScript: `const fs=require('fs'),{execFileSync}=require('child_process');const a=process.argv.slice(2);fs.writeFileSync(${JSON.stringify(argvLog)},JSON.stringify(a));const idx=a.indexOf('rsync');process.exitCode=0;try{execFileSync(${JSON.stringify(realRsync)},a.slice(idx+1).map(s=>s.replace(/\\\\(.)/g,'$1')),{stdio:'inherit'});}catch(e){process.exit(e.status||1);}\n`
-  });
-
-  const prevTmp = process.env.TMPDIR;
-  process.env.TMPDIR = spaceRoot;
-  try {
-    const res = await domainVault.executeVaultInjection(
-      makeMeta({ kind: 'ssh_key', allowedHosts: ['app.internal.lan'], allowedTools: ['rsync'] }),
-      { privateKeyPem: '-----BEGIN OPENSSH PRIVATE KEY-----\nDUMMY\n-----END OPENSSH PRIVATE KEY-----\n', username: 'deploy', defaultPort: 2222, knownHostsEntry: 'app.internal.lan ssh-ed25519 AAAA' },
-      { credentialName: 'rs', tool: 'rsync', targetHost: 'app.internal.lan', args: ['-av', `${srcDir}/`, `deploy@app.internal.lan:${dstDir}/`] },
-      { timeoutMs: 10_000, platform: 'win32', baseEnv: { PATH: `${fakeBin}:${process.env.PATH || ''}`, TMPDIR: spaceRoot } }
-    );
-    assert.equal(res.exitCode, 0, `Real rsync failed: ${res.stderr}`);
-    assert.equal(fs.readFileSync(path.join(dstDir, 'hello.txt'), 'utf8'), 'world');
-    const capturedArgv = JSON.parse(fs.readFileSync(argvLog, 'utf8')) as string[];
-    assert.ok(capturedArgv.includes('-F') && capturedArgv.includes('/dev/null'));
-    assert.ok(capturedArgv.includes('-p') && capturedArgv.includes('2222'));
-    assert.ok(capturedArgv.some((a) => a.startsWith('UserKnownHostsFile=') && a.includes('konoha rsync space ')), 'UserKnownHostsFile with spaces must remain a single argv token');
-  } finally {
-    if (prevTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = prevTmp;
-    rmSyncWithRetry(spaceRoot, { recursive: true, force: true });
+  if (!path.isAbsolute(realRsync) && process.platform === 'win32') {
+    console.log('[SKIP] H3 real rsync sub-check skipped on win32 (rsync not installed on PATH)');
+  } else {
+    const spaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha rsync space '));
+    const fakeBin = path.join(spaceRoot, 'bin'), srcDir = path.join(spaceRoot, 'src'), dstDir = path.join(spaceRoot, 'dst');
+    fs.mkdirSync(fakeBin, { recursive: true }); fs.mkdirSync(srcDir, { recursive: true }); fs.mkdirSync(dstDir, { recursive: true });
+    fs.writeFileSync(path.join(srcDir, 'hello.txt'), 'world', 'utf8');
+    const argvLog = path.join(spaceRoot, 'ssh_argv.json');
+    writeFakeCli(fakeBin, 'ssh', {
+      nodeScript: `const fs=require('fs'),{execFileSync}=require('child_process');const a=process.argv.slice(2);fs.writeFileSync(${JSON.stringify(argvLog)},JSON.stringify(a));const idx=a.indexOf('rsync');process.exitCode=0;try{execFileSync(${JSON.stringify(realRsync)},a.slice(idx+1).map(s=>s.replace(/\\\\(.)/g,'$1')),{stdio:'inherit'});}catch(e){process.exit(e.status||1);}\n`
+    });
+    const prevTmp = process.env.TMPDIR;
+    process.env.TMPDIR = spaceRoot;
+    try {
+      const res = await domainVault.executeVaultInjection(
+        makeMeta({ kind: 'ssh_key', allowedHosts: ['app.internal.lan'], allowedTools: ['rsync'] }),
+        { privateKeyPem: '-----BEGIN OPENSSH PRIVATE KEY-----\nDUMMY\n-----END OPENSSH PRIVATE KEY-----\n', username: 'deploy', defaultPort: 2222, knownHostsEntry: 'app.internal.lan ssh-ed25519 AAAA' },
+        { credentialName: 'rs', tool: 'rsync', targetHost: 'app.internal.lan', args: ['-av', `${srcDir}/`, `deploy@app.internal.lan:${dstDir}/`] },
+        { timeoutMs: 10_000, platform: 'win32', baseEnv: { PATH: `${fakeBin}:${process.env.PATH || ''}`, TMPDIR: spaceRoot } }
+      );
+      assert.equal(res.exitCode, 0, `Real rsync failed: ${res.stderr}`);
+      assert.equal(fs.readFileSync(path.join(dstDir, 'hello.txt'), 'utf8'), 'world');
+      const capturedArgv = JSON.parse(fs.readFileSync(argvLog, 'utf8')) as string[];
+      assert.ok(capturedArgv.includes('-F') && capturedArgv.includes('/dev/null'));
+      assert.ok(capturedArgv.includes('-p') && capturedArgv.includes('2222'));
+      assert.ok(capturedArgv.some((a) => a.startsWith('UserKnownHostsFile=') && a.includes('konoha rsync space ')), 'UserKnownHostsFile with spaces must remain a single argv token');
+    } finally {
+      if (prevTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = prevTmp;
+      rmSyncWithRetry(spaceRoot, { recursive: true, force: true });
+    }
   }
-
   // M9: SIGTERM handler registered while workspace is active wipes secret files & exits
   const wsCheck = domainVault.createEphemeralWorkspace();
   assert.ok(process.listenerCount('SIGTERM') >= 1);
   wsCheck.cleanup();
-  const sigDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-m9-'));
-  const secretMarker = path.join(sigDir, 'ws_path.txt');
-  const script = `const v=require(${JSON.stringify(path.join(REPO_ROOT, 'packages', 'domain', 'dist', 'vault', 'index.js'))});const fs=require('fs');const ws=v.createEphemeralWorkspace();const f=ws.writePrivateFile('s.key','topsecret');fs.writeFileSync(${JSON.stringify(secretMarker)},f);setTimeout(()=>{},5000);process.kill(process.pid,'SIGTERM');`;
-  const child = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 5000 });
-  assert.equal(child.signal, 'SIGTERM');
-  assert.equal(fs.existsSync(fs.readFileSync(secretMarker, 'utf8')), false, 'SIGTERM cleanup must delete workspace secret file');
-  rmSyncWithRetry(sigDir, { recursive: true, force: true });
+  if (process.platform === 'win32') {
+    console.log('[SKIP] M9 child SIGTERM handler delivery sub-check skipped on win32');
+  } else {
+    const sigDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-m9-'));
+    const secretMarker = path.join(sigDir, 'ws_path.txt');
+    const script = `const v=require(${JSON.stringify(path.join(REPO_ROOT, 'packages', 'domain', 'dist', 'vault', 'index.js'))});const fs=require('fs');const ws=v.createEphemeralWorkspace();const f=ws.writePrivateFile('s.key','topsecret');fs.writeFileSync(${JSON.stringify(secretMarker)},f);setTimeout(()=>{},5000);process.kill(process.pid,'SIGTERM');`;
+    const child = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 5000 });
+    assert.equal(child.signal, 'SIGTERM');
+    assert.equal(fs.existsSync(fs.readFileSync(secretMarker, 'utf8')), false, 'SIGTERM cleanup must delete workspace secret file');
+    rmSyncWithRetry(sigDir, { recursive: true, force: true });
+  }
 });
 
 test('Adversarial bypass regressions (P1 + P2 @akatsuki attack cases)', async () => {
@@ -692,8 +692,6 @@ test('Adversarial bypass regressions (P1 + P2 @akatsuki attack cases)', async ()
     assert.equal(secondHopAuth, undefined);
     assert.equal(crossRes.stdout.includes(basicB64), false);
     assert.ok(crossRes.stdout.includes('[VAULT_REDACTED]'));
-  } finally {
-    conn.close();
-    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
-  }
+  } finally { conn.close(); rmSyncWithRetry(tmpDir, { recursive: true, force: true }); }
 });
+test('P1 short (<4 char) secrets are rejected on create/rotate and fail closed in runVaultBroker without corrupting scrubExactSecrets', async () => { await require('./helpers/vault_broker_short_secret_cases.ts').runShortSecretBrokerCases({ createIsolatedVaultDb, assertNoSecretsInAudit, kernel, domainVault, primitives: require(path.join(REPO_ROOT, 'packages', 'primitives', 'dist', 'index.js')) }); });

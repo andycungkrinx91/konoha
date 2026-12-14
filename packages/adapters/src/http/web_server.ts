@@ -20,6 +20,7 @@ import {
 } from './web/api_auth.js';
 import { handleVaultRoutes } from './web/controllers/vault_controller.js';
 import { registerVaultHitlBroadcaster } from './web/controllers/vault_hitl_queue.js';
+import { createWebVersionChecker, type WebVersionChecker } from './web/version_checker.js';
 
 const deployUtils = requireHostModule<{ resolveWebUiDir: () => string | null }>('deploy_utils');
 const { generateSessionToken, persistSessionToken, readPersistedTokenAgeMs } = sessionToken;
@@ -126,6 +127,7 @@ export interface WebServerContext extends Record<string, unknown> {
   broadcastEvent: (type: string, data: unknown) => void;
   getSvelteKitHandler: () => Promise<SvelteKitHandler | null>;
   didSvelteKitFailToLoad: () => boolean;
+  versionChecker?: WebVersionChecker;
   authSession?: ApiAuthSession | null;
   authMode?: ApiAuthMode;
 }
@@ -483,6 +485,7 @@ function createWebServer(options: CreateWebServerOptions = {}): WebServerInstanc
   }
 
   const serverVersion = resolveServerVersion(options.version);
+  const versionChecker = createWebVersionChecker({ currentVersion: serverVersion });
 
   const ctx = {
     port,
@@ -501,6 +504,7 @@ function createWebServer(options: CreateWebServerOptions = {}): WebServerInstanc
     sseClients,
     systemMetrics,
     broadcastEvent,
+    versionChecker,
     SERVER_VERSION: serverVersion,
     PORT: port,
     getSvelteKitHandler,
@@ -556,6 +560,7 @@ function createWebServer(options: CreateWebServerOptions = {}): WebServerInstanc
     start: async (): Promise<StartResult> => {
       const res = await _startServer(server, port, host, ctx.sessionToken, instance);
       activityWatcher.start();
+      versionChecker.start();
       startTelegramBackgroundRuntime();
       return res;
     },
@@ -563,6 +568,7 @@ function createWebServer(options: CreateWebServerOptions = {}): WebServerInstanc
       registerVaultHitlBroadcaster(null);
       clearInterval(rotationTimer);
       activityWatcher.stop();
+      versionChecker.stop();
       void stopTelegramBackgroundRuntime();
       const srv = server as typeof server & { closeIdleConnections?: () => void; closeAllConnections?: () => void };
       if (typeof srv.closeIdleConnections === 'function') srv.closeIdleConnections();

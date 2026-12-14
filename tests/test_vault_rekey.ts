@@ -430,3 +430,270 @@ test('C1 refuses rekey when KONOHA_MASTER_KEY is set and H4 refuses duplicate/no
     rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('P1 rekey rolls back DB and restores key/verifier/mode/config when persistence or RELEASE fails (sidecar, os_keychain, passphrase)', () => {
+  const prevMaster = process.env.KONOHA_MASTER_KEY;
+  const prevDbPath = dbMod.DB_PATH;
+  delete process.env.KONOHA_MASTER_KEY;
+  const { tmpDir, dbPath, configPath, conn } = setupIsolatedEnv('konoha-rekey-persist-rb-');
+  try {
+    const seeded = seedSharedSidecarSecrets(conn, dbPath, configPath);
+    const keyFile = kernel.getKeyFilePath(dbPath);
+    const newKey = crypto.randomBytes(32);
+
+    // 1) Sidecar: RELEASE fails AFTER .vault_key was replaced -> DB, .vault_key, and config.json all roll back.
+    const origExec = conn.exec.bind(conn);
+    let failNextRelease = true;
+    const wrappedSidecarConn = Object.assign(Object.create(conn), {
+      exec(sql: string) {
+        if (sql === 'RELEASE konoha_vault_tx' && failNextRelease) {
+          failNextRelease = false;
+          throw new Error('simulated sidecar release failure');
+        }
+        return origExec(sql);
+      }
+    });
+    assert.throws(
+      () => kernel.rekeyVaultCredentials(wrappedSidecarConn, seeded.oldKey, newKey, { mode: 'sidecar', dbPath, configPath }),
+      /simulated sidecar release failure/
+    );
+    assert.equal(fs.readFileSync(keyFile, 'utf8').trim(), seeded.oldKey.toString('hex'));
+    assert.equal(fs.existsSync(`${configPath}.bak`), false);
+    dbMod.DB_PATH = dbPath;
+    kernel.resetVaultKeyCache();
+    assert.equal(kernel.decryptVaultCredentialPayload(conn, 'sidecar-cred', { dbPath }).payload.apiKey, 'cred-secret-sidecar-000');
+    const bRow = conn.prepare('SELECT api_key FROM bridges WHERE name = ?').get('test-bridge') as { api_key: string };
+    assert.equal(kernel.decryptSecret(bRow.api_key), seeded.bridgeSecret);
+    const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')) as { openai_api_key: string };
+    assert.equal(kernel.decryptSecret(cfg.openai_api_key), seeded.cfgOpenAiKey);
+
+    // 2) Sidecar: key file persistence fails (swapped with symlink inside beforeCommit) -> DB and config.json roll back.
+    const symlinkTarget = path.join(tmpDir, 'evil-key-target');
+    fs.writeFileSync(symlinkTarget, 'dummy', 'utf8');
+    const savedKeyContent = fs.readFileSync(keyFile, 'utf8');
+    assert.throws(
+      () =>
+        kernel.rekeyVaultCredentials(conn, seeded.oldKey, newKey, {
+          mode: 'sidecar',
+          dbPath,
+          configPath,
+          beforeCommit: () => {
+            fs.rmSync(keyFile);
+            fs.symlinkSync(symlinkTarget, keyFile);
+          }
+        }),
+      /symbolic link/i
+    );
+    fs.rmSync(keyFile);
+    fs.writeFileSync(keyFile, savedKeyContent, { encoding: 'utf8', mode: 0o600 });
+    assert.equal(kernel.decryptVaultCredentialPayload(conn, 'sidecar-cred', { key: seeded.oldKey }).payload.apiKey, 'cred-secret-sidecar-000');
+    assert.equal(fs.existsSync(`${configPath}.bak`), false);
+
+    // 3) os_keychain: writeMasterKey throws -> DB rolls back so old key still decrypts.
+    const kcDir = path.join(tmpDir, 'kc-rb');
+    fs.mkdirSync(kcDir, { recursive: true });
+    const kcDb = path.join(kcDir, 'konoha.db');
+    const kcConn = dbMod.getConnection(kcDb, false);
+    dbMod.setupSchema(kcConn);
+    let storedKcKey = crypto.randomBytes(32);
+    const initialKcHex = storedKcKey.toString('hex');
+    const kcModePath = path.join(kcDir, '.vault_key_mode.json');
+    kernel.createVaultCredential(kcConn, { name: 'kc-rb-cred', kind: 'token', payload: { token: 'kc-keep-old' } }, { key: storedKcKey, dbPath: kcDb });
+    const nextKcKey = crypto.randomBytes(32);
+    assert.throws(
+      () =>
+        kernel.rekeyVaultCredentials(kcConn, storedKcKey, nextKcKey, {
+          mode: 'os_keychain',
+          dbPath: kcDb,
+          keychainAdapter: {
+            isAvailable: () => true,
+            readMasterKey: () => Buffer.from(storedKcKey),
+            writeMasterKey: () => { throw new Error('simulated keychain write failure'); }
+          }
+        }),
+      /simulated keychain write failure/
+    );
+    assert.equal(kernel.decryptVaultCredentialPayload(kcConn, 'kc-rb-cred', { key: storedKcKey, dbPath: kcDb }).payload.token, 'kc-keep-old');
+    assert.equal(fs.existsSync(kcModePath), false);
+
+    // 4) os_keychain: RELEASE fails AFTER writeMasterKey + persistVaultModeFile -> keychain, mode file, and DB all roll back.
+    const kcOrigExec = kcConn.exec.bind(kcConn);
+    let failKcRelease = true;
+    const wrappedKcConn = Object.assign(Object.create(kcConn), {
+      exec(sql: string) {
+        if (sql === 'RELEASE konoha_vault_tx' && failKcRelease) {
+          failKcRelease = false;
+          throw new Error('simulated keychain release failure');
+        }
+        return kcOrigExec(sql);
+      }
+    });
+    assert.throws(
+      () =>
+        kernel.rekeyVaultCredentials(wrappedKcConn, storedKcKey, nextKcKey, {
+          mode: 'os_keychain',
+          dbPath: kcDb,
+          keychainAdapter: {
+            isAvailable: () => true,
+            readMasterKey: () => Buffer.from(storedKcKey),
+            writeMasterKey: (k: Buffer) => { storedKcKey = Buffer.from(k); }
+          }
+        }),
+      /simulated keychain release failure/
+    );
+    assert.equal(storedKcKey.toString('hex'), initialKcHex);
+    assert.equal(fs.existsSync(kcModePath), false);
+    assert.equal(kernel.decryptVaultCredentialPayload(kcConn, 'kc-rb-cred', { key: storedKcKey, dbPath: kcDb }).payload.token, 'kc-keep-old');
+    kcConn.close();
+
+    // 5) passphrase: RELEASE fails AFTER verifier + mode file written -> DB, verifier, and RAM unlock all roll back.
+    const passDir = path.join(tmpDir, 'pass-rb');
+    fs.mkdirSync(passDir, { recursive: true });
+    const passDb = path.join(passDir, 'konoha.db');
+    const passConn = dbMod.getConnection(passDb, false);
+    dbMod.setupSchema(passConn);
+    kernel.initializePassphraseMode('old-pass-rb-2026', { dbPath: passDb, ttlMs: 60_000 });
+    const oldPassKey = kernel.resolveVaultMasterKey({ dbPath: passDb });
+    kernel.createVaultCredential(passConn, { name: 'pass-rb-cred', kind: 'secret', payload: { value: 'pass-keep-old' } }, { dbPath: passDb });
+    const passOrigExec = passConn.exec.bind(passConn);
+    let failPassRelease = true;
+    const wrappedPassConn = Object.assign(Object.create(passConn), {
+      exec(sql: string) {
+        if (sql === 'RELEASE konoha_vault_tx' && failPassRelease) {
+          failPassRelease = false;
+          throw new Error('simulated passphrase release failure');
+        }
+        return passOrigExec(sql);
+      }
+    });
+    assert.throws(
+      () =>
+        kernel.rekeyVaultCredentials(wrappedPassConn, oldPassKey, null, {
+          mode: 'passphrase',
+          newPassphrase: 'new-pass-should-rollback',
+          dbPath: passDb,
+          ttlMs: 60_000
+        }),
+      /simulated passphrase release failure/
+    );
+    assert.equal(kernel.decryptVaultCredentialPayload(passConn, 'pass-rb-cred', { key: oldPassKey, dbPath: passDb }).payload.value, 'pass-keep-old');
+    kernel.lockVault({ dbPath: passDb });
+    assert.throws(() => kernel.unlockVaultWithPassphrase('new-pass-should-rollback', { dbPath: passDb }), /VAULT_INVALID_PASSPHRASE/);
+    assert.doesNotThrow(() => kernel.unlockVaultWithPassphrase('old-pass-rb-2026', { dbPath: passDb }));
+    passConn.close();
+  } finally {
+    kernel.resetVaultKeyProviderState();
+    conn.close();
+    dbMod.DB_PATH = prevDbPath;
+    if (prevMaster === undefined) delete process.env.KONOHA_MASTER_KEY;
+    else process.env.KONOHA_MASTER_KEY = prevMaster;
+    kernel.resetVaultKeyCache();
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('P2 concurrent handleUnlockVault requests awaiting body parsing enforce the 5-attempt 429 throttle', async () => {
+  const prevHome = process.env.HOME;
+  const prevProfile = process.env.USERPROFILE;
+  const prevKonohaHome = process.env.KONOHA_HOME;
+  const prevDbEnv = process.env.KONOHA_DB_PATH;
+  const prevAuthFile = process.env.KONOHA_AUTH_FILE;
+  const prevMaster = process.env.KONOHA_MASTER_KEY;
+  const prevDbPath = dbMod.DB_PATH;
+  const { EventEmitter } = require('node:events') as typeof import('node:events');
+
+  const { tmpDir, konohaDir, dbPath, authFile, conn } = setupIsolatedEnv('konoha-unlock-race-');
+  try {
+    process.env.HOME = tmpDir;
+    process.env.USERPROFILE = tmpDir;
+    process.env.KONOHA_HOME = konohaDir;
+    process.env.KONOHA_DB_PATH = dbPath;
+    process.env.KONOHA_AUTH_FILE = authFile;
+    dbMod.DB_PATH = dbPath;
+    delete process.env.KONOHA_MASTER_KEY;
+    kernel.resetVaultKeyCache();
+    kernel.resetVaultKeyProviderState();
+    kernel.initializePassphraseMode('correct-vault-pass-2026', { dbPath, ttlMs: 60_000 });
+    kernel.lockVault({ dbPath });
+
+    const { auth: webAuth } = kernel;
+    const { vaultController } = adapters.http.web.controllers;
+    vaultController.resetVaultUnlockRateLimit();
+    const server = adapters.http.webServer.createWebServer({ port: 4110, host: '127.0.0.1' });
+    const boot = webAuth.authenticate('konohagakure', '127.0.0.1');
+    webAuth.updatePassword(boot.sessionId, 'konohagakure', 'StrongHumanRacePass!2026');
+    const login = webAuth.authenticate('StrongHumanRacePass!2026', '127.0.0.1');
+    const csrfReq = createMockReq('GET', '/api/v1/csrf', null, { host: '127.0.0.1:4110' });
+    const csrfRes = createMockRes();
+    await adapters.http.webServer.handleWebServerRequest(csrfReq, csrfRes, server.ctx);
+    const csrfToken = String(JSON.parse(Buffer.concat(csrfRes.chunks).toString('utf8')).token || '');
+
+    // Launch 7 requests that all pause inside parseBody() before ANY body completes.
+    const count = 7;
+    type MockUnlockReq = import('node:events').EventEmitter & {
+      method: string;
+      url: string;
+      headers: Record<string, string>;
+      socket: { remoteAddress: string };
+      destroy: () => void;
+    };
+    const reqs: MockUnlockReq[] = [];
+    const responses: Array<ReturnType<typeof createMockRes>> = [];
+    const pending: Array<Promise<unknown>> = [];
+    for (let i = 0; i < count; i += 1) {
+      const body = JSON.stringify({ passphrase: `wrong-concurrent-${i}` });
+      const emitter = new EventEmitter();
+      const req = Object.assign(emitter, {
+        method: 'POST',
+        url: '/api/v1/vault/unlock',
+        headers: {
+          host: '127.0.0.1:4110',
+          'content-type': 'application/json',
+          'content-length': String(Buffer.byteLength(body)),
+          cookie: `konoha_session=${encodeURIComponent(login.sessionId)}`,
+          'x-konoha-web-token': csrfToken
+        },
+        socket: { remoteAddress: '127.0.0.1' },
+        destroy() {
+          emitter.emit('close');
+        }
+      }) as MockUnlockReq;
+      const res = createMockRes();
+      reqs.push(req);
+      responses.push(res);
+      pending.push(adapters.http.webServer.handleWebServerRequest(req, res, server.ctx));
+    }
+
+    // Flush all bodies once all 7 handlers have passed the pre-parse rate-limit check and are awaiting parseBody().
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    for (let i = 0; i < count; i += 1) {
+      const body = JSON.stringify({ passphrase: `wrong-concurrent-${i}` });
+      reqs[i].emit('data', Buffer.from(body));
+      reqs[i].emit('end');
+    }
+    await Promise.all(pending);
+
+    const statuses = responses.map((r) => r.statusCode);
+    assert.deepEqual(
+      statuses,
+      [401, 401, 401, 401, 429, 429, 429],
+      `Expected exactly 4x 401 followed by 3x 429 under concurrent parseBody race, got ${JSON.stringify(statuses)}`
+    );
+    assert.equal((responses[4].jsonData() as { attemptsRemaining?: number }).attemptsRemaining, 0);
+    assert.ok(typeof (responses[5].jsonData() as { retryAfterMs?: number }).retryAfterMs === 'number');
+    assert.ok(typeof (responses[6].jsonData() as { retryAfterMs?: number }).retryAfterMs === 'number');
+  } finally {
+    kernel.resetVaultKeyProviderState();
+    conn.close();
+    dbMod.DB_PATH = prevDbPath;
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+    if (prevProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = prevProfile;
+    if (prevKonohaHome === undefined) delete process.env.KONOHA_HOME; else process.env.KONOHA_HOME = prevKonohaHome;
+    if (prevDbEnv === undefined) delete process.env.KONOHA_DB_PATH; else process.env.KONOHA_DB_PATH = prevDbEnv;
+    if (prevAuthFile === undefined) delete process.env.KONOHA_AUTH_FILE; else process.env.KONOHA_AUTH_FILE = prevAuthFile;
+    if (prevMaster === undefined) delete process.env.KONOHA_MASTER_KEY; else process.env.KONOHA_MASTER_KEY = prevMaster;
+    kernel.resetVaultKeyCache();
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
+  }
+});
+test('P1 rekey rollback failures surface VAULT_REKEY_ROLLBACK_FAILED, clean dangling symlinks, zero keychain buffers, and block outer tx', () => { require('./helpers/vault_rekey_rollback_cases.ts').runVaultRekeyRollbackAndHygieneCases({ setupIsolatedEnv, kernel, dbMod }); });

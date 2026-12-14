@@ -26,11 +26,13 @@ const prevHome = process.env.HOME;
 const prevUserProfile = process.env.USERPROFILE;
 const prevKonohaHome = process.env.KONOHA_HOME;
 const prevDbPath = process.env.KONOHA_DB_PATH;
+const testDbPath = path.join(konohaDir, 'konoha.db');
 process.env.HOME = tmpRoot;
 process.env.USERPROFILE = tmpRoot;
 process.env.KONOHA_HOME = konohaDir;
-process.env.KONOHA_DB_PATH = path.join(konohaDir, 'konoha.db');
+process.env.KONOHA_DB_PATH = testDbPath;
 
+const { dbFacade: dbMod } = require('@konoha/kernel');
 const { handleCliRun } = require('../dist/bin/commands/vault_run');
 
 async function testVaultRunCliParsing(): Promise<void> {
@@ -158,6 +160,7 @@ async function testVaultRunCliParsing(): Promise<void> {
 
     console.log('✓ M12 konoha vault run CLI parsing regression checks passed!');
   } finally {
+    dbMod.closePooledConnections(testDbPath);
     if (prevHome === undefined) delete process.env.HOME;
     else process.env.HOME = prevHome;
     if (prevUserProfile === undefined) delete process.env.USERPROFILE;

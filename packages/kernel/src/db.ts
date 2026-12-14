@@ -244,7 +244,9 @@ function _hasBalancedParens(text: string): boolean {
   return depth === 0;
 }
 
-function sanitizeFts5Query(query: unknown): string {
+const FTS5_OPERATORS = new Set(['AND', 'OR', 'NOT']);
+
+function sanitizeFts5Query(query: unknown, options?: { exactPhraseBoost?: boolean }): string {
   if (!query || typeof query !== 'string') return '';
   let q = query.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
   const nears: string[] = [];
@@ -272,6 +274,14 @@ function sanitizeFts5Query(query: unknown): string {
 
   const words = q.trim().split(/\s+/).filter(Boolean);
   const sanitizedWords = words.map((_, i) => _sanitizeWord(words, i));
+  if (
+    options?.exactPhraseBoost
+    && nears.length === 0
+    && sanitizedWords.length >= 2
+    && sanitizedWords.every((w) => !FTS5_OPERATORS.has(w) && /^[\p{L}\p{N}_]+$/u.test(w))
+  ) {
+    return `"${sanitizedWords.join(' ')}"* OR ${sanitizedWords.map((t) => `"${t}"*`).join(' OR ')}`;
+  }
   return sanitizedWords.join(' ');
 }
 

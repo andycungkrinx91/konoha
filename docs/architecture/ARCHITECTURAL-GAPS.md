@@ -1,6 +1,6 @@
 # Konoha Architectural Gap Analysis
 
-**Document Version:** 1.1.0 (Konoha v2.2.32)  
+**Document Version:** 1.1.0 (Konoha v2.2.33)  
 **Date:** 2026-11-08  
 **Status:** Canonical Analysis
 
@@ -19,8 +19,8 @@ Every gap below states the code that exists today. Where a gap has since been cl
 | Proposed Improvement Area | Existing Capability? | Current Owner | Sufficiency Assessment | Recommended Action |
 |---|---|---|---|---|
 | **Symlink-Safe Workspace Isolation** | YES | `src/file_tools/common.ts` | **Closed.** Path checks resolve physical targets with `fs.realpathSync` (lines ~119, ~204, ~248) before applying the workspace boundary, so a symlink pointing outside the workspace is rejected. | **NO ACTION**: keep the realpath resolution. Regression coverage belongs in the file-tools test suite. |
-| **SDLC Remediation Depth Bounding** | PARTIAL | `src/mcp/langgraph/edges/router.ts`, `src/mcp/langgraph/nodes/remediate.ts` | The graph bounds retries: `node_remediate` marks `gateVerdict = 'circuit_open'` when its breaker trips, and `reviewRouter`/`remediateRouter` then route to `node_error` (closed circuit, turn ends). There is **no** `MAX_REMEDIATION_DEPTH = 3` counter and no `FAILED_REVIEW_EXHAUSTED` task state in the source. | **IMPROVE EXISTING**: if a persisted per-task cap is wanted, add the counter to `sdlc_tasks` in `src/workflow/kage-reviewer/sdlc_manager.ts`. Do not add a second loop controller beside the graph breaker. |
-| **FTS5 Query Sanitization & Exact Match** | YES | `sanitizeFts5Query` in `src/db.ts`, used by `querySkillsByKeyword` in `src/mcp/skills_search.ts` | Sanitization is in place: typographic quotes normalized, unbalanced quotes/parens neutralized, bare `*` stripped, dangling operators lowercased, `NEAR(...)` rewritten. Ranking uses weighted `bm25(skills_fts, 10.0, 5.0, 8.0, 1.0)`. There is **no** tiered `"exact phrase"*` boost layer. | **IMPROVE EXISTING (optional)**: prepend a quoted exact-phrase tier inside `sanitizeFts5Query` when the query matches a known skill name. Note the function lives in `src/db.ts`, not `src/mcp/skills.ts` (`src/mcp/skills.ts` is now a facade over `skills_common` / `skills_search` / `skills_retrieval`). |
+| **SDLC Remediation Depth Bounding** | YES | `src/mcp/langgraph/edges/router.ts`, `src/mcp/langgraph/nodes/remediate.ts`, `packages/domain/src/workflow/kage-reviewer/sdlc_manager.ts` | **Closed.** `remediateNode` enforces the 7-cycle / circuit-breaker bound and persists `remediation_count` plus `'remediating'` / `'circuit_open'` status onto `sdlc_tasks` (`packages/kernel/src/schema_ddl.ts`, `packages/kernel/src/db_schema.ts`); `reviewNode` also syncs `'circuit_open'` when Gate 2 blocks. | **NO ACTION**: keep the single graph breaker + `remediation_count` column rather than adding a second loop controller. |
+| **FTS5 Query Sanitization & Exact Match** | YES | `packages/kernel/src/db.ts` (`sanitizeFts5Query`), `packages/domain/src/project_skill_indexer.ts` (`querySkillsByKeyword`) | **Closed.** `sanitizeFts5Query(query, { exactPhraseBoost: true })` emits a `"exact phrase"*` tier ahead of per-token prefix matches (while keeping default sanitization unchanged), and `_scoreKeywordRows` adds exact slug/space name boosts (`+2.5` exact, `+1.2` prefix/substring) over BM25 (`bm25(skills_fts, 10.0, 5.0, 8.0, 1.0)`). | **NO ACTION**: keep exact-phrase FTS5 tier and name-match scoring; `src/mcp/skills_search.ts` delegates keyword queries to `project_skill_indexer.ts`. |
 | **New Parallel Memory Engine** | NO | N/A | Existing `projects`, `persona_memories`, `memory_audit_events`, and `memory_relations` tables in SQLite (`v8` Native Knowledge Brain) already satisfy persistence and provenance requirements. | **REJECT**: a parallel memory system would violate the single-concept rule. |
 | **New Parallel Retrieval Engine** | NO | N/A | FTS5 + ONNX vector search + MS MARCO reranker already provides hybrid RRF retrieval. | **REJECT**: avoid duplication; tune existing hybrid weights. |
 
@@ -38,20 +38,20 @@ Every gap below states the code that exists today. Where a gap has since been cl
 
 ---
 
-### Gap 2: SDLC Remediation Loop Termination Bound — PARTIAL
+### Gap 2: SDLC Remediation Loop Termination Bound — CLOSED
 
-* **Does this capability already exist?** Partially, in `src/mcp/langgraph/nodes/remediate.ts` and `src/mcp/langgraph/edges/router.ts`.
-* **Where does it live?** Those two files; task persistence in `src/workflow/kage-reviewer/sdlc_manager.ts`.
-* **What problem remains?** The graph terminates a runaway loop by tripping its per-thread breaker and routing to `node_error`. A *persisted* per-task attempt count does not exist, so an operator inspecting `sdlc_tasks` cannot see how many remediation rounds a task consumed before the circuit opened.
-* **Can existing implementation be improved?** Yes: store `remediation_count` on `sdlc_tasks`, increment it in `src/mcp/langgraph/nodes/remediate.ts`, and record the terminal state through `src/workflow/kage-reviewer/sdlc_manager.ts`. Do not introduce a second, independent depth limiter.
-* **Measurable outcome:** remediation attempts are visible and bounded per task in the database, not only in graph memory.
+* **Does this capability already exist?** Yes, in `src/mcp/langgraph/nodes/remediate.ts`, `src/mcp/langgraph/nodes/review.ts`, `src/mcp/langgraph/edges/router.ts`, and `packages/domain/src/workflow/kage-reviewer/sdlc_manager.ts` (`packages/domain/src/workflow/kage-reviewer/sdlc_task_helpers.ts`).
+* **Where does it live?** Schema column `remediation_count INTEGER DEFAULT 0` on `sdlc_tasks` in `packages/kernel/src/schema_ddl.ts` and `packages/kernel/src/db_schema.ts`; CRUD and migrations in `sdlc_manager.ts`; cycle persistence in `remediate.ts` and `review.ts`.
+* **What problem was solved?** Previously, the graph tripped its per-thread breaker and routed to `node_error` without persisting a per-task remediation counter or terminal `'circuit_open'` row status in `sdlc_tasks`.
+* **Status:** Every remediation cycle in `remediateNode` checks whether the root task exists in `sdlc_tasks` and persists `remediation_count`, `slop_cycles`, and `'remediating'` or `'circuit_open'` (with circuit-breaker evidence) via `sdlcManager.updateTask`. `reviewNode` also records `'circuit_open'` and `remediation_count` when Gate 2 hits the 7-cycle block.
+* **Measurable outcome:** Remediation attempts and `'circuit_open'` termination state persist per task in SQLite across restarts, verified by `tests/test_agent_langgraph_workflows.ts`.
 
 ---
 
-### Gap 3: FTS5 Exact-Keyword Reranking Fallback — PARTIAL
+### Gap 3: FTS5 Exact-Keyword Reranking Fallback — CLOSED
 
-* **Does this capability already exist?** Yes for sanitization and ranking; no for an exact-name boost tier.
-* **Where does it live?** `sanitizeFts5Query` in `src/db.ts`; `querySkillsByKeyword` in `src/mcp/skills_search.ts` (`bm25(skills_fts, 10.0, 5.0, 8.0, 1.0)`).
-* **What problem remains?** Hyphenated names such as `tokubetsu-jonin-skill` sanitize to plain terms. Ranking is field-weighted BM25 with no guaranteed exact-name priority, so a longer skill whose body mentions the terms can outrank the skill actually named.
-* **Can existing implementation be improved?** Yes: add a tiered query (`"exact name"* OR term1* OR term2*`) in `sanitizeFts5Query`, keeping the existing weighted BM25 ordering as the tiebreaker. Skill-name subpath resolution on the retrieval side already handles `<skill>/<file>` and `<skill>/references/<file>` through `_findSubpathInMirror` in `src/mcp/skills_common.ts`.
-* **Measurable outcome:** higher precision and Recall@1 for queries that exactly name a skill.
+* **Does this capability already exist?** Yes, in `packages/kernel/src/db.ts` (`sanitizeFts5Query`) and `packages/domain/src/project_skill_indexer.ts` (`querySkillsByKeyword`, `_scoreKeywordRows`), invoked through `src/mcp/skills_search.ts`.
+* **Where does it live?** `sanitizeFts5Query` in `packages/kernel/src/db.ts`; `querySkillsByKeyword` and `_scoreKeywordRows` in `packages/domain/src/project_skill_indexer.ts` (`bm25(skills_fts, 10.0, 5.0, 8.0, 1.0)`).
+* **What problem was solved?** Hyphenated skill names such as `tokubetsu-jonin-skill` previously split into plain disjunctive terms without an exact-phrase FTS5 tier or exact-name boost, allowing longer body-only matches to outrank the named skill.
+* **Status:** `sanitizeFts5Query(query, { exactPhraseBoost: true })` prepends `"exact phrase"*` before per-token prefix terms while preserving default `sanitizeFts5Query(query)` output. `_scoreKeywordRows` adds `+2.5` for exact slug/space matches and `+1.2` for prefix/substring matches on `name` or `skill_name`. Subpath resolution for `<skill>/<file>` and `<skill>/references/<file>` continues via `_findSubpathInMirror` in `src/mcp/skills_common.ts`.
+* **Measurable outcome:** Exact skill-name queries (`"tokubetsu jonin"`, `"tokubetsu-jonin-skill"`) rank the named skill first ahead of longer body-only matches, verified by `tests/test_fts5_sanitization.ts`.

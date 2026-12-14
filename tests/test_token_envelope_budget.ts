@@ -64,10 +64,23 @@ async function runTests(): Promise<void> {
       const taskDir = path.join(rootDir, `gate1_${client}`);
       fs.mkdirSync(taskDir, { recursive: true });
       const rawEnvelope = buildGate1Prompt({ tasks: eightTasks, plan: plan65kb }, taskDir, `root_${client}`, plan65kb, { client });
-      const totalBytes = Buffer.byteLength(rawEnvelope, 'utf8');
+      // Normalize OS temp path length & JSON backslash escaping (repeated 5x raw + 3x URL-encoded)
+      // to canonical POSIX /tmp baseline so Windows CI measures the envelope contract, not os.tmpdir() length.
+      const realTaskDir = fs.realpathSync(taskDir);
+      const canonicalTaskDir = `/tmp/konoha_envelope_budget_XXXXXX/gate1_${client}`;
+      const jsonRealDir = JSON.stringify(realTaskDir).slice(1, -1);
+      const jsonRealSep = JSON.stringify(path.sep).slice(1, -1);
+      // hitl_picker.ts uses URLSearchParams (encodes '~' as '%7E' in Windows 8.3 RUNNER~1 paths, unlike encodeURIComponent).
+      const urlRealDir = new URLSearchParams({ task_dir: realTaskDir }).toString().slice('task_dir='.length);
+      const urlCanonicalDir = new URLSearchParams({ task_dir: canonicalTaskDir }).toString().slice('task_dir='.length);
+      const normalizedEnvelope = rawEnvelope
+        .split(`${jsonRealDir}${jsonRealSep}contract.jsonl`).join(`${canonicalTaskDir}/contract.jsonl`)
+        .split(jsonRealDir).join(canonicalTaskDir)
+        .split(urlRealDir).join(urlCanonicalDir);
+      const totalBytes = Buffer.byteLength(normalizedEnvelope, 'utf8');
       assert.ok(
         totalBytes <= 5000,
-        `${client} 8-task Gate-1 compacted envelope (${totalBytes} B) exceeded 5000 B ceiling (was ~17,886 B before Phase 3)`
+        `${client} 8-task Gate-1 compacted envelope (${totalBytes} B normalized, ${Buffer.byteLength(rawEnvelope, 'utf8')} B raw) exceeded 5000 B ceiling (was ~17,886 B before Phase 3)`
       );
 
       const parsed = JSON.parse(rawEnvelope) as Record<string, any>;
