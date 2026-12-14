@@ -178,9 +178,11 @@ konoha ui start
 - Full-featured studio for spatial asset generation (`/3d/maker`):
   - **Text-to-3D & Image-to-3D Modes**: Synthesize 3D models from text prompts or reference images.
   - **Secure Image Upload**: Dedicated route `POST /api/v1/3d/upload-image` (12 MB cap, magic-byte MIME sniffing for PNG/JPEG/WebP, strict basename sanitization).
-  - **Interactive Blender Pipeline Graph**: Animated 6-stage SVG visualization (`Import GLB` → `Bevel & Normals` → `Smart UV` → `PBR BSDF` → `Studio Light` → `Export`) tracking real-time pipeline execution over Server-Sent Events (`GET /api/v1/3d/generate/:jobId/stream`).
-  - **Multi-Stage Toolchain**: Prompt/image intake → watertight Manifold geometry base → PBR shading → live Blender LTS refinement via `dcc-mcp-blender` → GLB/PNG asset export.
+  - **Interactive Headless Forma 3D Pipeline Graph**: Animated 6-stage SVG visualization (`Intake` → `Build Mesh` → `PBR Shading` → `Refine Forma` → `Validate` → `Promote`) tracking real-time pipeline execution over Server-Sent Events (`GET /api/v1/3d/generate/:jobId/stream`).
+  - **Multi-Stage Toolchain**: Prompt/image intake → watertight Manifold geometry base → PBR shading → headless Forma 3D refinement (`nodeRefineForma`, zero Blender) → GLB/PNG asset export.
   - **Output Knobs & Telemetry**: Configurable polycount budgets (5k/10k/30k/50k), texture resolutions (1k/2k/4k), PBR material toggles, recent 3D assets gallery, and live 3D token telemetry cards.
+- **Yamanaka 2D Studio (`/yamanaka`)**: Pure-script 2D/3D Creative Studio (`2d_image`, `2d_video`, `3d_image`, `3d_video`) plus storyboard and 2D anime production (`/api/v1/yamanaka/*`).
+- **Zero-Leakage Credential Vault (`/vault`)**: Manage encrypted credential aliases (`ak_sk`, `ssh_key`, `token`, `api_key`, `username_password`, `kubeconfig`, `secret`), import SSH/kubeconfig/AWS configs, edit host/tool/HITL policies, lock/unlock passphrase mode, inspect redacted `vault_audit` rows, and approve or reject live `VAULT_HITL` prompts (see [VAULT-GUIDE.md](VAULT-GUIDE.md)).
 ### 9. 🔍 SearXNG Web Search Screen (`Search.svelte`)
 
 - Dedicated web search interface powered by a local SearXNG instance (`/search`), providing zero-API-key search across upstream providers without tracking.
@@ -212,7 +214,7 @@ konoha ui start
 
 ### 11. 🩺 Environment Doctor Screen (`Doctor.svelte`)
 
-- Comprehensive diagnostic audit and self-repair for all 8 supported coding clients (`Antigravity`, `Cursor`, `Claude Code`, `OpenCode`, `Command Code`, `Codex`, `Pi`, `OMP`), the 3D toolchain (Blender LTS, dcc-mcp-blender, Three.js, Manifold-3D), Node.js, SQLite, and MCP integrations.
+- Comprehensive diagnostic audit and self-repair for all 8 supported coding clients (`Antigravity`, `Cursor`, `Claude Code`, `OpenCode`, `Command Code`, `Codex`, `Pi`, `OMP`), the 3D toolchain (headless Forma 3D, Three.js, Manifold-3D; zero Blender), the Credential Vault permissions (`konoha vault doctor`), Node.js, SQLite, and MCP integrations.
 - Status badges: `HEALTHY`, `REPAIRED`, `ACTIVE`, `WARNING`, `FAILED`.
 - "Run Auto-Repair" button at top to automatically resolve any missing or outdated integration templates.
 

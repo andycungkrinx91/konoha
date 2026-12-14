@@ -152,6 +152,10 @@ async function run(): Promise<void> {
     assert.equal(loginRes.ok(), true, 'Auth login must succeed');
 
     const page = await ctx.newPage();
+    // Fulfill external Google Fonts requests offline so sandbox TLS/proxy blocks never emit ERR_CERT_AUTHORITY_INVALID.
+    await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, async (route) => {
+      await route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+    });
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
     const apiFailures: string[] = [];

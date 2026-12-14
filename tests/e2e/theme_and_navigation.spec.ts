@@ -267,6 +267,22 @@ test.describe("Web UI Theme Switcher & Navigation E2E Suite", () => {
     await expect(authorLink).toHaveAttribute("target", "_blank");
     await expect(authorLink).toHaveAttribute("rel", "noopener noreferrer");
 
+    // Verify GitHub Star CTA inside <aside> and persistent <main> footer
+    const asideStarLink = page.locator("aside").getByTestId("konoha-star-repo-link");
+    await expect(asideStarLink).toBeVisible();
+    await expect(asideStarLink).toHaveAttribute("href", "https://github.com/andycungkrinx91/konoha/");
+    await expect(asideStarLink).toHaveAttribute("target", "_blank");
+    await expect(asideStarLink).toHaveAttribute("rel", "noopener noreferrer");
+
+    const uiFooter = page.getByTestId("konoha-ui-footer");
+    await uiFooter.scrollIntoViewIfNeeded();
+    await expect(uiFooter).toBeVisible();
+    await expect(uiFooter).toHaveText("★ If this konoha MCP useful, dont forget star us at https://github.com/andycungkrinx91/konoha/");
+    const mainStarLink = uiFooter.getByTestId("konoha-star-repo-link");
+    await expect(mainStarLink).toHaveAttribute("href", "https://github.com/andycungkrinx91/konoha/");
+    await expect(mainStarLink).toHaveAttribute("target", "_blank");
+    await expect(mainStarLink).toHaveAttribute("rel", "noopener noreferrer");
+
     expect(pageErrors).toEqual([]);
   });
 
@@ -302,6 +318,24 @@ test.describe("Web UI Theme Switcher & Navigation E2E Suite", () => {
     });
     expect(layoutMetrics.overflow).toBe(false);
     expect(layoutMetrics.dockTop).toBeGreaterThan(layoutMetrics.headerBottom);
+
+    // Verify main footer CTA on mobile 375x667 clears BottomDock with zero overflow
+    const mobileFooterMetrics = await page.evaluate(() => {
+      const stage = document.querySelector(".konoha-vt-stage");
+      if (stage) stage.scrollTop = stage.scrollHeight;
+      const footer = document.querySelector("[data-testid='konoha-ui-footer']");
+      const dock = document.querySelector("[data-testid='konoha-bottom-dock']");
+      return {
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        stageOverflow: stage ? stage.scrollWidth > stage.clientWidth : false,
+        footerBottom: footer?.getBoundingClientRect().bottom ?? 0,
+        dockTop: dock?.getBoundingClientRect().top ?? 0
+      };
+    });
+    await expect(page.getByTestId("konoha-ui-footer")).toBeVisible();
+    expect(mobileFooterMetrics.overflow).toBe(false);
+    expect(mobileFooterMetrics.stageOverflow).toBe(false);
+    expect(mobileFooterMetrics.footerBottom).toBeLessThanOrEqual(mobileFooterMetrics.dockTop);
 
     // Navigate directly via Bottom Dock item
     await page.getByTestId("dock-item-skills").click();
@@ -580,6 +614,42 @@ test.describe("Web UI Theme Switcher & Navigation E2E Suite", () => {
     // Verify options include discovered models
     await expect(modelSelect).toContainText("Claude 3.7 Sonnet (claude)");
     await expect(modelSelect).toContainText("Custom model string");
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("Dashboard upgrade notification displays version details from metrics and dismisses cleanly", async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', err => pageErrors.push(err.message));
+
+    await page.route("**/api/v1/system/metrics", async route => {
+      const response = await route.fetch();
+      const payload = await response.json().catch(() => ({}));
+      await route.fulfill({
+        status: response.status(),
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...payload,
+          version_status: {
+            current_version: '2.2.33',
+            latest_version: '2.2.34',
+            update_available: true,
+            check_status: 'ok',
+            upgrade_command: 'konoha upgrade'
+          }
+        })
+      });
+    });
+
+    await page.goto("http://127.0.0.1:4173/dashboard");
+    const upgradeNotice = page.getByTestId("dashboard-upgrade-notice");
+    await expect(upgradeNotice).toBeVisible({ timeout: 10000 });
+    await expect(upgradeNotice).toContainText("2.2.34");
+    await expect(upgradeNotice).toContainText("2.2.33");
+    await expect(upgradeNotice).toContainText("konoha upgrade");
+
+    await upgradeNotice.getByRole("button", { name: "Dismiss" }).click();
+    await expect(upgradeNotice).toHaveCount(0);
 
     expect(pageErrors).toEqual([]);
   });

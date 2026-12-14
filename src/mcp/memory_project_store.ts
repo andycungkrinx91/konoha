@@ -10,12 +10,12 @@ interface BoundedMemoryItem {
   id: unknown;
   agent_name: unknown;
   memory_type: unknown;
-  domain: string;
-  verification_status: string;
-  lifecycle_status: string;
-  confidence: unknown;
-  source_type: string;
-  source_ref: string;
+  domain?: string;
+  verification_status?: string;
+  lifecycle_status?: string;
+  confidence?: unknown;
+  source_type?: string;
+  source_ref?: string;
   title: unknown;
   content: unknown;
   updated_at: unknown;
@@ -41,16 +41,22 @@ function formatBoundedMemories(mems: unknown): BoundedMemoryItem[] {
   return mems.map((item) => {
     const m = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
     const rawContent = typeof m.content === 'string' ? m.content : null;
+    const domain = (typeof m.domain === 'string' && m.domain && m.domain !== 'persona') ? m.domain : undefined;
+    const verif = (typeof m.verification_status === 'string' && m.verification_status && m.verification_status !== 'confirmed') ? m.verification_status : undefined;
+    const lifecycle = (typeof m.lifecycle_status === 'string' && m.lifecycle_status && m.lifecycle_status !== 'active') ? m.lifecycle_status : undefined;
+    const conf = (typeof m.confidence === 'number' && m.confidence !== 1.0) ? m.confidence : undefined;
+    const srcType = (typeof m.source_type === 'string' && m.source_type && m.source_type !== 'agent') ? m.source_type : undefined;
+    const srcRef = (typeof m.source_ref === 'string' && m.source_ref) ? m.source_ref : undefined;
     return {
       id: m.id,
       agent_name: m.agent_name,
       memory_type: m.memory_type,
-      domain: (typeof m.domain === 'string' && m.domain) ? m.domain : 'persona',
-      verification_status: (typeof m.verification_status === 'string' && m.verification_status) ? m.verification_status : 'confirmed',
-      lifecycle_status: (typeof m.lifecycle_status === 'string' && m.lifecycle_status) ? m.lifecycle_status : 'active',
-      confidence: m.confidence ?? 1.0,
-      source_type: (typeof m.source_type === 'string' && m.source_type) ? m.source_type : 'agent',
-      source_ref: (typeof m.source_ref === 'string') ? m.source_ref : '',
+      ...(domain ? { domain } : {}),
+      ...(verif ? { verification_status: verif } : {}),
+      ...(lifecycle ? { lifecycle_status: lifecycle } : {}),
+      ...(conf !== undefined ? { confidence: conf } : {}),
+      ...(srcType ? { source_type: srcType } : {}),
+      ...(srcRef ? { source_ref: srcRef } : {}),
       title: m.title,
       content: rawContent && rawContent.length > 300
         ? runtimeState.slicePreservingHeadMiddleTail(rawContent, 300, { markerLabel: 'truncated' })

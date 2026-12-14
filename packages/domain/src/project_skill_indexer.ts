@@ -5,7 +5,9 @@ import fs = require('fs');
 import path = require('path');
 import os = require('os');
 import type { SqliteDatabase as Database } from '@konoha/kernel';
-import { loadKernel } from './workspace_bridge.js';
+import { loadKernel, loadKernelSwallow } from './workspace_bridge.js';
+
+const swallow = loadKernelSwallow();
 
 function getDb() {
   const k = loadKernel();
@@ -21,9 +23,9 @@ function getRuntimeState() {
   };
 }
 
-function sanitizeFts5Query(keyword: string): string {
+function sanitizeFts5Query(keyword: string, options?: { exactPhraseBoost?: boolean }): string {
   const db = getDb();
-  return db && typeof db.sanitizeFts5Query === 'function' ? db.sanitizeFts5Query(keyword) : keyword;
+  return db && typeof db.sanitizeFts5Query === 'function' ? db.sanitizeFts5Query(keyword, options) : keyword;
 }
 
 function getWorkspaceRoot(dir?: string): string {
@@ -58,7 +60,7 @@ function _normCase(p: string): string {
 
 function _resolveNormDir(dirPath: string): string {
   let resolved = path.resolve(dirPath);
-  try { resolved = fs.realpathSync(dirPath); } catch { /* path may not exist yet */ }
+  try { resolved = fs.realpathSync(dirPath); } catch (err) { swallow(err, 'project_skill_indexer#resolveNormDir'); }
   const clean = resolved.replace(/[\\/]+$/, '');
   return (process.platform === 'win32' ? clean.toLowerCase() : clean) + path.sep;
 }
@@ -79,7 +81,8 @@ function _isGlobalSkillMirrorLink(entryPath: string): boolean {
     ];
     const targetNorm = (process.platform === 'win32' ? realTarget.toLowerCase() : realTarget) + path.sep;
     return globalRoots.some((root) => targetNorm.startsWith(_resolveNormDir(root)));
-  } catch {
+  } catch (err) {
+    swallow(err, 'project_skill_indexer#isGlobalSkillMirrorLink');
     return false;
   }
 }
@@ -101,7 +104,7 @@ function autoDetectSkills(skillsDir: string): string[] {
       const detected = _checkSkillEntry(skillsDir, entry);
       if (detected) results.push(detected);
     }
-  } catch (_) { /* ignore */ }
+  } catch (err) { swallow(err, 'project_skill_indexer#autoDetectSkills'); }
   return results;
 }
 
@@ -139,7 +142,8 @@ function _isDuplicateWorkspaceSkill(
   let contentHash = '';
   try {
     contentHash = crypto.createHash('sha256').update(fs.readFileSync(skillMd, 'utf8'), 'utf8').digest('hex').slice(0, 16);
-  } catch {
+  } catch (err) {
+    swallow(err, 'project_skill_indexer#hashSkillMd');
     return false;
   }
   const seen = seenHashes.get(skillName) || new Set<string>();
@@ -157,7 +161,8 @@ function _isDuplicateWorkspaceSkill(
       const existingPath = _normCase(path.resolve(r.file_path));
       return existingPath !== resolvedMd && existingPath.startsWith(normPrefix) && fs.existsSync(r.file_path);
     });
-  } catch {
+  } catch (err) {
+    swallow(err, 'project_skill_indexer#isDuplicateWorkspaceSkill');
     return false;
   }
 }
@@ -232,7 +237,7 @@ function _getProjectHashForWs(resolvedWs: string): string {
   let canonical = resolvedWs;
   try {
     if (fs.existsSync(canonical)) canonical = fs.realpathSync(canonical);
-  } catch { /* fallback to resolved path */ }
+  } catch (err) { swallow(err, 'project_skill_indexer#getProjectHashForWs'); }
   return crypto.createHash('sha256').update(canonical, 'utf8').digest('hex').slice(0, 12);
 }
 
@@ -258,7 +263,8 @@ function _isDbWorkspaceStampCurrent(
     if (!row || row.checksum_sha256 !== fingerprint) return false;
     if (skillCount === 0) return !_hasAnyProjectSkillRows(conn, resolvedWs);
     return _hasAnyProjectSkillRows(conn, resolvedWs);
-  } catch {
+  } catch (err) {
+    swallow(err, 'project_skill_indexer#isDbWorkspaceStampCurrent');
     return false;
   }
 }
@@ -270,7 +276,7 @@ function _recordDbWorkspaceStamp(conn: Database, resolvedWs: string, fingerprint
     conn.prepare(
       'INSERT OR REPLACE INTO schema_migrations (migration_id, checksum_sha256, applied_at, execution_ms) VALUES (?, ?, ?, ?)'
     ).run(_getWorkspaceStampId(resolvedWs), fingerprint, new Date().toISOString(), 0);
-  } catch { /* non-fatal when minimal test schema lacks schema_migrations */ }
+  } catch (err) { swallow(err, 'project_skill_indexer#recordDbWorkspaceStamp'); }
 }
 
 function _migrateSingleCandidateDir(
@@ -292,7 +298,7 @@ function _migrateSingleCandidateDir(
 }
 
 function _deleteSkillAndChunks(conn: Database, skillName: string): void {
-  try { conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(skillName); } catch (_) { /* ignore */ }
+  try { conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(skillName); } catch (err) { swallow(err, 'project_skill_indexer#deleteSkillChunks'); }
   conn.prepare('DELETE FROM skills WHERE name = ?').run(skillName);
 }
 
@@ -308,7 +314,7 @@ function _pruneDeletedProjectSkillRows(conn: Database, ws: string): void {
         _deleteSkillAndChunks(conn, String(r.name || ''));
       }
     }
-  } catch (_) { /* best-effort */ }
+  } catch (err) { swallow(err, 'project_skill_indexer#pruneDeletedProjectSkillRows'); }
 }
 
 function _runProjectSkillSyncTransaction(
@@ -379,48 +385,160 @@ function autoMigrateProjectSkills(workspaceRoot: string | null = null): string[]
   } catch (err) {
     process.stderr.write(`[mcp konoha] Error auto-migrating project skills: ${(err as Error).message}\n`);
   } finally {
-    try { conn.close(); } catch (_) { /* ignore */ }
+    try { conn.close(); } catch (err) { swallow(err, 'project_skill_indexer#closeProjectSkillsConn'); }
   }
 
   return migratedSkills;
 }
 
+function _scoreKeywordRows(
+  rows: Record<string, unknown>[],
+  keyword: string,
+  coreTokens: string[]
+): Record<string, unknown>[] {
+  const k = loadKernel();
+  const explicitDiscipline = typeof k.queryExplicitlyTargetsDisciplineSkill === 'function'
+    ? k.queryExplicitlyTargetsDisciplineSkill(keyword)
+    : false;
+  const isDiscipline = typeof k.isSoulBoundDisciplineSkill === 'function'
+    ? k.isSoulBoundDisciplineSkill
+    : (n: string) => /^(?:i-have-adhd|antislop(?:-|$))/.test(n.toLowerCase());
+
+  let maxBm25 = 0;
+  for (const r of rows) {
+    const mag = Math.max(0, -Number(r.rank || 0));
+    if (mag > maxBm25) maxBm25 = mag;
+  }
+  const denom = Math.max(1, coreTokens.length);
+  const cleanTokens = String(keyword || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}_-]+/gu, ' ')
+    .split(/[\s-]+/)
+    .filter(Boolean);
+  const exactSlug = cleanTokens.join('-');
+  const exactSpace = cleanTokens.join(' ');
+  return rows
+    .map((r) => {
+      const name = String(r.name || '');
+      const skillName = String(r.skill_name || '');
+      const nameLower = name.toLowerCase();
+      const skillNameLower = skillName.toLowerCase();
+      const nameBag = `${nameLower} ${skillNameLower}`;
+      const tagsLower = String(r.tags || '').toLowerCase();
+      const bodyLower = String(r.content || '').slice(0, 4000).toLowerCase();
+      let nameHits = 0;
+      let tagHits = 0;
+      let covered = 0;
+      for (const tok of coreTokens) {
+        if (nameBag.includes(tok)) {
+          nameHits += 1;
+          covered += 1;
+        } else if (tagsLower.includes(tok)) {
+          tagHits += 1;
+          covered += 1;
+        } else if (bodyLower.includes(tok)) {
+          covered += 1;
+        }
+      }
+      let exactBoost = 0;
+      if (exactSlug) {
+        if (nameLower === exactSlug || nameLower === exactSpace || skillNameLower === exactSlug || skillNameLower === exactSpace) {
+          exactBoost = 2.5;
+        } else if (
+          nameLower.startsWith(exactSlug) || nameLower.startsWith(exactSpace)
+          || skillNameLower.startsWith(exactSlug) || skillNameLower.startsWith(exactSpace)
+          || nameLower.includes(exactSlug) || nameLower.includes(exactSpace)
+          || skillNameLower.includes(exactSlug) || skillNameLower.includes(exactSpace)
+        ) {
+          exactBoost = 1.2;
+        }
+      }
+      const bm25Norm = maxBm25 > 0 ? Math.max(0, -Number(r.rank || 0)) / maxBm25 : 0;
+      let score = (covered / denom) * 2.2 + (nameHits / denom) * 1.8 + (tagHits / denom) * 0.6 + bm25Norm * 1.0 + exactBoost;
+      if (isDiscipline(name) && !explicitDiscipline) score *= 0.15;
+      return { ...r, score: Number(score.toFixed(4)) };
+    })
+    .sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+}
+
 function querySkillsByKeyword(conn: Database, keyword: string, limit = 50): Record<string, unknown>[] {
   let rows: Record<string, unknown>[] = [];
   const db = getDb();
+  const k = loadKernel();
+  const cleanQ = String(keyword || '').replace(/[^\p{L}\p{N}_\s-]/gu, ' ').trim();
+  const coreTokens = typeof k.extractCoreQueryTokens === 'function'
+    ? k.extractCoreQueryTokens(cleanQ)
+    : cleanQ.toLowerCase().split(/\s+/).filter((t) => t.length > 1);
+
   if (!db || !db.hasFts5Support || db.hasFts5Support(conn)) {
-    const sanitizedKeyword = sanitizeFts5Query(keyword);
-    try {
-      rows = conn.prepare(`
-        SELECT s.name, s.skill_name, s.type, s.tags,
-               s.content, s.byte_size, s.line_count, s.file_path,
-               bm25(skills_fts, 10.0, 5.0, 8.0, 1.0) AS rank
-        FROM skills_fts
-        JOIN skills s ON skills_fts.rowid = s.rowid
-        WHERE skills_fts MATCH ?
-        ORDER BY rank
-        LIMIT ?
-      `).all(sanitizedKeyword, limit);
-    } catch (e) {
-      process.stderr.write(`  [Warning] FTS5 search query failed: ${(e as Error).message}. Falling back to LIKE search.\n`);
-      rows = [];
+    const tokenSet = typeof k.extractTokenSet === 'function' ? k.extractTokenSet(cleanQ) : new Set(coreTokens);
+    const baseTerms = Array.from(tokenSet).map((t) => `"${t}"*`);
+    const phraseExpr = coreTokens.length >= 2 ? sanitizeFts5Query(cleanQ, { exactPhraseBoost: true }) : '';
+    let ftsQuery = '';
+    if (phraseExpr && phraseExpr.startsWith('"')) {
+      const phrasePrefix = phraseExpr.split(' OR ')[0];
+      ftsQuery = [phrasePrefix, ...baseTerms.filter((t) => t !== phrasePrefix)].join(' OR ');
+    } else if (baseTerms.length > 0) {
+      ftsQuery = baseTerms.join(' OR ');
+    } else {
+      ftsQuery = sanitizeFts5Query(keyword);
+    }
+    if (ftsQuery) {
+      try {
+        rows = conn.prepare(`
+          SELECT s.name, s.skill_name, s.type, s.tags,
+                 s.content, s.byte_size, s.line_count, s.file_path,
+                 bm25(skills_fts, 10.0, 5.0, 8.0, 1.0) AS rank
+          FROM skills_fts
+          JOIN skills s ON skills_fts.rowid = s.rowid
+          WHERE skills_fts MATCH ?
+          ORDER BY rank ASC
+          LIMIT ?
+        `).all(ftsQuery, Math.max(limit * 2, 50));
+      } catch (e) {
+        process.stderr.write(`  [Warning] FTS5 search query failed: ${(e as Error).message}. Falling back to LIKE search.\n`);
+        rows = [];
+      }
     }
   }
 
   if (!rows || rows.length === 0) {
-    const words = keyword.replace(/[^\w\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
-    const likeKeyword = '%' + words.join('%') + '%';
-    rows = conn.prepare(`
-      SELECT name, skill_name, type, tags,
-             content, byte_size, line_count, file_path,
-             0 AS rank
-      FROM skills
-      WHERE tags LIKE ? OR name LIKE ? OR skill_name LIKE ?
-      ORDER BY byte_size ASC
-      LIMIT ?
-    `).all(likeKeyword, likeKeyword, likeKeyword, limit);
+    if (coreTokens.length <= 1) {
+      const words = keyword.replace(/[^\w\s-]/g, ' ').trim().split(/\s+/).filter(Boolean);
+      const likeKeyword = '%' + words.join('%') + '%';
+      rows = conn.prepare(`
+        SELECT name, skill_name, type, tags,
+               content, byte_size, line_count, file_path,
+               0 AS rank
+        FROM skills
+        WHERE tags LIKE ? OR name LIKE ? OR skill_name LIKE ?
+        ORDER BY CASE WHEN LOWER(name) = ? THEN 0 ELSE 1 END, byte_size ASC
+        LIMIT ?
+      `).all(likeKeyword, likeKeyword, likeKeyword, cleanQ.toLowerCase(), limit);
+    } else {
+      const tokens = coreTokens.slice(0, 6);
+      const whereParts = tokens.map(
+        () => "(LOWER(name) LIKE ? OR LOWER(skill_name) LIKE ? OR LOWER(tags) LIKE ? OR LOWER(COALESCE(content, '')) LIKE ?)"
+      );
+      const params: unknown[] = [];
+      for (const tok of tokens) {
+        const lk = `%${tok}%`;
+        params.push(lk, lk, lk, lk);
+      }
+      rows = conn.prepare(`
+        SELECT name, skill_name, type, tags,
+               content, byte_size, line_count, file_path,
+               0 AS rank
+        FROM skills
+        WHERE ${whereParts.join(' OR ')}
+        LIMIT ?
+      `).all(...params, Math.max(limit * 2, 50));
+    }
   }
-  return rows || [];
+
+  if (!rows || rows.length === 0) return [];
+  if (coreTokens.length === 0) return rows.slice(0, limit);
+  return _scoreKeywordRows(rows, keyword, coreTokens).slice(0, limit);
 }
 
 export {

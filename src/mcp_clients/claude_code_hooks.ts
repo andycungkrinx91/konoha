@@ -50,7 +50,8 @@ interface ClaudeSettingsConfig {
 }
 
 function buildClaudeCodeNativeBlockerSource(): string {
-  return `${_buildClaudeHookPreamble()}
+  const alwaysOnFileLiteral = guardrails.buildAlwaysOnSecretFileCheckerSource();
+  return `${_buildClaudeHookPreamble(`const isAlwaysOnSecretFilePath = ${alwaysOnFileLiteral};`)}
 const eventName = String((input && input.hook_event_name) || process.env.CLAUDE_HOOK_EVENT || '');
 const toolName = String((input && (input.tool_name || input.tool)) || '');
 const toolInput = (input && (input.tool_input || input.input)) || {};
@@ -66,6 +67,28 @@ if (isChildDispatcher) {
 }
 if (eventName === 'PostToolUse') {
   process.exit(0);
+}
+// Tier A always-on vault/secret perimeter runs BEFORE Konoha session gating.
+const tierAPathCandidates = [
+  toolInput.file_path, toolInput.filepath, toolInput.filePath, toolInput.path,
+  toolInput.notebook_path, toolInput.target, toolInput.target_file,
+  toolInput.AbsolutePath, toolInput.TargetFile, toolInput.file, toolInput.dir,
+  toolInput.directory, toolName === 'Glob' ? toolInput.pattern : ''
+];
+for (const cand of tierAPathCandidates) {
+  if (typeof cand === 'string' && cand.trim() && isAlwaysOnSecretFilePath(cand)) {
+    const secretReason = 'VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ' + cand;
+    process.stdout.write(JSON.stringify({
+      decision: 'block',
+      reason: secretReason,
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: secretReason
+      }
+    }) + '\\n');
+    process.exit(0);
+  }
 }
 const isKonohaManaged = konohaIsSessionEnforced({ ...input, client: 'claudecode' });
 if (!isKonohaManaged) {
@@ -226,13 +249,32 @@ function registerClaudeCodeNativeBlocker(options: ClaudeHookOptions = {}): void 
 
 function buildClaudeCodeBashGuardSource(): string {
   const checkerLiteral = guardrails.buildGuardrailCheckerSource();
-  return `${_buildClaudeHookPreamble(`const checkCommandGuardrails = ${checkerLiteral};`)}
+  const alwaysOnCmdLiteral = guardrails.buildAlwaysOnSecretGuardrailSource();
+  return `${_buildClaudeHookPreamble(`const checkCommandGuardrails = ${checkerLiteral};\nconst checkAlwaysOnSecretGuardrails = ${alwaysOnCmdLiteral};`)}
+const toolInput = input && (input.tool_input || input.input);
+const command = toolInput && typeof toolInput.command === 'string'
+  ? toolInput.command
+  : (toolInput && typeof toolInput.cmd === 'string' ? toolInput.cmd : '');
+// Tier A always-on vault/secret perimeter runs BEFORE Konoha session gating.
+if (command) {
+  const alwaysOnViolation = checkAlwaysOnSecretGuardrails(command);
+  if (alwaysOnViolation) {
+    process.stdout.write(JSON.stringify({
+      "decision": "block",
+      "reason": alwaysOnViolation.reason,
+      "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": alwaysOnViolation.reason
+      }
+    }) + "\\n");
+    process.exit(0);
+  }
+}
 const isKonohaManaged = konohaIsSessionEnforced({ ...input, client: 'claudecode' });
 if (!isKonohaManaged) {
   process.exit(0);
 }
-const toolInput = input && input.tool_input;
-const command = toolInput && typeof toolInput.command === 'string' ? toolInput.command : '';
 if (!command) process.exit(0);
 const violation = checkCommandGuardrails(command, { requireRtk: true });
 if (!violation) process.exit(0);
@@ -336,7 +378,7 @@ function _ensureReminderFile(reminderPath: string, konohaDir: string): boolean {
       platformUtils.ensureDir(path.dirname(reminderPath));
       fs.copyFileSync(c, reminderPath);
       return true;
-    } catch (_) { /* best-effort copy */ }
+    } catch (err) { platformUtils.swallow(err, 'claude_code_hooks:ensureReminderFile'); }
   }
   return platformUtils.fileExists(reminderPath);
 }

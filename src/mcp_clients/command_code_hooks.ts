@@ -4,6 +4,8 @@ import guardrails = require('@konoha/primitives');
 
 export function buildCommandCodeBlockerSource(): string {
   const checkerLiteral = guardrails.buildGuardrailCheckerSource();
+  const alwaysOnCmdLiteral = guardrails.buildAlwaysOnSecretGuardrailSource();
+  const alwaysOnFileLiteral = guardrails.buildAlwaysOnSecretFileCheckerSource();
   const workflowHelpers = guardrails.buildWorkflowHookHelperSource();
   return `#!/usr/bin/env node
 const fs = require('fs');
@@ -11,6 +13,8 @@ const path = require('path');
 const os = require('os');
 ${workflowHelpers}
 const checkCommandGuardrails = ${checkerLiteral};
+const checkAlwaysOnSecretGuardrails = ${alwaysOnCmdLiteral};
+const isAlwaysOnSecretFilePath = ${alwaysOnFileLiteral};
 let raw = '';
 try { raw = fs.readFileSync(0, 'utf-8'); } catch (e) { process.exit(0); }
 let input = null;
@@ -35,10 +39,44 @@ if (toolName === 'Task' || toolName === 'Agent' || toolName === 'task' || toolNa
   }
   process.exit(0);
 }
-if (eventName === 'PostToolUse' || !konohaIsSessionEnforced({ ...input, client: 'commandcode' })) {
+if (eventName === 'PostToolUse') {
   process.exit(0);
 }
 const ti = (input && (input.tool_input || input.input)) || {};
+const SHELL_TOOL_NAMES = ['shell_command', 'shellcommand', 'bash', 'shell', 'run_command', 'runcommand'];
+// Tier A always-on vault/secret perimeter runs BEFORE Konoha session gating.
+if (SHELL_TOOL_NAMES.indexOf(toolName.toLowerCase()) !== -1) {
+  const tierACmd = [ti.command, ti.cmd, input.command, input.cmd]
+    .find(function (v) { return typeof v === 'string' && v.length > 0; }) || '';
+  if (tierACmd) {
+    const tierAViolation = checkAlwaysOnSecretGuardrails(tierACmd);
+    if (tierAViolation) {
+      process.stdout.write(JSON.stringify({
+        suppressOutput: false,
+        hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: tierAViolation.reason }
+      }) + '\\n');
+      process.exit(0);
+    }
+  }
+}
+const tierAPathCandidates = [
+  ti.absolute_path, ti.AbsolutePath, ti.path, ti.file_path, ti.filepath, ti.filePath,
+  ti.TargetFile, ti.target_file, ti.file, ti.dir, ti.directory, input.path, input.file_path
+];
+for (var tpi = 0; tpi < tierAPathCandidates.length; tpi++) {
+  var tierAPath = tierAPathCandidates[tpi];
+  if (typeof tierAPath === 'string' && tierAPath.trim() && isAlwaysOnSecretFilePath(tierAPath)) {
+    var secretReason = 'VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ' + tierAPath;
+    process.stdout.write(JSON.stringify({
+      suppressOutput: false,
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: secretReason }
+    }) + '\\n');
+    process.exit(0);
+  }
+}
+if (!konohaIsSessionEnforced({ ...input, client: 'commandcode' })) {
+  process.exit(0);
+}
 const WRITE_TOOLS = ['write_file', 'edit_file', 'Write', 'Edit', 'MultiEdit', 'WRITE', 'EDIT'];
 if (WRITE_TOOLS.indexOf(toolName) !== -1) {
   const writeCheck = konohaEvaluateWriteGuard({
@@ -74,8 +112,7 @@ if (NATIVE_READ_TOOLS.indexOf(toolName) !== -1 || NATIVE_DISCOVERY_TOOLS.indexOf
   }) + '\\n');
   process.exit(0);
 }
-const SHELL_TOOL_NAMES = ['shell_command', 'ShellCommand', 'bash', 'Bash', 'shell', 'Shell', 'SHELL'];
-if (SHELL_TOOL_NAMES.indexOf(toolName) !== -1) {
+if (SHELL_TOOL_NAMES.indexOf(toolName.toLowerCase()) !== -1) {
   const command = [ti.command, ti.cmd, input.command, input.cmd]
     .find(function (v) { return typeof v === 'string' && v.length > 0; }) || '';
   if (command) {

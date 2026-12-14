@@ -153,16 +153,18 @@ export function truncateSkillContent(
   content: string,
   normName: string,
   tokenBudget: number,
-  requestedSection: string | null
+  requestedSection: string | null,
+  forceFull = false
 ): { finalContent: string; truncated: boolean; remainingSections: string[]; hash: string } {
   const shielded = shieldPromptInjection(content);
   let finalContent = shielded;
   let truncated = false;
   let remainingSections: string[] = [];
   const isContract = normName === 'konoha/contract' || normName === 'contract';
+  const defaultCap = isContract ? 4500 : MAX_CONTENT_SIZE;
   const maxBytes = tokenBudget > 0
-    ? Math.min(tokenBudget * 4, MAX_CONTENT_SIZE)
-    : (isContract ? 12000 : MAX_CONTENT_SIZE);
+    ? Math.min(tokenBudget * 4, defaultCap)
+    : defaultCap;
 
   if (requestedSection) {
     const rawSections = shielded.split(/\n(?=#{1,3}\s)/);
@@ -179,15 +181,28 @@ export function truncateSkillContent(
     }
   } else if (tokenBudget > 0) {
     const digestSource = shielded.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
-    const digest = smartTruncate(digestSource, maxBytes, normName);
+    const digest = isContract
+      ? compileSkillDigest(digestSource, normName, maxBytes)
+      : { ...smartTruncate(digestSource, maxBytes, normName), remainingSections: [] as string[] };
     finalContent = digest.text;
     truncated = digest.truncated;
-    if (truncated) remainingSections = _extractOmittedSections(shielded, finalContent);
-  } else if (Buffer.byteLength(finalContent, 'utf8') > maxBytes && !isContract) {
-    const truncRes = smartTruncate(finalContent, maxBytes, normName);
-    finalContent = truncRes.text;
-    truncated = truncRes.truncated;
-    if (truncated) remainingSections = _extractOmittedSections(shielded, finalContent);
+    remainingSections = digest.remainingSections.length > 0
+      ? digest.remainingSections
+      : (truncated ? _extractOmittedSections(shielded, finalContent) : []);
+  } else if (Buffer.byteLength(finalContent, 'utf8') > maxBytes && !forceFull) {
+    if (isContract) {
+      const digest = compileSkillDigest(finalContent, normName, maxBytes);
+      finalContent = digest.text;
+      truncated = digest.truncated;
+      remainingSections = digest.remainingSections.length > 0
+        ? digest.remainingSections
+        : (truncated ? _extractOmittedSections(shielded, finalContent) : []);
+    } else {
+      const truncRes = smartTruncate(finalContent, maxBytes, normName);
+      finalContent = truncRes.text;
+      truncated = truncRes.truncated;
+      if (truncated) remainingSections = _extractOmittedSections(shielded, finalContent);
+    }
   }
 
   return { finalContent, truncated, remainingSections, hash: contentHash(shielded) };
@@ -209,7 +224,8 @@ function resolveContractRow(normName: string): RetrievalRow | null {
       file_path: path.resolve(__dirname, '../agent_contract.js'),
       source_provenance: 'runtime_contract'
     };
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'skills_retrieval:resolve_contract_row');
     return null;
   }
 }
@@ -261,8 +277,8 @@ function resolveSkillRow(conn: Database | null, normName: string): RetrievalRow 
       ).all(normName, normName, `%/${escapedName}`, normName).map(_toRetrievalRow);
       const selected = _selectVisibleSkillCandidate(candidates);
       if (selected) return selected;
-    } catch (_) {
-      // Database query failed -> fall through to mirror fallback
+    } catch (err) {
+      swallow(err, 'skills_retrieval:resolve_skill_row');
     }
   }
   return loadSkillFromMirrorFallback(normName);
@@ -270,7 +286,7 @@ function resolveSkillRow(conn: Database | null, normName: string): RetrievalRow 
 
 function _safeCloseDb(conn: Database | null): void {
   if (!conn) return;
-  try { conn.close(); } catch (_) { /* best-effort */ }
+  try { conn.close(); } catch (err) { swallow(err, 'skills_retrieval:close_db'); }
 }
 
 function _recordSkillFlow(
@@ -284,7 +300,7 @@ function _recordSkillFlow(
   try {
     const personaMemory = require('@konoha/domain').personaMemory as PersonaMemoryMod;
     personaMemory.recordFlowSkill(effFlowHash, skillName, taskId, sessionId, null, undefined, agentName);
-  } catch (_) { /* ignore */ }
+  } catch (err) { swallow(err, 'skills_retrieval:record_skill_flow'); }
 }
 
 export function getSkill(
@@ -299,7 +315,7 @@ export function getSkill(
     agentName = options.agentName || options.agent_name || null;
   }
   process.stderr.write(`[mcp konoha] tool_call: get_skill(name='${name}')\n`);
-  try { autoMigrateProjectSkills(); } catch (_) { /* ignore */ }
+  try { autoMigrateProjectSkills(); } catch (err) { swallow(err, 'skills_retrieval:auto_migrate_get_skill'); }
 
   const normName = normalizeLegacySkillName(name);
   if (normName) {
@@ -350,7 +366,8 @@ export function getSkill(
     getServedSkillsSet(trackingKey).add(normName);
 
     process.stderr.write(`  → Retrieved ${row.name} (${row.byte_size} bytes)\n`);
-    const { finalContent, truncated, remainingSections, hash } = truncateSkillContent(row.content || '', normName, tokenBudget, requestedSection);
+    const forceFull = options.full === true || options.forceFull === true;
+    const { finalContent, truncated, remainingSections, hash } = truncateSkillContent(row.content || '', normName, tokenBudget, requestedSection, forceFull);
 
     const effFlowHash = resolveFlowHashFromTask(flowHash, taskId);
     _recordSkillFlow(effFlowHash, normName, taskId, sessionId, agentName);
@@ -418,7 +435,7 @@ function _recordFlowSkillsAndEvidence(
   const personaMemory = require('@konoha/domain').personaMemory as PersonaMemoryMod;
   for (const ls of loadedSkills) {
     if (ls.status === 'loaded' && ls.name) {
-      try { personaMemory.recordFlowSkill(effFlowHash, ls.name, taskId, sessionId, null, undefined, agentName); } catch (_) { /* ignore */ }
+      try { personaMemory.recordFlowSkill(effFlowHash, ls.name, taskId, sessionId, null, undefined, agentName); } catch (err) { swallow(err, 'skills_retrieval:record_flow_skill'); }
     }
   }
   if (!taskId) return;
@@ -434,7 +451,7 @@ function _recordFlowSkillsAndEvidence(
       ev.active_skills = active;
       sdlcManager.updateTask(taskId, { evidence: ev });
     }
-  } catch (_) { /* ignore */ }
+  } catch (err) { swallow(err, 'skills_retrieval:record_task_evidence'); }
 }
 
 function _computeMultiSkillBudgets(skillNames: string[], totalBudgetBytes = MAX_MULTI_SKILL_TOTAL_BYTES, hasExplicitBudget = false): number[] {
@@ -492,7 +509,7 @@ export function useSkills(
     agentName = options.agentName || options.agent_name || null;
   }
   process.stderr.write(`[mcp konoha] tool_call: use_skills(skills=${JSON.stringify(skillsInput)})\n`);
-  try { autoMigrateProjectSkills(); } catch (_) { /* ignore */ }
+  try { autoMigrateProjectSkills(); } catch (err) { swallow(err, 'skills_retrieval:auto_migrate_use_skills'); }
 
   const skillNames = _parseSkillNames(skillsInput);
   if (skillNames.length === 0) {
@@ -658,38 +675,4 @@ export function optimizeReport(keyword: string | null = null, agentName: string 
   }
 }
 
-const AUTOLOAD_SKILL_STOPWORDS = new Set(
-  'with from this that have make into then more some when will also about your using need want only after before first last each every both between under over task build create setup update test help work code'.split(' ')
-);
-const YAMANAKA_MEDIA_SKILL_RE = /^(?:yamanaka-skill|threlte-|anime-|motion-production|cinema|rigging|live2d|forma)/i;
-const EXPLICIT_3D_ANIME_PROMPT_RE = /\b(?:three\.?js|threejs|webgl|threlte|forma-3d|gltf|glb|3d\s+(?:model|scene|asset|mesh|avatar|mascot|world|island|render)|anime|cel[- ]?shad(?:ing|er)|shader|glsl|mascot|sakuga|rigging|live2d|sprite\s+rig|cinema(?:tic)?\s+(?:camera|film|render|video)|video\s+production|animation\s+film)\b/i;
-const HOST_META_SKILL_RE = /^(?:openbot-|openbot_|antigravity-cli-isolated-home$|conversations$|run-workflow$|swarm_)/i;
-const EXPLICIT_HOST_META_PROMPT_RE = /\b(?:openbot|swarm(?:_monitor|_pane)?|antigravity[- ]cli|run[-_ ]workflow|antigravity\s+conversations)\b/i;
-
-export function selectAutoloadSkills(
-  prompt: string | null | undefined,
-  conn: Pick<Database, 'prepare'>,
-  maxMatches = 3,
-  agentName?: string | null
-): string[] {
-  if (!prompt || !prompt.trim()) return [];
-  const lowerPrompt = prompt.toLowerCase();
-  const tokens = lowerPrompt.replace(/[^a-z0-9_-]/g, ' ').split(/\s+/).filter((t) => t.length > 3 && !AUTOLOAD_SKILL_STOPWORDS.has(t));
-  if (tokens.length === 0) return [];
-  const normAgent = String(agentName || '').trim().toLowerCase().replace(/^mcp_/, '');
-  const allowMediaSkills = normAgent === 'yamanaka' || EXPLICIT_3D_ANIME_PROMPT_RE.test(prompt);
-  const allowHostMeta = EXPLICIT_HOST_META_PROMPT_RE.test(prompt);
-  const rows = conn.prepare("SELECT skill_name, content FROM skills WHERE type = 'skill'").all() as Array<{ skill_name: string; content?: string }>;
-  const scored: Array<{ score: number; name: string }> = [];
-  for (const row of rows) {
-    const nameLower = row.skill_name.toLowerCase();
-    if (nameLower.startsWith('antislop') || nameLower === 'i-have-adhd') continue;
-    if (!allowMediaSkills && YAMANAKA_MEDIA_SKILL_RE.test(nameLower)) continue;
-    if (HOST_META_SKILL_RE.test(nameLower) && !allowHostMeta && (nameLower === 'conversations' || !lowerPrompt.includes(nameLower))) continue;
-    const haystack = `${nameLower} ${(row.content || '').substring(0, 300)}`.toLowerCase();
-    const score = tokens.reduce((s, t) => s + (nameLower.includes(t) ? 5 : (haystack.includes(t) ? 1 : 0)), 0);
-    if (score > 0) scored.push({ score, name: row.skill_name });
-  }
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, maxMatches).map((x) => x.name);
-}
+export { selectAutoloadSkills } from './skills_autoload';

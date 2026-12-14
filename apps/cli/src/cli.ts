@@ -31,8 +31,10 @@ function loadKernel(): typeof KernelApi {
 function safeSwallow(err: unknown, context: string): void {
   try {
     loadKernel().swallow(err, context);
-  } catch {
-    // Kernel unavailable during partial install/upgrade; keep CLI operational.
+  } catch (fallbackErr) {
+    if (process.env.KONOHA_DEBUG_ERRORS) {
+      process.stderr.write(`[cli:swallow-unavailable] ${context}: ${fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)}\n`);
+    }
   }
 }
 
@@ -59,6 +61,7 @@ interface FormatHost {
   C: { cyan: string; reset: string; [key: string]: string };
   log: (msg: string) => void;
   error: (msg: string) => void;
+  printStarFooter?: () => void;
 }
 
 interface PromptHost {
@@ -143,7 +146,7 @@ async function dispatchCoreCommand(cmd: string | undefined, cmdArgs: string[]): 
       return true;
     case 'embed':
       if (!cmdArgs.includes('--rebuild-embeddings')) cmdArgs.push('--rebuild-embeddings');
-      await runHostCommand('commands/migrate', 'cmdMigrate', cmdArgs);
+      await runHostCommand('commands/migrate', 'cmdMigrate', ['--embed-only', ...cmdArgs]);
       return true;
     case 'test':
       await runHostCommand('commands/test', 'cmdTest', cmdArgs);
@@ -286,6 +289,9 @@ async function dispatchAgentCommand(cmd: string | undefined, cmdArgs: string[]):
     case 'yamanaka':
       await runHostCommand('commands/yamanaka', 'cmdYamanaka', cmdArgs);
       return true;
+    case 'vault':
+      await runHostCommand('commands/vault', 'cmdVault', cmdArgs);
+      return true;
     default:
       return false;
   }
@@ -338,6 +344,17 @@ function warnInterruptedUpgrade(): void {
     writeNotice(`Upgrade was interrupted (recovery marker ${markerPath} could not be parsed)`);
     safeSwallow(err, 'cli:warn_interrupted_upgrade');
   }
+}
+
+function shouldPrintStarFooter(command: string | undefined, args: readonly string[]): boolean {
+  if (process.env.KONOHA_NO_STAR_BANNER === '1') return false;
+  if (command === 'vault' && args[0] === 'run') return false;
+  if (command === 'run-agent') return false;
+  if (command === 'queue' && args[0] === 'next') return false;
+  if (args.some((a) => a === '--json' || a === '--raw' || a === '--quiet' || a === '-j' || a === '-r' || a.startsWith('--format=json'))) {
+    return false;
+  }
+  return true;
 }
 
 async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
@@ -403,8 +420,44 @@ async function main(argv: readonly string[] = process.argv.slice(2)): Promise<vo
       fmt.log(`Run ${fmt.C.cyan}konoha help${fmt.C.reset} for usage.`);
       process.exit(1);
     }
+    if ((Number(process.exitCode ?? 0) || 0) === 0 && shouldPrintStarFooter(command, args)) {
+      getFormatHost().printStarFooter?.();
+    }
   } finally {
     closeReadlineIfLoaded();
+  }
+}
+
+const FLUSH_STREAM_TIMEOUT_MS = 500;
+
+const PIPELINE_CACHE_KEY_RE = /(?:^|[/\\])(?:vector_pipeline|kernel[/\\](?:dist|src)[/\\]index)\.(?:js|ts)$/;
+
+interface DisposablePipelineExports {
+  hasLoadedPipelines?: () => boolean;
+  disposePipelines?: (timeoutMs?: number) => Promise<void>;
+}
+
+async function disposeLoadedPipelinesBestEffort(): Promise<void> {
+  const seen = new Set<(timeoutMs?: number) => Promise<void>>();
+  const keys = Object.keys(require.cache).filter((k) => PIPELINE_CACHE_KEY_RE.test(k));
+  try {
+    const resolved = require.resolve('@konoha/kernel');
+    if (require.cache[resolved] && !keys.includes(resolved)) keys.push(resolved);
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_ERRORS) {
+      process.stderr.write(`[cli:dispose_resolve_kernel] ${err instanceof Error ? err.message : String(err)}\n`);
+    }
+  }
+  for (const key of keys) {
+    try {
+      const exp = require.cache[key]?.exports as DisposablePipelineExports | undefined;
+      if (!exp || typeof exp.disposePipelines !== 'function' || seen.has(exp.disposePipelines)) continue;
+      seen.add(exp.disposePipelines);
+      if (typeof exp.hasLoadedPipelines === 'function' && !exp.hasLoadedPipelines()) continue;
+      await exp.disposePipelines(2000);
+    } catch (err) {
+      safeSwallow(err, 'cli:dispose_pipelines');
+    }
   }
 }
 
@@ -412,11 +465,20 @@ function flushStdStreamsAndExit(code: number): void {
   const flushStream = (stream: { write?: (chunk: string, cb?: () => void) => unknown } | undefined | null): Promise<void> =>
     new Promise<void>((resolve) => {
       if (!stream || typeof stream.write !== 'function') return resolve();
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(finish, FLUSH_STREAM_TIMEOUT_MS);
+      if (timer && typeof timer.unref === 'function') timer.unref();
       try {
-        stream.write('', () => resolve());
+        stream.write('', finish);
       } catch (flushErr) {
         safeSwallow(flushErr, 'cli:flush_stream');
-        resolve();
+        finish();
       }
     });
   Promise.all([flushStream(process.stdout), flushStream(process.stderr)])
@@ -478,14 +540,16 @@ function isUninitializedRuntimeError(err: unknown): boolean {
 
 function runCliEntrypoint(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   return main(argv)
-    .then(() => {
+    .then(async () => {
+      await disposeLoadedPipelinesBestEffort();
       flushStdStreamsAndExit(Number(process.exitCode ?? 0) || 0);
     })
-    .catch((err: unknown) => {
+    .catch(async (err: unknown) => {
       closeReadlineIfLoaded();
       const fmt = getFormatHost();
       if (isUninitializedRuntimeError(err)) {
         fmt.error('Runtime not initialized. Run "konoha init --yes" first.');
+        await disposeLoadedPipelinesBestEffort();
         flushStdStreamsAndExit(1);
         return;
       }
@@ -494,6 +558,7 @@ function runCliEntrypoint(argv: readonly string[] = process.argv.slice(2)): Prom
       if (isBrokenRuntimeDependencyError(err)) {
         fmt.error('Runtime dependencies in ~/.konoha/node_modules are incomplete. Run "konoha init --yes" or reinstall konoha-mcp to repair them.');
       }
+      await disposeLoadedPipelinesBestEffort();
       flushStdStreamsAndExit(1);
     });
 }

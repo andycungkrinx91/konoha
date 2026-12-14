@@ -30,7 +30,7 @@ interface McpConfigLike {
   [key: string]: unknown;
 }
 const agentManager = require('../../src/agent_manager');
-const { fileExists } = require('@konoha/kernel');
+const { fileExists, dbRecovery, swallow } = require('@konoha/kernel');
 const {
   HOME,
   DB_PATH,
@@ -103,22 +103,76 @@ function readSchemaVersion(): number | null {
   }
 }
 
+function _recoverOrFailCorruptDatabase(
+  context: DoctorContext,
+  failureReason: string,
+  appVersion: string,
+  expectedSchemaVersion: number
+): void {
+  const recovered = dbRecovery.autoRecoverIfNeeded(DB_PATH);
+  const postIntegrity = recovered ? dbRecovery.checkIntegrity(DB_PATH) : { ok: false };
+  if (!recovered || !postIntegrity.ok) {
+    const hint = dbRecovery.buildSqliteNotADbRecoveryHint(DB_PATH);
+    context.record('Database File (konoha.db)', 'FAILED', `${failureReason}. ${hint}`);
+    context.markError();
+    return;
+  }
+  try {
+    const recoveredVersion = readSchemaVersion();
+    context.incrementRepairs();
+    if (recoveredVersion !== expectedSchemaVersion) {
+      context.record(
+        'Database File (konoha.db)',
+        'WARN',
+        `Recovered from verified backup at schema ${recoveredVersion} (expected ${expectedSchemaVersion}), app ${appVersion} — run konoha migrate`
+      );
+      return;
+    }
+    context.record(
+      'Database File (konoha.db)',
+      'REPAIRED',
+      `Recovered from verified backup (schema ${recoveredVersion}, app ${appVersion})`
+    );
+  } catch (postErr) {
+    const hint = dbRecovery.buildSqliteNotADbRecoveryHint(DB_PATH);
+    context.record('Database File (konoha.db)', 'FAILED', `Post-recovery schema unreadable (${messageOf(postErr)}). ${hint}`);
+    context.markError();
+  }
+}
+
 async function checkDatabaseAndMigrations(context: DoctorContext): Promise<void> {
   if (fileExists(DB_PATH)) {
     const { CURRENT_SCHEMA_VERSION } = require('@konoha/kernel').dbSchemaFacade;
     const appVersion = require(path.join(require('@konoha/kernel').resolvePackageRoot(__dirname), 'package.json')).version;
-    let detail = `schema ${CURRENT_SCHEMA_VERSION}, app ${appVersion}`;
-    try {
-      const actual = readSchemaVersion();
-      if (actual !== CURRENT_SCHEMA_VERSION) {
-        detail = `schema ${actual} (expected ${CURRENT_SCHEMA_VERSION}), app ${appVersion} — run konoha migrate`;
-        context.record('Database File (konoha.db)', 'WARN', detail);
-        return;
+    const integrity = dbRecovery.checkIntegrity(DB_PATH);
+    let schemaVersion: number | null = null;
+    let schemaErrMsg: string | null = null;
+
+    if (integrity.ok) {
+      try {
+        schemaVersion = readSchemaVersion();
+      } catch (err) {
+        schemaErrMsg = messageOf(err);
       }
-    } catch (err) {
-      detail += ` (schema unreadable: ${messageOf(err)})`;
     }
-    context.record('Database File (konoha.db)', 'HEALTHY', detail);
+
+    if (!integrity.ok || schemaErrMsg !== null) {
+      const failureReason = !integrity.ok
+        ? `${integrity.status}: ${(integrity.details || []).join('; ') || 'integrity check failed'}`
+        : `schema unreadable: ${schemaErrMsg}`;
+      _recoverOrFailCorruptDatabase(context, failureReason, appVersion, CURRENT_SCHEMA_VERSION);
+      return;
+    }
+
+    if (schemaVersion !== CURRENT_SCHEMA_VERSION) {
+      context.record(
+        'Database File (konoha.db)',
+        'WARN',
+        `schema ${schemaVersion} (expected ${CURRENT_SCHEMA_VERSION}), app ${appVersion} — run konoha migrate`
+      );
+      return;
+    }
+    context.record('Database File (konoha.db)', 'HEALTHY', `schema ${CURRENT_SCHEMA_VERSION}, app ${appVersion}`);
     return;
   }
 
@@ -156,7 +210,7 @@ function checkMcpConfiguration(context: DoctorContext): void {
     try {
       const config = JSON.parse(fs.readFileSync(MCP_CONFIG_PATH, 'utf-8'));
       mcpHealthy = verifyMcpConfigContent(config, process.execPath);
-    } catch { /* intentional fallback */ }
+    } catch (err) { swallow(err, 'doctor_services:checkMcpConfiguration'); }
   }
 
   if (mcpHealthy) {
@@ -182,7 +236,7 @@ function checkGeminiAndAgentsConfig(context: DoctorContext): void {
     try {
       const content = fs.readFileSync(GEMINI_MD_PATH, 'utf-8');
       if (content.includes('find_skill')) geminiHealthy = true;
-    } catch { /* intentional fallback */ }
+    } catch (err) { swallow(err, 'doctor_services:checkGeminiMd'); }
   }
 
   if (geminiHealthy) {
@@ -204,7 +258,7 @@ function checkGeminiAndAgentsConfig(context: DoctorContext): void {
     try {
       const content = fs.readFileSync(USER_AGENTS_YAML_PATH, 'utf-8');
       if (content.includes('name:') || content.includes('genin')) agentsHealthy = true;
-    } catch { /* intentional fallback */ }
+    } catch (err) { swallow(err, 'doctor_services:checkAgentsYaml'); }
   }
 
   if (agentsHealthy) {
@@ -247,7 +301,7 @@ function checkClientCommandsAndConflicts(context: DoctorContext): void {
       context.record('Slash Command (/konoha)', 'WARNING', 'No /konoha command file is installed — run `konoha init`');
     }
     if (unsupported.length > 0) {
-      context.record('Slash Command Coverage', 'WARNING', unsupported.join('; '));
+      context.record('Slash Command Coverage', 'INFO', unsupported.join('; '));
     }
   }
 
@@ -355,7 +409,8 @@ function restoreKageAntislopSkill(context: DoctorContext): boolean {
     context.incrementRepairs();
     context.record('Anti-Slop Gate (Kage)', 'REPAIRED', 'Restored and registered anti-slop skill for Kage reviewer');
     return true;
-  } catch {
+  } catch (err) {
+    swallow(err, 'doctor_services:restoreKageAntislopSkill');
     return false;
   }
 }
@@ -411,7 +466,7 @@ function inspectGovernanceConn(conn: DbConn, context: DoctorContext): void {
     checkCrossProviderReview(conn, context);
     checkAntiSlopGate(conn, context);
   } finally {
-    try { conn.close(); } catch (_) { /* intentional fallback */ }
+    try { conn.close(); } catch (err) { swallow(err, 'doctor_services:inspectGovernanceConn:close'); }
   }
 }
 
@@ -516,7 +571,7 @@ function checkEmbeddingHealth(context: DoctorContext): void {
     const lines = formatEmbedFailure(classifyEmbedFailure(err));
     context.record('Vector Embeddings (semantic search)', 'WARNING', lines.join(' ').slice(0, 240));
   } finally {
-    try { if (conn) conn.close(); } catch (_) { /* ignore */ }
+    try { if (conn) conn.close(); } catch (err) { swallow(err, 'doctor_services:checkEmbeddingHealth:close'); }
   }
 }
 
@@ -549,7 +604,7 @@ async function checkVpsPreflight(context: DoctorContext): Promise<void> {
   try {
     const stat = fs.statfsSync(HOME);
     freeGb = (stat.bavail * stat.bsize) / 1024 ** 3;
-  } catch (_) { /* statfs unsupported */ }
+  } catch (err) { swallow(err, 'doctor_services:checkVpsPreflight:statfs'); }
   const diskOk = freeGb >= 2;
   context.record('VPS: Disk', diskOk ? 'PASS' : 'FAIL', `${freeGb.toFixed(1)} GiB free at ${HOME} (need >= 2)`);
   if (!diskOk) context.markError();
@@ -558,7 +613,7 @@ async function checkVpsPreflight(context: DoctorContext): Promise<void> {
   try {
     fs.accessSync(HOME, fs.constants.W_OK);
     writable = true;
-  } catch (_) { /* not writable */ }
+  } catch (err) { swallow(err, 'doctor_services:checkVpsPreflight:access'); }
   context.record('VPS: ~/.konoha writable', writable ? 'PASS' : 'FAIL', HOME);
   if (!writable) context.markError();
 
@@ -574,7 +629,7 @@ async function checkVpsPreflight(context: DoctorContext): Promise<void> {
     } finally {
       conn.close();
     }
-  } catch (_) { /* DB absent: treat as clean */ }
+  } catch (err) { swallow(err, 'doctor_services:checkVpsPreflight:cyberPack'); }
   const packClean = state !== 'opted-in' && rows === 0;
   context.record('VPS: Cyber pack absent', packClean ? 'PASS' : 'FAIL', `state ${state}, ${rows} indexed rows`);
   if (!packClean) context.markError();

@@ -32,8 +32,10 @@ const {
   success,
   header,
   drawLogo,
+  drawBox,
   applyGradient,
   CHIDORI_THEME,
+  FIRE_THEME,
   LEAF_THEME,
   NINJA_THEME,
   sectionTitle,
@@ -43,6 +45,19 @@ const {
   computeTableWidths,
   RASENGAN_THEME
 } = require('../lib/format');
+const { resolveInstalledVersion, checkVersionUpdateStatus } = require('../lib/upgrade_registry') as {
+  resolveInstalledVersion: () => string;
+  checkVersionUpdateStatus: (opts?: Record<string, unknown>) => Promise<VersionUpdateStatus>;
+};
+
+interface VersionUpdateStatus {
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  checkedAt: string | null;
+  source: string;
+  upgradeCommand: string;
+}
 
 const { fileExists } = require('../lib/prompt');
 
@@ -57,10 +72,11 @@ function cmdStatusHelp() {
 ${C.cyan}konoha status${C.reset} — Check installation health, database size, and loaded skills
 
 ${C.bold}USAGE${C.reset}
-  konoha status
+  konoha status [--no-check | --refresh]
 
 ${C.bold}EXAMPLES${C.reset}
   konoha status
+  konoha status --no-check
 `);
 }
 
@@ -252,7 +268,7 @@ function printRemainingClientsSection(statuses: Pick<ClientOverviewBundle, 'open
       const content = fs.readFileSync(GEMINI_MD_PATH, 'utf-8');
       const hasSkillsDb = content.includes('find_skill');
       drawIntegrationRow('GEMINI.md instructions', hasSkillsDb, hasSkillsDb ? 'skills-db active' : 'not found', LEAF_THEME);
-    } catch { /* non-fatal */ }
+    } catch (err) { require('@konoha/kernel').swallow(err, 'status#readGeminiMd'); }
   }
 }
 
@@ -381,11 +397,34 @@ function printActiveWorkflowTasksSection() {
   }
 }
 
+function printVersionUpdateSection(updateStatus: VersionUpdateStatus): void {
+  sectionTitle('CLI Version & Updates:', CHIDORI_THEME);
+  const currentLabel = `v${String(updateStatus.currentVersion).replace(/^v+/, '')}`;
+  if (updateStatus.updateAvailable && updateStatus.latestVersion) {
+    const latestLabel = `v${String(updateStatus.latestVersion).replace(/^v+/, '')}`;
+    warn(`Update available: ${currentLabel} -> ${latestLabel}`);
+    drawBox('🔔 Update Available', [
+      `Installed: ${currentLabel}   Latest: ${latestLabel} (source: ${updateStatus.source})`,
+      `Run "${updateStatus.upgradeCommand}" to update manually (auto-upgrade is disabled).`
+    ], FIRE_THEME);
+    return;
+  }
+  if (updateStatus.latestVersion) {
+    const latestLabel = `v${String(updateStatus.latestVersion).replace(/^v+/, '')}`;
+    success(`Installed ${currentLabel} — up to date (latest ${latestLabel}, source: ${updateStatus.source}).`);
+    return;
+  }
+  log(`  ${C.bold}Installed:${C.reset} ${C.green}${currentLabel}${C.reset} ${C.dim}(update check: ${updateStatus.source})${C.reset}`);
+}
+
 async function cmdStatus(args: string[] = []): Promise<void> {
   if (args && (args.includes('help') || args.includes('--help') || args.includes('-h'))) {
     cmdStatusHelp();
     return;
   }
+  const currentVersion = resolveInstalledVersion();
+  const bypassCache = args.includes('--refresh');
+
   drawLogo(false);
   header('📋 Konoha MCP Status');
 
@@ -434,6 +473,14 @@ async function cmdStatus(args: string[] = []): Promise<void> {
   printDatabaseStats();
   printActiveWorkflowTasksSection();
   printSkillsDirectories();
+  const updateStatus = await checkVersionUpdateStatus({
+    currentVersion,
+    allowNetwork: !args.includes('--no-check'),
+    bypassCache,
+    forceRemote: bypassCache,
+    timeoutMs: 3000
+  });
+  printVersionUpdateSection(updateStatus);
   log('');
 }
 

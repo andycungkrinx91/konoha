@@ -13,6 +13,9 @@ import {
   loadVectorPipeline,
   type FileToolsRouterPathsHost
 } from '../host_bridges.js';
+import { loadKernelSwallow, loadPrimitives } from '../workspace_bridge.js';
+
+const swallow = loadKernelSwallow();
 
 export interface CodeIntelToolArgs {
   root?: string; dir?: string; directory?: string; repo?: string; path?: string;
@@ -174,19 +177,30 @@ async function _prewarmRoot(args: CodeIntelToolArgs = {}): Promise<void> {
   }
 }
 
+const {
+  FIXED_EMBED_TIMEOUT_MS,
+  FIXED_EMBED_TIMEOUT_SECONDS,
+  formatOperationTimeoutHandling,
+  isTimeoutError
+} = loadPrimitives();
+const DEFAULT_CODE_INDEX_EMBED_TIMEOUT_MS = FIXED_EMBED_TIMEOUT_MS;
+
 function _buildIndexOptions(args: CodeIntelToolArgs = {}): {
   rootPath: string; conn: Database; force: boolean; verify: string; fast_stat: boolean;
   embed: boolean; embeddingModel: string | undefined; maxFiles: number | undefined; timeoutMs: number | undefined;
 } {
   const rootPath = _rootPath(args);
   const verify = (args.verify === 'fast_stat' || args.fast_stat === true) ? 'fast_stat' : 'strict';
-  const timeoutMs = args.timeout_ms !== undefined ? Number(args.timeout_ms) : undefined;
-  const hasTimeoutBudget = typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0;
+  const explicitTimeoutMs = args.timeout_ms !== undefined ? Number(args.timeout_ms) : undefined;
+  const hasTimeoutBudget = typeof explicitTimeoutMs === 'number' && Number.isFinite(explicitTimeoutMs) && explicitTimeoutMs > 0;
   // Default embed to false on timeout-bounded calls (e.g. 30s read-only agents / 60s auto-index)
   // so AST + FTS5 completes in milliseconds instead of tripping ONNX embedding timeouts.
   const embed = args.embed !== undefined
     ? args.embed !== false
     : (hasTimeoutBudget ? false : loadVectorPipeline().isSemanticSearchEnabled());
+  const timeoutMs = hasTimeoutBudget
+    ? explicitTimeoutMs
+    : (embed ? DEFAULT_CODE_INDEX_EMBED_TIMEOUT_MS : undefined);
   return {
     rootPath, conn: _conn(), force: args.force === true, verify, fast_stat: verify === 'fast_stat',
     embed,
@@ -206,6 +220,9 @@ function _formatIndexResponse(result: Record<string, unknown>): Record<string, u
     duration_ms: result.durationMs, skipped: skipped.slice(0, 50)
   };
   if (result.semanticSkipped) out.semantic_skipped = result.semanticSkipped;
+  if (result.timeoutHandling || result.timeout_handling) {
+    out.timeout_handling = result.timeoutHandling || result.timeout_handling;
+  }
   if (result.incomplete) {
     out.incomplete = true;
     out.cap_reached = Boolean(result.capReached);
@@ -231,8 +248,27 @@ function codeIndex(args: CodeIntelToolArgs = {}): Record<string, unknown> {
 
 async function codeIndexAsync(args: CodeIntelToolArgs = {}): Promise<Record<string, unknown>> {
   const opts = _buildIndexOptions(args);
-  const result = await _withTimeoutAbort(opts.timeoutMs, (signal) => indexer.indexRepositoryAsync({ ...opts, signal }));
-  return _formatIndexResponse(result);
+  try {
+    const result = await _withTimeoutAbort(opts.timeoutMs, (signal) => indexer.indexRepositoryAsync({ ...opts, signal }));
+    return _formatIndexResponse(result);
+  } catch (err) {
+    if (isTimeoutError(err)) {
+      const budgetSec = opts.timeoutMs ? Math.max(1, Math.round(opts.timeoutMs / 1000)) : FIXED_EMBED_TIMEOUT_SECONDS;
+      const handling = formatOperationTimeoutHandling({
+        operation: 'embed',
+        timeoutSeconds: budgetSec,
+        resumeCommand: 'code_index({ root, embed: true })'
+      });
+      const baseMsg = err instanceof Error ? err.message : String(err);
+      const wrapped = new Error(`${baseMsg} — ${handling}`) as Error & { code?: string; timeoutHandling?: string };
+      if (err && typeof err === 'object' && typeof (err as { code?: unknown }).code === 'string') {
+        wrapped.code = (err as { code: string }).code;
+      }
+      wrapped.timeoutHandling = handling;
+      throw wrapped;
+    }
+    throw err;
+  }
 }
 
 function _formatSearchResponse(result: Record<string, unknown>): Record<string, unknown> {
@@ -325,7 +361,7 @@ function _resolveRootByRelPath(relPath: string | undefined): string | null {
     const roots = store.listRoots(_conn());
     const match = roots.find((r) => typeof r.root_path === 'string' && r.root_path && fs.existsSync(path.join(r.root_path, relPath)));
     return match ? _validateRootPath(match.root_path) : null;
-  } catch (_) { return null; }
+  } catch (err) { swallow(err, 'code_intel_tools#resolveRootByRelPath'); return null; }
 }
 
 function _resolveRootForLsp(args: CodeIntelToolArgs, relPath = ''): string | null {

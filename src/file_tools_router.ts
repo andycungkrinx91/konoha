@@ -5,8 +5,13 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { loadManifest } from './mcp/manifest';
+import { getToolEntry, loadManifest } from './mcp/manifest';
+import { loadWorkspacePackage } from './workspace_pkg';
 const MCP_MANIFEST = loadManifest();
+const { swallow } = loadWorkspacePackage<{ swallow: <T>(err: T, site: string) => T }>(
+  '@konoha/kernel/swallowed_error',
+  'kernel'
+);
 
 import {
   isIdeInstallationDirectory,
@@ -264,7 +269,9 @@ function _formatSkillToolText(raw: unknown): { text: string; isError: boolean } 
       parsed !== null &&
       (Boolean(parsed.error) || parsed.status === 'error' || parsed.ok === false)
     );
-  } catch (_) { /* non-JSON tool output */ }
+  } catch (err) {
+    swallow(err, 'file_tools_router:formatSkillToolText');
+  }
   return { text, isError };
 }
 
@@ -344,13 +351,16 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
   presentation_create: (a) => runNodeSkillTool('presentation_create', a),
   diagram_create: (a) => runNodeSkillTool('diagram_create', a),
   diagram_export: (a) => runNodeSkillTool('diagram_export', a),
-  animation_export: (a) => runNodeSkillTool('animation_export', a)
+  animation_export: (a) => runNodeSkillTool('animation_export', a),
+  vault_list: (a) => require('./mcp/vault_tools').handleVaultList(a),
+  vault_run: (a) => runNodeSkillTool('vault_run', a)
 };
 
 // Normalize + validate without running the handler. The async MCP transport
 // needs the same guards `dispatchTool` applies before it can hand a graph tool
 // to the LangGraph executor instead of the sync handler table.
 const ASYNC_TOOL_HANDLERS: Record<string, ToolHandler> = {
+  find_skill: (a) => runNodeSkillToolAsync('find_skill', a),
   sannin: (a) => runNodeSkillToolAsync('sannin', a),
   kage: (a) => runNodeSkillToolAsync('kage', a),
   jonin: (a) => runNodeSkillToolAsync('jonin', a),
@@ -378,7 +388,9 @@ const ASYNC_TOOL_HANDLERS: Record<string, ToolHandler> = {
   presentation_create: (a) => runNodeSkillToolAsync('presentation_create', a),
   diagram_create: (a) => runNodeSkillToolAsync('diagram_create', a),
   diagram_export: (a) => runNodeSkillToolAsync('diagram_export', a),
-  animation_export: (a) => runNodeSkillToolAsync('animation_export', a)
+  animation_export: (a) => runNodeSkillToolAsync('animation_export', a),
+  vault_list: (a) => Promise.resolve(require('./mcp/vault_tools').handleVaultList(a)),
+  vault_run: (a) => require('./mcp/vault_tools').handleVaultRun(a)
 };
 
 function sanitizeValidationArgsForSchema(
@@ -403,18 +415,53 @@ function sanitizeValidationArgsForSchema(
   }
 }
 
+const GUARDED_TOOL_SET = new Set<string>([
+  'code_index',
+  'document_create',
+  'spreadsheet_create',
+  'presentation_create',
+  'diagram_create',
+  'diagram_export',
+  'animation_export',
+  'code_remove',
+  'save_project_context',
+  'save_persona_memory',
+  'delete_persona_memory',
+  'migrate_skills',
+  'qa_codify',
+  'akatsuki_init',
+  'vault_run',
+  'sannin',
+  'aislop_fix',
+  'aislop_baseline'
+]);
+
 function prepareToolCall(name: string, rawArgs: unknown): { args: AnyRec; error: string | null } {
-  const { checkGeninToolAccess, applyGeninCodeIndexBounds } = getGeninGuard();
   const args = normalizeToolArguments(name, (rawArgs || {}) as AnyRec) as AnyRec;
+  const hasAgentHint = Boolean(
+    args && typeof args === 'object' && !Array.isArray(args) && ('agent' in args || 'agent_name' in args)
+  );
+  const needsGuard = GUARDED_TOOL_SET.has(name) || hasAgentHint;
+  const schema = getToolEntry(name)?.inputSchema as JsonSchemaNode | undefined;
+
+  if (!needsGuard) {
+    try {
+      validateToolArguments(name, args, schema);
+    } catch (err) {
+      return { args, error: (err as Error).message || String(err) };
+    }
+    return { args, error: null };
+  }
+
+  const { checkGeninToolAccess, applyGeninCodeIndexBounds } = getGeninGuard();
   const geninCheck = checkGeninToolAccess(name, args);
   if (!geninCheck.allowed) {
     return { args, error: geninCheck.error };
   }
-  const schema = (MCP_MANIFEST.tools as { name: string; inputSchema?: JsonSchemaNode }[]).find((t) => t.name === name)?.inputSchema;
   const validationArgs = (args && typeof args === 'object' && !Array.isArray(args)) ? { ...args } : args;
   sanitizeValidationArgsForSchema(name, schema, validationArgs);
   try {
-    validateToolArguments(name, validationArgs);
+    validateToolArguments(name, validationArgs, schema);
   } catch (err) {
     return { args, error: (err as Error).message || String(err) };
   }
@@ -469,7 +516,10 @@ export function validateInstall(): string[] {
   if (!fs.existsSync(path.join(__dirname, mcpEntry))) {
     errors.push(`${mcpEntry} missing`);
   }
-  const pkgRoot = (require('@konoha/kernel') as { resolvePackageRoot: (d: string) => string }).resolvePackageRoot(__dirname);
+  const pkgRoot = loadWorkspacePackage<{ resolvePackageRoot: (d: string) => string }>(
+    '@konoha/kernel/host_module_loader',
+    'kernel'
+  ).resolvePackageRoot(__dirname);
   const manifestCandidates = [
     path.join(__dirname, 'mcp_tool_manifest.json'),
     path.join(pkgRoot, 'src', 'mcp_tool_manifest.json'),

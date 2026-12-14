@@ -11,6 +11,7 @@ type InboxMod = typeof import('./queue/inbox');
 interface TranscriptInputState {
   lastInput: string | null;
   hasResponseAfterInput: boolean;
+  userInputCount: number;
 }
 
 function _processTranscriptLine(line: string, state: TranscriptInputState): void {
@@ -20,17 +21,20 @@ function _processTranscriptLine(line: string, state: TranscriptInputState): void
     if (record && record.type === 'USER_INPUT') {
       state.lastInput = record.content || record.text || null;
       state.hasResponseAfterInput = false;
+      state.userInputCount += 1;
     } else if (record && (record.type === 'PLANNER_RESPONSE' || record.source === 'MODEL')) {
       state.hasResponseAfterInput = true;
     }
-  } catch (_) {
-    // ignore parsing errors for corrupted or partial lines
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_HOOKS) {
+      process.stderr.write(`[konoha-prompt-hook] _processTranscriptLine error: ${err instanceof Error ? err.message : String(err)}\n`);
+    }
   }
 }
 
-async function getLastUserInput(transcriptPath: string | null | undefined): Promise<{ lastInput: string | null; isNewInput: boolean }> {
+async function getLastUserInput(transcriptPath: string | null | undefined): Promise<{ lastInput: string | null; isNewInput: boolean; userInputCount: number }> {
   if (!transcriptPath || !fs.existsSync(transcriptPath)) {
-    return { lastInput: null, isNewInput: false };
+    return { lastInput: null, isNewInput: false, userInputCount: 0 };
   }
   return new Promise((resolve) => {
     const fileStream = fs.createReadStream(transcriptPath);
@@ -39,16 +43,16 @@ async function getLastUserInput(transcriptPath: string | null | undefined): Prom
       crlfDelay: Infinity
     });
 
-    const state: TranscriptInputState = { lastInput: null, hasResponseAfterInput: false };
+    const state: TranscriptInputState = { lastInput: null, hasResponseAfterInput: false, userInputCount: 0 };
     rl.on('line', (line: string) => _processTranscriptLine(line, state));
 
     rl.on('close', () => {
-      resolve({ lastInput: state.lastInput, isNewInput: state.lastInput !== null && !state.hasResponseAfterInput });
+      resolve({ lastInput: state.lastInput, isNewInput: state.lastInput !== null && !state.hasResponseAfterInput, userInputCount: state.userInputCount });
     });
 
     fileStream.on('error', () => {
       rl.close();
-      resolve({ lastInput: null, isNewInput: false });
+      resolve({ lastInput: null, isNewInput: false, userInputCount: 0 });
     });
   });
 }
@@ -58,10 +62,57 @@ const SELF_NUDGE = {
   injectSteps: [
     {
       ephemeralMessage:
-        "A user prompt or conversation resume action has been received. User instructions and constraints arrive via canonical JSONL transcript context / <USER_REQUEST>. Execute the Konoha orchestration workflow immediately via direct structured MCP tool arguments (sannin/genin/kage/chunin/jonin/anbu/tokubetsu-jonin/akatsuki/yamanaka). Preserve any `/konoha ` prefix when calling `konoha.sannin`. Whenever `konoha.sannin` returns `status: \"awaiting_human\"` (Gate 1 or Gate 2), STOP immediately, display `picker.preview`, call `picker.tool` (`ask_question` / native picker) or surface `picker.url`, and resume ONLY via `konoha.sannin({ task_dir, choice, refinement })` with the user's answer verbatim. Keep @advisor running idle from turn 0 to watch all agents against Plan, TODOs, and User Goals and steer drifted agents directly. Adopt High Effort + Instruct Style base personality: strictly NO conversational filler ('hmmmm', 'let me', 'wait - but'), lead with direct action, strictly no lies, zero hallucination. Delivery requires Kage review (>=98% confidence, 0 slop findings) and @advisor approval review before delivery sign-off. The original task remains authoritative; follow-ups refine it. Never drop or replace the original goal."
+        'Execute Konoha via structured MCP args (preserve `/konoha ` in `konoha.sannin`). On `status: "awaiting_human"`, STOP, render `picker.preview`, call `picker.tool` (`ask_question`) or surface `picker.url`, and resume ONLY via `sannin({ task_dir, choice, refinement })`. Keep `@advisor` idle from turn 0; ship only after Kage review (>=98%, 0 slop). Lead with direct action, zero filler.'
     }
   ]
 };
+
+const PROMPT_HOOK_STATE_TTL_MS = 24 * 60 * 60 * 1000;
+const PROMPT_HOOK_STATE_MAX_ENTRIES = 500;
+
+function _shouldEmitTranscriptNudge(transcriptPath: string, userInputCount: number): boolean {
+  try {
+    const konohaHome = process.env.KONOHA_HOME ? path.resolve(process.env.KONOHA_HOME) : path.join(os.homedir(), '.konoha');
+    const runtimeDir = path.join(konohaHome, 'runtime');
+    const stateFile = path.join(runtimeDir, 'prompt_hook_state.json');
+    if (fs.existsSync(runtimeDir) && fs.lstatSync(runtimeDir).isSymbolicLink()) return userInputCount <= 1;
+    let state: Record<string, { count: number; updatedAt: number }> = {};
+    if (fs.existsSync(stateFile) && !fs.lstatSync(stateFile).isSymbolicLink()) {
+      const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      if (parsed && typeof parsed === 'object') state = parsed as typeof state;
+    }
+    const now = Date.now();
+    const validEntries = Object.entries(state).filter(
+      ([, v]) => v && typeof v === 'object' && typeof v.updatedAt === 'number' && (now - v.updatedAt) <= PROMPT_HOOK_STATE_TTL_MS
+    );
+    if (validEntries.length > PROMPT_HOOK_STATE_MAX_ENTRIES) {
+      validEntries.sort((a, b) => b[1].updatedAt - a[1].updatedAt);
+      validEntries.length = PROMPT_HOOK_STATE_MAX_ENTRIES;
+    }
+    state = Object.fromEntries(validEntries);
+    const prev = state[transcriptPath];
+    const shouldEmit = !prev || userInputCount <= 1 || userInputCount < prev.count;
+    state[transcriptPath] = { count: userInputCount, updatedAt: now };
+    fs.mkdirSync(runtimeDir, { recursive: true });
+    if (fs.lstatSync(runtimeDir).isSymbolicLink()) return userInputCount <= 1;
+    if (fs.existsSync(stateFile) && fs.lstatSync(stateFile).isSymbolicLink()) return userInputCount <= 1;
+    const tmpFile = `${stateFile}.tmp.${process.pid}.${Math.random().toString(36).slice(2, 8)}`;
+    try {
+      fs.writeFileSync(tmpFile, JSON.stringify(state), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+      fs.renameSync(tmpFile, stateFile);
+    } catch (writeErr) {
+      try {
+        if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+      } catch {
+        /* ignore cleanup failure */
+      }
+      throw writeErr;
+    }
+    return shouldEmit;
+  } catch {
+    return userInputCount <= 1;
+  }
+}
 
 function _peekPendingInboxMessage(): string | null {
   try {
@@ -75,8 +126,10 @@ function _peekPendingInboxMessage(): string | null {
     const pending = inbox.getNextPendingPrompt();
     if (!pending) return null;
     return `[INBOUND PROMPT QUEUE] Task #${pending.id} waiting from ${pending.source}: "${pending.prompt}". Execute via Konoha subagents.`;
-  } catch (_) {
-    /* intentional fallback: queue failure must never crash prompt hook */
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_HOOKS) {
+      process.stderr.write(`[konoha-prompt-hook] _peekPendingInboxMessage error: ${err instanceof Error ? err.message : String(err)}\n`);
+    }
     return null;
   }
 }
@@ -91,14 +144,21 @@ async function main(): Promise<void> {
       : (typeof context.transcript_path === 'string' ? context.transcript_path : '');
     if (!transcriptPath) process.exit(0);
 
-    const { lastInput, isNewInput } = await getLastUserInput(transcriptPath);
+    const { lastInput, isNewInput, userInputCount } = await getLastUserInput(transcriptPath);
     const isScopedKonoha = isKonohaInvocationPrompt(lastInput) || isKonohaSessionActive(context);
     if (!isScopedKonoha || !isNewInput || !isConfirmedSelf(transcriptPath)) {
       process.exit(0);
     }
 
-    const nudge = JSON.parse(JSON.stringify(SELF_NUDGE)) as { injectSteps: Array<{ ephemeralMessage: string }> };
+    const emitNudge = _shouldEmitTranscriptNudge(transcriptPath, userInputCount);
     const pendingInboxMsg = _peekPendingInboxMessage();
+    if (!emitNudge && !pendingInboxMsg) {
+      process.exit(0);
+    }
+
+    const nudge: { injectSteps: Array<{ ephemeralMessage: string }> } = emitNudge
+      ? (JSON.parse(JSON.stringify(SELF_NUDGE)) as { injectSteps: Array<{ ephemeralMessage: string }> })
+      : { injectSteps: [] };
     if (pendingInboxMsg) {
       nudge.injectSteps.push({ ephemeralMessage: pendingInboxMsg });
     }

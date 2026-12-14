@@ -25,6 +25,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { getConfigValue } = require('./config_defaults');
+const { FIXED_MIGRATE_TIMEOUT_MS, FIXED_INSTALLER_TIMEOUT_MS } = require('@konoha/primitives');
 
 
 /** Home directory (~) */
@@ -66,19 +67,27 @@ const SERVER_PATH = path.join(KONOHA_RUNTIME_SRC_DIR, 'server.js');
 const MIGRATE_PATH = path.join(KONOHA_RUNTIME_SRC_DIR, 'migrate.js');
 
 /**
- * Migration timeout: 1800s (30 minutes) default for FTS5 + neural vector
- * embedding generation. Resolved from `~/.konoha/config.json` so a slow machine
- * can raise it without editing source.
+ * Migration timeout: 1800s (1,800,000 ms) default for FTS5 + neural vector
+ * embedding generation, decoupled from the 3600s installer ceiling.
  */
-const MIGRATION_TIMEOUT_MS = Number(getConfigValue('install_build_migrate_timeout_ms'));
+const _rawMigrateBudgetSec = Number(getConfigValue('migrate_time_budget_seconds'));
+const MIGRATION_TIMEOUT_MS = Number.isFinite(_rawMigrateBudgetSec) && _rawMigrateBudgetSec > 0
+  ? Math.round(_rawMigrateBudgetSec * 1000)
+  : FIXED_MIGRATE_TIMEOUT_MS;
 
 /**
- * Canonical budget for every install / build / migrate / embed subprocess.
- * Slow-network package manager operations, web builds, index migrations and
- * neural vector embedding generation all share a single 30-minute ceiling so no
- * long-running provisioning step can hang the CLI indefinitely.
+ * Canonical budget (3600s / 3,600,000 ms) for install / upgrade / build
+ * package-manager and toolchain subprocesses on slow networks.
  */
-const INSTALL_BUILD_MIGRATE_TIMEOUT_MS = Number(getConfigValue('install_build_migrate_timeout_ms'));
+const _rawInstallBuildMigrateMs = Number(getConfigValue('install_build_migrate_timeout_ms'));
+const INSTALL_BUILD_MIGRATE_TIMEOUT_MS = Number.isFinite(_rawInstallBuildMigrateMs) && _rawInstallBuildMigrateMs > 0
+  ? _rawInstallBuildMigrateMs
+  : FIXED_INSTALLER_TIMEOUT_MS;
+
+const _rawInstallTimeoutMs = Number(getConfigValue('install_timeout_ms'));
+const INSTALLER_TIMEOUT_MS = Number.isFinite(_rawInstallTimeoutMs) && _rawInstallTimeoutMs > 0
+  ? _rawInstallTimeoutMs
+  : INSTALL_BUILD_MIGRATE_TIMEOUT_MS;
 
 /**
  * Service ports. Overridable from ~/.konoha/config.json so a port collision is a
@@ -170,7 +179,9 @@ function _candidateTemplateDirs(): string[] {
       if (recorded) {
         candidates.push(path.join(recorded, 'src', 'templates'), path.join(recorded, 'dist', 'templates'));
       }
-    } catch { /* unreadable marker */ }
+    } catch (err) {
+      if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[paths:candidateTemplateDirs] ${err instanceof Error ? err.message : String(err)}\n`);
+    }
   }
   const nodeModBases = [
     path.resolve(process.execPath, '..', '..', 'lib', 'node_modules'),
@@ -379,6 +390,7 @@ export {
   SERVER_PATH,
   MIGRATE_PATH,
   MIGRATION_TIMEOUT_MS,
+  INSTALLER_TIMEOUT_MS,
   INSTALL_BUILD_MIGRATE_TIMEOUT_MS,
   UI_PORT,
   GATEWAY_PORT,

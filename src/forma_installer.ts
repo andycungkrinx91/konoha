@@ -11,6 +11,13 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { swallow } from '@konoha/kernel';
+import {
+  FIXED_INSTALLER_TIMEOUT_MS,
+  FIXED_INSTALLER_TIMEOUT_SECONDS,
+  formatOperationTimeoutHandling,
+  isTimeoutError
+} from '@konoha/primitives';
 
 export interface FormaInstallResult {
   ok: boolean;
@@ -27,7 +34,7 @@ export interface FormaInstallerOptions {
   timeoutMs?: number;
 }
 
-const DEFAULT_INSTALL_TIMEOUT_MS = 1800000;
+const DEFAULT_INSTALL_TIMEOUT_MS = FIXED_INSTALLER_TIMEOUT_MS;
 
 export function getFormaToolsPrefix(customPrefix?: string): string {
   if (customPrefix) return path.resolve(customPrefix);
@@ -50,8 +57,8 @@ export function findManagedFormaBinary(customPrefix?: string): string | null {
   for (const candidate of getManagedBinCandidates(prefixDir)) {
     try {
       if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
-    } catch {
-      // Ignore unreadable managed bin entries
+    } catch (err) {
+      swallow(err, 'forma_installer:findManagedFormaBinary');
     }
   }
   return null;
@@ -63,8 +70,8 @@ function resolveBinInDir(dir: string, name: string, exts: readonly string[]): st
     const full = path.join(dir, fileName);
     try {
       if (fs.existsSync(full) && fs.statSync(full).isFile()) return full;
-    } catch {
-      // Ignore unreadable PATH entries
+    } catch (err) {
+      swallow(err, 'forma_installer:resolveBinInDir');
     }
   }
   return null;
@@ -104,6 +111,26 @@ function appendManagedBinToPath(prefixDir: string): void {
   }
 }
 
+function _buildFormaInstallFailure(rawErr: string, timedOut: boolean, timeoutMs: number): FormaInstallResult {
+  const errMsg = timedOut
+    ? formatOperationTimeoutHandling({
+        operation: 'installer',
+        timeoutSeconds: Math.round(timeoutMs / 1000) || FIXED_INSTALLER_TIMEOUT_SECONDS,
+        detail: rawErr,
+        resumeCommand: 'KONOHA_SKIP_FORMA_INSTALL=1 konoha init --yes'
+      })
+    : rawErr;
+  const hasNpx = Boolean(findBinaryOnPath(['npx']));
+  return {
+    ok: false,
+    reason: 'forma-install-failed',
+    mode: hasNpx ? 'npx_fallback' : 'failed',
+    binaryPath: null,
+    fallback: hasNpx ? 'npx -y forma-3d' : undefined,
+    error: errMsg
+  };
+}
+
 function runNpmInstallForma(pkgSpec: string, silent: boolean, options: FormaInstallerOptions = {}): FormaInstallResult {
   const prefixDir = getFormaToolsPrefix(options.prefixDir);
   const npmCmd = options.npmBin || (process.platform === 'win32' ? 'npm.cmd' : 'npm');
@@ -115,7 +142,7 @@ function runNpmInstallForma(pkgSpec: string, silent: boolean, options: FormaInst
       npmCmd,
       [
         'install', '--prefix', prefixDir, '--no-audit', '--no-fund',
-        '--fetch-timeout=1800000', '--fetch-retries=5', '--maxsockets=1',
+        `--fetch-timeout=${FIXED_INSTALLER_TIMEOUT_MS}`, '--fetch-retries=5', '--maxsockets=1',
         pkgSpec
       ],
       {
@@ -124,7 +151,7 @@ function runNpmInstallForma(pkgSpec: string, silent: boolean, options: FormaInst
         windowsHide: true,
         env: {
           ...process.env,
-          npm_config_fetch_timeout: '1800000',
+          npm_config_fetch_timeout: String(FIXED_INSTALLER_TIMEOUT_MS),
           npm_config_fetch_retries: '5',
           npm_config_maxsockets: '1',
           npm_config_network_concurrency: '1'
@@ -146,28 +173,14 @@ function runNpmInstallForma(pkgSpec: string, silent: boolean, options: FormaInst
       }
     }
 
-    const errMsg = res.error
+    const rawErr = res.error
       ? res.error.message
-      : String(res.stderr || res.stdout || `npm exited ${res.status}`).trim().slice(0, 300);
-    const hasNpx = Boolean(findBinaryOnPath(['npx']));
-    return {
-      ok: false,
-      reason: 'forma-install-failed',
-      mode: hasNpx ? 'npx_fallback' : 'failed',
-      binaryPath: null,
-      fallback: hasNpx ? 'npx -y forma-3d' : undefined,
-      error: errMsg
-    };
+      : String(res.stderr || res.stdout || (res.signal ? `killed by ${res.signal}` : `npm exited ${res.status}`)).trim().slice(0, 300);
+    const timedOut = isTimeoutError(res.error) || res.signal === 'SIGTERM' || isTimeoutError(rawErr);
+    return _buildFormaInstallFailure(rawErr, timedOut, timeoutMs);
   } catch (err) {
-    const hasNpx = Boolean(findBinaryOnPath(['npx']));
-    return {
-      ok: false,
-      reason: 'forma-install-failed',
-      mode: hasNpx ? 'npx_fallback' : 'failed',
-      binaryPath: null,
-      fallback: hasNpx ? 'npx -y forma-3d' : undefined,
-      error: err instanceof Error ? err.message : String(err)
-    };
+    const rawErr = err instanceof Error ? err.message : String(err);
+    return _buildFormaInstallFailure(rawErr, isTimeoutError(err), timeoutMs);
   }
 }
 

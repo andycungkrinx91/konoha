@@ -19,11 +19,11 @@ const {
   SKILLS_DB_DIR,
   SERVER_PATH,
   USER_AGENTS_YAML_PATH,
-  INSTALL_BUILD_MIGRATE_TIMEOUT_MS,
+  MIGRATION_TIMEOUT_MS,
   UI_PORT,
   resolvePackagedSkillsDir
 } = require('../lib/paths');
-const { fileExists, ensureDir } = require('@konoha/kernel');
+const { fileExists, ensureDir, swallow } = require('@konoha/kernel');
 const {
   C,
   header,
@@ -98,7 +98,7 @@ function recordAutoSetupState(): void {
   }
   try {
     let agentsMtime = 0;
-    try { agentsMtime = fs.statSync(USER_AGENTS_YAML_PATH).mtimeMs; } catch { /* agents.yaml optional */ }
+    try { agentsMtime = fs.statSync(USER_AGENTS_YAML_PATH).mtimeMs; } catch (err) { swallow(err, 'init:recordAutoSetupState:agentsStat'); }
     fs.writeFileSync(
       statePath,
       JSON.stringify({ version: getCliVersion(), agentsMtime, timestamp: Date.now() }),
@@ -348,7 +348,7 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
     try {
       const { cmdUiStop } = require('../lib/ui_commands');
       await cmdUiStop([`--port=${UI_PORT}`]);
-    } catch (_) { /* non-fatal best effort */ }
+    } catch (err) { swallow(err, 'init:cmdUiStop'); }
   }
   drawLogo();
 
@@ -364,6 +364,7 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
 
   const clientFlags = detectAllClientFlags(args);
   ensureCoreDirectories();
+  let dbMig: { ok?: boolean; code?: string; dbPath?: string; reason?: string; recoveryHint?: string; recovered?: boolean; recoveryNotice?: string };
   try {
     const backupSummary = executePreInstallBackup({
       projectRoot: null,
@@ -372,10 +373,18 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
     for (const line of (backupSummary.summaryLines || [])) {
       log(`${C.dim}${line}${C.reset}`);
     }
-    runTransactionalDatabaseMigration();
+    dbMig = runTransactionalDatabaseMigration();
   } catch (backupErr) {
     error(`Configuration backup verification failed: ${messageOf(backupErr)}`);
     process.exit(1);
+  }
+  if (!dbMig || !dbMig.ok) {
+    error(`Database migration failed: ${(dbMig && dbMig.reason) || 'unknown database error'}`);
+    if (dbMig && dbMig.recoveryHint) warn(dbMig.recoveryHint);
+    process.exit(1);
+  }
+  if (dbMig.recovered && dbMig.recoveryNotice) {
+    warn(dbMig.recoveryNotice);
   }
   checkNodeAndToolchains(options);
   const python = checkPython() || 'node';
@@ -420,7 +429,7 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
     skillsDirs,
     skills,
     migrationArgs,
-    safeTimeoutMs: INSTALL_BUILD_MIGRATE_TIMEOUT_MS,
+    safeTimeoutMs: MIGRATION_TIMEOUT_MS,
     python,
     pkgSkillsDir,
     // The bar spans the client wiring that runs after the migration, so init
@@ -446,8 +455,8 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
 
   // Ensure existing client configs and ~/.local/bin/konoha shims are migrated
   // to dist/src and dist/bin whenever init runs over an older v2.2.25 install.
-  try { migrateLegacyClientConfigPaths(); } catch { /* best-effort */ }
-  try { reconcileGlobalCommand(); } catch { /* best-effort */ }
+  try { migrateLegacyClientConfigPaths(); } catch (err) { swallow(err, 'init:migrateLegacyClientConfigPaths'); }
+  try { reconcileGlobalCommand(); } catch (err) { swallow(err, 'init:reconcileGlobalCommand'); }
 
   // Write the marker and verify the deployment before the summary claims success:
   // the banner reads its paths from constants, so it used to print "Server: <path>"

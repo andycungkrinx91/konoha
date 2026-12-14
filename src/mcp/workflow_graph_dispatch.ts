@@ -39,7 +39,8 @@ function _parseGateEnvelope(raw: unknown): AnyRec | null {
   try {
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed as AnyRec : null;
-  } catch (_) {
+  } catch (err) {
+    runtimeState.swallow(err, 'workflow_graph_dispatch:parse_gate_envelope');
     return null;
   }
 }
@@ -100,13 +101,79 @@ function _buildAwaitingHumanEnvelope(
     flow_hash: parsedSannin.flow_hash,
     session_id: parsedSannin.session_id,
     client: resolvedClient || parsedSannin.client,
-    selected_agent: parsedSannin.selected_agent,
+    selected_agent: parsedSannin.selected_agent || wfStatus?.assigned_agent || undefined,
     confidence: graphInit.confidence ?? wfStatus?.confidence,
     akatsukiPassed: wfStatus?.blue_mode_before_kage_verified,
     akatsuki_gate: wfStatus?.akatsuki_gate || wfStatus?.akatsuki_final_gate,
     hitlPending: true,
     hitlStage: graphInit.hitlStage || null,
     next_action: 'answer_hitl_gate',
+    langgraph_checkpoint: checkpoint
+  };
+}
+
+function _compactSpawnEntry(entry: unknown): unknown {
+  if (!entry || typeof entry !== 'object') return entry;
+  const { cli_fallback, spawn_error, ...rest } = entry as AnyRec;
+  let directive = typeof rest.spawn_directive === 'string' ? rest.spawn_directive : '';
+  const hasNativeCall = directive.startsWith('## Spawn (mandatory)') && directive.includes(' via `') && !directive.includes('via CLI fallback:');
+  if (hasNativeCall && !spawn_error) {
+    directive = directive.replace(/\s*\(CLI fallback: `[^`]+`\)\./, '.');
+  }
+  return {
+    ...rest,
+    ...(directive ? { spawn_directive: directive } : {}),
+    ...(spawn_error ? { spawn_error } : {}),
+    ...(!hasNativeCall && cli_fallback ? { cli_fallback } : {})
+  };
+}
+
+function _buildSpawnPendingEnvelope(
+  parsedSannin: AnyRec,
+  graphInit: AnyRec,
+  wfStatus: AnyRec | null,
+  briefSummary: unknown,
+  checkpoint: AnyRec
+): AnyRec {
+  const rawSpawnList = (Array.isArray(graphInit.spawn_pending) && graphInit.spawn_pending.length > 0)
+    ? graphInit.spawn_pending
+    : (Array.isArray(wfStatus?.spawn_pending) ? wfStatus.spawn_pending : []);
+  const spawnList = rawSpawnList.map(_compactSpawnEntry);
+  const hasEmbeddedSteers = spawnList.some((entry: unknown) => {
+    if (!entry || typeof entry !== 'object') return false;
+    const e = entry as AnyRec;
+    return (Array.isArray(e.pending_advisor_steers) && e.pending_advisor_steers.length > 0)
+      || (typeof e.steering_directive === 'string' && e.steering_directive.trim().length > 0);
+  });
+  const wfSteers = wfStatus && Array.isArray(wfStatus.advisor_steers)
+    ? wfStatus.advisor_steers.filter((s: unknown) => {
+      if (!s || typeof s !== 'object') return false;
+      const r = s as AnyRec;
+      return r.status === 'pending' && r.origin === 'advisor' && typeof r.advisor_id === 'string' && r.advisor_id.trim().length > 0;
+    })
+    : [];
+  const pendingSteers = Array.isArray(graphInit.pending_advisor_steers) && graphInit.pending_advisor_steers.length > 0
+    ? graphInit.pending_advisor_steers
+    : wfSteers;
+  const steeringDirective = graphInit.steering_directive
+    || (pendingSteers.length > 0 ? String((pendingSteers[pendingSteers.length - 1] as AnyRec).directive || '') : undefined);
+  const {
+    instructions: _dropInstructions,
+    parallel_spawn_directive: _dropParallelDirective,
+    delegation_envelope: _dropDelegationEnvelope,
+    ...compactParsedSannin
+  } = parsedSannin;
+  return {
+    ...compactParsedSannin,
+    status: 'spawn_pending',
+    phase: graphInit.phase,
+    ...(briefSummary ? { brief: briefSummary } : {}),
+    spawn_pending: spawnList,
+    spawn_hint: 'Spawn every listed specialist concurrently via its spawn_directive, then report each via report_from_agent.',
+    ...(!hasEmbeddedSteers && pendingSteers.length > 0 ? { pending_advisor_steers: pendingSteers } : {}),
+    ...(!hasEmbeddedSteers && steeringDirective ? { steering_directive: steeringDirective } : {}),
+    next_action: 'spawn_and_report',
+    resume_node: 'node_execute',
     langgraph_checkpoint: checkpoint
   };
 }
@@ -179,39 +246,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
   // the caller believe a subagent had been dispatched.
   const briefSummary = _resolveBriefSummary(graphInit, wfStatus, null);
   if (graphInit.spawnPending) {
-    const spawnList = (Array.isArray(graphInit.spawn_pending) && graphInit.spawn_pending.length > 0)
-      ? graphInit.spawn_pending
-      : (Array.isArray(wfStatus?.spawn_pending) ? wfStatus.spawn_pending : []);
-    const hasEmbeddedSteers = spawnList.some((entry: unknown) => {
-      if (!entry || typeof entry !== 'object') return false;
-      const e = entry as AnyRec;
-      return (Array.isArray(e.pending_advisor_steers) && e.pending_advisor_steers.length > 0)
-        || (typeof e.steering_directive === 'string' && e.steering_directive.trim().length > 0);
-    });
-    const wfSteers = wfStatus && Array.isArray(wfStatus.advisor_steers)
-      ? wfStatus.advisor_steers.filter((s: unknown) => {
-        if (!s || typeof s !== 'object') return false;
-        const r = s as AnyRec;
-        return r.status === 'pending' && r.origin === 'advisor' && typeof r.advisor_id === 'string' && r.advisor_id.trim().length > 0;
-      })
-      : [];
-    const pendingSteers = Array.isArray(graphInit.pending_advisor_steers) && graphInit.pending_advisor_steers.length > 0
-      ? graphInit.pending_advisor_steers
-      : wfSteers;
-    const steeringDirective = graphInit.steering_directive
-      || (pendingSteers.length > 0 ? String((pendingSteers[pendingSteers.length - 1] as AnyRec).directive || '') : undefined);
-    return {
-      ...parsedSannin,
-      status: 'spawn_pending',
-      phase: graphInit.phase,
-      ...(briefSummary ? { brief: briefSummary } : {}),
-      spawn_pending: spawnList,
-      ...(!hasEmbeddedSteers && pendingSteers.length > 0 ? { pending_advisor_steers: pendingSteers } : {}),
-      ...(!hasEmbeddedSteers && steeringDirective ? { steering_directive: steeringDirective } : {}),
-      next_action: 'spawn_and_report',
-      resume_node: 'node_execute',
-      langgraph_checkpoint: checkpoint
-    };
+    return _buildSpawnPendingEnvelope(parsedSannin, graphInit, wfStatus, briefSummary, checkpoint);
   }
   if (graphInit.delegationPending) {
     return {
@@ -338,7 +373,7 @@ export async function dispatchWorkflowGraphAsync(toolName: string, args: AnyRec,
   let parsedSannin: AnyRec | null = null;
   try {
     parsedSannin = JSON.parse(sanninRes) as AnyRec;
-  } catch (_) { /* ignore JSON parse error */ }
+  } catch (err) { runtimeState.swallow(err, 'workflow_graph_dispatch:parse_sannin_res'); }
 
   if (parsedSannin && (parsedSannin.status === 'blocked' || parsedSannin.status === 'completed' || parsedSannin.status === 'error')) {
     return sanninRes;
@@ -365,7 +400,7 @@ export async function dispatchWorkflowGraphAsync(toolName: string, args: AnyRec,
       tokenBudget,
       threadId,
       autoSignoff,
-      selectedAgent: (parsedSannin && parsedSannin.selected_agent) || undefined,
+      selectedAgent: (parsedSannin && (parsedSannin.selected_agent || parsedSannin.assigned_agent)) || undefined,
       choice: args.choice || args.gate_choice || args.gateChoice || args.hitl_choice || args.action,
       refinement: args.refinement || args.feedback || args.notes,
       client: resolvedClient,

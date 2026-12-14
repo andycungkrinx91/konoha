@@ -1547,6 +1547,6 @@
     "Short read-only tasks with a 100% accuracy ceiling on both arms; does not generalize to long refactors.",
     "Prompt-cache warmth varies between invocations; per-repeat spread reports that variance.",
     "Gemini was not used for any arm (owner restriction).",
-    "Yamanaka is excluded per Konoha Maintenance Rule 6."
+    "Yamanaka delegate is excluded while withheld as experimental on 2.2.* (docs/architecture/SCOPE.md; tests/run_all.ts UNRELEASED_PREFIXES)."
   ]
 }

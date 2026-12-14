@@ -2,9 +2,15 @@
  * Argument normalization/validation split out of file_tools_router.js to keep that file under the 700-line lint cap.
  * The manifest loader is shared with the router; requiring the router back would be circular.
  */
-import { loadManifest } from './manifest';
+import { getToolEntry, loadManifest } from './manifest';
+import { loadWorkspacePackage } from '../workspace_pkg';
 
-const MCP_MANIFEST = loadManifest();
+const { swallow } = loadWorkspacePackage<{ swallow: <T>(err: T, site: string) => T }>(
+  '@konoha/kernel/swallowed_error',
+  'kernel'
+);
+
+loadManifest();
 
 export interface JsonSchemaNode {
   type?: string;
@@ -104,7 +110,7 @@ export function normalizeToolArguments(name: string, rawArgs: unknown): unknown 
     if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
       try {
         rawArgs = JSON.parse(trimmed);
-      } catch (_) { /* ignore */ }
+      } catch (err) { swallow(err, 'arg_validation:parse_raw_args'); }
     }
     if (typeof rawArgs === 'string') {
       const AGENT_DELEGATION_TOOLS = ['genin', 'kage', 'jonin', 'anbu', 'chunin', 'tokubetsu_jonin', 'sannin', 'akatsuki', 'yamanaka'];
@@ -131,11 +137,8 @@ export function normalizeToolArguments(name: string, rawArgs: unknown): unknown 
   return normalized;
 }
 
-export function validateToolArguments(name: string, args: unknown): void {
-  const tool = (MCP_MANIFEST.tools as { name: string; inputSchema?: JsonSchemaNode }[]).find(
-    (candidate) => candidate.name === name
-  );
-  const schema = tool?.inputSchema;
+export function validateToolArguments(name: string, args: unknown, preloadedSchema?: JsonSchemaNode): void {
+  const schema = preloadedSchema ?? (getToolEntry(name)?.inputSchema as JsonSchemaNode | undefined);
   if (!schema) throw new Error(`Unknown tool: ${name}`);
   if (args === null || typeof args !== 'object' || Array.isArray(args)) {
     const expectedProps = Object.keys(schema.properties || {}).join(', ');

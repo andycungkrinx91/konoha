@@ -59,6 +59,7 @@ ${C.bold}CORE COMMANDS${C.reset}
   ${C.cyan}ui${C.reset}                 🌐 Run the local Web Configuration UI in the foreground (start, build; port ${UI_PORT}).
   ${C.cyan}uninstall${C.reset}         🗑️  Safely remove Konoha MCP server (leaves custom skill files intact).
   ${C.cyan}upgrade${C.reset}          🔄 Upgrade Konoha CLI to the latest version from npm registry.
+  ${C.cyan}vault${C.reset}             🔐 Zero-Leakage Credential Vault TUI, CLI & brokered execution (list, add, run, audit).
   ${C.cyan}version, -v${C.reset}       ✨ Display current version and check for updates from npm registry.
   ${C.cyan}webhook, webhooks${C.reset}           🔗 Manage outbound webhook integrations (Bearer, API Key, JWT).
   ${C.cyan}yamanaka${C.reset}          🎨 Generate 2D anime or 3D assets with curated studio presets.

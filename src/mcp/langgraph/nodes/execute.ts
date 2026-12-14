@@ -63,7 +63,7 @@ interface ExecuteConfig {
 
 const fs = require('fs');
 const { resolveWorkflowNodeStatus, saveWorkflowStatus } = require('../../workflow_common');
-const { globalCircuitRegistry } = require('@konoha/kernel');
+const { globalCircuitRegistry, normalizeAgentName, getActiveClient, swallow } = require('@konoha/kernel');
 const {
   superviseLifecycleStage,
   evaluateWorkerTurnAsync,
@@ -71,9 +71,8 @@ const {
   formatSteerInjectionBlock
 } = require('../../../workflow/kage-reviewer/advisor_monitor');
 const { runAkatsukiFinalGate } = require('../../../workflow/akatsuki/workflows');
+const { clearFailedGateCacheOnRemediate } = require('./remediate');
 const { runMcpAgentAsync } = require('../../memory_subagent_runner');
-const { normalizeAgentName } = require('@konoha/kernel');
-const { getActiveClient } = require('@konoha/kernel');
 const { detectActiveClient, resolveFirstSpawnClient } = require('../../client_detection');
 const { finalizeNodeResult } = require('../budget');
 const { getSliceExecutor, getSubagentSpawner } = require('../slice_executor_registry');
@@ -257,7 +256,7 @@ async function _executeTaskBranchConcurrently(
         agent?: string; model?: string; spawn_directive?: unknown; spawn_error?: unknown;
         advisor_steers_delivered?: Array<Record<string, unknown>>; langgraph?: unknown; langchain?: unknown;
       } = {};
-      try { parsedMcp = JSON.parse(rawMcp); } catch (_) { parsedMcp = {}; }
+      try { parsedMcp = JSON.parse(rawMcp); } catch (err) { swallow(err, 'execute_node:parse_raw_mcp'); parsedMcp = {}; }
       const { steers: combinedSteers, steeringDirective } = _collectDirectiveSteers(
         parsedMcp.advisor_steers_delivered,
         taskDir,
@@ -483,15 +482,12 @@ function _tryMergeActiveParallelGroup(status: ExecuteStatus): { ok: boolean; err
 }
 
 function _runMandatoryAkatsukiPreReview(status: ExecuteStatus, state: ExecuteState, taskDir: string): unknown {
-  if (state.skipAkatsukiBlueMode || status.skip_akatsuki_blue_mode) {
-    return;
-  }
+  if (state.skipAkatsukiBlueMode || status.skip_akatsuki_blue_mode) return;
   const projectPath = state.projectPath || status.project_path || process.cwd();
+  const effectiveTaskDir = taskDir || state.taskDir || status.task_dir || '';
   try {
-    runAkatsukiFinalGate(projectPath, status, {
-      taskDir: taskDir || state.taskDir || status.task_dir || null,
-      skip_if_not_applicable: false
-    });
+    if (typeof status.slop_cycles === 'number' && status.slop_cycles > 0) clearFailedGateCacheOnRemediate(status, effectiveTaskDir);
+    runAkatsukiFinalGate(projectPath, status, { taskDir: effectiveTaskDir || null, skip_if_not_applicable: false });
   } catch (err) {
     status.akatsuki_gate = {
       gate: 'akatsuki_security',

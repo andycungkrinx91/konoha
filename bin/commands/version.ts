@@ -5,12 +5,9 @@
 
 import { messageOf } from '../lib/cli_types.js';
 
-const fs = require("fs");
-const path = require("path");
-const os = require("os");
-
-const { PROJECT_ROOT, SKILLS_DB_DIR } = require("../lib/paths");
 const { C, log, header } = require("../lib/format");
+const { resolveInstalledVersion, getLatestVersion } = require('../lib/upgrade_registry');
+const { semverCompare } = require('../lib/upgrade_verify');
 
 
 function cmdVersionHelp() {
@@ -23,25 +20,6 @@ ${C.bold}USAGE${C.reset}
 ${C.bold}EXAMPLES${C.reset}
   konoha version
 `);
-}
-
-
-function resolveInstalledVersion() {
-  const candidatePkgPaths = [
-    path.join(PROJECT_ROOT, 'package.json'),
-    path.resolve(__dirname, '..', '..', '..', 'package.json'),
-    path.join(SKILLS_DB_DIR, 'package.json'),
-    path.join(os.homedir(), '.konoha', 'package.json'),
-    path.join(__dirname, '..', '..', 'package.json')
-  ];
-  for (const p of candidatePkgPaths) {
-    if (!fs.existsSync(p)) continue;
-    try {
-      const v = JSON.parse(fs.readFileSync(p, 'utf8')).version;
-      if (v) return v;
-    } catch (_) { /* intentional best-effort fallback */ }
-  }
-  return require('../lib/format').getCliVersion();
 }
 
 async function cmdVersion(args: string[] = []): Promise<void> {
@@ -60,7 +38,6 @@ async function cmdVersion(args: string[] = []): Promise<void> {
   }
 
   const { startSpinner } = require("../lib/prompt");
-  const { getLatestVersion, semverCompare } = require("./upgrade");
   const bypassCache = Array.isArray(args) && args.includes('--refresh');
   const spinner = startSpinner('Checking for latest release from npm registry...');
   try {

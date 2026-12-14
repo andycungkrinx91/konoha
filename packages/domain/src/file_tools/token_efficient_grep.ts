@@ -5,8 +5,10 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { swallow } from '@konoha/kernel';
+import { loadKernelSwallow } from '../workspace_bridge.js';
 import * as common from './common';
+
+const swallow = loadKernelSwallow();
 
 const DEFAULT_MAX_MATCHES = 20;
 const HARD_MAX_MATCHES = 50;
@@ -107,7 +109,7 @@ function _grepFileLines(
       matches.push(`[${rel}:${lineNo}] ${snippet}`);
       if (matches.length >= maxCollect) return true;
     }
-  } catch { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'token_efficient_grep#scanFile'); }
   return false;
 }
 

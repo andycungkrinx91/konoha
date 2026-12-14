@@ -58,7 +58,7 @@ function processAgentInstructions(agent: AntigravityAgentDef): string {
 
   if (agent.skills && agent.skills.length > 0) {
     const skillList = agent.skills.map((s) => `"${s}"`).join(', ');
-    const loadingInstruction = `MANDATORY FIRST ACTION before writing code: Call konoha.use_skills({ skills: [${skillList}] }) or konoha.get_skill to load your assigned domain guidelines into context. NEVER skip loading your assigned skills.`;
+    const loadingInstruction = `Load assigned skills first: konoha.use_skills({ skills: [${skillList}] }) or konoha.get_skill.`;
     const logPattern = /Log:\s*(['"])(.*?)\1\.\s*/i;
     const logMatch = instructions.match(logPattern);
     if (logMatch && logMatch.index !== undefined) {
@@ -221,7 +221,7 @@ function _removeSingleAgentDir(resolvedBase: string, name: string): void {
   if (!agentDir.startsWith(resolvedBase + path.sep) || !fs.existsSync(agentDir)) return;
   try {
     fs.rmSync(agentDir, { recursive: true, force: true });
-  } catch { /* intentional best-effort fallback */ }
+  } catch (err) { canonicalAgents.swallow(err, 'antigravity_agents:removeSingleAgentDir'); }
 }
 
 function removeAntigravityAgents(options: { home?: string } = {}): void {

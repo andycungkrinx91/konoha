@@ -7,14 +7,86 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import platform = require('@konoha/kernel');
+import {
+  isProtectedKonohaHomeRelative,
+  stripWinExtendedPrefix
+} from '@konoha/primitives';
+import { loadWorkspacePackage } from './workspace_pkg';
+
+function normPath(p: string): string {
+  if (!p) return p;
+  const cleaned = stripWinExtendedPrefix(path.normalize(stripWinExtendedPrefix(p)));
+  return process.platform === 'win32' ? cleaned.toLowerCase() : cleaned;
+}
+
+function expandUser(rawPath: string): string {
+  if (!rawPath || !rawPath.startsWith('~')) return rawPath;
+  if (rawPath === '~') return os.homedir();
+  if (rawPath.startsWith('~/') || rawPath.startsWith('~\\')) {
+    return path.join(os.homedir(), rawPath.slice(2));
+  }
+  return rawPath;
+}
+
+function primitiveUriToPath(uri: unknown): string | null {
+  if (!uri || typeof uri !== 'string') return null;
+  let p = uri;
+  if (uri.startsWith('file://')) {
+    try {
+      const url = new URL(uri);
+      const decodedPath = decodeURIComponent(url.pathname);
+      p = url.host ? `//${url.host}${decodedPath}` : decodedPath;
+    } catch {
+      p = uri.replace(/^file:\/\//, '');
+    }
+  } else if (uri.startsWith('file:/')) {
+    try {
+      p = decodeURIComponent(uri.slice(5));
+    } catch {
+      p = uri.slice(5);
+    }
+  }
+  if (process.platform === 'win32' && /^\/[A-Za-z]:/.test(p)) {
+    p = p.slice(1);
+  }
+  if (process.platform === 'win32') {
+    p = stripWinExtendedPrefix(p);
+  }
+  return path.normalize(p);
+}
+
+const { swallow } = loadWorkspacePackage<{ swallow: <T>(err: T, site: string) => T }>(
+  '@konoha/kernel/swallowed_error',
+  'kernel'
+);
+
+type CommonFileToolsMod = typeof import('./file_tools/common');
+let _commonMod: CommonFileToolsMod | null = null;
+function _getCommon(): CommonFileToolsMod {
+  if (!_commonMod) _commonMod = require('./file_tools/common') as CommonFileToolsMod;
+  return _commonMod;
+}
+
+type RuntimeStateMod = { getActiveClient: () => string | null; setWorkspaceRoot: (root: string | null) => void };
+let _runtimeStateMod: RuntimeStateMod | null | undefined = undefined;
+function _getRuntimeState(): RuntimeStateMod | null {
+  if (_runtimeStateMod === undefined) {
+    try {
+      _runtimeStateMod = loadWorkspacePackage<RuntimeStateMod>('@konoha/kernel/runtime_state', 'kernel');
+    } catch (err) {
+      swallow(err, 'file_tools_router_paths:runtime_state');
+      _runtimeStateMod = null;
+    }
+  }
+  return _runtimeStateMod;
+}
 
 // Support both dev (require bin/lib/paths) and deployed (~/.konoha/) contexts.
 interface DevPaths {
   PROJECT_ROOT: string;
 }
 const devPaths = (() => {
-  try { return require('../bin/lib/paths') as DevPaths; } catch (err) { platform.swallow(err, 'file_tools_router_paths:dev_paths'); return null; }
+  try { return require('../bin/lib/paths') as DevPaths; } catch (err) { swallow(err, 'file_tools_router_paths:dev_paths'); return null; }
 })();
 
 type AnyRec = Record<string, unknown>;
@@ -23,21 +95,58 @@ type AnyRec = Record<string, unknown>;
 // This ensures the MCP server can work on workspace-internal paths
 // even when the IDE workspace is something else (e.g. a brain/session dir).
 const _resolveHomeDir = (): string => process.env.HOME || process.env.USERPROFILE || os.homedir();
+let _cachedKonohaDirKey = '';
+let _cachedKonohaDirNorm = '';
 function _getKonohaDirNorm(): string {
   const raw = process.env.KONOHA_HOME
     ? path.resolve(process.env.KONOHA_HOME)
     : path.join(_resolveHomeDir(), '.konoha');
+  if (_cachedKonohaDirNorm && _cachedKonohaDirKey === raw) return _cachedKonohaDirNorm;
   let real: string;
   try { real = realpathOrSelf(raw); } catch { real = path.resolve(raw); }
-  return platform.normPath(platform.stripWinExtendedPrefix(real));
+  _cachedKonohaDirKey = raw;
+  _cachedKonohaDirNorm = normPath(stripWinExtendedPrefix(real));
+  return _cachedKonohaDirNorm;
+}
+
+let _cachedScratchHome = '';
+let _cachedScratchPrefixes: string[] = [];
+function _getScratchPrefixes(homeDir: string): string[] {
+  if (_cachedScratchHome === homeDir && _cachedScratchPrefixes.length > 0) {
+    return _cachedScratchPrefixes;
+  }
+  _cachedScratchHome = homeDir;
+  _cachedScratchPrefixes = [
+    path.join(homeDir, '.gemini'),
+    path.join(homeDir, '.claude'),
+    path.join(homeDir, '.cursor'),
+    path.join(homeDir, '.vscode'),
+    path.join(homeDir, '.openai'),
+    path.join(homeDir, '.windsurf'),
+    path.join(homeDir, '.commandcode'),
+    path.join(homeDir, '.opencode'),
+    path.join(homeDir, '.config'),
+    path.join(homeDir, '.codex'),
+    path.join(homeDir, '.agents'),
+    path.join(homeDir, '.claude.json'),
+    path.join(homeDir, '.pi'),
+    path.join(homeDir, '.omp')
+  ].map((d) => normPath(stripWinExtendedPrefix(realpathOrSelf(d))));
+  return _cachedScratchPrefixes;
 }
 
 // In dev mode (running from the source repo rather than ~/.konoha/), the
 // repository root is also an allowed root so tests and local dev against the
 // repo itself are not rejected by the workspace guard.
-const DEV_PROJECT_ROOT_NORM = devPaths
-  ? platform.normPath(platform.stripWinExtendedPrefix(realpathOrSelf(devPaths.PROJECT_ROOT)))
-  : null;
+let _devProjectRootNorm: string | null | undefined = undefined;
+function _getDevProjectRootNorm(): string | null {
+  if (_devProjectRootNorm === undefined) {
+    _devProjectRootNorm = devPaths
+      ? normPath(stripWinExtendedPrefix(realpathOrSelf(devPaths.PROJECT_ROOT)))
+      : null;
+  }
+  return _devProjectRootNorm;
+}
 
 let workspaceRoot: string | null = null;
 
@@ -68,7 +177,7 @@ export function isIdeInstallationDirectory(dirPath: unknown): boolean {
       if (isIde) return true;
     }
   } catch (err) {
-    platform.swallow(err, 'file_tools_router_paths:is_ide_dir');
+    swallow(err, 'file_tools_router_paths:is_ide_dir');
   }
   return false;
 }
@@ -90,7 +199,7 @@ function _resolveAntigravityWorkspaceFromCache(cacheDir: string, convId: unknown
     const mapping = JSON.parse(fs.readFileSync(lastConvFile, 'utf8')) as AnyRec;
     return _matchConversationWorkspace(mapping, convId);
   } catch (err) {
-    platform.swallow(err, 'file_tools_router_paths:antigravity_cache');
+    swallow(err, 'file_tools_router_paths:antigravity_cache');
   }
   return null;
 }
@@ -110,10 +219,9 @@ export function detectWorkspaceRoot(): string | null {
 
   let curClient = '';
   try {
-    const runtimeState = require('@konoha/kernel') as typeof import('@konoha/kernel');
-    curClient = runtimeState.getActiveClient() || '';
+    curClient = _getRuntimeState()?.getActiveClient() || '';
   } catch (err) {
-    platform.swallow(err, 'file_tools_router_paths:active_client');
+    swallow(err, 'file_tools_router_paths:active_client');
   }
 
   if (curClient === 'antigravity') {
@@ -137,12 +245,11 @@ export function setWorkspaceRoot(root: unknown): void {
     workspaceRoot = null;
     return;
   }
-  workspaceRoot = root ? platform.stripWinExtendedPrefix(root as string) : null;
+  workspaceRoot = root ? stripWinExtendedPrefix(root as string) : null;
   try {
-    const runtimeState = require('@konoha/kernel') as typeof import('@konoha/kernel');
-    runtimeState.setWorkspaceRoot(workspaceRoot);
+    _getRuntimeState()?.setWorkspaceRoot(workspaceRoot);
   } catch (err) {
-    platform.swallow(err, 'file_tools_router_paths:set_workspace_root');
+    swallow(err, 'file_tools_router_paths:set_workspace_root');
   }
 }
 
@@ -160,7 +267,7 @@ export function getWorkspaceRoot(): string | null {
       ws = !isIdeInstallationDirectory(cwd) ? cwd : _resolveHomeDir();
     }
   }
-  return ws ? platform.stripWinExtendedPrefix(ws) : ws;
+  return ws ? stripWinExtendedPrefix(ws) : ws;
 }
 
 // Extra project roots an operator opted into, path.delimiter-separated in
@@ -175,11 +282,11 @@ function getAllowedRoots(): string[] {
     if (!entry) continue;
     let real: string;
     try {
-      real = fs.realpathSync(path.resolve(platform.expandUser(entry)));
+      real = fs.realpathSync(path.resolve(expandUser(entry)));
     } catch {
       continue; // An entry that does not exist authorizes nothing.
     }
-    roots.push(platform.normPath(platform.stripWinExtendedPrefix(real)));
+    roots.push(normPath(stripWinExtendedPrefix(real)));
   }
   return roots;
 }
@@ -187,12 +294,11 @@ function getAllowedRoots(): string[] {
 // Shared symlink + ancestor resolution lives in ./file_tools/common so
 // symlinked workspaces and dangling symlink escapes behave identically.
 function realpathOrSelf(target: string): string {
-  const common = require('./file_tools/common') as typeof import('./file_tools/common');
-  return common.realpathOrSelf(target);
+  return _getCommon().realpathOrSelf(target);
 }
 
 export function uriToPath(uri: string): string {
-  const decoded = platform.uriToPath(uri);
+  const decoded = primitiveUriToPath(uri);
   if (decoded === null) throw new Error('file URI could not be resolved to a path');
   return decoded;
 }
@@ -206,7 +312,7 @@ export function resolveInputPath(rawPath: unknown): string {
   if (!p || typeof p !== 'string') {
     throw new Error('path is required');
   }
-  const expanded = platform.expandUser(p);
+  const expanded = expandUser(p);
   const base = getWorkspaceRoot() || process.cwd();
   const resolved = path.isAbsolute(expanded)
     ? path.resolve(expanded)
@@ -217,8 +323,8 @@ export function resolveInputPath(rawPath: unknown): string {
   } catch {
     real = realpathOrSelf(resolved);
   }
-  real = platform.stripWinExtendedPrefix(real);
-  assertWithinAllowed(real);
+  real = stripWinExtendedPrefix(real);
+  assertWithinAllowed(real, true);
   return real;
 }
 
@@ -227,11 +333,13 @@ export function resolveInputPath(rawPath: unknown): string {
  * or inside any IDE agent scratch directory (~/.gemini/, ~/.claude/,
  * ~/.cursor/, etc).
  */
-export function assertWithinAllowed(resolvedPath: string): void {
-  const { isTrustedKonohaTaskReadPath, assertNotSecretPath } = require('./file_tools/common') as typeof import('./file_tools/common');
-  const pathNorm = platform.normPath(resolvedPath);
-  const realResolved = platform.stripWinExtendedPrefix(realpathOrSelf(resolvedPath));
-  const realNorm = platform.normPath(realResolved);
+export function assertWithinAllowed(resolvedPath: string, alreadyCanonical = false): void {
+  const { isTrustedKonohaTaskReadPath, assertNotSecretPath } = _getCommon();
+  const pathNorm = normPath(resolvedPath);
+  const realResolved = alreadyCanonical
+    ? resolvedPath
+    : stripWinExtendedPrefix(realpathOrSelf(resolvedPath));
+  const realNorm = alreadyCanonical ? pathNorm : normPath(realResolved);
 
   // Explicit block for IDE binary installation directory
   if (
@@ -264,14 +372,20 @@ export function assertWithinAllowed(resolvedPath: string): void {
     return rel !== '..' && !rel.startsWith('..' + path.sep) && !rel.startsWith('../') && !path.isAbsolute(rel);
   };
 
-  // Konoha install directory — always allowed (resolved dynamically for KONOHA_HOME)
+  // Konoha install directory — always allowed for managed resources (tmp, tasks, skills),
+  // but deny vault/db/key/config secrets even when KONOHA_HOME uses a custom directory name.
   const konohaDirNorm = _getKonohaDirNorm();
   if (containedIn(konohaDirNorm, realNorm)) {
+    const relKonoha = path.relative(konohaDirNorm, realNorm);
+    if (isProtectedKonohaHomeRelative(relKonoha)) {
+      throw new Error(`Access to secret or credential file is forbidden: ${resolvedPath}`);
+    }
     return;
   }
 
   // Dev repository root (source checkout) — allowed in dev mode only
-  if (DEV_PROJECT_ROOT_NORM && containedIn(DEV_PROJECT_ROOT_NORM, realNorm)) {
+  const devRootNorm = _getDevProjectRootNorm();
+  if (devRootNorm && containedIn(devRootNorm, realNorm)) {
     return;
   }
 
@@ -280,23 +394,7 @@ export function assertWithinAllowed(resolvedPath: string): void {
   //    output files written by agent sub-sessions (e.g. Gemini brain/,
   //    Claude sessions, Cursor .md files).
   const HOME3 = _resolveHomeDir();
-  const SCRATCH_PREFIXES = [
-    path.join(HOME3, '.gemini'),
-    path.join(HOME3, '.claude'),
-    path.join(HOME3, '.cursor'),
-    path.join(HOME3, '.vscode'),
-    path.join(HOME3, '.openai'),
-    path.join(HOME3, '.windsurf'),
-    path.join(HOME3, '.commandcode'),
-    path.join(HOME3, '.opencode'),
-    path.join(HOME3, '.config'),
-    path.join(HOME3, '.codex'),
-    path.join(HOME3, '.agents'),
-    path.join(HOME3, '.claude.json'),
-    path.join(HOME3, '.pi'),
-    path.join(HOME3, '.omp'),
-  ].map((d) => platform.normPath(platform.stripWinExtendedPrefix(realpathOrSelf(d))));
-  for (const p of SCRATCH_PREFIXES) {
+  for (const p of _getScratchPrefixes(HOME3)) {
     if (containedIn(p, realNorm)) {
       return;
     }
@@ -307,8 +405,8 @@ export function assertWithinAllowed(resolvedPath: string): void {
   if (!workspace) {
     throw new Error('Workspace root is not configured; refusing fail-open file access.');
   }
-  const wsReal = platform.stripWinExtendedPrefix(realpathOrSelf(path.resolve(workspace)));
-  const wsNorm = platform.normPath(wsReal);
+  const wsReal = stripWinExtendedPrefix(realpathOrSelf(path.resolve(workspace)));
+  const wsNorm = normPath(wsReal);
 
   // Enforce containment strictly on realNorm so symlinks inside the workspace
   // cannot escape outside wsNorm (macOS /var -> /private/var still matches

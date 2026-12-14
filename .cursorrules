@@ -14,12 +14,13 @@ alwaysApply: true
 - **@anbu**: Backend, DevOps & Bug Fixing
 - **@tokubetsu-jonin**: Technical Writing & Scribe
 - **@akatsuki**: Red-Team & Blue-Team Security Specialist
+- **@yamanaka**: 2D & 3D Generative Art & Spatial Specialist
 
 ## Safety Guardrails
 NEVER run destructive commands (`rm -rf`, `DROP`, `git reset`) or view secrets (`.env*`).
 
 <!-- KONOHA-CONTRACT-START -->
-## Konoha runtime contract (2.2.26)
+## Konoha runtime contract (2.2.33)
 main agent on Cursor IDE/CLI.
 - **Scope**: activate on `/konoha` or `/@<ninja>` (sticky in session); else normal assistant.
 - **Konoha is mandatory**: `find_skill`/`get_skill`; no raw cat/grep.

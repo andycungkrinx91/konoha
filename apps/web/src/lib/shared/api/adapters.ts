@@ -17,7 +17,8 @@ import type {
   SkillRecord,
   SystemMetricsResponse,
   TaskRecord,
-  AgentSummary
+  AgentSummary,
+  VersionStatusSnapshot
 } from './contracts.ts';
 
 function readEnvApiBase(): string {
@@ -77,7 +78,9 @@ export function createKonohaApiAdapter(transport: ApiTransport, baseUrl?: string
         transport.post(path('/api/v1/auth/change-password'), { current_password, new_password })
     },
     system: {
-      metrics: () => transport.get<SystemMetricsResponse>(path('/api/v1/system/metrics'))
+      metrics: () => transport.get<SystemMetricsResponse>(path('/api/v1/system/metrics')),
+      version: (refresh = false) =>
+        transport.get<VersionStatusSnapshot>(path(refresh ? '/api/v1/version?refresh=1' : '/api/v1/version'))
     },
     sdlc: {
       updateConfig: (payload: SdlcConfigPayload) => transport.post(path('/api/v1/sdlc/config'), payload)

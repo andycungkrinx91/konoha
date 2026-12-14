@@ -42,19 +42,50 @@ interface RebuildFtsResult {
   tables: string[];
 }
 
+const SQLITE_HEADER_MAGIC = 'SQLite format 3\0';
+
+function _hasValidSqliteHeader(filePath: string): { valid: boolean; reason?: string } {
+  try {
+    const stat = fs.statSync(filePath);
+    if (stat.size < 100) {
+      return { valid: false, reason: `file smaller than 100-byte SQLite header (${stat.size} bytes)` };
+    }
+    const fd = fs.openSync(filePath, 'r');
+    const headerBuf = Buffer.alloc(16);
+    try {
+      fs.readSync(fd, headerBuf, 0, 16, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (headerBuf.toString('utf8', 0, 16) !== SQLITE_HEADER_MAGIC) {
+      return { valid: false, reason: 'missing SQLite format 3 header magic' };
+    }
+    return { valid: true };
+  } catch (err) {
+    return { valid: false, reason: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 function _migrateLegacySkillsDb(dir: string, targetPath: string): void {
   if (fs.existsSync(targetPath)) return;
   const legacyPath = path.join(dir, 'skills.db');
   if (!fs.existsSync(legacyPath)) return;
+  const headerCheck = _hasValidSqliteHeader(legacyPath);
+  if (!headerCheck.valid) {
+    process.stderr.write(
+      `[konoha db] Warning: skipping corrupt legacy skills.db at ${legacyPath} (${headerCheck.reason || 'invalid SQLite header'}).\n`
+    );
+    return;
+  }
   try {
     fs.copyFileSync(legacyPath, targetPath);
     if (fs.existsSync(legacyPath + '-wal')) {
-      try { fs.copyFileSync(legacyPath + '-wal', targetPath + '-wal'); } catch (_) { /* intentional best-effort fallback */ }
+      try { fs.copyFileSync(legacyPath + '-wal', targetPath + '-wal'); } catch (err) { swallow(err, 'db#migrateLegacyWal'); }
     }
     if (fs.existsSync(legacyPath + '-shm')) {
-      try { fs.copyFileSync(legacyPath + '-shm', targetPath + '-shm'); } catch (_) { /* intentional best-effort fallback */ }
+      try { fs.copyFileSync(legacyPath + '-shm', targetPath + '-shm'); } catch (err) { swallow(err, 'db#migrateLegacyShm'); }
     }
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'db#migrateLegacySkillsDb'); }
 }
 
 function _loadVectorSearchExtension(db: Database): void {
@@ -68,7 +99,7 @@ function _loadVectorSearchExtension(db: Database): void {
     if (enabled && typeof vectorSearch.loadVectorExtension === 'function') {
       vectorSearch.loadVectorExtension(db);
     }
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'db#loadVectorSearchExtension'); }
 }
 
 /**
@@ -213,7 +244,9 @@ function _hasBalancedParens(text: string): boolean {
   return depth === 0;
 }
 
-function sanitizeFts5Query(query: unknown): string {
+const FTS5_OPERATORS = new Set(['AND', 'OR', 'NOT']);
+
+function sanitizeFts5Query(query: unknown, options?: { exactPhraseBoost?: boolean }): string {
   if (!query || typeof query !== 'string') return '';
   let q = query.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
   const nears: string[] = [];
@@ -241,6 +274,14 @@ function sanitizeFts5Query(query: unknown): string {
 
   const words = q.trim().split(/\s+/).filter(Boolean);
   const sanitizedWords = words.map((_, i) => _sanitizeWord(words, i));
+  if (
+    options?.exactPhraseBoost
+    && nears.length === 0
+    && sanitizedWords.length >= 2
+    && sanitizedWords.every((w) => !FTS5_OPERATORS.has(w) && /^[\p{L}\p{N}_]+$/u.test(w))
+  ) {
+    return `"${sanitizedWords.join(' ')}"* OR ${sanitizedWords.map((t) => `"${t}"*`).join(' OR ')}`;
+  }
   return sanitizedWords.join(' ');
 }
 
@@ -263,19 +304,19 @@ function rebuildAllFts(conn: Database | null = null): RebuildFtsResult {
     try {
       activeConn.exec("INSERT INTO skills_fts(skills_fts) VALUES('rebuild')");
       rebuiltTables.push('skills_fts');
-    } catch (_) { /* skills_fts may not exist yet */ }
+    } catch (err) { swallow(err, 'db#rebuildSkillsFts'); }
     try {
       activeConn.exec("INSERT INTO persona_memories_fts(persona_memories_fts) VALUES('rebuild')");
       rebuiltTables.push('persona_memories_fts');
-    } catch (_) { /* persona_memories_fts may not exist yet */ }
+    } catch (err) { swallow(err, 'db#rebuildPersonaMemoriesFts'); }
     try {
       activeConn.exec("INSERT INTO code_chunks_fts(code_chunks_fts) VALUES('rebuild')");
       rebuiltTables.push('code_chunks_fts');
-    } catch (_) { /* code_chunks_fts may not exist yet */ }
+    } catch (err) { swallow(err, 'db#rebuildCodeChunksFts'); }
     return { rebuilt: rebuiltTables.length > 0, tables: rebuiltTables };
   } finally {
     if (shouldClose && activeConn) {
-      try { activeConn.close(); } catch (_) { /* ignore close error */ }
+      try { activeConn.close(); } catch (err) { swallow(err, 'db#rebuildFtsClose'); }
     }
   }
 }
@@ -300,7 +341,7 @@ function backupDatabase(
     if (!fs.existsSync(backupDir)) {
       fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
     } else {
-      try { fs.chmodSync(backupDir, 0o700); } catch (_) { /* ignore chmod error */ }
+      try { fs.chmodSync(backupDir, 0o700); } catch (err) { swallow(err, 'db#backupDirChmod'); }
     }
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     dest = path.join(backupDir, `konoha_backup_${timestamp}.db`);
@@ -311,7 +352,7 @@ function backupDatabase(
   if (!fs.existsSync(destDir)) {
     fs.mkdirSync(destDir, { recursive: true, mode: 0o700 });
   } else {
-    try { fs.chmodSync(destDir, 0o700); } catch (_) { /* ignore chmod error */ }
+    try { fs.chmodSync(destDir, 0o700); } catch (err) { swallow(err, 'db#destDirChmod'); }
   }
 
   if (fs.existsSync(dest) && !overwrite) {
@@ -370,7 +411,8 @@ function _getFileInodeIdentity(targetPath: string): string | null {
     const st = fs.statSync(targetPath, { throwIfNoEntry: false });
     if (!st || !st.isFile()) return null;
     return `${st.dev}:${st.ino}`;
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'db#getFileInodeIdentity');
     return null;
   }
 }

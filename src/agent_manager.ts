@@ -43,6 +43,7 @@ const {
   generateAgentsMd,
   getCliVersion,
   injectManagedConfig,
+  removeManagedConfigRegion,
   regenerateAndDeploy,
   deployProjectWorkspace
 } = agentDeployer;
@@ -192,6 +193,7 @@ export {
   generateAgentsMd,
   generateClaudeCodeMd,
   injectManagedConfig,
+  removeManagedConfigRegion,
   getCliVersion,
   parseYaml,
   stringifyYaml,

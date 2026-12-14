@@ -16,12 +16,58 @@ const WIN_EXTENDED_PREFIXES = [
   '\\??\\'
 ] as const;
 
+/** Canonical regex source matching vault files/directories inside Konoha home (`.vault*` and `vault*`). */
+export const KONOHA_VAULT_ENTRY_SOURCE = '\\.?vault[^/]*';
+
+/** Canonical matcher for dot-prefixed `.vault*` secret files (`.vault_key`, `.vault_key.dpapi`, `.vault_passphrase.json`, `.vault_key_mode.json`, `.vault_key.bak`, `.vault_passphrase.json.bak`). */
+export const DOT_VAULT_FILE_RE = /^\.vault[^/]*$/i;
+
+const KONOHA_HOME_PROTECTED_RE = new RegExp(
+  `^(?:(?:config\\.json|\\.session_token)(?:\\/|$)|keys(?:\\/|$)|${KONOHA_VAULT_ENTRY_SOURCE}(?:\\/|$)|[^/]*\\.db(?:[-.]|$))`,
+  'i'
+);
+
+/** Return true when a path relative to `~/.konoha` / `KONOHA_HOME` targets protected vault, key, DB, or config files. */
+export function isProtectedKonohaHomeRelative(relPath: string): boolean {
+  const rel = relPath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+  if (!rel) return false;
+  return KONOHA_HOME_PROTECTED_RE.test(rel);
+}
+
 const SECRET_PART_PATTERNS: readonly RegExp[] = [
   /^\.env(?:\.|$)/i,
   /^secrets\.(?:ya?ml|json|toml|ini|env)$/i,
-  /\.(?:tfvars|pem|key|p12|pfx)$/i,
-  /^id_(?:rsa|ed25519|ecdsa|dsa)(?:\..*)?$/i,
-  /^credentials(?:\.(?:json|ya?ml|toml|ini|txt|env|bak))?$/i
+  /\.(?:tfvars|pem|key|p12|pfx|jks|keystore|p8|ppk|ovpn)$/i,
+  /^id_(?:rsa|ed25519|ecdsa|dsa)(?:$|\.(?!pub$).*)/i,
+  /^credentials(?:\.(?:json|ya?ml|toml|ini|txt|env|bak))?$/i,
+  /^konoha\.db(?:[-.].*)?$/i,
+  /\.db\.backup/i,
+  /^kubeconfig(?:\..+)?$/i,
+  /\.kubeconfig$/i,
+  DOT_VAULT_FILE_RE
+];
+
+const SECRET_EXACT_NAMES = new Set<string>([
+  '.npmrc',
+  '.netrc',
+  '.git-credentials',
+  '.pypirc',
+  '.vault_key',
+  '.vault_salt',
+  '.session_token'
+]);
+
+const SECRET_PATH_PATTERNS: readonly RegExp[] = [
+  new RegExp(
+    `(?:^|\\/)\\.konoha\\/(?:keys(?:\\/|$)|${KONOHA_VAULT_ENTRY_SOURCE}(?:\\/|$)|\\.session_token(?:\\/|$)|config\\.json(?:\\/|$)|[^/]*\\.db(?:[^/]*)(?:\\/|$))`,
+    'i'
+  ),
+  /(?:^|\/)\.kube\/config(?:\/|$)/i,
+  /(?:^|\/)\.aws(?:\/|$)/i,
+  /(?:^|\/)\.docker\/config\.json(?:\/|$)/i,
+  /(?:^|\/)\.gnupg(?:\/|$)/i,
+  /(?:^|\/)\.config\/(?:gh|gcloud)(?:\/|$)/i,
+  /(?:^|\/)proc\/(?:self|\d+)\/environ(?:\/|$)/i
 ];
 
 /** Strip Windows extended-length (`\\?\`, `//?/`, `\??\`) path prefixes. */
@@ -44,18 +90,26 @@ export function hasPathTraversalSegment(rawPath: unknown): boolean {
   return /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(rawPath);
 }
 
-/** Return true when any path segment names a credential, private key, or `.env` file. */
+/** Return true when any path or segment names a vault, credential, private key, or `.env` file. */
 export function isSecretFilePath(rawPath: unknown): boolean {
   if (typeof rawPath !== 'string') return false;
-  const cleaned = stripWinExtendedPrefix(rawPath).trim().replace(/\\/g, '/');
+  const cleaned = stripWinExtendedPrefix(rawPath).trim().replace(/\\/g, '/').replace(/\/+/g, '/');
   if (!cleaned) return false;
-  if (/(?:^|\/)\.konoha\/keys(?:\/|$)/i.test(cleaned)) return true;
 
-  const parts = cleaned.split('/').filter(Boolean);
-  for (const part of parts) {
-    const lower = part.toLowerCase();
-    if (lower === '.npmrc' || lower === '.netrc') return true;
-    if (SECRET_PART_PATTERNS.some((pattern) => pattern.test(lower))) return true;
+  const collapsedSegs = normalizePosixSegments(cleaned);
+  const collapsed = (cleaned.startsWith('/') ? '/' : '') + collapsedSegs.join('/');
+  const candidates = collapsed && collapsed !== cleaned ? [cleaned, collapsed] : [cleaned];
+
+  for (const candidate of candidates) {
+    if (SECRET_PATH_PATTERNS.some((pattern) => pattern.test(candidate))) return true;
+    if (/(?:^|\/)\.ssh(?:\/|$)/i.test(candidate) && !/\.pub$/i.test(candidate)) return true;
+
+    const parts = candidate.split('/').filter(Boolean);
+    for (const part of parts) {
+      const lower = part.toLowerCase();
+      if (SECRET_EXACT_NAMES.has(lower)) return true;
+      if (SECRET_PART_PATTERNS.some((pattern) => pattern.test(lower))) return true;
+    }
   }
   return false;
 }

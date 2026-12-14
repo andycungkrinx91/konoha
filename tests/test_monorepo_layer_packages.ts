@@ -149,18 +149,31 @@ function compileBuildPackages() {
   const buildTargets = [...EXPECTED_PACKAGES, ...EXPECTED_APPS].filter((item) => item.hasBuild);
   for (const target of buildTargets) {
     const cfgPath = path.join(ROOT, target.relDir, 'tsconfig.build.json');
-    const res = spawnSync(process.execPath, [TSC, '-p', cfgPath], {
-      cwd: path.join(ROOT, target.relDir),
-      encoding: 'utf8',
-      timeout: 120000
-    });
-    assert.strictEqual(res.status, 0, `${target.relDir} failed tsc -p tsconfig.build.json:\n${res.stdout}\n${res.stderr}`);
+    const tmpOutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-tsc-out-'));
+    try {
+      const res = spawnSync(process.execPath, [TSC, '-p', cfgPath, '--outDir', tmpOutDir], {
+        cwd: path.join(ROOT, target.relDir),
+        encoding: 'utf8',
+        timeout: 120000
+      });
+      assert.strictEqual(
+        res.status,
+        0,
+        `${target.relDir} failed tsc -p tsconfig.build.json --outDir <tmp>:\n${res.stdout}\n${res.stderr}`
+      );
+      const emittedIndex = path.join(tmpOutDir, 'index.js');
+      const emittedDts = path.join(tmpOutDir, 'index.d.ts');
+      assert.ok(fs.existsSync(emittedIndex), `missing isolated compiled output: ${target.relDir} -> index.js`);
+      assert.ok(fs.existsSync(emittedDts), `missing isolated type declaration: ${target.relDir} -> index.d.ts`);
+    } finally {
+      rmSyncWithRetry(tmpOutDir, { recursive: true, force: true });
+    }
     const distIndex = path.join(ROOT, target.relDir, 'dist', 'index.js');
     const distDts = path.join(ROOT, target.relDir, 'dist', 'index.d.ts');
-    assert.ok(fs.existsSync(distIndex), `missing compiled output: ${target.relDir}/dist/index.js`);
-    assert.ok(fs.existsSync(distDts), `missing type declaration: ${target.relDir}/dist/index.d.ts`);
+    assert.ok(fs.existsSync(distIndex), `missing prebuilt live output: ${target.relDir}/dist/index.js`);
+    assert.ok(fs.existsSync(distDts), `missing prebuilt live type declaration: ${target.relDir}/dist/index.d.ts`);
   }
-  console.log(`  ok   compiled ${buildTargets.length} workspace packages/apps cleanly via tsconfig.build.json`);
+  console.log(`  ok   compiled ${buildTargets.length} workspace packages/apps cleanly into isolated temp outDirs`);
 }
 
 function checkPrimitivesHardening() {

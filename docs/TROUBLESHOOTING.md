@@ -340,7 +340,7 @@ Run it to pick up ranked FTS5 search and reranking; it is not required for the s
    ```powershell
    '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | node $env:USERPROFILE\.konoha\file_tools_launcher.js
    ```
-   Expected: JSON listing **58 canonical tools**.
+   Expected: JSON listing **60 canonical tools**.
 
 5. **Restart Cursor** after repair.
 
@@ -527,7 +527,7 @@ chmod 644 ~/.konoha/konoha.db
 - **Cause**: The client's `konoha` MCP entry pointed at `~/.konoha/server.js`, whose tool manifest advertises the bounded file tools but whose dispatcher did not implement them (they live in `file_tools_router.js`). Pi's initial registration hit exactly this.
 - **Fix**: Two-layer:
   1. `src/mcp/tool_dispatch.ts` now delegates the six bounded file tools to `file_tools_router.dispatchTool`, so `server.js` serves every tool it advertises (verified live via JSON-RPC).
-  2. `src/pi_manager.ts` registers Pi's `konoha` entry against `~/.konoha/file_tools_launcher.js` (the same topology as Antigravity/Cursor/Claude Code), which serves all 58 canonical tools.
+  2. `src/pi_manager.ts` registers Pi's `konoha` entry against `~/.konoha/file_tools_launcher.js` (the same topology as Antigravity/Cursor/Claude Code), which serves all 60 canonical tools.
 - **If it persists**: re-run `konoha init --client=pi` (or `konoha init --client=all`), fully restart the client, and verify `~/.pi/agent/mcp.json` (or the client's MCP config) points `konoha` at `file_tools_launcher.js`.
 
 ---
@@ -580,13 +580,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
     identical project hashes for different projects.
   - **Fix**: resolve real paths before comparing — `src/mcp/build_spec_common.ts` applies `fs.realpathSync` to both the
     workspace and `~/.konoha` before building `allowedRoots`. Anything comparing `HOME`-derived paths must do the same.
-* **Blender toolchain install stops at `Manual Install Required`**: Blender publishes macOS builds only as a `.dmg`,
-  which the installer does not mount. This is reported, not swallowed: the progress stage is `Manual Install Required`
-  with `brew install --cask blender` in its detail, `installBlender` returns `{ success: false, reason:
-  'manual-install-required' }`, and `installAllTools` pushes that reason into `errors[]` so `/3d/setup` returns
-  `success: false` instead of a clean report. `dcc-mcp-blender` does not install alongside it — `installDccMcpBlender`
-  requires a working Blender and reports `Blender must be installed first`.
-  - **Fix**: `brew install --cask blender`, then re-run the toolchain check from `/3d/setup` or `konoha doctor`.
+* **Headless Forma 3D 3D Toolchain & Pure-Script Studio (Zero Blender)**: Legacy Blender LTS / `dcc-mcp-blender` installation is retired. `konoha init`, `/3d/setup`, and `/yamanaka` run **headless Forma 3D** (`forma-3d` / `forma-mcp`) and **Pure-Script 2D/3D Studio** (`Three.js` + `Manifold-3D`) with zero manual `.dmg` mounts or Blender binary dependencies. Check toolchain health via `/3d/setup` or `konoha doctor`.
 * **`EACCES` on `~/.konoha` after a GUI install**: a daemon started from a terminal inherits that shell's TCC grants, so
   the same command may succeed in Terminal and fail from a launch agent. Check with `ls -leO@ ~/.konoha`.
 
@@ -646,11 +640,11 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
 * **`The value of "timeout" is out of range. It must be an unsigned integer. Received NaN` on `konoha migrate --rebuild-embeddings` (`v2.2.3`)**:
   - **Symptom**: Running `konoha migrate --rebuild-embeddings` or `konoha embed` aborts with `✗ Migration failed: The value of "timeout" is out of range. It must be an unsigned integer. Received NaN` followed by `↯ Migration timed out; run "konoha migrate" again to finish remaining references.`
   - **Reason**: `MIGRATION_TIMEOUT_MS` was omitted from the exports of `bin/lib/paths.ts`, evaluating to `undefined` in `bin/commands/migrate.ts`. The expression `Math.max(MIGRATION_TIMEOUT_MS, 300000)` produced `NaN`, causing Node.js `child_process.spawnSync` to throw `ERR_OUT_OF_RANGE`.
-  - **Fix**: Resolved in `v2.2.3` by exporting `MIGRATION_TIMEOUT_MS = 180000` from `bin/lib/paths.ts` and adding defensive normalization (`Number.isFinite(raw) && raw > 0 ? raw : 180000`) across `migrate.js`, `init.js`, `doctor.js`, and `runtime.js`, allocating 600s for dense vector embedding generation. The hardcoded 180000 literal is superseded in 2.2.20: `MIGRATION_TIMEOUT_MS` now resolves from `install_build_migrate_timeout_ms` (900000 ms default) through `bin/lib/config_defaults.ts`.
+  - **Fix**: Resolved in `v2.2.3` by exporting `MIGRATION_TIMEOUT_MS = 180000` from `bin/lib/paths.ts` and adding defensive normalization (`Number.isFinite(raw) && raw > 0 ? raw : 180000`) across `migrate.js`, `init.js`, `doctor.js`, and `runtime.js`, allocating 600s for dense vector embedding generation. The hardcoded 180000 literal is superseded in 2.2.32: `MIGRATION_TIMEOUT_MS` and `DEFAULT_MIGRATION_TIMEOUT_MS` now resolve from `install_build_migrate_timeout_ms` (`1800000` ms / `1800 s` default) through `bin/lib/config_defaults.ts`.
 * **`↯ Migration timed out; run "konoha migrate" again to finish remaining references` on a large skill tree**:
-  - **Symptom**: `konoha migrate`, `konoha embed`, or the migrate stage of `konoha upgrade` stops partway and asks to be re-run, even though the surrounding step waited 15 minutes.
-  - **Reason**: the embedding pass inside `src/migrate.ts` had its own 300 s cap, independent of the caller's `INSTALL_BUILD_MIGRATE_TIMEOUT_MS` (900000 ms). A caller waiting 900 s still saw the embedding stage truncated at 300 s, so the tail of the reference set was deferred.
-  - **Fix**: in 2.2.20 the pass defaults to 900 s. On a slow or loaded machine, raise it with `KONOHA_MIGRATE_TIME_BUDGET=1800 konoha migrate` (the embedding pass reads that variable directly). `konoha migrate` is resumable: it indexes only what is missing, so re-running continues rather than restarting.
+  - **Symptom**: `konoha migrate`, `konoha embed`, or the migrate stage of `konoha upgrade` stops partway and asks to be re-run, even though the surrounding step waited 15–30 minutes.
+  - **Reason**: earlier releases capped the embedding pass below `INSTALL_BUILD_MIGRATE_TIMEOUT_MS` (`1800000` ms), or stalled inside long ONNX inference passes without batched progress yielding.
+  - **Fix**: in 2.2.32+ the default migration/upgrade timeout budget is `1800 s` (`1800000` ms) and `konoha embed` enforces a bounded ONNX worker timeout (`EmbedOptions.chunkTimeoutMs`). On an especially slow or large tree, override with `KONOHA_MIGRATE_TIME_BUDGET=1800 konoha migrate`; `konoha migrate` is resumable and indexes only missing chunks.
 
 * **Severe Token-Burn on Website & Mockup Build Requests (`build_from_text` / `build_from_source`)**:
   - **Symptom**: A single call to `build_from_text` or `build_from_source` returned over 100 KB (~26,000 tokens), causing context overflow and burning API quotas.
@@ -967,6 +961,26 @@ If running `get_file_structure` with `{"dir_path": "."}` on Windows outputs IDE 
 3. **Browser Does Not Launch Automatically**:
    - Navigate to `http://127.0.0.1:1404/` manually; `konoha ui start` opens it unless `--no-open` is passed.
    - On Windows, detached daemon execution uses `cmd.exe /c start ""` with `windowsHide: true`.
+
+---
+
+### 🔐 Zero-Leakage Credential Vault Issues
+
+1. **`VAULT_LOCKED` when calling `vault_run` or `konoha vault` operations**:
+   - **Cause**: Passphrase mode is active and the RAM KEK has not been unlocked yet, or the auto-lock TTL expired and wiped the key from memory.
+   - **Fix**: Run `konoha vault unlock` in an interactive terminal or click **Unlock Vault** on `http://127.0.0.1:1404/vault`.
+
+2. **`VAULT_HITL_REQUIRED` blocks an agent `vault_run` call**:
+   - **Cause**: The credential uses `approval_mode = always_ask` or matches a `vault_policies` rule with `require_hitl = 1`.
+   - **Fix**: Approve or deny the live request from the floating Vault HITL toast or `/vault` → **Pending Approvals** tab in the Web UI. To adjust recurring rules, run `konoha vault policy set <alias> --approval policy --tools <csv> --hosts <csv>`.
+
+3. **`403 Forbidden` on `/api/v1/vault/*` with `~/.konoha/.session_token`**:
+   - **Cause**: Vault HTTP endpoints require a live browser login session cookie plus `X-Konoha-Web-Token` CSRF header; `.session_token`-only bearer calls are rejected intentionally so local coding agents cannot call Vault management APIs.
+   - **Fix**: Sign in at `http://127.0.0.1:1404/` in a browser and manage credentials from `/vault`, or use `konoha vault` from your own interactive terminal.
+
+4. **`Crypto vault key unavailable or corrupted` after losing `.vault_key` or `.vault_salt`**:
+   - **Cause**: `vault_credentials` holds `enc:v3:` ciphertexts, so Konoha fails closed instead of silently generating a new key that would render existing rows unreadable.
+   - **Fix**: Restore the paired database and key sidecars from backup via `konoha db restore <backup.db> --force`, then verify with `konoha vault doctor`.
 
 ---
 

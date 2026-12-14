@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **This file is a versioned verification log, not a live test plan.** Only the sections for the current release are instructions; every other section records what was run at the time, against the code as it was then. A row that cites `agent-browser` or the Docker browser workspace is history — both were retired in 2.2.23 and headed QA now runs the host's own Playwright. Read a `PASS` from an older section as evidence about that release, never as validation of the current tree.
 
-Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.32). This checklist defines the mandatory QA verification sections:
+Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.33). This checklist defines the mandatory QA verification sections:
 1. **Section 1: TUI & CLI Subsystem Verification** (Terminal UI, subcommands, flags, edge cases, symlink safety, and runtime error parity).
 2. **Section 2: Web UI & Browser Automation QA** (Playwright test suite, Playwright flow verification, SvelteKit application tabs, responsive layout, theme toggle, and token-safe execution).
 
@@ -18,7 +18,7 @@ Every command must execute with clean output, valid exit codes (0 for success, n
 | Command | Subcommands / Flags | Expected Behavior | Verification Status |
 | :--- | :--- | :--- | :--- |
 | `konoha` | (bare invocation) | Renders Kyubi ASCII art splash screen, version banner, and interactive main menu. | `PASS` (verified) |
-| `konoha version` | `-v`, `--version` | Displays `2.2.32`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
+| `konoha version` | `-v`, `--version` | Displays `2.2.33`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
 | `konoha akatsuki status` | - | Displays Akatsuki security controls, engine, mode (blue/red), env (docker/lxc), lab status, and tools inventory. | `PASS` (verified) |
 | `konoha akatsuki mode` | `[blue|red]` | Switch between defensive Blue-Team and offensive Red-Team mode (automates lab setup in red mode). | `PASS` (verified) |
 | `konoha akatsuki env` | `[docker|lxc]` | View or set container execution engine environment (`docker` / `lxc`). | `PASS` (verified) |
@@ -30,7 +30,7 @@ Every command must execute with clean output, valid exit codes (0 for success, n
 | `konoha embed` | `--rebuild-embeddings` | Fast-alias for `konoha migrate --rebuild-embeddings`. | `PASS` (verified) |
 | `konoha savings` | (telemetry inspection) | Visual bar charts and tabular breakdown of MCP tool token savings with Tiktoken cl100k_base baseline comparison. | `PASS` (verified) |
 | `konoha detect-ai` | `<path>`, `--json` | Scans target codebase or single file against 32 AI fingerprint heuristics, returning Human-Built Index (0–100) and confidence verdict. | `PASS` (verified) |
-| `konoha doctor` | `--repair` | Audits system prerequisites (Node >= 24.0, uv, python, cargo, rtk), SQLite integrity, 8-client coverage (Antigravity, Cursor, Claude Code, OpenCode, Command Code, Codex, Pi, OMP), 3D toolchain rows (Blender LTS, dcc-mcp-blender, Three.js, Manifold-3D), and auto-repairs discrepancies. | `PASS` (verified) |
+| `konoha doctor` | `--repair` | Audits system prerequisites (Node >= 24.0, uv, python, cargo, rtk), SQLite integrity, 8-client coverage (Antigravity, Cursor, Claude Code, OpenCode, Command Code, Codex, Pi, OMP), 3D toolchain rows (headless Forma 3D, Three.js, Manifold-3D; zero Blender), Vault permissions, and auto-repairs discrepancies. | `PASS` (verified) |
 | `konoha clean` | (maintenance) | Deletes transient test databases, debug logs, dangling scratch workspaces, and temporary test artifacts from `/tmp/` and `~/.konoha/tmp/`. | `PASS` (verified) |
 | `konoha skill list` | - | Lists all custom and canonical skills across active agent directories with path and description. | `PASS` (verified) |
 | `konoha skill search` | `<query>` | Queries public skill registry (skills.sh) for matching extensions. | `PASS` (verified) |
@@ -214,7 +214,8 @@ flowchart TD
 | **Remote Access & Prompts** | `/remote` | Authorized Telegram chat, inbound prompt queue state, dispatch triggers. | `routes_load.spec.js` |
 | **Telemetry / Savings** | `/savings` | Cumulative and daily token savings, visual ASCII & SVG progress bars, per-tool breakdown. | `routes_load.spec.js` |
 | **AI Detectors** | `/detector` | Dual-target website and document AI fingerprint scanner (Human-Built Index 0-20, ZeroGPT defense). | `detector_flow.spec.js`, `routes_load.spec.js` |
-| **3D Studio & Maker** | `/3d/maker` | Text-to-3D and Image-to-3D generation, image upload dropzone (12 MB cap, magic-byte sniff validation for PNG/JPEG/WEBP), interactive 6-node Blender pipeline graph, real-time SSE progress, Three.js viewport, and GLB/PNG downloads. | `routes_load.spec.js` |
+| **3D Studio & Maker** | `/3d/maker` | Text-to-3D and Image-to-3D generation, image upload dropzone (12 MB cap, magic-byte sniff validation for PNG/JPEG/WEBP), interactive headless Forma 3D pipeline graph (zero Blender), real-time SSE progress, Three.js viewport, and GLB/PNG downloads. | `routes_load.spec.js` |
+| **Credential Vault** | `/vault` | Zero-Leakage Credential Vault UI: metadata-only alias list, secret creation/import (`ak_sk`, `ssh_key`, `token`, `api_key`, `username_password`, `kubeconfig`, `secret`), host/tool/HITL policy editor, passphrase lock/unlock, redacted `vault_audit` view, and live SSE `VAULT_HITL` prompt approval. | `vault.spec.ts`, `routes_load.spec.ts` |
 | **Tasks & SDLC Governance** | `/tasks` | Multi-client task list with Client Badge column (omp, pi, codex, claude, cursor, etc.), interactive Gate 1 (Approve Plan) and Gate 2 (Delivery Sign-Off) controls, and live heartbeat safety. | `routes_load.spec.js`, `ui_consistency.spec.js` |
 | **Documentation & Drift** | `/docs` | Two-column Markdown documentation browser, SQLite skills documentation sync, and Docs Drift Banner comparing doc mtime against package.json cut date (`GET /api/v1/docs/drift` status: current, review_pending, historical). | `routes_load.spec.js` |
 | **Alerts & Dialogs** | (All pages) | Native Svelte 5 runes toasts with `--theme-surface-glass` and 4-gradient accent bars, `<dialog>` confirm modals, form dialogs. | `alerts_and_dialogs.spec.js` |
@@ -831,36 +832,10 @@ Authoritative verification matrix for the Konoha v2.2.18 turn-scoped token budge
 
 
 
-## Section 33: Real LLM Synthesis, Live Blender 5.2.2 LTS Execution & Turnaround Reference Sheets (v2.2.23)
+## Section 33: Retired Legacy Blender 3D Pipeline (v2.2.23 — Replaced by Headless Forma 3D)
 
-| # | Test Case / Feature | Verification Method | Expected Result | Status |
-|---|---|---|---|---|
-| **1. Dynamic Client Credential Discovery** | `readClientProviderCredentials()` in `src/mcp/three_asset/model_router.ts` | Bearer key and base URL resolve from `KONOHA_9ROUTER_*` env vars, `~/.omp/agent/models.yml`, or `~/.claude/settings.json` (`env.ANTHROPIC_AUTH_TOKEN`); no `9router-local` placeholder is ever sent | `PASS` (verified 2026-11-03) |
-| **1b. 9router-Only Routing** | `resolveChatTargets()` / `discoverAll3DModels()` | When 9router is configured it is the only synthesis provider: foreign providers (Adacode/OpenCode/OpenAI/Anthropic) are never targeted, `9router-<model>` prefixes are stripped, and only 9router-owned catalog models are offered | `PASS` (130 deduped models, verified 2026-11-03) |
-| **2. Active Model Role Ordering** | `discoverAll3DModels()` / `resolveInherited3DModel()` | `~/.omp/agent/config.yml` `modelRoles` order client models first; provider prefixes and `:effort` suffixes are stripped; provider catalog models are never cross-assigned | `PASS` (verified 2026-11-03) |
-| **3. Bridges Parameter Bind** | `resolveBridgeTargets()` SQLite lookup | `SELECT ... FROM bridges WHERE name = ? AND enabled = 1` binds exactly one parameter; bridge targets resolve without a swallowed exception | `PASS` (verified 2026-11-03) |
-| **4. JSON + SSE Chunk Parsing** | `sendChatMessage()` + `readChatResponse()` | Both `application/json` responses and `data:` SSE chunk streams are parsed; `onProgress` fires at most every 400 ms with live content/reasoning length | `PASS` (verified 2026-11-03) |
-| **5. Real LLM Scene Synthesis** | `generateSceneSpecFromPrompt()` with the Kurama nine-tailed fox prompt | `source = prompt_synthesis`, `model_used` is the active 9router model, `total_tokens > 0`, and `llm_requests_3d` records a real request | `PASS` (17,108 tokens, verified 2026-11-03) |
-| **6. Structural JSON Flattening** | `parseDslOrJson()` → `structuralJsonToSpec()` | Nested `nodes[].children` trees with `id`/`position`/material references flatten into a validated flat node list (50 meshes / 9 tails from the live model) | `PASS` (verified 2026-11-03) |
-| **7. Archetype Precedence** | `inferArchetypeFromPrompt()` / `resolveEffectiveArchetype()` | Creature terms win over `"Character turnaround"`; `auto`/`application` requests defer to prompt inference; explicit subjects override a conflicting dropdown | `PASS` (verified 2026-11-03) |
-| **8. Schema Fidelity** | `validateNode()` / `validateSceneSpec()` | `roundedBox` and `extrude` survive validation; `sheen`, `sheenRoughness`, `sheenColor`, `subsurface` are preserved; `turnaround` metadata is emitted | `PASS` (verified 2026-11-03) |
-| **9. Parametric Quadruped Synthesizer** | `synthesizeQuadrupedCreatureSpec()` + `parseTailCount()` | The prompt yields 68 nodes, exactly 9 separated `tail_*` groups grounded with paws at `y ≈ 0` | `PASS` (verified 2026-11-03) |
-| **10. Dynamic Blender Detection** | `getBlenderStatus()` / `findInstalledBlenderBinaries()` | Version banner is parsed from `--version` (`Blender 5.2.2 LTS`), no hardcoded `4.5.9` remains | `PASS` (verified 2026-11-03) |
-| **11. Real dcc-mcp-blender Probe** | `getDccMcpStatus()` | `bpy` probe reports the actual `dcc_mcp_blender` metadata version (no `or True` short-circuit) | `PASS` (0.2.26 verified 2026-11-03) |
-| **12. Real dcc-mcp-blender Install** | `installDccMcpBlender()` | Blender's bundled Python installs `dcc-mcp-blender` into `user_resource('SCRIPTS')/addons/modules` even on a read-only Snap mount | `PASS` (verified 2026-11-03) |
-| **13. Real 6-Step Blender Execution** | `executeLiveAgenticBlenderSession()` + `blender_live_worker.py` | Six genuine `bpy` steps run (import, subdivide/bevel, UV, Principled + fur shader, studio lights, export/render) with `elapsed_ms > 0` and matching vertex/triangle deltas | `PASS` (~45 s, verified 2026-11-03) |
-| **14. Live Staging Artifacts** | `intermediate/live_step.glb`, `intermediate/live_preview.png`, `preview.png`, `model.glb` | Every step rewrites the hot-reload GLB and the Blender-rendered PNG; the final staging GLB and preview are real files | `PASS` (verified 2026-11-03) |
-| **15. 16:9 Turnaround Composite** | `render_turnaround_sheet()` + `composite_turnaround()` | Four orthographic views (front/side/back/top) composite into a 1600×900 sheet using the Blender 5.x `compositing_node_group` API | `PASS` (verified 2026-11-03) |
-| **16. Live Staging PNG Route** | `GET /api/v1/3d/staging/:jobId/live.png` | Serves `intermediate/live_preview.png` (or the promoted preview) with `image/png` and no-cache headers | `PASS` (verified 2026-11-03) |
-| **17. Persisted Blender Provenance** | `nodeRefineBlender` / `nodePromoteAsset` in `src/workflow/yamanaka/graph.ts` | `refinement_backend`, `blender_version`, `dcc_mcp_version`, and post-Blender vertex/triangle counts persist to `generation_jobs` and `assets` | `PASS` (verified 2026-11-03) |
-| **18. 4-View WebGL Turnaround** | `ThreeViewport.svelte` `turnaroundMode` | Renders FRONT / SIDE / BACK / TOP scissor viewports over a neutral studio background with viewport labels | `PASS` (verified 2026-11-03) |
-| **19. Auto Archetype in Maker UI** | `Model3DDesign.svelte` | Domain Archetype defaults to `auto`; turnaround prompts switch the viewport to 4-view automatically | `PASS` (verified 2026-11-03) |
-| **20. Live Agent Stream Panel** | `Model3DDesign.svelte` | Shows LLM progress, per-step Blender duration/metrics, and the live Blender-rendered frame after each step | `PASS` (verified 2026-11-03) |
-| **21. LLM Attempt Telemetry** | `llm_synthesis_attempt` SSE event | Emits provider plus attempt index/total for every candidate model so quota or availability skips are visible in the UI instead of silent | `PASS` (verified 2026-11-03) |
-| **22. Provider Usage Token Source** | `nodeSynthesizeDsl` → `record3DLlmRequest` | `token_source` records `provider_usage` whenever the endpoint returns a usage block, falling back to `tokenizer_estimate` | `PASS` (verified 2026-11-03) |
-| **23. Orphaned Job Recovery** | `recoverOrphanedJobs()` invoked from `startWebServer()` | Jobs left in an active stage by a previous daemon are marked `failed` with `ORPHANED_JOB_RECOVERED` after 15 minutes; live jobs are untouched | `PASS` (verified 2026-11-03) |
-| **24. Repo Lint Gate** | `node scripts/lint.ts` | 518 backend files verified with 0 errors and 0 warnings (no numbered comments) | `PASS` (verified 2026-11-03) |
-| **25. Isolated Fresh Install & Upgrade** | `/tmp/konoha-iso` with isolated `HOME` | Six STRICT tables + migration applied, `dcc_mcp_version` column present, `three`/`manifold-3d` linked, worker + creature synthesizer deployed, and removed packages re-linked on the next run | `PASS` (verified 2026-11-03) |
+> [!NOTE]
+> **Retired**: Live Blender LTS / `dcc-mcp-blender` execution and `blender_live_worker.py` were replaced by headless **Forma 3D** (`nodeRefineForma`) and **Pure-Script 2D & 3D Creative Studio** (`zero Blender`). See Section 34 for surviving non-Blender checks and [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) for current 3D pipeline verification.
 
 ## Section 34: Feedback Remediation, Delegation Repair & Isolated-Install QA (v2.2.23)
 
@@ -872,9 +847,9 @@ Authoritative verification matrix for the Konoha v2.2.18 turn-scoped token budge
 | **4. Savings honesty** | `konoha savings` + `/api/v1/metrics` | Measured baseline (e.g. 10222 KB) or "baseline unavailable"; no constant floor anywhere in `src/`, `bin/`, `apps/web/src/` | PASS |
 | **5. GPU telemetry** | `GET /api/v1/system/metrics` | `system.gpu` present with name/vendor/VRAM from `nvidia-smi`, or `available:false` with a reason | PASS |
 | **6. Image-to-3D upload** | `POST /api/v1/3d/upload-image` | PNG accepted; text payload returns 415; missing token returns 403 | PASS |
-| **7. Text-to-3D (no Blender)** | `runYamanaka3DGraph({ prompt })` | Valid glTF 2.0 GLB plus preview PNG, e.g. 9 meshes / 14124 triangles | PASS |
+| **7. Text-to-3D (zero Blender)** | `runYamanaka3DGraph({ prompt })` | Valid glTF 2.0 GLB plus preview PNG | PASS |
 | **8. Image-to-3D** | `runYamanaka3DGraph({ image_path })` | Spec derived from the image; valid GLB written | PASS |
-| **9. Blender-refined generation** | `runYamanaka3DGraph({ enableBlender: true })` | `effective_compute_mode: gpu`, six agent steps, valid GLB | PASS |
+| **9. Legacy Blender refinement** | `RETIRED` | Superseded by headless Forma 3D (`refine_forma`); Blender is no longer invoked | RETIRED |
 | **10. GLB structural validation** | Binary header + JSON chunk parse on all generated assets | `glTF` magic, version 2, declared length matches file size | PASS |
 | **11. Antigravity agent deployment** | `getAntigravityStatus().agentsCount` after `ensureAntigravitySetup()` | 9 agents in each of the three target directories (was 0) | PASS |
 | **12. Spawn capability scope** | Read `enable_subagent_tools` from every deployed `agent.json` | Only `sannin` is `true`; the other eight are `false` | PASS |
@@ -903,19 +878,16 @@ Authoritative verification matrix for the Konoha v2.2.18 turn-scoped token budge
   were not re-recorded in this pass; the reduced-motion and layout fixes are code-level and
   do not change what those clips depict structurally.
 
-## Section 35: 3D GPU Cycles Activation, Modular Worker, Appliance Synthesis, Global-Only Configs & Upgrade Parity (v2.2.23)
+## Section 35: Retired Legacy Blender Worker Rows (v2.2.23 — Remaining Non-Blender Checks Active)
+
+> [!NOTE]
+> **Retired**: Legacy Blender worker rows (`blender_live_worker.py`, `blender_worker_compute.py`) were retired when Blender was removed in favor of headless **Forma 3D**. Global-only client configs (`ensureGlobalGitExcludes`), doctor-only auto-setup, and upgrade tarball sync remain verified below.
 
 | # | Test Case / Feature | Verification Method | Expected Result | Status |
 |---|---|---|---|---|
-| **1. Modular Blender Worker (<500 lines/file)** | `node scripts/lint.ts` (`SUPPORTED_EXTS = .js, .py, .svelte`) | `blender_live_worker.py` (472 lines), `blender_worker_compute.py` (443 lines), `blender_worker_views.py` (412 lines); all repo `.js`, `.py`, `.svelte` files < 700 lines | `PASS` (verified 2026-11-04) |
-| **2. Force GPU Cycles Activation Before Step 1** | `run_steps()` -> `configure_render("gpu")` in `blender_live_worker.py` & `blender_worker_compute.py` | `scene.render.engine == "CYCLES"`, `scene.cycles.device == "GPU"`, `cprefs.get_devices()` wrapped safely for Blender 4.x/5.x, non-CPU devices activated on `OPTIX`/`CUDA`/`HIP`/`METAL`/`ONEAPI` | `PASS` (verified 2026-11-04) |
-| **3. WebGL GPU Hardware Acceleration** | `preview_renderer.js` (`GPU_CHROMIUM_ARGS`) | Uses `--use-gl=egl --enable-gpu-rasterization --ignore-gpu-blocklist` when `computeMode === "gpu"` with automatic SwiftShader fallback | `PASS` (verified 2026-11-04) |
-| **4. Multilingual Brand/Label Stripping** | `extractBrandLabel` in `spec_schema.js` | Strips `merk`, `merek`, `brand`, `marque`, `marca`, `maker` clauses (`"create 3d model rice cooker with merk cosmos"`) from geometry prompt while preserving `brand_label.text = "cosmos"` | `PASS` (verified 2026-11-04) |
-| **5. Appliance Archetype & Rice Cooker Synthesis** | `inferArchetypeFromPrompt` + `buildApplianceSpec` (`prompt_synthesizer.js`) | Routes `rice cooker` to `game-prop` and generates 8 grounded cylindrical/lathe/torus/control-panel parts (`H/W ≈ 1.05`) without boxy fallback | `PASS` (verified 2026-11-04) |
-| **6. Closed-Loop Inspect/Fix Graph** | `graph.js` + `inspect_stage.js` + `silhouette.js` | `nodeObjectBrief` computes `referenceAnalysis` before brief extraction; `inspect` evaluates spec/scene `H/W` ratio; `fix -> build_base -> refine_blender -> inspect` applies targeted mesh/material patches | `PASS` (verified 2026-11-04) |
-| **7. Image Upload & PNG Download Route** | `model_3d_controller.js` + `SynthesisModal.svelte` | `IMAGE_UPLOAD_MAX_BYTES`, `parsePngPixels`, `decodeRasterToPixels` imported; `/api/v1/3d/assets/:id/download/png` exposed in `SynthesisModal.svelte` | `PASS` (verified 2026-11-04) |
-| **8. Global-Only Client Configs & Doctor-Only Auto-Setup** | `bin/cli.ts`, `src/omp_manager.ts`, `src/deploy_utils.ts`, `skill_guardian.js` | `ensureAutoSetup()` runs only on `konoha doctor`; zero `.omp`, `.codex`, `.agents`, or `.gitignore` writes in project workspaces; `ensureGlobalGitExcludes` updates `~/.config/git/ignore` | `PASS` (verified 2026-11-04) |
-| **9. Upgrade Cache Bypass & Runtime Sync** | `bin/commands/upgrade.ts` + `bin/lib/runtime_install.ts` | `getLatestVersion({ bypassCache: true })` unlinks `.version_cache.json`; `locateGlobalPackageRoot` syncs newly installed global package into `~/.konoha` without downgrading | `PASS` (verified 2026-11-04) |
+| **1. Legacy Blender worker rows (1–7)** | `RETIRED` | Superseded by headless Forma 3D + Pure-Script 2D/3D Studio (`nodeRefineForma`) | RETIRED |
+| **8. Global-Only Client Configs & Doctor-Only Auto-Setup** | `bin/cli.ts`, `src/omp_manager.ts`, `src/deploy_utils.ts` | `ensureAutoSetup()` runs only on `konoha doctor`; zero `.omp`, `.codex`, `.agents`, or `.gitignore` writes in project workspaces; `ensureGlobalGitExcludes` updates `~/.config/git/ignore` | `PASS` |
+| **9. Upgrade Cache Bypass & Runtime Sync** | `bin/commands/upgrade.ts` + `bin/lib/runtime_install.ts` | `getLatestVersion({ bypassCache: true })` unlinks `.version_cache.json`; `locateGlobalPackageRoot` syncs newly installed global package into `~/.konoha` without downgrading | `PASS` |
 
 ## Section 36: v2.2.18 Maintenance & Release-Readiness Matrix (8 Clients × 3 OSes & Disaster Recovery QA)
 
@@ -1036,7 +1008,7 @@ Issue #13 replaced the external `semble` MCP server (Python, `uvx --from semble[
 |---|---|---|---|---|
 | **1. Schema v6/v7 lands on a live v5 database** | `tests/test_code_intel_migration.ts` | The seven `code_*` tables (`code_index_roots`, `code_files`, `code_symbols`, `code_refs`, `code_chunks`, `code_chunks_fts`, `code_edges`) are created inside a `SAVEPOINT` after a backup is written; `PRAGMA foreign_key_check` returns no rows; `PRAGMA integrity_check` is `ok`; `PRAGMA user_version` becomes 7; a second run returns before touching anything | `PASS` (verified) |
 | **2. Table counts stay traceable** | `tests/test_schema_traceability.ts`, `tests/test_schema_migrations_and_lifecycle.ts` | `RAW_TABLE_COUNT` 42→43 and `DECLARED_TABLE_COUNT` 30→31 match the live schema; no lab table (`kali_tools`, `lab_runs`, `lab_tool_invocations`, `red_skill_audit`) reappears; every fresh table appears in the audit document; `packages/kernel/src/db_schema.ts` is the only writer of `PRAGMA user_version` | `PASS` (verified) |
-| **3. Manifest and router agree at 58** | `tests/test_docs_currency_and_ai_detector.ts`, `tests/test_mcp_surface.ts` | Manifest = 58 canonical tools (0 deprecated); the router exports exactly that set and no longer exposes `search_file`; `src/templates/AGENTS.md` stays under 1,600 bytes and still mandates code intelligence | `PASS` (verified) |
+| **3. Manifest and router agree at 60** | `tests/test_docs_currency_and_ai_detector.ts`, `tests/test_mcp_surface.ts` | Manifest = 58 canonical tools (0 deprecated); the router exports exactly that set and no longer exposes `search_file`; `src/templates/AGENTS.md` stays under 1,600 bytes and still mandates code intelligence | `PASS` (verified) |
 | **4. Lexer bounds symbol ranges** | `tests/test_code_intel_indexing.ts` | 16 languages over a fixture corpus; every symbol carries `start_line`/`end_line` inside the file, which a regex-only scan cannot do | `PASS` (verified) |
 | **5. Indexing never writes to the analyzed repository** | `tests/test_code_intel_tools.ts` | The fixture tree is byte-identical after `code_index`; `node_modules`, `.git`, `dist`, `build`, `vendor`, binaries, `.min.js`, and files over 1 MiB are skipped; a second run reports `unchanged` | `PASS` (verified) |
 | **6. Ranking is definition-first, then BM25** | `tests/test_code_intel_search.ts` | Definition chunks outrank body matches via `def_rank`, `bm25(code_chunks_fts, 10.0, 4.0, 1.0)` orders the rest, and snippets are capped at 40 lines / 2,000 chars / 20 hits | `PASS` (verified) |
@@ -1188,3 +1160,16 @@ Verification ledger for the `konoha upgrade --yes` fix on `feat/2.2.30` across `
 | **2. Owning-PM ordering & pnpm bin-dir safety** | `tests/test_upgrade_failure_reporting.ts` | `detectOwningPackageManager` orders `npm`/`pnpm`/`yarn` candidates with the owning PM first across Stage 1 registry specs, Stage 2 validated direct `.tgz` URLs, and Stage 3 `github:andycungkrinx91/konoha#<tag>` fallbacks; `resolvePnpmBinDir` rejects relative, `%`-expanded, or shell-metacharacter paths and syncs Windows `Path`/`PATH` | Covered in CI (`tests/run_all.ts`) |
 | **3. Registry `.tgz` URL, semver tag & cache guards** | `tests/test_upgrade_failure_reporting.ts` | `buildRegistryTarballUrl` accepts case-insensitive `.tgz` tarballs while blocking `.tar.gz`, `%`, and unsafe URLs; `upgrade_registry.ts` validates strict semver tags, `http:`/`https:` host URLs, and malformed `.version_cache.json` files without silent failures | Covered in CI (`tests/run_all.ts`) |
 | **4. Runtime mirror symlink & MCP probe bounds** | `tests/test_upgrade_failure_reporting.ts`, `tests/test_runtime_bundle_isolation.ts` | `isUnderRuntimeMirror` checks `realpathSync` targets, `purgePackageCaches` falls back safely when `tmpdir()` is unavailable, and `smokeTestKonohaFilesMcp` bounds launcher spawns with `timeout` + `SIGKILL` | Covered in CI (`tests/run_all.ts`) |
+
+## Section 49: Zero-Leakage Credential Vault (v2.2.33)
+
+Verification ledger for Phases 1–4 of the Zero-Leakage Credential Vault across primitives, kernel crypto/store, domain broker/policy, MCP (`vault_list`/`vault_run`), human-only CLI/TUI, Web UI `/vault`, local LXC container test, and Playwright E2E.
+
+| # | Test Case / Feature | Verification Method | Expected Result | Status |
+|---|---|---|---|---|
+| **1. Phase 1 always-on 8-client secret perimeter & exact scrubber** | `tests/test_vault_perimeter_phase1.ts` | Always-on Tier A hooks deploy across all 8 clients (including Codex `hooks.json` + `konoha-vault.rules`), block `.env*`/`*.pem`/`~/.ssh/*`/`~/.konoha/.vault_*`/`konoha.db` even outside `/konoha`, and `scrubExactSecrets` removes raw/URL/Base64/hex/PEM secret variants | Covered in CI (`tests/run_all.ts`) |
+| **2. Phase 2 `enc:v3:` AAD, 3-tier key provider, schema `v12`, atomic rekey** | `tests/test_crypto_vault.ts`, `tests/test_vault_kernel_phase2.ts`, `tests/test_schema_traceability.ts`, `tests/test_schema_migrations_and_lifecycle.ts` | All 7 kinds CRUD with zero metadata leakage; raw SQL row-swap/rename/kind/key_version tamper fails closed; missing `.vault_key`/`.vault_salt` fails closed on `enc:v3:`; passphrase lock/unlock/TTL, mock `os_keychain`, atomic rekey rollback, schema `v11 -> v12` (`56` base / `40` declared), and backup/restore round-trip | Covered in CI (`tests/run_all.ts`) |
+| **3. Phase 3 Vault broker, policy, SSRF guard, ephemeral injection & scrubbing** | `tests/test_vault_broker_phase3.ts` | Pre-decryption host/tool/command policy + HITL gate, SSRF loopback/metadata block, ephemeral `0600` SSH/kubeconfig cleanup in `finally`, env scrub, and two-way exact secret scrubbing on stdout/stderr | Covered in CI (`tests/run_all.ts`) |
+| **4. Phase 4 MCP (`vault_list`/`vault_run`), human-only CLI & live-session-only Web API** | `tests/test_vault_phase4_mcp_cli_api.ts` | MCP exposes 60 canonical tools (`vault_list` metadata-only, `vault_run` brokered, zero secret-read MCP tool); CLI blocks argv secret flags & enforces 7-gate `view --reveal`; `/api/v1/vault/*` rejects `.session_token`-only auth with `403` and serves live browser sessions + SSE HITL | Covered in CI (`tests/run_all.ts`) |
+| **5. Local LXC SSH + HTTP brokered execution** | `rtk node scripts/test_vault_lxc.ts` | Real SSH key + HTTP token brokered execution against a disposable local LXC container with zero raw secret leakage in stdout, stderr, or `vault_audit` | On-demand local LXC test |
+| **6. Web UI `/vault` Playwright E2E** | `rtk pnpm exec playwright test tests/e2e/vault.spec.ts` | Login, navigate to `/vault`, create/import/manage/rotate/delete credentials, verify zero plaintext in DOM/API responses, audit log display, passphrase lock/unlock, and live SSE HITL toast approve/deny | Standalone Playwright E2E |

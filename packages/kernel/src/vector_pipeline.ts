@@ -19,6 +19,7 @@ import {
 } from './hf_cache_resolver.js';
 import { normalizeForEmbedding, hashNormalizedText, makeEmbedCacheKey, planEmbedBatches } from './embed_batching.js';
 import { importHostNodePackage, resolveHostNodePackageOptional } from './host_module_loader.js';
+import { swallow } from './swallowed_error.js';
 
 export const SEMANTIC_SEARCH_ENV = 'KONOHA_SEMANTIC_SEARCH';
 export const EMBED_MODEL_REPO = 'onnx-community/granite-embedding-97m-multilingual-r2-ONNX';
@@ -29,6 +30,7 @@ export const DEFAULT_EMBED_BATCH_SIZE = 1;
 export const DEFAULT_RERANK_BATCH_SIZE = 16;
 export const DEFAULT_EMBED_MAX_LENGTH = 512;
 export const DEFAULT_RERANK_MAX_LENGTH = 512;
+export const DEFAULT_EMBED_CHUNK_TIMEOUT_MS = 30_000;
 export const _MAX_EMBED_CACHE = 2048;
 export const _EMBED_CACHE = new Map<string, Float32Array>();
 const _RERANK_CACHE = new Map<string, number>();
@@ -63,7 +65,15 @@ interface TransformersModuleLike {
   AutoTokenizer?: { from_pretrained: (target: string, opts: Record<string, unknown>) => Promise<ModelSession['tokenizer']> };
   [key: string]: unknown;
 }
-export interface EmbedBatchOptions { modelRepo?: string; maxLength?: number; batchSize?: number; paceMs?: number; }
+export interface EmbedBatchOptions {
+  modelRepo?: string;
+  maxLength?: number;
+  batchSize?: number;
+  paceMs?: number;
+  onChunkDone?: (done: number, total: number) => void;
+  deadlineMs?: number;
+  chunkTimeoutMs?: number;
+}
 export interface RerankOptions { topK?: number; batchSize?: number; maxLength?: number; }
 export interface RerankDocInput {
   chunk_text?: string; content?: string; matched_chunk?: string; text?: string; snippet?: string;
@@ -89,6 +99,14 @@ export class EmbeddingRuntimeUnavailableError extends Error {
     super(message);
     this.name = 'EmbeddingRuntimeUnavailableError';
     if (cause) this.cause = cause;
+  }
+}
+
+export class EmbedBudgetExceededError extends Error {
+  readonly code = 'EMBED_BUDGET_EXCEEDED';
+  constructor(message = 'Embedding time budget exceeded') {
+    super(message);
+    this.name = 'EmbedBudgetExceededError';
   }
 }
 
@@ -149,7 +167,7 @@ function _clearPipelineSlot(kind: 'embed' | 'rerank'): void {
 
 async function _disposePipeline(resolved: ModelSession | null | undefined): Promise<void> {
   if (!resolved || !resolved.model || typeof resolved.model.dispose !== 'function') return;
-  try { await resolved.model.dispose(); } catch { /* ignore disposal errors during teardown */ }
+  try { await resolved.model.dispose(); } catch (err) { swallow(err, 'vector_pipeline#disposePipeline'); }
 }
 
 async function _initModelPair(kind: 'embed' | 'rerank', repo: string, modelKey: string): Promise<ModelSession> {
@@ -175,7 +193,11 @@ async function _initModelPair(kind: 'embed' | 'rerank', repo: string, modelKey: 
   const model = await ModelClass.from_pretrained(resolved.modelRef, {
     dtype: 'q8',
     local_files_only: true,
-    session_options: { intraOpNumThreads: embedThreadCount(), interOpNumThreads: 1 }
+    session_options: {
+      intraOpNumThreads: embedThreadCount(),
+      interOpNumThreads: 1,
+      extra: { session: { intra_op: { allow_spinning: '0' } } }
+    }
   });
   if (kind === 'embed') _embedLoaded = true;
   else _rerankLoaded = true;
@@ -200,6 +222,7 @@ function _getOrInitPipeline(
 
   if (currentPromise) {
     return currentPromise.then((existing) => {
+      if (existing && existing.cacheLayout === 'test') return existing;
       const sameCache = desiredCache === undefined || (existing && existing.cacheDir === desiredCache);
       if (existing && sameCache && existing.offline === true) return existing;
       setPromise(null);
@@ -283,7 +306,7 @@ function _lruSet<V>(cache: Map<string, V>, cacheKey: string, value: V, limit = _
 
 function _disposeTensor(tensor: unknown): void {
   if (tensor && typeof (tensor as DisposableTensor).dispose === 'function') {
-    try { (tensor as DisposableTensor).dispose!(); } catch { /* ignore already-disposed tensors */ }
+    try { (tensor as DisposableTensor).dispose!(); } catch (err) { swallow(err, 'vector_pipeline#disposeTensor'); }
   }
 }
 
@@ -333,20 +356,71 @@ function _storeEmbedChunkResults(chunk: readonly EmbedMiss[], raw: Float32Array 
   }
 }
 
+function _resolveChunkTimeoutMs(optTimeout?: number): number {
+  if (optTimeout !== undefined) {
+    return Number.isFinite(optTimeout) && optTimeout >= 0 ? optTimeout : DEFAULT_EMBED_CHUNK_TIMEOUT_MS;
+  }
+  const envRaw = process.env.KONOHA_EMBED_CHUNK_TIMEOUT_MS;
+  if (envRaw !== undefined && envRaw.trim() !== '') {
+    const parsed = Number(envRaw);
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+  }
+  return DEFAULT_EMBED_CHUNK_TIMEOUT_MS;
+}
+
+function _awaitWithTimeout<T>(promise: Promise<T>, timeoutMs: number, onTimeout: () => Error): Promise<T> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return promise;
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      promise.catch((err) => { swallow(err, 'vector_pipeline:late_timeout_rejection'); });
+      reject(onTimeout());
+    }, timeoutMs);
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 async function _runEmbedBatchChunk(
   pipeline: ModelSession,
   batchInputs: string[],
   maxLength: number,
   chunk: readonly EmbedMiss[],
-  results: Float32Array[]
+  results: Float32Array[],
+  chunkTimeoutMs: number
 ): Promise<void> {
   return _runSerialized('embed', async () => {
     const inputs = pipeline.tokenizer(batchInputs, { padding: true, truncation: true, max_length: maxLength });
     let out: Record<string, unknown> | null = null;
     let cls: DisposableTensor | null = null;
     let clsNorm: { data?: ArrayLike<number>; dims?: number[]; dispose?: () => void } | null = null;
+    let timedOut = false;
+    let modelPromise: Promise<{ last_hidden_state?: DisposableTensor; logits?: DisposableTensor } & Record<string, unknown>> | null = null;
     try {
-      out = await pipeline.model(inputs);
+      modelPromise = pipeline.model(inputs);
+      out = await _awaitWithTimeout(
+        modelPromise,
+        chunkTimeoutMs,
+        () => {
+          timedOut = true;
+          _clearPipelineSlot('embed');
+          return new EmbeddingRuntimeUnavailableError(`ONNX embed inference timed out after ${chunkTimeoutMs}ms`);
+        }
+      );
       const hidden = out && (out.last_hidden_state as DisposableTensor | undefined);
       if (!hidden || typeof hidden.slice !== 'function') {
         throw new EmbeddingRuntimeUnavailableError('Unexpected ONNX output tensor from Granite embedder.');
@@ -362,7 +436,21 @@ async function _runEmbedBatchChunk(
       _disposeTensor(clsNorm);
       _disposeTensor(cls);
       _disposeTensorMap(out);
-      _disposeTensorMap(inputs);
+      if (timedOut && modelPromise) {
+        modelPromise.then(
+          (lateOut) => {
+            _disposeTensorMap(lateOut);
+            _disposeTensorMap(inputs);
+            return _disposePipeline(pipeline);
+          },
+          () => {
+            _disposeTensorMap(inputs);
+            return _disposePipeline(pipeline);
+          }
+        );
+      } else {
+        _disposeTensorMap(inputs);
+      }
     }
   });
 }
@@ -381,6 +469,8 @@ export async function embedBatch(texts: readonly unknown[], options: EmbedBatchO
   const maxLength = Math.max(16, Number(options.maxLength) || DEFAULT_EMBED_MAX_LENGTH);
   const batchSize = Math.max(1, Number(options.batchSize) || DEFAULT_EMBED_BATCH_SIZE);
   const paceMs = Math.max(0, Number(options.paceMs ?? process.env.KONOHA_EMBED_PACE_MS) || 0);
+  const deadlineMs = Number(options.deadlineMs) > 0 ? Number(options.deadlineMs) : 0;
+  const chunkTimeoutMs = _resolveChunkTimeoutMs(options.chunkTimeoutMs);
   const results: Float32Array[] = Array.from({ length: texts.length }, () => new Float32Array(0));
   const misses = _collectEmbedMisses(texts, modelRepo, results);
   if (misses.length === 0) return results;
@@ -396,10 +486,29 @@ export async function embedBatch(texts: readonly unknown[], options: EmbedBatchO
     : misses;
 
   const batches = planEmbedBatches(ordered, batchSize, maxLength);
+  let completedMisses = 0;
+  const totalMisses = ordered.length;
   for (let i = 0; i < batches.length; i++) {
+    if (deadlineMs > 0 && Date.now() >= deadlineMs) {
+      throw new EmbedBudgetExceededError(`Embedding time budget reached after ${completedMisses}/${totalMisses} chunks`);
+    }
     const chunk = batches[i];
     const batchInputs = chunk.map((m) => (m.norm.length > preCharCap ? m.norm.slice(0, preCharCap) : m.norm));
-    await _runEmbedBatchChunk(pipeline, batchInputs, maxLength, chunk, results);
+    const effectiveTimeout = deadlineMs > 0
+      ? (chunkTimeoutMs > 0 ? Math.min(chunkTimeoutMs, Math.max(250, deadlineMs - Date.now())) : Math.max(250, deadlineMs - Date.now()))
+      : chunkTimeoutMs;
+    try {
+      await _runEmbedBatchChunk(pipeline, batchInputs, maxLength, chunk, results, effectiveTimeout);
+    } catch (err) {
+      if (deadlineMs > 0 && Date.now() >= deadlineMs && !(err instanceof EmbedBudgetExceededError)) {
+        throw new EmbedBudgetExceededError(`Embedding time budget reached after ${completedMisses}/${totalMisses} chunks`);
+      }
+      throw err;
+    }
+    completedMisses += chunk.length;
+    if (typeof options.onChunkDone === 'function') {
+      try { options.onChunkDone(completedMisses, totalMisses); } catch (err) { swallow(err, 'vector_pipeline#onChunkDone'); }
+    }
     if (paceMs > 0 && i + 1 < batches.length) await _sleep(paceMs * chunk.length);
   }
   return results;
@@ -529,19 +638,55 @@ export async function rerank(
   return scored.slice(0, topK).map((doc, r) => ({ ...doc, rank: r + 1 }));
 }
 
-export async function resetPipelinesForTest(): Promise<void> {
+export function hasLoadedPipelines(): boolean {
+  return Boolean(_embedPipelinePromise || _rerankPipelinePromise || _embedLoaded || _rerankLoaded);
+}
+
+export async function disposePipelines(timeoutMs = 2000): Promise<void> {
+  if (!_embedPipelinePromise && !_rerankPipelinePromise) {
+    _embedLoaded = false;
+    _rerankLoaded = false;
+    return;
+  }
   const prevEmbed = _embedPipelinePromise;
   const prevRerank = _rerankPipelinePromise;
-  _embedPipelinePromise = null;
-  _rerankPipelinePromise = null;
-  _embedLoaded = false;
-  _rerankLoaded = false;
+  const activeQueues = Array.from(_SESSION_QUEUES.values());
+  _clearPipelineSlot('embed');
+  _clearPipelineSlot('rerank');
+
+  const safeTimeout = Math.max(100, Number(timeoutMs) || 2000);
+  const teardown = async (): Promise<void> => {
+    if (activeQueues.length > 0) {
+      await Promise.allSettled(activeQueues);
+    }
+    for (const p of [prevEmbed, prevRerank]) {
+      if (!p) continue;
+      try { await _disposePipeline(await p); } catch (err) { swallow(err, 'vector_pipeline#teardownPipeline'); }
+    }
+  };
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    await Promise.race([
+      teardown(),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, safeTimeout);
+        if (timer && typeof timer.unref === 'function') timer.unref();
+      })
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export function setEmbedPipelineForTest(session: ModelSession | null): void {
+  _embedPipelinePromise = session ? Promise.resolve(session) : null;
+  _embedLoaded = Boolean(session);
+}
+
+export async function resetPipelinesForTest(): Promise<void> {
   _moduleLoadError = null;
   _RERANK_CACHE.clear();
-  for (const p of [prevEmbed, prevRerank]) {
-    if (!p) continue;
-    try { await _disposePipeline(await p); } catch { /* ignore cleanup error on reset */ }
-  }
+  await disposePipelines(2000);
 }
 
 export {

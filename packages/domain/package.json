@@ -39,6 +39,34 @@
       "types": "./dist/file_tools/common.d.ts",
       "default": "./dist/file_tools/common.js"
     },
+    "./file_tools/read_file_head": {
+      "types": "./dist/file_tools/read_file_head.d.ts",
+      "default": "./dist/file_tools/read_file_head.js"
+    },
+    "./file_tools/read_file_range": {
+      "types": "./dist/file_tools/read_file_range.d.ts",
+      "default": "./dist/file_tools/read_file_range.js"
+    },
+    "./file_tools/file_info": {
+      "types": "./dist/file_tools/file_info.d.ts",
+      "default": "./dist/file_tools/file_info.js"
+    },
+    "./file_tools/token_efficient_grep": {
+      "types": "./dist/file_tools/token_efficient_grep.d.ts",
+      "default": "./dist/file_tools/token_efficient_grep.js"
+    },
+    "./file_tools/get_file_structure": {
+      "types": "./dist/file_tools/get_file_structure.d.ts",
+      "default": "./dist/file_tools/get_file_structure.js"
+    },
+    "./file_tools/find_files_clean": {
+      "types": "./dist/file_tools/find_files_clean.d.ts",
+      "default": "./dist/file_tools/find_files_clean.js"
+    },
+    "./vault": {
+      "types": "./dist/vault/index.d.ts",
+      "default": "./dist/vault/index.js"
+    },
     "./migrate_helpers": {
       "types": "./dist/migrate_helpers.d.ts",
       "default": "./dist/migrate_helpers.js"

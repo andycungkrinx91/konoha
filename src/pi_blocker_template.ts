@@ -1,6 +1,16 @@
-import { buildGuardrailCheckerSource, buildWorkflowHookHelperSource } from '@konoha/primitives';
+import {
+  buildGuardrailCheckerSource,
+  buildAlwaysOnSecretGuardrailSource,
+  buildAlwaysOnSecretFileCheckerSource,
+  buildWorkflowHookHelperSource
+} from '@konoha/primitives';
 
-function _buildPiHelperHeaderLines(workflowHelpers: string, guardrailSource: string): string[] {
+function _buildPiHelperHeaderLines(
+  workflowHelpers: string,
+  guardrailSource: string,
+  alwaysOnCmdSource: string,
+  alwaysOnFileSource: string
+): string[] {
   return [
     '// Konoha native-tool blocker, /konoha command, and Gate 2 guard for Pi (auto-managed by konoha pi_manager).',
     '// Removal: run konoha uninstall for Pi, or delete this file.',
@@ -45,6 +55,8 @@ function _buildPiHelperHeaderLines(workflowHelpers: string, guardrailSource: str
     '',
     workflowHelpers,
     'const checkCommandGuardrails: (command: string, options?: { requireRtk?: boolean }) => { category: string; reason: string } | null = ' + guardrailSource + ';',
+    'const checkAlwaysOnSecretGuardrails: (command: string) => { category: string; reason: string } | null = ' + alwaysOnCmdSource + ';',
+    'const isAlwaysOnSecretFilePath: (filePath: unknown) => boolean = ' + alwaysOnFileSource + ';',
     '',
     'function isReadToolCallEvent(event: ToolCallEvent): boolean {',
     '  return event.toolName === "read" || event.toolName === "grep" || event.toolName === "find";',
@@ -66,14 +78,25 @@ function _buildPiHelperHeaderLines(workflowHelpers: string, guardrailSource: str
     'function extractPath(event: ToolCallEvent): string | null {',
     '  const input = event.input as Record<string, unknown> | undefined;',
     '  if (!input) return null;',
-    '  if (typeof input.path === "string") return input.path;',
-    '  if (typeof input.file_path === "string") return input.file_path;',
-    '  if (typeof input.target === "string") return input.target;',
+    '  for (const key of ["path", "file_path", "filePath", "filepath", "AbsolutePath", "TargetFile", "target_file", "target", "file", "dir", "directory"]) {',
+    '    if (typeof input[key] === "string" && (input[key] as string).trim()) return input[key] as string;',
+    '  }',
     '  return null;',
     '}',
     '',
+    'function extractAllPaths(event: ToolCallEvent): string[] {',
+    '  const input = event.input as Record<string, unknown> | undefined;',
+    '  if (!input) return [];',
+    '  const out: string[] = [];',
+    '  for (const key of ["path", "file_path", "filePath", "filepath", "AbsolutePath", "TargetFile", "target_file", "target", "file", "dir", "directory"]) {',
+    '    if (typeof input[key] === "string" && (input[key] as string).trim()) out.push(input[key] as string);',
+    '  }',
+    '  return out;',
+    '}',
+    '',
     'function isBashToolCallEvent(event: ToolCallEvent): boolean {',
-    '  return event.toolName === "bash" || event.toolName === "bash_command";',
+    '  const n = String(event.toolName || "").toLowerCase();',
+    '  return n === "bash" || n === "bash_command" || n === "shell" || n === "shell_command" || n === "run_command";',
     '}',
     '',
     'function extractBashCommand(event: ToolCallEvent): string | null {',
@@ -140,10 +163,10 @@ function _buildPiEventHandlerLines(): string[] {
     '  pi.on("before_agent_start", (event: unknown) => {',
     '    activateFromEvent(event);',
     '    if (!isKonohaManagedSession()) return undefined;',
-    '    const ev = (event && typeof event === "object") ? (event as { systemPrompt?: unknown }) : {};',
-    '    const baseSys = typeof ev.systemPrompt === "string" ? ev.systemPrompt : "";',
-    '    if (baseSys.includes("[konoha] ACTIVE WORKFLOW ENFORCEMENT")) return undefined;',
-    '    return { systemPrompt: baseSys ? (baseSys + "\\n\\n" + KONOHA_LIVE_WORKFLOW_REMINDER) : KONOHA_LIVE_WORKFLOW_REMINDER };',
+    '    // Keep systemPrompt static across turns to preserve KV prefix cache; emit one-shot reminder message.',
+    '    const reminder = konohaConsumeLiveReminder(process.cwd(), "", "pi", false);',
+    '    if (!reminder) return undefined;',
+    '    return { message: { customType: "konoha-workflow-nudge", content: reminder, display: false } };',
     '  });',
     '  pi.on("tool_call", (event) => {',
     '    if (isChildSpawnTool(event.toolName)) {',
@@ -151,6 +174,19 @@ function _buildPiEventHandlerLines(): string[] {
     '        konohaAdjustChildDispatch(process.cwd(), "", 1, "pi");',
     '      }',
     '      return undefined;',
+    '    }',
+    '    // Tier A always-on vault/secret perimeter runs BEFORE Konoha session gating.',
+    '    if (isBashToolCallEvent(event)) {',
+    '      const tierACmd = extractBashCommand(event);',
+    '      const tierAViolation = tierACmd ? checkAlwaysOnSecretGuardrails(tierACmd) : null;',
+    '      if (tierAViolation) {',
+    '        return { block: true, reason: tierAViolation.reason };',
+    '      }',
+    '    }',
+    '    for (const tierATargetPath of extractAllPaths(event)) {',
+    '      if (isAlwaysOnSecretFilePath(tierATargetPath)) {',
+    '        return { block: true, reason: "VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: " + tierATargetPath };',
+    '      }',
     '    }',
     '    if (!isKonohaManagedSession()) {',
     '      return undefined;',
@@ -203,9 +239,11 @@ function _buildPiEventHandlerLines(): string[] {
 
 export function buildPiBlockerExtensionSource(): string {
   const guardrailSource = buildGuardrailCheckerSource();
+  const alwaysOnCmdSource = buildAlwaysOnSecretGuardrailSource();
+  const alwaysOnFileSource = buildAlwaysOnSecretFileCheckerSource();
   const workflowHelpers = buildWorkflowHookHelperSource();
   return [
-    ..._buildPiHelperHeaderLines(workflowHelpers, guardrailSource),
+    ..._buildPiHelperHeaderLines(workflowHelpers, guardrailSource, alwaysOnCmdSource, alwaysOnFileSource),
     ..._buildPiEventHandlerLines()
   ].join('\n');
 }

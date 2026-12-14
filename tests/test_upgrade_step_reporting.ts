@@ -120,7 +120,7 @@ function baseForcedSyncDeps() {
     syncTemplateSkillsOrThrow: () => {},
     deployKonohaCommands: () => ({ deployed: [], skipped: [] }),
     syncMigratedClientPaths: () => ({ migrated: [], skipped: [], errors: [] }),
-    probeRuntimeMcpBoot: () => ({ ok: true, toolCount: 58 })
+    probeRuntimeMcpBoot: () => ({ ok: true, toolCount: require('../src/mcp_tool_manifest.json').tools.length })
   };
 }
 
@@ -278,11 +278,12 @@ async function testForcedRuntimeSyncFailurePropagation(): Promise<void> {
   assert.throws(() => assertForcedRuntimeSync(bootFail), /Runtime MCP server failed to boot/);
 
   // A server that answers with a truncated tool table must fail too.
+  const expectedMinTools = require('../src/mcp_tool_manifest.json').tools.length;
   const thinTools = await runForcedRuntimeSync('/fake/root', undefined, {
     deps: { ...baseForcedSyncDeps(), probeRuntimeMcpBoot: () => ({ ok: true, toolCount: 12 }) }
   });
   assert.equal(thinTools.ok, false, 'a truncated tools/list must fail runForcedRuntimeSync');
-  assert.match(String(thinTools.reason), /returned 12 tools \(expected at least 58\)/);
+  assert.match(String(thinTools.reason), new RegExp(`returned 12 tools \\(expected at least ${expectedMinTools}\\)`));
 }
 
 async function testWindowsLockRetriesAcrossHelpers(): Promise<void> {

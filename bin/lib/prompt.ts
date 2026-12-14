@@ -89,6 +89,62 @@ function askQuestion(query: string): Promise<string> {
   });
 }
 
+function _processMaskedChar(ch: string, chars: string[]): 'cancel' | 'submit' | 'escape' | 'continue' {
+  if (ch === '\u0003') return 'cancel';
+  if (ch === '\r' || ch === '\n') return 'submit';
+  if (ch === '\u001b') return 'escape';
+  if (ch === '\u007f' || ch === '\b') {
+    if (chars.length > 0) {
+      chars.pop();
+      process.stdout.write('\b \b');
+    }
+    return 'continue';
+  }
+  if (ch >= ' ') {
+    chars.push(ch);
+    process.stdout.write('*');
+  }
+  return 'continue';
+}
+
+function askSecretMasked(promptText: string): Promise<string> {
+  if (!process.stdin?.isTTY || !process.stdout?.isTTY || typeof process.stdin.setRawMode !== 'function') {
+    return Promise.reject(new Error('Masked secret prompt requires an interactive TTY terminal.'));
+  }
+  closeReadline();
+  return new Promise<string>((resolve, reject) => {
+    const chars: string[] = [];
+    const wasRaw = Boolean(process.stdin.isRaw);
+    let settled = false;
+
+    const finish = (err: Error | null, value: string): void => {
+      if (settled) return;
+      settled = true;
+      process.stdin.removeListener('data', onData);
+      if (!wasRaw) process.stdin.setRawMode(false);
+      process.stdin.pause();
+      process.stdout.write('\n');
+      if (err) reject(err);
+      else resolve(value);
+    };
+
+    const onData = (chunk: Buffer | string): void => {
+      const str = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+      for (const ch of str) {
+        const action = _processMaskedChar(ch, chars);
+        if (action === 'cancel') return finish(new Error('Secret prompt cancelled by user.'), '');
+        if (action === 'submit') return finish(null, chars.join(''));
+        if (action === 'escape') return;
+      }
+    };
+
+    process.stdout.write(promptText);
+    if (!wasRaw) process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.on('data', onData);
+  });
+}
+
 function closeReadline() {
   if (rlInstance) {
     rlInstance.close();
@@ -187,6 +243,7 @@ class KonohaProgressBar {
   isTTY: boolean;
   timer: ReturnType<typeof setInterval> | null;
   _lastLoggedPercent: number;
+  _lastLoggedAt: number;
   phases: string[];
   _phase: number;
 
@@ -204,6 +261,7 @@ class KonohaProgressBar {
     this.isTTY = Boolean(process.stdout && process.stdout.isTTY);
     this.timer = null;
     this._lastLoggedPercent = -1;
+    this._lastLoggedAt = Date.now();
     // The run's stages, announced as they start and ticked as they finish.
     // Empty by default, so single-stage callers keep a one-line bar.
     this.phases = Array.isArray(phases) ? phases.map(String) : [];
@@ -220,15 +278,15 @@ class KonohaProgressBar {
    * so the block would erase those lines. One line, plus a persistent trail.
    */
   setPhase(name: string): this {
-    const label = String(name);
-    const idx = this.phases.indexOf(label);
+    const idx = this.phases.indexOf(name);
     if (idx < 0 || idx <= this._phase) return this;
     const previous = this._phase;
     this._phase = idx;
-    this.status = label;
+    this.status = name;
     this._clearLine();
     if (previous >= 0) log(`  ${C.green}✓${C.reset} ${C.dim}${this.phases[previous]}${C.reset}`);
-    log(`  ${C.cyan}▸${C.reset} ${label}`);
+    log(`  ${C.cyan}▸${C.reset} ${name}`);
+    this._lastLoggedAt = Date.now();
     this.render();
     return this;
   }
@@ -239,13 +297,9 @@ class KonohaProgressBar {
     return this;
   }
 
-  /**
-   * Replaces the text trailing the bar without touching the pulse timer. Long
-   * labels are clipped so a wrapped line cannot break the carriage-return
-   * redraw. Used for per-item detail that must not get its own line.
-   */
+  /** Replaces the trailing status label clipped to 56 chars. */
   setStatus(text: string): this {
-    const flat = String(text).replace(/\s+/g, ' ').trim();
+    const flat = text.replace(/\s+/g, ' ').trim();
     this.status = flat.length > 56 ? `${flat.slice(0, 55)}…` : flat;
     this.render();
     return this;
@@ -277,9 +331,13 @@ class KonohaProgressBar {
     const percent = Math.round(ratio * 100);
 
     if (!this.isTTY) {
-      if (percent >= this._lastLoggedPercent + 25 || percent === 100) {
+      const now = Date.now();
+      const pctStep = percent >= this._lastLoggedPercent + 10 || (percent === 100 && this._lastLoggedPercent < 100);
+      const heartbeat = now - this._lastLoggedAt >= 10_000;
+      if (pctStep || heartbeat) {
         log(`  ${C.dim}[${this.title}]${C.reset} ${percent}% ${this.status}`);
         this._lastLoggedPercent = percent;
+        this._lastLoggedAt = now;
       }
       return;
     }
@@ -382,7 +440,9 @@ function _clearReadonlyWin(targetPath: string, chmodFn: typeof fs.chmodSync, pla
     if (!st) return;
     if (st.isSymbolicLink()) return;
     chmodFn(targetPath, st.isDirectory() ? 0o777 : 0o666);
-  } catch (_) { /* ignore missing or permission-locked attr */ }
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[prompt:clearReadonlyWin] ${err instanceof Error ? err.message : String(err)}\n`);
+  }
 }
 
 function _runWithWinFsRetry(op: () => void, options: WinFsRetryOptions = {}, onRetryableErr?: (err: unknown) => void): void {
@@ -406,7 +466,7 @@ function _runWithWinFsRetry(op: () => void, options: WinFsRetryOptions = {}, onR
 }
 
 function fileExists(p: string): boolean {
-  try { fs.accessSync(p); return true; } catch { return false; }
+  try { fs.accessSync(p); return true; } catch (err) { if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[prompt:fileExists] ${err instanceof Error ? err.message : String(err)}\n`); return false; }
 }
 
 function ensureDir(dir: string): void {
@@ -416,7 +476,9 @@ function ensureDir(dir: string): void {
 function copyFile(src: string, dest: string, options: WinFsRetryOptions = {}): void {
   try {
     if (path.resolve(src) === path.resolve(dest)) return;
-  } catch (_) { /* intentional fallback */ }
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[prompt:copyFile:resolve] ${err instanceof Error ? err.message : String(err)}\n`);
+  }
   const platform = options.platform || process.platform;
   const copyFn = options.fsOps?.copyFileSync || fs.copyFileSync;
   const chmodFn = options.fsOps?.chmodSync || fs.chmodSync;
@@ -431,7 +493,7 @@ function copyFile(src: string, dest: string, options: WinFsRetryOptions = {}): v
       const code = _errCode(err);
       _clearReadonlyWin(dest, chmodFn, platform);
       if (code === 'EBUSY' || code === 'EPERM') {
-        try { unlinkFn(dest); } catch (_) { /* ignore if nonexistent or locked until next attempt */ }
+        try { unlinkFn(dest); } catch (unlinkErr) { if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[prompt:copyFile:unlink] ${unlinkErr instanceof Error ? unlinkErr.message : String(unlinkErr)}\n`); }
       }
     }
   );
@@ -463,4 +525,4 @@ function checkPython() {
   return platform.detectPython();
 }
 
-export { askQuestion, closeReadline, isCancel, confirmPrompt, startSpinner, SPINNER_FRAMES, SPINNER_INTERVAL_MS, KonohaProgressBar, fileExists, ensureDir, copyFile, writeFileWithRetry, rmSyncWithRetry, checkPython };
+export { askQuestion, askSecretMasked, closeReadline, isCancel, confirmPrompt, startSpinner, SPINNER_FRAMES, SPINNER_INTERVAL_MS, KonohaProgressBar, fileExists, ensureDir, copyFile, writeFileWithRetry, rmSyncWithRetry, checkPython };

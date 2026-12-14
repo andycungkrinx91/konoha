@@ -1,6 +1,6 @@
 # Database Schema & Codebase Consistency Audit — 2026-11-09
 
-> **Historical snapshot, paths reflect the tree at that date.** Pre-TypeScript `.js` paths and measurements stay verbatim below. Current `v2.2.28` TypeScript code in `packages/kernel/src/db_schema.ts` uses schema v11 (`53` base / `37` declared tables).
+> **Historical snapshot, paths reflect the tree at that date.** Pre-TypeScript `.js` paths and measurements stay verbatim below. Current `v2.2.33` TypeScript code in `packages/kernel/src/db_schema.ts` uses schema v12 (`56` base / `40` declared tables).
 
 Scope: `konoha.db` (main store) and `lab.db` (Akatsuki Lab store). App version 2.2.19, schema version 5.
 
@@ -30,7 +30,9 @@ One extension-owned virtual table (`_sqliteai_vector`) and three FTS5 shadow-tab
 
 > **Revision note (schema v8, Issue #12).** Schema v8 adds `memory_audit_events` and `memory_relations` (`src/memory_brain_ddl.js`) plus additive provenance/lifecycle columns on `persona_memories`. Fresh and migrated-live object counts advance from 43 to 45 base DDL tables (33 declared tables + 12 FTS5 shadow tables, excluding runtime `_sqliteai_vector`).
 
-> **Revision note (schema v11 inventory).** `CURRENT_SCHEMA_VERSION` 11 builds on the v2.2.24 telemetry work (`6387a720`, which added `provider_usage` (`packages/kernel/src/schema_ddl.ts:46`), its two indexes, and `REQUIRED_FAST_SCHEMA_TABLES` / `validateCanonicalSchema` entries). After schema v11 added `chunin_knowledge` and `chunin_knowledge_fts` (`packages/kernel/src/chunin_knowledge_ddl.ts`) and `sdlc_contracts` (`packages/domain/src/workflow/kage-reviewer/sdlc_contract_store.ts:42`) joined the canonical schema, the live schema now holds 53 base DDL tables (37 declared + 16 FTS5 shadow tables, excluding runtime `_sqliteai_vector`); historical v7/v8 figures above remain unchanged. `konoha doctor` prints `schema 11` and `app 2.2.28`.
+> **Revision note (schema v11 inventory).** `CURRENT_SCHEMA_VERSION` 11 builds on the v2.2.24 telemetry work (`6387a720`, which added `provider_usage` (`packages/kernel/src/schema_ddl.ts:46`), its two indexes, and `REQUIRED_FAST_SCHEMA_TABLES` / `validateCanonicalSchema` entries). After schema v11 added `chunin_knowledge` and `chunin_knowledge_fts` (`packages/kernel/src/chunin_knowledge_ddl.ts`) and `sdlc_contracts` (`packages/domain/src/workflow/kage-reviewer/sdlc_contract_store.ts:42`) joined the canonical schema, the live schema held 53 base DDL tables (37 declared + 16 FTS5 shadow tables, excluding runtime `_sqliteai_vector`); historical v7/v8 figures above remain unchanged.
+
+> **Revision note (schema v12 inventory).** `CURRENT_SCHEMA_VERSION` 12 adds the Konoha Credentials Vault tables (`vault_credentials`, `vault_policies`, `vault_audit`) via `packages/kernel/src/vault_schema_ddl.ts`, advancing canonical base DDL tables from 53 to 56 (40 declared + 16 FTS5 shadow tables, excluding runtime `_sqliteai_vector`).
 
 ## 2. Full schema inventory
 
@@ -107,6 +109,9 @@ Lab store FKs: `lab_tool_invocations.run_id → lab_runs.id`, `red_skill_audit.r
 | `provider_usage` | `src/schema_ddl.js:48` | `src/provider_usage_logger.js` (via `src/bridge/gateway_adapters.js`, `src/bridge/handlers/anthropic.js`) | `scripts/measure_context_budget.js` | Live (v9) |
 | `chunin_knowledge` | `src/chunin_knowledge_ddl.js` | `src/mcp/chunin_knowledge.js` | `src/mcp/chunin_knowledge.js` | Live (v11) |
 | `chunin_knowledge_fts` | `src/chunin_knowledge_ddl.js` | FTS5 triggers on `chunin_knowledge` | `src/mcp/chunin_knowledge.js` | Live (v11) |
+| `vault_credentials` | `packages/kernel/src/vault_schema_ddl.ts` | `packages/kernel/src/vault_store.ts` | `packages/kernel/src/vault_store.ts` | Live (v12) |
+| `vault_policies` | `packages/kernel/src/vault_schema_ddl.ts` | `packages/kernel/src/vault_store.ts` | `packages/kernel/src/vault_store.ts` | Live (v12) |
+| `vault_audit` | `packages/kernel/src/vault_schema_ddl.ts` | `packages/kernel/src/vault_store.ts` | `packages/kernel/src/vault_store.ts` | Live (v12) |
 | `sdlc_tasks` | `src/workflow/kage-reviewer/sdlc_manager.js:32` | `src/workflow/kage-reviewer/sdlc_manager.js`, `src/client_task_ingest.js` | Same + `src/web/controllers/activity_controller.js` | Live |
 | `sdlc_contracts` | `src/workflow/kage-reviewer/sdlc_contract_store.ts:43` | `src/workflow/kage-reviewer/sdlc_contract_store.ts` | `src/workflow/kage-reviewer/sdlc_contract_store.ts` | Live |
 | `webhooks` | `src/webhook_manager.js:22` | `src/webhook_manager.js` | `src/webhook_manager.js` | Live |
@@ -257,6 +262,9 @@ No `SCAN` was found on `skill_chunks` in a hot path that an index should serve.
 | `provider_usage` | `src/schema_ddl.js:48` | schema v9 | `src/provider_usage_logger.js` | `scripts/measure_context_budget.js` | `tests/test_provider_usage_persistence.js` | this document Section 3 |
 | `chunin_knowledge` | `src/chunin_knowledge_ddl.js` | schema v11 | `src/mcp/chunin_knowledge.js` | `src/mcp/chunin_knowledge.js` | `tests/test_chunin_knowledge.js` | this document Section 3 |
 | `chunin_knowledge_fts` | `src/chunin_knowledge_ddl.js` | schema v11 | FTS5 triggers on `chunin_knowledge` | `src/mcp/chunin_knowledge.js` | `tests/test_chunin_knowledge.js` | this document Section 3 |
+| `vault_credentials` | `packages/kernel/src/vault_schema_ddl.ts` | schema v12 | `packages/kernel/src/vault_store.ts` | `packages/kernel/src/vault_store.ts` | `tests/test_schema_traceability.ts` | this document Section 3 |
+| `vault_policies` | `packages/kernel/src/vault_schema_ddl.ts` | schema v12 | `packages/kernel/src/vault_store.ts` | `packages/kernel/src/vault_store.ts` | `tests/test_schema_traceability.ts` | this document Section 3 |
+| `vault_audit` | `packages/kernel/src/vault_schema_ddl.ts` | schema v12 | `packages/kernel/src/vault_store.ts` | `packages/kernel/src/vault_store.ts` | `tests/test_schema_traceability.ts` | this document Section 3 |
 | `sdlc_tasks` | `src/workflow/kage-reviewer/sdlc_manager.js:32` | schema v5 | `sdlc_manager.js` | `sdlc_manager.js` | `tests/test_schema_migrations_and_lifecycle.js` | `docs/DATABASE-ERD.md` |
 | `sdlc_contracts` | `src/workflow/kage-reviewer/sdlc_contract_store.ts:43` | additive contract store | `sdlc_contract_store.ts` | `sdlc_contract_store.ts` | `tests/test_sdlc_contract_jsonl_concurrency.js` | this document Section 3 |
 | `webhooks` | `src/webhook_manager.js:22` | schema v5 | `src/webhook_manager.js` | `src/webhook_manager.js` | — | `docs/DATABASE-ERD.md` |

@@ -12,22 +12,27 @@ const MAX_LINE_CHARS = 1000;
 const DEFAULT_BYTE_BUDGET = 131072; // 128KB covers p99 of repository files
 const READ_CHUNK_SIZE = 65536;
 const MAX_LINE_BUFFER_BYTES = 1024 * 1024;
+let _sharedChunk: Buffer | null = null;
 
-function _formatLineBuffer(chunks: Buffer[], lineNo: number): string {
-  const combined = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
-  let lineEnd = combined.length;
-  if (lineEnd > 0 && combined[lineEnd - 1] === 0x0D) lineEnd--;
-  const line = combined.toString('utf8', 0, lineEnd);
+function _formatLineText(line: string, lineNo: number): string {
   const safeLine = line.length > MAX_LINE_CHARS
     ? line.substring(0, MAX_LINE_CHARS) + `... [line truncated from ${line.length} chars]`
     : line;
   return `${String(lineNo).padStart(6, ' ')}|${safeLine}`;
 }
 
+function _formatLineBuffer(chunks: Buffer[], lineNo: number): string {
+  const combined = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
+  let lineEnd = combined.length;
+  if (lineEnd > 0 && combined[lineEnd - 1] === 0x0D) lineEnd--;
+  return _formatLineText(combined.toString('utf8', 0, lineEnd), lineNo);
+}
+
 function _collectFileHeadLines(
   filePath: string,
   maxLines: number,
-  byteBudget: number
+  byteBudget: number,
+  fileSize = READ_CHUNK_SIZE
 ): { linesOut: string[]; totalLines: number } {
   const linesOut: string[] = [];
   let bytesCount = 0;
@@ -38,11 +43,13 @@ function _collectFileHeadLines(
   let lineChunks: Buffer[] = [];
   let lineBufBytes = 0;
 
-  const chunk = Buffer.allocUnsafe(READ_CHUNK_SIZE);
+  if (!_sharedChunk) _sharedChunk = Buffer.allocUnsafe(READ_CHUNK_SIZE);
+  const chunk = _sharedChunk;
+  const readCap = fileSize > 0 && fileSize < READ_CHUNK_SIZE ? fileSize : READ_CHUNK_SIZE;
   const fd = fs.openSync(filePath, 'r');
   try {
     for (;;) {
-      const bytesRead = fs.readSync(fd, chunk, 0, READ_CHUNK_SIZE, null);
+      const bytesRead = fs.readSync(fd, chunk, 0, readCap, null);
       if (bytesRead <= 0) break;
       totalBytesRead += bytesRead;
       lastByte = chunk[bytesRead - 1];
@@ -60,11 +67,18 @@ function _collectFileHeadLines(
           break;
         }
         if (collecting) {
-          if (nlIdx > pos && lineBufBytes < MAX_LINE_BUFFER_BYTES) {
-            const sliceEnd = Math.min(nlIdx, pos + (MAX_LINE_BUFFER_BYTES - lineBufBytes));
-            lineChunks.push(Buffer.from(view.subarray(pos, sliceEnd)));
+          let formatted: string;
+          if (lineChunks.length === 0) {
+            const rawEnd = Math.min(nlIdx, pos + MAX_LINE_BUFFER_BYTES);
+            const strEnd = rawEnd > pos && view[rawEnd - 1] === 0x0D ? rawEnd - 1 : rawEnd;
+            formatted = _formatLineText(view.toString('utf8', pos, strEnd), currentLine);
+          } else {
+            if (nlIdx > pos && lineBufBytes < MAX_LINE_BUFFER_BYTES) {
+              const sliceEnd = Math.min(nlIdx, pos + (MAX_LINE_BUFFER_BYTES - lineBufBytes));
+              lineChunks.push(Buffer.from(view.subarray(pos, sliceEnd)));
+            }
+            formatted = _formatLineBuffer(lineChunks, currentLine);
           }
-          const formatted = _formatLineBuffer(lineChunks, currentLine);
           const lineBytes = Buffer.byteLength(formatted, 'utf8') + 1;
           if (linesOut.length > 0 && bytesCount + lineBytes > byteBudget) {
             budgetExhausted = true;
@@ -209,7 +223,7 @@ function readFileHead(args: ReadFileHeadArgs = {}): ReadFileHeadResult {
 
   const { linesOut, totalLines } = stat.size === 0
     ? { linesOut: [] as string[], totalLines: 0 }
-    : _collectFileHeadLines(filePath, maxLines, byteBudget);
+    : _collectFileHeadLines(filePath, maxLines, byteBudget, stat.size);
 
   const returnedEnd = linesOut.length;
   const complete = returnedEnd >= totalLines;

@@ -309,7 +309,7 @@ async function runDocsCurrencyChecks() {
   const manifestTools = parseToolsList();
   const dispatchable = collectDispatchableToolNames();
 
-  assert.strictEqual(manifestTools.length, 58, `Expected 58 manifest-backed canonical tools, found ${manifestTools.length}`);
+  assert.strictEqual(manifestTools.length, 60, `Expected 60 manifest-backed canonical tools, found ${manifestTools.length}`);
   assert.ok(!manifestTools.some((name: string) => REMOVED_ALIASES.has(name)), 'Deprecated aliases must not exist in manifest');
 
   const undispatched = manifestTools.filter((name: string) => !dispatchable.has(name));
@@ -321,7 +321,7 @@ async function runDocsCurrencyChecks() {
   const dispatchNames = new Set([...dispatchSource.matchAll(/'([a-z][a-z0-9_]{2,})'/g)].map((m) => m[1]));
   const unresolved = listedNames.filter((name: string) => !dispatchable.has(name) && !dispatchNames.has(name));
   assert.deepStrictEqual(unresolved, [], `Advertised tools with no dispatch path: ${unresolved.join(', ')}`);
-  assert.deepStrictEqual(new Set(listedNames), new Set(manifestTools), 'tools/list must advertise all 58 manifest tools');
+  assert.deepStrictEqual(new Set(listedNames), new Set(manifestTools), 'tools/list must advertise all 60 manifest tools');
 
   const serverContent = fs.readFileSync(serverJsPath, 'utf-8');
   assert.ok(serverContent.includes('review'), 'Workflow review gate must be in server.js');

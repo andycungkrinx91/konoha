@@ -7,7 +7,7 @@
                 <mxCell id="p1-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Konoha System Architecture" vertex="1">
                     <mxGeometry height="40" width="700" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence · v2.2.32 monorepo (packages/* · apps/*)" vertex="1">
+                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence · v2.2.33 monorepo (packages/* · apps/*)" vertex="1">
                     <mxGeometry height="30" width="900" x="40" y="60" as="geometry" />
                 </mxCell>
                 <mxCell id="p1-l1" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#eff6ff;strokeColor=#93c5fd;fontColor=#1e3a8a;fontStyle=1;" value="Presentation and client surfaces" vertex="1">
@@ -46,7 +46,7 @@
                 <mxCell id="p1-l3" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#ecfdf5;strokeColor=#34d399;fontColor=#065f46;fontStyle=1;" value="MCP middleware" vertex="1">
                     <mxGeometry height="140" width="1520" x="40" y="540" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-konoha" parent="p1-l3" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;;overflow=visible;" value="Konoha MCP (@konoha/mcp-server · apps/mcp-server)&#10;find_skill | get_skill | memory | file tools | agents" vertex="1">
+                <mxCell id="p1-konoha" parent="p1-l3" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;;overflow=visible;" value="Konoha MCP (@konoha/mcp-server · apps/mcp-server)&#10;find_skill | get_skill | memory | vault | file tools | agents" vertex="1">
                     <mxGeometry height="80" width="400" x="230" y="40" as="geometry" />
                 </mxCell>
                 <mxCell id="p1-codeintel" parent="p1-l3" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ccfbf1;strokeColor=#0f766e;fontColor=#134e4a;fontStyle=1;" value="Code Intelligence (8 MCP Tools)&#10;code_index | code_search | code_symbol | code_context&#10;code_impact | code_related | code_status | code_remove" vertex="1">
@@ -291,7 +291,7 @@
                         </Array>
                     </mxGeometry>
                 </mxCell>
-                <mxCell id="p3-mcp" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontStyle=1;;overflow=visible;" value="Konoha MCP&#10;find_skill / get_skill / direct specialist tools" vertex="1">
+                <mxCell id="p3-mcp" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontStyle=1;;overflow=visible;" value="Konoha MCP (60 Tools)&#10;find_skill / get_skill / vault_list / vault_run" vertex="1">
                     <mxGeometry height="80" width="320" x="1080" y="290" as="geometry" />
                 </mxCell>
                 <mxCell id="p3-codeintel" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ccfbf1;strokeColor=#0f766e;fontStyle=1;;overflow=visible;" value="Code Intelligence (8 Tools)&#10;code_index / code_search / code_symbol / code_context&#10;code_impact / code_related / code_status / code_remove" vertex="1">
@@ -725,7 +725,7 @@
             <root>
                 <mxCell id="0" />
                 <mxCell id="1" parent="0" />
-                <mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.32)" vertex="1">
+                <mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.33)" vertex="1">
                     <mxGeometry height="40" width="900" x="40" y="20" as="geometry" />
                 </mxCell>
                 <mxCell id="p8-input" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dbeafe;strokeColor=#2563eb;fontStyle=1;;overflow=visible;" value="User Prompt / Resume" vertex="1">
@@ -1812,6 +1812,81 @@
                     <mxGeometry relative="1" as="geometry" />
                 </mxCell>
                 <mxCell id="p19-e12" edge="1" parent="1" source="p19-exception" target="p19-audit" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3b82f6;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="append">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+
+    <diagram id="credential-vault" name="20 Credential Vault">
+        <mxGraphModel dx="1250" dy="850" grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1250" pageHeight="850" math="0" shadow="0">
+            <root>
+                <mxCell id="0" />
+                <mxCell id="1" parent="0" />
+                <mxCell id="p20-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="20 Zero-Leakage Credential Vault" vertex="1">
+                    <mxGeometry height="34" width="900" x="40" y="18" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-sub" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;" value="Agents access secrets only via vault_list and vault_run; pre-decryption policy, SSRF guard, zero-wipe injection, and scrubbing block leaks." vertex="1">
+                    <mxGeometry height="20" width="1120" x="40" y="54" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-agent" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;agent=anbu;" value="AI Agent / External CLI&#10;vault_list + vault_run / konoha vault run" vertex="1">
+                    <mxGeometry height="70" width="320" x="60" y="115" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-policy" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f8fafc;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;" value="Pre-Decryption Policy Engine&#10;expiry, allowedTools, allowedHosts, flags" vertex="1">
+                    <mxGeometry height="70" width="330" x="460" y="115" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-deny" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fee2e2;strokeColor=#dc2626;fontColor=#991b1b;fontStyle=1;" value="Denied &amp; Audited Event&#10;VAULT_LOCKED | HOST | SSRF | ARG" vertex="1">
+                    <mxGeometry height="70" width="320" x="870" y="115" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-reveal" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fffbeb;strokeColor=#f59e0b;fontColor=#92400e;fontStyle=1;" value="7-Gate Human CLI Lock&#10;no agent env / CI / JSON; passphrase check" vertex="1">
+                    <mxGeometry height="70" width="320" x="60" y="250" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-hitl" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fffbeb;strokeColor=#f59e0b;fontColor=#92400e;fontStyle=1;agent=akatsuki;" value="HITL &amp; SSRF / DNS Gate&#10;/vault approval · metadata &amp; CIDR check" vertex="1">
+                    <mxGeometry height="70" width="330" x="460" y="250" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-reject" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fee2e2;strokeColor=#dc2626;fontColor=#991b1b;fontStyle=1;" value="Fail-Closed Stop&#10;VAULT_HITL_REQUIRED | REJECTED" vertex="1">
+                    <mxGeometry height="70" width="320" x="870" y="250" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-key" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f8fafc;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;agent=host;" value="Master Key &amp; SQLite Store&#10;AES-256-GCM enc:v3 + AAD · sidecar/keychain/RAM" vertex="1">
+                    <mxGeometry height="70" width="320" x="60" y="390" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-decrypt" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ecfdf5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;" value="Decrypt &amp; Ephemeral Workspace&#10;0700 tmpdir · allowlist env · shell:false" vertex="1">
+                    <mxGeometry height="70" width="330" x="460" y="390" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-tools" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;agent=sannin;" value="Injected Child CLI / HTTP&#10;terraform, kubectl, aws, ssh, psql, http" vertex="1">
+                    <mxGeometry height="70" width="330" x="460" y="530" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-scrub" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f8fafc;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;" value="Two-Way Scrub &amp; Zero Wipe&#10;[VAULT_REDACTED] · fsync zeros · audit" vertex="1">
+                    <mxGeometry height="70" width="320" x="870" y="530" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-summary" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#334155;fontStyle=1;" value="Invariant: plaintext secrets never enter agent context or argv;&#10;child env stays allowlisted and temp files zero-wipe in finally." vertex="1">
+                    <mxGeometry height="58" width="1130" x="60" y="665" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-e1" edge="1" parent="1" source="p20-agent" target="p20-policy" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3b82f6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="vault_run">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-e2" edge="1" parent="1" source="p20-policy" target="p20-deny" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#dc2626;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="denied">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-e3" edge="1" parent="1" source="p20-policy" target="p20-hitl" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="allowed">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-e4" edge="1" parent="1" source="p20-hitl" target="p20-reject" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#dc2626;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="rejected">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-e5" edge="1" parent="1" source="p20-hitl" target="p20-decrypt" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="approved">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-e6" edge="1" parent="1" source="p20-key" target="p20-decrypt" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3b82f6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="AAD key">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-e7" edge="1" parent="1" source="p20-agent" target="p20-reveal" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f59e0b;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="CLI unlock">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-e8" edge="1" parent="1" source="p20-decrypt" target="p20-tools" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="inject">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p20-e9" edge="1" parent="1" source="p20-tools" target="p20-scrub" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3b82f6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="scrub output">
                     <mxGeometry relative="1" as="geometry" />
                 </mxCell>
             </root>

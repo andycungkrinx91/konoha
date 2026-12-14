@@ -11,9 +11,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
 const { SEED_SENTINELS } = require('./helpers/seed_sentinels.ts');
 
 const ROOT = path.resolve(__dirname, '..');
+const ALLOWED_STATES = new Set(['AVAILABLE', 'BLOCKED', 'UNAVAILABLE']);
 
 function testCiLegPreflight(): void {
   console.log('\n=== 1. Local CI Leg Preflight ===');
@@ -25,9 +27,8 @@ function testCiLegPreflight(): void {
   const legs = report.legs.map((entry: { leg: string }) => entry.leg).sort();
   assert.deepStrictEqual(legs, ['linux', 'macos', 'windows'], `preflight must report all three legs, got ${legs.join(', ')}`);
 
-  const allowed = new Set(['AVAILABLE', 'BLOCKED', 'UNAVAILABLE']);
   for (const entry of report.legs) {
-    assert.ok(allowed.has(entry.state), `${entry.leg} has unknown state ${entry.state}`);
+    assert.ok(ALLOWED_STATES.has(entry.state), `${entry.leg} has unknown state ${entry.state}`);
     assert.ok(typeof entry.detail === 'string' && entry.detail.length > 0, `${entry.leg} must explain its state`);
   }
 
@@ -164,11 +165,170 @@ function testWindowsCiSeedPreflight(): void {
   console.log('  [PASS] Windows CI incomplete seed preflight verified');
 }
 
+function testPreflightDockerFailure(): void {
+  console.log('\n=== 4. Preflight Docker Failure Guard ===');
+  const scriptPath = path.join(ROOT, 'scripts', 'sandbox_preflight.ts');
+  const tmpBin = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-fake-docker-'));
+  try {
+    writeFakeCli(tmpBin, 'docker', {
+      expectedFirstArg: 'info',
+      mismatchExitCode: 1,
+      stderr: 'Cannot connect to the Docker daemon',
+      exitCode: 1
+    });
+
+    const childEnv: NodeJS.ProcessEnv = { ...process.env, KONOHA_SANDBOX_RUNTIME: 'docker' };
+    const pathKey = Object.keys(childEnv).find((k) => k.toLowerCase() === 'path') || 'PATH';
+    childEnv[pathKey] = `${tmpBin}${path.delimiter}${childEnv[pathKey] || ''}`;
+
+    const res = spawnSync(process.execPath, [scriptPath, '--json'], {
+      cwd: ROOT,
+      env: childEnv,
+      encoding: 'utf8',
+      timeout: 60000
+    });
+    assert.strictEqual(res.status, 0, `sandbox_preflight.ts --json exited ${res.status}:\n${res.stdout}\n${res.stderr}`);
+    const report = JSON.parse(res.stdout);
+    const legs = report.legs.map((entry: { leg: string }) => entry.leg).sort();
+    assert.deepStrictEqual(legs, ['linux', 'macos', 'windows'], `preflight must report all three legs, got ${legs.join(', ')}`);
+    for (const entry of report.legs) {
+      assert.ok(ALLOWED_STATES.has(entry.state), `${entry.leg} has unknown state ${entry.state}`);
+      assert.ok(typeof entry.detail === 'string' && entry.detail.length > 0, `${entry.leg} must explain its state`);
+    }
+
+    const linux = report.legs.find((entry: { leg: string }) => entry.leg === 'linux');
+    const windows = report.legs.find((entry: { leg: string }) => entry.leg === 'windows');
+    assert.notStrictEqual(linux.state, 'AVAILABLE', `linux must not be AVAILABLE when docker fails: ${JSON.stringify(linux)}`);
+    if (process.platform === 'linux' && !linux.detail.startsWith('missing ')) {
+      assert.strictEqual(linux.state, 'UNAVAILABLE', `linux must be UNAVAILABLE when docker info fails: ${JSON.stringify(linux)}`);
+      assert.match(linux.detail, /docker daemon unreachable/, `linux detail must cite unreachable docker: ${linux.detail}`);
+    }
+    if (process.platform !== 'win32') {
+      assert.notStrictEqual(windows.state, 'AVAILABLE', `windows must not be AVAILABLE when docker fails: ${JSON.stringify(windows)}`);
+      assert.strictEqual(windows.state, 'UNAVAILABLE', `windows must be UNAVAILABLE when docker info fails: ${JSON.stringify(windows)}`);
+      assert.match(windows.detail, /docker daemon unreachable/, `windows detail must cite unreachable docker: ${windows.detail}`);
+    }
+  } finally {
+    rmSyncWithRetry(tmpBin, { recursive: true, force: true });
+  }
+  console.log('  ok   sandbox_preflight.ts fails closed when docker info exits 1');
+}
+
+function collectExportTargets(entry: unknown): string[] {
+  if (typeof entry === 'string') return [entry];
+  if (!entry || typeof entry !== 'object') return [];
+  const targets: string[] = [];
+  for (const val of Object.values(entry as Record<string, unknown>)) {
+    if (typeof val === 'string') targets.push(val);
+  }
+  return targets;
+}
+
+function testTsconfigAndSubpathExports(): void {
+  console.log('\n=== 5. Tsconfig Wildcards & Subpath Source Exports ===');
+  const configs = ['tsconfig.json', 'tsconfig.tests.json'].map((rel) => {
+    const parsed = JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+    const pathsMap = (parsed.compilerOptions && parsed.compilerOptions.paths) || {};
+    return { rel, pathsMap: pathsMap as Record<string, string[]> };
+  });
+
+  for (const { rel, pathsMap } of configs) {
+    const domainWildcard = pathsMap['@konoha/domain/*'] || [];
+    assert.ok(
+      domainWildcard.includes('./packages/domain/src/*.ts') &&
+        domainWildcard.includes('./packages/domain/src/*/index.ts'),
+      `${rel} must map @konoha/domain/* to both ./packages/domain/src/*.ts and ./packages/domain/src/*/index.ts`
+    );
+  }
+
+  const wildcardKeys = (pathsMap: Record<string, string[]>) =>
+    Object.keys(pathsMap)
+      .filter((k) => k.startsWith('@konoha/') && k.endsWith('/*'))
+      .sort();
+  const baseKeys = wildcardKeys(configs[0].pathsMap);
+  assert.deepStrictEqual(
+    wildcardKeys(configs[1].pathsMap),
+    baseKeys,
+    'tsconfig.json and tsconfig.tests.json must declare identical @konoha/*/* wildcard keys'
+  );
+  for (const key of baseKeys) {
+    assert.deepStrictEqual(
+      configs[1].pathsMap[key],
+      configs[0].pathsMap[key],
+      `tsconfig.tests.json paths["${key}"] must match tsconfig.json`
+    );
+    for (const pattern of configs[0].pathsMap[key]) {
+      assert.match(pattern, /^\.\/(?:packages|apps)\/[^/]+\/src\/(?:\*\.ts|\*\/index\.ts)$/, `unexpected wildcard target for ${key}: ${pattern}`);
+      const srcRoot = path.join(ROOT, pattern.slice(2, pattern.indexOf('/src/') + 4));
+      assert.ok(fs.existsSync(srcRoot), `wildcard target root missing for ${key}: ${pattern}`);
+    }
+  }
+
+  let checkedExports = 0;
+  let checkedDirExports = 0;
+  for (const group of ['packages', 'apps']) {
+    const groupDir = path.join(ROOT, group);
+    for (const entry of fs.readdirSync(groupDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const pkgDir = path.join(groupDir, entry.name);
+      const manifestPath = path.join(pkgDir, 'package.json');
+      if (!fs.existsSync(manifestPath)) continue;
+      const pkg = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      if (!pkg.exports || typeof pkg.exports !== 'object') continue;
+      const relPkgDir = `${group}/${entry.name}`;
+      const wildcardKey = `${pkg.name}/*`;
+
+      for (const [subpathKey, exportEntry] of Object.entries(pkg.exports)) {
+        if (subpathKey === '.' || subpathKey === './package.json' || !subpathKey.startsWith('./')) continue;
+        const subpath = subpathKey.slice(2);
+        for (const target of collectExportTargets(exportEntry)) {
+          if (!target.startsWith('./dist/') || !/\.(?:d\.ts|js)$/.test(target)) continue;
+          const srcRel = target.replace(/^\.\/dist\//, 'src/').replace(/\.(?:d\.ts|js)$/, '.ts');
+          const srcAbs = path.join(pkgDir, srcRel);
+          assert.ok(
+            fs.existsSync(srcAbs),
+            `${relPkgDir}/package.json export "${subpathKey}" (${target}) lacks source file ${relPkgDir}/${srcRel}`
+          );
+          checkedExports += 1;
+
+          const filePattern = `./${relPkgDir}/src/*.ts`;
+          const dirPattern = `./${relPkgDir}/src/*/index.ts`;
+          if (srcRel.endsWith('/index.ts')) {
+            checkedDirExports += 1;
+            assert.strictEqual(srcRel, `src/${subpath}/index.ts`, `${relPkgDir} directory export "${subpathKey}" must map to src/${subpath}/index.ts`);
+            for (const { rel, pathsMap } of configs) {
+              const mappings = pathsMap[wildcardKey] || [];
+              assert.ok(
+                mappings.includes(filePattern) && mappings.includes(dirPattern),
+                `${rel} must map ${wildcardKey} to both ${filePattern} and ${dirPattern} for directory export "${subpathKey}"`
+              );
+            }
+          } else {
+            assert.strictEqual(srcRel, `src/${subpath}.ts`, `${relPkgDir} export "${subpathKey}" must map to src/${subpath}.ts`);
+            for (const { rel, pathsMap } of configs) {
+              const mappings = pathsMap[wildcardKey] || [];
+              assert.ok(
+                mappings.includes(filePattern),
+                `${rel} must map ${wildcardKey} to ${filePattern} for export "${subpathKey}"`
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.ok(checkedExports > 0, 'expected to verify at least one package subpath export');
+  assert.ok(checkedDirExports >= 1, 'expected to verify at least one directory subpath export (e.g. @konoha/domain/vault)');
+  console.log(`  ok   tsconfig wildcards and ${checkedExports} subpath targets (${checkedDirExports} directory targets) resolve to .ts sources`);
+}
+
 function run(): void {
   console.log('Running test_ci_surface merged suite...');
   testCiLegPreflight();
   testCiScriptEntrypoints();
   testWindowsCiSeedPreflight();
+  testPreflightDockerFailure();
+  testTsconfigAndSubpathExports();
   console.log('\nAll test_ci_surface assertions passed cleanly!');
 }
 

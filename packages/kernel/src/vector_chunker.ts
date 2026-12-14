@@ -119,6 +119,41 @@ function deduplicateChunks(
   return dedupedChunks;
 }
 
+const TOP_LEVEL_HEADING_RE = /^#\s+/;
+
+function packSmallSections(sections: string[], maxChars: number): string[] {
+  const packed: string[] = [];
+  let buf = '';
+  for (const raw of sections) {
+    const sec = raw.trim();
+    if (!sec) continue;
+    if (sec.length > maxChars) {
+      if (buf) {
+        packed.push(buf);
+        buf = '';
+      }
+      packed.push(sec);
+      continue;
+    }
+    if (!buf) {
+      buf = sec;
+      continue;
+    }
+    const canPack =
+      !TOP_LEVEL_HEADING_RE.test(buf) &&
+      !TOP_LEVEL_HEADING_RE.test(sec) &&
+      buf.length + sec.length + 2 <= maxChars;
+    if (canPack) {
+      buf = `${buf}\n\n${sec}`;
+    } else {
+      packed.push(buf);
+      buf = sec;
+    }
+  }
+  if (buf) packed.push(buf);
+  return packed;
+}
+
 export function chunkDocument(
   content: string,
   maxChars = 2000,
@@ -127,7 +162,7 @@ export function chunkDocument(
   if (!content || !content.trim()) return [];
 
   const lines = content.split(/\r?\n/);
-  const sections = partitionSections(lines);
+  const sections = packSmallSections(partitionSections(lines), maxChars);
   const rawChunks: string[] = [];
 
   for (const section of sections) {

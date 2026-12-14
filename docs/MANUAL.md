@@ -1,11 +1,11 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.32**
+**Version of record: 2.2.33**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.32 |
-| Code reference | `package.json` version `2.2.32` on branch `feat/2.2.32` (release `2026-12-11`; local branch build) |
+| Manual version | 2.2.33 |
+| Code reference | `package.json` version `2.2.33` on branch `feat/2.2.32` (release `2026-12-11`; local branch build) |
 | Release | **2.2.32** — 2026-12-11. Release record: [CHANGELOG.md](../CHANGELOG.md). Adds automatic CPU/GPU ONNX compute detection and CPU fallback across installers and `konoha upgrade` (Fixes #62), plus deep project/episodic/long-term memory & hybrid retrieval hardening (FTS5 binding & `rowid` joins, live cross-encoder reranking, hybrid Granite+BM25 recall, U-curve zero-lost-in-the-middle ordering, and atomic tool-call compaction) |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
@@ -82,14 +82,14 @@ the "60–90%" figure in the CLI banner actually covers.
 
 ### 1.2 The two MCP servers
 
-`konoha` init writes two stdio MCP servers into each harness config. Code search runs in-process rather than as a separate server: `konoha` indexes repositories into its SQLite `code_*` tables (added in schema v6/v7; current DB schema is v11) using 10 Tree-sitter WASM grammars across 9 AST languages (JS, TS/TSX, Python, Go, Rust, C, C++, Bash/Shell, SQL) with lexical fallback for 7 additional languages (PHP, Ruby, Kotlin, Swift, Dart, Elixir, Zig) plus 4 structured document/config formats (Markdown, JSON, YAML, TOML; excluding Java, C#, and Lua), combined with FTS5, Granite 97M / MiniLM L-6 semantic retrieval, and complementary stdio JSON-RPC LSP enrichment. The 8 native code tools (`code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_status`, `code_remove`, `code_related`) and async `@genin` / `@sannin` dispatch paths surface provenance (`parser`, `heuristic`, `lsp`, `unresolved`), extraction confidence, content hashes, and root snapshot consistency.
+`konoha` init writes two stdio MCP servers into each harness config. Code search runs in-process rather than as a separate server: `konoha` indexes repositories into its SQLite `code_*` tables (added in schema v6/v7; current DB schema is v12, including `vault_credentials`, `vault_policies`, and `vault_audit`) using 10 Tree-sitter WASM grammars across 9 AST languages (JS, TS/TSX, Python, Go, Rust, C, C++, Bash/Shell, SQL) with lexical fallback for 7 additional languages (PHP, Ruby, Kotlin, Swift, Dart, Elixir, Zig) plus 4 structured document/config formats (Markdown, JSON, YAML, TOML; excluding Java, C#, and Lua), combined with FTS5, Granite 97M / MiniLM L-6 semantic retrieval, and complementary stdio JSON-RPC LSP enrichment. The 8 native code tools (`code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_status`, `code_remove`, `code_related`) and async `@genin` / `@sannin` dispatch paths surface provenance (`parser`, `heuristic`, `lsp`, `unresolved`), extraction confidence, content hashes, and root snapshot consistency.
 
 | Server | Launched as | Role |
 |---|---|---|
 | `konoha` | the installed `konoha` binary | skills, subagents, workflows, bounded file tools, docs artefact generation |
 | `aislop` | `npx -y --prefer-offline -p aislop@latest aislop-mcp` | zero-AI-slop scanning (`aislop_scan`, `aislop_fix`, `aislop_why`, `aislop_baseline`) |
 
-The `konoha` server exposes 58 canonical tools — 58 manifest entries in
+The `konoha` server exposes 60 canonical tools — 60 manifest entries in
 total (`src/file_tools_router.ts`, checked by `scripts/sync_canonical_api.ts --check` and `tests/test_tool_count_repo_wide_sync.ts`). Chapter 10 lists them by group.
 
 `uvx` comes from `uv`; `konoha doctor` reports whether it is present, because the `aislop` server prefers it. The
@@ -323,11 +323,11 @@ konoha init --yes
 Measured on a clean install: **166.82 s** end to end. What it produced:
 
 - ten skill roots, seventeen skills each, plus `~/.agents/agents.yaml`
-- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 11` on the current v2.2.30 tree adds `memory_audit_events`, `memory_relations`, `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts` for `53` base tables: `37` declared + `16` FTS5 shadow tables, including native code intelligence)
+- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 12` on the current v2.2.32 tree adds `vault_credentials`, `vault_policies`, and `vault_audit` alongside `memory_audit_events`, `memory_relations`, `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts` for `56` base tables: `40` declared + `16` FTS5 shadow tables, including native code intelligence)
 - harness configs for Antigravity, Cursor and OMP among others, each written with a SHA-256-verified backup of the
   previous file
 - the prebuilt Web UI extracted to `~/.konoha/apps/web`
-- a Web UI listener started at `http://127.0.0.1:1404/` (in that 2.2.20 run; in 2.2.30, `konoha ui start` is strictly manual per Section 5.6)
+- a Web UI listener started at `http://127.0.0.1:1404/` (in that 2.2.20 run; in 2.2.32, `konoha ui start` is strictly manual per Section 5.6)
 
 If you want a narrow install that touches only one harness:
 
@@ -558,6 +558,7 @@ Global options, valid anywhere: `--force` (clean re-installation, used with `ini
 | `ui` | local Web UI on port 1404 | `start`, `build` |
 | `uninstall` | remove Konoha | keeps custom skill files |
 | `upgrade` | upgrade from the npm registry | `--yes`, `--force` |
+| `vault` | zero-leakage credential vault & TUI | `list`, `run`, `add`, `view`, `delete`, `import`, `rotate`, `rekey`, `unlock`, `lock`, `policy`, `audit`, `doctor` |
 | `version` / `-v` | version, plus a registry freshness check | — |
 | `webhook` / `webhooks` | outbound notifications | Bearer, API Key, JWT |
 | `yamanaka` | 2D anime and 3D asset presets | `"<prompt>" --preset <name> --mode 2d\|3d --list-presets --run` |
@@ -711,6 +712,28 @@ konoha yamanaka "Weathered brass mug on an oak desk" --preset product_shot --mod
 
 `konoha yamanaka` pairs one of the five built-in presets (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`) with your prompt to configure either `2d` or `3d` generation parameters cleanly (`--list-presets` prints the full table, and `--run` launches the 3D graph directly). All flags share one parser. Details live in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) and [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md).
 
+### 5.12 `vault`
+
+```bash
+konoha vault                      # interactive TUI (requires TTY)
+konoha vault list [--kind <k>] [--host <h>] [--json]
+konoha vault run <alias> --tool <tool> [--target <host>] [--cwd <dir>] [--timeout-ms <ms>] [--inject-mode env|stdin] [-- <args...>]
+konoha vault add <alias> --kind <ak_sk|ssh_key|token|api_key|username_password|kubeconfig|secret> [--hosts a,b] [--tools t1,t2] [--approval policy] [--stdin]
+konoha vault import --from <ssh|kubeconfig|aws> <path> --name <alias> [--hosts a,b] [--approval policy]
+konoha vault view <alias> [--reveal] [--json]
+konoha vault rotate <alias> [--stdin]
+konoha vault rekey
+konoha vault policy set <alias> --approval <always_allow|policy|always_ask> --hosts <csv> --tools <csv>
+konoha vault unlock [--ttl-min <n>] [--init] | lock
+konoha vault audit [--cred <alias>] [--limit <n>] [--json]
+konoha vault delete <alias> [--yes]
+konoha vault doctor [--json]
+```
+
+`konoha vault` manages encrypted credentials stored in `vault_credentials` (`enc:v3:` AAD). Passing secrets on the command line (`--secret`, `--password`, `--passphrase`, `--token`, `--api-key`, `--private-key`, `--key`, `--secret-key`, `--value`, `-p`) is rejected immediately so secrets never enter shell history or process listings; enter values interactively via the masked TTY prompt or pipe JSON over `--stdin`.
+
+`konoha vault view <alias>` prints non-secret metadata only (alias, kind, allowed hosts/tools, policies). `konoha vault view <alias> --reveal` requires all 7 anti-exfiltration gates to pass: interactive TTY, no `--json`, no CI env (`CI`, `KONOHA_NON_INTERACTIVE`), no coding-agent/harness env (`KONOHA_MANAGED_CONTEXT`, `KONOHA_AGENT`, `CLAUDECODE`, `CODEX_SANDBOX`, etc.), no active Konoha workflow session, explicit alias re-typing, and passphrase re-verification when passphrase mode is active. For Terraform, `kubectl`, `helm`, `aws`, `ssh`, `gh`, `docker`, and `vault_list` / `vault_run` MCP recipes, see [VAULT-GUIDE.md](VAULT-GUIDE.md).
+
 ## 6. TUI
 
 `konoha tui` is the subagent console. It is not a separate application: the command is a thin alias for
@@ -800,7 +823,7 @@ Before login, `GET /` answers `307` — a redirect to the login page, not an emp
 health endpoint every 10 seconds and holds an SSE connection for live updates, so a running UI shows database and
 agent state changing without a manual refresh.
 
-### 7.2 The eighteen routes
+### 7.2 The nineteen routes
 
 | Route | Menu label | What it does |
 |---|---|---|
@@ -808,6 +831,7 @@ agent state changing without a manual refresh.
 | `/activity` | Agent Activity (Live) | live stream of agent and tool calls |
 | `/clients` | Client IDEs | which harnesses are configured, and what was written where |
 | `/bridges` | LLM Bridges | bridge router to local and remote model endpoints |
+| `/vault` | Vault (Secrets) | zero-leakage credential aliases, policy rules, passphrase lock/unlock, redacted audit log, and live SSE HITL approvals |
 | `/remote` | Remote Access (Telegram) | Telegram bot configuration and session pairing |
 | `/savings` | Token Savings (Telemetry) | the same numbers as `konoha savings`, charted |
 | `/agents` | Ninja Agents | the nine agents, their skills, models and status |
@@ -1033,7 +1057,7 @@ Konoha configures every coding harness strictly under your home directory and pa
 ### 9.7 The MCP servers
 
 `konoha status` reports two registrations per client — `konoha` and `aislop`. Claude's `~/.claude.json`
-carries both, and Antigravity receives 58 canonical tool schemas under `~/.gemini/antigravity-cli/mcp/konoha/`.
+carries both, and Antigravity receives 60 canonical tool schemas under `~/.gemini/antigravity-cli/mcp/konoha/`.
 They play different roles:
 
 | Server | Role |
@@ -1086,7 +1110,7 @@ Calls before `initialize` are rejected with JSON-RPC error `-32002`. Supported p
 `src/mcp_tool_manifest.json`: `2024-11-05`, `2024-10-07`, `2025-03-26`, `2025-11-25`, `2025-06-18`, plus `0.1.0` and
 `1.0.0`.
 
-The manifest declares **58** canonical tools, and `tools/list` serves all **58**.
+The manifest declares **60** canonical tools, and `tools/list` serves all **60**.
 
 ### 10.3 Dispatch
 
@@ -1167,7 +1191,7 @@ flowchart LR
 
 ### 10.5 Data layer
 
-`node:sqlite` from Node 24, no native module to compile. WAL mode, 53 base tables (37 declared + 16 FTS5 shadow tables, excluding extension-owned `_sqliteai_vector` when loaded) in a fresh v11 install, and three storage
+`node:sqlite` from Node 24, no native module to compile. WAL mode, 56 base tables (40 declared + 16 FTS5 shadow tables, excluding extension-owned `_sqliteai_vector` when loaded) in a fresh v12 install, and three storage
 patterns you will meet:
 
 - **Relational tables** — persistent state (`skills`, `skill_chunks`, `agents`, `soul_archetypes`, `projects`, `persona_memories`, `sdlc_tasks`, `sdlc_contracts`, `tool_calls`, `telegram_config`)
@@ -1410,7 +1434,7 @@ Alongside savings, Konoha adds a fixed context budget to every request regardles
 
 | Term | Size | When it is paid |
 |---|---|---|
-| MCP tool manifest (58 tools) | 31,756 B / ~7,006 tok | once per session, in the client's tool list |
+| MCP tool manifest (60 tools) | 32,720 B / ~7,220 tok | once per session, in the client's tool list |
 | Client contract head | 1,014 B / ~267 tok | every turn (worst of eight clients) |
 | Subagent contract | 2,242 B / ~590 tok | once per delegated child |
 | `konoha` skill entry | 7,329 B / ~1,929 tok | only when loaded |
@@ -1718,7 +1742,7 @@ session, and reproducing them here would mean reproducing your data. That is a d
 
 ### 15.7 Scope
 
-This is an operator's description of the mechanisms in 2.2.30, not a security audit. The audit artefact for the release
+This is an operator's description of the mechanisms in 2.2.32, not a security audit. The audit artefact for the release
 lives in `docs/SecurityCompliance/`, and the interesting findings there concern dependencies rather than this design.
 
 ## 16. Appendix
@@ -1728,7 +1752,7 @@ lives in `docs/SecurityCompliance/`, and the interesting findings there concern 
 | Path | Contents |
 |---|---|
 | `~/.konoha/` | runtime root: `dist/{bin,src}/`, `packages/`, `apps/`, `migrations/`, `assets/`, `patches/` |
-| `~/.konoha/konoha.db` (+ `-wal`, `-shm`) | SQLite database, 53 base tables (37 declared) in schema v11 |
+| `~/.konoha/konoha.db` (+ `-wal`, `-shm`) | SQLite database, 56 base tables (40 declared) in schema v12 |
 | `~/.konoha/config.json` | overrides for 16.2 |
 | `~/.konoha/web_auth.json` | password hash, mode `0600` |
 | `~/.konoha/.vault_key` | AES vault key for stored secrets, mode `0600` |
@@ -1744,7 +1768,7 @@ lives in `docs/SecurityCompliance/`, and the interesting findings there concern 
 
 ### 16.2 Configuration keys
 
-`~/.konoha/config.json`, read at call time (no caching), so `konoha config set` takes effect immediately. The 72 keys
+`~/.konoha/config.json`, read at call time (no caching), so `konoha config set` takes effect immediately. The 73 keys
 declared in `bin/lib/config_defaults.ts` are the compiled defaults; the table lists the ones you are likely to tune.
 `konoha config list` prints only the keys actually present in the file — a key you never set still reads its default
 from code, and `konoha config get <key>` shows which of the two answered.
@@ -1755,8 +1779,9 @@ from code, and `konoha config get <key>` shows which of the two answered.
 | `gateway_port` | `19999` | model gateway |
 | `bridge_port` | `1313` | bridge router |
 | `nine_router_port` | `20128` | 9router integration |
-| `migrate_time_budget_seconds` | `1800` | embedding backfill budget |
-| `install_build_migrate_timeout_ms` | `1800000` | install/upgrade/migrate watchdog (1800s) |
+| `migrate_time_budget_seconds` | `1800` | embedding backfill and migrate budget (1800s) |
+| `install_timeout_ms` | `3600000` | installer package-manager timeout (3600s) |
+| `install_build_migrate_timeout_ms` | `3600000` | install/upgrade/build watchdog (3600s) |
 | `inference_timeout_ms` | `900000` | model call |
 | `stream_timeout_ms` | `300000` | streamed call |
 | `git_timeout_ms` | `30000` | git operations |
@@ -1829,7 +1854,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual documents release **2.2.30** (2026-12-10); prior release `konoha-mcp@2.2.29` is on the npm registry. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; 2.2.30's own evidence is the full suite and the CI matrix (`docs/CI.md`).
+This manual documents release **2.2.32** (`package.json` version on `feat/v2.2.33`); prior release `konoha-mcp@2.2.29` is on the npm registry. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

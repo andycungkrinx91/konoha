@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { swallow } from '@konoha/kernel';
 
 export interface ActiveWorkflowSessionRecord {
   key: string;
@@ -18,6 +19,8 @@ export interface ActiveWorkflowSessionRecord {
   active_child_dispatches: number;
   last_child_started_at: number;
   updated_at: number;
+  reminder_emitted_turn?: number;
+  last_reminder_phase?: string;
 }
 
 interface ActiveSessionsStore {
@@ -38,10 +41,25 @@ export function resolveActiveSessionsPath(): string {
   return path.join(resolveKonohaHomeDir(), 'runtime', 'active_sessions.json');
 }
 
+function _canonicalizeExistingPath(resolved: string): string {
+  try {
+    return fs.realpathSync.native(resolved);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+      swallow(err, 'active_sessions#realpathProjectPath');
+    }
+    return resolved;
+  }
+}
+
 export function normalizeSessionProjectPath(rawPath: unknown): string {
   if (typeof rawPath !== 'string' || !rawPath.trim()) return '';
-  const resolved = path.resolve(rawPath.trim()).replace(/\\/g, '/').replace(/\/+$/, '');
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  let resolved = path.resolve(rawPath.trim());
+  if (fs.existsSync(resolved)) {
+    resolved = _canonicalizeExistingPath(resolved);
+  }
+  const normalized = resolved.replace(/\\/g, '/').replace(/\/+$/, '');
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
 }
 
 function _readStoreSafe(filePath: string): ActiveSessionsStore {
@@ -80,7 +98,8 @@ function _isTaskRecordMissingOnDisk(rec: ActiveWorkflowSessionRecord): boolean {
   if (!td) return false;
   try {
     return !fs.existsSync(path.join(td, 'status.json'));
-  } catch {
+  } catch (err) {
+    swallow(err, 'active_sessions#isTaskRecordMissingOnDisk');
     return false;
   }
 }
@@ -113,9 +132,9 @@ function _writeStoreAtomic(filePath: string, store: ActiveSessionsStore): void {
   }
 }
 
-function _buildKey(taskDir: string, projectPath: string, sessionId: string): string {
+function _buildKey(taskDir: string, projectPath: string, sessionId: string, client = ''): string {
   if (taskDir) return `task:${normalizeSessionProjectPath(taskDir)}`;
-  return `sess:${normalizeSessionProjectPath(projectPath) || 'global'}::${sessionId || 'default'}`;
+  return `sess:${normalizeSessionProjectPath(projectPath) || 'global'}::${sessionId || client || 'default'}`;
 }
 
 function _isTerminalWorkflowRecord(rec: ActiveWorkflowSessionRecord | undefined): boolean {
@@ -147,12 +166,13 @@ function _findMatchingActiveTaskRecords(
     if (!isTaskRecord) continue;
     const recClient = normalizeSessionClient(rec.client) || _inferClientFromTaskDir(rec.task_dir || '');
     if (normClient && recClient && recClient !== normClient) continue;
+    const recProjectPath = normalizeSessionProjectPath(rec.project_path);
     if (sessionId && rec.session_id) {
       if (rec.session_id !== sessionId) continue;
-      if (!projectPath || !rec.project_path || rec.project_path === projectPath) matches.push(rec);
+      if (!projectPath || !recProjectPath || recProjectPath === projectPath) matches.push(rec);
       continue;
     }
-    if (projectPath && rec.project_path === projectPath) {
+    if (projectPath && recProjectPath === projectPath) {
       if (!sessionId || !rec.session_id || rec.session_id === sessionId) matches.push(rec);
       continue;
     }
@@ -203,7 +223,7 @@ export function upsertActiveWorkflowSession(input: {
   const projectPath = normalizeSessionProjectPath(input.projectPath);
   const sessionId = typeof input.sessionId === 'string' ? input.sessionId.trim() : '';
   const client = normalizeSessionClient(input.client) || _inferClientFromTaskDir(taskDir);
-  const key = _buildKey(taskDir, projectPath, sessionId);
+  const key = _buildKey(taskDir, projectPath, sessionId, client);
 
   // Follow-up prompt markers (no taskDir) must refresh matching active task:*
   // records instead of writing a shadowing sess:* entry.
@@ -213,6 +233,7 @@ export function upsertActiveWorkflowSession(input: {
       for (const rec of activeTasks) {
         rec.updated_at = now;
         if (client && !rec.client) rec.client = client;
+        if (input.explicitKonoha) rec.explicit_konoha = true;
         if (sessionId && !rec.session_id) rec.session_id = sessionId;
         if (projectPath && !rec.project_path) rec.project_path = projectPath;
       }
@@ -252,15 +273,27 @@ export function upsertActiveWorkflowSession(input: {
     pending_agents: Array.isArray(input.pendingAgents) ? input.pendingAgents : (prev?.pending_agents ?? []),
     active_child_dispatches: completed ? 0 : (prev?.active_child_dispatches ?? 0),
     last_child_started_at: completed ? 0 : (prev?.last_child_started_at ?? 0),
-    updated_at: now
+    updated_at: now,
+    ...(typeof prev?.reminder_emitted_turn === 'number' ? { reminder_emitted_turn: prev.reminder_emitted_turn } : {}),
+    ...(typeof prev?.last_reminder_phase === 'string' ? { last_reminder_phase: prev.last_reminder_phase } : {})
   };
   store.sessions[key] = next;
-  // Clean up any synthetic sess:* marker for the same (projectPath, sessionId) once a real task:* record exists.
+  // Clean up any synthetic sess:* marker for the same (projectPath, sessionId) once a real task:* record exists,
+  // carrying forward one-shot hook reminder state so phase deltas don't reset to full Turn-1 spam.
   if (taskDir) {
-    const sessKey = _buildKey('', projectPath, sessionId);
-    if (store.sessions[sessKey] && !store.sessions[sessKey].task_dir) {
-      delete store.sessions[sessKey];
+    const sessKey = _buildKey('', projectPath, sessionId, client);
+    const fallbackKey = _buildKey('', projectPath, sessionId);
+    const sessPrev = store.sessions[sessKey] || store.sessions[fallbackKey];
+    if (sessPrev && !sessPrev.task_dir) {
+      if (typeof next.reminder_emitted_turn !== 'number' && typeof sessPrev.reminder_emitted_turn === 'number') {
+        next.reminder_emitted_turn = sessPrev.reminder_emitted_turn;
+      }
+      if (!next.last_reminder_phase && sessPrev.last_reminder_phase) {
+        next.last_reminder_phase = sessPrev.last_reminder_phase;
+      }
     }
+    if (store.sessions[sessKey] && !store.sessions[sessKey].task_dir) delete store.sessions[sessKey];
+    if (store.sessions[fallbackKey] && !store.sessions[fallbackKey].task_dir) delete store.sessions[fallbackKey];
   }
   _writeStoreAtomic(filePath, store);
 }
@@ -331,4 +364,72 @@ export function syncActiveSessionFromWorkflowStatus(taskDir: string, status: unk
     completed,
     pendingAgents: isErrorTerminal ? [] : Array.from(pendingAgents)
   });
+}
+
+export function _phaseSignature(rec: Pick<ActiveWorkflowSessionRecord, 'phase' | 'spawn_pending' | 'awaiting_human'>): string {
+  return [rec.phase || 'active', rec.spawn_pending ? 'spawn' : '', rec.awaiting_human ? 'gate' : ''].filter(Boolean).join(':');
+}
+
+export function resolveWorkflowReminderOutput(input: {
+  taskDir?: string;
+  projectPath?: string;
+  sessionId?: string;
+  client?: string;
+  fullReminder: string;
+  forceCompactOrResume?: boolean;
+}): { emit: boolean; mode: 'full' | 'delta' | 'none'; text: string } {
+  const filePath = resolveActiveSessionsPath();
+  const now = Date.now();
+  const store = _readStoreSafe(filePath);
+  _pruneStore(store, now);
+
+  const taskDir = typeof input.taskDir === 'string' ? input.taskDir.trim() : '';
+  const projectPath = normalizeSessionProjectPath(input.projectPath);
+  const sessionId = typeof input.sessionId === 'string' ? input.sessionId.trim() : '';
+  const client = normalizeSessionClient(input.client) || _inferClientFromTaskDir(taskDir);
+
+  let rec: ActiveWorkflowSessionRecord | undefined;
+  if (taskDir) {
+    rec = store.sessions[_buildKey(taskDir, projectPath, sessionId)];
+  }
+  if (!rec) {
+    const activeTasks = _findMatchingActiveTaskRecords(store, projectPath, sessionId, client);
+    activeTasks.sort((a, b) => {
+      const aExactSid = sessionId && a.session_id === sessionId ? 1 : 0;
+      const bExactSid = sessionId && b.session_id === sessionId ? 1 : 0;
+      if (bExactSid !== aExactSid) return bExactSid - aExactSid;
+      return (b.updated_at || 0) - (a.updated_at || 0);
+    });
+    rec = activeTasks[0] || store.sessions[_buildKey('', projectPath, sessionId, client)] || store.sessions[_buildKey('', projectPath, sessionId)];
+  }
+  if (!rec) {
+    return { emit: true, mode: 'full', text: input.fullReminder };
+  }
+
+  const phaseSig = _phaseSignature(rec);
+  const emittedTurn = typeof rec.reminder_emitted_turn === 'number' ? rec.reminder_emitted_turn : 0;
+  const shouldForce = Boolean(input.forceCompactOrResume);
+
+  let mode: 'full' | 'delta' | 'none' = 'none';
+  let text = '';
+  if (shouldForce || emittedTurn < 1) {
+    mode = 'full';
+    text = input.fullReminder;
+  } else if (rec.last_reminder_phase && rec.last_reminder_phase !== phaseSig) {
+    mode = 'delta';
+    const flag = rec.awaiting_human ? ' (awaiting_human)' : (rec.spawn_pending ? ' (spawn_pending)' : '');
+    const rawDelta = `[konoha] Phase -> ${rec.phase || 'active'}${flag}`;
+    text = rawDelta.length > 120 ? `${rawDelta.slice(0, 117)}...` : rawDelta;
+  } else if (rec.awaiting_human || rec.spawn_pending) {
+    mode = 'delta';
+    text = rec.awaiting_human
+      ? '[konoha] awaiting_human: STOP, answer the gate via sannin({task_dir,choice,refinement})'
+      : '[konoha] spawn_pending: spawn ALL listed specialists concurrently; no inline edits';
+  }
+
+  rec.reminder_emitted_turn = emittedTurn + 1;
+  rec.last_reminder_phase = phaseSig;
+  rec.updated_at = now;
+  _writeStoreAtomic(filePath, store);
+  return { emit: mode !== 'none', mode, text };
 }

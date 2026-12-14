@@ -3,7 +3,7 @@
 
 /**
  * tests/test_tool_count_repo_wide_sync.js — Verifies that EVERY file across the repository
- * stating a Konoha tool count matches the live schema count (58 tools) without drift.
+ * stating a Konoha tool count matches the live schema count (60 tools) without drift.
  * 
  * Enforced by PLAN-RECONCILE-3.md to prevent narrow regression guards.
  */
@@ -19,7 +19,7 @@ const ROOT = path.resolve(__dirname, '..');
 const liveSchemas = listToolSchemas();
 const liveCount = liveSchemas.length;
 
-assert.strictEqual(liveCount, 58, `Live canonical tool count must be exactly 58, found ${liveCount}`);
+assert.strictEqual(liveCount, 60, `Live canonical tool count must be exactly 60, found ${liveCount}`);
 const liveToolNames = new Set(liveSchemas.map(t => t.name));
 
 // Tracked files and their expected assertions
@@ -27,46 +27,46 @@ const TRACKED_FILES = [
   {
     relPath: 'README.md',
     mustInclude: [
-      `MCP%20Tools-58%20Canonical-10b981`,
-      `alt="58 canonical MCP tools"`,
-      `The unified \`konoha\` server exposes 58 canonical tools`,
-      `lists 58 entries: 58 canonical tools`
+      `MCP%20Tools-60%20Canonical-10b981`,
+      `alt="60 canonical MCP tools"`,
+      `The unified \`konoha\` server exposes 60 canonical tools`,
+      `lists 60 entries: 60 canonical tools`
     ],
     forbiddenPatterns: [
-      /\b(?:57|55|48|46|45|43|42|40|39|38|37|35|33)\s+(?:canonical\s+)?(?:MCP\s+)?tools?\b/i,
-      /alt="(?:57|55|56)\s+canonical/i,
-      /lists\s+(?:60|59|57)\s+entries/i
+      /\b(?:58|57|55|48|46|45|43|42|40|39|38|37|35|33)\s+(?:canonical\s+)?(?:MCP\s+)?tools?\b/i,
+      /alt="(?:58|57|55|56)\s+canonical/i,
+      /lists\s+(?:59|58|57)\s+entries/i
     ]
   },
   {
     relPath: 'docs/ARCHITECTURE.md',
     mustInclude: [
-      `## 🛠️ Canonical Konoha MCP Tools Matrix (58 Canonical Tools)`,
-      `across \`konoha\` (58 tools)`
+      `## 🛠️ Canonical Konoha MCP Tools Matrix (60 Canonical Tools)`,
+      `across \`konoha\` (60 tools)`
     ],
     forbiddenPatterns: [
-      /across\s+`konoha`\s+\((?:57|56|55|46|45|43|42|40|39|38|37|35|33)\s+tools\)/i,
-      /\b(?:57|56|55|46|45|43|42|40|39|38|37|35|33)\s+canonical\s+tools\b/i
+      /across\s+`konoha`\s+\((?:58|57|56|55|46|45|43|42|40|39|38|37|35|33)\s+tools\)/i,
+      /\b(?:58|57|56|55|46|45|43|42|40|39|38|37|35|33)\s+canonical\s+tools\b/i
     ],
     verifyMatrix: true
   },
   {
     relPath: 'docs/architecture/CANONICAL-API.md',
     mustInclude: [
-      `All tools (58 active) are served through the \`konoha\` MCP server`
+      `All tools (60 active) are served through the \`konoha\` MCP server`
     ],
     forbiddenPatterns: [
-      /\bAll\s+tools\s+\((?:57|56|55|46|45|43|42|40|39|38|37|35|33)\s+active\)/i
+      /\bAll\s+tools\s+\((?:58|57|56|55|46|45|43|42|40|39|38|37|35|33)\s+active\)/i
     ]
   },
   {
     relPath: 'docs/architecture/TOKEN-BASELINE.md',
     mustInclude: [
       `48 Konoha + 2 external + 4 Aislop (pre-code-intelligence roster`,
-      `exactly 58 canonical tools`,
-      `58 tools in manifest (58 canonical, 0 deprecated)`,
-      `at any tool count other than 58`,
-      `are not part of the 58`
+      `exactly 60 canonical tools`,
+      `60 tools in manifest (60 canonical, 0 deprecated)`,
+      `at any tool count other than 60`,
+      `are not part of the 60`
     ],
     forbiddenPatterns: [
       /\bbetween\s+33\s+and\s+38\b/i,
@@ -77,29 +77,29 @@ const TRACKED_FILES = [
       /\b45\s+canonical\s+tools\b/i,
       /\b46\s+canonical\s+tools\b/i,
       /\b55\s+canonical\s+tools\b/i,
-      /(?:60|59|57)\s+tools\s+in\s+manifest/i,
-      /other than 57\b/i,
-      /not part of the 57\b/i
+      /(?:59|58|57)\s+tools\s+in\s+manifest/i,
+      /other than 58\b/i,
+      /not part of the 58\b/i
     ]
   },
   {
     relPath: 'docs/TROUBLESHOOTING.md',
     mustInclude: [
-      `serves all 58 canonical tools`,
-      `JSON listing **58 canonical tools**`
+      `serves all 60 canonical tools`,
+      `JSON listing **60 canonical tools**`
     ],
     forbiddenPatterns: [
-      /serves\s+all\s+(?:57|56|55|46|45|43|42|40|39|38|37|35|33)\s+tools/i,
-      /JSON\s+listing\s+\*\*(?:57|56|55|46|45|43|42|40|39|38|37|35|20)\s+tools\*\*/i
+      /serves\s+all\s+(?:58|57|56|55|46|45|43|42|40|39|38|37|35|33)\s+tools/i,
+      /JSON\s+listing\s+\*\*(?:58|57|56|55|46|45|43|42|40|39|38|37|35|20)\s+tools\*\*/i
     ]
   },
   {
     relPath: 'src/pi_manager.ts',
     mustInclude: [
-      `serves all 58 canonical tools through`
+      `serves all 60 canonical tools through`
     ],
     forbiddenPatterns: [
-      /serves\s+ALL\s+(?:57|56|55|46|45|43|42|40|39|38|37|35|33)\s+tools/i
+      /serves\s+ALL\s+(?:58|57|56|55|46|45|43|42|40|39|38|37|35|33)\s+tools/i
     ]
   },
   {
@@ -111,43 +111,43 @@ const TRACKED_FILES = [
       : '~/.agents/skills/konoha/SKILL.md',
     optional: true,
     mustInclude: [
-      `serves ALL 58 canonical tools`,
-      `All 58 canonical MCP tools (58 total in manifest)`
+      `serves ALL 60 canonical tools`,
+      `All 60 canonical MCP tools (60 total in manifest)`
     ],
     forbiddenPatterns: [
-      /All\s+(?:57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+MCP\s+tools/i,
-      /serves\s+ALL\s+(?:57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+tools/i,
-      /(?:60|59|57|56|55)\s+total\s+in\s+manifest/i
+      /All\s+(?:58|57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+MCP\s+tools/i,
+      /serves\s+ALL\s+(?:58|57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+tools/i,
+      /(?:59|58|57|56|55)\s+total\s+in\s+manifest/i
     ]
   },
   {
     relPath: 'src/templates/skills/konoha/SKILL.md',
     mustInclude: [
-      `serves ALL 58 canonical tools`,
-      `All 58 canonical MCP tools (58 total in manifest)`
+      `serves ALL 60 canonical tools`,
+      `All 60 canonical MCP tools (60 total in manifest)`
     ],
     forbiddenPatterns: [
-      /All\s+(?:57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+MCP\s+tools/i,
-      /serves\s+ALL\s+(?:57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+tools/i,
-      /(?:60|59|57|56|55)\s+total\s+in\s+manifest/i
+      /All\s+(?:58|57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+MCP\s+tools/i,
+      /serves\s+ALL\s+(?:58|57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+tools/i,
+      /(?:59|58|57|56|55)\s+total\s+in\s+manifest/i
     ]
   },
   {
     relPath: 'scripts/generate_premium_flow_gifs.ts',
     mustInclude: [
-      `58 canonical MCP tools · 8 coding clients`
+      `60 canonical MCP tools · 8 coding clients`
     ],
     forbiddenPatterns: [
-      /\b(?:57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+MCP\s+tools\b/i
+      /\b(?:58|57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+MCP\s+tools\b/i
     ]
   },
   {
     relPath: 'scripts/lib/data.json',
     mustInclude: [
-      `Tool Registration (58 Tools)`
+      `Tool Registration (60 Tools)`
     ],
     forbiddenPatterns: [
-      /Tool\s+Registration\s+\((?:57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+Tools\)/i
+      /Tool\s+Registration\s+\((?:58|57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+Tools\)/i
     ]
   }
 ];

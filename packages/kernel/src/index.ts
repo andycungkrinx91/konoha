@@ -205,6 +205,9 @@ export {
   getSaltFilePath,
   encryptSecret,
   decryptSecret,
+  buildVaultCredentialAad,
+  encryptSecretWithAad,
+  decryptSecretWithAad,
   isEncrypted,
   isLegacyV1,
   maskSecret,
@@ -213,6 +216,7 @@ export {
   markSaltRestored,
   markKeyRestored
 } from './crypto_vault.js';
+export type { VaultAadCryptoOptions } from './crypto_vault.js';
 
 export {
   CURRENT_SCHEMA_VERSION,
@@ -300,7 +304,7 @@ export interface KernelDbFacade {
   getDb(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
   openRawConnection(dbPath: string, options?: KernelOpenRawConnectionOptions): SqliteDatabase;
   hasFts5Support(conn: Partial<dbSchemaModule.DbSchemaConnection> | null | undefined): boolean;
-  sanitizeFts5Query(input: unknown): string;
+  sanitizeFts5Query(input: unknown, options?: { exactPhraseBoost?: boolean }): string;
   setupSchema(conn: dbSchemaModule.DbSchemaConnection): dbSchemaModule.DbSchemaConnection;
   ensureSchema(conn: dbSchemaModule.DbSchemaConnection): void;
   backupDatabase(
@@ -532,6 +536,47 @@ export * from './config_access.js';
 export * from './canonical_agents.js';
 export * from './circuit_breaker.js';
 export * from './chunin_knowledge_ddl.js';
+export { VAULT_SCHEMA_TABLES, VAULT_V12_DDL, applyVaultSchema } from './vault_schema_ddl.js';
+export {
+  getPassphraseVerifierPath,
+  createDefaultOsKeychainAdapter,
+  setVaultKeyMode,
+  initializePassphraseMode,
+  unlockVaultWithPassphrase,
+  lockVault,
+  isVaultLocked,
+  getVaultKeyStatus,
+  resolveVaultMasterKey,
+  resetVaultKeyProviderState
+} from './vault_key_provider.js';
+export type {
+  VaultKeychainAdapter,
+  VaultKeyProviderOptions,
+  VaultKeyProviderStatus
+} from './vault_key_provider.js';
+export {
+  normalizeVaultCredentialName,
+  createVaultCredential,
+  getVaultCredentialMeta,
+  listVaultCredentialsMeta,
+  decryptVaultCredentialPayload,
+  updateVaultCredentialMetaAndPolicy,
+  rotateVaultCredentialSecret,
+  rekeyVaultCredentials,
+  deleteVaultCredential,
+  recordVaultAudit,
+  listVaultAudit,
+  listVaultPolicies,
+  upsertVaultPolicy,
+  deleteVaultPolicy,
+  getVaultStoreCounts
+} from './vault_store.js';
+export type {
+  VaultStoreStatement,
+  VaultStoreConnection,
+  VaultStoreKeyOptions,
+  VaultAuditInput
+} from './vault_store.js';
 
 // Flat re-exports for host modules migrated off src/* re-export shims.
 export { main, runAislopScanPayload } from './aislop_scan_runner.js';
@@ -545,7 +590,7 @@ export { getDbStats } from './db_stats.js';
 export { MAX_FILES, REPO_ROOT, collectDocsDrift } from './docs_freshness.js';
 export { EMBED_CHARS_PER_TOKEN, hashNormalizedText, makeEmbedCacheKey, normalizeForEmbedding, planEmbedBatches } from './embed_batching.js';
 export { RULES, classifyEmbedFailure, formatEmbedFailure } from './embed_diagnostics.js';
-export { THREAD_CEILING, embedThreadCount, logicalCpuCount, readSmtTopology, threadCountFor } from './embed_threads.js';
+export { THREAD_CEILING, embedThreadCount, logicalCpuCount, parseCgroupCpuQuota, readCgroupCpuLimit, readSmtTopology, threadCountFor } from './embed_threads.js';
 export { getGpuMetrics, getGpuTelemetry, getGpuTelemetryAsync, resetGpuTelemetryCache } from './gpu_telemetry.js';
 export { AUDIT_RELATIVE_PATH, DEFAULT_EXCEPTION_TTL_MS, EXCEPTIONS_RELATIVE_PATH, GUARDRAIL_STATE_FILES, MAX_EXCEPTION_TTL_MS, MIN_JUSTIFICATION_CHARS, NON_ACCEPTABLE_CODES, appendGuardrailAudit, guardrailAuditPath, guardrailExceptionsPath, readGuardrailExceptions, recordGuardrailException, revokeGuardrailExceptions } from './guardrail_exceptions.js';
 export { PLUGIN_GUARD_BRIDGE_TS, PLUGIN_HOOKS_JSON, PLUGIN_MANIFEST_JSON } from './guardrail_plugin_templates.js';
@@ -563,8 +608,10 @@ export { CANONICAL_MCP_CLIENTS, detectClientFromEnv, envPointsAtOmpStateDir, map
 export { TOKEN_FILE_NAME, getTokenFilePath, readPersistedTokenAgeMs, readSessionToken } from './session_token.js';
 export { AISLOP_PACKAGE, resolveUvxExecutablePath } from './uvx_runtime.js';
 export { backfillAllEmbeddings, indexSingleSkillChunks } from './vector_backfill.js';
-export { DEFAULT_EMBED_BATCH_SIZE, DEFAULT_EMBED_MAX_LENGTH, DEFAULT_RERANK_BATCH_SIZE, DEFAULT_RERANK_MAX_LENGTH, EMBED_DIM, EMBED_MODEL_REPO, EmbeddingRuntimeUnavailableError, RERANK_MODEL_REPO, _EMBED_CACHE, _MAX_EMBED_CACHE, cosineSimilarity, embedBatch, embedText, formatCodeForRerank, getBundledModelsDir, getEmbedPipeline, getRerankPipeline, getRuntimeStatus, isSemanticCapable, rerank, resetPipelinesForTest } from './vector_pipeline.js';
-export { chunkDocument, enableLoadExtensionSafe, enable_load_extension_safe, ensureVectorExtension, findSkillHybrid, findSkillSemantic, getPlatformAssetInfo, getPlatformTag, getVendorDir, initVectorTableIfSupported, loadVectorExtension, reciprocalRankFusion, scanNearestChunks, searchChunksRAG } from './vector_search.js';
+export { DEFAULT_EMBED_BATCH_SIZE, DEFAULT_EMBED_CHUNK_TIMEOUT_MS, DEFAULT_EMBED_MAX_LENGTH, DEFAULT_RERANK_BATCH_SIZE, DEFAULT_RERANK_MAX_LENGTH, EMBED_DIM, EMBED_MODEL_REPO, EmbedBudgetExceededError, EmbeddingRuntimeUnavailableError, RERANK_MODEL_REPO, _EMBED_CACHE, _MAX_EMBED_CACHE, cosineSimilarity, disposePipelines, embedBatch, embedText, formatCodeForRerank, getBundledModelsDir, getEmbedPipeline, getRerankPipeline, getRuntimeStatus, hasLoadedPipelines, isSemanticCapable, rerank, resetPipelinesForTest } from './vector_pipeline.js';
+export { chunkDocument, enableLoadExtensionSafe, enable_load_extension_safe, ensureVectorExtension, findSkillHybrid, findSkillSemantic, getPlatformAssetInfo, getPlatformTag, getVendorDir, initVectorTableIfSupported, isSoulBoundDisciplineSkill, loadVectorExtension, queryExplicitlyTargetsDisciplineSkill, reciprocalRankFusion, scanNearestChunks, searchChunksRAG, searchFtsSkillEntries, searchFtsSkills } from './vector_search.js';
+export { FTS_MULTILINGUAL_SYNONYMS, FTS_STOP_WORDS, extractCoreQueryTokens, extractTokenSet } from './vector_fts.js';
+export type { FtsConnectionLike, FtsScoredSkillEntry } from './vector_fts.js';
 
 // Type re-exports for host modules migrated off src/* re-export shims.
 export type { PasswordHashRecord, AuthConfigRecord, AuthSession, AuthenticateResult, PasswordMutationResult, AuthStatusResult } from './auth.js';

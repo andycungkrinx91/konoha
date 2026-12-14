@@ -37,6 +37,16 @@ export interface LoginResponse {
   requires_password_change?: boolean;
 }
 
+export interface VersionStatusSnapshot {
+  current_version: string;
+  latest_version: string | null;
+  update_available: boolean;
+  checked_at?: string | null;
+  source?: 'cache' | 'remote' | 'offline' | 'skipped' | 'none';
+  check_status?: 'idle' | 'ok' | 'offline' | 'disabled' | 'skipped' | string;
+  upgrade_command?: string;
+}
+
 export interface SystemMetricsResponse {
   system?: {
     cpu?: { system_pct?: number; process_pct?: number; cores?: number };
@@ -47,6 +57,7 @@ export interface SystemMetricsResponse {
     host?: { hostname?: string; platform?: string; arch?: string; node?: string };
   };
   features?: Record<string, unknown>;
+  version_status?: VersionStatusSnapshot | null;
 }
 
 export interface AgentSummary {
@@ -272,6 +283,7 @@ export interface KonohaApiAdapter {
   };
   system: {
     metrics(): Promise<SystemMetricsResponse>;
+    version: (refresh?: boolean) => Promise<VersionStatusSnapshot>;
   };
   sdlc: {
     updateConfig(payload: SdlcConfigPayload): Promise<unknown>;

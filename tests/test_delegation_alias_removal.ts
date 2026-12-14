@@ -40,11 +40,11 @@ for (const tool of DELEGATE_TOOLS) {
     `Tool ${tool} must NOT exist in mcp_tool_manifest.json`
   );
 }
-assert.strictEqual(manifest.tools.length, 58, `Manifest tools length must be exactly 58, got ${manifest.tools.length}`);
+assert.strictEqual(manifest.tools.length, 60, `Manifest tools length must be exactly 60, got ${manifest.tools.length}`);
 
 const fileToolsRouter = require('../dist/src/file_tools_router');
 const liveSchemas = fileToolsRouter.listToolSchemas();
-assert.strictEqual(liveSchemas.length, 58, `listToolSchemas() must return exactly 58 canonical schemas, got ${liveSchemas.length}`);
+assert.strictEqual(liveSchemas.length, 60, `listToolSchemas() must return exactly 60 canonical schemas, got ${liveSchemas.length}`);
 
 for (const tool of DELEGATE_TOOLS) {
   assert.strictEqual(

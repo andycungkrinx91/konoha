@@ -30,6 +30,7 @@ All active **Konoha** workflows are mapped below (`konoha-mcp`, v2.2.32 strict T
 - [Workflow 17: Text-to-3D Generation Pipeline (Yamanaka 3D Graph)](#18-workflow-17-text-to-3d-generation-pipeline-yamanaka-3d-graph)
 - [Workflow 18: Image-to-3D Upload, Relief Mesh & Headless Forma 3D Refinement Pipeline](#19-workflow-18-image-to-3d-upload-relief-mesh--headless-forma-3d-refinement-pipeline)
 - [Workflow 19: Yamanaka 2D Anime & Motion Production Pipeline (`/yamanaka`)](#20-workflow-19-yamanaka-2d-anime--motion-production-pipeline-yamanaka)
+- [Workflow 20: Zero-Leakage Credential Vault Broker Pipeline (`/vault`)](#21-workflow-20-zero-leakage-credential-vault-broker-pipeline-vault)
 
 ---
 
@@ -1432,3 +1433,66 @@ Yamanaka's 2D Storyboard and 2D Anime production stack is separated from the 3D 
 - **LangGraph Anime Story (`src/workflow/yamanaka/anime_story/graph.ts`)**: 11-node `StateGraph` (`yamanaka_intake` → `chunin_reference_search` → parallel `ino_image_prep` & `inoichi_story_plan` → `yamanaka_coordinate` → `sai_audio_master` → `sai_visual_render` → `inojin_qa_review` → `yamanaka_delivery` | `targeted_remediation` (MAX = 2) | `yamanaka_fail`).
 - **Pure-Script 2D & 3D Creative Studio (`/yamanaka`, `/api/v1/yamanaka/creative/*`)**: `src/workflow/yamanaka/creative_studio.ts` unlocks 4 pure-script output modes (`2d_image`, `2d_video`, `3d_image`, `3d_video`) across 7 cinematic art profiles (`makoto_shinkai`, `ghibli_painterly`, `cyberpunk_noir`, `ukiyo_e_ink`, `dark_fantasy_cel`, `synthwave_vector`, `surrealist_dreamscape`) with zero Blender dependency, wired to `PureScriptStudioCard.svelte`, `konoha yamanaka --output-type`, and `konoha.yamanaka`.
 - **2D Studio Web UI & API (`/yamanaka`, `/api/v1/yamanaka/*`)**: Capability probing (`GET /capabilities`), deterministic `AnimeStorySpec` storyboard panels (`POST /storyboard/generate`), async Threlte WebGL2 + FFmpeg MP4 renders (`POST /anime/generate`), live SSE progress (`GET /anime/:jobId/stream` with events `job_started`, `render_progress`, `job_completed`, `job_failed`), and HTTP Range MP4 playback (`GET /anime/:jobId/video`) stored under `~/.konoha/3d-output/anime-studio/<jobId>/`.
+
+---
+
+## 21. Workflow 20: Zero-Leakage Credential Vault Broker Pipeline (`/vault`)
+
+```mermaid
+---
+title: Zero-Leakage Credential Vault Broker Pipeline (v2.2.33)
+config:
+  theme: base
+  themeVariables:
+    darkMode: false
+    background: '#ffffff'
+    mainBkg: '#eff6ff'
+    primaryColor: '#eff6ff'
+    primaryTextColor: '#334155'
+    primaryBorderColor: '#3b82f6'
+    lineColor: '#334155'
+    arrowheadColor: '#334155'
+    secondaryColor: '#f0fdf4'
+    tertiaryColor: '#fff7ed'
+    fontFamily: 'Inter, system-ui, -apple-system, sans-serif'
+    fontSize: '13px'
+  flowchart:
+    curve: basis
+    nodeSpacing: 45
+    rankSpacing: 55
+    padding: 24
+    wrappingWidth: 380
+---
+flowchart TD
+    Caller(["Caller Ingress<br/>MCP vault_run (8 clients) · CLI konoha vault run<br/>TUI · Web UI /vault (/api/v1/vault/*)"]) --> TierA["Tier A File Guardrails & Argv Lock<br/>• Block .env*, *.pem, *.key, ~/.ssh, ~/.aws, ~/.kube, ~/.konoha/.vault_*<br/>• Reject plaintext secret flags on CLI argv"]
+
+    TierA --> PolicyGate{"Pre-Decryption Policy Engine<br/>packages/domain/src/vault/policy.ts<br/>• Check expiry, allowedTools, allowedHosts<br/>• Block anti-exfiltration flags (sh, env, printenv)"}
+
+    PolicyGate -- "Policy Denied" --> AuditDeny["Write vault_audit (decision=denied)<br/>Return VAULT_POLICY_DENIED"]
+
+    PolicyGate -- "requireHitl / always_ask" --> HitlGate{"Web UI /vault HITL Approval<br/>Live-session-strict SSE prompt"}
+    HitlGate -- "Rejected / Offline" --> AuditHitl["Write vault_audit (decision=hitl_rejected)<br/>Return VAULT_HITL_REQUIRED (fail closed)"]
+    HitlGate -- "Approved" --> UnlockCheck
+
+    PolicyGate -- "Allowed" --> UnlockCheck{"Master Key Provider<br/>• sidecar (.vault_key + .vault_salt)<br/>• os_keychain (Keychain / .vault_key.dpapi)<br/>• passphrase (scrypt + .vault_passphrase.json)"}
+
+    UnlockCheck -- "Locked" --> AuditErr["Return VAULT_LOCKED (fail closed)"]
+    UnlockCheck -- "Unlocked" --> Decrypt["Decrypt enc:v3: Row from vault_credentials<br/>• AES-256-GCM + AAD {name, kind, keyVersion}<br/>• SSRF / DNS-rebinding & env sanitization"]
+
+    Decrypt --> Broker["Ephemeral Injection & Subprocess Execution<br/>• Write 0700/0600 kubeconfig/askpass or SSH agent<br/>• Spawn child (shell: false) with minimal env<br/>• Zero-wipe temp files + zeroBuffers() in finally"]
+
+    Broker --> Scrub["Two-Way Output Scrubbing & Audit<br/>• scrubExactSecrets() on stdout, stderr, summaries<br/>• Write redacted row to vault_audit -> Caller"]
+
+    linkStyle default stroke:#334155,stroke-width:2px;
+    classDef startEnd fill:#eff6ff,stroke:#3b82f6,color:#334155,stroke-width:2px;
+    classDef guardNode fill:#fff7ed,stroke:#f97316,color:#334155,stroke-width:2px;
+    classDef gateNode fill:#f0fdf4,stroke:#10b981,color:#334155,stroke-width:2px;
+    classDef errNode fill:#fef2f2,stroke:#ef4444,color:#334155,stroke-width:2px;
+
+    class Caller,Scrub startEnd;
+    class TierA,Decrypt,Broker guardNode;
+    class PolicyGate,HitlGate,UnlockCheck gateNode;
+    class AuditDeny,AuditHitl,AuditErr errNode;
+```
+
+See [VAULT-GUIDE.md](VAULT-GUIDE.md) for the complete threat model, CLI reference (`konoha vault list|add|import|view|delete|policy|rotate|rekey|lock|unlock|run|audit|doctor`), and tool recipes.

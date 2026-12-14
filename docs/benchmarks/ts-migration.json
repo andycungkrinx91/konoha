@@ -1,8 +1,8 @@
 {
   "benchmark": "typescript-migration-layout",
-  "script": "scripts/bench_migration.js",
+  "script": "scripts/bench_migration.ts",
   "workload": {
-    "cold_require": "require('./src/file_tools_router') in a fresh process, listToolSchemas() called once",
+    "cold_require": "require('./dist/src/file_tools_router.js') in a fresh process, listToolSchemas() called once",
     "dispatch": "dispatchTool('read_file_head', { path: 'README.md', max_lines: 50 })",
     "runs": 7,
     "dispatch_iterations": 200,
@@ -32,49 +32,48 @@
     "dispatch_per_call_ms": 0.4
   },
   "post_migration": {
-    "revision": "working tree on top of ef80d155",
-    "canonical_tools": 58,
-    "cold_require_ms_median": 44.11,
+    "revision": "bbf4a6c9 (v2.2.33 P7)",
+    "canonical_tools": 60,
+    "cold_require_ms_median": 19.49,
     "cold_require_ms_samples": [
-      62.52,
-      66.97,
-      54.72,
-      44.11,
-      41.51,
-      41.47,
-      42.78
+      19.83,
+      19.49,
+      19.44,
+      19.49,
+      19.61,
+      19.42,
+      19.66
     ],
-    "dispatch_per_call_ms": 0.46
+    "dispatch_per_call_ms": 0.77
   },
   "shim_isolation": {
-    "purpose": "measure the shim indirection alone, in the post-migration tree",
-    "shim_require": "require('./src/file_tools_router') -> src shim -> dist",
-    "direct_require": "require('./dist/file_tools_router.js')",
-    "shim_cold_require_ms_median": 40.08,
-    "direct_cold_require_ms_median": 40.29,
+    "purpose": "measure the workspace shim indirection alone in the compiled TypeScript tree",
+    "shim_require": "require('./dist/src/file_tools/read_file_head.js')",
+    "direct_require": "require('./packages/domain/dist/file_tools/read_file_head.js')",
+    "shim_cold_require_ms_median": 19.93,
+    "direct_cold_require_ms_median": 17.72,
     "shim_samples": [
-      39.92,
-      40.11,
-      41.66,
-      40.04,
-      40.51,
-      39.17,
-      40.08
+      20.32,
+      19.5,
+      19.59,
+      19.93,
+      22.8,
+      19.7,
+      21.68
     ],
     "direct_samples": [
-      40.7,
-      40.29,
-      39.6,
-      45.05,
-      39.41,
-      41.17,
-      39.9
+      19.47,
+      17.68,
+      17.67,
+      17.61,
+      17.8,
+      17.72,
+      18.45
     ]
   },
   "caveats": [
-    "The pre-migration revision is a full checkout from 2026-11-22, so the interval also contains unrelated commits (tool count 57 to 58, database and skills changes). The whole-interval delta cannot be attributed to the migration alone.",
-    "The shim-isolation run measures the migration artifact directly: the shim and the direct dist require are within run-to-run noise of each other, so the shim adds no measurable cold-start cost.",
-    "Cold require includes module parsing and any top-level initialisation in the router, not only file I/O; it is not a pure import benchmark.",
-    "Numbers describe one machine and one Node build. They are recorded here as measured, and the command above reproduces them."
+    "Pre-migration `08a40c23` (2026-11-22) predates 57->60 tools, schema v12, Vault, and skills, so whole-interval changes cannot be attributed to the migration alone.",
+    "Phase P7 eliminated an earlier 95.8 ms cold / 2.57 ms dispatch barrel regression by routing file tools via `@konoha/domain/file_tools/*` subpaths, caching manifest lookups, and lazy-loading kernel state.",
+    "`--shim-isolation` compares `dist/src/file_tools/read_file_head.js` directly against `@konoha/domain/file_tools/read_file_head` (~2.2 ms cold indirection on Linux)."
   ]
 }

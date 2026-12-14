@@ -13,6 +13,15 @@
 const fs = require('fs');
 const path = require('path');
 const { PROJECT_ROOT, SKILLS_DB_DIR } = require('./paths');
+const {
+  KONOHA_GITHUB_REPO_URL,
+  KONOHA_STAR_CTA_PREFIX,
+  KONOHA_STAR_CTA_TEXT
+} = require('@konoha/primitives') as {
+  KONOHA_GITHUB_REPO_URL: string;
+  KONOHA_STAR_CTA_PREFIX: string;
+  KONOHA_STAR_CTA_TEXT: string;
+};
 
 /** A gradient is a list of RGB stops. */
 type Theme = number[][];
@@ -456,7 +465,7 @@ function getCliVersion(): string {
         const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
         if (pkg.version) return String(pkg.version);
       }
-    } catch (_) { /* try next candidate */ }
+    } catch (err) { require('@konoha/kernel').swallow(err, 'format#getCliVersion'); }
   }
   throw new Error('Cannot resolve Konoha CLI version: package.json missing.');
 }
@@ -525,6 +534,16 @@ async function chidoriTransition(command: string): Promise<void> {
   process.stdout.write('\r\x1b[2K');
 }
 
+function getStarFooterText(): string {
+  if (!USE_COLOR) return KONOHA_STAR_CTA_TEXT;
+  return `${C.yellow}★${C.reset} ${C.dim}${KONOHA_STAR_CTA_PREFIX.slice(2)}${C.reset}${C.cyan}${C.underline}${KONOHA_GITHUB_REPO_URL}${C.reset}`;
+}
+
+function printStarFooter(): void {
+  log('');
+  log(`  ${getStarFooterText()}`);
+}
+
 export {
   USE_COLOR,
   C,
@@ -559,5 +578,7 @@ export {
   drawLogo,
   drawBox,
   getCliVersion,
+  getStarFooterText,
+  printStarFooter,
   chidoriTransition,
 };

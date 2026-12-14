@@ -231,8 +231,10 @@ Invoke-Step 'Verify ffmpeg webp encoder' {
 }
 
 Invoke-Step 'Lint' { pnpm lint }
+Invoke-Step 'Type check' { pnpm typecheck }
+Invoke-Step 'Layer boundary check' { node scripts/check_layers.ts --enforce }
 Invoke-Step 'Build TypeScript' { pnpm build:ts }
-# CI splits windows-latest over 16 shards (ubuntu: 8, macos: 5); this guest runs all of it in one pass by default,
+# CI splits windows-latest over 20 shards (ubuntu: 10, macos: 5); this guest runs all of it in one pass by default,
 # or a single shard when -Shard I/N or KONOHA_TEST_SHARD=I/N is set.
 $env:KONOHA_TEST_TIMEOUT = '3600000'
 $effectiveShard = if (-not [string]::IsNullOrWhiteSpace($Shard)) { $Shard } else { $env:KONOHA_TEST_SHARD }

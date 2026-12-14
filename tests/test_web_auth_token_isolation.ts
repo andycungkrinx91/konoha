@@ -33,8 +33,8 @@ function request(options, body = null) {
 }
 
 async function run() {
-  const port = 1428;
-  const srv = await startWebServer({ port, host: '127.0.0.1' });
+  const srv = await startWebServer({ port: 0, host: '127.0.0.1' });
+  const port = Number((srv as { port?: number }).port || new URL(srv.url).port);
 
   try {
     // Verify GET /api/v1/auth/status does not leak session token

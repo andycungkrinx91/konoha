@@ -1,6 +1,6 @@
 # Cursor IDE & Cursor CLI Setup Guide
 
-Konoha **v2.2.32** supports **Cursor IDE** and **Cursor CLI** alongside Antigravity, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP. The same `konoha` + `aislop` MCP stack and nine ninja subagents work across all environments.
+Konoha **v2.2.33** supports **Cursor IDE** and **Cursor CLI** alongside Antigravity, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP. The same `konoha` + `aislop` MCP stack and nine ninja subagents work across all environments.
 
 ## RTK (Rust Token Killer) — Token-Optimized Shell
 
@@ -23,7 +23,7 @@ Meta commands like `rtk gain` show token savings, and `rtk discover` finds misse
 
 ### Cross-Platform Notes
 
-Status: **Linux x64 and Windows 11 x64 (`docker/windows-vm`) verified at 2.2.23**; macOS container sandbox (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox`) and `.github/workflows/cross-platform.yml` (`macos-latest`, `windows-latest`, `ubuntu-latest`) cover the full 3-OS matrix (see `docs/CI.md`).
+Status: **Linux x64 and Windows 11 x64 (`docker/windows-vm`) verified at 2.2.32**; macOS container sandbox (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox`) and `.github/workflows/cross-platform.yml` (`macos-latest`, `windows-latest`, `ubuntu-latest`) cover the full 3-OS matrix (see `docs/CI.md`).
 
 | OS | Node.js 24+ Install | Cursor Setup |
 |----|-----------------|--------------|
@@ -151,9 +151,9 @@ Custom subagents you create via `konoha agent create` can still be deleted.
 
 Cursor CLI reads `~/.cursor/cli-config.json` for MCP permissions. After `konoha init`, these grants are added:
 
-- `Mcp(konoha, code_search)`, `Mcp(konoha, code_symbol)`, `Mcp(konoha, code_impact)`, `Mcp(konoha, code_context)`
+- `Mcp(konoha, code_search)`, `Mcp(konoha, code_symbol)`, `Mcp(konoha, code_impact)`, `Mcp(konoha, code_context)`, `Mcp(konoha, code_related)`, `Mcp(konoha, code_status)`, `Mcp(konoha, code_remove)`
 - `Mcp(aislop)`, `Mcp(aislop, aislop_scan)`, `Mcp(aislop, aislop_fix)`, `Mcp(aislop, aislop_why)`, `Mcp(aislop, aislop_baseline)`
-- `Mcp(konoha)`, `Mcp(konoha, read_file_head)`, `Mcp(konoha, read_file_range)`, `Mcp(konoha, file_info)`, `Mcp(konoha, token_efficient_grep)`, `Mcp(konoha, get_file_structure)`, `Mcp(konoha, find_files_clean)`, `Mcp(konoha, find_skill)`, `Mcp(konoha, get_skill)`, `Mcp(konoha, list_skills)`, `Mcp(konoha, optimize_report)`, `Mcp(konoha, build_from_source)`, `Mcp(konoha, build_from_text)`
+- `Mcp(konoha)`, plus every canonical tool from `KONOHA_CANONICAL_TOOLS` (60 total), including bounded file tools, skills (`find_skill`, `get_skill`, `list_skills`), vault tools (`vault_list`, `vault_run`), diagrams/image search (`diagram_export`, `image_search`), `optimize_report`, `build_from_source`, and `build_from_text` (paired with Tier A secret-read hooks; see [VAULT-GUIDE.md](VAULT-GUIDE.md))
 
 Run `konoha doctor --yes` to repair missing permissions.
 

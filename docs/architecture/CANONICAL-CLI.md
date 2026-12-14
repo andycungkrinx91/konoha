@@ -1,6 +1,6 @@
 # Konoha Canonical CLI Specification
 
-**Document Version:** 1.7.0 (Konoha v2.2.32)  
+**Document Version:** 1.7.0 (Konoha v2.2.33)  
 **Date:** 2026-11-16  
 **Status:** Authoritative CLI Command Reference
 
@@ -55,6 +55,7 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 | `konoha ui` | `<start\|build> [options]` | Run the local Web Configuration UI in the foreground (`start`, blocking) or rebuild its bundle (`build`); port 1404 |
 | `konoha uninstall` | - | Safely remove Konoha MCP server (leaves custom skill files intact) |
 | `konoha upgrade` | `[--yes\|-y] [--force]` | Upgrade the global Konoha installation in place with forced package-manager flags (`--force`, plus `--prefer-online --no-cache` on npm), followed by `runForcedRuntimeSync()` (cache purge, runtime cleanup, file-tools install, CLI sync, DB migration, template skill sync) and stale mirror pruning. Exits 1 when no package manager can install the target or when `PATH` version verification fails |
+| `konoha vault` | `<subcommand> [options]` | Manage Zero-Leakage Credential Vault secrets, policies, brokered execution (`run`), passphrase locking, audit logs, and TUI (`list`, `run`, `add`, `view`, `delete`, `import`, `rotate`, `rekey`, `unlock`, `lock`, `policy`, `audit`, `doctor`) |
 | `konoha version` | `[-v] [--version]` | Display installed CLI version and check npm registry for updates |
 | `konoha webhook` | `<subcommand> [options]` | Manage outbound SDLC event webhooks (list, add, test, enable, disable, delete) |
 | `konoha yamanaka` | `"<prompt>" [--preset <name>] [--mode 2d\|3d] [--list-presets] [options]` | Generate 2D anime or 3D assets with curated studio presets (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`) |
@@ -199,6 +200,15 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 ### 2.16 Real-Time Live Builder (`konoha dev`, `konoha run dev`)
 - `konoha dev [dir] [options]` / `konoha run dev [dir] [options]` — Validate `package.json#dev`, auto-detect the package manager (`pnpm`, `npm`, `yarn`, or `bun`) from lockfiles and `PATH`, spawn `<pm> run dev` with `shell: false`, stream stdout/stderr while discovering local HTTP URLs, wait for HTTP readiness, and launch the local browser unless `--no-open`, `CI`, `KONOHA_DOCKER=1`, `KONOHA_HEADLESS_TEST=1`, or `NO_BROWSER=1` is set.
 - Options: `--port <n>`, `--url <url>`, `--no-open`, `--once` (verify readiness and cleanly terminate the process tree), `--json`, `-h` / `--help`.
+
+---
+
+### 2.17 Zero-Leakage Credential Vault (`konoha vault`)
+- Interactive TUI: `konoha vault` (human TTY opens Vault TUI; non-TTY prints usage).
+- `konoha vault list [--kind <k>] [--host <h>] [--json]` — Metadata-only listing.
+- `konoha vault run <alias> --tool <t> [--target <h>] [--cwd <dir>] [--inject-mode env|stdin] [--timeout-ms <ms>] [--method <M>] [--path <P>] [--header "K: V"] [--body <text>] [--stdin <text> | --stdin-pipe] [--env "K=V"] [--arg <val>] [--json] [-- <args...>]` — Execute brokered external CLI/HTTP calls through `runVaultBroker` (`docs/VAULT-GUIDE.md`).
+- `konoha vault add <alias> --kind <k> [--hosts a,b] [--tools t1,t2] [--approval policy] [--stdin]` — Masked TTY or stdin JSON creation (secret CLI flags hard-blocked).
+- `konoha vault view <alias> [--reveal] [--json]`, `delete <alias> [--yes]`, `import --from ssh|kubeconfig|aws <path> --name <alias>`, `rotate <alias> [--stdin]`, `rekey`, `unlock [--ttl-min <n>] [--init]`, `lock`, `policy set <alias> ...`, `audit [--cred <n>] [--limit <n>] [--json]`, `doctor [--json]`.
 
 ## 3. Install and Upgrade Semantics
 

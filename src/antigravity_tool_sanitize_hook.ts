@@ -21,14 +21,23 @@ import {
 type GuardrailsMod = typeof import('@konoha/primitives');
 
 let checkCommandGuardrails: GuardrailsMod['checkCommandGuardrails'] | null = null;
+let checkAlwaysOnSecretGuardrails: GuardrailsMod['checkAlwaysOnSecretGuardrails'] | null = null;
+let isAlwaysOnSecretFilePath: GuardrailsMod['isAlwaysOnSecretFilePath'] | null = null;
 for (const modId of [
   '@konoha/primitives',
-  require('node:path').resolve(__dirname, '..', '..', 'packages', 'primitives', 'dist', 'index.js')
+  require('node:path').resolve(__dirname, '..', '..', 'packages', 'primitives', 'dist', 'index.js'),
+  require('node:path').resolve(__dirname, '..', 'packages', 'primitives', 'dist', 'index.js')
 ]) {
   try {
     const loaded = require(modId) as Partial<GuardrailsMod>;
     if (typeof loaded?.checkCommandGuardrails === 'function') {
       checkCommandGuardrails = loaded.checkCommandGuardrails;
+      checkAlwaysOnSecretGuardrails = typeof loaded.checkAlwaysOnSecretGuardrails === 'function'
+        ? loaded.checkAlwaysOnSecretGuardrails
+        : null;
+      isAlwaysOnSecretFilePath = typeof loaded.isAlwaysOnSecretFilePath === 'function'
+        ? loaded.isAlwaysOnSecretFilePath
+        : null;
       break;
     }
   } catch (err) {
@@ -96,6 +105,78 @@ function _checkRunCommandViolation(rawArgs: Record<string, unknown>): { category
   return null;
 }
 
+const SHELL_TOOL_NAMES = new Set([
+  'run_command', 'runcommand', 'bash', 'shell', 'shell_command', 'shellcommand', 'exec', 'terminal', 'run_shell_command'
+]);
+
+const PATH_ARG_KEYS = [
+  'Path', 'path', 'file_path', 'filepath', 'AbsolutePath', 'TargetFile', 'filePath',
+  'target', 'target_file', 'file', 'dir', 'directory', 'SearchPath', 'SearchDirectory', 'DirectoryPath'
+] as const;
+
+function _extractShellCommand(rawArgs: Record<string, unknown>): string {
+  const cmdLine = rawArgs.CommandLine || rawArgs.command || rawArgs.commandLine || rawArgs.cmd || '';
+  if (typeof cmdLine === 'string') return cmdLine.trim();
+  if (Array.isArray(cmdLine)) return cmdLine.map((v) => String(v)).join(' ').trim();
+  return '';
+}
+
+function _payloadHasShellOrPathArgs(payload: Record<string, unknown>): boolean {
+  let failClosed = false;
+  try {
+    const toolCall = extractToolCall(payload);
+    if (!toolCall) return false;
+    const { name, args: rawArgs } = toolCall;
+    if (SHELL_TOOL_NAMES.has(name.toLowerCase()) || _extractShellCommand(rawArgs).length > 0) {
+      return true;
+    }
+    return PATH_ARG_KEYS.some((key) => {
+      const val = rawArgs[key];
+      return typeof val === 'string' && val.trim().length > 0;
+    });
+  } catch (err) {
+    process.stderr.write(`[konoha-hook] _payloadHasShellOrPathArgs error (failing closed): ${err instanceof Error ? err.message : String(err)}\n`);
+    failClosed = true;
+  }
+  return failClosed;
+}
+
+function _checkAlwaysOnSecretToolCall(
+  name: string,
+  rawArgs: Record<string, unknown>
+): { category: string; reason: string } | null {
+  if (SHELL_TOOL_NAMES.has(name.toLowerCase())) {
+    const cmdStr = _extractShellCommand(rawArgs);
+    if (cmdStr) {
+      if (!checkAlwaysOnSecretGuardrails) {
+        return {
+          category: 'secrets',
+          reason: 'VAULT / SECRET PERIMETER FAIL-CLOSED: @konoha/primitives guardrails unavailable; shell execution blocked.'
+        };
+      }
+      const violation = checkAlwaysOnSecretGuardrails(cmdStr);
+      if (violation) return violation;
+    }
+  }
+  for (const key of PATH_ARG_KEYS) {
+    const cand = rawArgs[key];
+    if (typeof cand !== 'string' || !cand.trim()) continue;
+    if (!isAlwaysOnSecretFilePath) {
+      return {
+        category: 'secrets',
+        reason: `VAULT / SECRET PERIMETER FAIL-CLOSED: @konoha/primitives path guard unavailable; path access blocked: ${cand}`
+      };
+    }
+    if (isAlwaysOnSecretFilePath(cand)) {
+      return {
+        category: 'secrets',
+        reason: `VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ${cand}`
+      };
+    }
+  }
+  return null;
+}
+
 async function main(): Promise<void> {
   let payload: Record<string, unknown> | null = null;
   try {
@@ -115,6 +196,16 @@ async function main(): Promise<void> {
     const { args: rawArgs } = toolCall;
     if (name.includes(':')) {
       name = name.split(':').pop() || name;
+    }
+
+    // Tier A always-on vault/secret perimeter runs BEFORE Konoha session gating.
+    const alwaysOnViolation = _checkAlwaysOnSecretToolCall(name, rawArgs);
+    if (alwaysOnViolation) {
+      respond({
+        decision: 'deny',
+        reason: `Konoha Vault/Secret Perimeter (${alwaysOnViolation.category}): ${alwaysOnViolation.reason}`
+      });
+      return;
     }
 
     // Only enforce inside Konoha-managed `/konoha` or `/<subagent>` execution contexts.
@@ -172,7 +263,20 @@ async function main(): Promise<void> {
     respond({ decision: 'allow' });
   } catch (err) {
     process.stderr.write(`[konoha-hook] antigravity_tool_sanitize_hook error: ${err instanceof Error ? err.message : String(err)}\n`);
-    if (payload && isKonohaSessionActive(payload)) {
+    if (payload && _payloadHasShellOrPathArgs(payload)) {
+      respond({
+        decision: 'deny',
+        reason: 'Konoha Vault/Secret Perimeter: Tool sanitization check failed while payload carried a shell command or file path; failing closed.'
+      });
+      return;
+    }
+    let activeSession = false;
+    try {
+      activeSession = Boolean(payload && isKonohaSessionActive(payload));
+    } catch {
+      activeSession = true;
+    }
+    if (activeSession) {
       respond({
         decision: 'deny',
         reason: 'Konoha Enforcement: Tool sanitization check failed inside an active Konoha workflow; failing closed.'

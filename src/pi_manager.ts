@@ -14,7 +14,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { buildPiBlockerExtensionSource } from './pi_blocker_template';
 import { fileExists, readJsonSafe, ensureDirSafe } from './pi_fs_helpers';
-import { AISLOP_PACKAGE, getDeployableAgents, getDeployableAgentNames, spawnCommandSync } from '@konoha/kernel';
+import { AISLOP_PACKAGE, getDeployableAgents, getDeployableAgentNames, spawnCommandSync, swallow } from '@konoha/kernel';
 import { ensureClientAislopConfig, buildClientAislopEnv } from './aislop_config_optional';
 import deployUtils = require('./deploy_utils');
 import agentContract = require('./agent_contract');
@@ -205,9 +205,7 @@ function getRtkCommandSafe(): string | null {
   try {
     const { getRtkCommand } = require('@konoha/kernel') as PlatformUtilsMod;
     return getRtkCommand();
-  } catch (_) {
-    return null;
-  }
+  } catch (err) { swallow(err, 'pi_manager:getRtkCommand'); return null; }
 }
 
 function deployPiRtkRule(silent = true): { ok: true; changed: boolean; path: string } | { ok: false; reason: string; error?: string } {
@@ -253,7 +251,7 @@ function _cleanPiAgentsMdRtkBlock(): boolean {
       fs.unlinkSync(PI_AGENTS_MD);
     }
     return true;
-  } catch (_) { return false; }
+  } catch (err) { swallow(err, 'pi_manager:cleanPiAgentsMdRtkBlock'); return false; }
 }
 
 const cleanupLegacyRtkAgentsBlock = _cleanPiAgentsMdRtkBlock;
@@ -268,14 +266,14 @@ function _uninstallPiRtkExtension(): boolean {
       });
       return res.status === 0;
     }
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'pi_manager:uninstallPiRtkExtension'); }
   return false;
 }
 
 function removePiRtkRule(silent = true): boolean {
   let removed = _uninstallPiRtkExtension();
   if (fileExists(PI_RTK_EXTENSION)) {
-    try { fs.unlinkSync(PI_RTK_EXTENSION); removed = true; } catch (_) { /* intentional best-effort fallback */ }
+    try { fs.unlinkSync(PI_RTK_EXTENSION); removed = true; } catch (err) { swallow(err, 'pi_manager:unlinkPiRtkExtension'); }
   }
   if (_cleanPiAgentsMdRtkBlock()) {
     removed = true;
@@ -328,16 +326,14 @@ function isPiInstalled(options: PiOptions = {}): boolean {
   try {
     const res = spawnCommandSync('pi', ['--version'], { encoding: 'utf-8', timeout: 8000 });
     return res.status === 0;
-  } catch (_) {
-    return false;
-  }
+  } catch (err) { swallow(err, 'pi_manager:isPiInstalled'); return false; }
 }
 
 function _handleCorruptPiSettings(settingsPath: string, isSilent: boolean): { ok: false; reason: string } {
   try {
     fs.copyFileSync(settingsPath, settingsPath + '.corrupt-' + Date.now());
     if (!isSilent) console.warn(`⚠ ${settingsPath} was invalid JSON — backed up to ${settingsPath}.corrupt-*`);
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'pi_manager:backupCorruptSettings'); }
   return { ok: false, reason: 'pi-settings-corrupt' };
 }
 
@@ -364,7 +360,7 @@ function _writePiAdapterPackage(
         client: 'pi',
         scope: 'global'
       }, opts);
-    } catch (_) { /* best-effort */ }
+    } catch (err) { swallow(err, 'pi_manager:recordAdapterOwnership'); }
     if (!isSilent) process.stderr.write(`  ✓ pi-mcp-adapter added to Pi packages (${settingsPath})\n`);
     return { ok: true, changed: true };
   } catch (err) {
@@ -432,7 +428,7 @@ function registerPiMcp(
     const servers = config.mcpServers as Record<string, unknown>;
 
     const isWin = process.platform === 'win32';
-    // Match the other clients: the konoha entry serves all 58 canonical tools through
+    // Match the other clients: the konoha entry serves all 60 canonical tools through
     // the file-tools launcher (which bootstraps node + workspace jail)
     servers['konoha'] = {
       command: process.execPath || 'node',
@@ -456,7 +452,7 @@ function registerPiMcp(
         scope: 'global',
         ownedKeys: ['mcpServers.konoha', 'mcpServers.aislop']
       }, options);
-    } catch (_) { /* best-effort */ }
+    } catch (err) { swallow(err, 'pi_manager:recordMcpOwnership'); }
 
     fs.writeFileSync(targetMcp, JSON.stringify(config, null, 2) + '\n', 'utf-8');
     if (!silent) process.stderr.write(`✓ Pi MCP servers registered: ${targetMcp}\n`);
@@ -590,9 +586,7 @@ function _readPiAgentsContent(agentsMdPath: string = PI_AGENTS_MD): string {
   if (!fileExists(agentsMdPath)) return '';
   try {
     return fs.readFileSync(agentsMdPath, 'utf-8');
-  } catch (_) {
-    return '';
-  }
+  } catch (err) { swallow(err, 'pi_manager:readPiAgentsContent'); return ''; }
 }
 
 function readPiAgentProfileNames(agentsDir: string): string[] {
@@ -601,9 +595,7 @@ function readPiAgentProfileNames(agentsDir: string): string[] {
       .filter((f) => f.endsWith('.md'))
       .map((f) => f.slice(0, -3))
       .sort();
-  } catch (_) {
-    return [];
-  }
+  } catch (err) { swallow(err, 'pi_manager:readPiAgentProfileNames'); return []; }
 }
 
 function getPiStatus(options: PiOptions = {}) {

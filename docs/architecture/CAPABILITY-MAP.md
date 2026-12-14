@@ -1,14 +1,14 @@
 # Konoha Architecture Capability Map
 
-**Document Version:** 2.2.32  
+**Document Version:** 2.2.33  
 **Date:** 2026-12-11  
-**Status:** Canonical Reference (v2.2.32 Branch Audit)  
+**Status:** Canonical Reference (v2.2.33 Branch Audit)  
 
 ---
 
 ## 1. Overview & System Blueprint
 
-Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.32 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `290` `.ts` files in `packages/` and `73` `.ts` + `139` `.svelte` files in `apps/`, alongside `410` `.ts` modules/shims in `src/` and `70` in `bin/`).
+Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.33 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `317` `.ts` files in `packages/` and `75` `.ts` + `146` `.svelte` files in `apps/`, alongside `413` `.ts` modules/shims in `src/` and `73` in `bin/`).
 
 ```text
                                 KONOHA ARCHITECTURE
@@ -69,8 +69,8 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
   - CLI: `konoha agent list`, `konoha agent status`.
 * **Consumers:** Antigravity IDE/CLI, Cursor, Claude Code, OpenCode, Command Code, Codex, Pi, OMP.
 * **Storage:** Ephemeral process memory, task evidence in SQLite `sdlc_tasks`.
-* **Configuration:** `~/.agents/agents.yaml`, managed agent contract headers in IDE rule files.
-* **Tests:** `tests/test_structured_delegation.ts`, `tests/test_agent_delegation.ts`, `tests/test_cross_client_contract.ts`.
+* **Configuration:** `~/.agents/agents.yaml`, managed agent contract headers in IDE rule files (`removeManagedConfigRegion` strips legacy duplicate Konoha mirrors from `~/.gemini/config/{GEMINI,AGENTS}.md` and `CODEX.md`; `GATE1_COMPACT_PLAN_THRESHOLD = 300` compacts Gate 1 HITL envelopes whenever `plan_path` exists).
+* **Tests:** `tests/test_structured_delegation.ts`, `tests/test_agent_delegation.ts`, `tests/test_cross_client_contract.ts`, `tests/test_konoha_goals_guardrails.ts`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `GEMINI.md`.
 * **Dependencies:** `js-yaml`, `node:sqlite`.
 * **Known Legacy Paths:** None — file-based IPC (`delegate.md`, `result.md`) is retired; `task_dir` is an isolated scratch directory only (`delegate_to_*` aliases removed in Batch 4.6; `report_from_agent` strictly rejects callers with `delegate_to_*` prefixes under G-18, requiring direct specialist names; compact prompts preserve `Constraints:` within the strict 1,400-byte cap under G-03).
@@ -81,12 +81,12 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 ### 2.3 Bounded Safe File Operations
 
 * **Purpose:** Provide bounded, line-limited, token-efficient file inspection without context exhaustion or IDE binary tampering.
-* **Canonical Implementation:** `src/file_tools/` (`read_file_head.ts`, `read_file_range.ts`, `file_info.ts`, `token_efficient_grep.ts`, `get_file_structure.ts`, `find_files_clean.ts`), `src/file_tools_router.ts`.
+* **Canonical Implementation:** `src/file_tools/` (`read_file_head.ts`, `read_file_range.ts`, `file_info.ts`, `token_efficient_grep.ts`, `get_file_structure.ts`, `find_files_clean.ts` delegating via `@konoha/domain/file_tools/*` subpaths), `src/file_tools_router.ts`, `src/mcp/manifest.ts` (cached manifest + `Map` tool index).
 * **Entry Points:** MCP file tools (`read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean`).
 * **Consumers:** All subagents for bounded file reading and code exploration.
 * **Storage:** Target project filesystem.
 * **Configuration:** Invariant limits (max 200 lines, 8000 chars/line) hardcoded in `src/file_tools/common.ts`.
-* **Tests:** `tests/test_file_tools_router.ts`, `tests/test_ide_directory_guard.ts`, `tests/test_token_hygiene_and_platform.ts`.
+* **Tests:** `tests/test_file_tools_router.ts`, `tests/test_ide_directory_guard.ts`, `tests/test_token_hygiene_and_platform.ts`, `tests/test_konoha_goals_guardrails.ts`.
 * **Documentation:** `docs/SETUP-IDE.md`, `docs/SETUP-CURSOR.md`.
 * **Dependencies:** Node.js native `fs`, `path`.
 * **Known Legacy Paths:** None.
@@ -129,17 +129,17 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 ---
 
-### 2.6 Provenance-Aware Native Knowledge Brain & Persona Memory (Schema v11)
+### 2.6 Provenance-Aware Native Knowledge Brain & Persona Memory (Schema v12)
 
 * **Purpose:** Store, query, correct, supersede, withdraw, audit, and link durable knowledge across `persona`, `project`, `episodic`, `session`, and `knowledge` domains.
-* **Canonical Implementation:** `packages/domain/src/memory_brain.ts`, `packages/kernel/src/memory_brain_ddl.ts`, `packages/domain/src/memory_brain_lifecycle.ts`, `packages/domain/src/memory_brain_graph.ts`, `packages/domain/src/memory_brain_maintenance.ts`, `packages/domain/src/memory_provider_adapter.ts`, `packages/domain/src/persona_memory.ts`, `packages/domain/src/persona_memory_items.ts`, `packages/kernel/src/db.ts`.
+* **Canonical Implementation:** `packages/domain/src/memory_brain.ts`, `packages/domain/src/memory_brain_semantic.ts`, `packages/kernel/src/memory_brain_ddl.ts`, `packages/domain/src/memory_brain_lifecycle.ts`, `packages/domain/src/memory_brain_graph.ts`, `packages/domain/src/memory_brain_maintenance.ts`, `packages/domain/src/memory_provider_adapter.ts`, `packages/domain/src/persona_memory.ts`, `packages/domain/src/persona_memory_items.ts`, `packages/kernel/src/db.ts`.
 * **Entry Points:**
-  - MCP Tools: `save_persona_memory`, `query_persona_memory`, `list_persona_memories`, `delete_persona_memory`, plus `report_from_agent`.
+  - MCP Tools: `save_persona_memory`, `query_persona_memory`, `list_persona_memories`, `delete_persona_memory`, `get_soul`, plus `report_from_agent`.
   - CLI: `konoha data {memory|add|search|delete|correct|withdraw|history|graph|maintain|revert|export}`.
   - Web API: Existing `/api/v1/persona` routes (extended for provenance/correction compatibility; zero new REST endpoints).
 * **Consumers:** Subagents, Chunin knowledge capture, Web UI, CLI operators.
-* **Storage:** SQLite `persona_memories`, `persona_memories_fts`, `memory_audit_events`, and `memory_relations` tables (`CURRENT_SCHEMA_VERSION = 11`).
-* **Configuration:** Lexical FTS5/LIKE retrieval today (`packages/domain/src/memory_brain.ts` omits `embedding` on `INSERT INTO persona_memories` and `packages/kernel/src/vector_backfill.ts` only backfills `skill_chunks`, so `_fuseVectorScores` selects zero rows and `recallAsync` reports `semantic_applied: false`); `KONOHA_SEMANTIC_SEARCH=0` reports `semantic_status: 'disabled'` and unavailable cache reports `semantic_status: 'degraded'`; optional external sync via `GBrainMemoryAdapter`.
+* **Storage:** SQLite `persona_memories`, `persona_memories_fts`, `memory_audit_events`, and `memory_relations` tables (`CURRENT_SCHEMA_VERSION = 12`).
+* **Configuration:** Hybrid lexical FTS5 `rowid` + normalized Granite vector recall + live MiniLM cross-encoder reranking (`packages/domain/src/memory_brain_semantic.ts`, embedding written on insert); `KONOHA_SEMANTIC_SEARCH=0` reports `semantic_status: 'disabled'` and unavailable cache reports `semantic_status: 'degraded'`; optional external sync via `GBrainMemoryAdapter`.
 * **Tests:** `tests/test_persona_memory.ts`, `tests/test_memory_brain_migration_and_api.ts`, `tests/test_memory_brain_lifecycle_and_graph.ts`, `tests/test_memory_brain_retrieval_and_maintenance.ts`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `docs/DATABASE-ERD.md`, `docs/QA-TEST-CHECKLIST.md`.
 * **Dependencies:** `node:sqlite`.
@@ -376,7 +376,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 * **Purpose:** Production state-machine orchestrator mapping Konoha's canonical workflow into a LangGraph.js `StateGraph` model with two authoritative HITL gates, thread identity isolation, hard token budget governor, and circuit breaker loop cap.
 * **Canonical Specification:** `docs/ARCHITECTURE.md` (Section: *LangGraph.js Workflow Orchestration Engine*).
-* **Runtime Status:** **Active Production Orchestration Engine in v2.2.32** (`src/mcp/langgraph/`). Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.1` (`RunnableSequence` + `PromptTemplate` specialist chains in `agent_chains.ts`), `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, with custom `node:sqlite` checkpointer (`KonohaCheckpointSaver`) and backward-compatible facade preservation via `src/mcp/workflow.ts`.
+* **Runtime Status:** **Active Production Orchestration Engine in v2.2.33** (`src/mcp/langgraph/`). Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.1` (`RunnableSequence` + `PromptTemplate` specialist chains in `agent_chains.ts`), `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, with custom `node:sqlite` checkpointer (`KonohaCheckpointSaver`) and backward-compatible facade preservation via `src/mcp/workflow.ts`.
 * **Mapping Invariants:**
   - One-to-one node preservation for the 8 canonical phases (`route`, `explore`, `plan`, `research`, `execute`, `document`, `review`, `synthesize`) plus Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`).
   - Thread identity and state channels partitioned per client, project hash, and session ID; zero cross-session or cross-client checkpoint leakage.
@@ -388,7 +388,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 ### 2.20 Generative 3D & GPU Telemetry (`src/mcp/three_asset/`, `src/workflow/yamanaka/`) — *Planned Post-`2.2` / UI-Hidden in `2.2.*`*
 
 * **Purpose:** Unlocked 2D & 3D generative art — pure-script `2d_image`, `2d_video`, `3d_image`, and `3d_video` synthesis across 7 cinematic art profiles (`src/workflow/yamanaka/creative_studio.ts`) plus headless Forma 3D (`forma-3d` / `forma-mcp`) watertight `.glb` generation and refinement with Three.js + Manifold-3D fallback (zero Blender dependency).
-* **Release Status (`v2.2.32`):** Backend APIs, Pure-Script Creative Studio (`/api/v1/yamanaka/creative/*`), and Headless Forma 3D Graph modules ship in-tree and Web UI navigation exposes **Yamanaka Studio** (`/yamanaka` Pure-Script 2D/3D Studio + 2D Anime Studio, `/3d/maker` 3D Studio, `/3d/setup` Headless Forma 3D Setup).
+* **Release Status (`v2.2.33`):** Backend APIs, Pure-Script Creative Studio (`/api/v1/yamanaka/creative/*`), and Headless Forma 3D Graph modules ship in-tree and Web UI navigation exposes **Yamanaka Studio** (`/yamanaka` Pure-Script 2D/3D Studio + 2D Anime Studio, `/3d/maker` 3D Studio, `/3d/setup` Headless Forma 3D Setup).
 * **Canonical Implementation:** `src/workflow/yamanaka/{graph,graph_nodes,state_annotation,workflows,creative_studio}.ts`, `src/mcp/three_asset/{forma_engine,asset_handoff,spec_schema,style_profile,compute_selector,exporter,geometry_quality,image_relief,scene_builder,scene_csg,storage_manager,svg_extruder,db_3d_schema,db_3d_promotion}.ts`, `apps/web/src/lib/features/yamanaka/{PureScriptStudioCard.svelte,YamanakaStudio.svelte,yamanakaClient.ts}`, `apps/web/src/lib/features/studio3d/{ThreeViewportScene.svelte,Tools3DSetup.svelte,animeStudioShaders.ts}`, `packages/adapters/src/http/web/controllers/{model_3d_controller,yamanaka_studio_controller,yamanaka_creative_routes}.ts`, `src/doctor_3d.ts`, `packages/kernel/src/gpu_telemetry.ts`.
 * **Entry Points:**
   - MCP Tool: `yamanaka` (`output_type`: `2d_image|2d_video|3d_image|3d_video`, `art_style`, `source_mode`, `image_path`, `target_polycount`, `texture_resolution`, `compute`).
@@ -410,13 +410,13 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Canonical Implementation:** `bin/commands/doctor_runtime.ts` (`purgeInvalidRuntimeMirrors`), `bin/commands/init.ts` (unconditional `cleanStaleRuntimeFiles()` and `installFileTools(true)`, forced full replacement with no legacy `HOME/.agents/skills` template fallback), `bin/commands/upgrade.ts` (`--force` global package flags, `readInstalledVersion`, upgrade-pending marker, `runForcedRuntimeSync()`), `bin/lib/upgrade_verify.ts` (`assertPathVersionMatches`, `runForcedRuntimeSync`), `bin/lib/runtime_boot_probe.ts` (`probeRuntimeMcpBoot` stdio boot gate), `bin/lib/mirror_prune.ts` (`pruneRemovedMirrorFiles`, `pruneStaleDistArtifacts`), `bin/lib/runtime_install.ts` (`resolveWebBuildSource`, `readBuildVersion`), `bin/cli.ts` (Node 24 guard, interrupted-upgrade warning, uninitialized-runtime message), `src/deploy_utils.ts` (`mirrorReferenceEntrypoints`, `removeNestedSkillDir`), `src/file_tools_mcp.ts` (`parseToolArguments`), `src/mcp/skills_common.ts` (`validateSkillPath`, `resolveSkillPathWithinRoot`). Guarded by `tests/test_forced_no_legacy_upgrade.ts`.
 * **Package contract:** `engines.node >= 24.0.0` is required (`node:sqlite`); `packageManager` pinned to `pnpm@12.16.1`; `files` exclusions are extension-scoped so `src/mcp/langgraph/nodes/plan.ts` ships (an unscoped `!**/PLAN*` glob dropped it on case-insensitive filesystems); the package declares no install-time lifecycle script, so installs perform no network access, no package installation, and no runtime setup (explicit `konoha init --yes`); `bundleDependencies` is empty since `v2.2.27`, so the tarball ships no `node_modules` and is produced with `pnpm pack`.
 * **Failure transparency:** an upgrade whose package install fails exits 1 before the post-upgrade lifecycle; version verification never substitutes the requested version for the installed one; a missing Playwright reports `{ error: 'qa_blocked' }` from `qa_codify`.
-* **Tests:** `tests/test_install_layout.ts`, `tests/test_mcp_argument_parsing.ts`, `tests/test_skill_retrieval.ts`, `tests/test_pnpm_config_migration.ts`, `tests/test_upgrade_failure_reporting.ts`.
+* **Tests:** `tests/test_install_layout.ts`, `tests/test_install_migrate.ts`, `tests/test_fixed_operation_timeouts.ts`, `tests/test_migrate_db_recovery.ts`, `tests/test_mcp_argument_parsing.ts`, `tests/test_skill_retrieval.ts`, `tests/test_pnpm_config_migration.ts`, `tests/test_upgrade_failure_reporting.ts`.
 
 | Platform | Verified | Evidence |
 |---|---|---|
 | Linux x64 | **yes** (2026-11-08) | Fresh tarball (`pnpm pack`, 2.2.19) installed into an isolated `--prefix`/`HOME`: `npm install -g` exit 0, `konoha --version` → 2.2.19, `konoha init --yes` exit 0 provisioning `~/.konoha`, `src/mcp/langgraph/nodes/plan.ts` ships and installs, and the deployed runtime loads `./mcp/runtime_state`, `./workflow/qa-automation/qa_tools`, and `src/mcp/langgraph/index.ts`; reinstall over the same prefix exits 0 with the version unchanged. The targeted suites pass (install layout, MCP args, skill URI, pnpm config, upgrade failure, no-filesystem-mirrors, skill tree parity, skill resolution, 8-client sync, client skill loading, argument aliases, QA, pagination, doctor coverage, 3D isolation, upgrade budgets, install lifecycle, clean reinstall). The full `pnpm test` runner has since completed end to end in the container sandbox (`pnpm test:sandbox`): 284 suites, 0 failed, on 2026-11-11. |
 | Windows 11 x64 | **yes** (2026-11-12) | `docker/windows-vm/` (dockur/QEMU guest, native NTFS checkout at `C:\konoha`) runs `scripts/windows-ci.ps1`, which mirrors the `windows-latest` job step for step: install, Playwright browsers, web build, ffmpeg `libwebp_anim` assert, lint, full suite, fresh-install smoke (`init --yes --no-project`, `migrate --skip-embeddings`, `version`). The `windows-latest` leg runs the same steps in `.github/workflows/cross-platform.yml`. The upgrade-pending marker is covered by `tests/test_upgrade_failure_reporting.ts`, which runs on both; a real locked-file `EBUSY` was not reproduced. |
-| macOS arm64 | **yes** (2026-11-18) | `macos-latest checks`, all four `macos-latest shard` jobs, and `Build golden seed (macos-latest)` all succeeded; the cited runs `44224126588` at `7f312c1f` and `44059199230` at `6a5a4e1f` predate the move from five macOS shards to four, so they cover five. Worst observed shard 741 s. The `/var` → `/private/var` allowlist canonicalization and APFS case-insensitivity fixes are therefore covered by real runs, not only by the symlinked-`HOME` proxy. |
+| macOS arm64 | **yes** (2026-11-18) | `macos-latest checks`, all five `macos-latest shard` jobs, and `Build golden seed (macos-latest)` all succeeded in runs `44224126588` at `7f312c1f` and `44059199230` at `6a5a4e1f` (`.github/workflows/cross-platform.yml` runs 5 macOS shards sequenced behind `checks`). Worst observed shard 741 s. The `/var` → `/private/var` allowlist canonicalization and APFS case-insensitivity fixes are therefore covered by real runs, not only by the symlinked-`HOME` proxy. |
 
 `bin/cli.ts#isUninitializedRuntimeError` is defence in depth: unit-tested against runtime-root, forward-slash, third-party and relative module errors, but no shipped command was observed to reach it — commands run against an empty `~/.konoha` already exit cleanly without leaking a stack. Keep the classifier; do not treat it as a user-visible guarantee.
 
@@ -487,3 +487,13 @@ Do not mark a platform verified from static tests; update this table only after 
 * **Purpose:** Steer multi-round research from remaining evidence gaps and synthesize citation-backed Markdown reports (Issue #40 item 3).
 * **Canonical Implementation:** `src/mcp/chunin_research_loop.ts` (`runDeepResearchLoop`: `breadth` `1..5`, `depth` `1..3`, `nextBreadth = ceil(breadth / 2)`, `includeReport`, `maxClaims`, non-swallowed `errors`), `src/mcp/chunin_research_gaps.ts` (`identifyGaps`, `buildGapQuery`, `buildGapQueries`, `contentWords`, `>= 60%` coverage filter), `src/mcp/chunin_research_report.ts` (`renderResearchReport`, `citedIndices`).
 * **Verified Caller Gap & Tests:** Covered by `tests/test_chunin_deep_research_report.ts` (9 checks). `src/mcp/chunin_knowledge.ts` currently only re-exports `runDeepResearchLoop`, while the live MCP `chunin` tool still routes through `runNodeSkillTool` in `src/file_tools_router.ts`, so `includeReport` has no MCP caller yet.
+
+---
+
+### 2.28 Zero-Leakage Credential Vault (`packages/domain/src/vault/`, `src/mcp/vault_tools.ts`)
+
+* **Purpose:** Encrypt credentials at rest with AES-256-GCM AAD (`enc:v3`) and run brokered external CLIs/HTTP calls without exposing plaintext secrets in agent context, argv, or child env.
+* **Canonical Implementation:** `packages/kernel/src/{crypto_vault,crypto_vault_v3,vault_key_provider,vault_schema_ddl,vault_store}.ts`, `packages/domain/src/vault/{broker,policy,policy_curl,policy_tools,injectors,injectors_ssh,http_injector,env,ssrf}.ts`, `src/mcp/vault_tools.ts`, `bin/commands/{vault,vault_run,vault_tui}.ts`, `packages/adapters/src/http/web/controllers/{vault_controller,vault_hitl_queue}.ts`.
+* **Entry Points:** MCP `vault_list` & `vault_run`; CLI `konoha vault {list|run|add|view|delete|import|rotate|rekey|unlock|lock|policy|audit|doctor}` + TUI; Web UI `/vault` + live-session-strict `/api/v1/vault/*`.
+* **Storage & Guards:** SQLite `vault_credentials`, `vault_policies`, `vault_audit` (`CURRENT_SCHEMA_VERSION = 12`); 7-gate `--reveal` lock; 8-client Tier A secret perimeter.
+* **Tests & Docs:** `tests/test_vault_{perimeter_phase1,kernel_phase2,broker_phase3,phase4_mcp_cli_api}.ts`, `tests/e2e/vault.spec.ts`, `docs/VAULT-GUIDE.md`.

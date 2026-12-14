@@ -12,12 +12,22 @@ import {
 } from './vector_extension.js';
 import {
   EMBED_MODEL_REPO, RERANK_MODEL_REPO, _EMBED_CACHE, EmbeddingRuntimeUnavailableError,
+  EmbedBudgetExceededError, DEFAULT_EMBED_CHUNK_TIMEOUT_MS,
   isSemanticSearchEnabled, getRuntimeStatus, getEmbedPipeline, getRerankPipeline,
   normalizeForEmbedding, hashNormalizedText, makeEmbedCacheKey, embedBatch, embedText,
-  cosineSimilarity, rerank, resetPipelinesForTest
+  cosineSimilarity, rerank, disposePipelines, hasLoadedPipelines, resetPipelinesForTest
 } from './vector_pipeline.js';
 import { chunkDocument, reciprocalRankFusion } from './vector_chunker.js';
 import { indexSingleSkillChunks, backfillAllEmbeddings, type BackfillConnectionLike } from './vector_backfill.js';
+import {
+  isSoulBoundDisciplineSkill,
+  queryExplicitlyTargetsDisciplineSkill,
+  extractTokenSet,
+  searchFtsSkillEntries,
+  searchFtsSkills,
+  collectLikeFallbackRows
+} from './vector_fts.js';
+import { swallow } from './swallowed_error.js';
 
 /** Retrieval widths. Overridable so a large skill set can widen recall without a source edit.
  * Resolved lazily rather than at module load so circular kernel imports never read an
@@ -45,29 +55,13 @@ interface SkillSearchResult {
   rerank_score?: number; engine?: string; similarity?: number | null; matched_chunk?: string;
   [key: string]: unknown;
 }
-interface FindSkillHybridOptions { topK?: number; limit?: number; candidateK?: number; rerank?: boolean; rerankLimit?: number; }
+interface FindSkillHybridOptions { topK?: number; limit?: number; candidateK?: number; rerank?: boolean; rerankLimit?: number; deadlineMs?: number; }
 
-const FTS_STOP_WORDS = new Set([
-  'dan', 'atau', 'yang', 'di', 'ke', 'dari', 'untuk', 'pada', 'dengan', 'adalah', 'ini', 'itu',
-  'the', 'a', 'an', 'and', 'or', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'is', 'are', 'was', 'were'
-]);
-
-const FTS_MULTILINGUAL_SYNONYMS: Record<string, string[]> = {
-  'arsitektur': ['architecture', 'architect', 'kage-skill'],
-  'keamanan': ['security', 'audit', 'kage-skill'],
-  'keputusan': ['decision', 'kage-skill'],
-  'antarmuka': ['frontend', 'ui', 'jonin-skill'],
-  'styling': ['styling', 'tailwind', 'jonin-skill'],
-  'perbaikan': ['bug', 'fix', 'anbu-skill'],
-  'infrastruktur': ['infrastructure', 'anbu-skill'],
-  'backend': ['backend', 'anbu-skill'],
-  'pemetaan': ['mapping', 'genin-skill'],
-  'struktur': ['structure', 'genin-skill'],
-  'dependensi': ['dependency', 'dependencies', 'genin-skill'],
-  'berkas': ['file'],
-  'dokumentasi': ['documentation', 'tokubetsu-jonin-skill'],
-  'panduan': ['guide', 'tokubetsu-jonin-skill']
-};
+function _throwIfDeadlineExpired(deadlineMs?: number): void {
+  if (typeof deadlineMs === 'number' && deadlineMs > 0 && Date.now() >= deadlineMs) {
+    throw new EmbedBudgetExceededError('Hybrid skill search deadline expired');
+  }
+}
 
 function scanQuantizedChunks(conn: BackfillConnectionLike, queryVec: Float32Array, candidateK: number): ChunkTuple[] | null {
   const qBlob = Buffer.from(queryVec.buffer, queryVec.byteOffset, queryVec.byteLength);
@@ -216,7 +210,8 @@ function getFtsChunkCandidates(conn: BackfillConnectionLike, query: string, cand
       .sort((a, b) => b._score - a._score)
       .slice(0, candidateK)
       .map(({ skill_name, chunk_index, chunk_text }) => ({ skill_name, chunk_index, chunk_text }));
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'vector_search#likeFallbackChunkScan');
     return [];
   }
 }
@@ -260,44 +255,6 @@ async function searchChunksRAG(
   return allCandidates.slice(0, topK);
 }
 
-function extractTokenSet(cleanQ: string): Set<string> {
-  const rawTokens = cleanQ.split(/\s+/).filter(Boolean).map((t) => t.toLowerCase());
-  const tokenSet = new Set<string>();
-  for (const t of rawTokens) {
-    if (FTS_STOP_WORDS.has(t) || t.length <= 1) continue;
-    tokenSet.add(t);
-    const synonyms = FTS_MULTILINGUAL_SYNONYMS[t];
-    if (synonyms) {
-      for (const syn of synonyms) tokenSet.add(syn);
-    }
-  }
-  return tokenSet;
-}
-
-function searchFtsSkills(conn: BackfillConnectionLike, query: string, candidateK: number): string[] {
-  const cleanQ = query.replace(/[^\p{L}\p{N}_\s-]/gu, ' ').trim();
-  if (!cleanQ) return [];
-  const tokenSet = extractTokenSet(cleanQ);
-  if (tokenSet.size === 0) return [];
-
-  try {
-    const dbMod = require('./db.js') as { hasFts5Support?: (c: BackfillConnectionLike) => boolean };
-    if (dbMod.hasFts5Support && !dbMod.hasFts5Support(conn)) return [];
-    const ftsQuery = Array.from(tokenSet).map((t) => `"${t}"*`).join(' OR ');
-    const ftsSql = `
-      SELECT s.name, bm25(skills_fts, 10.0, 5.0, 8.0, 1.0) as rank
-      FROM skills_fts
-      JOIN skills s ON skills_fts.rowid = s.rowid
-      WHERE skills_fts MATCH ?
-      ORDER BY CASE WHEN s.type = 'skill' THEN 0 ELSE 1 END ASC, rank ASC
-      LIMIT ?
-    `;
-    return conn.prepare(ftsSql).all(ftsQuery, candidateK).map((r) => String(r.name || ''));
-  } catch (_) {
-    return [];
-  }
-}
-
 function scanCachedVectorSkills(conn: BackfillConnectionLike, query: string, candidateK: number): string[] {
   const norm = normalizeForEmbedding(query);
   const textHash = hashNormalizedText(norm);
@@ -324,13 +281,13 @@ function promoteExactSkillMatches(conn: BackfillConnectionLike, candidateSkills:
   let list = candidateSkills;
   try {
     const exactRow = conn.prepare(
-      "SELECT name FROM skills WHERE LOWER(name) = ? OR LOWER(skill_name) = ? ORDER BY CASE WHEN type = 'skill' THEN 0 ELSE 1 END LIMIT 1"
-    ).get(cleanQ, cleanQ);
+      "SELECT name FROM skills WHERE LOWER(name) = ? OR LOWER(skill_name) = ? ORDER BY CASE WHEN LOWER(name) = ? THEN 0 WHEN type = 'skill' THEN 1 ELSE 2 END LIMIT 1"
+    ).get(cleanQ, cleanQ, cleanQ);
     const exactRowName = exactRow && typeof exactRow.name === 'string' ? exactRow.name : '';
     if (exactRowName) {
       list = [exactRowName, ...list.filter((s) => s !== exactRowName)];
     }
-  } catch (_) { /* intentional fallback */ }
+  } catch (err) { swallow(err, 'vector_search#promoteExactSkillMatches'); }
 
   const exactIdx = list.findIndex((s) => s.toLowerCase() === cleanQ);
   if (exactIdx > 0) {
@@ -341,15 +298,49 @@ function promoteExactSkillMatches(conn: BackfillConnectionLike, candidateSkills:
   return list;
 }
 
+function _canonicalBaseName(name: string): string {
+  return String(name || '').toLowerCase().replace(/@(?:global-generic|proj-[^/\s]+)/gi, '');
+}
+
+function _matchTier(item: SkillSearchResult, cleanQ: string): number {
+  const nameLower = String(item.name || '').toLowerCase();
+  const baseLower = _canonicalBaseName(nameLower);
+  const skillLower = String(item.skill_name || '').toLowerCase();
+  const cleanSlug = cleanQ.replace(/\s+/g, '-');
+  if (
+    nameLower === cleanQ ||
+    baseLower === cleanQ ||
+    baseLower.endsWith(`/${cleanQ}`) ||
+    (cleanSlug && (nameLower === cleanSlug || baseLower === cleanSlug || baseLower.endsWith(`/${cleanSlug}`))) ||
+    (item.type === 'skill' && Boolean(skillLower) && (skillLower === cleanQ || (cleanSlug && skillLower === cleanSlug)))
+  ) {
+    return 0;
+  }
+  if (
+    cleanQ.length >= 2 &&
+    (nameLower.startsWith(`${cleanQ}/`) ||
+      baseLower.startsWith(`${cleanQ}/`) ||
+      nameLower.startsWith(cleanQ) ||
+      baseLower.startsWith(cleanQ))
+  ) {
+    return 1;
+  }
+  return 2;
+}
+
 function sortSkillSearchResults(results: SkillSearchResult[], cleanQ: string): void {
   results.sort((a, b) => {
-    const aExact = a.name.toLowerCase() === cleanQ || (Boolean(a.skill_name) && String(a.skill_name).toLowerCase() === cleanQ);
-    const bExact = b.name.toLowerCase() === cleanQ || (Boolean(b.skill_name) && String(b.skill_name).toLowerCase() === cleanQ);
-    if (aExact && !bExact) return -1;
-    if (!aExact && bExact) return 1;
+    const tierA = _matchTier(a, cleanQ);
+    const tierB = _matchTier(b, cleanQ);
+    if (tierA !== tierB) return tierA - tierB;
+    const scoreA = Number(a.score || 0);
+    const scoreB = Number(b.score || 0);
+    if (Math.abs(scoreB - scoreA) >= 0.02) {
+      return scoreB - scoreA;
+    }
     if (a.type === 'skill' && b.type === 'reference') return -1;
     if (a.type === 'reference' && b.type === 'skill') return 1;
-    return (b.score || 0) - (a.score || 0);
+    return scoreB - scoreA;
   });
 }
 
@@ -358,13 +349,27 @@ function findSkillSemantic(
 ): SkillSearchResult[] {
   if (!query || !query.trim()) return [];
 
-  const ftsSkillNames = searchFtsSkills(conn, query, candidateK);
+  const explicitDiscipline = queryExplicitlyTargetsDisciplineSkill(query);
+  const ftsEntries = searchFtsSkillEntries(conn, query, candidateK);
+  const ftsSkillNames = ftsEntries.map((e) => e.name);
+  const ftsScoreMap = new Map(ftsEntries.map((e) => [e.name, e.ftsScore]));
   const vecSkillNames = scanCachedVectorSkills(conn, query, candidateK);
-  const fused = reciprocalRankFusion([vecSkillNames, ftsSkillNames], 60);
+  const fusedRaw = reciprocalRankFusion([vecSkillNames, ftsSkillNames], 60);
+  const fused = fusedRaw
+    .map(([name, rrfScore]): [string, number] => {
+      const ftsBoost = ftsScoreMap.get(name) || 0;
+      let combined = rrfScore * 30 + ftsBoost * 0.25;
+      if (!explicitDiscipline && isSoulBoundDisciplineSkill(name)) combined *= 0.2;
+      return [name, combined];
+    })
+    .sort((a, b) => b[1] - a[1]);
 
   const cleanQ = query.trim().toLowerCase();
   const candidateSkills = promoteExactSkillMatches(conn, fused.slice(0, candidateK).map((x) => x[0]), cleanQ);
   if (!candidateSkills.length) return [];
+
+  const scoreLookup = new Map(fused);
+  const maxFused = fused[0]?.[1] || 1;
 
   const placeholders = candidateSkills.map(() => '?').join(',');
   const skillRows = conn.prepare(`
@@ -378,8 +383,14 @@ function findSkillSemantic(
 
   const results: SkillSearchResult[] = [];
   for (let i = 0; i < candidateSkills.length; i++) {
-    const r = rowMap.get(candidateSkills[i]);
-    if (r) results.push(Object.assign({}, r, { name: String(r.name || ''), score: 1.0 - (i * 0.05) }));
+    const sName = candidateSkills[i];
+    const r = rowMap.get(sName);
+    if (!r) continue;
+    const rawScore = scoreLookup.get(sName);
+    const normScore = rawScore !== undefined
+      ? Math.max(0.01, Math.min(0.99, Number((rawScore / maxFused).toFixed(3))))
+      : (i === 0 ? 1.0 : Math.max(0.01, Number((0.95 - i * 0.04).toFixed(3))));
+    results.push(Object.assign({}, r, { name: String(r.name || ''), score: normScore }));
   }
 
   sortSkillSearchResults(results, cleanQ);
@@ -404,11 +415,12 @@ function processNearestVectorChunks(nearestChunks: ChunkTuple[], vecSkillMap: Ma
 }
 
 async function collectHybridVectorMap(
-  conn: BackfillConnectionLike, cleanQuery: string, candidateK: number
+  conn: BackfillConnectionLike, cleanQuery: string, candidateK: number, deadlineMs?: number
 ): Promise<{ vecSkillMap: Map<string, VecSkillEntry>; vecSkillNames: string[] }> {
   const vecSkillMap = new Map<string, VecSkillEntry>();
   const vecSkillNames: string[] = [];
   if (!isSemanticSearchEnabled()) return { vecSkillMap, vecSkillNames };
+  _throwIfDeadlineExpired(deadlineMs);
   let hasChunkRow: Record<string, unknown> | undefined;
   try {
     hasChunkRow = conn.prepare('SELECT 1 FROM skill_chunks WHERE embedding IS NOT NULL LIMIT 1').get();
@@ -418,24 +430,13 @@ async function collectHybridVectorMap(
     throw err;
   }
   if (!hasChunkRow) return { vecSkillMap, vecSkillNames };
-  const queryVec = await embedText(cleanQuery);
+  _throwIfDeadlineExpired(deadlineMs);
+  const queryVec = await embedText(cleanQuery, deadlineMs && deadlineMs > 0 ? { deadlineMs } : {});
   if (!queryVec) return { vecSkillMap, vecSkillNames };
+  _throwIfDeadlineExpired(deadlineMs);
   const nearestChunks = scanNearestChunks(conn, queryVec, candidateK);
   processNearestVectorChunks(nearestChunks, vecSkillMap, vecSkillNames);
   return { vecSkillMap, vecSkillNames };
-}
-
-function collectLikeFallbackRows(conn: BackfillConnectionLike, cleanQuery: string, candidateK: number): Array<Record<string, unknown>> {
-  try {
-    return conn.prepare(`
-      SELECT name FROM skills
-      WHERE name LIKE ? OR skill_name LIKE ? OR tags LIKE ?
-      ORDER BY byte_size ASC
-      LIMIT ?
-    `).all(`%${cleanQuery}%`, `%${cleanQuery}%`, `%${cleanQuery}%`, candidateK);
-  } catch (_) {
-    return [];
-  }
 }
 
 function recordLikeFallbackHit(r: Record<string, unknown>, idx: number, ftsSkillMap: Map<string, FtsSkillEntry>, ftsSkillNames: string[]): void {
@@ -477,6 +478,10 @@ function scoreHybridCandidate(
   const cleanLower = cleanQuery.toLowerCase();
   if (lowerSName === cleanLower) combinedScore += 10.0;
   else if (lowerSName.startsWith(cleanLower + '/') || lowerSName.includes(cleanLower)) combinedScore += 1.0;
+
+  if (isSoulBoundDisciplineSkill(sName) && !queryExplicitlyTargetsDisciplineSkill(cleanQuery)) {
+    combinedScore *= 0.2;
+  }
 
   const engine = (vecInfo && ftsInfo) ? 'both' : (vecInfo ? 'vector' : 'fts5');
   return {
@@ -534,10 +539,13 @@ async function findSkillHybrid(
   // skill contract guarantees whenever a caller passed no topK.
   const topK = options.topK || options.limit || getSkillTopK();
   const candidateK = options.candidateK || 30;
+  const deadlineMs = typeof options.deadlineMs === 'number' && options.deadlineMs > 0 ? options.deadlineMs : 0;
+  _throwIfDeadlineExpired(deadlineMs);
   if (!query || !query.trim()) return loadAllSkillsBrief(conn, topK);
 
   const cleanQuery = query.trim();
-  const { vecSkillMap, vecSkillNames } = await collectHybridVectorMap(conn, cleanQuery, candidateK);
+  const { vecSkillMap, vecSkillNames } = await collectHybridVectorMap(conn, cleanQuery, candidateK, deadlineMs);
+  _throwIfDeadlineExpired(deadlineMs);
   const { ftsSkillMap, ftsSkillNames } = collectHybridFtsMap(conn, cleanQuery, candidateK);
 
   const allCandidateNames = new Set([...vecSkillNames, ...ftsSkillNames]);
@@ -555,32 +563,47 @@ async function findSkillHybrid(
   const maxScore = poolCandidates[0]?.score || 1;
   for (const item of poolCandidates) item.normalized_score = Number((item.score / maxScore).toFixed(3));
 
+  _throwIfDeadlineExpired(deadlineMs);
   let results = populateHybridSkillResults(conn, poolCandidates);
+  const explicitDiscipline = queryExplicitlyTargetsDisciplineSkill(cleanQuery);
   const useRerank = options.rerank !== false && isSemanticSearchEnabled() && results.length > 1;
   if (useRerank) {
+    _throwIfDeadlineExpired(deadlineMs);
     const rerankCap = Math.min(results.length, Math.max(topK, Number(options.rerankLimit) || 20));
     const rerankInputs = results.slice(0, rerankCap).map((r) => ({
       ...r,
       content: r.matched_chunk || [r.skill_name || r.name, r.tags].filter(Boolean).join(' — ')
     }));
-    const rerankedRaw = await rerank(cleanQuery, rerankInputs, { topK: rerankCap });
-    const reranked: SkillSearchResult[] = rerankedRaw.map((r) => {
-      const rest = { ...r };
-      delete rest.content;
-      const rrScore = Number(r.rerank_score || 0);
-      const baseScore = Number(r.score || 0);
-      return {
-        ...rest,
-        name: String(r.name || ''),
-        rerank_score: rrScore,
-        score: Number((0.55 * baseScore + 0.45 * rrScore).toFixed(3))
-      };
-    });
-    const tail = results.slice(rerankCap).map((r) => ({
-      ...r,
-      score: Number((0.55 * Number(r.score || 0)).toFixed(3))
-    }));
-    results = [...reranked, ...tail];
+    try {
+      const rerankedRaw = await rerank(cleanQuery, rerankInputs, { topK: rerankCap });
+      const reranked: SkillSearchResult[] = rerankedRaw.map((r) => {
+        const rest = { ...r };
+        delete rest.content;
+        const rrScore = Number(r.rerank_score || 0);
+        const baseScore = Number(r.score || 0);
+        const nameStr = String(r.name || '');
+        let blended = 0.55 * baseScore + 0.45 * rrScore;
+        if (!explicitDiscipline && isSoulBoundDisciplineSkill(nameStr)) blended *= 0.2;
+        return {
+          ...rest,
+          name: nameStr,
+          rerank_score: rrScore,
+          score: Number(blended.toFixed(3))
+        };
+      });
+      const tail = results.slice(rerankCap).map((r) => {
+        let blended = 0.55 * Number(r.score || 0);
+        if (!explicitDiscipline && isSoulBoundDisciplineSkill(r.name)) blended *= 0.2;
+        return {
+          ...r,
+          score: Number(blended.toFixed(3))
+        };
+      });
+      results = [...reranked, ...tail];
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err || 'unknown error');
+      process.stderr.write(`  [Warning] Cross-encoder rerank failed: ${msg}. Returning pre-rerank hybrid results.\n`);
+    }
   }
 
   sortSkillSearchResults(results, cleanQuery.toLowerCase());
@@ -588,12 +611,15 @@ async function findSkillHybrid(
 }
 
 export {
-  EmbeddingRuntimeUnavailableError, isSemanticSearchEnabled, getPlatformTag, getPlatformAssetInfo,
+  EmbeddingRuntimeUnavailableError, EmbedBudgetExceededError, DEFAULT_EMBED_CHUNK_TIMEOUT_MS,
+  isSemanticSearchEnabled, getPlatformTag, getPlatformAssetInfo,
   getVendorDir, ensureVectorExtension, loadVectorExtension, initVectorTableIfSupported,
   chunkDocument, normalizeForEmbedding, hashNormalizedText, makeEmbedCacheKey,
   embedBatch, embedText, cosineSimilarity, reciprocalRankFusion, scanNearestChunks,
-  findSkillSemantic, findSkillHybrid, indexSingleSkillChunks, backfillAllEmbeddings,
+  findSkillSemantic, findSkillHybrid, searchFtsSkills, searchFtsSkillEntries,
+  isSoulBoundDisciplineSkill, queryExplicitlyTargetsDisciplineSkill,
+  indexSingleSkillChunks, backfillAllEmbeddings,
   enableLoadExtensionSafe, enableLoadExtensionSafe as enable_load_extension_safe,
-  getEmbedPipeline, getRerankPipeline, getRuntimeStatus, resetPipelinesForTest,
+  getEmbedPipeline, getRerankPipeline, getRuntimeStatus, disposePipelines, hasLoadedPipelines, resetPipelinesForTest,
   rerank, searchChunksRAG, RERANK_MODEL_REPO, EMBED_MODEL_REPO, _EMBED_CACHE
 };

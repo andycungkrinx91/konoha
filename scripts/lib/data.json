@@ -130,7 +130,7 @@
      "[green]🧪 Konoha Verification & Full Test Suite Runner[/green]",
      "[muted]========================================================================[/muted]",
      "  [green]✓[/green] MCP Server Initialization        : [green]PASS[/green] (Node.js JSON-RPC 2.0 Pure Runtime)",
-     "  [green]✓[/green] Tool Registration (58 Tools)     : [green]PASS[/green] (Manifest parity 100%)",
+     "  [green]✓[/green] Tool Registration (60 Tools)     : [green]PASS[/green] (Manifest parity 100%)",
      "  [green]✓[/green] SQLite FTS5 Full-Text Search      : [green]PASS[/green] (Query latency: 0.82ms)",
      "  [green]✓[/green] Subagent Inline MCP Execution     : [green]PASS[/green] (9/9 ninjas executable)",
      "  [green]✓[/green] 8-Client Contract Validation     : [green]PASS[/green] (Antigravity/Cursor/Claude/Open/Cmd/Codex/Pi/OMP)",
@@ -153,7 +153,7 @@
      "[muted]========================================================================[/muted]",
      "  ✓ Node.js Runtime      : [green]v24+ (Pure Node.js Single Runtime)[/green]",
      "  ✓ SQLite Database      : [cyan]~/.konoha/konoha.db (17 canonical skills)[/cyan]",
-     "  ✓ MCP Server Path      : [green]~/.konoha/file_tools_launcher.js (registered tools)[/green]",
+     "  ✓ MCP Server Path      : [green]~/.konoha/dist/src/file_tools_launcher.js (registered tools)[/green]",
      "  ✓ Bridge Gateway       : [purple]127.0.0.1:19999 (in-process router active)[/purple]",
      "",
      "[bold]Client MCP Configurations & RTK Rule Status:[/bold]",
@@ -172,18 +172,18 @@
    "assets/konoha-version.png": {
     "title": "konoha version — check version & git updates",
     "cmd": "konoha version",
-    "badge": "RELEASE v2.2.32",
+    "badge": "RELEASE v2.2.33",
     "lines": [
      "[green]✨ Konoha Version Inspector[/green]",
      "[muted]========================================================================[/muted]",
-     "  • [bold]Installed Version[/bold]   : [cyan]v2.2.32 (cross-client unified)[/cyan]",
+     "  • [bold]Installed Version[/bold]   : [cyan]v2.2.33 (cross-client unified)[/cyan]",
      "  • [bold]Git Commit[/bold]          : [purple]master@9f8c12a[/purple] (clean tree)",
      "  • [bold]Node.js Engine[/bold]      : [green]v24+ (pnpm supported)[/green]",
      "  • [bold]Runtime Mode[/bold]        : [green]Pure Node.js (Single-Runtime)[/green]",
      "  • [bold]Release Date[/bold]        : [amber]2026-12-10[/amber]",
      "",
      "  › Checking for latest release from npm registry (konoha-mcp)...",
-     "  [green]✓ You are running the latest version of Konoha (2.2.32).[/green]",
+     "  [green]✓ You are running the latest version of Konoha (2.2.33).[/green]",
      "",
      "[muted]To upgrade globally when a newer release ships, run: konoha upgrade --yes[/muted]"
     ]
@@ -195,9 +195,9 @@
     "lines": [
      "[green]🔄 Konoha Self-Upgrader[/green]",
      "[muted]========================================================================[/muted]",
-     "  › Resolving target version v2.2.32 from npm registry...",
+     "  › Resolving target version v2.2.33 from npm registry...",
      "  › Updating via owning package manager in neutral tmpdir...",
-     "    [cyan]npm install -g konoha-mcp@2.2.32[/cyan]",
+     "    [cyan]npm install -g konoha-mcp@2.2.33[/cyan]",
      "",
      "  › Re-syncing SQLite FTS5 database schemas...",
      "  › Refreshing 8-client MCP configurations & RTK rules...",
@@ -210,7 +210,7 @@
      "    [green]✓ Pi (pi.dev) updated[/green]",
      "    [green]✓ OMP Agent updated[/green]",
      "",
-     "[green]✨ Konoha successfully upgraded to v2.2.32! All clients re-synced.[/green]"
+     "[green]✨ Konoha successfully upgraded to v2.2.33! All clients re-synced.[/green]"
     ]
    },
    "assets/konoha-savings.png": {
@@ -438,7 +438,25 @@
      "  [cyan]project[/cyan]   📁 Manage persistent project workspaces and design invariants.",
      "  [cyan]data[/cyan]      🧠 Manage SQLite session history, persona memories, and DB size.",
      "  [cyan]doctor[/cyan]    🩺 Run environment diagnostics to detect/fix integration issues.",
-     "  [cyan]bridge[/cyan]    🌉 Manage Konoha Bridge Router (status, list, create, enable)."
+     "  [cyan]bridge[/cyan]    🌉 Manage Konoha Bridge Router (status, list, create, enable).",
+     "  [cyan]vault[/cyan]     🔐 Zero-Leakage Credential Vault (list, add, run, policy, audit)."
+    ]
+   },
+   "assets/konoha-vault.png": {
+    "title": "konoha vault — zero-leakage credential vault",
+    "cmd": "konoha vault run aws-prod --tool terraform -- plan -no-color",
+    "badge": "AES-256-GCM • ZERO LEAK",
+    "lines": [
+     "[green]🔐 Konoha Zero-Leakage Credential Vault[/green]",
+     "[muted]========================================================================[/muted]",
+     "  • [bold]Credential[/bold]        : [cyan]aws-prod [ak_sk] (policy verified, AAD enc:v3)[/cyan]",
+     "  • [bold]Tool / Target[/bold]     : [green]terraform[/green] (allowedTools + host/SSRF guard OK)",
+     "  • [bold]Child Environment[/bold] : allowlist-only + ephemeral zero-wipe workspace",
+     "  • [bold]Secret Output[/bold]     : [green]Two-way scrub active ([VAULT_REDACTED] hits: 0)[/green]",
+     "",
+     "No changes. Your infrastructure matches the configuration.",
+     "",
+     "[muted]Agents use vault_list & vault_run only; operator guide: docs/VAULT-GUIDE.md[/muted]"
     ]
    }
   },
@@ -531,7 +549,7 @@
      "[muted]========================================================================[/muted]",
      "  ✓ Node.js Runtime      : [green]v24+ (Pure Node.js Single Runtime)[/green]",
      "  ✓ SQLite Database      : [cyan]~/.konoha/konoha.db (17 canonical skills)[/cyan]",
-     "  ✓ MCP Server Path      : [green]~/.konoha/file_tools_launcher.js (registered tools)[/green]",
+     "  ✓ MCP Server Path      : [green]~/.konoha/dist/src/file_tools_launcher.js (registered tools)[/green]",
      "  ✓ Bridge Gateway       : [purple]127.0.0.1:19999 (in-process router active)[/purple]",
      "",
      "[bold]Client MCP Configurations & RTK Rule Status:[/bold]",
@@ -1066,7 +1084,7 @@
      "dist/bin/cli.js",
      "version"
     ],
-    "RELEASE v2.2.32"
+    "RELEASE v2.2.33"
    ],
    [
     "assets/konoha-upgrade.png",
@@ -1912,7 +1930,7 @@
      "  ⎿  [◎ kage] Confidence score: 100% (APPROVED)",
      "",
      "● konoha/read_file_head(path=\"package.json\", max_lines=20)",
-     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.32)",
+     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.33)",
      "",
      "  [◎ kage] active. Calling konoha.find_skill('kage-skill')",
      "  Kage Reviewer Confidence Gate Report: PASSED (100% confidence)"
@@ -1941,7 +1959,7 @@
      "  ⎿  [◎ kage] Confidence score: 100% (APPROVED)",
      "",
      "● konoha/read_file_head(path=\"package.json\", max_lines=20)",
-     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.32)",
+     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.33)",
      "",
      "  [◎ kage & @advisor] active. Final Review Gate: PASSED (100% confidence)",
      "  Kage Reviewer Confidence Gate Report: PASSED (100% confidence)"
@@ -1983,7 +2001,7 @@
     "http://127.0.0.1:1404/",
     "01_home.png",
     "http://127.0.0.1:1404/ • Village Overview",
-    "KONOHA WEB • v2.2.32",
+    "KONOHA WEB • v2.2.33",
     2200
    ],
    [
@@ -2102,7 +2120,7 @@
     "http://127.0.0.1:1404/docs",
     "18_docs.png",
     "http://127.0.0.1:1404/docs • Documentation Viewer",
-    "v2.2.32 · ARCHITECTURE · API · CLI",
+    "v2.2.33 · ARCHITECTURE · API · CLI",
     2200
    ]
   ],

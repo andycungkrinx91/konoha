@@ -9,19 +9,25 @@
 
 const assert = require('assert');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const {
   generateBenchmarkMarkdown,
   syncBenchmark,
   mergeManagedRegion,
   validateToolCountClaims,
   validateNoTelemetry,
+  validateBenchmarkJsonFiles,
   loadMigrationBenchmark,
+  loadGoalsBenchmark,
   MANAGED_START,
   MANAGED_END,
   TOOL_COUNTS
 } = require('../scripts/generate_benchmark.ts');
+const { EXPECTED_GOAL_IDS, resolveReleaseVersion } = require('../scripts/bench_goals_ledger.ts');
+const { CHUNK_MAX_CHARS } = require('../dist/src/code_intel/config');
 const { listToolSchemas } = require('../dist/src/file_tools_router');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -242,5 +248,52 @@ assert.doesNotThrow(() => {
   syncBenchmark(true);
 }, 'Restored file must pass verification');
 console.log('  ✓ Restored file verified.');
+
+// Goals benchmark CLI --check & live CHUNK_MAX_CHARS sync
+const goalsRes = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'bench_goals.ts'), '--check'], {
+  cwd: ROOT,
+  encoding: 'utf8'
+});
+assert.strictEqual(goalsRes.status, 0, `bench_goals.ts --check failed: ${goalsRes.stderr || goalsRes.stdout}`);
+const expectedChunkStr = `${Number(CHUNK_MAX_CHARS).toLocaleString('en-US')} chars`;
+assert.ok(
+  originalContent.includes(`\`code_context\` chunk | ${expectedChunkStr}`),
+  `BENCHMARK.md must render live CHUNK_MAX_CHARS (${expectedChunkStr})`
+);
+console.log(`  ✓ bench_goals.ts --check exits 0 and CHUNK_MAX_CHARS (${expectedChunkStr}) matches live config.`);
+
+// All 17 goals & dynamic release_version consistency (zero stale 2.2.32 inside managed region on v2.2.33+)
+const goalsDoc = loadGoalsBenchmark();
+assert.ok(goalsDoc && Array.isArray(goalsDoc.goals_ledger), 'konoha-goals-benchmark.json must export goals_ledger');
+assert.strictEqual(goalsDoc.goals_ledger.length, 17, `Expected 17 goals in goals_ledger, found ${goalsDoc.goals_ledger.length}`);
+const ledgerIds = new Set(goalsDoc.goals_ledger.map((g: { id: string }) => g.id));
+for (const id of EXPECTED_GOAL_IDS) {
+  assert.ok(ledgerIds.has(id), `goals_ledger missing ${id}`);
+  const shortId = id.split('_')[0];
+  assert.ok(generatedBody.includes(`| \`${shortId}\` |`), `BENCHMARK.md Section 6D must render ${shortId}`);
+}
+const releaseVersion = resolveReleaseVersion(ROOT);
+assert.strictEqual(goalsDoc.release_version, releaseVersion, 'goals benchmark release_version must match resolveReleaseVersion()');
+assert.ok(generatedBody.includes(`v${releaseVersion}`), `BENCHMARK.md managed region must include v${releaseVersion}`);
+if (releaseVersion !== '2.2.32') {
+  assert.strictEqual(generatedBody.includes('2.2.32'), false, `BENCHMARK.md managed region must not mention 2.2.32 on v${releaseVersion}`);
+  assert.strictEqual(JSON.stringify(goalsDoc).includes('2.2.32'), false, `konoha-goals-benchmark.json must not mention 2.2.32 on v${releaseVersion}`);
+}
+console.log(`  ✓ All 17 goals (G01-G17) and release version v${releaseVersion} verified.`);
+
+// Host-path leak guard across docs/benchmarks/*.json
+assert.doesNotThrow(() => validateBenchmarkJsonFiles(), 'Committed docs/benchmarks/*.json must contain zero host paths');
+const tmpJsonDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-bench-json-leak-'));
+try {
+  fs.writeFileSync(path.join(tmpJsonDir, 'leaked.json'), JSON.stringify({ path: '/home/alice/.konoha/secret.db' }), 'utf8');
+  assert.throws(
+    () => validateBenchmarkJsonFiles(tmpJsonDir),
+    /leaks host telemetry/,
+    'validateBenchmarkJsonFiles must reject /home/alice/... path leaks in benchmark JSON files'
+  );
+  console.log('  ✓ docs/benchmarks/*.json host-path leak guard verified.');
+} finally {
+  rmSyncWithRetry(tmpJsonDir, { recursive: true, force: true });
+}
 
 console.log('All tests in test_benchmark_sync.js passed cleanly!');

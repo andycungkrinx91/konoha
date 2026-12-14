@@ -31,10 +31,14 @@ pnpm exec playwright install --with-deps chromium
 pnpm --filter konoha-web build
 
 if [ "$MODE" = "lint" ]; then
-  exec pnpm lint
+  pnpm lint
+  pnpm typecheck
+  exec node scripts/check_layers.ts --enforce
 fi
 
 pnpm lint
+pnpm typecheck
+node scripts/check_layers.ts --enforce
 pnpm test
 
 # Fresh-install smoke, mirroring the workflow's final step.

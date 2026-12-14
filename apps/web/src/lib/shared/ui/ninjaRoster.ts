@@ -252,6 +252,7 @@ const ROUTE_NINJA_MAP: Record<string, string[]> = {
   '/context': ['02_genin', '08_tokubetsu'],
   '/clients': ['06_jonin', '02_genin'],
   '/bridges': ['07_anbu', '01_sannin'],
+  '/vault': ['09_akatsuki', '03_kage'],
   '/remote': ['07_anbu', '09_akatsuki'],
   '/savings': ['05_chunin', '03_kage'],
   '/search': ['05_chunin', '02_genin'],

@@ -1304,14 +1304,14 @@
     }
   ],
   "unmeasurable_metrics": [
-    "Direct MCP tools/call requests from external host IDEs do not transmit host LLM input/output tokens back into Konoha SQLite (0 of 9,274 live tool_calls rows carry provider input_tokens/output_tokens).",
+    "Direct MCP tools/call requests from external host IDEs do not transmit host LLM input/output tokens back into Konoha SQLite tool_calls.",
     "Konoha provider_usage table currently records bridged gateway calls only and does not include agent or turn columns; per-turn delegate counts must be captured from host harness provider telemetry (e.g., opencode --format json).",
-    "Yamanaka delegate is excluded per Konoha Maintenance Rule 6."
+    "Yamanaka delegate is excluded while withheld as experimental on 2.2.* (docs/architecture/SCOPE.md; tests/run_all.ts UNRELEASED_PREFIXES)."
   ],
   "uncertainty_and_limitations": [
     "Small sample (N=6 read-only tasks, 1 run/arm) on opencode/deepseek-v4.1-flash-free.",
     "Prompt cache reads shift with prefix warmth at execution time.",
-    "Loading 58 canonical MCP tool schemas adds +9,797 tokens/turn in OpenCode, outweighing retrieval savings on short 2-4 turn tasks.",
+    "In the eb185475 OpenCode run, schema_overhead_control measured +907 tok/turn under the 4-tool core profile (58 total tools at that revision), whereas loading all 58 schemas in token-optimization-ablation.json added +104.65% total tokens on short 2-4 turn lookups.",
     "Short inspection tasks hit a 100% accuracy ceiling on both arms and do not generalize to long multi-file refactors or other models."
   ]
 }

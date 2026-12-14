@@ -7,7 +7,7 @@
  */
 
 const assert = require('assert');
-const { checkCommandGuardrails } = require('@konoha/primitives');
+const { checkCommandGuardrails, checkAlwaysOnSecretGuardrails } = require('@konoha/primitives');
 
 console.log('Running test_guardrails_anti_cat tests...');
 
@@ -34,12 +34,33 @@ const rtkRg = checkCommandGuardrails('rtk rg "function" src/');
 assert.ok(rtkRg, 'rtk rg must be blocked by guardrails');
 assert.strictEqual(rtkRg.category, 'read-bypass');
 
+// Secret/vault reads classify as secrets (even with rtk prefix) and are blocked in Tier A too
+for (const secretCmd of [
+  'cat ~/.konoha/vault.db',
+  'rtk cat ~/.konoha/konoha.db',
+  'sqlite3 ~/.konoha/konoha.db "SELECT 1;"',
+  'rtk base64 ~/.aws/credentials',
+  'printenv',
+  'rtk konoha vault reveal my-key'
+]) {
+  const full = checkCommandGuardrails(secretCmd);
+  assert.ok(full, `Secret command must be blocked: ${secretCmd}`);
+  assert.ok(full.category === 'secrets' || full.category === 'vault-secret', `Expected secrets/vault-secret for ${secretCmd}, got ${full.category}`);
+  const tierA = checkAlwaysOnSecretGuardrails(secretCmd);
+  assert.ok(tierA, `Tier A always-on guard must block: ${secretCmd}`);
+}
+
+// Benign non-secret cat is allowed in Tier A (outside Konoha session) while blocked inside Konoha session
+assert.strictEqual(checkAlwaysOnSecretGuardrails('cat package.json'), null);
+assert.strictEqual(checkAlwaysOnSecretGuardrails('konoha vault list'), null);
+
 // Legitimate build, test, and lint commands allowed
 assert.strictEqual(checkCommandGuardrails('rtk pnpm test'), null);
 assert.strictEqual(checkCommandGuardrails('rtk pnpm run build'), null);
 assert.strictEqual(checkCommandGuardrails('rtk pnpm run lint'), null);
 assert.strictEqual(checkCommandGuardrails('rtk uv run pytest'), null);
 assert.strictEqual(checkCommandGuardrails('rtk cargo test'), null);
+assert.strictEqual(checkCommandGuardrails('rtk konoha vault list', { requireRtk: true }), null);
 
-console.log('  ✓ RTK boundary anti-cat/anti-grep guardrail verified cleanly.');
+console.log('  ✓ RTK boundary anti-cat/anti-grep + Tier A secret perimeter verified cleanly.');
 console.log('\nAll test_guardrails_anti_cat tests passed!');

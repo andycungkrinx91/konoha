@@ -275,6 +275,116 @@ async function runTests(): Promise<void> {
     }
     console.log('  ✓ @langchain/core RunnableSequence & Planner Phase stale-PLAN.md / multi-clause decomposition verified');
 
+    console.log('=== 7. Verify mixed bug-fix + docs precedence, slice-stub replacement, and todoNode decomposition ===');
+    const { todoNode } = require('../dist/src/mcp/langgraph/nodes/todo') as {
+      todoNode: (state: Record<string, unknown>) => Promise<Record<string, unknown>>;
+    };
+    const mixedGoal = '/konoha fix sannin delegation bug, fix skills choice bug, add konoha vault guide, and sync docs, README, drawio diagrams, and assets';
+    const mixedStreams = detectParallelWorkstreams(mixedGoal);
+    const mixedTaskDir = path.join(tmpHome, 'tasks', 'task_mixed_precedence');
+    fs.mkdirSync(mixedTaskDir, { recursive: true });
+    const mixedStatus: Record<string, unknown> = {
+      task_id: 'task_mixed_precedence',
+      project_path: tmpProj,
+      prompt: mixedGoal,
+      routed_skills: ['anbu-skill', 'i-have-adhd', 'antislop', 'antislop-code', 'typescript-expert'],
+      parallel_workstreams: mixedStreams,
+      tasks: [
+        { id: 'task_1', agent: 'anbu', task: `${mixedGoal} (backend slice)`, content: `${mixedGoal} (backend slice)`, status: 'pending' },
+        { id: 'task_2', agent: 'tokubetsu-jonin', task: `${mixedGoal} (documentation slice)`, content: `${mixedGoal} (documentation slice)`, status: 'pending' }
+      ]
+    };
+    const mixedPlan = ensureCompiledGate1Plan(mixedStatus, mixedTaskDir, tmpProj, { prompt: mixedGoal });
+    assert.ok(mixedPlan && mixedPlan.includes('**Lead Specialist:** `@anbu`'), `Mixed bug-fix + docs prompt must select @anbu, got:\n${mixedPlan}`);
+    const mixedMatchedLine = mixedPlan!.split('\n').find((l) => l.includes('**Matched Skills:**')) || '';
+    assert.strictEqual(mixedMatchedLine.includes('i-have-adhd'), false, 'Gate 1 Matched Skills must exclude i-have-adhd');
+    assert.strictEqual(mixedMatchedLine.includes('antislop'), false, 'Gate 1 Matched Skills must exclude antislop*');
+    assert.strictEqual(mixedMatchedLine.includes('tokubetsu-jonin-skill'), false, 'Engineering lead Matched Skills must omit tokubetsu-jonin-skill');
+    const compiledMixedTasks = mixedStatus.tasks as Array<{ id: string; agent: string; task: string }>;
+    assert.ok(Array.isArray(compiledMixedTasks) && compiledMixedTasks.length >= 2, 'Mixed plan must decompose into >= 2 tasks');
+    for (const t of compiledMixedTasks) {
+      assert.strictEqual(/\(\w+\s+slice\)$/i.test(t.task), false, `Gate 1 must replace (* slice) stubs, got: ${t.task}`);
+    }
+
+    // Verify todoNode also replaces legacy multi-task (* slice) stubs from compiled PLAN.md
+    const todoTaskDir = path.join(tmpHome, 'tasks', 'task_todo_slice_stub');
+    fs.mkdirSync(todoTaskDir, { recursive: true });
+    fs.writeFileSync(path.join(todoTaskDir, 'status.json'), JSON.stringify({
+      task_id: 'task_todo_slice_stub',
+      project_path: tmpProj,
+      prompt: mixedGoal,
+      plan: mixedPlan,
+      tasks: [
+        { id: 'task_1', agent: 'anbu', task: `${mixedGoal} (backend slice)`, status: 'pending' },
+        { id: 'task_2', agent: 'tokubetsu-jonin', task: `${mixedGoal} (documentation slice)`, status: 'pending' }
+      ]
+    }));
+    const todoOut = await todoNode({ taskDir: todoTaskDir, projectPath: tmpProj, prompt: mixedGoal, threadId: 'todo-slice-stub-1' });
+    const todoList = ((todoOut.status as Record<string, unknown>)?.tasks || todoOut.todos || []) as Array<{ task?: string; content?: string }>;
+    assert.ok(Array.isArray(todoList) && todoList.length >= 2, 'todoNode must emit decomposed tasks');
+    for (const item of todoList) {
+      const text = String(item.task || item.content || '');
+      assert.strictEqual(/\(\w+\s+slice\)$/i.test(text), false, `todoNode must not freeze (* slice) stub: ${text}`);
+    }
+    console.log('  ✓ Mixed bug-fix + docs lead precedence, slice-stub replacement, and todoNode decomposition verified');
+
+    console.log('=== 8. Verify Gap 2 SDLC remediation_count persistence, circuit_open DB state, and legacy migration ===');
+    const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager') as {
+      createTask: (data: Record<string, unknown>, dbPath?: string | null) => Record<string, any> | null;
+      getTask: (id: string, dbPath?: string | null) => Record<string, any> | null;
+    };
+    const kernelDbMod = require('@konoha/kernel');
+    const gap2TaskId = 'task_gap2_remediation_bound';
+    const gap2TaskDir = path.join(tmpHome, 'tasks', gap2TaskId);
+    fs.mkdirSync(gap2TaskDir, { recursive: true });
+    sdlcManager.createTask({ id: gap2TaskId, description: 'Gap 2 remediation bound task', status: 'in_progress', project_path: tmpProj });
+
+    fs.writeFileSync(path.join(gap2TaskDir, 'status.json'), JSON.stringify({
+      task_id: gap2TaskId,
+      project_path: tmpProj,
+      slop_cycles: 1,
+      tasks: [{ id: 't1', agent: 'anbu', task: 'Fix lint', status: 'pending' }]
+    }));
+    const remCycle2 = await remediateNode({ taskDir: gap2TaskDir, threadId: 'gap2-thread-1' });
+    assert.strictEqual(remCycle2.remediationCount, 2);
+    const activeRecord = sdlcManager.getTask(gap2TaskId);
+    assert.ok(activeRecord, 'Existing sdlc_tasks row must remain readable after remediateNode');
+    assert.strictEqual(activeRecord!.status, 'remediating');
+    assert.strictEqual(activeRecord!.remediation_count, 2);
+
+    fs.writeFileSync(path.join(gap2TaskDir, 'status.json'), JSON.stringify({
+      task_id: gap2TaskId,
+      project_path: tmpProj,
+      slop_cycles: 6,
+      tasks: [{ id: 't1', agent: 'anbu', task: 'Fix lint', status: 'pending' }]
+    }));
+    const remTrip = await remediateNode({ taskDir: gap2TaskDir, threadId: 'gap2-thread-1' });
+    assert.strictEqual(remTrip.circuitOpen, true);
+    assert.strictEqual(remTrip.remediationCount, 7);
+    const trippedRecord = sdlcManager.getTask(gap2TaskId);
+    assert.strictEqual(trippedRecord!.status, 'circuit_open');
+    assert.strictEqual(trippedRecord!.remediation_count, 7);
+    assert.strictEqual(trippedRecord!.evidence.circuit_breaker_tripped, true);
+
+    // Verify SQLite ALTER TABLE migration adds remediation_count and persists across DB reopen
+    const legDbPath = path.join(tmpHome, 'legacy_gap2_reopen.db');
+    const SqliteDb = kernelDbMod.SqliteDatabase;
+    const legConn = new SqliteDb(legDbPath);
+    legConn.exec(`
+      CREATE TABLE sdlc_tasks (
+        id TEXT PRIMARY KEY, description TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
+        dor_result TEXT DEFAULT '{}', review_mode TEXT DEFAULT 'self', evidence TEXT DEFAULT '{}',
+        slop_result TEXT DEFAULT '{}', slop_cycles INTEGER DEFAULT 0, project_path TEXT DEFAULT '',
+        session_id TEXT DEFAULT '', client TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+    `);
+    kernelDbMod.dbSchemaFacade.setupSchema(legConn);
+    legConn.close();
+    sdlcManager.createTask({ id: 'migrated_task', description: 'Migrated task', status: 'remediating', remediation_count: 3 }, legDbPath);
+    const reopened = sdlcManager.getTask('migrated_task', legDbPath);
+    assert.strictEqual(reopened!.remediation_count, 3);
+    console.log('  ✓ Gap 2 remediation_count, circuit_open persistence, and SQLite migration/reopen verified');
+
     console.log('\nAll test_agent_langgraph_workflows assertions passed cleanly!');
   } finally {
     if (prevHome === undefined) delete process.env.KONOHA_HOME;

@@ -22,10 +22,13 @@ pinned by `.nvmrc`, reusing pnpm 12.16.1 setup from `publish.yml`. Every workflo
 
 - `pnpm install --frozen-lockfile`
 - `pnpm lint`
-- Fresh-install smoke test — `node bin/cli.ts init --yes --no-project`, then
-   `node bin/cli.ts migrate --skip-embeddings`, then `node bin/cli.ts version`, with a
+- `pnpm typecheck`
+- `node scripts/check_layers.ts --enforce`
+- `pnpm build:ts`
+- Fresh-install smoke test — `node dist/bin/cli.js init --yes --no-project`, then
+   `node dist/bin/cli.js migrate --skip-embeddings`, then `node dist/bin/cli.js version`, with a
    throwaway `HOME`/`USERPROFILE`. The CLI entry point is invoked directly (`bin:
-   konoha -> bin/cli.ts`) so no global install or PATH resolution is involved.
+   konoha -> dist/bin/cli.js`) so no global install or PATH resolution is involved.
    `--skip-embeddings` keeps the gate about the CLI: embedding coverage is asserted
    by the suite job, and an unbounded Hugging Face download here would turn a
    network hiccup into a fake cross-platform failure.
@@ -698,8 +701,8 @@ Fidelity limits, read before trusting a green local run:
   cheap proxy, and a GitHub macOS run is the only real confirmation. The suites whose
   assertions actually depend on path canonicalization, and therefore the ones worth running
   under the proxy: `test_db_recovery`, `test_project_konoha_mcp_guardrail`,
-  `test_skill_tree_parity`, `test_omp_manager`, `test_lightweight_contracts`,
-  `test_skill_budget_digest`, `test_no_filesystem_mirrors`,
+  `test_client_skills_sync`, `test_omp_manager`, `test_lightweight_contracts`,
+  `test_archetype_skill_budgets`, `test_no_filesystem_mirrors`,
   `test_fresh_install_cross_platform_sync`.
 - `runner.temp` maps to the act container's `/tmp`, so `PLAYWRIGHT_BROWSERS_PATH` resolves
   inside the container.
@@ -756,14 +759,15 @@ sandbox runs the same commands inside a container instead:
 pnpm test:sandbox               # install + lint + full suite + fresh-install smoke
 pnpm test:sandbox -- --lint     # fast path: install + lint only
 pnpm test:sandbox -- --no-build # reuse the last built image
-pnpm test:sandbox -- --shard=1/8 # run a single CI shard inside the container
+pnpm test:sandbox -- --shard=1/10 # run a single CI shard inside the container
 ```
 
-**This is the gate on Linux, not an option.** A developer machine usually has a real
+**This is the clean-room container gate on Linux.** A developer machine usually has a real
 `konoha` installed globally, a populated `~/.konoha`, and a client config the harness would
 otherwise inherit; the sandbox keeps all three out of the run, and a green result then means
-the same thing on every OS. The suite refuses to start on a host at all — see the guard below — so
-`pnpm test:sandbox` is the only way to run it; `docs/QA-AUTOMATION.md` states which gate each command is.
+the same thing on every OS. Bare host `pnpm test` is refused — see the guard below — while
+`pnpm test:sandbox` provides container isolation and `pnpm test:parallel` provides Option H1
+`host-isolated` mode; `docs/QA-AUTOMATION.md` states which gate each command is.
 
 The guard is code, not a convention: `tests/run_all.ts` calls `assertMaintenanceSandbox()` before
 discovery and permits only `KONOHA_SANDBOX_CONTAINER=1` (set by `scripts/sandbox.ts`), `CI=true`
@@ -822,8 +826,9 @@ KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox   # clean room, no Docker Des
 pnpm test:sandbox                                    # the same, on Docker Desktop
 ```
 
-A bare `pnpm test` on a Mac workstation is refused by the maintenance guard like on any other
-host. `CI=true pnpm test` is the ephemeral-runner path the `macos-latest` leg uses, not a local
+A bare `pnpm test` on a Mac workstation is refused by the maintenance guard unless run via
+Option H1 `host-isolated` mode (`pnpm test:parallel`), the container sandbox, or `CI=true`.
+`CI=true pnpm test` is the ephemeral-runner path the `macos-latest` leg uses, not a local
 convenience: it deliberately skips the clean room, so a green result there is not the gate.
 
 Prerequisites for the second: macOS 26 on Apple silicon, the signed installer from the
@@ -860,9 +865,10 @@ Then the fresh-install smoke with an isolated home, exactly as the workflow runs
 
 ```bash
 export HOME="$TMPDIR/konoha-smoke-home" USERPROFILE="$HOME"
-node bin/cli.ts init --yes --no-project
-node bin/cli.ts migrate --skip-embeddings
-node bin/cli.ts version
+pnpm build:ts
+node dist/bin/cli.js init --yes --no-project
+node dist/bin/cli.js migrate --skip-embeddings
+node dist/bin/cli.js version
 ```
 
 The suite is the part that finds macOS host semantics — `/var/folders/...` resolving to
@@ -934,7 +940,7 @@ guest start on its own terms.
 
 Until that RAM is free the macOS leg is **proxy-verified, not native**: the symlinked-`HOME` proxy
 above is an allowed state on a non-Apple host and is not a claim that `macos-latest` passed. Only a
-GitHub `macos-latest` run or this container at 4 GB or more closes the leg.
+GitHub `macos-latest` run, a native macOS host run, or this `dockur/macos` container at 4 GB or more closes the leg.
 
 ## Local Windows VM
 

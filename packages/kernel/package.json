@@ -19,6 +19,14 @@
       "types": "./dist/swallowed_error.d.ts",
       "default": "./dist/swallowed_error.js"
     },
+    "./host_module_loader": {
+      "types": "./dist/host_module_loader.d.ts",
+      "default": "./dist/host_module_loader.js"
+    },
+    "./runtime_state": {
+      "types": "./dist/runtime_state.d.ts",
+      "default": "./dist/runtime_state.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

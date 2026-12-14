@@ -1,6 +1,6 @@
 # Konoha Architecture Canonical Naming Specification
 
-**Document Version:** 1.2.0 (Konoha v2.2.32)  
+**Document Version:** 1.2.0 (Konoha v2.2.33)  
 **Date:** 2026-11-08  
 **Status:** Authoritative Standard  
 
@@ -51,8 +51,9 @@ All MCP tools served by the `konoha` server follow strict canonical snake_case n
 #### Skill Intelligence & Retrieval
 - `find_skill(keyword, limit?)` — Canonical FTS5 + semantic skill search across the indexed SQLite database and unmigrated workspace `.agents/skills` trees
 - `list_skills(limit?)` — Canonical skill listing
-- `get_skill(name, section?)` — Canonical skill loader. Subpath URIs resolve as `<skill>/<file>`, `<skill>/<file>.md`, `<skill>/references/<file>` and `<skill>/references/<file>.md` through one resolver (`_findSubpathInMirror` in `src/mcp/skills_common.ts`); no duplicated alias files are written.
+- `get_skill(name, section?, full?)` — Canonical skill loader. Subpath URIs resolve as `<skill>/<file>`, `<skill>/<file>.md`, `<skill>/references/<file>` and `<skill>/references/<file>.md` through one resolver (`_findSubpathInMirror` in `src/mcp/skills_common.ts`); no duplicated alias files are written.
 - `optimize_report(keyword?)` — Canonical skill-to-prompt optimizer
+- `use_skills(skills)` — Compact multi-skill bundle loader
 - `migrate_skills(force?, skills_dir?)` — Canonical migration trigger. Optional accelerator: skill lookup reads the project tree (`.agents/skills` and sixteen siblings) alongside the database, so an unmigrated skill still resolves.
 
 #### UI & Website Architecture
@@ -68,6 +69,7 @@ All MCP tools served by the `konoha` server follow strict canonical snake_case n
 - `anbu(...)`
 - `tokubetsu_jonin(...)`
 - `akatsuki(...)`
+- `akatsuki_init(...)`
 - `yamanaka(...)`
 - `report_from_agent(task_id, learnings, artifacts?, status?)`
 - `get_resolved_task_dir(task_id)` (isolated fallback only)
@@ -82,6 +84,7 @@ All MCP tools served by the `konoha` server follow strict canonical snake_case n
 - `query_persona_memory(query, category?, limit?)`
 - `list_persona_memories(category?, limit?)`
 - `delete_persona_memory(id)`
+- `get_soul(agent_name?, project_path?)`
 
 #### SDLC Governance & Quality Gates
 - `anti_slop(code?, path?)` — Canonical deterministic rule-based anti-slop verification pre-gate
@@ -100,10 +103,19 @@ All MCP tools served by the `konoha` server follow strict canonical snake_case n
 - `spreadsheet_create(output_path?, sheets, palette?)` — Multi-tab XLSX spreadsheets with KPI cards and formula computation
 - `presentation_create(output_path?, title, subtitle?, slides, gradient_theme?, layout?)` — 16:9 widescreen PPTX generation
 - `diagram_create(output_path?, nodes, edges, orientation?, gradient_theme?)` — Dual orientation SVG diagram generation (horizontal LR or vertical TB)
+- `diagram_export(input_path, output_path?)` — Export diagram sources to rendered Mermaid / SVG / WebP
 - `animation_export(input_path, output_path?, format?, duration_sec?, fps?)` — Canonical Animated WebP (.webp) diagram animation export
 
-#### Zero-API-Key Web Search
+#### Zero-API-Key Web & Image Search
 - `web_search(query, category?)`
+- `image_search(query)`
+
+#### Native Code Intelligence (8 Tools)
+- `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove`
+
+#### Zero-Leakage Credential Vault (2 Tools)
+- `vault_list(kind?, host?)` — Non-secret credential metadata listing
+- `vault_run(credential, tool, target?, args?, cwd?, stdin?, env_overrides?, method?, path?, headers?, body?, timeout_ms?, inject_mode?, agent?, client?, session_id?)` — Brokered secret execution without plaintext leakage
 
 ---
 
@@ -168,8 +180,10 @@ Edge router module: `src/mcp/langgraph/edges/router.ts`, exporting `RESUMABLE_NO
 
 All persistent state and databases live strictly in standardized paths:
 
-- **Database:** `~/.konoha/konoha.db` (canonical SQLite FTS5 database).
+- **Database:** `~/.konoha/konoha.db` (canonical SQLite FTS5 + Vault database, schema `v12`).
+- **Vault Key Material:** `~/.konoha/.vault_key`, `~/.konoha/.vault_salt`, `~/.konoha/.vault_passphrase.json`, `~/.konoha/.vault_key_mode.json`, `~/.konoha/.vault_key.dpapi`.
 - **Global Config:** `~/.konoha/mcp_config.json`.
+- **Runtime Mirror:** `~/.konoha/dist/` (`~/.konoha/dist/src/file_tools_launcher.js`).
 - **Global Agents:** `~/.agents/agents.yaml`.
 - **Global Skills:** `~/.agents/skills/<agent-skill>/`.
 - **Temporary Fallback Tasks:** `~/.konoha/tmp/<client>/<session>/scratch/tasks/<task_id>/`.

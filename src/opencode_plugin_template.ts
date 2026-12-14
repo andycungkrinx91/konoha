@@ -1,7 +1,14 @@
-import { buildGuardrailCheckerSource, buildWorkflowHookHelperSource } from '@konoha/primitives';
+import {
+  buildGuardrailCheckerSource,
+  buildAlwaysOnSecretGuardrailSource,
+  buildAlwaysOnSecretFileCheckerSource,
+  buildWorkflowHookHelperSource
+} from '@konoha/primitives';
 
 export function buildOpenCodePluginSource(): string {
   const guardrailSource = buildGuardrailCheckerSource();
+  const alwaysOnCmdSource = buildAlwaysOnSecretGuardrailSource();
+  const alwaysOnFileSource = buildAlwaysOnSecretFileCheckerSource();
   const workflowHelpers = buildWorkflowHookHelperSource();
   return [
     '// Konoha workflow & guardrail enforcement plugin for OpenCode (auto-managed by konoha opencode_manager).',
@@ -11,6 +18,8 @@ export function buildOpenCodePluginSource(): string {
     '',
     workflowHelpers,
     'const checkCommandGuardrails: (command: string, options?: { requireRtk?: boolean }) => { category: string; reason: string } | null = ' + guardrailSource + ';',
+    'const checkAlwaysOnSecretGuardrails: (command: string) => { category: string; reason: string } | null = ' + alwaysOnCmdSource + ';',
+    'const isAlwaysOnSecretFilePath: (filePath: unknown) => boolean = ' + alwaysOnFileSource + ';',
     'const activeSessions = new Set<string>();',
     '',
     'const READ_DENY_REASON =',
@@ -37,6 +46,18 @@ export function buildOpenCodePluginSource(): string {
     '  if (tool === "task" || tool === "agent" || tool === "subagent") {',
     '    if (isEnforced(sessionId, cwd)) konohaAdjustChildDispatch(cwd, sessionId, 1, "opencode");',
     '    return;',
+    '  }',
+    '  // Tier A always-on vault/secret perimeter runs BEFORE Konoha session gating.',
+    '  if (tool === "bash" || tool === "shell" || tool === "run_command" || tool === "shell_command") {',
+    '    const tierACmd = String(args.command || args.cmd || "");',
+    '    const tierAViolation = tierACmd ? checkAlwaysOnSecretGuardrails(tierACmd) : null;',
+    '    if (tierAViolation) throw new Error(tierAViolation.reason);',
+    '  }',
+    '  const tierAPathCandidates = [args.filePath, args.file_path, args.path, args.AbsolutePath, args.TargetFile, args.target_file, args.file, args.dir, args.directory];',
+    '  for (const cand of tierAPathCandidates) {',
+    '    if (typeof cand === "string" && cand.trim() && isAlwaysOnSecretFilePath(cand)) {',
+    '      throw new Error("VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: " + cand);',
+    '    }',
     '  }',
     '  if (!isEnforced(sessionId, cwd)) return;',
     '  if (tool === "write" || tool === "edit" || tool === "patch" || tool === "multiedit") {',
@@ -71,16 +92,20 @@ export function buildOpenCodePluginSource(): string {
     '        }',
     '      },',
     '      "chat.message": async (msgInput: { sessionID?: string }, output: { parts?: Array<{ type?: string; text?: string }> }) => {',
+    '        const sid = String(msgInput?.sessionID || "");',
     '        const text = Array.isArray(output?.parts) ? output.parts.map((p) => p?.text || "").join(" ") : "";',
-    '        markFromCommandOrParts(String(msgInput?.sessionID || ""), cwd, text);',
-    '      },',
-    '      "experimental.chat.system.transform": async (sysInput: { sessionID?: string }, output: { system?: string[] }) => {',
-    '        const sid = String(sysInput?.sessionID || "");',
-    '        if (isEnforced(sid, cwd) && output && Array.isArray(output.system)) {',
-    '          if (!output.system.some((s) => typeof s === "string" && s.includes("[konoha] ACTIVE WORKFLOW ENFORCEMENT"))) {',
-    '            output.system.push(KONOHA_LIVE_WORKFLOW_REMINDER);',
+    '        markFromCommandOrParts(sid, cwd, text);',
+    '        if (isEnforced(sid, cwd) && output && Array.isArray(output.parts)) {',
+    '          const alreadyInjected = output.parts.some((p) => typeof p?.text === "string" && (p.text.startsWith("[konoha] ACTIVE WORKFLOW ENFORCEMENT") || p.text.startsWith("[konoha] Phase ->") || p.text.startsWith("[konoha] awaiting_human:") || p.text.startsWith("[konoha] spawn_pending:")));',
+    '          if (!alreadyInjected) {',
+    '            const reminder = konohaConsumeLiveReminder(cwd, sid, "opencode", false);',
+    '            if (reminder) output.parts.push({ type: "text", text: reminder });',
     '          }',
     '        }',
+    '      },',
+    '      "experimental.chat.system.transform": async () => {',
+    '        // Keep systemPrompt byte-identical across turns to preserve upstream KV prefix caching;',
+    '        // one-shot turn-1 and phase-delta reminders are delivered in chat.message.',
     '      },',
     '      "tool.execute.before": async (toolInput: { tool?: string; sessionID?: string }, output: { args?: unknown }) => {',
     '        enforceToolBefore(toolInput?.tool, output?.args, String(toolInput?.sessionID || ""), cwd);',

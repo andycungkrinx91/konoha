@@ -9,5 +9,6 @@ export { default as NinjaLoader } from './NinjaLoader.svelte';
 export { default as NinjaCompanionStage } from './NinjaCompanionStage.svelte';
 export { default as NinjaSquadBar } from './NinjaSquadBar.svelte';
 export { default as AnimatedNinjaSprite } from './AnimatedNinjaSprite.svelte';
+export { default as StarRepoFooter } from './StarRepoFooter.svelte';
 export { getNinjasForRoute } from './ninjaRoster.ts';
 export { getNavSections, isNavItemActive } from './navConfig.ts';

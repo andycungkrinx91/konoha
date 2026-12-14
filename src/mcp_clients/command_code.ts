@@ -47,7 +47,7 @@ function _loadAgentManager(): AgentManagerModuleLike {
   for (const cand of ['../agent_manager', '../../src/agent_manager']) {
     try {
       return require(cand) as AgentManagerModuleLike;
-    } catch (_) { /* layout without this path */ }
+    } catch (err) { platformUtils.swallow(err, 'command_code:loadAgentManager'); }
   }
   throw new Error('agent_manager is unreachable');
 }
@@ -280,7 +280,7 @@ function _ensureReminderFile(reminderPath: string, konohaDir: string): boolean {
       platformUtils.ensureDir(path.dirname(reminderPath));
       fs.copyFileSync(c, reminderPath);
       return true;
-    } catch (_) { /* best-effort copy */ }
+    } catch (err) { platformUtils.swallow(err, 'command_code:ensureReminderFile'); }
   }
   return platformUtils.fileExists(reminderPath);
 }
@@ -350,7 +350,7 @@ function buildCommandCodeSubagentMd(agent: CommandCodeAgentLike): string {
   if (instructions && !instructions.endsWith('.')) instructions += '.';
   if (Array.isArray(agent.skills) && agent.skills.length > 0) {
     const skillList = agent.skills.map((s) => `"${s}"`).join(', ');
-    instructions = `MANDATORY FIRST ACTION before writing code: Call konoha.use_skills({ skills: [${skillList}] }) or konoha.get_skill to load your assigned domain guidelines into context. ${instructions}`;
+    instructions = `Load assigned skills first: konoha.use_skills({ skills: [${skillList}] }) or konoha.get_skill. ${instructions}`;
   }
   const readOnlyNote = agentFileSafety.isReadOnlyAgent(agent)
     ? '\nRead-only enforcement: Never modify files or run shell commands.'
@@ -383,7 +383,7 @@ function deployCommandCodeRules(
   let agents: unknown[] = [];
   try {
     agents = agentManager.loadAgents();
-  } catch { /* ignore */ }
+  } catch (err) { platformUtils.swallow(err, 'command_code:loadAgents'); }
 
   const agentsMd = (opts && opts.agentsMd) || path.join(home, '.commandcode', 'AGENTS.md');
   const ruleDest = (opts && opts.ruleDest) || path.join(home, '.commandcode', 'rules', 'konoha.md');
@@ -605,7 +605,8 @@ function _readCommandCodeConfig(): Record<string, unknown> | null {
     } catch (_) {
       return _loadAgentManager().parseYaml(raw);
     }
-  } catch (_) {
+  } catch (err) {
+    platformUtils.swallow(err, 'command_code:readConfig');
     return null;
   }
 }
@@ -639,7 +640,7 @@ function _readCommandCodeSettingsStatus(status: CommandCodeStatusResult, home = 
     status.nativeBlockerDeployed = Array.isArray(ccHooks.PreToolUse) && ccHooks.PreToolUse.some(
       (h) => h.hooks && h.hooks.some((e) => e.command && e.command.includes('konoha-native-blocker-cc'))
     );
-  } catch { /* ignore */ }
+  } catch (err) { platformUtils.swallow(err, 'command_code:readSettingsStatus'); }
 }
 
 function getCommandCodeStatus(options: CommandCodeOptions = {}): CommandCodeStatusResult {
@@ -665,7 +666,7 @@ function getCommandCodeStatus(options: CommandCodeOptions = {}): CommandCodeStat
 
   let config: Record<string, unknown> | null = null;
   if (platformUtils.fileExists(targetConfig)) {
-    try { config = JSON.parse(fs.readFileSync(targetConfig, 'utf-8')) as Record<string, unknown>; } catch { config = null; }
+    try { config = JSON.parse(fs.readFileSync(targetConfig, 'utf-8')) as Record<string, unknown>; } catch (err) { platformUtils.swallow(err, 'command_code:parseMcpConfig'); config = null; }
   } else if (!options.home && !options.configPath) {
     config = _readCommandCodeConfig();
   }

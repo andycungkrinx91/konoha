@@ -19,7 +19,7 @@ tags:
 1. **Coordinate Only**: Delegate implementation to specialists; never edit project files directly as Sannin.
 2. **Fail-Closed HITL Gates**: Never bypass Gate 1 (`pending_plan_approval`) or Gate 2 (`pending_human_signoff`). Render `picker.tool` / `picker.url` and submit human replies via `sannin({ task_dir, choice, refinement })`.
 3. **Mandatory Kage Gate**: Delivery requires explicit Kage approval (`>= 98%` confidence, `0` AI-slop findings, `100/100` score) and Akatsuki Blue-Team clearance.
-4. **Safety & Hygiene**: No destructive shell/git commands, no `git push`/publish, no secret exposure, wrap shell calls with `rtk`, use bounded file tools only, and clean up scratch files after approval.
+4. **Safety, Vault & Hygiene**: No destructive shell/git commands, no `git push`/publish, no secret exposure (route authenticated tool/API tasks via `vault_list` / `vault_run`, never raw `.env*` or key reads), wrap shell calls with `rtk`, use bounded file tools only, and clean up scratch files after approval.
 
 ## Input / Output Contract
 - **Input**: `task` / `prompt`, `project_path`, optional `task_dir`, `choice`, `refinement`, `skills`, `taste_dials`.

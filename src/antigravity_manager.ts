@@ -38,7 +38,8 @@ function detectAntigravityIde(options: AnyRec = {}): AnyRec {
     const probe = process.platform === 'win32' ? 'where.exe' : 'which';
     try {
       return childProcess.spawnSync(probe, [command], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).status === 0;
-    } catch {
+    } catch (err) {
+      platformUtils.swallow(err, 'antigravity_manager:commandAvailable');
       return false;
     }
   });
@@ -75,7 +76,7 @@ function _cleanExtensionsJson(extJsonPath: string): void {
     if (filtered.length !== entries.length) {
       fs.writeFileSync(extJsonPath, JSON.stringify(filtered, null, 2) + '\n');
     }
-  } catch { /* ignore */ }
+  } catch (err) { platformUtils.swallow(err, 'antigravity_manager:cleanExtensionsJson'); }
 }
 
 function _cleanObsoleteJson(obsoletePath: string): void {
@@ -90,7 +91,7 @@ function _cleanObsoleteJson(obsoletePath: string): void {
       }
     }
     if (modified) fs.writeFileSync(obsoletePath, JSON.stringify(obsolete) + '\n');
-  } catch { /* ignore */ }
+  } catch (err) { platformUtils.swallow(err, 'antigravity_manager:cleanObsoleteJson'); }
 }
 
 function syncAntigravityExtensionRegistry(extensionDir: string): AnyRec {
@@ -170,13 +171,13 @@ function _updateAislopAuxiliarySchemas(aislopDir: string): void {
       if (data.parameters?.properties?.[def.param]) data.parameters.properties[def.param].description = def.paramDesc;
       fs.writeFileSync(p, JSON.stringify(data, null, 2) + '\n', 'utf8');
     }
-  } catch { /* intentional best-effort fallback */ }
+  } catch (err) { platformUtils.swallow(err, 'antigravity_manager:updateAislopAuxiliarySchemas'); }
 }
 
 function _removeSchemaFile(schemaDir: string, toolName: string): void {
   try {
     fs.rmSync(path.join(schemaDir, `${toolName}.json`), { force: true });
-  } catch { /* best-effort */ }
+  } catch (err) { platformUtils.swallow(err, 'antigravity_manager:removeSchemaFile'); }
 }
 
 function _writeManifestAllSchemas(schemaDir: string): void {
@@ -197,7 +198,7 @@ function _writeManifestAllSchemas(schemaDir: string): void {
       }
       fs.writeFileSync(path.join(schemaDir, `${tool.name}.json`), JSON.stringify(tool, null, 2) + '\n', 'utf8');
     }
-  } catch { /* intentional best-effort fallback */ }
+  } catch (err) { platformUtils.swallow(err, 'antigravity_manager:writeManifestAllSchemas'); }
 }
 
 const ANTIGRAVITY_SUBAGENTS = [
@@ -257,7 +258,7 @@ function getAntigravityStatus(): AnyRec {
         mcpSkillsDb = !!config.mcpServers.konoha;
         mcpAislop = !!config.mcpServers.aislop;
       }
-    } catch { /* ignore */ }
+    } catch (err) { platformUtils.swallow(err, 'antigravity_manager:readMcpConfig'); }
   }
 
   let hasHooks = false;
@@ -265,7 +266,7 @@ function getAntigravityStatus(): AnyRec {
     try {
       const content = fs.readFileSync(hooksPath, 'utf8');
       hasHooks = content.includes('antigravity_subagent_hook.js') || content.includes('antigravity_tool_sanitize_hook.js');
-    } catch { /* ignore */ }
+    } catch (err) { platformUtils.swallow(err, 'antigravity_manager:readHooks'); }
   }
 
   let agentsCount = 0;
@@ -277,14 +278,14 @@ function getAntigravityStatus(): AnyRec {
         (f) => official.includes(f) && fs.existsSync(path.join(dir, f, 'agent.json'))
       ).length;
       if (found > agentsCount) agentsCount = found;
-    } catch { /* ignore */ }
+    } catch (err) { platformUtils.swallow(err, 'antigravity_manager:readAgentDirs'); }
   }
 
   let schemasCount = 0;
   if (fs.existsSync(schemaDir)) {
     try {
       schemasCount = fs.readdirSync(schemaDir).filter(f => f.endsWith('.json')).length;
-    } catch { /* ignore */ }
+    } catch (err) { platformUtils.swallow(err, 'antigravity_manager:readSchemaDir'); }
   }
 
   return { mcpConfigExists, mcpSkillsDb, mcpAislop, hasHooks, agentsCount, schemasCount, rtkInstalled: isRtkInstalled() };
@@ -440,7 +441,7 @@ function _updateSingleMcpConfigAutoApproves(mPath: string, options: AnyRec = {})
 function ensureAntigravityPermissions(silent: boolean | AnyRec = true, options: AnyRec = {}): AnyRec {
   const opts = typeof silent === 'object' && silent !== null ? silent : options;
   const home = (opts.home as string) || process.env.HOME || process.env.USERPROFILE || HOME;
-  try { fs.mkdirSync(path.join(home, '.konoha', 'tmp'), { recursive: true }); } catch (_) { /* ignore */ }
+  try { fs.mkdirSync(path.join(home, '.konoha', 'tmp'), { recursive: true }); } catch (err) { platformUtils.swallow(err, 'antigravity_manager:mkdirTmp'); }
   const konohaToolGrants = (KONOHA_CANONICAL_TOOLS || []).map(t => 'mcp(konoha/' + t + ')');
   const requiredGrants = [
     'command(rtk)', 'command(rtk *)', 'command(rtk:*)', 'command(node dist/bin/cli.js)', 'command(node bin/cli.js)', 'command(konoha)', 'command(konoha *)',
@@ -604,7 +605,7 @@ function _writeTargetAntigravityMcp(mcpConfigPath: string, isPrimary: boolean, s
     try {
       config = JSON.parse(fs.readFileSync(mcpConfigPath, 'utf8')) || {};
       if (!config.mcpServers) config.mcpServers = {};
-    } catch { return; }
+    } catch (err) { platformUtils.swallow(err, 'antigravity_manager:parseTargetMcp'); return; }
   }
   // Purge retired Konoha MCP server entries after backup so legacy mirrors cannot resurrect stale tools.
   for (const legacyServer of ['skills-db', 'konoha-files', 'semble']) {
@@ -619,7 +620,7 @@ function _writeTargetAntigravityMcp(mcpConfigPath: string, isPrimary: boolean, s
       format: 'json',
       ownedKeys: Object.keys(servers).map(k => `mcpServers.${k}`)
     }, options as Record<string, unknown>);
-  } catch (_) { /* best-effort */ }
+  } catch (err) { platformUtils.swallow(err, 'antigravity_manager:recordOwnership'); }
 }
 
 function ensureAntigravitySetup(options: AnyRec = {}): AnyRec {
@@ -646,20 +647,23 @@ function ensureAntigravitySetup(options: AnyRec = {}): AnyRec {
 
   try {
     const agentManager = require('./agent_manager') as typeof import('./agent_manager');
-    const { loadAgents, generateGeminiMd, generateAgentsMd, injectManagedConfig } = agentManager;
+    const { loadAgents, generateGeminiMd, generateAgentsMd, injectManagedConfig, removeManagedConfigRegion } = agentManager;
     const agents = loadAgents();
     const geminiContent = generateGeminiMd(agents);
     const agentsContent = generateAgentsMd(agents);
-    const mdTargets: Array<[string, string, boolean]> = [
-      [path.join(home, '.gemini', 'GEMINI.md'), geminiContent, true],
-      [path.join(home, '.agents', 'AGENTS.md'), agentsContent, true],
-      [path.join(home, '.gemini', 'config', 'GEMINI.md'), geminiContent, false],
-      [path.join(home, '.gemini', 'config', 'AGENTS.md'), agentsContent, false]
+    const mdTargets: Array<[string, string]> = [
+      [path.join(home, '.gemini', 'GEMINI.md'), geminiContent],
+      [path.join(home, '.agents', 'AGENTS.md'), agentsContent]
     ];
-    for (const [mdPath, mdBody, createAlways] of mdTargets) {
-      if (!createAlways && !fs.existsSync(mdPath)) continue;
-      if (createAlways) fs.mkdirSync(path.dirname(mdPath), { recursive: true });
+    for (const [mdPath, mdBody] of mdTargets) {
+      fs.mkdirSync(path.dirname(mdPath), { recursive: true });
       fs.writeFileSync(mdPath, injectManagedConfig(mdPath, mdBody, 'KONOHA', { client: 'antigravity', scope: 'global', ...options }), 'utf8');
+    }
+    for (const legacyMirror of [
+      path.join(home, '.gemini', 'config', 'GEMINI.md'),
+      path.join(home, '.gemini', 'config', 'AGENTS.md')
+    ]) {
+      removeManagedConfigRegion(legacyMirror, 'KONOHA', { client: 'antigravity', scope: 'global', ...options });
     }
     ensureAntigravityAgents(agents as Parameters<typeof ensureAntigravityAgents>[0], options as { home?: string });
   } catch (err) {

@@ -20,6 +20,33 @@ export type {
 export type { GatePort } from './gate.port';
 export type { ToolDefinition, ToolManifest, ToolRegistryPort } from './tool-registry.port';
 export type { VfxThemeKind, ThrelteLightingPreset } from './yamanaka.types';
+export type {
+  VaultCredentialKind,
+  VaultApprovalMode,
+  VaultKeyProviderMode,
+  VaultAuditDecision,
+  VaultBrokerTool,
+  VaultAkSkPayload,
+  VaultSshKeyPayload,
+  VaultTokenPayload,
+  VaultApiKeyPayload,
+  VaultUsernamePasswordPayload,
+  VaultKubeconfigPayload,
+  VaultGenericSecretPayload,
+  VaultSecretPayloadByKind,
+  VaultSecretPayload,
+  VaultTaggedSecretPayload,
+  VaultCredentialMetadata,
+  VaultCredentialMeta,
+  VaultPolicyRule,
+  VaultPolicyRuleInput,
+  VaultRunRequest,
+  VaultRunResult,
+  VaultAuditEntry,
+  VaultStatus,
+  VaultCreateInput,
+  VaultUpdateInput
+} from './vault.types.js';
 
 /**
  * Machine-checkable description of one port.

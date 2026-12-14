@@ -1,8 +1,10 @@
 'use strict';
 
 import fs = require('fs');
+import path = require('path');
 import workflowCommon = require('../../workflow_common');
 import circuitBreaker = require('@konoha/kernel');
+import sdlcManager = require('../../../workflow/kage-reviewer/sdlc_manager');
 import budget = require('../budget');
 import todoSyncMod = require('../../todo_walkthrough_sync');
 
@@ -22,6 +24,31 @@ export interface RemediateNodeConfig {
   };
 }
 
+/**
+ * Clear stale failed security/slop gate caches so a remediated execution cycle
+ * always re-scans the updated workspace instead of short-circuiting on cycle-0 failures.
+ */
+export function clearFailedGateCacheOnRemediate(status: Record<string, unknown>, taskDir = ''): void {
+  const staleReview = status.akatsuki_review as { gate_decision?: unknown } | undefined;
+  const staleGate = (status.akatsuki_gate || status.akatsuki_final_gate) as { passed?: unknown } | undefined;
+  if ((staleReview && staleReview.gate_decision !== 'passed') || (staleGate && staleGate.passed !== true)) {
+    delete status.akatsuki_review;
+    delete status.akatsuki_gate;
+    delete status.akatsuki_final_gate;
+    delete status.blue_mode_before_kage_verified;
+    if (taskDir) {
+      const reviewArtifact = path.join(taskDir, 'akatsuki_review.json');
+      if (fs.existsSync(reviewArtifact)) fs.unlinkSync(reviewArtifact);
+    }
+  }
+  if (status.ai_slop_clean === false) {
+    delete status.aislop_gate;
+    delete status.ai_slop_clean;
+    delete status.ai_slop_findings;
+    delete status.ai_slop_error;
+  }
+}
+
 export async function remediateNode(
   state: RemediateNodeState,
   config?: RemediateNodeConfig
@@ -29,6 +56,8 @@ export async function remediateNode(
   const taskDir = state.taskDir || '';
   if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
   const status: Record<string, unknown> = workflowCommon.loadWorkflowStatus(taskDir) || state.status || {};
+  const statusTaskId = typeof status.task_id === 'string' ? status.task_id : '';
+  const rootId = statusTaskId || path.basename(taskDir) || process.env.KONOHA_TASK_ID || state.threadId || '';
   const threadId = state.threadId || config?.configurable?.thread_id || '';
   const breakerKey = threadId ? `workflow:${threadId}` : 'workflow';
   const breaker = circuitBreaker.globalCircuitRegistry.getOrCreate(breakerKey);
@@ -46,6 +75,24 @@ export async function remediateNode(
     status.phase = 'error';
     status.gateVerdict = 'circuit_open';
     if (taskDir) workflowCommon.saveWorkflowStatus(taskDir, status);
+    if (rootId) {
+      try {
+        if (sdlcManager.getTask(rootId)) {
+          sdlcManager.updateTask(rootId, {
+            status: 'circuit_open',
+            remediation_count: currentCycles,
+            slop_cycles: currentCycles,
+            evidence: {
+              circuit_breaker_tripped: true,
+              breaker_state: breakerStatus.state,
+              remediation_cycles: currentCycles
+            }
+          });
+        }
+      } catch (err) {
+        circuitBreaker.swallow(err, 'langgraph:remediate:circuitOpenUpdate');
+      }
+    }
 
     const payload = {
       status,
@@ -61,6 +108,7 @@ export async function remediateNode(
   }
 
   status.phase = 'execute';
+  clearFailedGateCacheOnRemediate(status, taskDir);
   let pendingAgent = '';
   let resetCount = 0;
   if (Array.isArray(status.tasks)) {
@@ -115,6 +163,19 @@ export async function remediateNode(
   const clientStr = state.client || (typeof status.client === 'string' ? status.client : '');
   const todoSync = todoSyncMod.syncTodoAndWalkthrough(status, { client: clientStr, taskDir });
   if (taskDir) workflowCommon.saveWorkflowStatus(taskDir, status);
+  if (rootId) {
+    try {
+      if (sdlcManager.getTask(rootId)) {
+        sdlcManager.updateTask(rootId, {
+          status: 'remediating',
+          remediation_count: currentCycles,
+          slop_cycles: currentCycles
+        });
+      }
+    } catch (err) {
+      circuitBreaker.swallow(err, 'langgraph:remediate:updateTask');
+    }
+  }
 
   const payload = {
     status,

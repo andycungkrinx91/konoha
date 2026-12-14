@@ -23,6 +23,7 @@ import walker = require('./walker');
 import store = require('./store');
 import type { SqliteDatabase as Database } from '@konoha/kernel';
 import { loadVectorPipeline } from '../host_bridges.js';
+import { loadPrimitives } from '../workspace_bridge.js';
 
 type ParsedChunk = ReturnType<typeof parser.buildChunks>[number] & {
   embedding?: Float32Array | number[] | Buffer | null;
@@ -70,10 +71,38 @@ interface IndexContext {
 }
 interface EmbedStats {
   embeddedChunks: number; embeddingModel: string | null; semanticSkipped?: string; semantic_skipped?: string;
+  timeoutHandling?: string; timeout_handling?: string;
+}
+
+function _buildEmbedTimeoutOutcome(
+  embeddedChunks: number,
+  totalPending: number,
+  timeoutMs: number | undefined,
+  modelRepo: string
+): EmbedStats {
+  const { FIXED_EMBED_TIMEOUT_SECONDS, formatOperationTimeoutHandling } = loadPrimitives();
+  const budgetSec = timeoutMs && timeoutMs > 0 ? Math.max(1, Math.round(timeoutMs / 1000)) : FIXED_EMBED_TIMEOUT_SECONDS;
+  const handling = formatOperationTimeoutHandling({
+    operation: 'embed',
+    timeoutSeconds: budgetSec,
+    committedChunks: embeddedChunks,
+    totalChunks: totalPending,
+    resumeCommand: 'code_index({ root, embed: true })'
+  });
+  const reason = `embedding time budget reached; AST and FTS5 index committed (${handling})`;
+  return {
+    embeddedChunks,
+    embeddingModel: modelRepo,
+    semanticSkipped: reason,
+    semantic_skipped: reason,
+    timeoutHandling: handling,
+    timeout_handling: handling
+  };
 }
 
 const CHUNK_LIMITS = { CHUNK_MAX_LINES: config.CHUNK_MAX_LINES, CHUNK_MAX_CHARS: config.CHUNK_MAX_CHARS, CHUNK_OVERLAP_LINES: config.CHUNK_OVERLAP_LINES };
-const EMBED_SLAB_SIZE = 64;
+const EMBED_SLAB_SIZE = 8;
+const COMMIT_HEADROOM_MS = 2500;
 
 function _formatChunkForEmbed(chunk: { rel_path?: unknown; symbol_name?: unknown; body?: unknown }): string {
   const header = [chunk.rel_path, chunk.symbol_name].filter(Boolean).join(' | ');
@@ -477,87 +506,66 @@ function _commitIndexTransaction(
   return committed;
 }
 
-function _reusableHashSet(conn: Database, fileId: number | null, modelRepo: string): Set<string> {
-  if (!fileId) return new Set();
-  const rows = conn.prepare(
-    "SELECT content_hash FROM code_chunks WHERE file_id = ? AND embedding IS NOT NULL AND embedding_model = ? AND content_hash != ''"
-  ).all(fileId, modelRepo);
-  return new Set(rows.map((r) => String(r.content_hash || '')));
-}
-
-type PendingEmbedWorkItem =
-  | { type: 'new'; chunk: ParsedChunk; payload: { rel_path: string; symbol_name: string | null; body: string } }
-  | { type: 'existing'; row: Record<string, unknown>; payload: Record<string, unknown> };
-
 async function _preparePendingEmbeddings(
-  ctx: IndexContext, ops: PreparedOp[], options: IndexOptions
-): Promise<{ embedStats: EmbedStats; existingChunkEmbeddings: Array<{ chunkId: number; vector: Float32Array | number[] }> }> {
+  ctx: IndexContext, options: IndexOptions
+): Promise<EmbedStats> {
   if (options.embed === false) {
-    return { embedStats: { embeddedChunks: 0, embeddingModel: null, semanticSkipped: 'disabled_by_option', semantic_skipped: 'disabled_by_option' }, existingChunkEmbeddings: [] };
+    return { embeddedChunks: 0, embeddingModel: null, semanticSkipped: 'disabled_by_option', semantic_skipped: 'disabled_by_option' };
   }
   const vectorPipeline = loadVectorPipeline();
   if (!vectorPipeline.isSemanticSearchEnabled()) {
-    return { embedStats: { embeddedChunks: 0, embeddingModel: null, semanticSkipped: 'disabled_by_env', semantic_skipped: 'disabled_by_env' }, existingChunkEmbeddings: [] };
+    return { embeddedChunks: 0, embeddingModel: null, semanticSkipped: 'disabled_by_env', semantic_skipped: 'disabled_by_env' };
   }
   const runtime = vectorPipeline.getRuntimeStatus();
   if (!runtime.available) {
     const reason = typeof runtime.reason === 'string' && runtime.reason ? runtime.reason : 'embedding runtime unavailable';
-    return { embedStats: { embeddedChunks: 0, embeddingModel: null, semanticSkipped: reason, semantic_skipped: reason }, existingChunkEmbeddings: [] };
+    return { embeddedChunks: 0, embeddingModel: null, semanticSkipped: reason, semantic_skipped: reason };
   }
 
   const modelRepo = options.embeddingModel || vectorPipeline.EMBED_MODEL_REPO;
-  const overwrittenFileIds = new Set(
-    ops.filter((op): op is PreparedWriteOp => op.kind === 'write' && op.existingId !== null).map((op) => op.existingId as number)
-  );
-  const pendingExisting = store.getUnembeddedChunks(ctx.conn, ctx.rootHash, modelRepo)
-    .filter((c) => !overwrittenFileIds.has(Number(c.file_id)));
+  const pending = store.getUnembeddedChunks(ctx.conn, ctx.rootHash, modelRepo);
+  if (pending.length === 0) return { embeddedChunks: 0, embeddingModel: modelRepo };
 
-  const workItems: PendingEmbedWorkItem[] = [];
-  for (const op of ops) {
-    if (op.kind !== 'write') continue;
-    const reusable = _reusableHashSet(ctx.conn, op.existingId, modelRepo);
-    for (const chunk of op.chunks) {
-      if (chunk.contentHash && reusable.has(chunk.contentHash)) continue;
-      workItems.push({ type: 'new', chunk, payload: { rel_path: op.file.relPath, symbol_name: chunk.symbolName || null, body: chunk.body } });
-    }
-  }
-  for (const row of pendingExisting) workItems.push({ type: 'existing', row, payload: row });
-  if (workItems.length === 0) return { embedStats: { embeddedChunks: 0, embeddingModel: modelRepo }, existingChunkEmbeddings: [] };
-
-  const existingChunkEmbeddings: Array<{ chunkId: number; vector: Float32Array | number[] }> = [];
   let embeddedChunks = 0;
-
-  const COMMIT_HEADROOM_MS = 2500;
-  for (let start = 0; start < workItems.length; start += EMBED_SLAB_SIZE) {
+  for (let start = 0; start < pending.length; start += EMBED_SLAB_SIZE) {
     if (start > 0) await _yieldEventLoop();
     _checkExplicitCancelOnly(options.signal);
     if (_isTimeoutAbort(options.signal) || (ctx.deadlineMs > 0 && Date.now() + COMMIT_HEADROOM_MS >= ctx.deadlineMs)) {
-      const reason = 'embedding time budget reached; AST and FTS5 index committed';
-      return { embedStats: { embeddedChunks, embeddingModel: modelRepo, semanticSkipped: reason, semantic_skipped: reason }, existingChunkEmbeddings };
+      return _buildEmbedTimeoutOutcome(embeddedChunks, pending.length, options.timeoutMs, modelRepo);
     }
-    const slice = workItems.slice(start, start + EMBED_SLAB_SIZE);
-    const texts = slice.map((item) => _formatChunkForEmbed(item.payload));
+    const slice = pending.slice(start, start + EMBED_SLAB_SIZE);
+    const texts = slice.map((item) => _formatChunkForEmbed(item));
+    const embedDeadlineMs = ctx.deadlineMs > 0 ? Math.max(1, ctx.deadlineMs - COMMIT_HEADROOM_MS) : undefined;
     let vectors: Float32Array[];
-    try { vectors = await vectorPipeline.embedBatch(texts, { modelRepo }); } catch (err) {
-      const e = err as NodeJS.ErrnoException;
+    try {
+      vectors = await vectorPipeline.embedBatch(texts, {
+        modelRepo,
+        ...(embedDeadlineMs !== undefined ? { deadlineMs: embedDeadlineMs } : {})
+      });
+    } catch (err) {
+      const e = err as NodeJS.ErrnoException & { name?: string };
       if (e && e.code === 'ABORT_ERR') throw err;
+      const { isTimeoutError } = loadPrimitives();
+      const isBudgetErr = (e && (e.code === 'EMBED_BUDGET_EXCEEDED' || e.name === 'EmbedBudgetExceededError')) || isTimeoutError(err);
+      if (isBudgetErr) {
+        return _buildEmbedTimeoutOutcome(embeddedChunks, pending.length, options.timeoutMs, modelRepo);
+      }
       const reason = (e && e.message) || 'embedding runtime unavailable';
-      return { embedStats: { embeddedChunks, embeddingModel: modelRepo, semanticSkipped: reason, semantic_skipped: reason }, existingChunkEmbeddings };
+      return { embeddedChunks, embeddingModel: modelRepo, semanticSkipped: reason, semantic_skipped: reason };
     }
     _checkExplicitCancelOnly(options.signal);
+    const slabPairs: Array<{ chunkId: number; vector: Float32Array | number[] }> = [];
     for (let idx = 0; idx < slice.length; idx++) {
-      const item = slice[idx];
-      if (item.type === 'new') { item.chunk.embedding = vectors[idx]; item.chunk.embeddingModel = modelRepo; }
-      else existingChunkEmbeddings.push({ chunkId: Number(item.row.id), vector: vectors[idx] });
-      embeddedChunks += 1;
+      slabPairs.push({ chunkId: Number(slice[idx].id), vector: vectors[idx] });
     }
-    if (typeof options.onProgress === 'function') options.onProgress(`embedded ${embeddedChunks}/${workItems.length} chunks`);
+    store.writeChunkEmbeddingsById(ctx.conn, ctx.rootHash, modelRepo, slabPairs);
+    embeddedChunks += slabPairs.length;
+    if (typeof options.onProgress === 'function') options.onProgress(`embedded ${embeddedChunks}/${pending.length} chunks`);
     if (_isTimeoutAbort(options.signal) || (ctx.deadlineMs > 0 && Date.now() + COMMIT_HEADROOM_MS >= ctx.deadlineMs)) {
-      const reason = 'embedding time budget reached; AST and FTS5 index committed';
-      return { embedStats: { embeddedChunks, embeddingModel: modelRepo, semanticSkipped: reason, semantic_skipped: reason }, existingChunkEmbeddings };
+      return _buildEmbedTimeoutOutcome(embeddedChunks, pending.length, options.timeoutMs, modelRepo);
     }
   }
-  return { embedStats: { embeddedChunks, embeddingModel: modelRepo }, existingChunkEmbeddings };
+  return { embeddedChunks, embeddingModel: modelRepo };
 }
 
 function indexRepository(options: IndexOptions = {}): Record<string, unknown> {
@@ -596,29 +604,33 @@ async function _indexFilesAsync(ctx: IndexContext, options: IndexOptions, fileDe
 }
 
 async function _embedPhaseAsync(
-  ctx: IndexContext, ops: PreparedOp[], options: IndexOptions
-): Promise<{ embedStats: EmbedStats; existingChunkEmbeddings: Array<{ chunkId: number; vector: Float32Array | number[] }> }> {
-  try { return await _preparePendingEmbeddings(ctx, ops, options); } catch (err) {
+  ctx: IndexContext, options: IndexOptions
+): Promise<EmbedStats> {
+  try { return await _preparePendingEmbeddings(ctx, options); } catch (err) {
     const e = err as NodeJS.ErrnoException;
-    if (e && (e.code === 'ABORT_ERR' || e.code === 'ETIMEDOUT')) throw err;
+    if (e && e.code === 'ABORT_ERR') throw err;
     const reason = (e && e.message) || 'embedding runtime unavailable';
-    return { embedStats: { embeddedChunks: 0, embeddingModel: null, semanticSkipped: reason, semantic_skipped: reason }, existingChunkEmbeddings: [] };
+    return { embeddedChunks: 0, embeddingModel: null, semanticSkipped: reason, semantic_skipped: reason };
   }
 }
 
 async function indexRepositoryAsync(options: IndexOptions = {}): Promise<Record<string, unknown>> {
   const ctx = await _prepareIndexContextAsync(options);
   const fileDelayMs = Number.parseInt(process.env.KONOHA_INDEX_FILE_DELAY_MS || '', 10) || 0;
+  let astCommitted = false;
   try {
     const ops: PreparedOp[] = [];
     await _indexFilesAsync(ctx, options, fileDelayMs, ops);
-    const { embedStats, existingChunkEmbeddings } = await _embedPhaseAsync(ctx, ops, options);
     await _yieldEventLoop();
-    const { counts, removed, edgesResolved } = _commitIndexTransaction(ctx, ops, existingChunkEmbeddings, embedStats, options);
+    const { counts, removed, edgesResolved } = _commitIndexTransaction(ctx, ops, [], null, options);
+    astCommitted = true;
+    const embedStats = await _embedPhaseAsync(ctx, options);
     return _buildIndexResult(ctx, counts, removed, { edgesResolved, ...embedStats });
   } catch (err) {
-    store.invalidateVectorSlab(ctx.rootHash);
-    store.markRootStatus(ctx.conn, ctx.rootHash, 'failed', _formatRollbackError(ctx.conn, ctx.absRoot, err));
+    if (!astCommitted) {
+      store.invalidateVectorSlab(ctx.rootHash);
+      store.markRootStatus(ctx.conn, ctx.rootHash, 'failed', _formatRollbackError(ctx.conn, ctx.absRoot, err));
+    }
     throw err;
   }
 }

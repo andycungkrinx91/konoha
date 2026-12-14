@@ -15,6 +15,7 @@ type AnyRec = Record<string, unknown>;
 type SanninPrepareResult = SanninDispatchMod.SanninPrepareResult;
 
 const { getDb } = require('../db') as { getDb: () => Database };
+const { swallow } = require('@konoha/kernel') as { swallow: <T>(err: T, site: string) => T };
 const { getKonohaTmpRoot } = require('./client_detection') as typeof import('./client_detection');
 const { logToolCall } = require('./skills') as typeof import('./skills');
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus } = require('./workflow_common') as typeof WorkflowCommonMod;
@@ -27,11 +28,19 @@ const {
 } = require('./workflow_gates') as typeof WorkflowGatesMod;
 const { syncTodoAndWalkthrough } = require('./todo_walkthrough_sync') as typeof TodoSyncMod;
 const {
+  parseKonohaCommandInvocation,
+  classifyExecutionTrack,
+  classifyEditDiscipline,
+  detectParallelWorkstreams,
+  resolveLeadAgentWithPrecedence,
+  computeFlowHash,
   isPendingGateStatus,
   isExplicitGateAnswerInput,
   pickValidClient,
   cleanStaleTaskArtifactsIfChanged,
-  mergeGate1WorkflowOutput
+  mergeGate1WorkflowOutput,
+  isSkillAllowedForRoutedAgent,
+  extractAgentSkills
 } = require('./workflow_sannin_routing') as typeof import('./workflow_sannin_routing');
 const {
   decideRoute,
@@ -72,14 +81,6 @@ const {
   calculateAgentKeywordScore
 } = require('./sannin_keyword_scoring') as typeof import('./sannin_keyword_scoring');
 
-const {
-  parseKonohaCommandInvocation,
-  classifyExecutionTrack,
-  classifyEditDiscipline,
-  detectParallelWorkstreams,
-  computeFlowHash
-} = require('./workflow_sannin_routing') as typeof import('./workflow_sannin_routing');
-
 interface SanninStatus {
   phase?: string;
   status?: string;
@@ -104,6 +105,7 @@ interface SanninStatus {
   project_path?: string;
   client?: string;
   assigned_agent?: string;
+  selected_agent?: string;
   route_mode?: string;
   hitl_mode?: string;
   flow_hash?: string;
@@ -137,12 +139,12 @@ function _withDbConn<T>(fn: (conn: Database) => T, fallback: T, existingConn: Da
     return fallback;
   } finally {
     if (conn) {
-      try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
+      try { conn.close(); } catch (err) { swallow(err, 'workflow_sannin:close_db'); }
     }
   }
 }
 
-/** Ranked keyword candidates, best first. Empty when the DB has no signal. */
+/** Ranked keyword candidates, best first (excluding orchestrator `sannin`). Empty when the DB has no signal. */
 function rankAgentCandidates(promptLower: string): Array<{ agent: string; score: number }> {
   const sanitized = sanitizePromptForRouting(promptLower);
   if (!sanitized) return [];
@@ -150,6 +152,7 @@ function rankAgentCandidates(promptLower: string): Array<{ agent: string; score:
     const agents = conn.prepare(`
       SELECT name, delegation_keywords FROM agents
       WHERE delegation_keywords IS NOT NULL AND delegation_keywords != ''
+        AND LOWER(name) NOT IN ('sannin', 'mcp_sannin')
     `).all() as Array<{ name: string; delegation_keywords: string }>;
     const scored: Array<{ agent: string; score: number }> = [];
     for (const agent of agents) {
@@ -159,11 +162,6 @@ function rankAgentCandidates(promptLower: string): Array<{ agent: string; score:
     return scored;
   }, [] as Array<{ agent: string; score: number }>);
   return ranked.sort((a, b) => b.score - a.score);
-}
-
-function _findBestAgentFromDb(promptLower: string): string | null {
-  const ranked = rankAgentCandidates(promptLower);
-  return ranked.length > 0 ? ranked[0].agent : null;
 }
 
 /**
@@ -196,52 +194,16 @@ function routeByKeywordsWithPrompt(
   }
   const effectiveText = parsed.cleanPrompt || p;
   const promptLower = sanitizePromptForRouting(effectiveText);
-  let bestAgent = _findBestAgentFromDb(promptLower);
-
-  const {
-    isSecurityAuditIntent,
-    hasNonScaffoldConstraint,
-    hasCodeMutationOrBuildIntent,
-    hasReadOnlyReviewIntent,
-    detectArtifactOutputIntent,
-    resolveSignalOverrideAgent
-  } = require('./gate1_refinement_router') as typeof import('./gate1_refinement_router');
-  if (!bestAgent) {
-    if (isSecurityAuditIntent(effectiveText)) {
-      bestAgent = 'akatsuki';
-    } else if (detectArtifactOutputIntent(effectiveText).wantsReport && !hasCodeMutationOrBuildIntent(effectiveText)) {
-      bestAgent = 'tokubetsu-jonin';
-    } else if (hasReadOnlyReviewIntent(effectiveText)) {
-      bestAgent = 'genin';
-    } else if (/\b(c|c\+\+|clang|llvm|allocator|buffer overflow|memory leak|backend|devops|api|database|server|refactor|python|module|split)\b/i.test(promptLower)) {
-      bestAgent = 'anbu';
-    } else if (!hasNonScaffoldConstraint(effectiveText) && /\b(frontend|ui|css|html|tailwind|component|react|vue|svelte|ecommerce|storefront|shop|catalog|website)\b/i.test(promptLower)) {
-      bestAgent = 'jonin';
-    } else if (/\b(3d|2d\s+art|2d\s+anime|forma|manifold|glb|gltf|three\.js|threejs|mesh|procedural 3d|spatial|yamanaka)\b/i.test(promptLower)) {
-      bestAgent = 'yamanaka';
-    } else {
-      bestAgent = 'kage';
-    }
-  }
+  const ranked = rankAgentCandidates(promptLower);
+  const { resolveSignalOverrideAgent } = require('./gate1_refinement_router') as typeof import('./gate1_refinement_router');
   const signalAgent = resolveSignalOverrideAgent(promptLower, hasWholePhrase);
-  const overridden = Boolean(signalAgent);
-  if (signalAgent) bestAgent = signalAgent;
-  if (!overridden && detectArtifactOutputIntent(effectiveText).wantsReport && !isSecurityAuditIntent(effectiveText) && !hasCodeMutationOrBuildIntent(effectiveText)) {
-    bestAgent = 'tokubetsu-jonin';
-  }
-  if (options.precomputedAgent && !overridden) return options.precomputedAgent;
-  return bestAgent;
-}
-
-function _extractAgentSkills(agentRow: { skills?: string } | undefined, routedSkills: string[]): void {
-  if (!agentRow?.skills) return;
-  try {
-    const dbSkills = JSON.parse(agentRow.skills) as unknown;
-    if (!Array.isArray(dbSkills)) return;
-    for (const ds of dbSkills) {
-      if (typeof ds === 'string' && ds && !routedSkills.includes(ds)) routedSkills.push(ds);
-    }
-  } catch (_) { /* ignore */ }
+  return resolveLeadAgentWithPrecedence({
+    ranked,
+    promptLower,
+    effectiveText,
+    signalAgent,
+    precomputedAgent: options.precomputedAgent
+  });
 }
 
 function _filterAuthorizedSkills(
@@ -264,7 +226,12 @@ function _mergeUnique(target: string[], source: string[]): string[] {
   return target;
 }
 
-function _collectRoutedSkills(effPrompt: string, selectedAgent: string, sharedConn: Database | null = null): string[] {
+function _collectRoutedSkills(
+  effPrompt: string,
+  selectedAgent: string,
+  sharedConn: Database | null = null,
+  includeBlocked = false
+): string[] {
   const { autoloadSkillsFromPrompt } = require('./memory_reporting') as {
     autoloadSkillsFromPrompt: (p: string, conn: Database, max?: number, opts?: { agentName?: string }) => string[];
   };
@@ -276,10 +243,14 @@ function _collectRoutedSkills(effPrompt: string, selectedAgent: string, sharedCo
   const routedSkills: string[] = [];
   const collect = (conn: Database): string[] => {
     const autoLoaded = autoloadSkillsFromPrompt(effPrompt, conn, 3, { agentName: selectedAgent }).filter((skillName) =>
+      isSkillAllowedForRoutedAgent(skillName, selectedAgent) &&
       authorizeSkillAccess({ skillName, tags: lookupSkillTags(conn, skillName), agentName: selectedAgent }).authorized
     );
     _mergeUnique(routedSkills, autoLoaded);
-    _mergeUnique(routedSkills, resolveFrontendRoutedRefs(effPrompt, selectedAgent));
+    _mergeUnique(
+      routedSkills,
+      resolveFrontendRoutedRefs(effPrompt, selectedAgent).filter((s) => isSkillAllowedForRoutedAgent(s, selectedAgent))
+    );
     const dbAgent = selectedAgent.replace(/-/g, '_');
     const agentRow = conn.prepare('SELECT skills FROM agents WHERE name = ? OR name = ? OR name = ? OR name = ?').get(
       selectedAgent,
@@ -289,7 +260,7 @@ function _collectRoutedSkills(effPrompt: string, selectedAgent: string, sharedCo
     ) as
       | { skills?: string }
       | undefined;
-    _extractAgentSkills(agentRow, routedSkills);
+    extractAgentSkills(agentRow, routedSkills, selectedAgent, { includeBlocked, conn });
     return routedSkills;
   };
   _withDbConn(collect, routedSkills, sharedConn);
@@ -301,7 +272,7 @@ function _resolveRoutedSkills(
   selectedAgent = '',
   options: { includeBlocked?: boolean; conn?: Database | null } = {}
 ): string[] {
-  const collected = _collectRoutedSkills(effPrompt, selectedAgent, options.conn || null);
+  const collected = _collectRoutedSkills(effPrompt, selectedAgent, options.conn || null, Boolean(options.includeBlocked));
   return _filterAuthorizedSkills(collected, selectedAgent, options);
 }
 
@@ -367,7 +338,8 @@ function _handlePendingGateSannin(
       prompt: status.prompt || prompt || '',
       flow_hash: status.flow_hash || undefined,
       session_id: status.session_id || undefined,
-      client: pickValidClient(options?.client, status.client) || undefined
+      client: pickValidClient(options?.client, status.client) || undefined,
+      selected_agent: status.assigned_agent || status.selected_agent || undefined
     });
   }
 
@@ -562,14 +534,17 @@ function _finalizeSanninDispatch(prep: SanninPrepareResult, envelope: unknown): 
     tasks: existingTasks.length > 0
       ? undefined
       : (parallelWorkstreams.length > 1
-        ? parallelWorkstreams.map((ws, i) => ({
-          id: `task_${i + 1}`,
-          content: `${safePrompt} (${ws.domain} slice)`,
-          task: `${safePrompt} (${ws.domain} slice)`,
-          agent: ws.agent,
-          status: 'pending',
-          priority: 'medium'
-        }))
+        ? parallelWorkstreams.map((ws, i) => {
+          const sliceTask = (ws.task && ws.task.trim()) || `Implement ${ws.domain || ws.agent} requirements`;
+          return {
+            id: `task_${i + 1}`,
+            content: sliceTask,
+            task: sliceTask,
+            agent: ws.agent,
+            status: 'pending',
+            priority: 'medium'
+          };
+        })
         : [{ id: 'task_1', content: safePrompt, task: safePrompt, agent: selectedAgent, status: 'in_progress', priority: 'medium' }])
   });
   const advisorSupervisor = initAdvisorSessionSupervisor({ client: spawnClient, status: currentSt, goal: safePrompt, todos: syncBundle.todos });

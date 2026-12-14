@@ -24,6 +24,7 @@ export {
   querySkillsByKeyword,
   clearSkillQueryCache,
   findSkill,
+  findSkillAsync,
   listSkills,
   getAgentSkills
 } from './skills_search';

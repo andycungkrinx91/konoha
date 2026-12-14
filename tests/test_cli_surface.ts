@@ -7,11 +7,13 @@
  */
 
 const assert = require('assert');
-const { execFileSync, spawnSync } = require('child_process');
+const { execFileSync, spawn, spawnSync } = require('child_process');
 const fs = require('fs');
+const http = require('http');
 const os = require('os');
 const path = require('path');
 
+const { KONOHA_STAR_CTA_TEXT } = require('@konoha/primitives');
 const { isolateHome } = require('./helpers/isolate_home.ts');
 const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const { ensureWebBuildPresent } = require('./helpers/web_build_preflight.ts');
@@ -334,14 +336,137 @@ function testBrokenDependencyNotMaskedAsUninitialized(): void {
   }
 }
 
-function run(): void {
+async function run(): Promise<void> {
   console.log('Running test_cli_surface merged suite...');
   testCanonicalSubcommands();
   testConfigCli();
   testImpliedFlagsDocs();
   testCliTestAndWebPreflight();
   testBrokenDependencyNotMaskedAsUninitialized();
+  await testStarCtaAndStatusVersionChecks();
   console.log('\nAll test_cli_surface assertions passed cleanly!');
 }
 
-run();
+async function testStarCtaAndStatusVersionChecks(): Promise<void> {
+  console.log('\n=== 6. Star CTA & Non-Blocking konoha status Version Checks ===');
+  const pkgPath = path.join(ROOT, 'package.json');
+  const installedVer = String(JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version).replace(/^v+/, '');
+
+  const baseEnv = { ...process.env, NO_COLOR: '1', KONOHA_NO_UPDATE_CHECK: '1' };
+  const helpRes = spawnSync(process.execPath, [CLI_PATH, 'help'], { env: baseEnv, encoding: 'utf8', timeout: 30000 });
+  assert.strictEqual(helpRes.status, 0, helpRes.stderr);
+  assert.ok(helpRes.stdout.includes(KONOHA_STAR_CTA_TEXT), 'konoha help must render Star CTA');
+
+  const verRes = spawnSync(process.execPath, [CLI_PATH, '--version'], { env: baseEnv, encoding: 'utf8', timeout: 30000 });
+  assert.strictEqual(verRes.status, 0, verRes.stderr);
+  assert.ok(verRes.stdout.includes(KONOHA_STAR_CTA_TEXT), 'konoha --version must render Star CTA');
+
+  const home = isolateHome();
+  let mockServer: ReturnType<typeof http.createServer> | null = null;
+  let servedVersion = '9.9.9';
+  let requestCount = 0;
+
+  try {
+    fs.mkdirSync(home.konohaDir, { recursive: true });
+    const runWithHome = (args: string[], extraEnv: Record<string, string> = {}): Promise<{ status: number | null; stdout: string; stderr: string }> => {
+      const childEnv: Record<string, string | undefined> = {
+        ...home.env(),
+        KONOHA_HOME: home.konohaDir,
+        NO_COLOR: '1',
+        KONOHA_TEST_SANDBOX: '1',
+        ...extraEnv
+      };
+      delete childEnv.KONOHA_NO_UPDATE_CHECK;
+      delete childEnv.KONOHA_DISABLE_UPDATE_CHECK;
+      return new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, [CLI_PATH, ...args], {
+          cwd: home.dir,
+          env: childEnv,
+          stdio: ['ignore', 'pipe', 'pipe']
+        });
+        let stdout = '';
+        let stderr = '';
+        const timer = setTimeout(() => {
+          child.kill('SIGKILL');
+          reject(new Error(`CLI timed out for: ${args.join(' ')}`));
+        }, 30000);
+        child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf8'); });
+        child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf8'); });
+        child.on('error', (err: Error) => { clearTimeout(timer); reject(err); });
+        child.on('close', (status: number | null) => {
+          clearTimeout(timer);
+          resolve({ status, stdout, stderr });
+        });
+      });
+    };
+
+    // Machine-readable --json commands and KONOHA_NO_STAR_BANNER=1 must stay clean.
+    for (const jsonArgs of [['config', 'list', '--json'], ['code', 'status', '--json']]) {
+      const jsonRes = await runWithHome(jsonArgs);
+      assert.strictEqual(jsonRes.status, 0, `${jsonArgs.join(' ')} failed: ${jsonRes.stderr}`);
+      assert.ok(!jsonRes.stdout.includes(KONOHA_STAR_CTA_TEXT), `${jsonArgs.join(' ')} must not include Star CTA`);
+      assert.doesNotThrow(() => JSON.parse(jsonRes.stdout.trim()), `${jsonArgs.join(' ')} must emit pure JSON`);
+    }
+    const mutedHelp = await runWithHome(['help'], { KONOHA_NO_STAR_BANNER: '1' });
+    assert.strictEqual(mutedHelp.status, 0);
+    assert.ok(!mutedHelp.stdout.includes(KONOHA_STAR_CTA_TEXT), 'KONOHA_NO_STAR_BANNER=1 must suppress Star CTA');
+
+    mockServer = http.createServer((_req: unknown, res: { writeHead: (c: number, h: Record<string, string>) => void; end: (b: string) => void }) => {
+      requestCount += 1;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ name: 'konoha-mcp', version: servedVersion, 'dist-tags': { latest: servedVersion } }));
+    });
+    await new Promise<void>((resolve) => mockServer!.listen(0, '127.0.0.1', () => resolve()));
+    const addr = mockServer.address() as { port: number };
+    const mockUrl = `http://127.0.0.1:${addr.port}`;
+
+    // (a) Newer remote release triggers manual upgrade notice + caches without auto-upgrading.
+    const newerRes = await runWithHome(['status'], { KONOHA_NPM_REGISTRY_URL: mockUrl });
+    assert.strictEqual(newerRes.status, 0, newerRes.stderr);
+    assert.ok(newerRes.stdout.includes('9.9.9'), `konoha status must surface newer registry version (hits=${requestCount}, stderr=${newerRes.stderr}):\n${newerRes.stdout.slice(-1200)}`);
+    assert.ok(newerRes.stdout.includes('konoha upgrade'), `konoha status must show manual upgrade command:\n${newerRes.stdout.slice(-1200)}`);
+    assert.ok(newerRes.stdout.includes(KONOHA_STAR_CTA_TEXT), `konoha status must render Star CTA:\n${newerRes.stdout.slice(-600)}`);
+    assert.strictEqual(
+      String(JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version).replace(/^v+/, ''),
+      installedVer,
+      'konoha status must never auto-upgrade package.json'
+    );
+    const cacheFile = path.join(home.konohaDir, '.version_cache.json');
+    assert.ok(fs.existsSync(cacheFile), '.version_cache.json must be written after remote check');
+
+    // (b) Subsequent call reads cache cleanly with zero registry hits.
+    const hitsBeforeCache = requestCount;
+    const cachedRes = await runWithHome(['status'], { KONOHA_NPM_REGISTRY_URL: mockUrl });
+    assert.strictEqual(cachedRes.status, 0, cachedRes.stderr);
+    assert.strictEqual(requestCount, hitsBeforeCache, 'Cached konoha status must not re-query registry');
+    assert.ok(cachedRes.stdout.includes('source: cache'), 'Cached konoha status must note cache source');
+
+    // (c) Older/equal version produces zero false upgrade alert.
+    rmSyncWithRetry(cacheFile, { force: true });
+    servedVersion = '2.2.32';
+    const olderRes = await runWithHome(['status'], { KONOHA_NPM_REGISTRY_URL: mockUrl });
+    assert.strictEqual(olderRes.status, 0, olderRes.stderr);
+    assert.ok(!olderRes.stdout.includes('Update Available'), 'Older registry version must not show Update Available');
+    assert.ok(olderRes.stdout.includes(KONOHA_STAR_CTA_TEXT));
+
+    // (d) Unreachable registry exits 0 cleanly and quickly.
+    rmSyncWithRetry(cacheFile, { force: true });
+    const startMs = Date.now();
+    const offlineRes = await runWithHome(['status'], { KONOHA_NPM_REGISTRY_URL: 'http://127.0.0.1:1' });
+    const elapsedMs = Date.now() - startMs;
+    assert.strictEqual(offlineRes.status, 0, `Offline konoha status must exit 0: ${offlineRes.stderr}`);
+    assert.ok(elapsedMs < 5000, `Offline konoha status must not hang (${elapsedMs}ms)`);
+    assert.ok(!offlineRes.stdout.includes('Update Available'));
+    assert.ok(offlineRes.stdout.includes('update check: offline'));
+    assert.ok(offlineRes.stdout.includes(KONOHA_STAR_CTA_TEXT));
+    console.log('  ✓ Star CTA, --json purity, and mock-registry status update checks passed');
+  } finally {
+    if (mockServer) await new Promise<void>((resolve) => mockServer!.close(() => resolve()));
+    home.cleanup();
+  }
+}
+
+run().catch((err: unknown) => {
+  console.error(err);
+  process.exit(1);
+});

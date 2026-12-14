@@ -74,6 +74,10 @@
       "label": "Diagram export (Mermaid + WebP)"
     },
     {
+      "id": "vault",
+      "label": "Zero-Leakage Credential Vault (vault_list / vault_run)"
+    },
+    {
       "id": "sqlite",
       "label": "SQLite (WAL)",
       "type": "database"
@@ -171,6 +175,14 @@
     {
       "from": "langgraph",
       "to": "memory"
+    },
+    {
+      "from": "sannin",
+      "to": "vault"
+    },
+    {
+      "from": "vault",
+      "to": "sqlite"
     }
   ],
   "groups": [
@@ -212,7 +224,8 @@
         "bounded_tools",
         "code_intel",
         "doc_engine",
-        "diagram_export"
+        "diagram_export",
+        "vault"
       ]
     },
     {

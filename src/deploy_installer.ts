@@ -3,164 +3,26 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import { loadBinLib, IS_WIN, swallow, isSamePath, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord, applyOnnxComputeInstallEnv, forceOnnxCpuInstallEnv } from '@konoha/kernel';
+import { FIXED_INSTALLER_TIMEOUT_MS, FIXED_INSTALLER_TIMEOUT_SECONDS, formatOperationTimeoutHandling, isTimeoutError } from '@konoha/primitives';
 import { pruneStaleRuntimeMirrors, applyPruneToCleanResult } from './deploy_runtime_prune';
+import {
+  readPackageVersion,
+  readDeclaredDependencies,
+  listBrokenOrStaleDependencies,
+  copyDependencyFrom,
+  tryReuseRootNodeModules
+} from './deploy_node_modules';
 
-interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; TEMPLATES_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; INSTALL_BUILD_MIGRATE_TIMEOUT_MS?: number; }
+interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; TEMPLATES_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; INSTALLER_TIMEOUT_MS?: number; INSTALL_BUILD_MIGRATE_TIMEOUT_MS?: number; }
 
 const _deployPaths = loadBinLib<DeployPathsLib>('paths');
 const { HOME, SRC_DIR, DIST_SRC_DIR, TEMPLATES_DIR, SKILLS_DB_DIR, FILE_TOOLS_MCP_PATH, FILE_TOOLS_LAUNCHER_JS, FILE_TOOLS_LAUNCHER_PATH } = _deployPaths;
-const INSTALL_BUILD_MIGRATE_TIMEOUT_MS = Number(_deployPaths.INSTALL_BUILD_MIGRATE_TIMEOUT_MS) || 1800000;
+const INSTALLER_TIMEOUT_MS = Number(_deployPaths.INSTALLER_TIMEOUT_MS || _deployPaths.INSTALL_BUILD_MIGRATE_TIMEOUT_MS) || FIXED_INSTALLER_TIMEOUT_MS;
 
-function readPackageVersion(pkgJsonPath: string): string | null {
-  try {
-    return (JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8')) as { version?: string }).version || null;
-  } catch {
-    return null;
-  }
-}
-
-function resolvePackageDir(nodeModulesPath: string, depName: string): string {
-  return path.join(nodeModulesPath, ...depName.split('/'));
-}
-
-function readDependencySpecs(pkgJsonPath: string): Record<string, string> {
-  try {
-    return (JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8')) as { dependencies?: Record<string, string> }).dependencies || {};
-  } catch {
-    return {};
-  }
-}
-
-function readDeclaredDependencies(pkgJsonPath: string): string[] {
-  return Object.keys(readDependencySpecs(pkgJsonPath));
-}
-
-function listMissingDependencies(nodeModulesPath: string, deps: string[]): string[] {
-  return deps.filter((depName) => !fileExists(resolvePackageDir(nodeModulesPath, depName)));
-}
-
-function resolveInsideNodeModules(destDir: string, nodeModulesPath: string, anchorPkg: string, specifier: string): boolean {
-  const anchorDir = resolvePackageDir(nodeModulesPath, anchorPkg);
-  if (!fileExists(path.join(anchorDir, 'package.json'))) return true;
-  try {
-    const realNm = fs.realpathSync(nodeModulesPath);
-    const realAnchor = fs.realpathSync(anchorDir);
-    const resolved = require.resolve(specifier, { paths: [realAnchor, anchorDir, destDir] });
-    const realResolved = fs.realpathSync(resolved);
-    return realResolved === realNm || realResolved.startsWith(realNm + path.sep);
-  } catch {
-    return false;
-  }
-}
-
-function listBrokenOrStaleDependencies(destDir: string, pkgJsonPath: string, deps: string[]): string[] {
-  const nodeModulesPath = path.join(destDir, 'node_modules');
-  const broken = new Set(listMissingDependencies(nodeModulesPath, deps));
-  const specs = readDependencySpecs(pkgJsonPath);
-  for (const depName of deps) {
-    if (broken.has(depName)) continue;
-    const expected = specs[depName];
-    if (typeof expected === 'string' && /^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/.test(expected)) {
-      const installedVer = readPackageVersion(path.join(resolvePackageDir(nodeModulesPath, depName), 'package.json'));
-      if (installedVer && installedVer !== expected) broken.add(depName);
-    }
-  }
-  if (deps.includes('@langchain/core') && !resolveInsideNodeModules(destDir, nodeModulesPath, '@langchain/core', 'langsmith/run_trees')) {
-    broken.add('@langchain/core');
-  }
-  if (deps.includes('@langchain/langgraph') && !resolveInsideNodeModules(destDir, nodeModulesPath, '@langchain/langgraph', '@langchain/langgraph-checkpoint')) {
-    broken.add('@langchain/langgraph');
-  }
-  return Array.from(broken);
-}
-
-function findPnpmVirtualNodeModules(realPkg: string, depName: string): string | null {
-  const storeNm = depName.startsWith('@') ? path.dirname(path.dirname(realPkg)) : path.dirname(realPkg);
-  if (path.basename(storeNm) !== 'node_modules') return null;
-  return path.basename(path.dirname(path.dirname(storeNm))) === '.pnpm' ? storeNm : null;
-}
-
-function listNmPackages(nmDir: string): string[] {
-  try {
-    const names: string[] = [];
-    for (const entry of fs.readdirSync(nmDir, { withFileTypes: true })) {
-      if (entry.name === '.bin' || entry.name === '.pnpm') continue;
-      if (entry.name.startsWith('@') && entry.isDirectory()) {
-        for (const child of fs.readdirSync(path.join(nmDir, entry.name), { withFileTypes: true })) names.push(`${entry.name}/${child.name}`);
-      } else names.push(entry.name);
-    }
-    return names;
-  } catch { return []; }
-}
-
-function copyPnpmVirtualSiblings(
-  storeNm: string, localDestNm: string, rootDestNm: string, selfDepName: string, seen: Set<string>, depth: number
-): void {
-  if (depth > 16) return;
-  for (const sibName of listNmPackages(storeNm)) {
-    if (sibName === selfDepName) continue;
-    let realSib: string;
-    try { realSib = fs.realpathSync(resolvePackageDir(storeNm, sibName)); } catch { continue; }
-    const flatSib = resolvePackageDir(rootDestNm, sibName);
-    const sibVer = readPackageVersion(path.join(realSib, 'package.json'));
-    const flatVer = fileExists(flatSib) ? readPackageVersion(path.join(flatSib, 'package.json')) : null;
-    const canHoist = depth >= 1 && (!fileExists(flatSib) || Boolean(sibVer && flatVer === sibVer));
-    const destSib = canHoist ? flatSib : resolvePackageDir(localDestNm, sibName);
-    const visitKey = `${destSib}::${realSib}`;
-    if (seen.has(visitKey)) continue;
-    seen.add(visitKey);
-    if (!canHoist || !fileExists(destSib)) {
-      ensureDir(path.dirname(destSib));
-      if (fs.lstatSync(destSib, { throwIfNoEntry: false })) fs.rmSync(destSib, { recursive: true, force: true });
-      fs.cpSync(realSib, destSib, { recursive: true, dereference: true });
-    }
-    const childStore = findPnpmVirtualNodeModules(realSib, sibName);
-    if (childStore) copyPnpmVirtualSiblings(childStore, path.join(destSib, 'node_modules'), rootDestNm, sibName, seen, depth + 1);
-  }
-}
-
-function copyDependencyFrom(sourceNodeModules: string, nodeModulesPath: string, depName: string): boolean {
-  const srcPkg = resolvePackageDir(sourceNodeModules, depName);
-  if (!fileExists(srcPkg)) return false;
-  const destPkg = resolvePackageDir(nodeModulesPath, depName);
-  try {
-    const realPkg = fs.realpathSync(srcPkg);
-    ensureDir(path.dirname(destPkg));
-    if (fs.lstatSync(destPkg, { throwIfNoEntry: false })) fs.rmSync(destPkg, { recursive: true, force: true });
-    fs.cpSync(realPkg, destPkg, { recursive: true, dereference: true });
-    const storeNm = findPnpmVirtualNodeModules(realPkg, depName);
-    if (storeNm) {
-      copyPnpmVirtualSiblings(storeNm, path.join(destPkg, 'node_modules'), nodeModulesPath, depName, new Set(), 0);
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function _tryReuseRootNodeModules(rootDir: string, nodeModulesPath: string, pkgJsonPath = path.join(rootDir, 'package.json')): void {
-  const rootNodeModules = path.join(rootDir, 'node_modules');
-  if (!fileExists(rootNodeModules)) return;
-  if (!fileExists(nodeModulesPath)) {
-    try {
-      fs.symlinkSync(rootNodeModules, nodeModulesPath, process.platform === 'win32' ? 'junction' : 'dir');
-      return;
-    } catch {
-      copyRecursiveIfDifferent(rootNodeModules, nodeModulesPath);
-      return;
-    }
-  }
-  const destDir = path.dirname(nodeModulesPath);
-  const deps = readDeclaredDependencies(pkgJsonPath);
-  const webNodeModules = path.join(rootDir, 'apps', 'web', 'node_modules');
-  for (const depName of listBrokenOrStaleDependencies(destDir, pkgJsonPath, deps)) {
-    if (copyDependencyFrom(rootNodeModules, nodeModulesPath, depName)) continue;
-    copyDependencyFrom(webNodeModules, nodeModulesPath, depName);
-  }
-}
+// Node_modules resolution & hoisted dependency reuse live in ./deploy_node_modules.
 
 function fileExists(p: string): boolean {
-  try { return fs.existsSync(p); } catch { return false; }
+  try { return fs.existsSync(p); } catch (err) { swallow(err, 'deploy_installer:file_exists'); return false; }
 }
 
 function ensureDir(p: string): void {
@@ -174,7 +36,7 @@ function writeFileBufferWithWinRetry(dest: string, buf: Buffer): void {
   } catch (writeErr: unknown) {
     const code = (writeErr as NodeJS.ErrnoException | null)?.code;
     if (!IS_WIN || (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES')) throw writeErr;
-    try { fs.chmodSync(dest, 0o666); } catch { /* ignore */ }
+    try { fs.chmodSync(dest, 0o666); } catch (err) { swallow(err, 'deploy_installer:chmod_win_write_retry'); }
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
     fs.writeFileSync(dest, buf);
   }
@@ -204,7 +66,7 @@ function unlinkIfSymlink(p: string): void {
     if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) {
       fs.unlinkSync(p);
     }
-  } catch { /* best effort */ }
+  } catch (err) { swallow(err, 'deploy_installer:unlink_if_symlink'); }
 }
 
 function copyRecursiveIfDifferent(src: string, dest: string): number {
@@ -231,7 +93,7 @@ function _readToolsFromCandidate(p: string): string[] | null {
   try {
     const manifest = JSON.parse(fs.readFileSync(p, 'utf8')) as { tools?: Array<{ deprecated?: boolean; name: string }> };
     return Array.isArray(manifest.tools) ? manifest.tools.filter((t) => !t.deprecated).map((t) => t.name) : null;
-  } catch { return null; }
+  } catch (err) { swallow(err, 'deploy_installer:read_manifest_tools'); return null; }
 }
 
 function loadCanonicalToolsFromManifest(): string[] {
@@ -257,7 +119,8 @@ function loadCanonicalToolsFromManifest(): string[] {
     'get_slop_findings', 'anti_slop', 'qa_codify', 'qa_e2e_run', 'get_soul', 'document_create',
     'spreadsheet_create', 'presentation_create', 'diagram_create', 'diagram_export',
     'animation_export', 'code_index', 'code_search', 'code_symbol', 'code_context',
-    'code_impact', 'code_related', 'code_status', 'code_remove'
+    'code_impact', 'code_related', 'code_status', 'code_remove',
+    'vault_list', 'vault_run'
   ];
 }
 
@@ -408,34 +271,50 @@ function installRuntimePackageDependencies(destDir: string, silent: boolean, sou
     return true;
   }
 
-  _tryReuseRootNodeModules(rootDir, nodeModulesPath, pkgPath);
+  tryReuseRootNodeModules(rootDir, nodeModulesPath, pkgPath, copyRecursiveIfDifferent);
   if (listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps).length === 0) return true;
 
   // Never let package manager installs mutate rootDir/node_modules through a symlink.
   unlinkIfSymlink(nodeModulesPath);
 
   const isWin = process.platform === 'win32';
-  const pmCandidates = [
-    { cmd: isWin ? 'pnpm.cmd' : 'pnpm', args: ['install', '--prod', '--no-frozen-lockfile', '--fetch-timeout=1800000', '--network-concurrency=1', '--fetch-retries=5'] },
-    { cmd: isWin ? 'npm.cmd' : 'npm', args: ['install', '--omit=dev', '--no-audit', '--no-fund', '--fetch-timeout=1800000', '--fetch-retries=5', '--maxsockets=1'] }
-  ];
+  const pnpmCmd = isWin ? 'pnpm.cmd' : 'pnpm';
   const { env: nodeEnv } = resolveCompatibleNodeEnv(process.env);
   const { env: childEnv, detection } = applyOnnxComputeInstallEnv({
-    ...nodeEnv, npm_config_fetch_timeout: '1800000', npm_config_fetch_retries: '5', npm_config_maxsockets: '1', npm_config_network_concurrency: '1'
+    ...nodeEnv, CI: nodeEnv.CI || 'true', npm_config_fetch_timeout: String(FIXED_INSTALLER_TIMEOUT_MS), npm_config_fetch_retries: '5', npm_config_maxsockets: '1', npm_config_network_concurrency: '1'
   });
+  const pnpmArgs = ['install', '--prod', '--no-frozen-lockfile', `--fetch-timeout=${FIXED_INSTALLER_TIMEOUT_MS}`, '--network-concurrency=1', '--fetch-retries=5'];
+  try {
+    const pnpmVer = execFileSync(pnpmCmd, ['--version'], { cwd: destDir, encoding: 'utf8', env: childEnv, timeout: 30000, windowsHide: true }).trim();
+    const majorMatch = pnpmVer.match(/^(\d+)\./);
+    if (majorMatch && Number.parseInt(majorMatch[1], 10) >= 10) {
+      pnpmArgs.push('--allow-build=onnxruntime-node,protobufjs');
+    }
+  } catch (err) {
+    swallow(err, 'deploy_installer:probe_pnpm_version');
+  }
+  const pmCandidates = [
+    { cmd: pnpmCmd, args: pnpmArgs },
+    { cmd: isWin ? 'npm.cmd' : 'npm', args: ['install', '--omit=dev', '--no-audit', '--no-fund', `--fetch-timeout=${FIXED_INSTALLER_TIMEOUT_MS}`, '--fetch-retries=5', '--maxsockets=1'] }
+  ];
   const envAttempts: NodeJS.ProcessEnv[] = detection.mode === 'cuda' ? [childEnv, forceOnnxCpuInstallEnv(childEnv)] : [childEnv];
+  let timeoutErr: unknown = null;
+  let lastErr: unknown = null;
   for (const pm of pmCandidates) {
     for (const attemptEnv of envAttempts) {
       try {
-        if (isWin) execSync(`"${pm.cmd}" ${pm.args.join(' ')}`, { cwd: destDir, timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', env: attemptEnv, windowsHide: true });
-        else execFileSync(pm.cmd, pm.args, { cwd: destDir, timeout: INSTALL_BUILD_MIGRATE_TIMEOUT_MS, stdio: 'ignore', env: attemptEnv });
+        if (isWin) execSync(`"${pm.cmd}" ${pm.args.join(' ')}`, { cwd: destDir, timeout: INSTALLER_TIMEOUT_MS, stdio: 'ignore', env: attemptEnv, windowsHide: true });
+        else execFileSync(pm.cmd, pm.args, { cwd: destDir, timeout: INSTALLER_TIMEOUT_MS, stdio: 'ignore', env: attemptEnv });
         if (listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps).length === 0) return true;
-      } catch { /* retry with CPU fallback or next package manager */ }
+      } catch (err) { lastErr = err; if (isTimeoutError(err)) timeoutErr = err; }
     }
   }
   const remaining = listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps);
-  if (!silent) {
-    console.warn(`[warning] Failed to install Konoha runtime dependencies in ${destDir}: ${remaining.join(', ')}`);
+  if (timeoutErr) {
+    process.stderr.write(`${formatOperationTimeoutHandling({ operation: 'installer', timeoutSeconds: FIXED_INSTALLER_TIMEOUT_SECONDS, detail: timeoutErr instanceof Error ? timeoutErr.message : String(timeoutErr), resumeCommand: 'konoha upgrade --yes' })}\n`);
+  } else if (!silent) {
+    const detail = lastErr instanceof Error ? ` (${lastErr.message})` : '';
+    console.warn(`[warning] Failed to install Konoha runtime dependencies in ${destDir}: ${remaining.join(', ')}${detail}`);
   }
   return remaining.length === 0;
 }
@@ -493,7 +372,7 @@ function cleanSingleTmpEntry(tmpDir: string, entryName: string, result: CleanRes
   const entryPath = path.join(tmpDir, entryName);
   try {
     let size = 0;
-    try { size = fs.statSync(entryPath).size || 0; } catch { /* non-fatal */ }
+    try { size = fs.statSync(entryPath).size || 0; } catch (err) { swallow(err, 'deploy_installer:stat_tmp_entry'); }
     fs.rmSync(entryPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     result.purgedFiles++;
     result.reclaimedBytes += size;
@@ -536,7 +415,7 @@ function unlinkWithWinRetry(itemPath: string): void {
   } catch (firstErr: unknown) {
     const code = (firstErr as NodeJS.ErrnoException | null)?.code;
     if (!IS_WIN || (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES')) throw firstErr;
-    try { fs.chmodSync(itemPath, 0o666); } catch { /* ignore */ }
+    try { fs.chmodSync(itemPath, 0o666); } catch (err) { swallow(err, 'deploy_installer:chmod_win_unlink_retry'); }
     fs.rmSync(itemPath, { force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
@@ -544,7 +423,7 @@ function unlinkWithWinRetry(itemPath: string): void {
 function purgeRuntimeFile(itemPath: string, name: string, purgeReason: string, result: CleanResult): void {
   try {
     let size = 0;
-    try { size = fs.statSync(itemPath).size; } catch { /* non-fatal */ }
+    try { size = fs.statSync(itemPath).size; } catch (err) { swallow(err, 'deploy_installer:stat_runtime_file'); }
     unlinkWithWinRetry(itemPath);
     result.purgedFiles++;
     result.reclaimedBytes += size;
@@ -688,6 +567,6 @@ function ensureWorkspaceLinksInRuntime(destDir: string, sourceRoot: string): voi
 
 export {
   KONOHA_CANONICAL_TOOLS, buildKonohaFilesMcpEntry, installFileTools, installRuntimePackageDependencies,
-  listBrokenOrStaleDependencies, copyDependencyFrom, syncRuntimeSubdirectories, resolveWorkspaceMirrorTargets,
+  listBrokenOrStaleDependencies, copyDependencyFrom, tryReuseRootNodeModules, syncRuntimeSubdirectories, resolveWorkspaceMirrorTargets,
   ensureWorkspaceLinksInRuntime, cleanKonohaRuntimeDir
 };

@@ -16,7 +16,7 @@ import { readWorkspacePlanFile } from './workspace_plan';
 export const CONTRACT_JSONL_NAME = 'contract.jsonl';
 export const PLAN_ARTIFACT_NAME = 'contract.jsonl';
 export const LEGACY_PLAN_ARTIFACT_NAME = 'plan.md';
-export const GATE1_COMPACT_PLAN_THRESHOLD = 1200;
+export const GATE1_COMPACT_PLAN_THRESHOLD = 300;
 
 export const PLAN_MISSING_NOTICE = 'Plan text was not recorded for this task. Regenerate the plan (option 2) before approving.';
 
@@ -168,7 +168,8 @@ function _artifactFileExists(artifactPath: string | null | undefined): artifactP
   if (!artifactPath || typeof artifactPath !== 'string' || !artifactPath.trim()) return false;
   try {
     return fs.lstatSync(artifactPath).isFile();
-  } catch {
+  } catch (err) {
+    swallow(err, 'gate_payload:artifact_lstat');
     return false;
   }
 }
@@ -200,12 +201,12 @@ export function buildPlanOutlineSummary(
   if (!_artifactFileExists(planPath)) return String(planText || '').trim();
   const artifactLabel = _sanitizeCompactionLabel(planPath);
   if (Array.isArray(sections) && sections.length > 0) {
-    const listed = sections.slice(0, 12).map((s) => `- ${s.title || 'Plan'}`);
-    if (sections.length > 12) listed.push(`- ... (+${sections.length - 12} more sections in ${artifactLabel})`);
-    const firstSnippet = String(sections[0]?.content || '').trim().slice(0, 180);
+    const listed = sections.slice(0, 4).map((s) => `- ${s.title || 'Plan'}`);
+    if (sections.length > 4) listed.push(`- ... (+${sections.length - 4} more in ${artifactLabel})`);
+    const firstSnippet = String(sections[0]?.content || '').trim().slice(0, 80);
     return listed.join('\n') + (firstSnippet ? `\n\n${firstSnippet}...` : '');
   }
-  return _compactGate1Text(planText, 240, planPath);
+  return _compactGate1Text(planText, 160, planPath);
 }
 
 export function buildGate1MessagePlanBody(
@@ -224,22 +225,38 @@ export function buildGate1MessagePlanBody(
   return hasArtifact ? `\nFull plan written to ${planPath}\n${wsLine}\n${trimmedPlan}\n` : `\n${wsLine}${trimmedPlan}\n`;
 }
 
-export function compactInteractivePromptPayload<T extends object>(
-  promptPayload: T,
-  planPath: string | null
-): T {
-  if (!_artifactFileExists(planPath)) return promptPayload;
-  const { plan_sections: _dropSections, tasks: _dropTasks, plan, ...rest } = promptPayload as T & {
-    plan_sections?: unknown;
-    tasks?: unknown;
-    plan?: unknown;
+export function compactInteractivePromptPayload<T extends object>(promptPayload: T, planPath: string | null): T {
+  const rec = promptPayload as T & {
+    gate?: unknown; plan_sections?: unknown; tasks?: unknown; plan?: unknown;
+    plan_path?: unknown; workspace_plan_path?: unknown; plan_source?: unknown;
+    options?: Array<{ id?: unknown; label?: unknown; action?: unknown; accepts_text?: unknown }>;
+    implemented?: unknown; modified_files?: unknown; completed_work?: unknown; validation_evidence?: unknown; risks?: unknown;
   };
+  const isGate2 = rec.gate === 'gate_2';
+  const hasArtifact = _artifactFileExists(planPath);
+  if (!hasArtifact && !isGate2) return promptPayload;
+  const { plan_sections: _s, tasks: _t, plan, plan_path: _pp, workspace_plan_path: _wpp, plan_source: _ps, options, implemented, modified_files, completed_work, validation_evidence, risks, ...rest } = rec;
+  const compactOpts = Array.isArray(options)
+    ? options.map((o) => ({ id: o.id, label: o.label, action: o.action, ...(o.accepts_text ? { accepts_text: true } : {}) }))
+    : options;
+  if (isGate2) {
+    const rawImpl = typeof implemented === 'string' ? implemented.trim() : '';
+    const compactImpl = rawImpl.length > 320 ? `${rawImpl.slice(0, 317)}...` : rawImpl;
+    const compactWork = Array.isArray(completed_work) ? compactCompletedWorkForEnvelope(completed_work as Array<{ id?: unknown; agent?: unknown; task?: unknown; summary?: unknown; files_modified?: unknown }>) : completed_work;
+    return {
+      ...rest,
+      ...(compactOpts !== undefined ? { options: compactOpts } : {}),
+      ...(implemented !== undefined ? { implemented: compactImpl } : {}),
+      ...(modified_files !== undefined ? { modified_files } : {}),
+      ...(completed_work !== undefined ? { completed_work: compactWork } : {}),
+      ...(validation_evidence !== undefined ? { validation_evidence } : {}),
+      ...(risks !== undefined ? { risks } : {})
+    } as T;
+  }
   const rawPlan = typeof plan === 'string' ? plan.trim() : '';
   const artifactLabel = _sanitizeCompactionLabel(planPath);
-  const compactPlan = rawPlan.length > 220
-    ? `${rawPlan.slice(0, 200).trimEnd()}... (full plan in ${artifactLabel})`
-    : rawPlan;
-  return { ...rest, ...(compactPlan ? { plan: compactPlan } : {}) } as T;
+  const compactPlan = rawPlan.length > 90 ? `${rawPlan.slice(0, 80).trimEnd()}... (in ${artifactLabel})` : rawPlan;
+  return { ...rest, ...(compactOpts !== undefined ? { options: compactOpts } : {}), ...(compactPlan ? { plan: compactPlan } : {}) } as T;
 }
 
 export function compactTodosForEnvelope(todos: unknown): unknown {
@@ -247,12 +264,29 @@ export function compactTodosForEnvelope(todos: unknown): unknown {
   return todos.map((item) => {
     if (!item || typeof item !== 'object') return item;
     const t = item as Record<string, unknown>;
+    const raw = String(t.content || t.task || '');
+    return { id: t.id, content: raw.length > 72 ? `${raw.slice(0, 69)}...` : raw, agent: t.agent || 'agent', status: t.status || 'pending' };
+  });
+}
+
+export function compactTasksForEnvelope(tasks: unknown): unknown {
+  if (!Array.isArray(tasks)) return [];
+  return tasks.map((t) => {
+    if (!t || typeof t !== 'object') return t;
+    const item = t as Record<string, unknown>;
+    return { id: item.id, agent: item.agent || 'agent', status: item.status || 'pending' };
+  });
+}
+
+export function compactCompletedWorkForEnvelope(work: Array<{ id?: unknown; agent?: unknown; task?: unknown; summary?: unknown; files_modified?: unknown }>): unknown[] {
+  return work.map((w) => {
+    const t = String(w.task || '');
+    const s = String(w.summary || '');
     return {
-      id: t.id,
-      content: t.content || t.task || '',
-      agent: t.agent || 'agent',
-      status: t.status || 'pending',
-      priority: t.priority || 'medium'
+      id: w.id, agent: w.agent,
+      task: t.length > 120 ? `${t.slice(0, 117)}...` : t,
+      summary: s.length > 140 ? `${s.slice(0, 137)}...` : s,
+      ...(Array.isArray(w.files_modified) && w.files_modified.length > 0 ? { files_modified: w.files_modified } : {})
     };
   });
 }
@@ -507,8 +541,22 @@ function _buildGate1MarkdownLines(
   return lines;
 }
 
-function _buildGate2MarkdownLines(data: NormalizedGatePreview): string[] {
+function _buildGate2MarkdownLines(data: NormalizedGatePreview, options: { summaryOnly?: boolean } = {}): string[] {
   const confLabel = data.confidence !== null ? `${data.confidence}%` : 'unrecorded';
+  if (options.summaryOnly) {
+    const workList = data.completedWork.length === 0 ? 'none' : data.completedWork.slice(0, 8).map((w) => `@${w.agent || 'agent'} ${w.id || 'task'}`).join(', ');
+    const filesList = data.modifiedFiles.length === 0 ? 'none' : data.modifiedFiles.slice(0, 12).map((f) => `\`${f}\``).join(', ');
+    const evList = data.validationEvidence.length === 0 ? 'none recorded' : data.validationEvidence.slice(0, 8).map((ev) => `${ev.task_id}: ${_formatEvidenceChecks(ev)}`).join('; ');
+    const riskList = data.risks.length === 0 ? 'none' : data.risks.slice(0, 6).join('; ');
+    return [
+      `### ${data.heading}`,
+      `- **Confidence:** ${confLabel}${data.reportPath ? ` | **Report:** \`${data.reportPath}\`` : ''}`,
+      `- **Work (${data.completedWork.length}):** ${workList}`,
+      `- **Files (${data.modifiedFiles.length}):** ${filesList}`,
+      `- **Checks:** ${evList}`,
+      `- **Risks:** ${riskList}`
+    ];
+  }
   const lines: string[] = [
     `### ${data.heading}`,
     '',
@@ -562,7 +610,7 @@ export function buildGatePreviewMarkdown(
 ): string {
   const data = _normalizeGatePreview(prompt);
   const lines = data.isGate2
-    ? _buildGate2MarkdownLines(data)
+    ? _buildGate2MarkdownLines(data, { summaryOnly: options.summaryOnly })
     : _buildGate1MarkdownLines(data, { summaryOnly: options.summaryOnly });
   if (options.webPickerUrl) {
     lines.push('', `- **Web picker:** ${options.webPickerUrl}`);
@@ -577,7 +625,7 @@ export function buildGatePreviewMarkdown(
  */
 export function buildAskQuestionPreview(
   prompt: HitlGatePromptLike,
-  options: { webPickerUrl?: string } = {}
+  options: { webPickerUrl?: string; summaryOnly?: boolean } = {}
 ): string {
   const data = _normalizeGatePreview(prompt);
   const markdown = buildGatePreviewMarkdown(prompt, options);

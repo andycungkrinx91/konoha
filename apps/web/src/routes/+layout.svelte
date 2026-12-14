@@ -22,17 +22,19 @@
     NinjaLoader,
     NinjaCompanionStage,
     AnimatedNinjaSprite,
+    StarRepoFooter,
     getNavSections,
     isNavItemActive,
     getNinjasForRoute
   } from '#lib/shared/ui/index.ts';
   import { Login } from '#lib/features/auth/index.ts';
+  import VaultHitlToast from '#lib/features/vault/VaultHitlToast.svelte';
 
   let { children } = $props();
 
   registerViewTransitions(onNavigate);
 
-  let health = $state({ status: 'checking', port: 1404, version: '2.2.32' });
+  let health = $state({ status: 'checking', port: 1404, version: '2.2.33' });
   let yoloMode = $state(false);
   let yoloLoading = $state(false);
 
@@ -188,6 +190,17 @@
       };
       eventSource.addEventListener('sdlc_tasks_updated', forwardSdlcEvent('sdlc_tasks_updated'));
       eventSource.addEventListener('sdlc_updated', forwardSdlcEvent('sdlc_updated'));
+      const forwardVaultEvent = (sseName: string, windowEventName: string) => (e: MessageEvent) => {
+        try {
+          const payload = e.data ? JSON.parse(e.data) : {};
+          window.dispatchEvent(new CustomEvent(windowEventName, { detail: payload }));
+        } catch (err) {
+          console.error(`[Layout SSE] Malformed ${sseName} payload:`, err);
+        }
+      };
+      eventSource.addEventListener('vault_updated', forwardVaultEvent('vault_updated', 'konoha:vault-updated'));
+      eventSource.addEventListener('vault_hitl_pending', forwardVaultEvent('vault_hitl_pending', 'konoha:vault-hitl-pending'));
+      eventSource.addEventListener('vault_hitl_resolved', forwardVaultEvent('vault_hitl_resolved', 'konoha:vault-hitl-resolved'));
     } catch (err) {
       console.error('[Layout SSE] Failed to initialize event stream:', err);
       uiState.isConnected = false;
@@ -375,6 +388,9 @@
           Andy Setiyawan
         </a>
       </div>
+      <div class="mt-2 pt-2 border-t" style="border-color: var(--am-line);">
+        <StarRepoFooter compact={true} />
+      </div>
     </div>
   </aside>
 
@@ -445,19 +461,17 @@
         </div>
       {/if}
 
-      {#if isCustomLayoutRoute}
-        <div class="w-full px-4 lg:px-8">
-          {@render children()}
-        </div>
-      {:else}
-        <div class="console-content-container mx-auto w-full">
-          {@render children()}
-        </div>
-      {/if}
+      <div class={isCustomLayoutRoute ? 'w-full px-4 lg:px-8' : 'console-content-container mx-auto w-full'}>
+        {@render children()}
+        <footer data-testid="konoha-ui-footer" class="mt-8 pt-4 border-t text-center" style="border-color: var(--am-line);">
+          <StarRepoFooter />
+        </footer>
+      </div>
     </div>
   </main>
 
   <BottomDock />
+  <VaultHitlToast />
   <ThemeSwitcher />
   <PasswordChangeModal />
 </div>

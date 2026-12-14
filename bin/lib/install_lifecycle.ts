@@ -8,7 +8,9 @@ const {
   backupAllDetectedClients,
   verifyBackupIntegrity,
   formatBackupSummaryLines,
-  restoreFromBackupSnapshot
+  restoreFromBackupSnapshot,
+  dbRecovery,
+  swallow
 } = require('@konoha/kernel');
 
 /** Everything the install lifecycle stages read from the caller. */
@@ -77,29 +79,99 @@ function executePreInstallBackup(options: InstallLifecycleOptions = {}) {
  * schema only; the app version lives in package.json and must never be written
  * here, or a schema bump and a release bump become indistinguishable.
  */
-function runTransactionalDatabaseMigration(options: InstallLifecycleOptions = {}) {
+export type TransactionalDbMigrationResult =
+  | {
+      ok: true;
+      schemaVersion: number;
+      expectedSchemaVersion: number;
+      appVersion: string;
+      dbPath: string;
+      recovered?: boolean;
+      recoveryNotice?: string;
+    }
+  | {
+      ok: false;
+      code?: string;
+      dbPath: string;
+      reason: string;
+      recoveryHint?: string;
+    };
+
+function runTransactionalDatabaseMigration(options: InstallLifecycleOptions = {}): TransactionalDbMigrationResult {
   const konohaRoot = options.konohaRoot || getKonohaRoot();
   fs.mkdirSync(konohaRoot, { recursive: true });
-  let conn: { prepare: (s: string) => { get: () => { user_version?: number } | undefined }; close: () => void } | null = null;
-  try {
-    const db = require('../../src/db');
-    const { CURRENT_SCHEMA_VERSION } = require('@konoha/kernel').dbSchemaFacade;
-    const targetDbPath = options.konohaRoot ? path.join(konohaRoot, 'konoha.db') : undefined;
-    conn = targetDbPath ? db.getDb(targetDbPath) : db.getDb();
-    db.setupSchema(conn);
-    const versionRow = conn!.prepare('PRAGMA user_version').get();
-    const schemaVersion = versionRow ? (versionRow.user_version || 0) : 0;
+  const db = require('../../src/db');
+  const { CURRENT_SCHEMA_VERSION } = require('@konoha/kernel').dbSchemaFacade;
+  const targetDbPath = options.konohaRoot ? path.join(konohaRoot, 'konoha.db') : undefined;
+  const resolvedDbPath = path.resolve(targetDbPath || db.DB_PATH);
+
+  const precheck = dbRecovery.recoverOrDiagnoseCorruptDb(resolvedDbPath);
+  if (!precheck.ok) {
     return {
-      ok: true,
-      schemaVersion,
-      expectedSchemaVersion: CURRENT_SCHEMA_VERSION,
-      appVersion: require(path.join(require('@konoha/kernel').resolvePackageRoot(__dirname), 'package.json')).version,
-      dbPath: targetDbPath || db.DB_PATH
+      ok: false,
+      code: precheck.code,
+      dbPath: precheck.dbPath,
+      reason: precheck.reason,
+      recoveryHint: precheck.recoveryHint
     };
+  }
+  let recovered = Boolean(precheck.recovered);
+  let recoveryNotice = precheck.recoveryNotice;
+  if (recovered && recoveryNotice) {
+    process.stderr.write(`[konoha db] ${recoveryNotice}\n`);
+  }
+
+  const openAndMigrate = (): TransactionalDbMigrationResult => {
+    let conn: { prepare: (s: string) => { get: () => { user_version?: number } | undefined }; close: () => void } | null = null;
+    try {
+      conn = targetDbPath ? db.getDb(targetDbPath) : db.getDb();
+      db.setupSchema(conn);
+      const versionRow = conn!.prepare('PRAGMA user_version').get();
+      const schemaVersion = versionRow ? (versionRow.user_version || 0) : 0;
+      return {
+        ok: true,
+        ...(recovered ? { recovered: true, recoveryNotice } : {}),
+        schemaVersion,
+        expectedSchemaVersion: CURRENT_SCHEMA_VERSION,
+        appVersion: require(path.join(require('@konoha/kernel').resolvePackageRoot(__dirname), 'package.json')).version,
+        dbPath: targetDbPath || db.DB_PATH
+      };
+    } finally {
+      try { if (conn) conn.close(); } catch (err) { swallow(err, 'install_lifecycle:openAndMigrate:close'); }
+    }
+  };
+
+  try {
+    return openAndMigrate();
   } catch (err) {
-    return { ok: false, reason: messageOf(err) };
-  } finally {
-    try { if (conn) conn.close(); } catch (_) { /* ignore */ }
+    if (!dbRecovery.isSqliteNotADbError(err)) {
+      return { ok: false, dbPath: resolvedDbPath, reason: messageOf(err) };
+    }
+    const rawMsg = messageOf(err);
+    const diag = dbRecovery.recoverOrDiagnoseCorruptDb(resolvedDbPath, rawMsg);
+    if (diag.ok && diag.recovered) {
+      recovered = true;
+      recoveryNotice = diag.recoveryNotice || `Recovered corrupted database from verified backup: ${resolvedDbPath}`;
+      process.stderr.write(`[konoha db] ${recoveryNotice}\n`);
+      try {
+        return openAndMigrate();
+      } catch (retryErr) {
+        return {
+          ok: false,
+          code: 'SQLITE_NOTADB',
+          dbPath: resolvedDbPath,
+          reason: messageOf(retryErr),
+          recoveryHint: dbRecovery.buildSqliteNotADbRecoveryHint(resolvedDbPath)
+        };
+      }
+    }
+    return {
+      ok: false,
+      code: 'SQLITE_NOTADB',
+      dbPath: resolvedDbPath,
+      reason: diag.ok ? rawMsg : diag.reason,
+      recoveryHint: diag.ok ? dbRecovery.buildSqliteNotADbRecoveryHint(resolvedDbPath) : diag.recoveryHint
+    };
   }
 }
 
@@ -108,7 +180,14 @@ async function runEmbedAndMigrationStage(options: InstallLifecycleOptions = {}) 
 
   const dbMig = runTransactionalDatabaseMigration({ konohaRoot });
   if (!dbMig.ok) {
-    return { ok: false, stage: 'db_migration', reason: dbMig.reason };
+    return {
+      ok: false,
+      stage: 'db_migration',
+      ...(dbMig.code ? { code: dbMig.code } : {}),
+      ...(dbMig.dbPath ? { dbPath: dbMig.dbPath } : {}),
+      reason: dbMig.reason,
+      ...(dbMig.recoveryHint ? { recoveryHint: dbMig.recoveryHint } : {})
+    };
   }
 
   const migrate = require('../../src/migrate');
@@ -127,6 +206,18 @@ async function runEmbedAndMigrationStage(options: InstallLifecycleOptions = {}) 
     });
   } catch (err) {
     return { ok: false, stage: 'embed', reason: messageOf(err), dbMigration: dbMig };
+  }
+
+  if (result && result.ok === false && result.code === 'SQLITE_NOTADB') {
+    return {
+      ok: false,
+      stage: 'db_migration',
+      code: result.code,
+      dbPath: result.dbPath,
+      reason: result.reason,
+      recoveryHint: result.recoveryHint,
+      dbMigration: dbMig
+    };
   }
 
   if (result && result.ok === false && !skipEmbeddings) {

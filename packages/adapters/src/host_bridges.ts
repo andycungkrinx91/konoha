@@ -19,7 +19,7 @@ export interface WorkflowGatesHost {
   getPendingGateSummary?: () => Record<string, unknown> | null;
   listPendingGates?: () => unknown[];
   resolvePendingGate?: (gateId: string, resolution: unknown) => Promise<unknown>;
-  buildPendingGatePayload?: (opts: { resolvedTaskDir: string; taskId: string }) => { gate: string; [key: string]: unknown } | null;
+  buildPendingGatePayload?: (opts: { resolvedTaskDir: string; taskId: string; compact?: boolean }) => { gate: string; [key: string]: unknown } | null;
   parseGateChoice?: (choiceText: string, fallback?: string) => unknown;
   applyGate1Choice?: (choice: unknown, status: unknown, resolvedDir: string, sdlcManager: unknown) => { ok?: boolean; error?: string } | null;
   applyGate2Choice?: (choice: unknown, status: unknown, resolvedDir: string, sdlcManager: unknown) => { ok?: boolean; error?: string } | null;

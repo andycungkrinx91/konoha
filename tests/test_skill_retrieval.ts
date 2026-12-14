@@ -62,7 +62,7 @@ async function runSkillTopK(): Promise<void> {
   }
 }
 
-const EXPECTED_INVARIANT_COUNT = 36;
+const EXPECTED_INVARIANT_COUNT = 37;
 const ENTRY_BUDGET_BYTES = 10000;
 
 function extractPointers(text: string): string[] {
@@ -147,6 +147,7 @@ function runSkillRetrievalPrecedence(): void {
   const prevWsRoot = typeof runtimeState.getWorkspaceRoot === 'function' ? runtimeState.getWorkspaceRoot() : null;
   db.DB_PATH = testDbPath;
   server.DB_PATH = testDbPath;
+  runtimeState.setWorkspaceRoot(QA_ROOT);
 
   const { getSkill, findSkill, listSkills } = require('../dist/src/mcp/skills');
   const { setupSchema } = require('@konoha/kernel').dbSchemaFacade;
@@ -398,6 +399,151 @@ function runSkillUriResolution(): void {
   }
 }
 
+async function runPhase2SkillSelectionRegressions(): Promise<void> {
+  console.log('\n=== 6. Phase 2 Skill Selection, Hybrid Dispatch & Autoload Regressions ===');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-phase2-skills-'));
+  const testDbPath = path.join(tmpDir, 'phase2_skills.db');
+  const prevDbPath = db.DB_PATH;
+  const prevServerDb = server.DB_PATH;
+  const prevSemEnv = process.env.KONOHA_SEMANTIC_SEARCH;
+  const runtimeState = require('../dist/src/mcp/runtime_state');
+  const prevWsRoot = typeof runtimeState.getWorkspaceRoot === 'function' ? runtimeState.getWorkspaceRoot() : null;
+  db.DB_PATH = testDbPath;
+  server.DB_PATH = testDbPath;
+  runtimeState.setWorkspaceRoot(tmpDir);
+
+  const { findSkill, findSkillAsync, clearSkillQueryCache } = require('../dist/src/mcp/skills');
+  const { selectAutoloadSkills } = require('../dist/src/mcp/skills_retrieval');
+  const { executeTool } = require('../dist/src/mcp/tool_dispatch');
+  const { runSannin } = require('../dist/src/mcp/workflow_sannin');
+  const { setupSchema } = require('@konoha/kernel').dbSchemaFacade;
+
+  const conn = db.getDb(testDbPath);
+  try {
+    setupSchema(conn);
+    const ins = conn.prepare(`
+      INSERT OR REPLACE INTO skills (name, skill_name, type, tags, content, byte_size, line_count, file_path)
+      VALUES (?, ?, ?, ?, ?, ?, 4, ?)
+    `);
+    const rows: Array<[string, string, string, string, string]> = [
+      ['i-have-adhd', 'i-have-adhd', 'skill', 'adhd, pacing, step, response', '# I Have ADHD\nStep list rule agent action response error fix bug properly.'],
+      ['antislop', 'antislop', 'skill', 'antislop, rules, hygiene', '# AntiSlop\nRules for agent response quality, bug check, and error hygiene.'],
+      ['antislop-code', 'antislop-code', 'skill', 'antislop, comments, hygiene', '# AntiSlop Code\nCode comment hygiene rules.'],
+      ['tokubetsu-jonin-skill', 'tokubetsu-jonin-skill', 'skill', 'docs, technical writing, readme', '# Tokubetsu Jonin\nTechnical documentation, API guide, and routing notes for docs.'],
+      ['jonin-skill', 'jonin-skill', 'skill', 'jonin, frontend, svelte, ui', '# Jonin UI\nFrontend UI engineering for SvelteKit, Next.js, and Tailwind.'],
+      ['sannin-skill', 'sannin-skill', 'skill', 'sannin, delegation, routing, orchestrator', '# Sannin Router\nTask triage, sannin delegation, routing rules, and subagent orchestration.'],
+      ['konoha', 'konoha', 'skill', 'konoha, contract, delegation, routing', '# Konoha Runtime\nRuntime contract for sannin delegation routing and MCP tool execution.'],
+      ['anbu-skill', 'anbu-skill', 'skill', 'anbu, backend, devops, bugfix', '# Anbu Backend\nBackend services, API endpoints, bug fixing, and infrastructure automation.'],
+      ['typescript-expert', 'typescript-expert', 'reference', 'typescript, strict, types, api', '# TypeScript Expert\nTypeScript 5.8 strict mode, generics, and type-safe backend API design.'],
+      ['js-backend-expert', 'js-backend-expert', 'reference', 'nodejs, typescript, backend, api, sqlite', '# JS Backend Expert\nNode.js and TypeScript backend API architecture with SQLite, Fastify, and Hono.'],
+      ['ci-cd-devops-architect', 'ci-cd-devops-architect', 'reference', 'terraform, kubernetes, deployment, ci-cd', '# CI/CD DevOps Architect\nTerraform infrastructure as code, Kubernetes deployment manifests, and Helm pipelines.']
+    ];
+    for (const [name, skillName, type, tags, content] of rows) {
+      ins.run(name, skillName, type, tags, content, content.length, `/tmp/phase2/${name}.md`);
+    }
+    conn.prepare('INSERT OR REPLACE INTO agents (name, delegation_keywords, skills) VALUES (?, ?, ?)').run(
+      'anbu',
+      'backend, bug, sqlite, typescript, api, routing, delegation',
+      JSON.stringify(['anbu-skill', 'i-have-adhd', 'antislop', 'antislop-code'])
+    );
+    clearSkillQueryCache();
+
+    const routingOut = JSON.parse(findSkill('sannin delegation routing bug', 3));
+    const routingNames = (routingOut.results || []).map((r: { name: string }) => r.name);
+    assert.strictEqual(routingNames[0], 'sannin-skill', `Expected sannin-skill #1, got ${routingNames.join(', ')}`);
+    assert.ok(!routingNames.includes('i-have-adhd'), `findSkill must not return i-have-adhd for routing bug: ${routingNames.join(', ')}`);
+
+    const tsOut = JSON.parse(findSkill('typescript backend api sqlite', 3));
+    const tsNames = (tsOut.results || []).map((r: { name: string }) => r.name);
+    assert.ok(tsNames.includes('js-backend-expert') && tsNames.includes('typescript-expert'), `Expected reference skills in top 3: ${tsNames.join(', ')}`);
+
+    const devopsOut = JSON.parse(findSkill('terraform kubernetes deployment', 3));
+    assert.strictEqual(devopsOut.results?.[0]?.name, 'ci-cd-devops-architect');
+
+    assert.strictEqual(JSON.parse(findSkill('i-have-adhd', 3)).results?.[0]?.name, 'i-have-adhd');
+    assert.strictEqual(JSON.parse(findSkill('antislop', 3)).results?.[0]?.name, 'antislop');
+
+    clearSkillQueryCache();
+    const asyncOut = JSON.parse(await findSkillAsync('typescript backend api sqlite', 3));
+    const asyncNames = (asyncOut.results || []).map((r: { name: string }) => r.name);
+    assert.ok(asyncNames.includes('js-backend-expert') && asyncNames.includes('typescript-expert'), `findSkillAsync must return domain references: ${asyncNames.join(', ')}`);
+    assert.ok(Number(asyncOut.results?.[0]?.estimated_tokens || 0) > 0, 'findSkillAsync must hydrate content for token estimates');
+
+    const dispatchOut = JSON.parse(await executeTool('find_skill', { keyword: 'terraform kubernetes deployment', limit: 3 }));
+    assert.strictEqual(dispatchOut.results?.[0]?.name, 'ci-cd-devops-architect', 'executeTool async dispatch must reach findSkillAsync');
+
+    process.env.KONOHA_SEMANTIC_SEARCH = '0';
+    clearSkillQueryCache();
+    const degradedOut = JSON.parse(await findSkillAsync('terraform kubernetes deployment', 3));
+    assert.strictEqual(degradedOut.results?.[0]?.name, 'ci-cd-devops-architect', 'findSkillAsync must degrade cleanly when semantic search/ONNX is disabled');
+
+    const kernelResolved = require.resolve('@konoha/kernel');
+    const kernelMod = require.cache[kernelResolved];
+    const origKernelExports = kernelMod ? kernelMod.exports : vectorSearch;
+    if (kernelMod) {
+      kernelMod.exports = { ...origKernelExports, findSkillHybrid: async () => { throw new Error('simulated ONNX unavailable'); } };
+    }
+    process.env.KONOHA_SEMANTIC_SEARCH = '1';
+    clearSkillQueryCache();
+    try {
+      const fallbackOut = JSON.parse(await findSkillAsync('sannin delegation routing bug', 3));
+      assert.strictEqual(fallbackOut.results?.[0]?.name, 'sannin-skill', 'findSkillAsync must fall back cleanly if findSkillHybrid throws');
+    } finally {
+      if (kernelMod) kernelMod.exports = origKernelExports;
+    }
+
+    const autoBackend = selectAutoloadSkills('Build a TypeScript backend REST API with SQLite', conn, 3, 'anbu');
+    assert.ok(
+      autoBackend.includes('js-backend-expert') || autoBackend.includes('typescript-expert'),
+      `selectAutoloadSkills must match reference domain skills: ${autoBackend.join(', ')}`
+    );
+    for (const forbidden of ['i-have-adhd', 'antislop', 'antislop-code', 'tokubetsu-jonin-skill', 'jonin-skill', 'sannin-skill']) {
+      assert.strictEqual(autoBackend.includes(forbidden), false, `selectAutoloadSkills for anbu must exclude ${forbidden}: ${autoBackend.join(', ')}`);
+    }
+
+    const autoDevops = selectAutoloadSkills('Deploy Terraform modules to Kubernetes production cluster', conn, 3, 'anbu');
+    assert.ok(autoDevops.includes('ci-cd-devops-architect'), `selectAutoloadSkills must match ci-cd-devops-architect: ${autoDevops.join(', ')}`);
+
+    // M14: 2-char domain tokens (UI, 3D, Go, DB, CI, QA) and Unicode non-Latin tokens
+    const { selectAutoloadSkills: selectAutoloadDirect } = require('../dist/src/mcp/skills_autoload');
+    conn.prepare(`
+      INSERT OR REPLACE INTO skills (name, skill_name, type, tags, content, byte_size, line_count, file_path)
+      VALUES (?, ?, 'reference', ?, ?, 120, 4, ?)
+    `).run('go-db-ui-ref', 'go-db-ui-ref', 'go,db,ui', '# Go DB UI\nGo microservice DB and UI patterns.', '/tmp/mock/go-db-ui.md');
+    conn.prepare(`
+      INSERT OR REPLACE INTO skills (name, skill_name, type, tags, content, byte_size, line_count, file_path)
+      VALUES (?, ?, 'reference', ?, ?, 120, 4, ?)
+    `).run('unicode-cjk-ref', 'unicode-cjk-ref', '設計,データベース', '# データベース設計\n日本語データベーススキーマ設計ガイド。', '/tmp/mock/cjk.md');
+    try {
+      const twoCharOut = selectAutoloadDirect('UI Go DB', conn, 3, 'anbu');
+      assert.ok(twoCharOut.includes('go-db-ui-ref'), `M14: 2-char tokens must autoload go-db-ui-ref: ${twoCharOut.join(', ')}`);
+      const cjkOut = selectAutoloadDirect('データベース 設計', conn, 3, 'anbu');
+      assert.ok(cjkOut.includes('unicode-cjk-ref'), `M14: Unicode CJK tokens must autoload unicode-cjk-ref: ${cjkOut.join(', ')}`);
+    } finally {
+      conn.prepare("DELETE FROM skills WHERE name IN ('go-db-ui-ref', 'unicode-cjk-ref')").run();
+    }
+
+    const sanninTaskDir = path.join(tmpDir, 'sannin_task');
+    fs.mkdirSync(sanninTaskDir, { recursive: true });
+    const sanninRes = JSON.parse(runSannin('Fix the backend sqlite typescript api bug', sanninTaskDir));
+    const routed = sanninRes.skills || [];
+    for (const disc of ['i-have-adhd', 'antislop', 'antislop-code', 'tokubetsu-jonin-skill', 'jonin-skill']) {
+      assert.strictEqual(routed.includes(disc), false, `runSannin routedSkills must exclude ${disc}: ${routed.join(', ')}`);
+    }
+    console.log('  ✓ Phase 2 skill selection, findSkillAsync fallback, autoload, and sannin routing regressions passed');
+  } finally {
+    if (prevSemEnv === undefined) delete process.env.KONOHA_SEMANTIC_SEARCH;
+    else process.env.KONOHA_SEMANTIC_SEARCH = prevSemEnv;
+    if (prevWsRoot) runtimeState.setWorkspaceRoot(prevWsRoot);
+    clearSkillQueryCache();
+    conn.close();
+    if (typeof db.closePooledConnections === 'function') db.closePooledConnections(testDbPath);
+    db.DB_PATH = prevDbPath;
+    server.DB_PATH = prevServerDb;
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true, maxRetries: 10 });
+  }
+}
+
 async function run(): Promise<void> {
   console.log('Running test_skill_retrieval merged suite...');
   await runSkillTopK();
@@ -405,6 +551,73 @@ async function run(): Promise<void> {
   runSkillRetrievalPrecedence();
   await runSkillResolution();
   runSkillUriResolution();
+  await runPhase2SkillSelectionRegressions();
+
+  // H14/H15/M13/L8/L6 hook & session runtime regressions
+  const { spawnSync } = require('node:child_process');
+  const wfRemPath = path.join(ROOT, 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js');
+  const tmpHookHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-p3-hooks-'));
+  const prevKonohaHome = process.env.KONOHA_HOME;
+  process.env.KONOHA_HOME = tmpHookHome;
+  try {
+    for (const stdinText of ['', '{not-valid-json']) {
+      const res = spawnSync(process.execPath, [wfRemPath], {
+        input: stdinText, encoding: 'utf8',
+        env: { ...process.env, KONOHA_HOME: tmpHookHome, KONOHA_MANAGED_CONTEXT: '', KONOHA_TASK_ID: '', KONOHA_ACTIVE_SESSION: '' }
+      });
+      assert.strictEqual(res.status, 0);
+      assert.strictEqual(res.stdout.trim(), '', `H14: expected empty stdout for ${JSON.stringify(stdinText)}`);
+    }
+    const activeSessionsMod = require(path.join(ROOT, 'packages', 'domain', 'dist', 'workflow', 'sannin-orchestrator', 'active_sessions.js'));
+    const proj = path.join(tmpHookHome, 'proj');
+    const tOld = path.join(tmpHookHome, 'tmp', 'cursor', 'p', 's1', 'scratch', 'tasks', 't_old');
+    const tNew = path.join(tmpHookHome, 'tmp', 'cursor', 'p', 's1', 'scratch', 'tasks', 't_new');
+    const tOtherSid = path.join(tmpHookHome, 'tmp', 'cursor', 'p', 's2', 'scratch', 'tasks', 't_other');
+    for (const td of [tOld, tNew, tOtherSid]) {
+      fs.mkdirSync(td, { recursive: true });
+      fs.writeFileSync(path.join(td, 'status.json'), JSON.stringify({ task_id: path.basename(td), phase: 'execute', status: 'active' }), 'utf8');
+    }
+    activeSessionsMod.upsertActiveWorkflowSession({ taskDir: tOld, client: 'cursor', projectPath: proj, sessionId: 'sid-1', phase: 'execute', status: 'active' });
+    activeSessionsMod.upsertActiveWorkflowSession({ taskDir: tNew, client: 'cursor', projectPath: proj, sessionId: 'sid-1', phase: 'verify', status: 'active' });
+    activeSessionsMod.upsertActiveWorkflowSession({ client: 'cursor', projectPath: proj, sessionId: 'sid-1', explicitKonoha: true, preserveWorkflowFieldsIfPresent: true });
+    activeSessionsMod.upsertActiveWorkflowSession({ taskDir: tOtherSid, client: 'cursor', projectPath: proj, sessionId: '', phase: 'plan_approval', status: 'awaiting_human', awaitingHuman: true });
+    const activeFile = activeSessionsMod.resolveActiveSessionsPath();
+    const storePost = JSON.parse(fs.readFileSync(activeFile, 'utf8'));
+    assert.strictEqual(storePost.sessions[`task:${activeSessionsMod.normalizeSessionProjectPath(tNew)}`].explicit_konoha, true, 'H15: explicit_konoha preserved');
+    storePost.sessions[`task:${activeSessionsMod.normalizeSessionProjectPath(tOld)}`].updated_at = Date.now() - 50000;
+    storePost.sessions[`task:${activeSessionsMod.normalizeSessionProjectPath(tOtherSid)}`].updated_at = Date.now() + 1000;
+    fs.writeFileSync(activeFile, JSON.stringify(storePost), 'utf8');
+    activeSessionsMod.resolveWorkflowReminderOutput({ projectPath: proj, sessionId: 'sid-1', client: 'cursor', fullReminder: '[konoha] FULL', forceCompactOrResume: false });
+    const storeAfter = JSON.parse(fs.readFileSync(activeFile, 'utf8'));
+    assert.strictEqual(storeAfter.sessions[`task:${activeSessionsMod.normalizeSessionProjectPath(tNew)}`].reminder_emitted_turn, 1, 'H15: exact session_id + newest updated_at');
+
+    const { buildOpenCodePluginSource } = require('../dist/src/opencode_plugin_template');
+    const ocSrc = buildOpenCodePluginSource();
+    assert.ok(ocSrc.indexOf('ACTIVE WORKFLOW ENFORCEMENT') > 0 && ocSrc.indexOf('ACTIVE WORKFLOW ENFORCEMENT') < ocSrc.indexOf('konohaConsumeLiveReminder'), 'M13: prefix check precedes consume');
+    const { buildWorkflowHookHelperSource } = require('@konoha/primitives');
+    const hookSrc = buildWorkflowHookHelperSource();
+    assert.ok(hookSrc.includes("(sid || normClient || 'default')") && hookSrc.includes("konohaFindActiveWorkflow(cwd, sessionId, '', client, loaded)"), 'L8: single read + normClient key');
+
+    const runtimeDir = path.join(tmpHookHome, 'runtime');
+    fs.mkdirSync(runtimeDir, { recursive: true });
+    const stateFile = path.join(runtimeDir, 'prompt_hook_state.json');
+    const staleT = path.join(tmpHookHome, 'stale.jsonl');
+    const freshT = path.join(tmpHookHome, 'fresh.jsonl');
+    fs.writeFileSync(staleT, JSON.stringify({ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: 'hi' }) + '\n', 'utf8');
+    fs.writeFileSync(freshT, JSON.stringify({ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: '/konoha go' }) + '\n', 'utf8');
+    fs.writeFileSync(stateFile, JSON.stringify({ [staleT]: { count: 1, updatedAt: Date.now() - 48 * 60 * 60 * 1000 } }), 'utf8');
+    const phRes = spawnSync(process.execPath, [path.join(ROOT, 'dist', 'src', 'prompt_hook.js')], {
+      input: JSON.stringify({ transcriptPath: freshT }), encoding: 'utf8', env: { ...process.env, KONOHA_HOME: tmpHookHome }
+    });
+    assert.strictEqual(phRes.status, 0);
+    const pruned = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    assert.strictEqual(pruned[staleT], undefined, 'L6: stale transcript pruned');
+    assert.ok(pruned[freshT], 'L6: fresh transcript retained');
+  } finally {
+    if (prevKonohaHome === undefined) delete process.env.KONOHA_HOME;
+    else process.env.KONOHA_HOME = prevKonohaHome;
+    rmSyncWithRetry(tmpHookHome, { recursive: true, force: true, maxRetries: 10 });
+  }
   console.log('\nAll test_skill_retrieval tests passed cleanly!');
 }
 
@@ -417,6 +630,12 @@ if (require.main === module) {
 
 module.exports = {
   run,
+  runSkillTopK,
+  runSkillPointerBudget,
+  runSkillRetrievalPrecedence,
+  runSkillResolution,
+  runSkillUriResolution,
+  runPhase2SkillSelectionRegressions,
   pointers: extractPointers,
   extractInvariantRuleNumbers,
   EXPECTED_INVARIANT_COUNT

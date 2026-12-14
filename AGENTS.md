@@ -17,7 +17,7 @@ NEVER run destructive commands (`rm -rf`, `DROP`, `git reset`) or view secrets (
 - **Tests**: `pnpm test:parallel` (host-isolated) or `pnpm test:sandbox` (container).
 
 <!-- KONOHA-CONTRACT-START -->
-## Konoha runtime contract (2.2.32)
+## Konoha runtime contract (2.2.33)
 main agent on Antigravity IDE/CLI.
 - **Scope**: activate on `/konoha` or `/@<ninja>` (sticky in session); else normal assistant.
 - **Konoha is mandatory**: `find_skill`/`get_skill`; no raw cat/grep.
@@ -33,4 +33,4 @@ main agent on Antigravity IDE/CLI.
 <!-- KONOHA-CONTRACT-END -->
 <!-- KONOHA-END -->
 
-CI test timeout is fixed at 3600 s; never change it (see `docs/ARCHITECTURE.md`).
+Fixed timeouts (docs/ARCHITECTURE.md): CI 3600s; Embed/Migrate 1800s; Installer 3600s.

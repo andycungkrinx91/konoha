@@ -79,7 +79,9 @@ async function testRouterProtocolInboxWorkerAndVault(ctx: AuditEnvContext): Prom
     // H6 worker env scrubbing + non-zero exit status via pollAndExecute
     process.env.KONOHA_MASTER_KEY = 'secret-master-v3-only';
     process.env.KONOHA_VAULT_KEY_PATH = '/tmp/secret-vault-key-path';
-    const envPrompt = process.platform === 'win32' ? '/sh set' : '/sh env';
+    const envPrompt = process.platform === 'win32'
+      ? '/sh echo PATH=%PATH%& if defined KONOHA_MASTER_KEY (echo KONOHA_MASTER_KEY=%KONOHA_MASTER_KEY%) else (echo KONOHA_MASTER_KEY=)& if defined KONOHA_VAULT_KEY_PATH (echo KONOHA_VAULT_KEY_PATH=%KONOHA_VAULT_KEY_PATH%) else (echo KONOHA_VAULT_KEY_PATH=)'
+      : '/sh printf "PATH=%s\\nKONOHA_MASTER_KEY=%s\\nKONOHA_VAULT_KEY_PATH=%s\\n" "$PATH" "${KONOHA_MASTER_KEY:-}" "${KONOHA_VAULT_KEY_PATH:-}"';
     const queuedEnv = inbox.enqueuePrompt({
       prompt: envPrompt,
       session_id: 'worker_env_test',
@@ -89,9 +91,9 @@ async function testRouterProtocolInboxWorkerAndVault(ctx: AuditEnvContext): Prom
     const fetchedEnv = inbox.getPromptById(queuedEnv.id);
     assert.strictEqual(fetchedEnv.status, 'completed');
     const envSummary = String(fetchedEnv.result_summary || '');
-    assert.ok(/^PATH=/im.test(envSummary), 'worker env output must include PATH');
-    assert.ok(!envSummary.includes('KONOHA_MASTER_KEY=') && !/^KONOHA_MASTER_KEY=/im.test(envSummary));
-    assert.ok(!envSummary.includes('KONOHA_VAULT_KEY_PATH=') && !/^KONOHA_VAULT_KEY_PATH=/im.test(envSummary));
+    assert.ok(/^PATH=.+/im.test(envSummary), 'worker env output must include non-empty PATH');
+    assert.ok(!envSummary.includes('secret-master-v3-only') && !/^KONOHA_MASTER_KEY=.+/im.test(envSummary));
+    assert.ok(!envSummary.includes('/tmp/secret-vault-key-path') && !/^KONOHA_VAULT_KEY_PATH=.+/im.test(envSummary));
 
     const queuedFail = inbox.enqueuePrompt({ prompt: '/sh exit 7', session_id: 'worker_fail_test', workspace_root: os.tmpdir() });
     await worker.pollAndExecute();

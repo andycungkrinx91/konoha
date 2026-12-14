@@ -63,6 +63,17 @@ Required audit scope:
   - Record what was actually inspected and leave unrelated documents or assets untouched without claiming they were audited.
   - Regenerate skill mirrors only through `node scripts/sync_skills.ts` (`pnpm sync:skills`) after editing the canonical `src/templates/skills/` source.
 
+### Rule 6 — Mandatory Cross-Platform Local CI Gate Before Push/Delivery
+Before any delivery verdict or owner-authorized push, run host-aware cross-platform verification across static checks and every CI leg this host can actually provide:
+- **Preflight first**: Run `rtk node scripts/sandbox_preflight.ts` to probe actual tool and Docker daemon reachability (`docker info`), `/dev/kvm`, and RAM/disk against `docker/windows-vm/compose.yml` (`8 GB` RAM / `64G` disk) and `dockur/macos` (`4 GB` RAM floor). Never report an unavailable or daemon-stopped leg as `AVAILABLE`.
+- **Static & parity checks**: Run `pnpm build:ts`, `pnpm build:web`, `pnpm lint`, `pnpm typecheck`, `pnpm check:layers`, `pnpm sync:skills` (followed by `rtk node tests/test_client_skills_sync.ts` when skills change), `rtk node scripts/generate_benchmark.ts --check`, and `rtk npx aislop scan --changes` (scan-only, 100/100).
+- **Available OS legs** (never hide or fake an unavailable leg):
+  1. **Linux**: `pnpm test:sandbox` (Docker default; `KONOHA_SANDBOX_RUNTIME=container` on Apple silicon) and/or `pnpm ci:act` / `pnpm ci:act:shard` (`act` Ubuntu runner).
+  2. **Windows**: `docker/windows-vm/compose.yml` (`dockur/windows`, `8 GB` RAM / `64G` disk) with `docker/windows-vm/oem/run-ci.cmd` (or `retest.cmd` scoped to affected suites; full run via `scripts/windows-ci.ps1`).
+  3. **macOS**: native macOS (`CI=true pnpm test` / `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox`), `dockur/macos` (`4 GB` RAM floor), or the documented symlinked-`HOME` proxy from `docs/CI.md` when hardware or RAM blocks a native macOS kernel.
+- **Truthful reporting**: Record any leg the host cannot provide as `BLOCKED`, `UNAVAILABLE`, or `proxy-verified` with its exact reason — never claim a native pass from a proxy or Linux container. Whenever the repository owner pushes to a remote, verify all 3 OS legs in GitHub Actions (`.github/workflows/cross-platform.yml`).
+- Never modify `.git/hooks/pre-push` to enforce this rule, and never push or publish (Rule 1).
+
 <!-- KONOHA-START -->
 # AGENTS.md — Multi-Agent Team Configuration
 
@@ -81,7 +92,7 @@ Required audit scope:
 NEVER run destructive commands (`rm -rf`, `DROP`, `git reset`) or view secrets (`.env*`).
 
 <!-- KONOHA-CONTRACT-START -->
-## Konoha runtime contract (2.2.32)
+## Konoha runtime contract (2.2.33)
 main agent on Antigravity IDE/CLI.
 - **Scope**: activate on `/konoha` or `/@<ninja>` (sticky in session); else normal assistant.
 - **Konoha is mandatory**: `find_skill`/`get_skill`; no raw cat/grep.

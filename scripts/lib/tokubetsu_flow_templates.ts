@@ -287,7 +287,7 @@ function generateOrchestrationHtml() {
   const H = 675;
 
   const header = renderHeader(W, 'KONOHA MCP ORCHESTRATION & EXECUTION FLOW', `LangGraph.js StateGraph Engine · Per-Turn Token Budget Governor & Circuit Breaker · v${PKG_VERSION}`, { text: '60–90% TOKEN SAVINGS', col: C.azure });
-  const footer = renderFooter(W, H, '58 canonical MCP tools · 9 specialist ninjas · LangGraph.js Cyclic StateGraph · Turn Budget Governor · Gate 1 & Gate 2 HITL Pickers');
+  const footer = renderFooter(W, H, '60 canonical MCP tools · 9 specialist ninjas · LangGraph.js Cyclic StateGraph · Turn Budget Governor · Gate 1 & Gate 2 HITL Pickers');
 
   const cards = [
     renderCard([40, 95, 180, 56], C.azure, 'USER PROMPT', 'user · resume prompt'),

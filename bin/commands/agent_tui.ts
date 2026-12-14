@@ -7,7 +7,8 @@ const {
   NINJA_THEME,
   RASENGAN_THEME,
   getVisualLength,
-  padEndVisual
+  padEndVisual,
+  getStarFooterText
 } = require('../lib/format');
 
 /** One subagent row as the TUI lists and details it. */
@@ -79,7 +80,7 @@ function renderAgentListView(agents: TuiAgent[], selectedIndex: number): void {
     const cfg = sdlcManager.getProjectSdlcConfig(process.cwd());
     const modeLabel = cfg.hitl_mode === 'disabled' ? 'YOLO' : 'HITL';
     log(`  ${C.bold}Execution Mode:${C.reset} ${C.cyan}${modeLabel}${C.reset} ${C.dim}(hitl_mode=${cfg.hitl_mode}, press M to toggle)${C.reset}\n`);
-  } catch (_) { /* best effort */ }
+  } catch (err) { require('@konoha/kernel').swallow(err, 'agent_tui#readHitlMode'); }
 
   const headers = [' ', 'Subagent', 'Title', 'Active Skills'];
   const aligns = ['left', 'left', 'left', 'left'];
@@ -95,6 +96,7 @@ function renderAgentListView(agents: TuiAgent[], selectedIndex: number): void {
 
   drawTable(headers, widths, aligns, rows, rowColors, NINJA_THEME);
   log('');
+  log(`  ${getStarFooterText()}\n`);
 }
 
 function findLineSplitIndex(remaining: string, contentWidth: number): number {
@@ -192,6 +194,7 @@ function renderAgentDetailView(agent: TuiAgent): void {
   log(`    ${d}├${'─'.repeat(boxWidth)}┤${r}`);
   printMultiLineSection('Instructions:', String(agent.instructions ?? 'General instructions.'), boxWidth);
   log(`    ${d}└${'─'.repeat(boxWidth)}┘${r}\n`);
+  log(`  ${getStarFooterText()}\n`);
 }
 
 function setupRawStdin(): void {
@@ -234,7 +237,7 @@ function handleAgentTuiListKey(options: ListKeyOptions): boolean {
       const cur = sdlcManager.getProjectSdlcConfig(cwd);
       const next = cur.hitl_mode === 'disabled' ? 'enabled' : 'disabled';
       sdlcManager.setProjectSdlcConfig(cwd, { hitl_mode: next });
-    } catch (_) { /* best effort */ }
+    } catch (err) { require('@konoha/kernel').swallow(err, 'agent_tui#toggleHitlMode'); }
     return true;
   }
   if (key === '\u001b[A' || key === 'k') {
@@ -325,6 +328,7 @@ function renderSelectAgentStep(agents: TuiAgent[], agentIndex: number): void {
 
   drawTable(headers, widths, aligns, rows, rowColors, NINJA_THEME);
   log('');
+  log(`  ${getStarFooterText()}\n`);
 }
 
 function renderSelectModelStep(agent: TuiAgent, modelRows: ModelRow[], modelIndex: number): void {

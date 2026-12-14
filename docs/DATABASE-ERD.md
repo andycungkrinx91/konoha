@@ -11,7 +11,7 @@ Two physically separate SQLite files. Nothing joins across them, and no write pa
 
 ## Main DB
 
-Twenty-five tables appear below — those with relationships or security relevance (`CURRENT_SCHEMA_VERSION = 11`). The
+Twenty-eight tables appear below — those with relationships or security relevance (`CURRENT_SCHEMA_VERSION = 12`). The
 remaining main tables (`assets`, `asset_files`, `generation_jobs`, `llm_requests_3d`,
 `schema_migrations`, `validation_results`, `chunin_knowledge`, `chunin_knowledge_fts`, `code_chunks_fts` virtual table, `persona_memories_fts`, `skills_fts`, and SQLite's `*_fts*` / `sqlite_sequence` bookkeeping tables) are omitted as standalone storage.
 
@@ -50,6 +50,8 @@ erDiagram
     code_files ||--o{ code_chunks : "file_id"
     code_symbols ||..o{ code_refs : "target_symbol_id (SET NULL)"
     code_symbols ||..o{ code_edges : "source_symbol_id / target_symbol_id"
+    vault_credentials ||--o{ vault_policies : "credential_name"
+    vault_credentials ||..o{ vault_audit : "credential_name (redacted log)"
 
     agents {
         TEXT name PK
@@ -401,15 +403,60 @@ erDiagram
         BLOB embedding
         TEXT embedding_model
     }
+
+    vault_credentials {
+        TEXT id PK
+        TEXT name UK
+        TEXT kind
+        TEXT description
+        TEXT metadata_json
+        TEXT payload_enc
+        INTEGER key_version
+        TEXT approval_mode
+        TEXT allowed_hosts_json
+        TEXT allowed_tools_json
+        TEXT expires_at
+        TEXT last_used_at
+        TEXT created_at
+        TEXT updated_at
+    }
+
+    vault_policies {
+        TEXT id PK
+        TEXT credential_name FK
+        TEXT tool_name
+        TEXT command_pattern
+        INTEGER require_hitl
+        INTEGER max_ttl_seconds
+        TEXT created_at
+        TEXT updated_at
+    }
+
+    vault_audit {
+        TEXT id PK
+        TEXT timestamp
+        TEXT credential_name
+        TEXT kind
+        TEXT tool_name
+        TEXT target_host
+        TEXT command_summary
+        TEXT actor_client
+        TEXT actor_agent
+        TEXT session_id
+        TEXT decision
+        INTEGER exit_code
+        INTEGER redaction_hits
+        TEXT error_summary
+    }
 ```
 
-Declared foreign keys are `skill_chunks.skill_name → skills.name`, `persona_memories.project_hash → projects.project_hash`, and every `code_*` child row to its parent (`code_edges` also references `code_files` and `code_symbols`, `code_chunks.symbol_id` references `code_symbols`). Dotted relations are logical joins with no constraint.
+Declared foreign keys are `skill_chunks.skill_name → skills.name`, `persona_memories.project_hash → projects.project_hash`, `vault_policies.credential_name → vault_credentials.name` (`ON DELETE CASCADE`), and every `code_*` child row to its parent (`code_edges` also references `code_files` and `code_symbols`, `code_chunks.symbol_id` references `code_symbols`). Dotted relations are logical joins with no constraint.
 
-The six relational `code_*` tables plus `code_chunks_fts` form the native code-intelligence index (introduced in schema v6/v7; schema v8 added `memory_audit_events`, `memory_relations`, and provenance/lifecycle columns on `persona_memories`; schema v9/v11 added `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts`, so the current schema is v11). Each child table cascades from `code_index_roots` on `root_hash`, so `code_remove` is a single delete. `code_refs.target_symbol_id` and `code_edges.target_file_id` / `target_symbol_id` use `ON DELETE SET NULL` so unresolved targets stay in the graph until re-linked, with `provenance` (`parser`, `heuristic`, `unresolved`) and numeric `confidence` distinguishing verified AST/cross-file links from lexical/heuristic guesses or unresolved symbols. `code_chunks_fts` is an FTS5 external-content table over `code_chunks` and is not drawn; its three triggers (`code_chunks_ai/ad/au`) keep it in step, and `setupSchema` / `ensureCodeChunksFts` idempotently recreate and rebuild missing FTS5 structures even when `user_version >= 8`. `code_chunks.embedding` stays `NULL` when semantic search is disabled (`KONOHA_SEMANTIC_SEARCH=0`) or the semantic runtime is unavailable (e.g., offline without cached ONNX weights; `indexRepositoryAsync` sets `semantic_skipped: true` while leaving the root `fresh`) — synthetic hash-derived vectors are never written there.
+The six relational `code_*` tables plus `code_chunks_fts` form the native code-intelligence index (introduced in schema v6/v7; schema v8 added `memory_audit_events`, `memory_relations`, and provenance/lifecycle columns on `persona_memories`; schema v9/v11 added `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts`; schema v12 added `vault_credentials`, `vault_policies`, and `vault_audit`, so the current schema is v12). Each child table cascades from `code_index_roots` on `root_hash`, so `code_remove` is a single delete. `code_refs.target_symbol_id` and `code_edges.target_file_id` / `target_symbol_id` use `ON DELETE SET NULL` so unresolved targets stay in the graph until re-linked, with `provenance` (`parser`, `heuristic`, `unresolved`) and numeric `confidence` distinguishing verified AST/cross-file links from lexical/heuristic guesses or unresolved symbols. `code_chunks_fts` is an FTS5 external-content table over `code_chunks` and is not drawn; its three triggers (`code_chunks_ai/ad/au`) keep it in step, and `setupSchema` / `ensureCodeChunksFts` idempotently recreate and rebuild missing FTS5 structures even when `user_version >= 8`. `code_chunks.embedding` stays `NULL` when semantic search is disabled (`KONOHA_SEMANTIC_SEARCH=0`) or the semantic runtime is unavailable (e.g., offline without cached ONNX weights; `indexRepositoryAsync` sets `semantic_skipped: true` while leaving the root `fresh`) — synthetic hash-derived vectors are never written there.
 
 `lg_writes` is keyed on `(thread_id, checkpoint_ns, checkpoint_id, task_id, idx)`; it references `lg_checkpoints` logically, not by a declared foreign key.
 
-`persona_memories_migrated` and `active_sessions_migrated` are not shown: they exist only while a foreign-key/PK rebuild is running and are dropped when it commits. Note that `persona_memories.embedding` exists in DDL, but `packages/domain/src/memory_brain.ts` omits `embedding` on `INSERT` and `packages/kernel/src/vector_backfill.ts` only backfills `skill_chunks`, so memory recall (`recallAsync`) currently runs lexical FTS5/LIKE retrieval with `semantic_applied: false`.
+`persona_memories_migrated` and `active_sessions_migrated` are not shown: they exist only while a foreign-key/PK rebuild is running and are dropped when it commits. When semantic search is active, `packages/domain/src/memory_brain_semantic.ts` backfills `persona_memories.embedding` and fuses vector similarity with lexical FTS5/LIKE recall. MiniLM cross-encoder reranking scores those fused hits.
 
 ## Akatsuki Lab DB
 

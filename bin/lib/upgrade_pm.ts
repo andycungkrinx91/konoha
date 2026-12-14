@@ -10,6 +10,7 @@ const {
 } = require('@konoha/kernel');
 
 const { getConfigValue } = require('./config_defaults');
+const { FIXED_INSTALLER_TIMEOUT_MS } = require('@konoha/primitives');
 const { buildWinCmdInvocation } = require('./runtime_shims');
 const { resolveCompatibleNodeEnv } = require('../../src/deploy_utils');
 
@@ -28,6 +29,7 @@ export interface InstallAttempt {
   error?: string;
   rawOutput?: string;
   permissionDenied?: boolean;
+  timedOut?: boolean;
 }
 
 export interface InstallRetryVariant {
@@ -40,9 +42,12 @@ const EALLOWSCRIPTS_RE = /\bEALLOWSCRIPTS\b|allow-scripts|install-scripts/i;
 const INVALID_CACHE_CFG_RE = /invalid config\s+cache=|cache=false/i;
 const PNPM_BIN_DIR_PATH_RE = /ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH|ERR_PNPM_NO_GLOBAL_BIN_DIR|configured global bin directory\s+"[^"]+"\s+is not in\s+PATH/i;
 const PNPM_MATURE_AGE_RE = /ERR_PNPM_NO_MATURE_MATCHING_VERSION|minimumReleaseAge/i;
+const PNPM_BUILD_APPROVAL_RE = /Packages awaiting approval|pnpm approve|ERR_PNPM_.*APPROVAL/i;
 const NETWORK_TIMEOUT_RE = /TimeoutError|aborted due to timeout|ETIMEDOUT|ESOCKETTIMEDOUT|ECONNRESET|ERR_PNPM_FETCH_|error \(23\)/i;
+export const PNPM_MANDATORY_ALLOW_BUILDS = ['onnxruntime-node', 'protobufjs'] as const;
+const pnpmAllowBuildSupportCache = new Map<string, boolean>();
 
-export const PM_FETCH_TIMEOUT_MS = 1800000;
+export const PM_FETCH_TIMEOUT_MS = FIXED_INSTALLER_TIMEOUT_MS;
 export const PM_FETCH_RETRIES = 5;
 export const PM_FETCH_RETRY_MIN_MS = 10000;
 export const PM_FETCH_RETRY_MAX_MS = 120000;
@@ -53,6 +58,140 @@ export const PM_NETWORK_CONCURRENCY = 1;
  * (`konoha-mcp` + `onnxruntime-node` > 240 MB combined) so concurrent downloads
  * do not hit default 30s-60s fetch timeouts on Windows, macOS, or Linux.
  */
+/**
+ * Detect whether `pnpm` is v10+ and supports `--allow-build` so mandatory
+ * native packages (`onnxruntime-node`, `protobufjs`) build non-interactively
+ * without stalling or being skipped under `CI=true`.
+ */
+function parsePnpmMajorVersion(stdout: unknown): number | null {
+  const match = String(stdout || '').trim().match(/(?:^|\r?\n)\s*v?(\d+)\.\d+/m);
+  return match ? Number.parseInt(match[1], 10) : null;
+}
+
+function probePnpmMajorFromResult(res: { status?: number | null; stdout?: unknown } | null): number | null {
+  if (!res || res.status !== 0) return null;
+  return parsePnpmMajorVersion(res.stdout);
+}
+
+function probePnpmFromPnpmHome(
+  pnpmHome: string,
+  isWin: boolean,
+  spawnEnv: NodeJS.ProcessEnv,
+  probeCwd?: string
+): number | null {
+  const candidates = [
+    path.win32.join(pnpmHome, 'bin', 'pnpm.cmd'),
+    path.win32.join(pnpmHome, 'bin', 'pnpm.exe'),
+    path.win32.join(pnpmHome, 'pnpm.cmd'),
+    path.win32.join(pnpmHome, 'pnpm.exe'),
+  ];
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    const res = /\.cmd$/i.test(candidate)
+      ? spawnPmSync(candidate, ['--version'], isWin, { cwd: probeCwd, env: spawnEnv, timeout: 30000 })
+      : spawnSync(candidate, ['--version'], {
+          encoding: 'utf8',
+          timeout: 30000,
+          windowsHide: true,
+          cwd: probeCwd,
+          env: spawnEnv,
+        });
+    const major = probePnpmMajorFromResult(res);
+    if (major !== null) return major;
+  }
+  return null;
+}
+
+function probePnpmVersionWindowsFallback(
+  isWin: boolean,
+  spawnEnv: NodeJS.ProcessEnv,
+  cwd?: string
+): number | null {
+  const probeCwd = resolveNeutralPmCwd() || cwd;
+  for (const cmd of ['pnpm.cmd', 'pnpm']) {
+    const major = probePnpmMajorFromResult(
+      spawnPmSync(cmd, ['--version'], isWin, { cwd: probeCwd, env: spawnEnv, timeout: 30000 })
+    );
+    if (major !== null) return major;
+  }
+
+  if (spawnEnv.PNPM_HOME) {
+    const homeMajor = probePnpmFromPnpmHome(spawnEnv.PNPM_HOME, isWin, spawnEnv, probeCwd);
+    if (homeMajor !== null) return homeMajor;
+  }
+
+  const exeMajor = probePnpmMajorFromResult(
+    spawnSync('pnpm.exe', ['--version'], {
+      encoding: 'utf8',
+      timeout: 30000,
+      windowsHide: true,
+      cwd: probeCwd,
+      env: spawnEnv,
+    })
+  );
+  if (exeMajor !== null) return exeMajor;
+
+  const npmExec = spawnEnv.npm_execpath;
+  if (npmExec && path.isAbsolute(npmExec) && /pnpm\.(?:c?js)$/i.test(npmExec)) {
+    return probePnpmMajorFromResult(
+      spawnSync(process.execPath, [npmExec, '--version'], {
+        encoding: 'utf8',
+        timeout: 30000,
+        windowsHide: true,
+        cwd: probeCwd,
+        env: spawnEnv,
+      })
+    );
+  }
+  return null;
+}
+
+export function supportsPnpmAllowBuild(
+  pnpmCmd: string,
+  isWin: boolean,
+  spawnEnv: NodeJS.ProcessEnv,
+  cwd?: string
+): boolean {
+  const key = `${pnpmCmd}::${isWin ? 'win' : 'posix'}`;
+  const cached = pnpmAllowBuildSupportCache.get(key);
+  if (cached !== undefined) return cached;
+
+  let supported = false;
+  try {
+    const probeCwd = resolveNeutralPmCwd() || cwd;
+    const res = spawnPmSync(pnpmCmd, ['--version'], isWin, { cwd: probeCwd, env: spawnEnv, timeout: 30000 });
+    let major = probePnpmMajorFromResult(res);
+    if (major === null && isWin && pnpmCmd === 'pnpm') {
+      major = probePnpmVersionWindowsFallback(isWin, spawnEnv, probeCwd);
+    }
+    supported = major !== null && major >= 10;
+  } catch (err) {
+    swallow(err, 'upgrade_pm:supports_allow_build');
+  }
+  pnpmAllowBuildSupportCache.set(key, supported);
+  return supported;
+}
+
+export function appendPnpmAllowBuildFlag(
+  args: string[],
+  pnpmCmd: string,
+  isWin: boolean,
+  spawnEnv: NodeJS.ProcessEnv,
+  cwd?: string
+): string[] {
+  if (args.some((a) => a.startsWith('--allow-build')) || !supportsPnpmAllowBuild(pnpmCmd, isWin, spawnEnv, cwd)) {
+    return args;
+  }
+  const flag = `--allow-build=${PNPM_MANDATORY_ALLOW_BUILDS.join(',')}`;
+  const next = [...args];
+  if (next.length > 0 && !next[next.length - 1].startsWith('-')) {
+    next.splice(next.length - 1, 0, flag);
+  } else {
+    next.push(flag);
+  }
+  return next;
+}
+
 export function buildResilientPmInstallArgs(pm: PmName, pkgTarget: string): string[] {
   if (pm === 'pnpm') {
     return [
@@ -126,6 +265,7 @@ export function buildPmSpawnEnv(
   delete env.npm_lifecycle_script;
   delete env.npm_package_json;
 
+  env.CI = env.CI || 'true';
   env.COREPACK_ENABLE_DOWNLOAD_PROMPT = '0';
   env.npm_config_min_release_age = '0';
   env.npm_config_minimum_release_age = '0';
@@ -144,13 +284,18 @@ export function buildPmSpawnEnv(
     if (!UNSAFE_PATH_CHARS_RE.test(cleanDir) && isAbsoluteCrossPlatformPath(cleanDir)) {
       const parts = String(env.PATH || env.Path || '').split(path.delimiter).filter(Boolean);
       const normalize = (p: string) => (process.platform === 'win32' ? p.toLowerCase() : p);
-      if (!parts.some((p) => normalize(p) === normalize(cleanDir))) {
-        env.PATH = [cleanDir, ...parts].join(path.delimiter);
+      const endsWithBin = /[\\/]bin$/i.test(cleanDir);
+      const candidatePathDirs = endsWithBin ? [cleanDir] : [cleanDir, path.join(cleanDir, 'bin')];
+      for (const dirEntry of candidatePathDirs.reverse()) {
+        if (!parts.some((p) => normalize(p) === normalize(dirEntry))) {
+          parts.unshift(dirEntry);
+        }
       }
+      env.PATH = parts.join(path.delimiter);
       if (process.platform === 'win32' || Object.prototype.hasOwnProperty.call(env, 'Path')) {
         env.Path = env.PATH;
       }
-      env.PNPM_HOME = cleanDir;
+      env.PNPM_HOME = endsWithBin ? path.dirname(cleanDir) : cleanDir;
     }
   }
   return env;
@@ -229,11 +374,6 @@ export function resolvePnpmBinDir(
   const fromError = parsePnpmGlobalBinDirFromError(rawErrorOutput);
   if (fromError) return fromError;
 
-  const envHome = (spawnEnv.PNPM_HOME || process.env.PNPM_HOME || '').trim();
-  if (envHome && !UNSAFE_PATH_CHARS_RE.test(envHome) && isAbsoluteCrossPlatformPath(envHome)) {
-    return envHome;
-  }
-
   try {
     const res = spawnPmSync(pnpmCmd, ['bin', '-g'], isWin, { cwd, env: spawnEnv, timeout: 30000 });
     if (res.status === 0) {
@@ -245,15 +385,64 @@ export function resolvePnpmBinDir(
     if (parsed) return parsed;
   } catch (err) { swallow(err, 'upgrade_pm:resolve_pnpm_bin'); }
 
+  const envHome = (spawnEnv.PNPM_HOME || process.env.PNPM_HOME || '').trim();
+  if (envHome && !UNSAFE_PATH_CHARS_RE.test(envHome) && isAbsoluteCrossPlatformPath(envHome)) {
+    const nestedBin = path.join(envHome, 'bin');
+    if (!isWin && fs.existsSync(nestedBin)) return nestedBin;
+    return envHome;
+  }
+
   const homeDir = spawnEnv.HOME || spawnEnv.USERPROFILE || os.homedir();
   const defaults = isWin
     ? [path.join(spawnEnv.LOCALAPPDATA || path.join(homeDir, 'AppData', 'Local'), 'pnpm')]
     : [
         path.join(homeDir, '.local', 'share', 'pnpm', 'bin'),
         path.join(homeDir, '.local', 'share', 'pnpm'),
+        path.join(homeDir, 'Library', 'pnpm', 'bin'),
         path.join(homeDir, 'Library', 'pnpm')
       ];
   return defaults.find((d) => fs.existsSync(d)) || null;
+}
+
+/**
+ * Collect cross-platform candidate directories that contain or parent global
+ * `npm` / `pnpm` packages on Linux, macOS, and Windows.
+ */
+export function collectPlatformGlobalRootHints(
+  isWin: boolean,
+  homeDir: string,
+  env: NodeJS.ProcessEnv = process.env,
+  execPath: string = process.execPath
+): string[] {
+  const targetPath = isWin ? path.win32 : path.posix;
+  const hints: string[] = [];
+  const pnpmHome = (env.PNPM_HOME || '').trim();
+  if (pnpmHome) {
+    hints.push(targetPath.join(pnpmHome, 'global'), pnpmHome);
+  }
+  const npmPrefix = (env.npm_config_prefix || env.NPM_CONFIG_PREFIX || '').trim();
+  if (npmPrefix) {
+    hints.push(isWin ? targetPath.join(npmPrefix, 'node_modules') : targetPath.join(npmPrefix, 'lib', 'node_modules'));
+  }
+
+  if (isWin) {
+    const localAppData = env.LOCALAPPDATA || targetPath.join(homeDir, 'AppData', 'Local');
+    const appData = env.APPDATA || targetPath.join(homeDir, 'AppData', 'Roaming');
+    hints.push(
+      targetPath.join(localAppData, 'pnpm', 'global'),
+      targetPath.join(localAppData, 'pnpm-global'),
+      targetPath.join(appData, 'npm', 'node_modules'),
+      targetPath.join(localAppData, 'npm', 'node_modules'),
+      targetPath.resolve(execPath, '..', 'node_modules')
+    );
+  } else {
+    hints.push(
+      targetPath.join(homeDir, '.local', 'share', 'pnpm', 'global'),
+      targetPath.join(homeDir, 'Library', 'pnpm', 'global'),
+      targetPath.resolve(execPath, '..', '..', 'lib', 'node_modules')
+    );
+  }
+  return Array.from(new Set(hints));
 }
 
 export function classifyPmFromPath(candidatePath: string | null | undefined): PmName | null {
@@ -307,7 +496,8 @@ export function buildRegistryTarballUrl(pkgTarget: string): string | null {
   try {
     const parsed = new URL(registryUrl);
     if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || !parsed.hostname) return null;
-  } catch {
+  } catch (err) {
+    swallow(err, 'upgrade_pm:parse_registry_url');
     return null;
   }
   return `${registryUrl}/konoha-mcp/-/konoha-mcp-${cleanVer}.tgz`;
@@ -361,7 +551,13 @@ export function buildInstallRetryAttempts(
   }
 
   if (pmName.includes('pnpm')) {
-    if (PNPM_BIN_DIR_PATH_RE.test(raw)) {
+    if (PNPM_BUILD_APPROVAL_RE.test(raw) && !args.some((a) => a.startsWith('--allow-build'))) {
+      const flag = `--allow-build=${PNPM_MANDATORY_ALLOW_BUILDS.join(',')}`;
+      const next = [...args];
+      if (next.length > 0 && !next[next.length - 1].startsWith('-')) next.splice(next.length - 1, 0, flag);
+      else next.push(flag);
+      variants.push({ labelSuffix: `--allow-build=${PNPM_MANDATORY_ALLOW_BUILDS.join(',')} retry`, args: next });
+    } else if (PNPM_BIN_DIR_PATH_RE.test(raw)) {
       const binDir = resolvePnpmBinDir(pm.cmd, context.isWin, context.spawnEnv, context.cwd, raw);
       if (binDir) {
         const retryArgs = PNPM_MATURE_AGE_RE.test(raw) && !args.some((a) => a.startsWith('--config.minimum-release-age'))

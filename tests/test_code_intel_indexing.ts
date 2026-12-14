@@ -489,6 +489,61 @@ async function runTimeoutResilienceTests(): Promise<void> {
     assert.ok(!svelteSrc.includes('files affected)'), 'CodeIntel.svelte must not claim "files affected" on rolled-back passes');
     assert.ok(svelteSrc.includes('previously indexed files preserved; latest pass rolled back'));
     console.log('  PASS CodeIntel.svelte displays accurate rollback/preserved-files messaging');
+
+    // H12: AST + FTS5 commits first, slabs of 8 commit incrementally, EmbedBudgetExceededError caught cleanly
+    const h12Repo = path.join(timeoutBase, 'repo-h12-embed-budget');
+    fs.mkdirSync(h12Repo, { recursive: true });
+    for (let i = 0; i < 12; i += 1) {
+      fs.writeFileSync(path.join(h12Repo, `mod_${i}.js`), `export function h12Fn_${i}(x) { return x + ${i}; }\n`, 'utf8');
+    }
+    const kernel = require('@konoha/kernel');
+    await kernel.resetPipelinesForTest();
+    kernel._EMBED_CACHE.clear();
+    const prevSemH12 = process.env.KONOHA_SEMANTIC_SEARCH;
+    const prevAllowedH12 = process.env.KONOHA_ALLOWED_ROOTS;
+    process.env.KONOHA_SEMANTIC_SEARCH = '1';
+    process.env.KONOHA_ALLOWED_ROOTS = timeoutBase;
+    const seenDeadlines: number[] = [];
+    const slowH12Session = {
+      tokenizer: (batchInputs: string[]) => ({ _len: batchInputs.length }),
+      model: Object.assign(
+        () => new Promise((resolve) => setTimeout(() => {
+          const data = new Float32Array(384).fill(0.2);
+          resolve({ last_hidden_state: { slice: () => ({ data, dims: [1, 384], normalize: () => ({ data, dims: [1, 384] }) }) } });
+        }, 60)),
+        { dispose: async () => {} }
+      ),
+      repo: kernel.EMBED_MODEL_REPO,
+      cacheDir: null,
+      resolvedCacheDir: null,
+      cacheLayout: 'test',
+      offline: true
+    };
+    kernel.vectorPipeline.setEmbedPipelineForTest(slowH12Session);
+    const origEmbedBatch = kernel.vectorPipeline.embedBatch;
+    kernel.vectorPipeline.embedBatch = async (texts: readonly unknown[], opts: { deadlineMs?: number } = {}) => {
+      if (typeof opts.deadlineMs === 'number') seenDeadlines.push(opts.deadlineMs);
+      return origEmbedBatch(texts, opts);
+    };
+    try {
+      // timeoutMs: 3150 => COMMIT_HEADROOM_MS=2500 => 650ms embed budget (~8 chunks = 1 slab of 8)
+      const h12Res = await tools.code_index_async({ root: h12Repo, embed: true, timeout_ms: 3150 });
+      assert.strictEqual(h12Res.status, 'fresh', 'H12: AST + FTS5 must commit cleanly even when embed budget expires');
+      assert.strictEqual(Number(h12Res.files), 12, 'H12: all 12 AST files must be committed');
+      assert.ok(seenDeadlines.length >= 1 && seenDeadlines[0] > 0, 'H12: deadlineMs must propagate through host_bridges to embedBatch');
+      assert.ok(Number(h12Res.embedded_chunks) >= 1 && Number(h12Res.embedded_chunks) < 12, `H12: partial slab embeddings should persist (${h12Res.embedded_chunks}/12)`);
+      assert.ok(String(h12Res.semantic_skipped || '').includes('budget'), `H12: semantic_skipped must note budget: ${h12Res.semantic_skipped}`);
+      const h12Hits = tools.code_search({ root: h12Repo, query: 'h12Fn_11' });
+      assert.strictEqual(h12Hits.total, 1, 'H12: FTS5 must remain searchable for chunks whose embeddings were truncated');
+      console.log(`  PASS H12 AST+FTS5 committed first with bounded embed slab (${h12Res.embedded_chunks}/12 chunks)`);
+    } finally {
+      kernel.vectorPipeline.embedBatch = origEmbedBatch;
+      await kernel.resetPipelinesForTest();
+      if (prevSemH12 === undefined) delete process.env.KONOHA_SEMANTIC_SEARCH;
+      else process.env.KONOHA_SEMANTIC_SEARCH = prevSemH12;
+      if (prevAllowedH12 === undefined) delete process.env.KONOHA_ALLOWED_ROOTS;
+      else process.env.KONOHA_ALLOWED_ROOTS = prevAllowedH12;
+    }
   } finally {
     if (conn && conn.open) conn.close();
   }

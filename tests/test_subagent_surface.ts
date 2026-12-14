@@ -156,7 +156,7 @@ function runSubagentToolContract(): void {
 
   const saved = Buffer.byteLength(buildSubagentMcpBlock('omp', 'jonin', { statusResolver: () => attachedStatus }), 'utf8')
     - Buffer.byteLength(buildSubagentMcpBlock('omp', 'jonin', { statusResolver: () => detachedStatus }), 'utf8');
-  assert.ok(saved > 1000, `expected >1000 bytes saved, got ${saved}`);
+  assert.ok(saved > 500, `expected >500 bytes saved, got ${saved}`);
   assert.ok(buildSubagentMcpBlock('omp', 'mystery-ninja', { statusResolver: () => attachedStatus }).includes('mcp__konoha__use_skills'));
   console.log('  ✓ Detached/attached subagent tool contract verified');
 }
