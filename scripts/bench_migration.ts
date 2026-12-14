@@ -41,17 +41,45 @@ function round(value) {
 }
 
 /** One cold require measured in a fresh process, so module cache cannot help. */
-function coldRequireMs(root) {
-  const target = resolveRouterTarget(root);
+function coldRequireTargetMs(root: string, target: string, evalExpr: string) {
   const probe = `
 const started = process.hrtime.bigint();
 const mod = require(${JSON.stringify(target)});
 const elapsed = Number(process.hrtime.bigint() - started) / 1e6;
-process.stdout.write(JSON.stringify({ ms: elapsed, tools: mod.listToolSchemas().length }));
+process.stdout.write(JSON.stringify({ ms: elapsed, meta: ${evalExpr} }));
 `;
   const res = spawnSync(process.execPath, ['-e', probe], { cwd: root, encoding: 'utf8', timeout: 120000 });
-  if (res.status !== 0) throw new Error(`cold require failed in ${root}: ${(res.stderr || '').slice(0, 400)}`);
+  if (res.status !== 0) throw new Error(`cold require failed for ${target} in ${root}: ${(res.stderr || '').slice(0, 400)}`);
   return JSON.parse(res.stdout);
+}
+
+function coldRequireMs(root) {
+  const target = resolveRouterTarget(root);
+  const sample = coldRequireTargetMs(root, target, 'mod.listToolSchemas().length');
+  return { ms: sample.ms, tools: sample.meta };
+}
+
+/** Measure workspace shim indirection alone on the compiled tree. */
+function measureShimIsolation(root: string) {
+  const shimTarget = './dist/src/file_tools/read_file_head.js';
+  const directTarget = './packages/domain/dist/file_tools/read_file_head.js';
+  const shimSamples: number[] = [];
+  const directSamples: number[] = [];
+  for (let i = 0; i < RUNS; i++) {
+    shimSamples.push(coldRequireTargetMs(root, shimTarget, 'typeof mod.readFileHead').ms);
+    directSamples.push(coldRequireTargetMs(root, directTarget, 'typeof mod.readFileHead').ms);
+  }
+  return {
+    purpose: 'measure the workspace shim indirection alone in the compiled TypeScript tree',
+    shim_require: `require('${shimTarget}')`,
+    direct_require: `require('${directTarget}')`,
+    shim_cold_require_ms_median: round(median(shimSamples)),
+    direct_cold_require_ms_median: round(median(directSamples)),
+    shim_samples: shimSamples.map(round),
+    direct_samples: directSamples.map(round),
+    node: process.version,
+    platform: `${process.platform}-${process.arch}`
+  };
 }
 
 /** Dispatch cost inside one warm process. */
@@ -100,9 +128,10 @@ function measure(root: string) {
 }
 
 if (require.main === module) {
-  const root = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname, '..');
-  const result = measure(root);
+  const posArg = process.argv.slice(2).find((a) => !a.startsWith('-'));
+  const root = posArg ? path.resolve(posArg) : path.resolve(__dirname, '..');
+  const result = process.argv.includes('--shim-isolation') ? measureShimIsolation(root) : measure(root);
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
 }
 
-module.exports = { measure, median };
+module.exports = { measure, measureShimIsolation, median };

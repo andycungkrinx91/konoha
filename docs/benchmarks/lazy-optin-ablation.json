@@ -624,7 +624,7 @@
       "exit_code": 0,
       "passed": false,
       "reason": "response did not contain a valid JSON object",
-      "actual": "### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `/home/andycungkrinx/.konoha/tmp/opencode/33cf68a1866f/sess_opencode_mx4clwhi_1397282/scratch/tas"
+      "actual": "### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `<redacted-home>/.konoha/tmp/opencode/33cf68a1866f/sess_opencode_mx4clwhi_1397282/scratch/tas"
     },
     {
       "variant": "konoha_workflow_agent",
@@ -643,7 +643,7 @@
       "exit_code": 0,
       "passed": false,
       "reason": "response did not contain a valid JSON object",
-      "actual": "I'll route this through sannin as instructed.### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `/home/andycungkrinx/.konoha/tmp/opencode/33cf68a186"
+      "actual": "I'll route this through sannin as instructed.### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `<redacted-home>/.konoha/tmp/opencode/33cf68a186"
     },
     {
       "variant": "konoha_workflow_agent",
@@ -662,7 +662,7 @@
       "exit_code": 0,
       "passed": false,
       "reason": "response did not contain a valid JSON object",
-      "actual": "I'll start the Konoha workflow as requested.### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `/home/andycungkrinx/.konoha/tmp/opencode/33cf68a1866"
+      "actual": "I'll start the Konoha workflow as requested.### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `<redacted-home>/.konoha/tmp/opencode/33cf68a1866"
     },
     {
       "variant": "konoha_workflow_agent",
@@ -681,7 +681,7 @@
       "exit_code": 0,
       "passed": false,
       "reason": "response did not contain a valid JSON object",
-      "actual": "Gate 1 pending. Approve plan to inspect `packages/primitives/src/token_usage.ts`.\n\n### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `/home/andycun"
+      "actual": "Gate 1 pending. Approve plan to inspect `packages/primitives/src/token_usage.ts`.\n\n### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `<redacted-home>"
     },
     {
       "variant": "konoha_workflow_agent",
@@ -718,7 +718,7 @@
       "exit_code": 0,
       "passed": false,
       "reason": "response did not contain a valid JSON object",
-      "actual": "Gate 1 pending. Execution halted at HITL gate.\n\n### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `/home/andycungkrinx/.konoha/tmp/opencode/33cf68a"
+      "actual": "Gate 1 pending. Execution halted at HITL gate.\n\n### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `<redacted-home>/.konoha/tmp/opencode/33cf68a"
     },
     {
       "variant": "no_konoha_baseline",
@@ -953,7 +953,7 @@
       "exit_code": 0,
       "passed": false,
       "reason": "response did not contain a valid JSON object",
-      "actual": "### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `/home/andycungkrinx/.konoha/tmp/opencode/33cf68a1866f/sess_opencode_mx4cshlu_1409654/scratch/tas"
+      "actual": "### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `<redacted-home>/.konoha/tmp/opencode/33cf68a1866f/sess_opencode_mx4cshlu_1409654/scratch/tas"
     },
     {
       "variant": "konoha_workflow_agent",
@@ -972,7 +972,7 @@
       "exit_code": 0,
       "passed": false,
       "reason": "response did not contain a valid JSON object",
-      "actual": "I'll route this through konoha.sannin first, per the workflow.### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `/home/andycungkrinx/.konoha/tmp/op"
+      "actual": "I'll route this through konoha.sannin first, per the workflow.### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `<redacted-home>/.konoha/tmp/op"
     },
     {
       "variant": "konoha_workflow_agent",
@@ -991,7 +991,7 @@
       "exit_code": 0,
       "passed": false,
       "reason": "response did not contain a valid JSON object",
-      "actual": "Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `/home/andycungkrinx/.konoha/tmp/opencode/33cf68a1866f/sess_opencode_mx4cta9i_1410711/scratch/tasks/t"
+      "actual": "Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `<redacted-home>/.konoha/tmp/opencode/33cf68a1866f/sess_opencode_mx4cta9i_1410711/scratch/tasks/t"
     },
     {
       "variant": "konoha_workflow_agent",
@@ -1010,7 +1010,7 @@
       "exit_code": 0,
       "passed": false,
       "reason": "response did not contain a valid JSON object",
-      "actual": "```markdown\n### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `/home/andycungkrinx/.konoha/tmp/opencode/33cf68a1866f/sess_opencode_mx4ctjhc_1411067"
+      "actual": "```markdown\n### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `<redacted-home>/.konoha/tmp/opencode/33cf68a1866f/sess_opencode_mx4ctjhc_1411067"
     },
     {
       "variant": "konoha_workflow_agent",
@@ -1029,7 +1029,7 @@
       "exit_code": 0,
       "passed": false,
       "reason": "response did not contain a valid JSON object",
-      "actual": "Gate 1 paused. Awaiting your approval.\n\n### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `/home/andycungkrinx/.konoha/tmp/opencode/33cf68a1866f/se"
+      "actual": "Gate 1 paused. Awaiting your approval.\n\n### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `<redacted-home>/.konoha/tmp/opencode/33cf68a1866f/se"
     },
     {
       "variant": "konoha_workflow_agent",
@@ -1048,13 +1048,13 @@
       "exit_code": 0,
       "passed": false,
       "reason": "response did not contain a valid JSON object",
-      "actual": "Stopped at Gate 1 (Plan Approval). No work executed.\n\n### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `/home/andycungkrinx/.konoha/tmp/opencode/3"
+      "actual": "Stopped at Gate 1 (Plan Approval). No work executed.\n\n### Gate 1 · Plan Review — Plan Approval Required\n\n- **Source:** `recorded_tasks`\n- **Plan Artifact:** `<redacted-home>/.konoha/tmp/opencode/3"
     }
   ],
   "limitations": [
     "Short read-only tasks with a 100% accuracy ceiling on both arms; does not generalize to long refactors.",
     "Prompt-cache warmth varies between invocations; per-repeat spread reports that variance.",
     "Gemini was not used for any arm (owner restriction).",
-    "Yamanaka is excluded per Konoha Maintenance Rule 6."
+    "Yamanaka delegate is excluded while withheld as experimental on 2.2.* (docs/architecture/SCOPE.md; tests/run_all.ts UNRELEASED_PREFIXES)."
   ]
 }

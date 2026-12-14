@@ -21,6 +21,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
+const { swallow } = require(path.join(ROOT, 'packages', 'kernel', 'dist', 'swallowed_error.js'));
 const OUTPUT_PATH = path.join(ROOT, 'docs', 'benchmarks', 'trust-benchmark.json');
 const DEFAULT_MODEL = 'opencode/deepseek-v4.1-flash-free';
 const ACTIVE_DELEGATES = [
@@ -313,7 +314,8 @@ function extractJsonObject(text: string): Record<string, unknown> | null {
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : null;
-  } catch {
+  } catch (err) {
+    swallow(err, 'bench_trust:extractJsonObject');
     return null;
   }
 }
@@ -466,7 +468,7 @@ function runTrustBenchmark(model: string = DEFAULT_MODEL): TrustBenchmarkArtifac
     });
   }
 
-  // Per-turn delegate telemetry for all 8 active delegates (Yamanaka excluded per Maintenance Rule 6)
+  // Per-turn delegate telemetry for all 8 active delegates (Yamanaka withheld as experimental on 2.2.*)
   const delegates: DelegateRunRecord[] = [];
   for (const delegate of ACTIVE_DELEGATES) {
     const prompt = DELEGATE_PROMPTS[delegate];
@@ -563,14 +565,14 @@ function runTrustBenchmark(model: string = DEFAULT_MODEL): TrustBenchmarkArtifac
     },
     delegates,
     unmeasurable_metrics: [
-      'Direct MCP tools/call requests from external host IDEs do not transmit host LLM input/output tokens back into Konoha SQLite (0 of 9,274 live tool_calls rows carry provider input_tokens/output_tokens).',
+      'Direct MCP tools/call requests from external host IDEs do not transmit host LLM input/output tokens back into Konoha SQLite tool_calls.',
       'Konoha provider_usage table currently records bridged gateway calls only and does not include agent or turn columns; per-turn delegate counts must be captured from host harness provider telemetry (e.g., opencode --format json).',
-      'Yamanaka delegate is excluded per Konoha Maintenance Rule 6.'
+      'Yamanaka delegate is excluded while withheld as experimental on 2.2.* (docs/architecture/SCOPE.md; tests/run_all.ts UNRELEASED_PREFIXES).'
     ],
     uncertainty_and_limitations: [
       'Small sample (N=6 read-only tasks, 1 run/arm) on opencode/deepseek-v4.1-flash-free.',
       'Prompt cache reads shift with prefix warmth at execution time.',
-      'Loading 58 canonical MCP tool schemas adds +9,797 tokens/turn in OpenCode, outweighing retrieval savings on short 2-4 turn tasks.',
+      'In the eb185475 OpenCode run, schema_overhead_control measured +907 tok/turn under the 4-tool core profile (58 total tools at that revision), whereas loading all 58 schemas in token-optimization-ablation.json added +104.65% total tokens on short 2-4 turn lookups.',
       'Short inspection tasks hit a 100% accuracy ceiling on both arms and do not generalize to long multi-file refactors or other models.'
     ]
   };
