@@ -177,7 +177,7 @@ function _migrateFlatSkillFile(conn: Database, skillName: string, skillsDir: str
     return 1;
   }
 
-  try { conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(rowName); } catch (_) { /* intentional best-effort fallback */ }
+  try { conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(rowName); } catch (err) { swallow(err, 'migrate#deleteFlatSkillChunks'); }
   conn.prepare('DELETE FROM skills WHERE name = ?').run(rowName);
 
   const baseTags = migrateHelpers.extractTagsFromFrontmatter(rawContent);
@@ -221,7 +221,7 @@ function _migrateSkillMd(
   const lineCount = (content.match(/\n/g) || []).length + 1;
   const pct = rawSize > 0 ? ((rawSize - byteSize) / rawSize) * 100 : 0;
 
-  try { conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(rowName); } catch (_) { /* best-effort */ }
+  try { conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(rowName); } catch (err) { swallow(err, 'migrate#deleteSkillMdChunks'); }
   conn.prepare('DELETE FROM skills WHERE name = ?').run(rowName);
   conn.prepare(
     'INSERT INTO skills (name, skill_name, type, tags, content, file_path, byte_size, line_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
@@ -266,7 +266,7 @@ function _refsStale(conn: Database, skillDir: string, prefix: string): boolean {
 function _pruneOrphanReferences(conn: Database, skillDir: string, prefix: string): number {
   const orphans = _directReferenceRows(conn, skillDir, prefix).filter((row) => !fs.existsSync(row.file_path));
   for (const row of orphans) {
-    try { conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(row.name); } catch (_) { /* intentional best-effort fallback */ }
+    try { conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(row.name); } catch (err) { swallow(err, 'migrate#pruneOrphanChunks'); }
     conn.prepare('DELETE FROM skills WHERE name = ?').run(row.name);
   }
   return orphans.length;
@@ -403,12 +403,12 @@ function _cleanDeletedSkills(conn: Database, options: MigrationOptions): void {
 
 function _emitPhase(options: MigrationOptions, phase: string): void {
   if (typeof options.onProgress !== 'function') return;
-  try { options.onProgress({ phase }); } catch (_) { /* progress is advisory */ }
+  try { options.onProgress({ phase }); } catch (err) { swallow(err, 'migrate#emitPhase'); }
 }
 
 function _verifyFtsQueries(conn: Database): void {
   log('\n🔍 Verifying FTS index...');
-  try { conn.exec("INSERT INTO skills_fts(skills_fts) VALUES('rebuild')"); } catch (_) { /* best effort if fts not supported */ }
+  try { conn.exec("INSERT INTO skills_fts(skills_fts) VALUES('rebuild')"); } catch (err) { swallow(err, 'migrate#verifyFtsRebuild'); }
   const isFallback = Boolean(db.hasFts5Support && !db.hasFts5Support(conn));
   if (isFallback) log('   FTS5 module not available on this platform. Fallback keyword search enabled.');
 
@@ -434,7 +434,7 @@ async function _syncVectorEmbeddings(
   try {
     vectorSearchMod = vectorSearch;
     if (vectorSearchMod.isSemanticSearchEnabled) semanticEnabled = vectorSearchMod.isSemanticSearchEnabled();
-  } catch (_) { /* ignore */ }
+  } catch (err) { swallow(err, 'migrate#checkSemanticEnabled'); }
 
   if (!(!options.skipEmbeddings && (semanticEnabled || options.rebuildEmbeddings))) return { ok: true, skipped: true };
   if (!vectorSearchMod || typeof vectorSearchMod.backfillAllEmbeddings !== 'function') return { ok: true, skipped: true };
@@ -465,7 +465,7 @@ async function _syncVectorEmbeddings(
 
 function _cleanSingleStaleSkill(conn: Database, name: string): void {
   if (!canonicalSkills.isEmbeddedReference(name) || canonicalSkills.isCanonicalSkill(name)) return;
-  try { conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(name); } catch (_) { /* ignore */ }
+  try { conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(name); } catch (err) { swallow(err, 'migrate#cleanSingleStaleSkillChunks'); }
   conn.prepare('DELETE FROM skills WHERE name = ?').run(name);
   log(`  ✓ Cleaned up stale embedded reference skill entry: ${name}`);
 }
@@ -475,14 +475,14 @@ function _cleanStaleEmbeddedSkills(conn: Database): void {
     for (const row of conn.prepare("SELECT name FROM skills WHERE type = 'skill'").all()) {
       _cleanSingleStaleSkill(conn, String(row.name || ''));
     }
-  } catch (_) { /* ignore */ }
+  } catch (err) { swallow(err, 'migrate#cleanStaleEmbeddedSkills'); }
 }
 
 function _purgeExistingSkills(conn: Database, options: MigrationOptions): void {
   if (!options.clean) return;
   log('🧹 Purging existing skills from database...');
   if (options.rebuildEmbeddings) {
-    try { conn.prepare('DELETE FROM skill_chunks').run(); } catch (_) { /* ignore */ }
+    try { conn.prepare('DELETE FROM skill_chunks').run(); } catch (err) { swallow(err, 'migrate#purgeExistingSkillChunks'); }
   }
   conn.prepare('DELETE FROM skills').run();
 }
@@ -624,7 +624,7 @@ async function _runMigration(options: MigrationOptions = {}): Promise<Record<str
     embed = await _syncVectorEmbeddings(conn, options, timeBudget);
     printSummary(conn);
   } finally {
-    try { conn.pragma('foreign_keys = ON'); } catch (_) { /* closing connection */ }
+    try { conn.pragma('foreign_keys = ON'); } catch (err) { swallow(err, 'migrate#restoreForeignKeysPragma'); }
     conn.close();
   }
   const embedDoc = (embed && typeof embed === 'object') ? (embed as { timedOut?: boolean; chunksIndexed?: unknown }) : null;

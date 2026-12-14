@@ -129,7 +129,9 @@ async function disposePipelinesBestEffort(): Promise<void> {
   try {
     const resolved = require.resolve('@konoha/kernel');
     if (require.cache[resolved] && !keys.includes(resolved)) keys.push(resolved);
-  } catch { /* @konoha/kernel not resolvable from this entry; cache scan still runs */ }
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[migrate:dispose_resolve_kernel] ${errorMessage(err)}\n`);
+  }
   for (const key of keys) {
     try {
       const exp = require.cache[key]?.exports as {
@@ -140,7 +142,9 @@ async function disposePipelinesBestEffort(): Promise<void> {
       seen.add(exp.disposePipelines);
       if (typeof exp.hasLoadedPipelines === 'function' && !exp.hasLoadedPipelines()) continue;
       await exp.disposePipelines(2000);
-    } catch { /* best-effort teardown */ }
+    } catch (err) {
+      if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[migrate:dispose_pipelines] ${errorMessage(err)}\n`);
+    }
   }
 }
 

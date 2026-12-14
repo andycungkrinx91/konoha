@@ -231,7 +231,8 @@ function readUserConfig(): UserConfig {
     if (!fs.existsSync(CONFIG_FILE)) return {};
     const parsed = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) as unknown;
     return parsed && typeof parsed === 'object' ? parsed as UserConfig : {};
-  } catch (_) {
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[config_defaults:readUserConfig] ${err instanceof Error ? err.message : String(err)}\n`);
     return {};
   }
 }

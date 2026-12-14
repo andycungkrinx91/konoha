@@ -149,7 +149,7 @@ function _cleanMcpAgentFiles(dir: string): void {
       if (!agentFileSafety.isKonohaOwnedAgentFile(full)) continue;
       fs.unlinkSync(full);
     }
-  } catch (_) { /* ignore */ }
+  } catch (err) { platformUtils.swallow(err, 'claude_agent_files:cleanMcpAgentFiles'); }
 }
 
 function _isDeployableAgent(agent: Partial<ClaudeAgentInput> | null | undefined, agentsDir: string): agent is ClaudeAgentInput {
@@ -166,7 +166,7 @@ function _needsConflictParking(targetPath: string, mdContent: string): boolean {
 function _parkConflictingAgent(targetPath: string, mdContent: string, agentName: string): AgentConflictInfo {
   const backupPath = `${targetPath}.konoha-backup`;
   if (!platformUtils.fileExists(backupPath)) {
-    try { fs.copyFileSync(targetPath, backupPath); } catch (_) { /* best effort */ }
+    try { fs.copyFileSync(targetPath, backupPath); } catch (err) { platformUtils.swallow(err, 'claude_agent_files:backupConflict'); }
   }
   const proposed = `${targetPath}.konoha-proposed`;
   fs.writeFileSync(proposed, mdContent);

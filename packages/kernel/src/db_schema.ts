@@ -185,7 +185,7 @@ function _dropLegacyPersonaMemoriesFts(conn: DbSchemaConnection): void {
     if (legacyFtsCols.length > 0 && !legacyFtsCols.includes('project_hash')) {
       conn.exec('DROP TABLE persona_memories_fts');
     }
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'db_schema.drop_legacy_persona_memories_fts'); }
 }
 
 function _migratePersonaMemoriesForeignKey(conn: DbSchemaConnection): void {
@@ -371,7 +371,7 @@ function _migrateActiveSessionsPk(conn: DbSchemaConnection): void {
 function _tryExecSql(conn: DbSchemaConnection, sql: string): void {
   try {
     conn.exec(sql);
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'db_schema.try_exec_sql'); }
 }
 
 function _syncCoreFts5(conn: DbSchemaConnection, ftsSupported: boolean): void {
@@ -500,7 +500,7 @@ function _applyCoreColumnAndIndexMigrations(conn: DbSchemaConnection, ftsSupport
     const queueCols = (conn.prepare('PRAGMA table_info(prompt_queue)').all() as SqlRow[]).map((c) => String(c.name || ''));
     if (!queueCols.includes('workspace_root')) conn.exec("ALTER TABLE prompt_queue ADD COLUMN workspace_root TEXT DEFAULT ''");
     if (!queueCols.includes('client')) conn.exec("ALTER TABLE prompt_queue ADD COLUMN client TEXT DEFAULT ''");
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'db_schema.prompt_queue_columns'); }
 
   try {
     conn.prepare("INSERT OR IGNORE INTO telegram_config (id, enabled, mode, transport, updated_at) VALUES (1, 0, 'one_way', 'polling', ?)").run(new Date().toISOString());
@@ -519,7 +519,7 @@ function _applyCoreColumnAndIndexMigrations(conn: DbSchemaConnection, ftsSupport
     const agentCols = new Set((conn.prepare('PRAGMA table_info(agents)').all() as SqlRow[]).map((c) => String(c.name || '')));
     if (agentCols.has('claude_model')) conn.prepare('ALTER TABLE agents DROP COLUMN claude_model').run();
     if (agentCols.has('cursor_model')) conn.prepare('ALTER TABLE agents DROP COLUMN cursor_model').run();
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'db_schema.drop_legacy_agent_model_cols'); }
 
   _tryExecSql(conn, `
     CREATE INDEX IF NOT EXISTS idx_sdlc_tasks_status_updated ON sdlc_tasks(status, updated_at);
@@ -533,7 +533,7 @@ function _verifyPostMigrationOrThrow(conn: DbSchemaConnection): void {
     try {
       const row = conn.prepare('PRAGMA integrity_check').get() as SqlRow | undefined;
       detail = String(row ? (row.integrity_check !== undefined ? row.integrity_check : Object.values(row)[0]) : 'no result');
-    } catch (_) { /* intentional best-effort fallback */ }
+    } catch (err) { swallow(err, 'db_schema.integrity_check_detail'); }
     throw new Error(`SCHEMA INTEGRITY FAILURE: PRAGMA integrity_check returned '${detail}'`);
   }
   const fkViolations = conn.prepare('PRAGMA foreign_key_check').all();

@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { swallow } from '@konoha/kernel';
 
 export interface ActiveWorkflowSessionRecord {
   key: string;
@@ -82,7 +83,8 @@ function _isTaskRecordMissingOnDisk(rec: ActiveWorkflowSessionRecord): boolean {
   if (!td) return false;
   try {
     return !fs.existsSync(path.join(td, 'status.json'));
-  } catch {
+  } catch (err) {
+    swallow(err, 'active_sessions#isTaskRecordMissingOnDisk');
     return false;
   }
 }

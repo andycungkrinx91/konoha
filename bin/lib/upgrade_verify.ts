@@ -333,7 +333,7 @@ async function runForcedRuntimeSync(
       let syncedVer: string | undefined;
       try {
         syncedVer = (JSON.parse(fs.readFileSync(path.join(globalPkgRoot, 'package.json'), 'utf8')) as { version?: string }).version || undefined;
-      } catch { /* fall back to CLI version */ }
+      } catch (err) { swallow(err, 'upgrade_verify.readSyncedPackageVersion'); }
       writeMarkers(syncedVer);
     } catch (err) {
       swallow(err, 'upgrade_verify.writeAutoSetupMarkers');
@@ -425,9 +425,7 @@ function escapingSpecifiers(file: string, distDir: string): string[] {
   let code: string;
   try {
     code = fs.readFileSync(file, 'utf8');
-  } catch {
-    return [];
-  }
+  } catch (err) { swallow(err, 'upgrade_verify.escapingSpecifiers'); return []; }
   return collectRelativeRequires(code).filter((specifier) => {
     const rel = path.relative(distDir, path.resolve(path.dirname(file), specifier));
     return rel.startsWith('..') || path.isAbsolute(rel);
@@ -551,9 +549,7 @@ function readPackageVersionStrict(pkgPath: string): string | null {
   try {
     const parsed = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: unknown };
     return typeof parsed.version === 'string' ? parsed.version.trim() : null;
-  } catch {
-    return null;
-  }
+  } catch (err) { swallow(err, 'upgrade_verify.readPackageVersionStrict'); return null; }
 }
 
 function resolveTransitionSourceRoot(): string | null {

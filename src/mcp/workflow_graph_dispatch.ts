@@ -39,7 +39,8 @@ function _parseGateEnvelope(raw: unknown): AnyRec | null {
   try {
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed as AnyRec : null;
-  } catch (_) {
+  } catch (err) {
+    runtimeState.swallow(err, 'workflow_graph_dispatch:parse_gate_envelope');
     return null;
   }
 }
@@ -372,7 +373,7 @@ export async function dispatchWorkflowGraphAsync(toolName: string, args: AnyRec,
   let parsedSannin: AnyRec | null = null;
   try {
     parsedSannin = JSON.parse(sanninRes) as AnyRec;
-  } catch (_) { /* ignore JSON parse error */ }
+  } catch (err) { runtimeState.swallow(err, 'workflow_graph_dispatch:parse_sannin_res'); }
 
   if (parsedSannin && (parsedSannin.status === 'blocked' || parsedSannin.status === 'completed' || parsedSannin.status === 'error')) {
     return sanninRes;

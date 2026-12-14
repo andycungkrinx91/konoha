@@ -23,7 +23,7 @@ const {
   UI_PORT,
   resolvePackagedSkillsDir
 } = require('../lib/paths');
-const { fileExists, ensureDir } = require('@konoha/kernel');
+const { fileExists, ensureDir, swallow } = require('@konoha/kernel');
 const {
   C,
   header,
@@ -98,7 +98,7 @@ function recordAutoSetupState(): void {
   }
   try {
     let agentsMtime = 0;
-    try { agentsMtime = fs.statSync(USER_AGENTS_YAML_PATH).mtimeMs; } catch { /* agents.yaml optional */ }
+    try { agentsMtime = fs.statSync(USER_AGENTS_YAML_PATH).mtimeMs; } catch (err) { swallow(err, 'init:recordAutoSetupState:agentsStat'); }
     fs.writeFileSync(
       statePath,
       JSON.stringify({ version: getCliVersion(), agentsMtime, timestamp: Date.now() }),
@@ -348,7 +348,7 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
     try {
       const { cmdUiStop } = require('../lib/ui_commands');
       await cmdUiStop([`--port=${UI_PORT}`]);
-    } catch (_) { /* non-fatal best effort */ }
+    } catch (err) { swallow(err, 'init:cmdUiStop'); }
   }
   drawLogo();
 
@@ -455,8 +455,8 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
 
   // Ensure existing client configs and ~/.local/bin/konoha shims are migrated
   // to dist/src and dist/bin whenever init runs over an older v2.2.25 install.
-  try { migrateLegacyClientConfigPaths(); } catch { /* best-effort */ }
-  try { reconcileGlobalCommand(); } catch { /* best-effort */ }
+  try { migrateLegacyClientConfigPaths(); } catch (err) { swallow(err, 'init:migrateLegacyClientConfigPaths'); }
+  try { reconcileGlobalCommand(); } catch (err) { swallow(err, 'init:reconcileGlobalCommand'); }
 
   // Write the marker and verify the deployment before the summary claims success:
   // the banner reads its paths from constants, so it used to print "Server: <path>"

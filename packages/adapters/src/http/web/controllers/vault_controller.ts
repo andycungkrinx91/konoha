@@ -36,6 +36,7 @@ import {
   lockVault,
   recordVaultAudit,
   rotateVaultCredentialSecret,
+  swallow,
   unlockVaultWithPassphrase,
   updateVaultCredentialMetaAndPolicy
 } from '@konoha/kernel';
@@ -175,7 +176,8 @@ function parseOptionalExpiresAt(raw: unknown): string | null | undefined {
 function safeDecodeUriComponent(raw: string): string | null {
   try {
     return decodeURIComponent(raw);
-  } catch {
+  } catch (err) {
+    swallow(err, 'vault_controller#safeDecodeUriComponent');
     return null;
   }
 }

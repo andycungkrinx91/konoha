@@ -27,6 +27,7 @@ import {
   searchFtsSkills,
   collectLikeFallbackRows
 } from './vector_fts.js';
+import { swallow } from './swallowed_error.js';
 
 /** Retrieval widths. Overridable so a large skill set can widen recall without a source edit.
  * Resolved lazily rather than at module load so circular kernel imports never read an
@@ -209,7 +210,8 @@ function getFtsChunkCandidates(conn: BackfillConnectionLike, query: string, cand
       .sort((a, b) => b._score - a._score)
       .slice(0, candidateK)
       .map(({ skill_name, chunk_index, chunk_text }) => ({ skill_name, chunk_index, chunk_text }));
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'vector_search#likeFallbackChunkScan');
     return [];
   }
 }
@@ -285,7 +287,7 @@ function promoteExactSkillMatches(conn: BackfillConnectionLike, candidateSkills:
     if (exactRowName) {
       list = [exactRowName, ...list.filter((s) => s !== exactRowName)];
     }
-  } catch (_) { /* intentional fallback */ }
+  } catch (err) { swallow(err, 'vector_search#promoteExactSkillMatches'); }
 
   const exactIdx = list.findIndex((s) => s.toLowerCase() === cleanQ);
   if (exactIdx > 0) {

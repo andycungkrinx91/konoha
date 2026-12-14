@@ -97,8 +97,8 @@ function providerTotals(conn) {
              SUM(CASE WHEN cached_tokens IS NULL THEN 1 ELSE 0 END) AS cached_nulls
       FROM provider_usage
     `).get() || gateway;
-  } catch (_) {
-    // Pre-provider_usage database: tool_calls is the only source.
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[measure_context_budget:providerTotals] ${err instanceof Error ? err.message : String(err)}\n`);
   }
 
   const measuredCalls = calls.measured || 0;
@@ -204,7 +204,8 @@ function reportedUsage({ dbPath }: { dbPath?: string } = {}): ReportedUsageResul
         FROM provider_usage
         ORDER BY id DESC LIMIT 1
       `).get() as GatewayUsageRow | undefined) ?? null;
-    } catch (_) {
+    } catch (err) {
+      if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[measure_context_budget:reportedUsage] ${err instanceof Error ? err.message : String(err)}\n`);
       gateway = null;
     }
     if (!row && !gateway) {
@@ -253,7 +254,7 @@ function reportedUsage({ dbPath }: { dbPath?: string } = {}): ReportedUsageResul
   } catch (err) {
     return { ...absent, reason: `no provider usage recorded (${err instanceof Error ? err.message : String(err)})` };
   } finally {
-    try { if (conn) conn.close(); } catch (_) { /* ignore close error */ }
+    try { if (conn) conn.close(); } catch (err) { if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[measure_context_budget:close] ${err instanceof Error ? err.message : String(err)}\n`); }
   }
 }
 

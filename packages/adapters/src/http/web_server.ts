@@ -9,7 +9,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { IncomingMessage, ServerResponse } from 'http';
-import { getConfigValue, loadBinLib, sessionToken } from '@konoha/kernel';
+import { getConfigValue, loadBinLib, sessionToken, swallow } from '@konoha/kernel';
 import { requireHostModule } from '../host_bridges.js';
 import { resolveAdaptersRepoRoot } from '../repo_root.js';
 import {
@@ -60,7 +60,7 @@ type AnyController = Record<string, unknown>;
 
 function _loadController(candidates: string[]): AnyController {
   for (const candidate of candidates) {
-    try { return require(candidate) as AnyController; } catch { /* try next layout */ }
+    try { return require(candidate) as AnyController; } catch (err) { swallow(err, 'web_server#loadController'); }
   }
   throw new Error(`Cannot load controller module (tried ${candidates.join(', ')})`);
 }
@@ -294,7 +294,7 @@ function resolveOrRotateTokenState(state: TokenState | null | undefined): TokenS
   if (Date.now() - state.tokenRotatedAt < TOKEN_ROTATION_TTL_MS) return state;
   rotateSessionToken(state);
   if (typeof (state as WebServerContext).onTokenRotated === 'function') {
-    try { ((state as WebServerContext).onTokenRotated as (t: string) => void)(String(state.sessionToken)); } catch { /* broadcast is best-effort */ }
+    try { ((state as WebServerContext).onTokenRotated as (t: string) => void)(String(state.sessionToken)); } catch (err) { swallow(err, 'web_server#onTokenRotated'); }
   }
   return state;
 }
@@ -542,7 +542,7 @@ function createWebServer(options: CreateWebServerOptions = {}): WebServerInstanc
       await (require('../telegram/poller.js') as typeof import('../telegram/poller')).stopPoller();
       const { queueWorker } = require('@konoha/domain') as { queueWorker?: { stopWorker?: () => void } };
       queueWorker?.stopWorker?.();
-    } catch { /* best-effort shutdown */ }
+    } catch (err) { swallow(err, 'web_server#stopTelegramBackgroundRuntime'); }
   };
 
   const instance: WebServerInstance = {
@@ -590,7 +590,7 @@ function recoverAbandonedGenerationJobs(): void {
   } finally {
     // Windows locks the database file while a handle is open, so callers that
     // delete their temp directory afterwards fail with EPERM. Release it here.
-    try { if (conn) conn.close(); } catch (_) { /* best-effort */ }
+    try { if (conn) conn.close(); } catch (err) { swallow(err, 'web_server#recoverAbandonedJobsClose'); }
   }
 }
 
@@ -600,7 +600,7 @@ function startWebServer(options: CreateWebServerOptions = {}): Promise<StartResu
   try {
     const { gpuTelemetry: gpuMod } = require('@konoha/kernel');
     if (typeof gpuMod.getGpuTelemetryAsync === 'function') void gpuMod.getGpuTelemetryAsync();
-  } catch { /* best-effort cache warm-up */ }
+  } catch (err) { swallow(err, 'web_server#warmGpuTelemetry'); }
   return instance.start();
 }
 

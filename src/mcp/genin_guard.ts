@@ -1,3 +1,10 @@
+import { loadWorkspacePackage } from '../workspace_pkg';
+
+const { swallow } = loadWorkspacePackage<{ swallow: <T>(err: T, site: string) => T }>(
+  '@konoha/kernel/swallowed_error',
+  'kernel'
+);
+
 export const GENIN_BLOCKED_TOOLS = Object.freeze([
   'document_create',
   'spreadsheet_create',
@@ -46,7 +53,7 @@ function _defaultDetectAgent(): string {
     try {
       const mod = require(candidate) as { detectActiveAgent?: () => unknown };
       return typeof mod.detectActiveAgent === 'function' ? String(mod.detectActiveAgent() || '') : '';
-    } catch { /* fallback if client_detection unavailable */ }
+    } catch (err) { swallow(err, 'genin_guard:detect_agent'); }
   }
   return '';
 }

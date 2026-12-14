@@ -257,8 +257,8 @@ export function resolveTrustedBinary(
           fs.accessSync(fullPath, fs.constants.X_OK);
         }
         return fullPath;
-      } catch {
-        // Continue searching trusted PATH directories
+      } catch (err) {
+        swallow(err, 'vault_injectors#resolveTrustedBinaryPath');
       }
     }
   }

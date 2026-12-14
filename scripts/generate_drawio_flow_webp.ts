@@ -121,8 +121,8 @@ async function probePage(entry) {
     const report = await page.evaluate(measureFrame);
     try {
       await page.screenshot({ path: `/tmp/qa3/probe_page.png`, type: 'png' });
-    } catch (_) {
-      // Non-fatal if probe screenshot write fails under headless load
+    } catch (err) {
+      if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[generate_drawio_flow_webp:probePage] ${err instanceof Error ? err.message : String(err)}\n`);
     }
     return report;
   } finally {

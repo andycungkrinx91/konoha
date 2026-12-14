@@ -301,7 +301,7 @@ function checkClientCommandsAndConflicts(context: DoctorContext): void {
       context.record('Slash Command (/konoha)', 'WARNING', 'No /konoha command file is installed — run `konoha init`');
     }
     if (unsupported.length > 0) {
-      context.record('Slash Command Coverage', 'WARNING', unsupported.join('; '));
+      context.record('Slash Command Coverage', 'INFO', unsupported.join('; '));
     }
   }
 

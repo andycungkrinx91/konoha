@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { swallow } from '@konoha/kernel';
 import {
   FIXED_INSTALLER_TIMEOUT_MS,
   FIXED_INSTALLER_TIMEOUT_SECONDS,
@@ -56,8 +57,8 @@ export function findManagedFormaBinary(customPrefix?: string): string | null {
   for (const candidate of getManagedBinCandidates(prefixDir)) {
     try {
       if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
-    } catch {
-      // Ignore unreadable managed bin entries
+    } catch (err) {
+      swallow(err, 'forma_installer:findManagedFormaBinary');
     }
   }
   return null;
@@ -69,8 +70,8 @@ function resolveBinInDir(dir: string, name: string, exts: readonly string[]): st
     const full = path.join(dir, fileName);
     try {
       if (fs.existsSync(full) && fs.statSync(full).isFile()) return full;
-    } catch {
-      // Ignore unreadable PATH entries
+    } catch (err) {
+      swallow(err, 'forma_installer:resolveBinInDir');
     }
   }
   return null;

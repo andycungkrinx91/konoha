@@ -224,7 +224,8 @@ function resolveContractRow(normName: string): RetrievalRow | null {
       file_path: path.resolve(__dirname, '../agent_contract.js'),
       source_provenance: 'runtime_contract'
     };
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'skills_retrieval:resolve_contract_row');
     return null;
   }
 }
@@ -276,8 +277,8 @@ function resolveSkillRow(conn: Database | null, normName: string): RetrievalRow 
       ).all(normName, normName, `%/${escapedName}`, normName).map(_toRetrievalRow);
       const selected = _selectVisibleSkillCandidate(candidates);
       if (selected) return selected;
-    } catch (_) {
-      // Database query failed -> fall through to mirror fallback
+    } catch (err) {
+      swallow(err, 'skills_retrieval:resolve_skill_row');
     }
   }
   return loadSkillFromMirrorFallback(normName);
@@ -285,7 +286,7 @@ function resolveSkillRow(conn: Database | null, normName: string): RetrievalRow 
 
 function _safeCloseDb(conn: Database | null): void {
   if (!conn) return;
-  try { conn.close(); } catch (_) { /* best-effort */ }
+  try { conn.close(); } catch (err) { swallow(err, 'skills_retrieval:close_db'); }
 }
 
 function _recordSkillFlow(
@@ -299,7 +300,7 @@ function _recordSkillFlow(
   try {
     const personaMemory = require('@konoha/domain').personaMemory as PersonaMemoryMod;
     personaMemory.recordFlowSkill(effFlowHash, skillName, taskId, sessionId, null, undefined, agentName);
-  } catch (_) { /* ignore */ }
+  } catch (err) { swallow(err, 'skills_retrieval:record_skill_flow'); }
 }
 
 export function getSkill(
@@ -314,7 +315,7 @@ export function getSkill(
     agentName = options.agentName || options.agent_name || null;
   }
   process.stderr.write(`[mcp konoha] tool_call: get_skill(name='${name}')\n`);
-  try { autoMigrateProjectSkills(); } catch (_) { /* ignore */ }
+  try { autoMigrateProjectSkills(); } catch (err) { swallow(err, 'skills_retrieval:auto_migrate_get_skill'); }
 
   const normName = normalizeLegacySkillName(name);
   if (normName) {
@@ -434,7 +435,7 @@ function _recordFlowSkillsAndEvidence(
   const personaMemory = require('@konoha/domain').personaMemory as PersonaMemoryMod;
   for (const ls of loadedSkills) {
     if (ls.status === 'loaded' && ls.name) {
-      try { personaMemory.recordFlowSkill(effFlowHash, ls.name, taskId, sessionId, null, undefined, agentName); } catch (_) { /* ignore */ }
+      try { personaMemory.recordFlowSkill(effFlowHash, ls.name, taskId, sessionId, null, undefined, agentName); } catch (err) { swallow(err, 'skills_retrieval:record_flow_skill'); }
     }
   }
   if (!taskId) return;
@@ -450,7 +451,7 @@ function _recordFlowSkillsAndEvidence(
       ev.active_skills = active;
       sdlcManager.updateTask(taskId, { evidence: ev });
     }
-  } catch (_) { /* ignore */ }
+  } catch (err) { swallow(err, 'skills_retrieval:record_task_evidence'); }
 }
 
 function _computeMultiSkillBudgets(skillNames: string[], totalBudgetBytes = MAX_MULTI_SKILL_TOTAL_BYTES, hasExplicitBudget = false): number[] {
@@ -508,7 +509,7 @@ export function useSkills(
     agentName = options.agentName || options.agent_name || null;
   }
   process.stderr.write(`[mcp konoha] tool_call: use_skills(skills=${JSON.stringify(skillsInput)})\n`);
-  try { autoMigrateProjectSkills(); } catch (_) { /* ignore */ }
+  try { autoMigrateProjectSkills(); } catch (err) { swallow(err, 'skills_retrieval:auto_migrate_use_skills'); }
 
   const skillNames = _parseSkillNames(skillsInput);
   if (skillNames.length === 0) {

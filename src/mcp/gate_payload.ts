@@ -168,7 +168,8 @@ function _artifactFileExists(artifactPath: string | null | undefined): artifactP
   if (!artifactPath || typeof artifactPath !== 'string' || !artifactPath.trim()) return false;
   try {
     return fs.lstatSync(artifactPath).isFile();
-  } catch {
+  } catch (err) {
+    swallow(err, 'gate_payload:artifact_lstat');
     return false;
   }
 }

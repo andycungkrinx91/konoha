@@ -57,7 +57,7 @@ const CURSOR_RTK_RULE = path.join(CURSOR_DIR, 'rules', 'rtk.mdc');
 const CONTRACT_MARKER = 'KONOHA-CONTRACT-START';
 
 function fileExists(p: string): boolean {
-  try { return fs.existsSync(p); } catch { return false; }
+  try { return fs.existsSync(p); } catch (err) { swallow(err, 'cursor_bootstrap:fileExists'); return false; }
 }
 
 function ensureDir(d: string): void {
@@ -83,7 +83,7 @@ function _loadManifestTools(p: string): string[] | null {
   try {
     const manifest = JSON.parse(fs.readFileSync(p, 'utf8')) as { tools?: Array<{ deprecated?: boolean; name: string }> };
     return Array.isArray(manifest.tools) ? manifest.tools.filter((t) => !t.deprecated).map((t) => t.name) : null;
-  } catch (_) { return null; }
+  } catch (err) { swallow(err, 'cursor_bootstrap:loadManifestTools'); return null; }
 }
 
 function _resolveCanonicalTools(): string[] | null {
@@ -118,7 +118,7 @@ function buildKonohaFilesMcpEntry(): CursorMcpServerEntry | null {
     if (typeof kernelMod?.resolveCompatibleNode === 'function') {
       nodeCmd = kernelMod.resolveCompatibleNode() || nodeCmd;
     }
-  } catch { /* fallback */ }
+  } catch (err) { swallow(err, 'cursor_bootstrap:resolveCompatibleNode'); }
   return {
     type: 'stdio',
     command: nodeCmd,
@@ -194,7 +194,8 @@ function registerMcp(): void {
       const parsed = JSON.parse(fs.readFileSync(CURSOR_MCP, 'utf-8')) as { mcpServers?: Record<string, CursorMcpServerEntry> };
       config = { mcpServers: parsed.mcpServers || {}, ...parsed };
       if (!config.mcpServers) config.mcpServers = {};
-    } catch {
+    } catch (err) {
+      swallow(err, 'cursor_bootstrap:readMcpJson');
       return;
     }
   } else {
@@ -317,8 +318,8 @@ async function main(): Promise<void> {
       const installed = fileExists(CURSOR_RTK_RULE) ? fs.readFileSync(CURSOR_RTK_RULE) : null;
       if (!installed || !installed.equals(packaged)) fs.writeFileSync(CURSOR_RTK_RULE, packaged);
     }
-  } catch {
-    // fail-open
+  } catch (err) {
+    swallow(err, 'cursor_bootstrap:main');
   }
   process.exit(0);
 }

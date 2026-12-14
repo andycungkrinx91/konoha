@@ -109,7 +109,7 @@ function _grepFileLines(
       matches.push(`[${rel}:${lineNo}] ${snippet}`);
       if (matches.length >= maxCollect) return true;
     }
-  } catch { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'token_efficient_grep#scanFile'); }
   return false;
 }
 

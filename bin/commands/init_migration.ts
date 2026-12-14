@@ -3,7 +3,7 @@ import { messageOf } from '../lib/cli_types.js';
 
 const fs = require('fs');
 const path = require('path');
-const { fileExists } = require('@konoha/kernel');
+const { fileExists, swallow } = require('@konoha/kernel');
 const {
   HOME,
   DB_PATH,
@@ -41,10 +41,11 @@ function measureEmbeddingCoverage(dbPath: string = DB_PATH): { canonicalPending:
                                        WHERE k.skill_name = s.name AND k.embedding IS NOT NULL)`
     ).get().n;
     return { canonicalPending: q("s.type = 'skill'"), referencePending: q("s.type <> 'skill'") };
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'init_migration:measureEmbeddingCoverage');
     return null;
   } finally {
-    try { if (conn) conn.close(); } catch (_) { /* ignore */ }
+    try { if (conn) conn.close(); } catch (err) { swallow(err, 'init_migration:measureEmbeddingCoverage:close'); }
   }
 }
 
@@ -131,7 +132,7 @@ async function migrateSingleSkillsDir(sDirPath: string, logSink: ((line: string)
       rebuildEmbeddings: false,
       logSink
     });
-  } catch { /* intentional fallback */ }
+  } catch (err) { swallow(err, 'init_migration:migrateSingleSkillsDir'); }
 }
 
 async function indexPreExistingSkills(skillsDirs: Array<{ path?: string }>, pkgSkillsDir: string, logSink: ((line: string) => void) | null = null): Promise<void> {

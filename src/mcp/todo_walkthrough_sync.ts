@@ -2,7 +2,7 @@
 
 import fs = require('fs');
 import path = require('path');
-import { mapClientName } from '@konoha/kernel';
+import { mapClientName, swallow } from '@konoha/kernel';
 import type SdlcManagerMod = require('../workflow/kage-reviewer/sdlc_manager');
 
 interface ClientTodoToolSpec {
@@ -416,7 +416,7 @@ function _persistTodoArtifacts(
       ''
     ].join('\n');
     _atomicWriteNoFollow(path.join(resolvedDir, 'TODO.md'), todoMd);
-  } catch (_) { /* best-effort persistence */ }
+  } catch (err) { swallow(err, 'todo_walkthrough_sync:persist_artifacts'); }
 }
 
 function _syncTodoEvidenceToDb(effTaskId: string, todos: TodoItem[], directive: TodoDirective): void {
@@ -431,7 +431,7 @@ function _syncTodoEvidenceToDb(effTaskId: string, todos: TodoItem[], directive: 
         active_walkthrough_step: directive.active_walkthrough_step
       }
     });
-  } catch (_) { /* best-effort DB progress sync */ }
+  } catch (err) { swallow(err, 'todo_walkthrough_sync:sync_db_evidence'); }
 }
 
 function syncTodoAndWalkthrough(
@@ -486,7 +486,8 @@ function resolveInferredReportTaskDir(opts: {
       (t) => t && t.status !== 'completed' && String(t.agent || '').replace(/_/g, '-').toLowerCase() === opts.cleanAgent
     );
     return hasPending && opts.validateDispatchFn(inferredStatus) ? inferred : '';
-  } catch {
+  } catch (err) {
+    swallow(err, 'todo_walkthrough_sync:infer_task_dir');
     return '';
   }
 }

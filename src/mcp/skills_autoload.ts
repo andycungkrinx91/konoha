@@ -6,7 +6,8 @@ import {
   isSoulBoundDisciplineSkill,
   normalizeAgentName,
   queryExplicitlyTargetsDisciplineSkill,
-  searchFtsSkillEntries
+  searchFtsSkillEntries,
+  swallow
 } from '@konoha/kernel';
 import { isDisciplineSkillName } from './skills_common';
 
@@ -116,7 +117,8 @@ function _selectViaTableFallback(
       type?: string;
       content?: string;
     }>;
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'skills_autoload:table_fallback');
     return [];
   }
 

@@ -440,7 +440,9 @@ function _clearReadonlyWin(targetPath: string, chmodFn: typeof fs.chmodSync, pla
     if (!st) return;
     if (st.isSymbolicLink()) return;
     chmodFn(targetPath, st.isDirectory() ? 0o777 : 0o666);
-  } catch (_) { /* ignore missing or permission-locked attr */ }
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[prompt:clearReadonlyWin] ${err instanceof Error ? err.message : String(err)}\n`);
+  }
 }
 
 function _runWithWinFsRetry(op: () => void, options: WinFsRetryOptions = {}, onRetryableErr?: (err: unknown) => void): void {
@@ -464,7 +466,7 @@ function _runWithWinFsRetry(op: () => void, options: WinFsRetryOptions = {}, onR
 }
 
 function fileExists(p: string): boolean {
-  try { fs.accessSync(p); return true; } catch { return false; }
+  try { fs.accessSync(p); return true; } catch (err) { if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[prompt:fileExists] ${err instanceof Error ? err.message : String(err)}\n`); return false; }
 }
 
 function ensureDir(dir: string): void {
@@ -474,7 +476,9 @@ function ensureDir(dir: string): void {
 function copyFile(src: string, dest: string, options: WinFsRetryOptions = {}): void {
   try {
     if (path.resolve(src) === path.resolve(dest)) return;
-  } catch (_) { /* intentional fallback */ }
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[prompt:copyFile:resolve] ${err instanceof Error ? err.message : String(err)}\n`);
+  }
   const platform = options.platform || process.platform;
   const copyFn = options.fsOps?.copyFileSync || fs.copyFileSync;
   const chmodFn = options.fsOps?.chmodSync || fs.chmodSync;
@@ -489,7 +493,7 @@ function copyFile(src: string, dest: string, options: WinFsRetryOptions = {}): v
       const code = _errCode(err);
       _clearReadonlyWin(dest, chmodFn, platform);
       if (code === 'EBUSY' || code === 'EPERM') {
-        try { unlinkFn(dest); } catch (_) { /* ignore if nonexistent or locked until next attempt */ }
+        try { unlinkFn(dest); } catch (unlinkErr) { if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[prompt:copyFile:unlink] ${unlinkErr instanceof Error ? unlinkErr.message : String(unlinkErr)}\n`); }
       }
     }
   );

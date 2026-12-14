@@ -139,8 +139,8 @@ async function waitForContainerIpv4(cfg: LxcConfig, timeoutMs = 60_000): Promise
       const addrs = parsed[0]?.state?.network?.eth0?.addresses || [];
       const v4 = addrs.find((a) => a.family === 'inet' && a.scope === 'global' && a.address);
       if (v4?.address) return v4.address;
-    } catch {
-      // Retry until container network initializes.
+    } catch (err) {
+      if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[vault_lxc_helpers:waitForContainerIpv4] ${err instanceof Error ? err.message : String(err)}\n`);
     }
     await sleepMs(1000);
   }
@@ -173,8 +173,8 @@ function scanLiveSshHostKey(cfg: LxcConfig, ip: string): string {
     });
     const line = scanned.split(/\r?\n/).find((l) => l.startsWith(`${ip} ssh-ed25519 `));
     if (line) return line.trim();
-  } catch {
-    // Fall back to reading the host key directly from the running container.
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[vault_lxc_helpers:scanLiveSshHostKey] ${err instanceof Error ? err.message : String(err)}\n`);
   }
   const pubKey = lxcExec(cfg, ['cat', '/etc/ssh/ssh_host_ed25519_key.pub'], 15_000).trim();
   return `${ip} ${pubKey}`;

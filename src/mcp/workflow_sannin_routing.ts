@@ -4,7 +4,7 @@ import * as crypto from 'node:crypto';
 
 const { sanitizePromptForRouting, stripExclusionClauses } = require('./sannin_keyword_scoring') as typeof import('./sannin_keyword_scoring');
 const { isDisciplineSkillName } = require('./skills_common') as typeof import('./skills_common');
-const { CANONICAL_NINJAS, normalizeAgentName } = require('@konoha/kernel') as typeof import('@konoha/kernel');
+const { CANONICAL_NINJAS, normalizeAgentName, swallow } = require('@konoha/kernel') as typeof import('@konoha/kernel');
 const {
   detectArtifactOutputIntent,
   hasEngineeringCodeMutationIntent,
@@ -370,7 +370,7 @@ function mergeGate1WorkflowOutput(
       if (g1Res?.client_todo_directive) parsedWf.client_todo_directive = g1Res.client_todo_directive;
       return JSON.stringify(parsedWf);
     }
-  } catch (_) { /* return raw */ }
+  } catch (err) { swallow(err, 'workflow_sannin_routing:merge_gate1_output'); }
   return wfRaw;
 }
 
@@ -408,7 +408,7 @@ function extractAgentSkills(
         || (Boolean(options.includeBlocked) && !isDisciplineSkillName(ds) && Boolean(findUnauthorizedSkill?.([ds], selectedAgent, options.conn || null)));
       if (allowed) routedSkills.push(ds);
     }
-  } catch (_) { /* ignore */ }
+  } catch (err) { swallow(err, 'workflow_sannin_routing:extract_agent_skills'); }
 }
 
 export {

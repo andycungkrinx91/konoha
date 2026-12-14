@@ -15,6 +15,7 @@
  */
 
 import * as fs from 'node:fs';
+import { swallow } from '@konoha/kernel';
 import { loadHookBaseOptional, type HookBaseHost } from '../../host_bridges.js';
 import { upsertActiveWorkflowSession, resolveWorkflowReminderOutput } from './active_sessions.js';
 
@@ -120,7 +121,7 @@ function resolveReminderContext(env: NodeJS.ProcessEnv): ReminderContext {
           preserveWorkflowFieldsIfPresent: true
         });
       }
-    } catch { /* best-effort session marker */ }
+    } catch (err) { swallow(err, 'workflow_reminder#upsertActiveSession'); }
   }
   return {
     skip: !forcedActive && !isCmd && !isSession,

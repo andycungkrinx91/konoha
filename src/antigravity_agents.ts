@@ -221,7 +221,7 @@ function _removeSingleAgentDir(resolvedBase: string, name: string): void {
   if (!agentDir.startsWith(resolvedBase + path.sep) || !fs.existsSync(agentDir)) return;
   try {
     fs.rmSync(agentDir, { recursive: true, force: true });
-  } catch { /* intentional best-effort fallback */ }
+  } catch (err) { canonicalAgents.swallow(err, 'antigravity_agents:removeSingleAgentDir'); }
 }
 
 function removeAntigravityAgents(options: { home?: string } = {}): void {

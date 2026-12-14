@@ -378,7 +378,7 @@ function _ensureReminderFile(reminderPath: string, konohaDir: string): boolean {
       platformUtils.ensureDir(path.dirname(reminderPath));
       fs.copyFileSync(c, reminderPath);
       return true;
-    } catch (_) { /* best-effort copy */ }
+    } catch (err) { platformUtils.swallow(err, 'claude_code_hooks:ensureReminderFile'); }
   }
   return platformUtils.fileExists(reminderPath);
 }

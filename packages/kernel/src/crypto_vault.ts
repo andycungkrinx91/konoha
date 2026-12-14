@@ -18,6 +18,7 @@ import {
   encryptV3Envelope,
   type VaultAadCryptoOptions
 } from './crypto_vault_v3.js';
+import { swallow } from './swallowed_error.js';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
@@ -156,7 +157,8 @@ function _scanFileForPrefixV2(filePath: string): boolean {
     const buf = fs.readFileSync(filePath);
     const hasPrefix = buf.includes(PREFIX_V2) || buf.includes(PREFIX_V3);
     return hasPrefix && ENCRYPTED_V2_ENVELOPE_RE.test(buf.toString('latin1'));
-  } catch {
+  } catch (err) {
+    swallow(err, 'crypto_vault#scanFileForPrefixV2');
     return false;
   }
 }
@@ -171,7 +173,8 @@ function _isReadableRegularFile(filePath: string, maxBytes?: number): boolean {
     const stat = fs.lstatSync(filePath);
     if (stat.isSymbolicLink() || !stat.isFile() || stat.size === 0) return false;
     return maxBytes === undefined || stat.size <= maxBytes;
-  } catch {
+  } catch (err) {
+    swallow(err, 'crypto_vault#isReadableRegularFile');
     return false;
   }
 }
@@ -245,8 +248,8 @@ function _findEncryptedV2InSqliteDb(rawDbPath: string): string | null {
     if (conn) {
       try {
         conn.close();
-      } catch {
-        // Ignore close cleanup errors on readonly probe connections.
+      } catch (err) {
+        swallow(err, 'crypto_vault#closeProbeConn');
       }
     }
   }
@@ -259,7 +262,8 @@ function _configFileContainsEncryptedV2(configPath: string): boolean {
   let rawConfig: string;
   try {
     rawConfig = fs.readFileSync(configPath, 'utf8');
-  } catch {
+  } catch (err) {
+    swallow(err, 'crypto_vault#readConfigForV2Scan');
     return false;
   }
   if (!rawConfig.includes(PREFIX_V2) && !rawConfig.includes(PREFIX_V3)) {
@@ -488,8 +492,8 @@ function _decryptDetailed(str: string): DecryptDetailedResult {
     if (legacyKey) {
       try {
         return { plaintext: _decryptEnvelopeWithKey(envelope, legacyKey), usedLegacySalt: true };
-      } catch (_) {
-        // Fall through and surface primary decryption error.
+      } catch (err) {
+        swallow(err, 'crypto_vault#decryptLegacyKeyFallback');
       }
     }
   } finally {

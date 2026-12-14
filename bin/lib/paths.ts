@@ -179,7 +179,9 @@ function _candidateTemplateDirs(): string[] {
       if (recorded) {
         candidates.push(path.join(recorded, 'src', 'templates'), path.join(recorded, 'dist', 'templates'));
       }
-    } catch { /* unreadable marker */ }
+    } catch (err) {
+      if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[paths:candidateTemplateDirs] ${err instanceof Error ? err.message : String(err)}\n`);
+    }
   }
   const nodeModBases = [
     path.resolve(process.execPath, '..', '..', 'lib', 'node_modules'),

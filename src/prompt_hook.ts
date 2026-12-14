@@ -25,8 +25,10 @@ function _processTranscriptLine(line: string, state: TranscriptInputState): void
     } else if (record && (record.type === 'PLANNER_RESPONSE' || record.source === 'MODEL')) {
       state.hasResponseAfterInput = true;
     }
-  } catch (_) {
-    // ignore parsing errors for corrupted or partial lines
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_HOOKS) {
+      process.stderr.write(`[konoha-prompt-hook] _processTranscriptLine error: ${err instanceof Error ? err.message : String(err)}\n`);
+    }
   }
 }
 
@@ -124,8 +126,10 @@ function _peekPendingInboxMessage(): string | null {
     const pending = inbox.getNextPendingPrompt();
     if (!pending) return null;
     return `[INBOUND PROMPT QUEUE] Task #${pending.id} waiting from ${pending.source}: "${pending.prompt}". Execute via Konoha subagents.`;
-  } catch (_) {
-    /* intentional fallback: queue failure must never crash prompt hook */
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_HOOKS) {
+      process.stderr.write(`[konoha-prompt-hook] _peekPendingInboxMessage error: ${err instanceof Error ? err.message : String(err)}\n`);
+    }
     return null;
   }
 }

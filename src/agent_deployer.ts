@@ -18,6 +18,7 @@ interface PathsLib {
 }
 
 const { SERVER_PATH, HOME } = configAccess.loadBinLib<PathsLib>('paths');
+const { swallow } = configAccess;
 const { buildLightweightContract, buildManagedContract } = agentContract;
 const { loadAgents } = agentStorage;
 const { ensureClientAislopConfig } = aislopConfig;
@@ -94,7 +95,8 @@ function readPkgVersion(p: string): string | null {
   try {
     const parsed = JSON.parse(fs.readFileSync(p, 'utf8')) as { version?: unknown };
     return (typeof parsed.version === 'string' && parsed.version) || null;
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'agent_deployer:readPkgVersion');
     return null;
   }
 }
@@ -210,7 +212,7 @@ function injectManagedConfig(
         format: 'text',
         ownedSections: [startMarker]
       }, options.konohaHome);
-    } catch (_) { /* best-effort */ }
+    } catch (err) { swallow(err, 'agent_deployer:recordOwnership'); }
   }
 
   return result;
@@ -350,11 +352,11 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
     const st = fs.statSync(userAgentsYamlPath);
     const cliVer = getCliVersion();
     fingerprint = `${cliVer}:${st.mtimeMs}:${st.size}`;
-  } catch { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'agent_deployer:statAgentsYaml'); }
 
   if (!force && fingerprint) {
     let stored: string | null = null;
-    try { stored = fs.readFileSync(fingerprintPath, 'utf8').trim(); } catch { /* intentional fallback */ }
+    try { stored = fs.readFileSync(fingerprintPath, 'utf8').trim(); } catch (err) { swallow(err, 'agent_deployer:readFingerprint'); }
     if (stored === fingerprint) return;
   }
 
@@ -425,7 +427,7 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
   try {
     const { ensureProjectKonohaGuardPlugin } = require('./project_konoha_mcp_guardrail') as { ensureProjectKonohaGuardPlugin: (root: string) => unknown };
     ensureProjectKonohaGuardPlugin(process.cwd());
-  } catch (_) { /* strict Konoha-repo-only guard helper */ }
+  } catch (err) { swallow(err, 'agent_deployer:ensureProjectKonohaGuardPlugin'); }
 
   if (fingerprint && allFailures.length === 0) {
     try {

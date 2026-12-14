@@ -13,7 +13,9 @@ import {
   loadVectorPipeline,
   type FileToolsRouterPathsHost
 } from '../host_bridges.js';
-import { loadPrimitives } from '../workspace_bridge.js';
+import { loadKernelSwallow, loadPrimitives } from '../workspace_bridge.js';
+
+const swallow = loadKernelSwallow();
 
 export interface CodeIntelToolArgs {
   root?: string; dir?: string; directory?: string; repo?: string; path?: string;
@@ -359,7 +361,7 @@ function _resolveRootByRelPath(relPath: string | undefined): string | null {
     const roots = store.listRoots(_conn());
     const match = roots.find((r) => typeof r.root_path === 'string' && r.root_path && fs.existsSync(path.join(r.root_path, relPath)));
     return match ? _validateRootPath(match.root_path) : null;
-  } catch (_) { return null; }
+  } catch (err) { swallow(err, 'code_intel_tools#resolveRootByRelPath'); return null; }
 }
 
 function _resolveRootForLsp(args: CodeIntelToolArgs, relPath = ''): string | null {

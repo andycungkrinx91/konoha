@@ -19,6 +19,7 @@ import {
 } from './hf_cache_resolver.js';
 import { normalizeForEmbedding, hashNormalizedText, makeEmbedCacheKey, planEmbedBatches } from './embed_batching.js';
 import { importHostNodePackage, resolveHostNodePackageOptional } from './host_module_loader.js';
+import { swallow } from './swallowed_error.js';
 
 export const SEMANTIC_SEARCH_ENV = 'KONOHA_SEMANTIC_SEARCH';
 export const EMBED_MODEL_REPO = 'onnx-community/granite-embedding-97m-multilingual-r2-ONNX';
@@ -166,7 +167,7 @@ function _clearPipelineSlot(kind: 'embed' | 'rerank'): void {
 
 async function _disposePipeline(resolved: ModelSession | null | undefined): Promise<void> {
   if (!resolved || !resolved.model || typeof resolved.model.dispose !== 'function') return;
-  try { await resolved.model.dispose(); } catch { /* ignore disposal errors during teardown */ }
+  try { await resolved.model.dispose(); } catch (err) { swallow(err, 'vector_pipeline#disposePipeline'); }
 }
 
 async function _initModelPair(kind: 'embed' | 'rerank', repo: string, modelKey: string): Promise<ModelSession> {
@@ -305,7 +306,7 @@ function _lruSet<V>(cache: Map<string, V>, cacheKey: string, value: V, limit = _
 
 function _disposeTensor(tensor: unknown): void {
   if (tensor && typeof (tensor as DisposableTensor).dispose === 'function') {
-    try { (tensor as DisposableTensor).dispose!(); } catch { /* ignore already-disposed tensors */ }
+    try { (tensor as DisposableTensor).dispose!(); } catch (err) { swallow(err, 'vector_pipeline#disposeTensor'); }
   }
 }
 
@@ -374,7 +375,7 @@ function _awaitWithTimeout<T>(promise: Promise<T>, timeoutMs: number, onTimeout:
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      promise.catch(() => { /* suppress late rejection after timeout */ });
+      promise.catch((err) => { swallow(err, 'vector_pipeline:late_timeout_rejection'); });
       reject(onTimeout());
     }, timeoutMs);
     promise.then(
@@ -506,9 +507,7 @@ export async function embedBatch(texts: readonly unknown[], options: EmbedBatchO
     }
     completedMisses += chunk.length;
     if (typeof options.onChunkDone === 'function') {
-      try {
-        options.onChunkDone(completedMisses, totalMisses);
-      } catch { /* a broken progress reporter must never abort inference */ }
+      try { options.onChunkDone(completedMisses, totalMisses); } catch (err) { swallow(err, 'vector_pipeline#onChunkDone'); }
     }
     if (paceMs > 0 && i + 1 < batches.length) await _sleep(paceMs * chunk.length);
   }
@@ -662,7 +661,7 @@ export async function disposePipelines(timeoutMs = 2000): Promise<void> {
     }
     for (const p of [prevEmbed, prevRerank]) {
       if (!p) continue;
-      try { await _disposePipeline(await p); } catch { /* ignore disposal errors during teardown */ }
+      try { await _disposePipeline(await p); } catch (err) { swallow(err, 'vector_pipeline#teardownPipeline'); }
     }
   };
   let timer: ReturnType<typeof setTimeout> | null = null;

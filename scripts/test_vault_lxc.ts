@@ -82,8 +82,8 @@ function runVector1And2(results: VectorCheckResult[], tmpBase: string): void {
     try {
       fileToolsCommon.assertWithinAllowed(fp, ws);
       allDenied = false;
-    } catch {
-      // Expected fail-closed denial.
+    } catch (err) {
+      if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[test_vault_lxc:V1] ${err instanceof Error ? err.message : String(err)}\n`);
     }
   }
   recordCheck(results, 'V1', 'MCP file-tools perimeter blocks vault/DB files', allDenied, `${secretFiles.length}/5 denied`);
@@ -328,7 +328,8 @@ async function runLiveBrokerAndAttackerSuite(
     let v7Rejected = false;
     try {
       kernel.decryptVaultCredentialPayload(conn, 'lxc-token', { key: masterKey });
-    } catch {
+    } catch (err) {
+      if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[test_vault_lxc:V7] ${err instanceof Error ? err.message : String(err)}\n`);
       v7Rejected = true;
     }
     recordCheck(results, 'V7', 'SQLite row-swap tamper rejected by AAD/GCM', v7Rejected, v7Rejected ? 'Auth tag rejected' : 'Tamper accepted!');

@@ -122,6 +122,7 @@ function _extractShellCommand(rawArgs: Record<string, unknown>): string {
 }
 
 function _payloadHasShellOrPathArgs(payload: Record<string, unknown>): boolean {
+  let failClosed = false;
   try {
     const toolCall = extractToolCall(payload);
     if (!toolCall) return false;
@@ -133,9 +134,11 @@ function _payloadHasShellOrPathArgs(payload: Record<string, unknown>): boolean {
       const val = rawArgs[key];
       return typeof val === 'string' && val.trim().length > 0;
     });
-  } catch {
-    return true;
+  } catch (err) {
+    process.stderr.write(`[konoha-hook] _payloadHasShellOrPathArgs error (failing closed): ${err instanceof Error ? err.message : String(err)}\n`);
+    failClosed = true;
   }
+  return failClosed;
 }
 
 function _checkAlwaysOnSecretToolCall(

@@ -1,6 +1,8 @@
 'use strict';
 
-import { loadKernel } from './workspace_bridge.js';
+import { loadKernel, loadKernelSwallow } from './workspace_bridge.js';
+
+const swallow = loadKernelSwallow();
 
 const CONTRACT_VERSION = '2.2.32';
 const CONTRACT_START = '<!-- KONOHA-CONTRACT-START -->';
@@ -253,10 +255,10 @@ function getClientContract(client = 'generic', options: BuildContractOptions = {
       .prepare('SELECT name, title, purpose, skills, delegate_when, constraints_text FROM agents')
       .all()
       .map(toAgentRosterRow);
-  } catch (_) {
-    /* fallback to standard team */
+  } catch (err) {
+    swallow(err, 'agent_contract#loadAgentsRoster');
   } finally {
-    try { if (conn) conn.close(); } catch (_) { /* best-effort close */ }
+    try { if (conn) conn.close(); } catch (err) { swallow(err, 'agent_contract#closeAgentsConn'); }
   }
 
   const roster = agentsList.length > 0

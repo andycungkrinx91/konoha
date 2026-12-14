@@ -3,6 +3,12 @@
  * The manifest loader is shared with the router; requiring the router back would be circular.
  */
 import { getToolEntry, loadManifest } from './manifest';
+import { loadWorkspacePackage } from '../workspace_pkg';
+
+const { swallow } = loadWorkspacePackage<{ swallow: <T>(err: T, site: string) => T }>(
+  '@konoha/kernel/swallowed_error',
+  'kernel'
+);
 
 loadManifest();
 
@@ -104,7 +110,7 @@ export function normalizeToolArguments(name: string, rawArgs: unknown): unknown 
     if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
       try {
         rawArgs = JSON.parse(trimmed);
-      } catch (_) { /* ignore */ }
+      } catch (err) { swallow(err, 'arg_validation:parse_raw_args'); }
     }
     if (typeof rawArgs === 'string') {
       const AGENT_DELEGATION_TOOLS = ['genin', 'kage', 'jonin', 'anbu', 'chunin', 'tokubetsu_jonin', 'sannin', 'akatsuki', 'yamanaka'];

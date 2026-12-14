@@ -46,7 +46,8 @@ function safeRemove(targetPath, isDir = false) {
     if (isDir) fs.rmSync(targetPath, { recursive: true, force: true });
     else fs.rmSync(targetPath, { force: true });
     return 1;
-  } catch (_) {
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[sync_skills:safeRemove] ${err instanceof Error ? err.message : String(err)}\n`);
     return 0;
   }
 }
@@ -90,7 +91,7 @@ function copyFileIfChanged(src, dest) {
 function pruneEmptyDir(dirPath) {
   try {
     if (fs.readdirSync(dirPath).length === 0) fs.rmdirSync(dirPath);
-  } catch (_) { /* ignore */ }
+  } catch (err) { if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[sync_skills:pruneEmptyDir] ${err instanceof Error ? err.message : String(err)}\n`); }
 }
 
 function pruneStaleEntry(se, curr, opts) {
@@ -112,7 +113,8 @@ function walkAndPruneDir(curr, opts) {
   let subEntries;
   try {
     subEntries = fs.readdirSync(curr, { withFileTypes: true });
-  } catch (_) {
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[sync_skills:walkAndPruneDir] ${err instanceof Error ? err.message : String(err)}\n`);
     return 0;
   }
   let count = 0;
@@ -139,7 +141,8 @@ function pruneStaleFiles(targetDir, context = {}) {
   let entries;
   try {
     entries = fs.readdirSync(targetDir, { withFileTypes: true });
-  } catch (_) {
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[sync_skills:pruneStaleFiles] ${err instanceof Error ? err.message : String(err)}\n`);
     return 0;
   }
 
@@ -211,7 +214,7 @@ function syncSkills() {
     const { syncAllGlobalClientSkills } = require('@konoha/domain');
     const res = syncAllGlobalClientSkills();
     clientSynced = (res.installed || 0) + (res.patched || 0);
-  } catch (_) { /* best-effort */ }
+  } catch (err) { if (process.env.KONOHA_DEBUG_ERRORS) process.stderr.write(`[sync_skills:syncAllGlobalClientSkills] ${err instanceof Error ? err.message : String(err)}\n`); }
 
   console.log(`✓ Skill sync complete: ${state.totalCount} files checked, ${state.updatedCount} copies updated, ${clientSynced} global client files synced, ${prunedCount} stray items pruned, ${legacyPruned} legacy client mirrors cleaned (SOUL.md synced: ${soulUpdated} updated).`);
   if (packageResult.packages) {

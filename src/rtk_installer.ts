@@ -7,7 +7,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { ensureUserBinInPath, getConfigValue, isRtkInstalled } from '@konoha/kernel';
+import { ensureUserBinInPath, getConfigValue, isRtkInstalled, swallow } from '@konoha/kernel';
 import {
   FIXED_INSTALLER_TIMEOUT_MS,
   FIXED_INSTALLER_TIMEOUT_SECONDS,
@@ -38,13 +38,13 @@ function _downloadAndVerifyInstallerScript(url: string, silent: boolean): string
     const hash = crypto.createHash('sha256').update(fs.readFileSync(tmpScriptPath)).digest('hex');
     if (!TRUSTED_INSTALLER_HASHES.has(hash)) {
       if (!silent) process.stderr.write(`[rtk] Install script integrity verification failed (SHA-256 mismatch): ${hash}\n`);
-      try { fs.unlinkSync(tmpScriptPath); } catch { /* non-fatal cleanup */ }
+      try { fs.unlinkSync(tmpScriptPath); } catch (err) { swallow(err, 'rtk_installer:unlinkUnverifiedScript'); }
       return null;
     }
     return tmpScriptPath;
   } catch (err) {
     if (!silent) process.stderr.write(`[rtk] Failed to download or verify install script: ${err instanceof Error ? err.message : String(err)}\n`);
-    try { if (fs.existsSync(tmpScriptPath)) fs.unlinkSync(tmpScriptPath); } catch { /* non-fatal cleanup */ }
+    try { if (fs.existsSync(tmpScriptPath)) fs.unlinkSync(tmpScriptPath); } catch (unlinkErr) { swallow(unlinkErr, 'rtk_installer:unlinkTmpScript'); }
     return null;
   }
 }
@@ -154,7 +154,7 @@ function _executeVerifiedInstallScript(verifiedScript: string, silent: boolean, 
     else if (!silent) process.stderr.write(`[rtk] install script error: ${error instanceof Error ? error.message : String(error)}\n`);
     return false;
   } finally {
-    try { fs.unlinkSync(verifiedScript); } catch { /* non-fatal cleanup */ }
+    try { fs.unlinkSync(verifiedScript); } catch (err) { swallow(err, 'rtk_installer:unlinkVerifiedScript'); }
   }
 }
 

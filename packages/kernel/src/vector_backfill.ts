@@ -18,6 +18,7 @@ import {
   embedBatch
 } from './vector_pipeline.js';
 import { chunkDocument } from './vector_chunker.js';
+import { swallow } from './swallowed_error.js';
 
 const CROSS_SKILL_BATCH_CHUNKS = 16;
 const MAX_INFER_SLICE_CHUNKS = 8;
@@ -92,7 +93,7 @@ function loadSkillChunkEmbedCache(conn: BackfillConnectionLike, skillName: strin
       'SELECT chunk_text, embedding FROM skill_chunks WHERE skill_name = ? AND embedding IS NOT NULL'
     ).all(skillName);
     for (const r of existing) recordCachedChunkRow(r, localCache);
-  } catch (_) { /* intentional fallback when table has no rows yet */ }
+  } catch (err) { swallow(err, 'vector_backfill#loadSkillChunkEmbedCache'); }
   return localCache;
 }
 
@@ -377,7 +378,7 @@ async function backfillAllEmbeddings(
     if (typeof onProgress !== 'function') return;
     try {
       onProgress({ done, total, stage });
-    } catch (_) { /* a broken reporter must never abort embedding */ }
+    } catch (err) { swallow(err, 'vector_backfill#reportProgress'); }
   };
   initVectorTableIfSupported(conn);
 
@@ -492,7 +493,7 @@ async function backfillAllEmbeddings(
         stage: truncated ? 'time budget reached' : 'finalizing',
         ...(timeoutHandling ? { timeoutHandling } : {})
       });
-    } catch (_) { /* a broken reporter must never abort embedding */ }
+    } catch (err) { swallow(err, 'vector_backfill#finalProgress'); }
   }
 
   if (writtenChunks > 0) initVectorTableIfSupported(conn);

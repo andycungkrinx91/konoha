@@ -15,6 +15,7 @@ type AnyRec = Record<string, unknown>;
 type SanninPrepareResult = SanninDispatchMod.SanninPrepareResult;
 
 const { getDb } = require('../db') as { getDb: () => Database };
+const { swallow } = require('@konoha/kernel') as { swallow: <T>(err: T, site: string) => T };
 const { getKonohaTmpRoot } = require('./client_detection') as typeof import('./client_detection');
 const { logToolCall } = require('./skills') as typeof import('./skills');
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus } = require('./workflow_common') as typeof WorkflowCommonMod;
@@ -138,7 +139,7 @@ function _withDbConn<T>(fn: (conn: Database) => T, fallback: T, existingConn: Da
     return fallback;
   } finally {
     if (conn) {
-      try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
+      try { conn.close(); } catch (err) { swallow(err, 'workflow_sannin:close_db'); }
     }
   }
 }

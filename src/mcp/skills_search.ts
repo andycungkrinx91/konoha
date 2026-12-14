@@ -144,9 +144,7 @@ function _fetchCandidateSkillRows(conn: Database | null, normKeyword: string, li
   if (!rows || rows.length === 0) {
     try {
       rows = skillsSearchProject.querySkillsByKeyword(conn, normKeyword, 50).map(_toSkillRow);
-    } catch (_) {
-      rows = [];
-    }
+    } catch (err) { swallow(err, 'skills_search:fts_fallback'); rows = []; }
   }
   return rows || [];
 }
@@ -494,13 +492,13 @@ export function findSkill(
   if (req.cachedResponse !== null) return req.cachedResponse;
 
   let conn: Database | null = null;
-  try { conn = db.acquirePooledConnection(); } catch (_) { conn = null; }
+  try { conn = db.acquirePooledConnection(); } catch (err) { swallow(err, 'skills_search:acquire_conn_sync'); conn = null; }
   try {
     const rows = _fetchCandidateSkillRows(conn, req.normKeyword, req.limit);
     return _finalizeFindSkillRows(rows, req);
   } finally {
     if (conn) {
-      try { conn.close(); } catch (_) { /* best-effort */ }
+      try { conn.close(); } catch (err) { swallow(err, 'skills_search:close_conn_sync'); }
     }
   }
 }
@@ -514,7 +512,7 @@ export async function findSkillAsync(
   if (req.cachedResponse !== null) return req.cachedResponse;
 
   let conn: Database | null = null;
-  try { conn = db.acquirePooledConnection(); } catch (_) { conn = null; }
+  try { conn = db.acquirePooledConnection(); } catch (err) { swallow(err, 'skills_search:acquire_conn_async'); conn = null; }
   let pendingHybrid: Promise<unknown> | null = null;
   let isHybridSettled: () => boolean = () => true;
   try {
@@ -522,7 +520,7 @@ export async function findSkillAsync(
     return _finalizeFindSkillRows(rows, req);
   } finally {
     if (conn) {
-      const closeConn = (): void => { try { conn?.close(); } catch (_) { /* best-effort */ } };
+      const closeConn = (): void => { try { conn?.close(); } catch (err) { swallow(err, 'skills_search:close_conn_async'); } };
       if (pendingHybrid && !isHybridSettled()) Promise.resolve(pendingHybrid).then(closeConn, closeConn);
       else closeConn();
     }
@@ -557,7 +555,7 @@ export function listSkills(
   const effFields = explicitFields ? (fields as string[]) : ['name', 'type', 'size'];
 
   let conn: Database | null = null;
-  try { conn = db.acquirePooledConnection(); } catch (_) { conn = null; }
+  try { conn = db.acquirePooledConnection(); } catch (err) { swallow(err, 'skills_search:acquire_conn_list'); conn = null; }
   try {
     let rows: SkillRow[] = [];
     if (conn) {
@@ -567,7 +565,7 @@ export function listSkills(
           FROM skills
           ORDER BY skill_name, type DESC, name
         `).all().map(_toSkillRow);
-      } catch (_) { rows = []; }
+      } catch (err) { swallow(err, 'skills_search:list_query'); rows = []; }
     }
 
     const projectRows = searchMirrorSkills('', 100, {
@@ -647,7 +645,7 @@ export function listSkills(
     return res;
   } finally {
     if (conn) {
-      try { conn.close(); } catch (_) { /* best-effort */ }
+      try { conn.close(); } catch (err) { swallow(err, 'skills_search:close_conn_list'); }
     }
   }
 }
@@ -663,7 +661,7 @@ function _getSkillsFromYaml(agentName: string): unknown[] | null {
         return Array.isArray(rec.skills) ? rec.skills : [];
       }
     }
-  } catch (_) { /* ignore */ }
+  } catch (err) { swallow(err, 'skills_search:yaml_agent_skills'); }
   return null;
 }
 
@@ -674,7 +672,7 @@ export function getAgentSkills(agentName: string | null | undefined): unknown[] 
     conn = db.acquirePooledConnection();
     const row = conn.prepare('SELECT skills FROM agents WHERE name = ?').get(agentName);
     if (row && typeof row.skills === 'string' && row.skills) {
-      try { return JSON.parse(row.skills) as unknown[]; } catch (_) { /* ignore */ }
+      try { return JSON.parse(row.skills) as unknown[]; } catch (err) { swallow(err, 'skills_search:parse_agent_skills'); }
     }
     return _getSkillsFromYaml(agentName);
   } catch (e) {
@@ -682,7 +680,7 @@ export function getAgentSkills(agentName: string | null | undefined): unknown[] 
     return null;
   } finally {
     if (conn) {
-      try { conn.close(); } catch (_) { /* intentional fallback */ }
+      try { conn.close(); } catch (err) { swallow(err, 'skills_search:close_conn_agent_skills'); }
     }
   }
 }

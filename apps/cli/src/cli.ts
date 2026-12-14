@@ -31,8 +31,10 @@ function loadKernel(): typeof KernelApi {
 function safeSwallow(err: unknown, context: string): void {
   try {
     loadKernel().swallow(err, context);
-  } catch {
-    // Kernel unavailable during partial install/upgrade; keep CLI operational.
+  } catch (fallbackErr) {
+    if (process.env.KONOHA_DEBUG_ERRORS) {
+      process.stderr.write(`[cli:swallow-unavailable] ${context}: ${fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)}\n`);
+    }
   }
 }
 
@@ -426,7 +428,11 @@ async function disposeLoadedPipelinesBestEffort(): Promise<void> {
   try {
     const resolved = require.resolve('@konoha/kernel');
     if (require.cache[resolved] && !keys.includes(resolved)) keys.push(resolved);
-  } catch { /* @konoha/kernel not resolvable from this entry; cache scan still runs */ }
+  } catch (err) {
+    if (process.env.KONOHA_DEBUG_ERRORS) {
+      process.stderr.write(`[cli:dispose_resolve_kernel] ${err instanceof Error ? err.message : String(err)}\n`);
+    }
+  }
   for (const key of keys) {
     try {
       const exp = require.cache[key]?.exports as DisposablePipelineExports | undefined;

@@ -8,6 +8,7 @@
 import * as dns from 'node:dns/promises';
 import * as net from 'node:net';
 import { hostMatchesPattern, ipv4ToInt, matchesIpv4Cidr } from '@konoha/primitives';
+import { swallow } from '@konoha/kernel';
 
 export { hostMatchesPattern, ipv4ToInt, matchesIpv4Cidr };
 
@@ -49,7 +50,8 @@ export function extractTargetHost(rawTarget: string): string {
     try {
       const parsed = new URL(trimmed);
       return parsed.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '').toLowerCase();
-    } catch {
+    } catch (err) {
+      swallow(err, 'vault_ssrf#extractTargetHost');
       return '';
     }
   }

@@ -9,7 +9,8 @@ const {
   verifyBackupIntegrity,
   formatBackupSummaryLines,
   restoreFromBackupSnapshot,
-  dbRecovery
+  dbRecovery,
+  swallow
 } = require('@konoha/kernel');
 
 /** Everything the install lifecycle stages read from the caller. */
@@ -136,7 +137,7 @@ function runTransactionalDatabaseMigration(options: InstallLifecycleOptions = {}
         dbPath: targetDbPath || db.DB_PATH
       };
     } finally {
-      try { if (conn) conn.close(); } catch (_) { /* ignore */ }
+      try { if (conn) conn.close(); } catch (err) { swallow(err, 'install_lifecycle:openAndMigrate:close'); }
     }
   };
 

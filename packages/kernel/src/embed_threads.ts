@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
+import { swallow } from './swallowed_error.js';
 
 export const THREAD_CEILING = 8;
 
@@ -21,7 +22,8 @@ export function readSmtTopology(): SmtTopology | null {
     const siblings = Number((info.match(/^siblings\s*:\s*(\d+)/m) || [])[1]) || 0;
     const cores = Number((info.match(/^cpu cores\s*:\s*(\d+)/m) || [])[1]) || 0;
     return siblings > 0 && cores > 0 ? { siblings, cores } : null;
-  } catch {
+  } catch (err) {
+    swallow(err, 'embed_threads#readSmtTopology');
     return null;
   }
 }
@@ -56,14 +58,15 @@ export function readCgroupCpuLimit(): number | null {
   try {
     const v2 = fs.readFileSync('/sys/fs/cgroup/cpu.max', 'utf8');
     return parseCgroupCpuQuota(v2);
-  } catch {
-    // Fall through to cgroup v1 paths when cgroup v2 cpu.max is absent.
+  } catch (err) {
+    swallow(err, 'embed_threads#readCgroupV2');
   }
   try {
     const v1Quota = fs.readFileSync('/sys/fs/cgroup/cpu/cpu.cfs_quota_us', 'utf8');
     const v1Period = fs.readFileSync('/sys/fs/cgroup/cpu/cpu.cfs_period_us', 'utf8');
     return parseCgroupCpuQuota(null, v1Quota, v1Period);
-  } catch {
+  } catch (err) {
+    swallow(err, 'embed_threads#readCgroupV1');
     return null;
   }
 }

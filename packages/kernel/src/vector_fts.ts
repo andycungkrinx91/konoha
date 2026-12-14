@@ -6,6 +6,7 @@
 'use strict';
 
 import type { BackfillConnectionLike } from './vector_backfill.js';
+import { swallow } from './swallowed_error.js';
 
 export type FtsConnectionLike = Pick<BackfillConnectionLike, 'prepare'>;
 
@@ -162,7 +163,8 @@ export function searchFtsSkillEntries(
 
     scored.sort((a, b) => b.ftsScore - a.ftsScore);
     return scored.slice(0, candidateK);
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'vector_fts#searchFtsSkillEntries');
     return [];
   }
 }
@@ -231,7 +233,8 @@ export function collectLikeFallbackRows(
       })
       .sort((a, b) => b._score - a._score)
       .slice(0, candidateK);
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'vector_fts#collectLikeFallbackRows');
     return [];
   }
 }

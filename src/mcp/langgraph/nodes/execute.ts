@@ -63,7 +63,7 @@ interface ExecuteConfig {
 
 const fs = require('fs');
 const { resolveWorkflowNodeStatus, saveWorkflowStatus } = require('../../workflow_common');
-const { globalCircuitRegistry, normalizeAgentName, getActiveClient } = require('@konoha/kernel');
+const { globalCircuitRegistry, normalizeAgentName, getActiveClient, swallow } = require('@konoha/kernel');
 const {
   superviseLifecycleStage,
   evaluateWorkerTurnAsync,
@@ -256,7 +256,7 @@ async function _executeTaskBranchConcurrently(
         agent?: string; model?: string; spawn_directive?: unknown; spawn_error?: unknown;
         advisor_steers_delivered?: Array<Record<string, unknown>>; langgraph?: unknown; langchain?: unknown;
       } = {};
-      try { parsedMcp = JSON.parse(rawMcp); } catch (_) { parsedMcp = {}; }
+      try { parsedMcp = JSON.parse(rawMcp); } catch (err) { swallow(err, 'execute_node:parse_raw_mcp'); parsedMcp = {}; }
       const { steers: combinedSteers, steeringDirective } = _collectDirectiveSteers(
         parsedMcp.advisor_steers_delivered,
         taskDir,

@@ -3,7 +3,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { AISLOP_PACKAGE, ensureClientAislopConfig, buildClientAislopEnv, getDeployableAgents } from '@konoha/kernel';
+import { AISLOP_PACKAGE, ensureClientAislopConfig, buildClientAislopEnv, getDeployableAgents, swallow } from '@konoha/kernel';
 import configAccess = require('@konoha/kernel');
 import platformUtils = require('@konoha/kernel');
 import agentContract = require('./agent_contract');
@@ -102,7 +102,7 @@ function _copyBakSafe(configPath: string, bakPath: string): void {
   if (fileExists(bakPath)) return;
   try {
     fs.copyFileSync(configPath, bakPath);
-  } catch (_) { /* intentional best-effort backup */ }
+  } catch (err) { swallow(err, 'codex_manager:copyBakSafe'); }
 }
 
 function writeCodexConfig(content: string, options: CodexOptions = {}): void {
@@ -125,7 +125,7 @@ function writeCodexConfig(content: string, options: CodexOptions = {}): void {
       scope: 'global',
       ownedSections: ['mcp_servers.konoha', 'mcp_servers.aislop', 'mcp_servers.semble']
     }, options);
-  } catch (_) { /* best-effort */ }
+  } catch (err) { swallow(err, 'codex_manager:recordOwnership'); }
 }
 
 function readCodexInstructions(): string {
@@ -150,11 +150,11 @@ function getKonohaToolNames(): string[] {
         .filter((t) => !t.deprecated)
         .map((t) => t.name);
     }
-  } catch (_) { /* intentional best-effort manifest resolution */ }
+  } catch (err) { swallow(err, 'codex_manager:loadManifest'); }
   try {
     const { KONOHA_CANONICAL_TOOLS } = require('./deploy_utils') as DeployUtilsMod;
     if (KONOHA_CANONICAL_TOOLS) return [...KONOHA_CANONICAL_TOOLS];
-  } catch (_) { /* intentional fallback to empty array */ }
+  } catch (err) { swallow(err, 'codex_manager:loadCanonicalTools'); }
   return [];
 }
 
@@ -170,7 +170,7 @@ function _resolveAislopCommand(npxExecutable: string): { cmd: string; args: stri
       cmd = whichRes.stdout.trim().split('\n')[0].trim();
       args = [];
     }
-  } catch { /* best-effort */ }
+  } catch (err) { swallow(err, 'codex_manager:resolveAislopCommand'); }
   return { cmd, args };
 }
 
@@ -340,7 +340,7 @@ function _deployCodexAgentProfile(
   if (!fileExists(legacyMdPath) || !isKonohaOwnedAgentFile(legacyMdPath)) return;
   try {
     fs.unlinkSync(legacyMdPath);
-  } catch (_) { /* best effort cleanup */ }
+  } catch (err) { swallow(err, 'codex_manager:unlinkLegacyAgentMd'); }
 }
 
 function deployCodexRules(
@@ -357,7 +357,7 @@ function deployCodexRules(
   let agents: CodexAgentInput[] = [];
   try {
     agents = loadAgents();
-  } catch { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+  } catch (err) { swallow(err, 'codex_manager:loadAgents'); }
 
   try {
     ensureDir(codexDir);
@@ -452,7 +452,7 @@ function getCodexStatus(): CodexStatus {
       const parsed = parseCodexToml(content);
       status.mcpKonoha = Boolean(parsed.mcp_servers && parsed.mcp_servers['konoha']);
       status.mcpAislop = Boolean(parsed.mcp_servers && parsed.mcp_servers['aislop']);
-    } catch { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+    } catch (err) { swallow(err, 'codex_manager:parseCodexToml'); }
   }
 
   return status;
@@ -471,7 +471,7 @@ function removeCodexConfig(silent: boolean | CodexOptions = true, options: Codex
     if (!isSilent) {
       process.stderr.write('  ✓ Removed Konoha MCP servers from Codex config.toml\n');
     }
-  } catch { /* best-effort */ }
+  } catch (err) { swallow(err, 'codex_manager:removeCodexConfig'); }
 }
 
 function ensureCodexSetup(options: CodexOptions = {}) {
