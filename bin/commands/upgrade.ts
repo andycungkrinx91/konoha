@@ -241,7 +241,7 @@ function readCandidateFromPkgDir(pkgDir: string): { dir: string; version: string
     if (parsed && parsed.version && (fileExists(path.join(pkgDir, 'dist', 'bin', 'cli.js')) || fileExists(path.join(pkgDir, 'bin', 'cli.js')))) {
       return { dir: pkgDir, version: String(parsed.version).trim() };
     }
-  } catch { /* ignore unreadable package.json */ }
+  } catch (err) { swallow(err, 'upgrade:read_candidate_pkg'); }
   return null;
 }
 
@@ -343,7 +343,8 @@ function isUnderRuntimeMirror(candidate: string): boolean {
     };
     const rel = path.relative(realOrResolved(SKILLS_DB_DIR), realOrResolved(candidate));
     return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
-  } catch {
+  } catch (err) {
+    swallow(err, 'upgrade:is_under_runtime_mirror');
     return false;
   }
 }

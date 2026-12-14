@@ -17,7 +17,8 @@ import {
   resolveCompatibleNodeEnv,
   writeNodeExecPathRecord,
   writePythonCmdRecord,
-  spawnCommandSync
+  spawnCommandSync,
+  swallow
 } from '@konoha/kernel';
 import { pruneObsoleteStandaloneSkills, backupOnce, resolveSoulSource, syncSoulAcrossClients } from '@konoha/domain';
 import {
@@ -75,7 +76,8 @@ function probeNpmGlobalRoot(): string {
   try {
     const res = spawnCommandSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['root', '-g'], { encoding: 'utf-8', timeout: 8000 });
     cachedNpmGlobalRoot = ((res.stdout || '') + '').trim().split(/\r?\n/).filter(Boolean).pop() || '';
-  } catch {
+  } catch (err) {
+    swallow(err, 'deploy_utils:probe_npm_global_root');
     cachedNpmGlobalRoot = '';
   }
   return cachedNpmGlobalRoot;
@@ -94,7 +96,8 @@ function readWebPackageJson(dir: string): ParsedWebPkg | null {
   try {
     const parsed = JSON.parse(fs.readFileSync(pkg, 'utf8')) as unknown;
     return parsed && typeof parsed === 'object' ? (parsed as ParsedWebPkg) : null;
-  } catch {
+  } catch (err) {
+    swallow(err, 'deploy_utils:read_web_pkg');
     return null;
   }
 }
@@ -119,7 +122,7 @@ function hasSvelteKitMarkers(dir: string, parsedPkg: ParsedWebPkg): boolean {
     try {
       const content = fs.readFileSync(cfgPath, 'utf8');
       if (/@sveltejs\/kit|\bsveltekit\s*\(/i.test(content)) return true;
-    } catch { /* ignore unreadable config */ }
+    } catch (err) { swallow(err, 'deploy_utils:read_vite_cfg'); }
   }
   return false;
 }
@@ -158,7 +161,7 @@ function collectWebUiCandidate(dir: string, qualifying: WebUiCandidate[]): void 
   try {
     const q = checkWebUiCandidate(dir);
     if (q) qualifying.push(q);
-  } catch { /* intentional fallback */ }
+  } catch (err) { swallow(err, 'deploy_utils:check_web_ui'); }
 }
 
 function appendGlobalWebUiCandidates(candidates: string[]): void {
@@ -261,7 +264,8 @@ function copyRecursiveIfDifferent(src: string, dest: string): void {
   let stats: fs.Stats;
   try {
     stats = fs.statSync(src);
-  } catch {
+  } catch (err) {
+    swallow(err, 'deploy_utils:stat_copy_src');
     return;
   }
   if (stats.isDirectory()) {
@@ -293,7 +297,7 @@ function listSkillEntries(skillsDir: string): string[] {
       const match = checkSkillEntry(skillsDir, item);
       if (match) entries.push(match);
     }
-  } catch { /* intentional fallback */ }
+  } catch (err) { swallow(err, 'deploy_utils:list_skill_entries'); }
   return entries;
 }
 
@@ -315,7 +319,7 @@ function processFingerprintEntry(dir: string, entry: fs.Dirent, context: Fingerp
     context.count++;
     context.totalSize += st.size;
     if (st.mtimeMs > context.maxMtime) context.maxMtime = st.mtimeMs;
-  } catch { /* intentional fallback */ }
+  } catch (err) { swallow(err, 'deploy_utils:fingerprint_entry'); }
 }
 
 function treeFingerprint(root: string): string {
@@ -360,25 +364,25 @@ function copySkillsDirFast(srcRoot: string, destRoot: string, precomputedSrcFp: 
   const srcFp = precomputedSrcFp || treeFingerprint(srcRoot);
   const fpMarker = `${destRoot}.fingerprint`;
   let destFp: string | null = null;
-  try { destFp = fs.readFileSync(fpMarker, 'utf-8').trim(); } catch { /* intentional fallback */ }
+  try { destFp = fs.readFileSync(fpMarker, 'utf-8').trim(); } catch (err) { swallow(err, 'deploy_utils:read_fp_marker'); }
   if (srcFp === destFp) return;
 
   const walk = (dir: string) => {
     let entries: fs.Dirent[];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (err) { swallow(err, 'deploy_utils:walk_skills_dir'); return; }
     for (const entry of entries) {
       copyFastEntry(dir, entry, { srcRoot, destRoot, walk });
     }
   };
   walk(srcRoot);
   removeNestedSkillDirForEachSkill(destRoot);
-  try { fs.writeFileSync(fpMarker, srcFp, 'utf-8'); } catch { /* intentional fallback */ }
+  try { fs.writeFileSync(fpMarker, srcFp, 'utf-8'); } catch (err) { swallow(err, 'deploy_utils:write_fp_marker'); }
 }
 
 // A previous installer could re-copy a skill into itself; remove only a byte-identical duplicate.
 function removeNestedSkillDirForEachSkill(destRoot: string): void {
   let skills: fs.Dirent[];
-  try { skills = fs.readdirSync(destRoot, { withFileTypes: true }); } catch { return; }
+  try { skills = fs.readdirSync(destRoot, { withFileTypes: true }); } catch (err) { swallow(err, 'deploy_utils:read_nested_skills'); return; }
   for (const skill of skills) {
     if (!skill.isDirectory()) continue;
     removeNestedSkillDir(path.join(destRoot, skill.name));
@@ -393,7 +397,8 @@ function removeNestedSkillDir(skillDir: string): boolean {
   try {
     fs.rmSync(nested, { recursive: true, force: true });
     return true;
-  } catch {
+  } catch (err) {
+    swallow(err, 'deploy_utils:remove_nested_skill');
     return false;
   }
 }
@@ -402,7 +407,7 @@ function isMirrorDuplicate(root: string, dupRoot: string): boolean {
   const walk = (base: string, rel: string): boolean => {
     const dir = path.join(base, rel);
     let entries: fs.Dirent[];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (err) { swallow(err, 'deploy_utils:mirror_dup_readdir'); return false; }
     for (const entry of entries) {
       const childRel = path.join(rel, entry.name);
       if (entry.isDirectory()) {
@@ -414,7 +419,8 @@ function isMirrorDuplicate(root: string, dupRoot: string): boolean {
       if (!fileExists(b)) return false;
       try {
         if (!fs.readFileSync(a).equals(fs.readFileSync(b))) return false;
-      } catch {
+      } catch (err) {
+        swallow(err, 'deploy_utils:mirror_dup_readfile');
         return false;
       }
     }
@@ -446,7 +452,8 @@ function isKonohaRepository(projectRoot: unknown): boolean {
     return (name === 'konoha' || name === 'konoha-mcp') &&
       (fs.existsSync(path.join(resolved, 'src', 'agent_contract.ts')) ||
         fs.existsSync(path.join(resolved, 'dist', 'src', 'agent_contract.js')));
-  } catch {
+  } catch (err) {
+    swallow(err, 'deploy_utils:is_konoha_repo');
     return false;
   }
 }
@@ -500,7 +507,7 @@ function resolveGlobalGitExcludesPath(homeDir?: string): string {
           ? path.join(effectiveHome, configured.slice(2))
           : path.resolve(effectiveHome, configured);
       }
-    } catch { /* intentional fallback */ }
+    } catch (err) { swallow(err, 'deploy_utils:resolve_git_excludes'); }
   }
   return path.join(effectiveHome, '.config', 'git', 'ignore');
 }
@@ -578,7 +585,7 @@ function syncAllClientSkills(options: ClientSkillSyncOptions = {}): { synced: nu
     try {
       copySkillsDirFast(sourceSkillsDir, target, sourceFp);
       syncedTargets.push(target);
-    } catch (_) { /* best effort mirror sync */ }
+    } catch (err) { swallow(err, 'deploy_utils:sync_client_skills'); }
   }
 
   if (!silent) {

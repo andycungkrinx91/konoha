@@ -22,7 +22,7 @@ const INSTALLER_TIMEOUT_MS = Number(_deployPaths.INSTALLER_TIMEOUT_MS || _deploy
 // Node_modules resolution & hoisted dependency reuse live in ./deploy_node_modules.
 
 function fileExists(p: string): boolean {
-  try { return fs.existsSync(p); } catch { return false; }
+  try { return fs.existsSync(p); } catch (err) { swallow(err, 'deploy_installer:file_exists'); return false; }
 }
 
 function ensureDir(p: string): void {
@@ -36,7 +36,7 @@ function writeFileBufferWithWinRetry(dest: string, buf: Buffer): void {
   } catch (writeErr: unknown) {
     const code = (writeErr as NodeJS.ErrnoException | null)?.code;
     if (!IS_WIN || (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES')) throw writeErr;
-    try { fs.chmodSync(dest, 0o666); } catch { /* ignore */ }
+    try { fs.chmodSync(dest, 0o666); } catch (err) { swallow(err, 'deploy_installer:chmod_win_write_retry'); }
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
     fs.writeFileSync(dest, buf);
   }
@@ -66,7 +66,7 @@ function unlinkIfSymlink(p: string): void {
     if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) {
       fs.unlinkSync(p);
     }
-  } catch { /* best effort */ }
+  } catch (err) { swallow(err, 'deploy_installer:unlink_if_symlink'); }
 }
 
 function copyRecursiveIfDifferent(src: string, dest: string): number {
@@ -93,7 +93,7 @@ function _readToolsFromCandidate(p: string): string[] | null {
   try {
     const manifest = JSON.parse(fs.readFileSync(p, 'utf8')) as { tools?: Array<{ deprecated?: boolean; name: string }> };
     return Array.isArray(manifest.tools) ? manifest.tools.filter((t) => !t.deprecated).map((t) => t.name) : null;
-  } catch { return null; }
+  } catch (err) { swallow(err, 'deploy_installer:read_manifest_tools'); return null; }
 }
 
 function loadCanonicalToolsFromManifest(): string[] {
@@ -372,7 +372,7 @@ function cleanSingleTmpEntry(tmpDir: string, entryName: string, result: CleanRes
   const entryPath = path.join(tmpDir, entryName);
   try {
     let size = 0;
-    try { size = fs.statSync(entryPath).size || 0; } catch { /* non-fatal */ }
+    try { size = fs.statSync(entryPath).size || 0; } catch (err) { swallow(err, 'deploy_installer:stat_tmp_entry'); }
     fs.rmSync(entryPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     result.purgedFiles++;
     result.reclaimedBytes += size;
@@ -415,7 +415,7 @@ function unlinkWithWinRetry(itemPath: string): void {
   } catch (firstErr: unknown) {
     const code = (firstErr as NodeJS.ErrnoException | null)?.code;
     if (!IS_WIN || (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES')) throw firstErr;
-    try { fs.chmodSync(itemPath, 0o666); } catch { /* ignore */ }
+    try { fs.chmodSync(itemPath, 0o666); } catch (err) { swallow(err, 'deploy_installer:chmod_win_unlink_retry'); }
     fs.rmSync(itemPath, { force: true, maxRetries: 5, retryDelay: 50 });
   }
 }
@@ -423,7 +423,7 @@ function unlinkWithWinRetry(itemPath: string): void {
 function purgeRuntimeFile(itemPath: string, name: string, purgeReason: string, result: CleanResult): void {
   try {
     let size = 0;
-    try { size = fs.statSync(itemPath).size; } catch { /* non-fatal */ }
+    try { size = fs.statSync(itemPath).size; } catch (err) { swallow(err, 'deploy_installer:stat_runtime_file'); }
     unlinkWithWinRetry(itemPath);
     result.purgedFiles++;
     result.reclaimedBytes += size;

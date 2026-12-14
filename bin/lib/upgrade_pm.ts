@@ -410,7 +410,8 @@ export function buildRegistryTarballUrl(pkgTarget: string): string | null {
   try {
     const parsed = new URL(registryUrl);
     if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || !parsed.hostname) return null;
-  } catch {
+  } catch (err) {
+    swallow(err, 'upgrade_pm:parse_registry_url');
     return null;
   }
   return `${registryUrl}/konoha-mcp/-/konoha-mcp-${cleanVer}.tgz`;

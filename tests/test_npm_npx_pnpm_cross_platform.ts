@@ -44,6 +44,8 @@ const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_pm_xplat_'));
 
 try {
   // Ephemeral npx/dlx path detection across Windows and POSIX
+  assert.throws(() => nodeModulesMod.resolvePackageDir(tmpBase, '../escape'), /Invalid package name/);
+  assert.throws(() => nodeModulesMod.resolvePackageDir(tmpBase, 'foo\\bar'), /Invalid package name/);
   assert.strictEqual(
     nodeModulesMod.isEphemeralPackageCachePath('/home/u/.npm/_npx/abc123/node_modules/konoha-mcp'),
     true
