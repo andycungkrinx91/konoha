@@ -253,6 +253,22 @@ try {
     process.env,
     ROOT
   );
+  if (!allowBuildArgs.includes('--allow-build=onnxruntime-node,protobufjs')) {
+    const diagCwd = upgradePmMod.resolveNeutralPmCwd() || ROOT;
+    const probe = upgradePmMod.spawnPmSync('pnpm', ['--version'], process.platform === 'win32', {
+      cwd: diagCwd,
+      env: process.env,
+      timeout: 30000
+    });
+    assert.fail(
+      `upgrade_pm must inject --allow-build=onnxruntime-node,protobufjs on pnpm >= 10 `
+      + `(PNPM_HOME=${process.env.PNPM_HOME || '<unset>'}, `
+      + `probeCwd=${diagCwd}, status=${String(probe.status)}, `
+      + `error=${probe.error ? probe.error.message : '<none>'}, `
+      + `stdout=${JSON.stringify(String(probe.stdout || '').trim())}, `
+      + `stderr=${JSON.stringify(String(probe.stderr || '').trim())})`
+    );
+  }
   assert.ok(allowBuildArgs.includes('--allow-build=onnxruntime-node,protobufjs'), 'upgrade_pm must inject --allow-build=onnxruntime-node,protobufjs on pnpm >= 10');
   console.log('  ok   deploy_utils, upgrade_pm --allow-build, and install.sh/install.ps1 checks passed');
 

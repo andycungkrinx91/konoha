@@ -73,38 +73,72 @@ function probePnpmMajorFromResult(res: { status?: number | null; stdout?: unknow
   return parsePnpmMajorVersion(res.stdout);
 }
 
+function probePnpmFromPnpmHome(
+  pnpmHome: string,
+  isWin: boolean,
+  spawnEnv: NodeJS.ProcessEnv,
+  probeCwd?: string
+): number | null {
+  const candidates = [
+    path.win32.join(pnpmHome, 'bin', 'pnpm.cmd'),
+    path.win32.join(pnpmHome, 'bin', 'pnpm.exe'),
+    path.win32.join(pnpmHome, 'pnpm.cmd'),
+    path.win32.join(pnpmHome, 'pnpm.exe'),
+  ];
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    const res = /\.cmd$/i.test(candidate)
+      ? spawnPmSync(candidate, ['--version'], isWin, { cwd: probeCwd, env: spawnEnv, timeout: 30000 })
+      : spawnSync(candidate, ['--version'], {
+          encoding: 'utf8',
+          timeout: 30000,
+          windowsHide: true,
+          cwd: probeCwd,
+          env: spawnEnv,
+        });
+    const major = probePnpmMajorFromResult(res);
+    if (major !== null) return major;
+  }
+  return null;
+}
+
 function probePnpmVersionWindowsFallback(
-  pnpmCmd: string,
   isWin: boolean,
   spawnEnv: NodeJS.ProcessEnv,
   cwd?: string
 ): number | null {
-  const resolved = resolvePmCommand('pnpm', isWin, spawnEnv, cwd);
-  if (resolved && resolved !== pnpmCmd) {
-    const resolvedMajor = probePnpmMajorFromResult(
-      spawnPmSync(resolved, ['--version'], isWin, { cwd, env: spawnEnv, timeout: 30000 })
+  const probeCwd = resolveNeutralPmCwd() || cwd;
+  for (const cmd of ['pnpm.cmd', 'pnpm']) {
+    const major = probePnpmMajorFromResult(
+      spawnPmSync(cmd, ['--version'], isWin, { cwd: probeCwd, env: spawnEnv, timeout: 30000 })
     );
-    if (resolvedMajor !== null) return resolvedMajor;
+    if (major !== null) return major;
   }
 
-  const directMajor = probePnpmMajorFromResult(
-    spawnSync(pnpmCmd, ['--version'], {
+  if (spawnEnv.PNPM_HOME) {
+    const homeMajor = probePnpmFromPnpmHome(spawnEnv.PNPM_HOME, isWin, spawnEnv, probeCwd);
+    if (homeMajor !== null) return homeMajor;
+  }
+
+  const exeMajor = probePnpmMajorFromResult(
+    spawnSync('pnpm.exe', ['--version'], {
       encoding: 'utf8',
       timeout: 30000,
       windowsHide: true,
-      cwd: resolveNeutralPmCwd() || cwd,
+      cwd: probeCwd,
       env: spawnEnv,
     })
   );
-  if (directMajor !== null) return directMajor;
+  if (exeMajor !== null) return exeMajor;
 
   const npmExec = spawnEnv.npm_execpath;
-  if (npmExec && /pnpm\.(?:c?js)$/i.test(npmExec)) {
+  if (npmExec && path.isAbsolute(npmExec) && /pnpm\.(?:c?js)$/i.test(npmExec)) {
     return probePnpmMajorFromResult(
       spawnSync(process.execPath, [npmExec, '--version'], {
         encoding: 'utf8',
         timeout: 30000,
         windowsHide: true,
+        cwd: probeCwd,
         env: spawnEnv,
       })
     );
@@ -124,10 +158,11 @@ export function supportsPnpmAllowBuild(
 
   let supported = false;
   try {
-    const res = spawnPmSync(pnpmCmd, ['--version'], isWin, { cwd, env: spawnEnv, timeout: 30000 });
+    const probeCwd = resolveNeutralPmCwd() || cwd;
+    const res = spawnPmSync(pnpmCmd, ['--version'], isWin, { cwd: probeCwd, env: spawnEnv, timeout: 30000 });
     let major = probePnpmMajorFromResult(res);
     if (major === null && isWin && pnpmCmd === 'pnpm') {
-      major = probePnpmVersionWindowsFallback(pnpmCmd, isWin, spawnEnv, cwd);
+      major = probePnpmVersionWindowsFallback(isWin, spawnEnv, probeCwd);
     }
     supported = major !== null && major >= 10;
   } catch (err) {
