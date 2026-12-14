@@ -64,6 +64,8 @@ export type AcquireClientResult =
 
 export interface AnchorSymbolLike {
   relPath?: string;
+  rootHash?: string;
+  rootPath?: string;
   language?: string;
   startLine?: number;
   name?: string;
@@ -97,7 +99,8 @@ function _isExecutableFile(filePath: string): boolean {
     if (process.platform === 'win32') return true;
     fs.accessSync(filePath, fs.constants.X_OK);
     return true;
-  } catch {
+  } catch (err) {
+    swallow(err, 'lsp_manager#isExecutableFile');
     return false;
   }
 }

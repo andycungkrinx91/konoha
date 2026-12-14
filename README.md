@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.33-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.33"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.34-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.34"></a>
   <a href="https://github.com/andycungkrinx91/konoha/actions/workflows/cross-platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/andycungkrinx91/konoha/cross-platform.yml?branch=master&label=cross-platform%20CI&style=for-the-badge&logo=githubactions&logoColor=white" alt="Cross-platform CI on master"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License: MIT"></a>
   <a href="docs/SETUP-CLI.md"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2024.0.0-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js >= 24.0.0"></a>
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.33%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
+  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.34%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
   <a href="https://socket.dev/npm/package/konoha-mcp"><img src="https://img.shields.io/badge/Socket%20score-82%20(license%2070)-blue?style=for-the-badge&logo=socketdotio&logoColor=white" alt="Socket score 82, license category 70"></a>
   <a href="docs/QA-AUTOMATION.md"><img src="https://img.shields.io/badge/QA-Playwright%20E2E-10b981?style=for-the-badge&logo=vitest&logoColor=white" alt="QA automation"></a>
   <a href="docs/TELEGRAM_INTEGRATION_GUIDE.md"><img src="https://img.shields.io/badge/Telegram-Dual--Mode%20Remote-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram remote"></a>
@@ -69,7 +69,7 @@ Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/archit
 
 **Prerequisites.** Node.js `>= 24.0.0` (`node:sqlite` with FTS5 is required; `bin/cli.ts` exits before loading modules on older runtimes). One MCP-capable coding client. Docker is optional: the 3-OS CI sandbox and the Red-Team lab use it, and no part of the QA or frontend path does.
 
-> **Which version installs?** Release 2.2.32 (`2026-12-11`): ONNX compute auto-detection (Issue #62), hardened hybrid memory retrieval, Zero-Leakage Credential Vault (`enc:v3:` AAD, `vault_list` / `vault_run`, `/vault` Web UI, `konoha vault`), pure-script Yamanaka Forma 3D + 2D creative studio (zero Blender), and branch `feat/v2.2.33` delegation/retrieval/token-economy fixes. While [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record, `konoha upgrade --yes` resolves `konoha-mcp@latest`.
+> **Which version installs?** Release 2.2.34: Issue #65 Code Intelligence repository isolation (`root`/`root_hash` identity, cross-root `ambiguous` detection, `root_hash`-scoped impact BFS, and `_resolveAnchoredRootPath` async LSP anchoring), building on `v2.2.33` Zero-Leakage Credential Vault (`enc:v3:` AAD, `vault_list` / `vault_run`, `/vault` Web UI, `konoha vault`), `v2.2.32` ONNX compute auto-detection (Issue #62) and hardened hybrid memory retrieval, and pure-script Yamanaka Forma 3D + 2D creative studio (zero Blender). While [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record, `konoha upgrade --yes` resolves `konoha-mcp@latest`.
 
 | Mode | Command | Notes |
 |:---|:---|:---|
@@ -201,7 +201,7 @@ Every row names the subsystem so you can verify it in source.
 | 2D and 3D Studio | Yamanaka pure-script 2D anime/TTS audio and headless Forma 3D pipeline (zero Blender) + `asset_handoff.ts` | `yamanaka-skill`, `src/mcp/three_asset/asset_handoff.ts` | Layered 2D motion, `edge-tts`/`piper` audio, GLB `manifest.json` handoff; all `test_yamanaka_*.ts` suites withheld by `UNRELEASED_PREFIXES` |
 | Retrieval | Compact `use_skills` (single-skill `<= 8,000 B`, multi-skill `<= 4,800 B` total), session dedup | `src/mcp/skills_common.ts` | `[ALREADY_IN_CONTEXT]` on repeat loads; `full: true` opt-in |
 | File I/O | Bounded reads: head, range, grep, structure, clean-find | `src/file_tools_router.ts` | 150-line head cap, 250-line range cap, 20-match grep cap (50 hard max) |
-| Search | Tree-sitter WASM AST, SQLite FTS5, Granite/MiniLM hybrid vector + optional LSP | `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove` | Replaces full-repo dumps with bounded AST/semantic spans |
+| Search | Tree-sitter WASM AST, SQLite FTS5, Granite/MiniLM hybrid vector + optional root-anchored LSP | `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove` | Replaces full-repo dumps with bounded, per-root isolated (`root`, `root_hash`) AST/semantic spans |
 | Shell | RTK global CLI proxy compresses noisy output | `rtk` | Per-command savings via `rtk gain`; no global percentage asserted here |
 | Approvals | Two HITL gates: plan approval, delivery sign-off | `src/mcp/workflow_gates.ts` | 3-option picker; never auto-advances in HITL mode |
 | Compaction | Post-approval context compaction | `src/mcp/workflow_gates.ts` | Prior exploration compacts (plan summary to ~1,200 chars) after Gate 1 |

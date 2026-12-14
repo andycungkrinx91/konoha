@@ -34,8 +34,8 @@ Exclude these unless directly relevant: `.git`, `node_modules`, `vendor`, `dist`
 
 | Goal | Approach |
 |------|----------|
-| Find where X is defined | `code_symbol(name="X", root="<repo>")` or `code_search(query="X", root="<repo>")` |
-| Find where X is used | `code_impact(name="X", root="<repo>")` (reverse call/ref graph) |
+| Find where X is defined | `code_symbol(name="X", root="<repo>")` or `code_search(query="X", root="<repo>")` (unscoped queries return `root` + `root_hash` per entry and set `ambiguous: true` when multiple repos define X) |
+| Find where X is used | `code_impact(name="X", root="<repo>")` (reverse call/ref graph, isolated per `root_hash` boundary) |
 | Find structurally & semantically related files | `code_related(file="...", root="<repo>")` or `code_related(symbol="X", root="<repo>")` |
 | Understand data flow | Trace from API handler → service → repository → database |
 | Find config shape | Check env key names, docker-compose, CI config, settings modules; do not print secret values |

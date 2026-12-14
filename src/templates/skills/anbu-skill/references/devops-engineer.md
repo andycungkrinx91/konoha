@@ -3,8 +3,6 @@ name: devops-engineer
 description: Creates Dockerfiles, configures CI/CD pipelines, writes Kubernetes manifests, and generates Terraform/Pulumi infrastructure templates. Handles deployment automation, GitOps configuration, incident response runbooks, and internal developer platform tooling. Use when setting up CI/CD pipelines, containerizing applications, managing infrastructure as code, deploying to Kubernetes clusters, configuring cloud platforms, automating releases, or responding to production incidents. Invoke for pipelines, Docker, Kubernetes, GitOps, Terraform, GitHub Actions, on-call, or platform engineering.
 license: MIT
 metadata:
-  author: https://github.com/Jeffallan
-  version: "1.1.1"
   domain: devops
   triggers: DevOps, CI/CD, deployment, Docker, Kubernetes, Terraform, GitHub Actions, infrastructure, platform engineering, incident response, on-call, self-service
   role: engineer
@@ -143,4 +141,4 @@ Always document the rollback command and verification step in the PR or change t
 
 GitHub Actions, GitLab CI, Jenkins, CircleCI, Docker, Kubernetes, Helm, ArgoCD, Flux, Terraform, Pulumi, Crossplane, AWS/GCP/Azure, Prometheus, Grafana, PagerDuty, Backstage, LaunchDarkly, Flagger
 
-[Documentation](https://jeffallan.github.io/claude-skills/skills/devops/devops-engineer/)
+*Adapted under MIT license from upstream Claude Skills (`Jeffallan/claude-skills`); see repository `README.md` for attribution.*

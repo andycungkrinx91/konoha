@@ -67,12 +67,12 @@ class ProductionReadinessScanner:
         ansi_escape = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
         return ansi_escape.sub("", text)
 
-    def _exec_command(self, cmd: str) -> Tuple[int, str]:
-        """Execute a shell command within the target path."""
+    def _exec_command(self, cmd: List[str]) -> Tuple[int, str]:
+        """Execute a fixed diagnostic command array without a shell inside the target path."""
         try:
             res = subprocess.run(
                 cmd,
-                shell=True,
+                shell=False,
                 cwd=str(self.target_path),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -296,7 +296,7 @@ class ProductionReadinessScanner:
         """Optionally execute direct compiler, linter, test and build steps."""
         if self.run_tsc_cmd:
             print("⏳ Running TypeScript typecheck (tsc --noEmit)...")
-            ret, out = self._exec_command("npx tsc --noEmit")
+            ret, out = self._exec_command(["npx", "tsc", "--noEmit"])
             self.execution_results["tsc"] = {"code": ret, "output": out}
             # Also parse these outputs
             dyn_tsc = self._parse_tsc_content(out)
@@ -305,7 +305,7 @@ class ProductionReadinessScanner:
 
         if self.run_lint_cmd:
             print("⏳ Running ESLint check...")
-            ret, out = self._exec_command("npx eslint . --format compact")
+            ret, out = self._exec_command(["npx", "eslint", ".", "--format", "compact"])
             self.execution_results["lint"] = {"code": ret, "output": out}
             # Try to parse
             dyn_eslint = []
@@ -333,16 +333,16 @@ class ProductionReadinessScanner:
             print("⏳ Running unit tests...")
             # Detect vitest
             cmd = (
-                "npx vitest run"
+                ["npx", "vitest", "run"]
                 if self.stack["vitest"]
-                else "npm test -- --watchAll=false"
+                else ["npm", "test", "--", "--watchAll=false"]
             )
             ret, out = self._exec_command(cmd)
             self.execution_results["tests"] = {"code": ret, "output": out}
 
         if self.run_build_cmd:
             print("⏳ Testing application bundle build...")
-            ret, out = self._exec_command("npm run build")
+            ret, out = self._exec_command(["npm", "run", "build"])
             self.execution_results["build"] = {"code": ret, "output": out}
             if ret != 0:
                 self.build_errors.append(

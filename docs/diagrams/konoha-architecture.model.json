@@ -63,7 +63,7 @@
     },
     {
       "id": "code_intel",
-      "label": "Code intelligence (FTS5 + vector)"
+      "label": "Code intelligence (per-root AST/FTS5 + vector)"
     },
     {
       "id": "doc_engine",
