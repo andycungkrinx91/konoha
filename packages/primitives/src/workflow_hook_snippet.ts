@@ -85,8 +85,18 @@ function konohaResolveActiveSessionsFile() {
 
 function konohaNormalizeProject(rawPath) {
   if (typeof rawPath !== 'string' || !rawPath.trim()) return '';
-  const resolved = path.resolve(rawPath.trim()).replace(/\\\\/g, '/').replace(/\\/+$/, '');
-  return (typeof process !== 'undefined' && process.platform === 'win32') ? resolved.toLowerCase() : resolved;
+  let resolved = path.resolve(rawPath.trim());
+  try {
+    if (fs.existsSync(resolved) && fs.realpathSync && typeof fs.realpathSync.native === 'function') {
+      resolved = fs.realpathSync.native(resolved);
+    }
+  } catch (err) {
+    if (err && err.code !== 'ENOENT' && typeof process !== 'undefined' && process.stderr) {
+      process.stderr.write('[konoha hook] realpath fallback: ' + (err.message || String(err)) + '\\n');
+    }
+  }
+  const normalized = resolved.replace(/\\\\/g, '/').replace(/\\/+$/, '');
+  return (typeof process !== 'undefined' && process.platform === 'win32') ? normalized.toLowerCase() : normalized;
 }
 
 function konohaReadActiveSessionsStore() {
