@@ -23,8 +23,10 @@ import { messageOf } from '../lib/cli_types.js';
 import { extractPackageManagerError, formatUpgradeTimeoutHandling, isPackageManagerTimeout } from '../lib/upgrade_pm_error.js';
 import { fetchJsonUrl, getLatestVersion, resolveTargetVersion } from '../lib/upgrade_registry.js';
 import {
+  appendPnpmAllowBuildFlag,
   buildInstallRetryAttempts,
   buildPmSpawnEnv,
+  collectPlatformGlobalRootHints,
   buildResilientPmInstallArgs,
   buildRegistryTarballUrl,
   detectOwningPackageManager,
@@ -76,21 +78,10 @@ function buildPackageManagerCandidates(pkgTarget: string, isWin: boolean, existi
     konohaHome: SKILLS_DB_DIR
   });
 
-  const addPnpm = () => {
-    if (pnpmResolved && !pmCandidates.some(c => c.name === 'pnpm')) {
-      pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: buildResilientPmInstallArgs('pnpm', pkgTarget) });
-    }
-  };
-  const addNpm = () => {
-    if (npmResolved && !pmCandidates.some(c => c.name === 'npm')) {
-      pmCandidates.push({ name: 'npm', cmd: npmCmd, args: buildResilientPmInstallArgs('npm', pkgTarget) });
-    }
-  };
-  const addYarn = () => {
-    if (yarnResolved && !pmCandidates.some(c => c.name === 'yarn')) {
-      pmCandidates.push({ name: 'yarn', cmd: yarnCmd, args: buildResilientPmInstallArgs('yarn', pkgTarget) });
-    }
-  };
+  const buildPnpmArgs = () => appendPnpmAllowBuildFlag(buildResilientPmInstallArgs('pnpm', pkgTarget), pnpmCmd, isWin, spawnEnv, neutralCwd);
+  const addPnpm = () => { if (pnpmResolved && !pmCandidates.some(c => c.name === 'pnpm')) pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: buildPnpmArgs() }); };
+  const addNpm = () => { if (npmResolved && !pmCandidates.some(c => c.name === 'npm')) pmCandidates.push({ name: 'npm', cmd: npmCmd, args: buildResilientPmInstallArgs('npm', pkgTarget) }); };
+  const addYarn = () => { if (yarnResolved && !pmCandidates.some(c => c.name === 'yarn')) pmCandidates.push({ name: 'yarn', cmd: yarnCmd, args: buildResilientPmInstallArgs('yarn', pkgTarget) }); };
 
   if (owningPm === 'npm') addNpm();
   else if (owningPm === 'yarn') addYarn();
@@ -102,7 +93,7 @@ function buildPackageManagerCandidates(pkgTarget: string, isWin: boolean, existi
 
   if (pmCandidates.length === 0) {
     pmCandidates.push({ name: 'npm', cmd: npmCmd, args: buildResilientPmInstallArgs('npm', pkgTarget) });
-    pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: buildResilientPmInstallArgs('pnpm', pkgTarget) });
+    pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: buildPnpmArgs() });
   }
   return pmCandidates;
 }
@@ -292,19 +283,13 @@ function locateGlobalPackageRoot(isWin: boolean = process.platform === 'win32', 
   probePmGlobalRoot('npm', isWin, baseEnv, neutralCwd, roots);
 
   const homeDir = process.env.HOME || process.env.USERPROFILE || HOME;
-  const pnpmGlobalHints = isWin
-    ? [path.join(process.env.LOCALAPPDATA || path.join(homeDir, 'AppData', 'Local'), 'pnpm', 'global')]
-    : [
-        path.join(homeDir, '.local', 'share', 'pnpm', 'global'),
-        path.join(homeDir, 'Library', 'pnpm', 'global')
-      ];
-  for (const hint of pnpmGlobalHints) {
-    if (fileExists(hint)) collectValidGlobalRoot(hint, roots);
-  }
-
-  if (!isWin) {
-    const execLib = path.resolve(process.execPath, '..', '..', 'lib', 'node_modules');
-    if (fileExists(execLib)) roots.add(execLib);
+  for (const hint of collectPlatformGlobalRootHints(isWin, homeDir)) {
+    if (!fileExists(hint)) continue;
+    if (/[\\/]node_modules$/i.test(hint)) {
+      roots.add(hint);
+    } else {
+      collectValidGlobalRoot(hint, roots);
+    }
   }
 
   const candidates = [];

@@ -80,10 +80,17 @@ run_pm_install() {
   fi
 
   if [ "$pm" = "pnpm" ]; then
-    env "${env_args[@]}" pnpm add -g --force \
+    local pnpm_extra=()
+    local pnpm_major
+    pnpm_major="$(pnpm --version 2>/dev/null | cut -d. -f1 || echo 0)"
+    if [ "${pnpm_major:-0}" -ge 10 ] 2>/dev/null; then
+      pnpm_extra+=(--allow-build=onnxruntime-node,protobufjs)
+    fi
+    env "CI=true" "${env_args[@]}" pnpm add -g --force \
       "--fetch-timeout=${FETCH_TIMEOUT_MS}" \
       --network-concurrency=1 \
       --fetch-retries=5 \
+      "${pnpm_extra[@]}" \
       "$PKG_SPEC"
   else
     local npm_extra=()

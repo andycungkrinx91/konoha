@@ -73,7 +73,7 @@ const cachedResolvedWebUiByKey = new Map<string, string>();
 function probeNpmGlobalRoot(): string {
   if (cachedNpmGlobalRoot !== null) return cachedNpmGlobalRoot;
   try {
-    const res = spawnCommandSync('npm', ['root', '-g'], { encoding: 'utf-8', timeout: 8000 });
+    const res = spawnCommandSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['root', '-g'], { encoding: 'utf-8', timeout: 8000 });
     cachedNpmGlobalRoot = ((res.stdout || '') + '').trim().split(/\r?\n/).filter(Boolean).pop() || '';
   } catch {
     cachedNpmGlobalRoot = '';
@@ -166,6 +166,7 @@ function appendGlobalWebUiCandidates(candidates: string[]): void {
   const globalRoot = probeNpmGlobalRoot();
   if (!globalRoot) return;
   candidates.push(
+    path.join(globalRoot, "konoha-mcp", "apps", "web"),
     path.join(globalRoot, "konoha", "apps", "web"),
     path.join(globalRoot, 'Konoha', 'apps', 'web'),
     path.join(globalRoot, "konohagakure", "apps", "web")
@@ -201,7 +202,7 @@ const _deployRoot = path.basename(path.resolve(__dirname, '..')) === 'dist'
 
 function resolveWebUiDir(opts: { preferSources?: boolean; cwd?: string; homeDir?: string } = {}): string | null {
   const effectiveCwd = path.resolve(opts.cwd || process.cwd());
-  const effectiveHome = path.resolve(opts.homeDir || process.env.HOME || HOME);
+  const effectiveHome = path.resolve(opts.homeDir || process.env.HOME || process.env.USERPROFILE || HOME);
   const cacheKey = `${Boolean(opts.preferSources)}:${effectiveHome}:${effectiveCwd}`;
   const cached = cachedResolvedWebUiByKey.get(cacheKey);
   if (cached && fs.existsSync(cached)) {

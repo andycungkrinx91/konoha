@@ -128,6 +128,14 @@ function runTests() {
   assert.ok(ignoreLines.includes('!.agents/'), 'repo .gitignore must re-include .agents/ over the global exclude');
   assert.ok(ignoreLines.includes('!.agents/**'), 'repo .gitignore must re-include nested .agents/ files');
 
+  // Zero root pollution: antislop skill and repo root must never create root `anti-slop/` directories
+  assert.ok(!fs.existsSync(path.join(konohaRoot, 'anti-slop')), 'Root repository must not contain polluting anti-slop/ directory');
+  const antislopSkillText = fs.readFileSync(path.join(konohaRoot, 'src', 'templates', 'skills', 'antislop', 'SKILL.md'), 'utf8');
+  assert.ok(
+    !/in\s+`anti-slop\/audit-001/i.test(antislopSkillText) && /NEVER.*`anti-slop\/`/i.test(antislopSkillText),
+    'antislop SKILL.md Mode 2 must forbid writing anti-slop/ folders inside project root codebases'
+  );
+
   console.log('✓ test_gitignore_no_pollution: All assertions passed.');
 }
 

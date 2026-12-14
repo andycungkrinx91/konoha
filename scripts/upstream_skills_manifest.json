@@ -79,8 +79,10 @@
         "src/templates/skills/antislop-layoutmobile/SKILL.md",
         "src/templates/skills/antislop-ui/SKILL.md"
       ],
-      "excluded_upstream_items": [],
-      "change_notice": "Bundled antislop skill suite synced via scripts/sync_skills.ts. 2.2.32: upstream compare 6437589d..aff9f889 (v4.1.0, 4 commits) reviewed and intentionally kept unchanged in this Issue #62 + memory-retrieval hardening release; pinned_sha unchanged."
+      "excluded_upstream_items": [
+        "root anti-slop/audit-001-*.md Mode 2 folder creation in target codebases"
+      ],
+      "change_notice": "Bundled antislop skill suite synced via scripts/sync_skills.ts. Excluded Mode 2 root-repo anti-slop/audit-001-*.md directory writes per zero-root-pollution invariant."
     }
   ]
 }

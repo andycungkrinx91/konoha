@@ -81,16 +81,28 @@ export function getCandidateShimDirs(isWin: boolean, homeDir: string): Set<strin
   const npmBin = probeNpmGlobalBinDir(isWin);
   if (npmBin) candidateDirs.add(npmBin);
 
+  const npmPrefix = (process.env.npm_config_prefix || process.env.NPM_CONFIG_PREFIX || '').trim();
+  if (npmPrefix) {
+    candidateDirs.add(isWin ? npmPrefix : path.join(npmPrefix, 'bin'));
+  }
+
+  const pnpmHome = (process.env.PNPM_HOME || '').trim();
+  if (pnpmHome) {
+    candidateDirs.add(pnpmHome);
+    if (!isWin) candidateDirs.add(path.join(pnpmHome, 'bin'));
+  }
+
   if (isWin) {
     const appData = process.env.APPDATA || path.join(homeDir, 'AppData', 'Roaming');
     const localAppData = process.env.LOCALAPPDATA || path.join(homeDir, 'AppData', 'Local');
     candidateDirs.add(path.join(appData, 'npm'));
     candidateDirs.add(path.join(localAppData, 'npm'));
     candidateDirs.add(path.join(localAppData, 'pnpm'));
-    if (process.env.PNPM_HOME) candidateDirs.add(process.env.PNPM_HOME);
     candidateDirs.add(path.dirname(process.execPath));
   } else {
+    candidateDirs.add(path.join(homeDir, '.local', 'share', 'pnpm', 'bin'));
     candidateDirs.add(path.join(homeDir, '.local', 'share', 'pnpm'));
+    candidateDirs.add(path.join(homeDir, 'Library', 'pnpm', 'bin'));
     candidateDirs.add(path.join(homeDir, 'Library', 'pnpm'));
     candidateDirs.add(path.join(homeDir, '.local', 'bin'));
   }

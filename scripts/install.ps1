@@ -33,7 +33,17 @@ if (-not $Pm) {
 
 Write-Host "[konoha-install] Detected ONNX compute mode: $Mode (package manager: $Pm, target: $PkgSpec)"
 if ($Pm -eq 'pnpm') {
-  & pnpm add -g --force "--fetch-timeout=$FetchTimeoutMs" --network-concurrency=1 --fetch-retries=5 $PkgSpec
+  if (-not $env:CI) { $env:CI = 'true' }
+  $PnpmExtra = @()
+  $PnpmMajor = 0
+  try {
+    $PnpmVer = (& pnpm --version 2>$null | Select-Object -First 1)
+    if ($PnpmVer -match '^(\d+)\.') { $PnpmMajor = [int]$Matches[1] }
+  } catch {}
+  if ($PnpmMajor -ge 10) {
+    $PnpmExtra = @('--allow-build=onnxruntime-node,protobufjs')
+  }
+  & pnpm add -g --force "--fetch-timeout=$FetchTimeoutMs" --network-concurrency=1 --fetch-retries=5 @PnpmExtra $PkgSpec
 } else {
   & npm install -g --force "--fetch-timeout=$FetchTimeoutMs" --fetch-retries=5 --maxsockets=1 --ignore-scripts $PkgSpec
 }
