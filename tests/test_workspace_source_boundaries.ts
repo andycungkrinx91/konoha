@@ -16,6 +16,7 @@ const ROOT = path.resolve(__dirname, '..');
 const CHECK_LAYERS = path.join(ROOT, 'scripts', 'check_layers.ts');
 const { isAllowed, collectWorkspaceManifests } = require(CHECK_LAYERS);
 const { checkWorkspaceSourceBoundaries } = require(path.join(ROOT, 'scripts', 'check_workspace_source_boundaries.ts'));
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 function writeFile(root: string, rel: string, content: string): void {
   const full = path.join(root, rel);
@@ -221,7 +222,7 @@ function runTests(): void {
 
     console.log('test_workspace_source_boundaries: all isolated fixture assertions passed');
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    rmSyncWithRetry(tmp, { recursive: true, force: true });
   }
 }
 

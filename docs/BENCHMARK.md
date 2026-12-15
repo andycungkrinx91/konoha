@@ -260,11 +260,11 @@ Scope limits: one machine, one alias, two repeats, short queries; field equality
 
 ## 6D. 🎯 Konoha Goals & Problems Solved — Deterministic Benchmark & Honesty Ledger
 
-Measured inside `os.tmpdir()` via `scripts/bench_goals.ts` (`v2.2.35`, `d62f6eb5`, Node v24.22.2, linux-x64). Full `cl100k_base`, Hybrid RAG, Memory, Skills, and Genin AST records live in `docs/benchmarks/konoha-goals-benchmark.json`.
+Measured inside `os.tmpdir()` via `scripts/bench_goals.ts` (`v2.2.36`, `ef75e7c5`, Node v24.22.2, linux-x64). Full `cl100k_base`, Hybrid RAG, Memory, Skills, and Genin AST records live in `docs/benchmarks/konoha-goals-benchmark.json`.
 
 | ID | Goal | Tier | Measured Result | Unproven / Limits |
 |:---|:---|:---|:---|:---|
-| `G01` | Token Saving (60%–90% Context Reduction) | `det` | 15522/507452 B (-96.94%); 4809/125583 cl100k (-96.17%) | Measures bounded context/payload shrinkage, not end-to-end provider billing on short prompts |
+| `G01` | Token Saving (60%–90% Context Reduction) | `det` | 15522/509675 B (-96.95%); 4809/126148 cl100k (-96.19%) | Measures bounded context/payload shrinkage, not end-to-end provider billing on short prompts |
 | `G02` | Accuracy (Task, RAG, Skills, Memory, AST) | `det` | Tasks 100%/100% (combo 11/12 vs 12/12); RAG MRR@5=1; Skills=100%; Memory=100%; AST=100% | Short read-only lookups hit a ceiling; general multi-file refactor accuracy stays unmeasured |
 | `G03` | Zero Lost-in-the-Middle (Head/Middle/Tail Anchors) | `det` | Naive=1/3 (33.33%) vs Konoha=3/3 (100%); U-curve=true; tail=true | Verifies anchor survival in compacted prompts rather than LLM attention weights |
 | `G04` | ASD-STE100 & ADHD Pacing (i-have-adhd) | `guard` | Discipline=1316/2400 B (STE100=true, Step=true, <=5=true); 6 agents | Static contract check only; stochastic model sentence length during generation stays probabilistic |
@@ -278,7 +278,7 @@ Measured inside `os.tmpdir()` via `scripts/bench_goals.ts` (`v2.2.35`, `d62f6eb5
 | `G12` | Subagent Orchestration, Prefix Cache & @advisor (<= 8,192) | `live-dated` | 8 delegates (eb185475); @advisor<=8192 tok/turn | Dated eb185475 OpenCode counts; multi-file refactors and experimental Yamanaka (2.2.* withheld) absent |
 | `G13` | HITL/YOLO Governance & Q3 Gate 1 Compaction | `det` | >=300c compacted; max=3971/4500 B | Headless CLI skips browser clicks; workflow ablation parked 1/12 at Gate 1 |
 | `G14` | Zero-AI-Slop, docs_ai_detector, Zero Hidden Errors & Kage Gate | `det` | BENCHMARK score=0, risk=0, flagged=0; catches=0 | Statistical scoring and >=98% gates complement human inspection |
-| `G15` | Router Cold-Start Latency & Module Isolation | `det` | Cold=20.49 ms (7x); dispatch=0.86 ms; isolated=true | Measured on one Linux x64 Node build; Windows/macOS need native runs |
+| `G15` | Router Cold-Start Latency & Module Isolation | `det` | Cold=20.19 ms (7x); dispatch=0.86 ms; isolated=true | Measured on one Linux x64 Node build; Windows/macOS need native runs |
 | `G16` | Zero-Leakage Credential Vault, Tier A Perimeter & Layer Rules | `guard` | 9 pkgs, 19/28 edges, 0 violations; 15 Vault blocks | Policy allowlists do not replace live red-team testing on new adapters |
 | `G17` | 8-Client, 3-OS, 3-PM, Fixed Timeouts (1800s/3600s) & DB Recovery | `guard` | 8 clients; 1800/1800/3600s; SQLITE_NOTADB safe=true | Linux local; Windows VM and macOS container paths run on CI |
 
