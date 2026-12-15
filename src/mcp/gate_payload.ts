@@ -11,7 +11,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { swallow } from '@konoha/kernel';
 
-import { readWorkspacePlanFile } from './workspace_plan';
+import { isWorkspacePlanOwnedByTask, readWorkspacePlanFile } from './workspace_plan';
 
 export const CONTRACT_JSONL_NAME = 'contract.jsonl';
 export const PLAN_ARTIFACT_NAME = 'contract.jsonl';
@@ -423,7 +423,11 @@ export function resolveGate1Plan(
   if (persisted.trim()) return { content: persisted, source: 'status' };
   if (artifact) return { content: artifact, source: artifactSource };
   const workspacePlan = readWorkspacePlanFile(projectPath || (status && typeof status.project_path === 'string' ? status.project_path : null), resolvedTaskDir);
-  if (workspacePlan.trim()) return { content: workspacePlan, source: 'workspace_plan.md' };
+  const statusPrompt = status && typeof status.prompt === 'string' ? status.prompt.trim() : '';
+  const statusTaskId = status && typeof status.task_id === 'string' ? status.task_id.trim() : '';
+  if (workspacePlan.trim() && (!statusPrompt || isWorkspacePlanOwnedByTask(workspacePlan, { taskId: statusTaskId, prompt: statusPrompt }))) {
+    return { content: workspacePlan, source: 'workspace_plan.md' };
+  }
   const fromTasks = planFromTasks(status).trim();
   if (fromTasks) return { content: fromTasks, source: 'recorded_tasks' };
   return { content: PLAN_MISSING_NOTICE, source: 'not_recorded' };

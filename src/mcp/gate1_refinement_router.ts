@@ -433,8 +433,8 @@ function _extractDomainTokens(text: string): string[] {
 }
 
 /**
- * Returns false when an existing user-authored workspace PLAN.md clearly belongs
- * to a previous unrelated task so Gate 1 compiles a fresh plan for the current prompt.
+ * Pure lexical overlap helper kept for unit tests; Gate 1 runtime ownership
+ * relies on `isWorkspacePlanOwnedByTask` (task ID + prompt SHA-256) instead.
  */
 export function workspacePlanMatchesPrompt(planContent: string, rawPrompt: string): boolean {
   const promptTokens = _extractDomainTokens(rawPrompt);

@@ -27,6 +27,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const AUDIT_SCRIPT = path.join(__dirname, 'audit_src_boundaries.ts');
+const { checkWorkspaceSourceBoundaries } = require('./check_workspace_source_boundaries.ts');
 
 // Five enforceable rules, one row per restricted layer (apps/ may use anything).
 const LAYER_DEPENDENCIES = {
@@ -240,16 +241,32 @@ function checkWorkspacePackages(rootDir = ROOT) {
   const violations = edges.filter((edge) => edge.allowed === false);
   const unclassifiedEdges = edges.filter((edge) => edge.allowed === null);
   unclassified.push(...unclassifiedEdges);
+  const source = checkWorkspaceSourceBoundaries({
+    rootDir,
+    manifests,
+    isAllowedLayer: isAllowed
+  });
   return {
     packages: manifests.map((m) => ({ name: m.name, relPath: m.relPath, layer: m.layer })),
     edges,
     violations,
     unclassified,
+    source,
     summary: {
       packages: manifests.length,
       workspaceEdges: edges.length,
       violatingEdges: violations.length,
-      unclassifiedEdges: unclassified.length
+      unclassifiedEdges: unclassified.length,
+      sourceFilesScanned: source.filesScanned,
+      sourceEdgesChecked: source.edgesChecked,
+      sourceCrossPackageEdges: source.crossPackageEdges,
+      sourceViolations: source.violations.length,
+      sourceDynamicDiagnostics: source.dynamicDiagnostics,
+      sourceUnresolvedDiagnostics: source.unresolvedDiagnostics,
+      sourceUndeclaredDependencies: source.undeclaredDependencies,
+      sourceForbiddenEdges: source.forbiddenEdges,
+      sourceUnclassifiedEdges: source.unclassifiedEdges,
+      sourceExemptedCount: source.exemptedCount
     }
   };
 }
@@ -281,8 +298,33 @@ function main(argv) {
   const result = classify(graph);
   const workspace = checkWorkspacePackages(workspaceRoot);
   const mode = enforce ? 'enforce' : 'warn';
-  const hasViolations = result.violations.length > 0 || workspace.violations.length > 0;
-  const hasUnclassified = result.unclassified.length > 0 || workspace.unclassified.length > 0;
+  const hasViolations =
+    result.violations.length > 0 ||
+    workspace.violations.length > 0 ||
+    workspace.source.violations.some((v) => v.rule === 'forbidden-layer' || v.rule === 'undeclared-dependency');
+  const hasUnclassified =
+    result.unclassified.length > 0 ||
+    workspace.unclassified.length > 0 ||
+    workspace.source.violations.some((v) => v.rule !== 'forbidden-layer' && v.rule !== 'undeclared-dependency');
+  const includeEdges = argv.includes('--include-edges');
+  const workspaceForJson = includeEdges ? workspace : {
+    ...workspace,
+    source: {
+      filesScanned: workspace.source.filesScanned,
+      edgesChecked: workspace.source.edgesChecked,
+      crossPackageEdges: workspace.source.crossPackageEdges,
+      dynamicDiagnostics: workspace.source.dynamicDiagnostics,
+      unresolvedDiagnostics: workspace.source.unresolvedDiagnostics,
+      undeclaredDependencies: workspace.source.undeclaredDependencies,
+      forbiddenEdges: workspace.source.forbiddenEdges,
+      unclassifiedEdges: workspace.source.unclassifiedEdges,
+      exemptedCount: workspace.source.exemptedCount,
+      violations: workspace.source.violations,
+      exempted: workspace.source.edges
+        .filter((e) => Boolean(e.exemptedBy))
+        .map((e) => ({ id: e.exemptedBy, sourceFile: e.sourceFile, line: e.line, column: e.column, kind: e.kind, specifier: e.specifier }))
+    }
+  };
   const report = {
     mode,
     rules: LAYER_DEPENDENCIES,
@@ -290,7 +332,7 @@ function main(argv) {
     summary: result.summary,
     violations: result.violations,
     unclassified: result.unclassified,
-    workspace
+    workspace: workspaceForJson
   };
 
   if (asJson) {
@@ -306,6 +348,12 @@ function main(argv) {
     `${workspace.summary.workspaceEdges} edges, ` +
     `${workspace.summary.violatingEdges} violating, ` +
     `${workspace.summary.unclassifiedEdges} unclassified`
+  );
+  console.log(
+    `Workspace source imports: ${workspace.summary.sourceFilesScanned} files, ` +
+    `${workspace.summary.sourceEdgesChecked} edges (${workspace.summary.sourceCrossPackageEdges} cross-package), ` +
+    `${workspace.summary.sourceViolations} violations, ` +
+    `${workspace.summary.sourceExemptedCount} exempted`
   );
   if (result.unclassified.length > 0) {
     console.log(`Unclassified edges: ${result.summary.unclassifiedEdges} — add the domain to PROVISIONAL_DOMAIN_LAYERS`);
@@ -324,6 +372,13 @@ function main(argv) {
   }
   for (const edge of workspace.violations.slice(0, 15)) {
     console.log(`  ✖  workspace ${edge.from} (${edge.fromLayer}) -> ${edge.to} (${edge.toLayer}) [${edge.field}]`);
+  }
+  for (const v of workspace.source.violations.slice(0, 25)) {
+    const targetInfo = v.targetPackage ? `${v.targetPackage} (${v.targetFile || 'unresolved'})` : (v.targetFile || v.specifier);
+    console.log(`  ✖  source [${v.rule}] ${v.sourceFile}:${v.line}:${v.column} (${v.kind}${v.typeOnly ? ', type-only' : ''}) -> ${targetInfo}`);
+  }
+  if (workspace.source.violations.length > 25) {
+    console.log(`  ... ${workspace.source.violations.length - 25} more source violations (use --json for the full list)`);
   }
 
   if (!hasViolations && !hasUnclassified) {

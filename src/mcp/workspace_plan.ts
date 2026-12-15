@@ -22,6 +22,7 @@ export interface WriteWorkspacePlanMeta {
   planPath?: string | null;
   taskDir?: string | null;
   tasks?: WorkspaceTaskLike[];
+  prompt?: string;
 }
 
 function _safeRealpath(target: unknown): string | null {
@@ -143,9 +144,42 @@ function _buildTasksSection(planText: string, tasks: WorkspaceTaskLike[]): strin
   return lines.length > 0 ? `\n\n## Tasks & TODOs\n${lines.join('\n')}` : '';
 }
 
+export function computePromptHash(prompt: unknown): string {
+  const normalized = String(prompt ?? '').trim();
+  if (!normalized) return '';
+  return crypto.createHash('sha256').update(normalized, 'utf8').digest('hex').slice(0, 16);
+}
+
+/**
+ * True only when `content` is a Konoha-managed PLAN.md whose recorded task ID
+ * and prompt hash match the active Gate 1 task. Unmarked user-authored files
+ * and managed files from prior tasks always return false.
+ */
+export function isWorkspacePlanOwnedByTask(
+  content: unknown,
+  identity: { taskId?: string; prompt?: string } = {}
+): boolean {
+  const text = String(content ?? '').trimStart();
+  if (!text.startsWith(WORKSPACE_PLAN_MARKER)) return false;
+  const header = text.split(/\r?\n/).slice(0, 12).join('\n');
+  const expectedTaskId = typeof identity.taskId === 'string' ? identity.taskId.trim() : '';
+  const recordedTaskId = (header.match(/^- \*\*Task ID:\*\* `([^`]+)`/m)?.[1] || '').trim();
+  if (expectedTaskId) {
+    if (!recordedTaskId || recordedTaskId !== expectedTaskId) return false;
+  }
+  const expectedHash = computePromptHash(identity.prompt);
+  const recordedHash = (header.match(/^- \*\*Prompt Hash:\*\* `([a-f0-9]+)`/m)?.[1] || '').trim();
+  if (expectedHash) {
+    if (!recordedHash || recordedHash !== expectedHash) return false;
+  }
+  return Boolean(expectedTaskId || expectedHash);
+}
+
 function _formatManagedWorkspacePlan(planText: string, meta: WriteWorkspacePlanMeta): string {
   const metaLines: string[] = [];
   if (meta.taskId) metaLines.push(`- **Task ID:** \`${meta.taskId}\``);
+  const promptHash = computePromptHash(meta.prompt);
+  if (promptHash) metaLines.push(`- **Prompt Hash:** \`${promptHash}\``);
   if (meta.planPath) metaLines.push(`- **Contract Artifact:** \`${meta.planPath}\``);
   const metaBlock = metaLines.length > 0 ? `${metaLines.join('\n')}\n\n` : '';
   const tasksSuffix = _buildTasksSection(planText, meta.tasks || []);
@@ -182,7 +216,11 @@ export function writeWorkspacePlanFile(
 
   const inspection = _inspectWorkspacePlanTarget(realDir);
   if (inspection.state === 'unsafe') return null;
-  if (inspection.state === 'user_authored') return inspection.candidate;
+  if (inspection.state === 'user_authored') {
+    const prompt = typeof meta.prompt === 'string' ? meta.prompt.trim() : '';
+    if (prompt) return null;
+    return inspection.candidate;
+  }
 
   const trimmed = String(planText ?? '').trim();
   if (!trimmed || trimmed === PLAN_UNRECORDED_NOTICE) return null;

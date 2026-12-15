@@ -1,3 +1,32 @@
+## [2.2.36] - 2026-12-15
+
+### Fixed
+
+- **Gate 1 stale workspace `PLAN.md` prompt-mismatch hijack (`src/mcp/workspace_plan.ts`, `src/mcp/gate1_plan_compiler.ts`, `src/mcp/gate_payload.ts`, `src/mcp/workflow_gates.ts`, `src/mcp/langgraph/nodes/todo.ts`)**:
+  - Replaced heuristic `PLAN.md` prompt-matching across Gate 1 runtime with deterministic ownership binding (`computePromptHash` + `isWorkspacePlanOwnedByTask`) storing `Task ID` and `Prompt Hash` (SHA-256) in managed `<!-- KONOHA-GATE1-PLAN -->` headers — repo-agnostic and language-agnostic across GitHub, GitLab, Jira, and local non-git folders.
+  - Updated `ensureCompiledGate1Plan`, `resolveGate1Plan`, and `todoNode` to refuse unmarked user-authored `PLAN.md` files and prior-task managed `PLAN.md` files whenever a prompt is present; `writeWorkspacePlanFile` / `buildGate1Prompt` replace prior managed plans with the active task's plan and preserve unmarked user-authored files untouched while returning `workspace_plan_path: null`.
+  - Added regression assertions in `tests/test_gate1_workspace_plan_md.ts` covering unmarked overlapping-word plans, non-English prompts, prior-task managed plans, same-task ownership matching, and `todoNode` isolation.
+
+### Added
+
+- **AST source-level workspace dependency boundary enforcement (Fixes #67) (`scripts/check_workspace_source_boundaries.ts`, `scripts/workspace_source_exceptions.ts`, `scripts/check_layers.ts`, `tests/test_workspace_source_boundaries.ts`)**:
+  - Added a TypeScript compiler-API checker scanning `packages/*/src/**` and `apps/*/src/**` (`385` files, `1,423` edges, `171` cross-package edges) alongside the legacy `src/` audit and manifest checks in `scripts/check_layers.ts --enforce`.
+  - Validates static imports, side-effect imports, re-exports, type-only imports/exports, `import = require()`, `import('...')` type nodes, static `require()` / `import()`, `tsconfig` path aliases, and barrel re-export chains without regex parsing or comment/string/template false positives.
+  - Reports undeclared cross-package dependencies separately from forbidden ADR-0001 directions, surfaces unresolved and computed/dynamic specifiers explicitly, and enforces exact-expression documented exceptions (`35` live call sites across host-loader/facade files, zero wildcard allowlists).
+  - Compacted CLI `--json` output (omitting full intra-package edge arrays unless `--include-edges` is passed) to avoid pipe truncation in CI/tests.
+- **Socket.dev `v2.2.35` score delta & Quality 96 investigation (Related to #70 — inconclusive) (`docs/SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md`)**:
+  - Audited published npm registry metadata and unpacked tarballs (`konoha-mcp-2.2.34.tgz` vs `konoha-mcp-2.2.35.tgz`): `2,959` files in both, identical deps/scripts/overrides/SLSA provenance, zero `socket.yml` changes, and confirmed Issue #66 shipped zero files in the tarball.
+  - Documented the pnpm-vs-npm consumer gap (`72` overrides, `allowBuilds`, and `3` `patchedDependencies` in `pnpm-workspace.yaml` do not apply to `npm install -g konoha-mcp`), largest tarball payload buckets (`assets/models` `140.22 MiB`, `apps/web` `28.21 MiB`), and Cloudflare HTTP 403 limits on unauthenticated Socket API queries (exact Supply Chain Security score-change cause, actual Socket alerts and scan metadata, and 4-point Quality deduction remain unresolved pending authenticated Socket data).
+
+### Changed
+
+- **Version bump & upstream skills audit (`2.2.35` → `2.2.36`)**:
+  - Bumped managed package, template, contract, and documentation targets to `2.2.36` via `scripts/bump_version.ts` and updated `scripts/upstream_skills_manifest.json` (`reviewed_for_version: "2.2.36"`, checking `Claude-BugHunter` `08e7a233..6f1e3634` and `anti-slop` `6437589d..823aa67e` without auto-import).
+
+### Docs & Assets
+
+- Synchronized `README.md`, `CHANGELOG.md`, `docs/*`, `docs/architecture/*`, `docs/adr/ADR-0001-v3-layer-rules.md`, `docs/diagrams/*.drawio`, `docs/MANUAL.pdf`, `scripts/lib/drawio_flow_svg.ts`, regenerated `assets/*.webp` diagrams, and updated `.agents/dev-skills/konoha-maintenance/*` for `v2.2.36`.
+
 ## [2.2.35] - 2026-12-15
 
 ### Added

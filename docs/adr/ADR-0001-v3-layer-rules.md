@@ -2,7 +2,7 @@
 
 > **Historical snapshot, paths reflect the tree at that date** (Context and Phase 0 baseline record the `2026-11-22` pre-migration tree; active TypeScript checkers live at `scripts/audit_src_boundaries.ts` and `scripts/check_layers.ts`).
 
-- **Status:** Accepted, Enforced in v2.2.30 (`pnpm check:layers` runs `scripts/check_layers.ts --enforce`; 28 `src/` cross-domain edges + 19 workspace edges across 9 manifests in `packages/{contracts,primitives,kernel,domain,adapters,motion}` and `apps/{cli,mcp-server,web}`, 0 violating edges)
+- **Status:** Accepted, Enforced in v2.2.30 and extended to AST source-level workspace imports in v2.2.36 (Issue #67) (`pnpm check:layers` runs `scripts/check_layers.ts --enforce` + `scripts/check_workspace_source_boundaries.ts` + `scripts/workspace_source_exceptions.ts`; 28 `src/` cross-domain edges + 19 workspace manifest edges + 1,423 source edges across 385 files in `packages/{contracts,primitives,kernel,domain,adapters,motion}` and `apps/{cli,mcp-server,web}`, 0 violating edges, 35 exact-expression legacy host-loader exceptions)
 - **Date:** 2026-11-22
 - **Issue:** #37 (Konoha v3 migration plan, §3.1)
 - **Supersedes:** the `src/`-internal conventions proposed in

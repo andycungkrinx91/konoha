@@ -11,7 +11,7 @@ import {
   type HeroLayoutPatternSpec
 } from './build_spec_common';
 import { readPlanArtifact } from './gate_payload';
-import { WORKSPACE_PLAN_MARKER, readWorkspacePlanFile } from './workspace_plan';
+import { WORKSPACE_PLAN_MARKER, isWorkspacePlanOwnedByTask, readWorkspacePlanFile } from './workspace_plan';
 import { workflowParseTasks } from './workflow_common';
 import {
   buildDomainSpecializedTasks,
@@ -20,8 +20,7 @@ import {
   hasReadOnlyReviewIntent,
   isSecurityAuditIntent,
   normalizeSpecialistId,
-  resolveGate1RefinementRouting,
-  workspacePlanMatchesPrompt
+  resolveGate1RefinementRouting
 } from './gate1_refinement_router';
 
 export interface GatePlanTask {
@@ -617,7 +616,8 @@ export function ensureCompiledGate1Plan(
     if (existingArtifact) return hydrateExisting(existingArtifact);
     if (typeof status.plan === 'string' && status.plan.trim()) return hydrateExisting(status.plan);
     const existingWs = readWorkspacePlanFile(projectPath, taskDir);
-    if (existingWs && !existingWs.trimStart().startsWith(WORKSPACE_PLAN_MARKER) && workspacePlanMatchesPrompt(existingWs, rawPrompt)) {
+    const taskId = typeof status.task_id === 'string' ? status.task_id : '';
+    if (existingWs && (!rawPrompt || (existingWs.trimStart().startsWith(WORKSPACE_PLAN_MARKER) && isWorkspacePlanOwnedByTask(existingWs, { taskId, prompt: rawPrompt })))) {
       return hydrateExisting(existingWs);
     }
   }

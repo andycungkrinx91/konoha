@@ -56,25 +56,36 @@ test('Bug #1: ensureCompiledGate1Plan & applyGate1Choice hydrate status.plan and
   ].join('\n');
   fs.writeFileSync(path.join(proj, 'PLAN.md'), userPlan, 'utf8');
 
-  const status: Record<string, any> = {
+  // With an active prompt, an unmarked PLAN.md must NOT hijack Gate 1 or be overwritten on disk.
+  const promptStatus: Record<string, any> = {
+    task_id: 'b1_prompt_guard',
     prompt: 'Fix token expiry bug',
     project_path: proj,
     tasks: [{ id: 'task_1', agent: 'anbu', task: 'Fix token expiry bug', status: 'pending' }]
   };
-  const ret = ensureCompiledGate1Plan(status, taskDir, proj, { prompt: status.prompt });
+  const compiled = ensureCompiledGate1Plan(promptStatus, taskDir, proj, { prompt: promptStatus.prompt });
+  assert.ok(typeof compiled === 'string' && !compiled.includes('Inspect auth router'), 'Unmarked PLAN.md must not hijack an active prompt');
+  assert.equal(fs.readFileSync(path.join(proj, 'PLAN.md'), 'utf8'), userPlan, 'User-authored PLAN.md must not be overwritten');
+
+  // Without an active prompt, Gate 1 still hydrates status.plan and tasks from user-authored PLAN.md.
+  const status: Record<string, any> = {
+    task_id: 'b1_hydrate',
+    project_path: proj,
+    tasks: []
+  };
+  const ret = ensureCompiledGate1Plan(status, taskDir, proj);
   assert.equal(ret, null, 'User-authored PLAN.md must not be overwritten');
-  assert.equal(status.plan, userPlan, 'status.plan must be hydrated from user-authored PLAN.md');
+  assert.equal(status.plan, userPlan, 'status.plan must be hydrated from user-authored PLAN.md when no prompt overrides it');
   assert.equal(status.tasks.length, 2, '1-stub task must be replaced with parsed tasks from PLAN.md');
   assert.equal(status.tasks[0].id, 't1');
   assert.equal(status.tasks[0].agent, 'genin');
   assert.equal(status.tasks[1].id, 't2');
   assert.equal(status.tasks[1].agent, 'anbu');
 
-  // applyGate1Choice must hydrate empty status.plan from resolveGate1Plan before compaction
+  // applyGate1Choice must hydrate empty status.plan from resolveGate1Plan before compaction when no prompt overrides it.
   const approveStatus: Record<string, any> = {
     task_id: 'b1_approve',
     project_path: proj,
-    prompt: 'Fix token expiry bug',
     plan: '',
     tasks: status.tasks
   };

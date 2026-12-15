@@ -404,7 +404,7 @@ function buildGate1Prompt(
     planPath = writePlanArtifact(resolvedTaskDir, planText, rootTaskId) || (resolved.source === PLAN_ARTIFACT_NAME ? path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME) : null);
   }
   const workspacePlanPath = writeWorkspacePlanFile(effProjectPath, planText, {
-    taskId: rootTaskId, planPath, taskDir: resolvedTaskDir, tasks: Array.isArray(status.tasks) ? status.tasks : []
+    taskId: rootTaskId, planPath, taskDir: resolvedTaskDir, tasks: Array.isArray(status.tasks) ? status.tasks : [], prompt: typeof status.prompt === 'string' ? status.prompt : undefined
   });
   const planSections = buildPlanSections(planText);
   const trimmedPlan = String(planText || '').trim();

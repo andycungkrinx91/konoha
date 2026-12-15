@@ -1,4 +1,4 @@
-# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.35)
+# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.36)
 
 Read this before "fixing" the install, migrate, or upgrade path. Each row already shipped as a bug once.
 
@@ -123,3 +123,13 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 | Trap | Cause | Guard |
 |---|---|---|
 | Unclassified, speculative, or scope-creeping bug fixes during QA/CI | Defect notes lacked uniform `P0`–`P3` / `Needs Investigation` labels, omitted reproduction/log evidence, or triggered opportunistic refactors and gate weakening | `.agents/dev-skills/konoha-maintenance/SKILL.md` + `references/triage.md` enforce mandatory `P0`–`P3` / `Needs Investigation` triage, 7 required evidence fields, surgical scope control, active `P0`/`P1` blocking, out-of-band escalation for unrelated `P0`/`P1`, backlog tracking for `P2`/`P3`, and post-fix regression reruns (`tests/test_maintenance_skill_contract.ts`) |
+
+---
+
+## v2.2.36 — Deterministic Gate 1 `PLAN.md` Ownership, AST Source Boundaries & Socket Audit (Issues #67 & #70)
+
+| Trap | Cause | Guard |
+|---|---|---|
+| Stale `PLAN.md` from a prior task or session hijacked a new Gate 1 prompt (any repo or language) | `ensureCompiledGate1Plan` used lexical overlap heuristics on unmarked `PLAN.md`; `resolveGate1Plan` and `todoNode` fell back to any workspace `PLAN.md`; managed headers omitted a prompt hash; `buildGate1Prompt` linked unmarked `PLAN.md` as `workspace_plan_path` | Deterministic ownership via `computePromptHash` + `isWorkspacePlanOwnedByTask` (`Task ID` + `Prompt Hash` SHA-256) in `src/mcp/workspace_plan.ts`, enforced in `gate1_plan_compiler.ts`, `gate_payload.ts`, `workflow_gates.ts`, and `langgraph/nodes/todo.ts` (`tests/test_gate1_workspace_plan_md.ts`) |
+| Workspace manifest-only `check_layers` missed relative cross-package imports bypassing `package.json` | `scripts/check_layers.ts` checked legacy `src/` + declared manifest deps only, never walking `packages/*/src/**` or `apps/*/src/**` source ASTs; full `--json` edge dumps also risked pipe truncation | `scripts/check_workspace_source_boundaries.ts` (TypeScript compiler API) + `scripts/workspace_source_exceptions.ts` (35 exact-expression exceptions, zero wildcards) + compact CLI `--json` (`tests/test_workspace_source_boundaries.ts`, `tests/test_check_layers.ts`) |
+| Unverified attribution of Socket score deltas and silent pnpm-vs-npm patch gap | `pnpm-workspace.yaml` holds `72` overrides, `allowBuilds`, and `3` `patchedDependencies` (`gpt-tokenizer`, `picomatch` CVE-2026-112366, `playwright-core`) that `npm install -g` ignores; unauthenticated `socket.dev` queries return Cloudflare HTTP 403 | `docs/SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md` records byte-level tarball parity, pnpm-vs-npm exposure, and HTTP 403 limits without speculative policy edits |
