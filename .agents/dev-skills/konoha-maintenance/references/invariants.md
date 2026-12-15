@@ -1,4 +1,4 @@
-# 🍃 Konoha Cardinal Maintenance Invariants (v2.2.32)
+# 🍃 Konoha Cardinal Maintenance Invariants (v2.2.35)
 
 Loaded on demand from `konoha-maintenance`. Each rule already shipped as a bug once; the code reference in each rule is the guard.
 
@@ -16,7 +16,7 @@ Loaded on demand from `konoha-maintenance`. Each rule already shipped as a bug o
    - Final Kage review requires `confidence >= 98%`, `ai_slop_clean: true`, and zero security findings.
 3. **Source File Line Limit**: Keep all `.ts`, `.js`, `.py`, and `.svelte` source files strictly under 700 lines (`scripts/lint.ts` checks `bin/`, `src/`, `tests/`, `scripts/`, and `apps/web/src/`).
 4. **Draw.io Zero Collision Rule**: Never introduce overlapping cells or bounding-box collisions in Draw.io diagram pages (`tests/test_diagram_sync.ts`).
-5. **Single-Source Version Synchronization**: Keep all **25 managed repository targets** (plus **33 discovered version claims**) strictly synchronized via `scripts/bump_version.ts`. Read the count from `rtk node scripts/bump_version.ts --check`, never hardcode a stale number in prose or code. `src/templates/skills/konoha/SKILL.md` is edited directly and synced via `scripts/sync_skills.ts`.
+5. **Single-Source Version Synchronization**: Keep all **25 managed repository targets** (plus **49 discovered version claims**) strictly synchronized via `scripts/bump_version.ts`. Read the count from `rtk node scripts/bump_version.ts --check`, never hardcode a stale number in prose or code. `src/templates/skills/konoha/SKILL.md` is edited directly and synced via `scripts/sync_skills.ts`.
 6. **Release Governance**: When maintaining or updating Konoha on `feat/vX.Y.Z` or `master`, ensure all discovered tests pass before local release commits, use author `andycungkrinx91 <andy.silva270114@gmail.com>`, and never push or publish without explicit owner authorization.
 7. **Token Savings Flow Logic Preservation Invariant**: Never modify or disrupt the token savings telemetry flow logic. In `src/tools_savings_logger.ts`, baseline bytes for `find_skill` are dynamically computed from the actual `SUM(byte_size)` of retrieved skill candidates in SQLite FTS5 matching, authentically reflecting 60%–90% context savings.
 8. **Schema Version Is Not the App Version**: `packages/kernel/src/db_schema.ts` owns `CURRENT_SCHEMA_VERSION` (**12** today), the shipped `PRAGMA user_version` write, and the canonical **56 base / 40 declared** table list (including `vault_credentials`, `vault_policies`, `vault_audit`). Never reintroduce a version-derived schema constant. `konoha doctor` reports `schema 12` and `app <version>` separately and warns on drift; `tests/test_schema_migrations_and_lifecycle.ts` and `tests/test_schema_traceability.ts` fail if a second writer appears or the table count moves.

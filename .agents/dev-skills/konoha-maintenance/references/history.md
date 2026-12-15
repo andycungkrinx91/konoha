@@ -1,4 +1,4 @@
-# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.33)
+# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.35)
 
 Read this before "fixing" the install, migrate, or upgrade path. Each row already shipped as a bug once.
 
@@ -106,3 +106,20 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 | Plaintext secrets leaked into chat, argv, or child env | Agents tried reading `.env*`/keys directly, CLI accepted secret flags, or child env inherited `AWS_*`/`KUBECONFIG`/`SSH_AUTH_SOCK` | Always-on 8-client Tier A secret perimeter, `AES-256-GCM` `enc:v3` AAD storage, pre-decryption policy & SSRF guard, allowlist-only child env, ephemeral zero-wipe injector, 7-gate `--reveal` lock, live-session-strict `/api/v1/vault/*`, `konoha vault run`, `tests/test_vault_*.ts`, `docs/VAULT-GUIDE.md` |
 | `@tokubetsu-jonin` / `i-have-adhd` crowded out routing & skill retrieval | Duplicate `agents.yaml` keywords + hard `type = 'skill'` hoisting in `vector_search.ts` & `skills_search.ts` pushed generic discipline skills over `type = 'reference'` domain matches | Deduplicated keyword scoring + engineering mutation precedence (`workflow_sannin_routing.ts`, `gate1_plan_compiler.ts`), stop-word + coverage + hyphenated-slug hybrid ranking (`vector_fts.ts`, `skills_search.ts`), `tests/test_sannin_router.ts`, `tests/test_skill_retrieval.ts` |
 | Every-turn hook spam, KV cache bust & bloated Gate/Contract envelopes | Re-injecting `REMINDER`/`SELF_NUDGE`, mutating `systemPrompt`, `!isContract` truncation bypass (`23 KB`), and duplicate `plan`/checklist copies burned context on turns 2..N | One-shot Turn-1 reminders (`active_sessions.ts`, `workflow_hook_snippet.ts`, `prompt_hook.ts`), static `systemPrompt` across OpenCode/OMP/Pi, `4.5 KB` `konoha/contract` digest + `full: true`, compacted Gate 1/2 & `spawn_pending`, `tests/test_token_envelope_budget.ts`, `tests/test_hook_token_budget.ts` |
+
+---
+
+## v2.2.34 — Code Intelligence Repository Isolation (Issue #65) & `anbu-skill` Template Hardening
+
+| Trap | Cause | Guard |
+|---|---|---|
+| Unscoped `code_*` queries bled across repositories & collapsed identical relative paths | `code_search`, `code_symbol`, `code_context`, `code_impact`, and `code_related` omitted `root`/`root_hash`, `findSymbol` collapsed distinct roots with identical `rel_path`, `impact()` BFS crossed repo boundaries, and async LSP enrichment resolved against the first root | Propagate `root` / `root_hash` across all 5 read/impact tools, count ambiguity across distinct `file_id` / `${root_hash}:${rel_path}`, filter `impact()` `FrontierTarget` + `visited`/`seenSites` by `root_hash`, anchor `_resolveRootForLsp` (`_resolveAnchoredRootPath`), `tests/test_code_intel_isolation.ts` |
+| `anbu-skill` triggered `agent-trust-hub` critical checks | `production_readiness_scanner.py` used `shell=True`, references had conflicting external author links, and `ai-prompt-engineering-expert.md` included unescaped injection delimiters | Enforce `shell=False` argument lists, remove external author URLs, sanitize prompt-injection fixtures, `scripts/audit_skill_privileged_patterns.ts` |
+
+---
+
+## v2.2.35 — Mandatory Severity-Based Bug Triage in Konoha Maintenance (Issue #66)
+
+| Trap | Cause | Guard |
+|---|---|---|
+| Unclassified, speculative, or scope-creeping bug fixes during QA/CI | Defect notes lacked uniform `P0`–`P3` / `Needs Investigation` labels, omitted reproduction/log evidence, or triggered opportunistic refactors and gate weakening | `.agents/dev-skills/konoha-maintenance/SKILL.md` + `references/triage.md` enforce mandatory `P0`–`P3` / `Needs Investigation` triage, 7 required evidence fields, surgical scope control, active `P0`/`P1` blocking, out-of-band escalation for unrelated `P0`/`P1`, backlog tracking for `P2`/`P3`, and post-fix regression reruns (`tests/test_maintenance_skill_contract.ts`) |

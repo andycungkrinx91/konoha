@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.34-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.34"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.35-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.35"></a>
   <a href="https://github.com/andycungkrinx91/konoha/actions/workflows/cross-platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/andycungkrinx91/konoha/cross-platform.yml?branch=master&label=cross-platform%20CI&style=for-the-badge&logo=githubactions&logoColor=white" alt="Cross-platform CI on master"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License: MIT"></a>
   <a href="docs/SETUP-CLI.md"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2024.0.0-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js >= 24.0.0"></a>
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.34%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
+  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.35%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
   <a href="https://socket.dev/npm/package/konoha-mcp"><img src="https://img.shields.io/badge/Socket%20score-82%20(license%2070)-blue?style=for-the-badge&logo=socketdotio&logoColor=white" alt="Socket score 82, license category 70"></a>
   <a href="docs/QA-AUTOMATION.md"><img src="https://img.shields.io/badge/QA-Playwright%20E2E-10b981?style=for-the-badge&logo=vitest&logoColor=white" alt="QA automation"></a>
   <a href="docs/TELEGRAM_INTEGRATION_GUIDE.md"><img src="https://img.shields.io/badge/Telegram-Dual--Mode%20Remote-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram remote"></a>
@@ -69,7 +69,7 @@ Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/archit
 
 **Prerequisites.** Node.js `>= 24.0.0` (`node:sqlite` with FTS5 is required; `bin/cli.ts` exits before loading modules on older runtimes). One MCP-capable coding client. Docker is optional: the 3-OS CI sandbox and the Red-Team lab use it, and no part of the QA or frontend path does.
 
-> **Which version installs?** Release 2.2.34: Issue #65 Code Intelligence repository isolation (`root`/`root_hash` identity, cross-root `ambiguous` detection, `root_hash`-scoped impact BFS, and `_resolveAnchoredRootPath` async LSP anchoring), building on `v2.2.33` Zero-Leakage Credential Vault (`enc:v3:` AAD, `vault_list` / `vault_run`, `/vault` Web UI, `konoha vault`), `v2.2.32` ONNX compute auto-detection (Issue #62) and hardened hybrid memory retrieval, and pure-script Yamanaka Forma 3D + 2D creative studio (zero Blender). While [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record, `konoha upgrade --yes` resolves `konoha-mcp@latest`.
+> **Which version installs?** Release 2.2.35: Issue #66 mandatory severity-based bug triage in developer-only Konoha Maintenance (`P0`–`P3` and `Needs Investigation`, 7-field evidence schema, surgical scope control), building on `v2.2.34` Issue #65 Code Intelligence repository isolation (`root`/`root_hash` identity, cross-root `ambiguous` detection, `root_hash`-scoped impact BFS, and `_resolveAnchoredRootPath` async LSP anchoring), `v2.2.33` Zero-Leakage Credential Vault (`enc:v3:` AAD, `vault_list` / `vault_run`, `/vault` Web UI, `konoha vault`), `v2.2.32` ONNX compute auto-detection (Issue #62) and hardened hybrid memory retrieval, and pure-script Yamanaka Forma 3D + 2D creative studio (zero Blender). While [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record, `konoha upgrade --yes` resolves `konoha-mcp@latest`.
 
 | Mode | Command | Notes |
 |:---|:---|:---|

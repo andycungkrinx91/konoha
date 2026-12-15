@@ -1,12 +1,12 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.34**
+**Version of record: 2.2.35**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.34 |
-| Code reference | `package.json` version `2.2.34` on branch `feat/issue-65` (local branch build) |
-| Release | **2.2.34** — 2026-12-14. Release record: [CHANGELOG.md](../CHANGELOG.md). Preserves per-repository isolation in Code Intelligence (`root` / `root_hash` identity, cross-root `ambiguous` detection, `root_hash`-scoped `code_impact` BFS, and `_resolveAnchoredRootPath` async LSP anchoring; Fixes #65), building on `v2.2.33` Zero-Leakage Credential Vault and `v2.2.32` ONNX compute auto-detection (Fixes #62) & hybrid memory hardening |
+| Manual version | 2.2.35 |
+| Code reference | `package.json` version `2.2.35` on branch `feat/issue-66` (local branch build) |
+| Release | **2.2.35** — 2026-12-15. Release record: [CHANGELOG.md](../CHANGELOG.md). Enforces mandatory severity-based bug triage (`P0`–`P3` / `Needs Investigation`, 7-field evidence schema, surgical scope control) in developer-only `.agents/dev-skills/konoha-maintenance/` (Fixes #66), building on `v2.2.34` Code Intelligence repository isolation (Fixes #65), `v2.2.33` Zero-Leakage Credential Vault, and `v2.2.32` ONNX compute auto-detection (Fixes #62) & hybrid memory hardening |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
@@ -19,7 +19,7 @@ bump. Whenever a statement rests on source
 inspection rather than live execution, or when a platform constraint prevented exercising a path directly, the text names
 the exact file, line, and substitute evidence.
 
-This manual documents release 2.2.34. Until `konoha-mcp@2.2.34` is published to npm, the source/branch install path is documented in Section 2.6.
+This manual documents release 2.2.35. Until `konoha-mcp@2.2.35` is published to npm, the source/branch install path is documented in Section 2.6.
 Section 2.6 gives the exact commands.
 
 ## Surfaces and their legend
@@ -1854,7 +1854,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual documents release **2.2.34** (`package.json` version on `feat/issue-65`); prior release `konoha-mcp@2.2.29` is on the npm registry. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
+This manual documents release **2.2.35** (`package.json` version on `feat/issue-66`); prior release `konoha-mcp@2.2.29` is on the npm registry. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

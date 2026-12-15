@@ -51,7 +51,14 @@ function run() {
     path.join(DEV_SKILL, 'references', 'invariants.md'),
     'konoha-maintenance references must resolve through the same root'
   );
-  console.log('✓ konoha-maintenance and its references resolve from the repo root');
+  const triageRef = skillsCommon.findInMirror('konoha-maintenance/triage');
+  assert.ok(triageRef, 'get_skill fallback must resolve konoha-maintenance/triage');
+  assert.strictEqual(
+    path.resolve(triageRef.filePath),
+    path.join(DEV_SKILL, 'references', 'triage.md'),
+    'konoha-maintenance triage reference must resolve through the same root'
+  );
+  console.log('✓ konoha-maintenance and its references (including triage) resolve from the repo root');
 
   // ── Unreachable by deploy: sync_skills walks src/templates/skills only. ─────
   const syncSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'sync_skills.ts'), 'utf8');
@@ -64,6 +71,10 @@ function run() {
   assert.ok(
     !fs.existsSync(path.join(ROOT, '.agents', 'skills', 'konoha-maintenance')),
     'konoha-maintenance must never appear in .agents/skills (a published subset)'
+  );
+  assert.ok(
+    !fs.existsSync(path.join(ROOT, 'packages', 'skills', 'konoha', 'skills', 'konoha-maintenance')),
+    'konoha-maintenance must never appear in packages/skills (generated skill package)'
   );
   console.log('✓ konoha-maintenance is excluded from the deploy source');
 
