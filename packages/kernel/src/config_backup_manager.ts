@@ -7,6 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import * as crypto from 'node:crypto';
+import { swallow } from './swallowed_error.js';
 
 const SUPPORTED_CLIENTS = ['antigravity', 'cursor', 'claude', 'opencode', 'commandcode', 'codex', 'pi', 'omp'];
 
@@ -415,7 +416,12 @@ function backupConfigFile(filePath: string, options: BackupOptionsInput = {}): B
     try {
       stat = fs.statSync(absPath);
     } catch (err: unknown) {
-      throw new Error(`Cannot back up broken symlink ${absPath}: ${err instanceof Error ? err.message : String(err)}`);
+      let targetSuffix = '';
+      try { targetSuffix = ` -> ${fs.readlinkSync(absPath)}`; } catch (readErr: unknown) { swallow(readErr, 'config_backup_manager:readlinkSync'); }
+      const code = (err as NodeJS.ErrnoException | null)?.code;
+      const hint = code === 'ENOENT' || code === 'EACCES' ? ' (target missing, unreadable, or outside sandbox/mount)' : '';
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new Error(`Cannot back up broken symlink or inaccessible target ${absPath}${targetSuffix}${hint}: ${detail}`);
     }
   }
   if (!stat.isFile()) {

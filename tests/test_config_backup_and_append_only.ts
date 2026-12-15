@@ -403,12 +403,20 @@ function runTests() {
     );
 
     if (process.platform !== 'win32') {
+      const missingTarget = path.join(homeDir, '.claude', 'does_not_exist_target.json');
       const brokenSymlinkPath = path.join(homeDir, '.claude', 'broken_settings.json');
-      fs.symlinkSync(path.join(homeDir, '.claude', 'does_not_exist_target.json'), brokenSymlinkPath);
+      fs.symlinkSync(missingTarget, brokenSymlinkPath);
       assert.throws(
         () => ensureBackupBeforeModify(brokenSymlinkPath, { client: 'claude', scope: 'global', home: homeDir }),
-        /broken symlink/,
-        'Broken symlink config target must fail closed before modification'
+        (err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          return (
+            /broken symlink/.test(msg) &&
+            msg.includes(`-> ${missingTarget}`) &&
+            msg.includes('target missing, unreadable, or outside sandbox/mount')
+          );
+        },
+        'Broken or inaccessible symlink config target must fail closed with target path and sandbox hint'
       );
       fs.unlinkSync(brokenSymlinkPath);
     }
