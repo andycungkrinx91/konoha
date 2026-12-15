@@ -1,6 +1,6 @@
-# 🍃 Konoha Documentation Maintenance Standard (v2.2.32)
+# 🍃 Konoha Documentation Maintenance Standard (v2.2.35)
 
-Guidelines and requirements for authoring, updating, and synchronizing Konoha `v2.2.32` documentation, compliance records, Draw.io diagrams, and visual assets.
+Guidelines and requirements for authoring, updating, and synchronizing Konoha `v2.2.35` documentation, compliance records, Draw.io diagrams, and visual assets.
 
 ---
 
@@ -11,7 +11,7 @@ Every topic has exactly one live document. `docs/README.md` is the live index: o
 - `CHANGELOG.md`: Authoritative chronological release notes following Keep a Changelog format.
 - `docs/README.md`: Live index of every current document, grouped by topic keys (architecture, security, setup, data, assets, conventions). It is the only place the document set is enumerated — never restate the count elsewhere, it drifts.
 - `docs/ARCHITECTURE.md`: Technical architecture specification, TypeScript migration layout, LangGraph StateGraph engine, Real-Time Idle `@advisor` (`<= 8,192 tokens/turn`), Per-Agent Git Worktree isolation, MCP transports, and dynamic website builder specs.
-- `docs/SECURITY.md`: Current security architecture, ingress controls, Vault perimeter, and auth model for `v2.2.32+`.
+- `docs/SECURITY.md`: Current security architecture, ingress controls, Vault perimeter, and auth model for `v2.2.35`.
 - `docs/VAULT-GUIDE.md`: Zero-Leakage Credential Vault operator, agent (`vault_list`/`vault_run`), `/vault` Web UI HITL, and external DevOps tool guide (`terraform`, `ansible-playbook`, `kubectl`, `helm`, `aws`, `gcloud`, `gh`, `ssh`, `psql`, `docker`).
 - `docs/ALL-WORKFLOW-DIAGRAMS.md`: Comprehensive Mermaid diagram catalog of all system workflows.
 - `docs/QA-TEST-CHECKLIST.md`: Full QA testing matrices, manual verification procedures, and release verification checklists.
@@ -41,7 +41,7 @@ All documentation authored or updated by Konoha subagents (especially `@tokubets
 
 ## 🔄 Verification Commands
 
-- Verify version synchronization across all **25** managed targets + **33** claims: `rtk node tests/test_version_consistency.ts`
+- Verify version synchronization across all **25** managed targets + **49** discovered claims: `rtk node tests/test_version_consistency.ts`
 - Verify documentation symbol currency (`60` canonical tools) & `SCOPE.md` counts: `rtk node tests/test_docs_currency_and_ai_detector.ts` && `rtk node tests/test_scope_doc_sync.ts`
 - Verify the live index covers every live document and no archived one: `rtk node tests/test_docs_freshness_and_index.ts`
 - Verify `MANUAL.md` / `MANUAL.pdf` parity: `rtk node tests/test_manual_book.ts`

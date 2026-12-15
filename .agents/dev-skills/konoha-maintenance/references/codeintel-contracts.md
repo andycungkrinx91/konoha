@@ -1,4 +1,4 @@
-# 🍃 Konoha Code-Intel, Guardrail & Subagent Contracts (v2.2.34)
+# 🍃 Konoha Code-Intel, Guardrail & Subagent Contracts (v2.2.35)
 
 Loaded on demand from `konoha-maintenance`. Each rule already shipped as a bug once; the code reference in each rule is the guard.
 

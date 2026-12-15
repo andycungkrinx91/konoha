@@ -1,3 +1,22 @@
+## [2.2.35] - 2026-12-15
+
+### Added
+
+- **Mandatory severity-based bug triage in Konoha Maintenance (Fixes #66) (`.agents/dev-skills/konoha-maintenance/SKILL.md`, `.agents/dev-skills/konoha-maintenance/references/triage.md`, `.agents/dev-skills/konoha-maintenance/references/history.md`)**:
+  - Added `.agents/dev-skills/konoha-maintenance/references/triage.md` and wired mandatory severity triage into `SKILL.md`, classifying every verified finding from implementation, review, manual QA, full regression, or cross-platform CI as `P0 — Critical`, `P1 — High`, `P2 — Medium`, `P3 — Low`, or `Needs Investigation` (banning silent drops or convenience downgrades).
+  - Enforced the 7-field evidence schema (affected subsystem/capability, concise description/impact, reproduction steps + observed vs. expected behavior, logs/test output/stack trace, reproducibility + safe workaround check, proposed priority + reason, regression-test recommendation + acceptance criteria) and barred marking speculative notes as confirmed bugs without evidence.
+  - Codified scope-control rules: never weaken regression, platform CI, or release gates; never rewrite or reformat working unrelated code while fixing a bug; prefer minimal targeted fixes; block active acceptance on active `P0`/`P1` defects; escalate unrelated `P0`/`P1` findings separately; track `P2`/`P3` items in GitHub issues/backlog; require a regression test plus affected-module and full-gate verification after every fix.
+  - Kept `.agents/dev-skills/konoha-maintenance/` strictly developer-only and excluded from client/global skill sync (`src/templates/skills/`, `.agents/skills/`, `packages/skills/`).
+
+### Changed
+
+- **Version bump & upstream skills audit (`2.2.34` → `2.2.35`)**:
+  - Bumped managed package, template, contract, and documentation targets to `2.2.35` via `scripts/bump_version.ts` and updated `scripts/upstream_skills_manifest.json` (`reviewed_for_version: "2.2.35"`).
+
+### Docs & Assets
+
+- Synchronized `README.md`, `CHANGELOG.md`, `docs/*`, `docs/architecture/*`, `docs/diagrams/*.drawio`, `docs/diagrams/konoha-architecture.{model.json,mmd}`, `docs/benchmarks/konoha-goals-benchmark.json`, `docs/BENCHMARK.md`, `docs/MANUAL.pdf`, `assets/*.webp`, and `.agents/dev-skills/konoha-maintenance/*` for `v2.2.35`.
+
 ## [2.2.34] - 2026-12-14
 
 ### Fixed
