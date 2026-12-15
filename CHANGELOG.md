@@ -1,3 +1,32 @@
+## [2.2.36] - 2026-12-15
+
+### Fixed
+
+- **Gate 1 stale workspace `PLAN.md` prompt-mismatch hijack (`src/mcp/gate1_refinement_router.ts`, `src/mcp/gate_payload.ts`, `src/mcp/workspace_plan.ts`, `src/mcp/workflow_gates.ts`, `src/mcp/langgraph/nodes/todo.ts`)**:
+  - Added hard-anchor validation (`issues`/`PR` IDs, `feat/...` branch names, and explicit target semver versions) inside `workspacePlanMatchesPrompt`, stripped URLs from domain-token extraction after anchor checks, and moved generic release boilerplate words (`branch`, `base`, `master`, `commit`, `docs`, `assets`, `webp`, `drawio`, `maintenance`, `skills`, `sync`, etc.) into `PLAN_STOP_WORDS` so an unrelated release plan (`feat/issue-66` / `v2.2.35`) can no longer hijack a new prompt (`issues/67`, `issues/70`, `feat/v2.2.36`).
+  - Updated `resolveGate1Plan` and `todoNode` to reject mismatched workspace `PLAN.md` files when `status.prompt` is present, and updated `writeWorkspacePlanFile` / `buildGate1Prompt` to return `workspace_plan_path: null` while preserving mismatched user-authored `PLAN.md` files untouched on disk.
+  - Added regression assertions in `tests/test_gate1_workspace_plan_md.ts` covering the exact `feat/issue-66` vs `issues/67`+`issues/70` scenario, issue-ID substring safety (`#6` vs `#66`), branch mismatch, target version mismatch, and `todoNode` isolation.
+
+### Added
+
+- **AST source-level workspace dependency boundary enforcement (Fixes #67) (`scripts/check_workspace_source_boundaries.ts`, `scripts/workspace_source_exceptions.ts`, `scripts/check_layers.ts`, `tests/test_workspace_source_boundaries.ts`)**:
+  - Added a TypeScript compiler-API checker scanning `packages/*/src/**` and `apps/*/src/**` (`385` files, `1,423` edges, `171` cross-package edges) alongside the legacy `src/` audit and manifest checks in `scripts/check_layers.ts --enforce`.
+  - Validates static imports, side-effect imports, re-exports, type-only imports/exports, `import = require()`, `import('...')` type nodes, static `require()` / `import()`, `tsconfig` path aliases, and barrel re-export chains without regex parsing or comment/string/template false positives.
+  - Reports undeclared cross-package dependencies separately from forbidden ADR-0001 directions, surfaces unresolved and computed/dynamic specifiers explicitly, and enforces exact-expression documented exceptions (`35` live call sites across host-loader/facade files, zero wildcard allowlists).
+  - Compacted CLI `--json` output (omitting full intra-package edge arrays unless `--include-edges` is passed) to avoid pipe truncation in CI/tests.
+- **Socket.dev `v2.2.35` score delta & Quality 96 investigation (Fixes #70) (`docs/SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md`)**:
+  - Audited published npm registry metadata and unpacked tarballs (`konoha-mcp-2.2.34.tgz` vs `konoha-mcp-2.2.35.tgz`): `2,959` files in both, identical deps/scripts/overrides/SLSA provenance, zero `socket.yml` changes, and confirmed Issue #66 shipped zero files in the tarball.
+  - Documented the pnpm-vs-npm consumer gap (`72` overrides, `allowBuilds`, and `3` `patchedDependencies` in `pnpm-workspace.yaml` do not apply to `npm install -g konoha-mcp`), largest tarball payload buckets (`assets/models` `140.22 MiB`, `apps/web` `28.21 MiB`), and Cloudflare HTTP 403 limits on unauthenticated Socket API queries.
+
+### Changed
+
+- **Version bump & upstream skills audit (`2.2.35` → `2.2.36`)**:
+  - Bumped managed package, template, contract, and documentation targets to `2.2.36` via `scripts/bump_version.ts` and updated `scripts/upstream_skills_manifest.json` (`reviewed_for_version: "2.2.36"`, checking `Claude-BugHunter` `08e7a233..6f1e3634` and `anti-slop` `6437589d..823aa67e` without auto-import).
+
+### Docs & Assets
+
+- Synchronized `README.md`, `CHANGELOG.md`, `docs/*`, `docs/architecture/*`, `docs/adr/ADR-0001-v3-layer-rules.md`, `docs/diagrams/*.drawio`, `docs/MANUAL.pdf`, `scripts/lib/drawio_flow_svg.ts`, regenerated `assets/*.webp` diagrams, and updated `.agents/dev-skills/konoha-maintenance/*` for `v2.2.36`.
+
 ## [2.2.35] - 2026-12-15
 
 ### Added

@@ -85,7 +85,7 @@ Process memory and host CPU belong to `--measure`, never committed snapshots.
 
 | Architecture | Process model | Inter-agent communication |
 |:---|:---|:---|
-| **Konoha MCP Village (v2.2.35)** | One in-process daemon hosting every specialist | In-process calls, no IPC serialization |
+| **Konoha MCP Village (v2.2.36)** | One in-process daemon hosting every specialist | In-process calls, no IPC serialization |
 | Multi-process microservices | One runtime per agent | HTTP or gRPC over loopback |
 | Containerized agent swarms | One container per agent | Bridge network and overlay filesystem |
 
@@ -293,7 +293,7 @@ rtk node scripts/bench_goals.ts --check
 
 | Check | Command | Expected Result |
 |---|---|---|
-| Full Test Suite | `rtk node tests/run_all.ts` | 413 executed suites pass (17 experimental Yamanaka suites withheld on 2.2.*, out of 430 discovered) |
+| Full Test Suite | `rtk node tests/run_all.ts` | 414 executed suites pass (17 experimental Yamanaka suites withheld on 2.2.*, out of 431 discovered) |
 | Zero-AI-Slop Gate | `rtk npx aislop scan --changes` | 100/100 Healthy, 0 errors, 0 warnings |
 | Canonical API Sync | `rtk node scripts/sync_canonical_api.ts --check` | Exit 0 (all 60 canonical tools in sync) |
 | Benchmark Sync | `rtk node scripts/generate_benchmark.ts --check` | Exit 0 (managed region in sync, no host telemetry) |
@@ -321,7 +321,7 @@ Three modes compared against repository invariants and versioned JSON (`ts-migra
 
 ### 7.1 Capability Matrix (`G01`–`G17`)
 
-| Pillar | Raw Harness | Legacy JS (`08a40c23`) | Canonical TypeScript (`v2.2.35`) |
+| Pillar | Raw Harness | Legacy JS (`08a40c23`) | Canonical TypeScript (`v2.2.36`) |
 |---|---|---|---|
 | **Token Saving (`G01`)** | Full dumps, raw logs | Ad-hoc slices | 60%–90%+ bounded context shrinkage across 8 surfaces (`cl100k_base`); honest short-prompt billing caveats |
 | **Accuracy (`G02`)** | Unchecked guesses | Ad-hoc spot checks | Exact answers verified across paired tasks, Hybrid RAG, Skills Top-1/Top-3, Memory, and Genin AST |
@@ -334,9 +334,9 @@ Three modes compared against repository invariants and versioned JSON (`ts-migra
 | **Schema, RTK, Quota & Gates (`G09`–`G14`)** | Unbounded prompts, slop passes | 57 endpoints + 2 retired aliases | `60` canonical tools (`src/mcp_tool_manifest.json`), lazy core subset, mandatory `rtk`, Q1 mirror dedupe, Q2 `< 8 KB`, Q3 Gate 1 compaction, `@advisor <= 8,192`, `aislop` `100/100`, zero hidden catches, `docs_ai_detector` `0`, Kage `>= 98%` |
 | **Topology, Vault & Parity (`G15`–`G17`)** | Host shell, plaintext `.env` | 355 JS / 0 TS, 10 bad edges | Strict TS (`tsc --noEmit`), 9 workspaces (`packages/{contracts,primitives,kernel,domain,adapters,motion}`, `apps/{cli,mcp-server,web}`), `pnpm check:layers`, Vault (`enc:v3:` AAD, `vault_list`/`vault_run`, `15` blocked actions), Tier A, 8 clients / 3 OSes / 3 PMs (`npm`/`pnpm`/`yarn`), `1800s`/`3600s` timeouts, `SQLITE_NOTADB` recovery, SvelteKit 3 / Svelte 5 / Vite 8 / Tailwind v4 |
 
-### 7.2 Measured Goal Proof (`v2.2.35` / `bbf4a6c9`)
+### 7.2 Measured Goal Proof (`v2.2.36` / `bbf4a6c9`)
 
-| Goal | Raw | Legacy (`08a40c23`) | Canonical TS (`v2.2.35` / `bbf4a6c9`) | Proof |
+| Goal | Raw | Legacy (`08a40c23`) | Canonical TS (`v2.2.36` / `bbf4a6c9`) | Proof |
 |---|---|---|---|---|
 | **`G01` Token Saving (60%–90%+)** | 0% | Partial | `-96.91%` B (`15,522/503,063`), `-96.14%` `cl100k_base` (`4,809/124,492 tok`) across 8 surfaces; short 2–4 turn OpenCode runs billed `+17.35%` to `+107.1%` (6B/6B.1) | `konoha-goals-benchmark.json` |
 | **`G02` Accuracy** | Unverified | Unmeasured | Paired `6/6` (`100%`), dual-server `12/12` (`100%`), `combined_tracks_1_2_3` `11/12`, RAG `MRR@5=1` / `NDCG@5=1`, Skills `5/5`, Memory `2/2`, Genin AST `4/4` (`100%`) | `trust-benchmark.json` |
