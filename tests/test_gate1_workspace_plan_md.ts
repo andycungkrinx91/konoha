@@ -438,6 +438,15 @@ async function runTests(): Promise<void> {
     assert.strictEqual(workspacePlanMatchesPrompt('# Fix #66\n\nPatch issue #66 boundary checks.', 'Fix #6 boundary checks'), false, 'Issue ID substring #6 must NOT match #66');
     assert.strictEqual(workspacePlanMatchesPrompt('# Release v2.2.35\n\nBranch feat/issue-66.', 'Bump version into v2.2.36 and sync docs'), false, 'Target version v2.2.36 must NOT match v2.2.35 plan');
     assert.strictEqual(workspacePlanMatchesPrompt('# Branch feat/alpha\n\nHarden boundary checks.', 'Update feat/beta boundary checks'), false, 'Branch mismatch feat/beta vs feat/alpha must return false');
+    assert.strictEqual(workspacePlanMatchesPrompt('# Branch feat/foo-bar\n\nHarden parser rules.', 'Update feat/foo parser rules'), false, 'Branch prefix feat/foo must NOT match feat/foo-bar');
+    assert.strictEqual(workspacePlanMatchesPrompt('# Button Accent Plan\n\nAdjust button styling.', 'Update button color to #123456'), true, '6-digit CSS hex color must NOT be treated as an issue ID');
+    assert.strictEqual(workspacePlanMatchesPrompt('# Security Audit Plan\n\nReview security notes.', 'Review docs/SECURITY.md and security notes'), true, 'Doc/file paths must NOT be treated as branch anchors');
+    assert.strictEqual(workspacePlanMatchesPrompt('# Asset Path Plan\n\nRefresh runtime path handling.', 'Refresh path /opt/node/24.19.4/bin and https://cdn.example.com/lib/1.2.3/app.js handling'), true, 'Filesystem/URL semver paths must NOT be treated as target versions');
+    assert.strictEqual(workspacePlanMatchesPrompt('# Upgrade to v2.2.35\n\nVerify package rollout.', 'Upgrade from 2.2.34 to 2.2.35 rollout'), true, 'Source version after "from" must NOT be required as target version');
+    assert.strictEqual(workspacePlanMatchesPrompt('# Release v2.2.36-beta.1\n\nVerify package rollout.', 'Bump version into v2.2.36 rollout'), false, 'Version 2.2.36 must NOT match prerelease 2.2.36-beta.1');
+    const t0 = Date.now();
+    assert.strictEqual(workspacePlanMatchesPrompt('# Unrelated Plan\n\nNo matches.', `Check https://example.com/${'a/'.repeat(500)}token`), false, 'Long non-matching URL must reject cleanly');
+    assert.ok(Date.now() - t0 < 200, 'Long URL matching must stay linear (no ReDoS backtracking)');
     assert.strictEqual(
       workspacePlanMatchesPrompt(
         '# Plan: feat/v2.2.36 Issue #67 & Issue #70\n\nEnforce boundary checks for #67, investigate Socket delta for #70, bump v2.2.36.',
