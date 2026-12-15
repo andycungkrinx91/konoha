@@ -2,6 +2,7 @@
 
 **Date:** 2026-12-15
 **Issue:** [#70 — Investigate Socket score changes and Quality 96 in v2.2.35](https://github.com/andycungkrinx91/konoha/issues/70)
+**Status:** Inconclusive — investigation progress for #70 (Issue #70 remains open; live Socket.dev queries returned HTTP 403).
 **Scope:** Investigation and remediation plan only. No dependency, packaging, or `socket.yml` policy changes were made.
 **Evidence Sources:** Published npm registry metadata (`npm view konoha-mcp@2.2.{34,35} --json`), unpacked published tarballs (`konoha-mcp-2.2.34.tgz` and `konoha-mcp-2.2.35.tgz`), repository `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `patches/`, `socket.yml`, and `git diff 37ff98e0..0ff74d31`.
 
@@ -23,7 +24,7 @@ Only **Supply Chain Security** changed unexpectedly to `100` in the user-observe
 
 ---
 
-## 2. Why Supply Chain Security Changed (Evidence-Backed Analysis)
+## 2. Supply Chain Security Delta (Evidence-Backed Analysis — Cause Unresolved)
 
 We ruled out every tarball-level and repository-level cause:
 
@@ -139,7 +140,8 @@ Retaining Quality `96` is acceptable if bundled offline ONNX models and local Tr
 
 ## 8. Unresolved Questions / Evidence Not Obtainable
 
-1. Exact Socket.dev **scan timestamps**, **scanner/rule engine versions**, and **per-rule alert counts** for `konoha-mcp@2.2.34` and `konoha-mcp@2.2.35` (blocked by Cloudflare HTTP 403 and missing `SOCKET_CLI_API_TOKEN`).
-2. Exact Socket **Supply Chain Security** rule(s) that changed between `2.2.34` and `2.2.35`.
-3. Exact Socket **Quality 96** four-point deduction breakdown (whether caused by package size, transitive unmaintained/trivial alerts, or another metric).
-4. Exact transitive package names, file paths, and line numbers for the `2.2.34` alert families cited in Issue #70 (`eval`, `dynamic require`, `unmaintained`, `trivial`, copyleft license findings).
+Issue #70 remains open and this Socket score investigation remains **inconclusive**. Because direct HTTP requests to `socket.dev` returned **HTTP 403** (Cloudflare challenge) and no `SOCKET_CLI_API_TOKEN` is configured, all three core evidence requirements remain outstanding:
+
+1. **Exact Supply Chain Security score-change cause:** exact Socket **Supply Chain Security** rule(s) or inputs that changed, disappeared, were suppressed, or were recalculated between `konoha-mcp@2.2.34` and `konoha-mcp@2.2.35`.
+2. **Actual Socket alerts and relevant scan metadata:** Socket.dev **scan timestamps**, **scanner/rule engine versions**, **per-rule alert counts** for `konoha-mcp@2.2.34` and `konoha-mcp@2.2.35`, and exact transitive package names, file paths, and line numbers for the `2.2.34` alert families cited in Issue #70 (`eval`, `dynamic require`, `unmaintained`, `trivial`, copyleft license findings).
+3. **Precise explanation for the 4-point Quality deduction:** exact Socket **Quality 96** breakdown (whether caused by package size, transitive unmaintained/trivial alerts, or another metric).

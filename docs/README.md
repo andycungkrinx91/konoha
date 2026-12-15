@@ -38,7 +38,7 @@ Single entry point for every live document. One topic, one source of truth. `doc
 | `security/skill-authz` | [security/SKILL-AUTHZ-AND-LAB-DB-ISOLATION-2026-11-09.md](security/SKILL-AUTHZ-AND-LAB-DB-ISOLATION-2026-11-09.md) | Skill authorization rules and lab DB isolation as enforced |
 | `security/schema-audit` | [security/DATABASE-SCHEMA-AUDIT-2026-11-09.md](security/DATABASE-SCHEMA-AUDIT-2026-11-09.md) | Live-vs-source schema consistency evidence for 2.2.22 |
 | `compliance/current` | [SecurityCompliance/security_compliance_report_2.2.23_2026-11-17.md](SecurityCompliance/security_compliance_report_2.2.23_2026-11-17.md) | Newest external compliance audit; older audits are in the archive |
-| `security/socket-v2.2.35-investigation` | [SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md](SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md) | Issue #70 published npm tarball diff (`2.2.34` vs `2.2.35`), pnpm-vs-npm patch gap, and Socket.dev Quality 96 audit |
+| `security/socket-v2.2.35-investigation` | [SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md](SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md) | Issue #70 (open, inconclusive): published npm tarball diff (`2.2.34` vs `2.2.35`), pnpm-vs-npm patch gap, and Socket.dev Quality 96 investigation (HTTP 403) |
 
 ## Setup per client
 

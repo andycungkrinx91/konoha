@@ -14,9 +14,9 @@
   - Validates static imports, side-effect imports, re-exports, type-only imports/exports, `import = require()`, `import('...')` type nodes, static `require()` / `import()`, `tsconfig` path aliases, and barrel re-export chains without regex parsing or comment/string/template false positives.
   - Reports undeclared cross-package dependencies separately from forbidden ADR-0001 directions, surfaces unresolved and computed/dynamic specifiers explicitly, and enforces exact-expression documented exceptions (`35` live call sites across host-loader/facade files, zero wildcard allowlists).
   - Compacted CLI `--json` output (omitting full intra-package edge arrays unless `--include-edges` is passed) to avoid pipe truncation in CI/tests.
-- **Socket.dev `v2.2.35` score delta & Quality 96 investigation (Fixes #70) (`docs/SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md`)**:
+- **Socket.dev `v2.2.35` score delta & Quality 96 investigation (Related to #70 — inconclusive) (`docs/SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md`)**:
   - Audited published npm registry metadata and unpacked tarballs (`konoha-mcp-2.2.34.tgz` vs `konoha-mcp-2.2.35.tgz`): `2,959` files in both, identical deps/scripts/overrides/SLSA provenance, zero `socket.yml` changes, and confirmed Issue #66 shipped zero files in the tarball.
-  - Documented the pnpm-vs-npm consumer gap (`72` overrides, `allowBuilds`, and `3` `patchedDependencies` in `pnpm-workspace.yaml` do not apply to `npm install -g konoha-mcp`), largest tarball payload buckets (`assets/models` `140.22 MiB`, `apps/web` `28.21 MiB`), and Cloudflare HTTP 403 limits on unauthenticated Socket API queries.
+  - Documented the pnpm-vs-npm consumer gap (`72` overrides, `allowBuilds`, and `3` `patchedDependencies` in `pnpm-workspace.yaml` do not apply to `npm install -g konoha-mcp`), largest tarball payload buckets (`assets/models` `140.22 MiB`, `apps/web` `28.21 MiB`), and Cloudflare HTTP 403 limits on unauthenticated Socket API queries (exact Supply Chain Security score-change cause, actual Socket alerts and scan metadata, and 4-point Quality deduction remain unresolved pending authenticated Socket data).
 
 ### Changed
 

@@ -6,7 +6,7 @@
 |---|---|
 | Manual version | 2.2.36 |
 | Code reference | `package.json` version `2.2.36` on branch `feat/v2.2.36` (local branch build) |
-| Release | **2.2.36** — 2026-12-15. Release record: [CHANGELOG.md](../CHANGELOG.md). Fixes Gate 1 stale workspace `PLAN.md` prompt-mismatch hijacking, enforces AST source-level dependency boundaries across workspace packages (Fixes #67), and documents the Socket.dev `v2.2.35` score delta / Quality 96 audit (Fixes #70), building on `v2.2.35` mandatory severity-based bug triage (Fixes #66) and `v2.2.34` Code Intelligence repository isolation (Fixes #65) |
+| Release | **2.2.36** — 2026-12-15. Release record: [CHANGELOG.md](../CHANGELOG.md). Fixes Gate 1 stale workspace `PLAN.md` prompt-mismatch hijacking, enforces AST source-level dependency boundaries across workspace packages (Fixes #67), and documents inconclusive Socket.dev `v2.2.35` score delta / Quality 96 investigation progress (Related to #70 — live Socket data blocked by HTTP 403), building on `v2.2.35` mandatory severity-based bug triage (Fixes #66) and `v2.2.34` Code Intelligence repository isolation (Fixes #65) |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
