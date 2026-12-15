@@ -20,8 +20,9 @@ const {
   applyGate1Choice
 } = require('../dist/src/mcp/workflow_gates');
 const { saveWorkflowStatus } = require('../dist/src/mcp/workflow_common');
-const { applyGate1RefinementToStatus } = require('../dist/src/mcp/gate1_refinement_router');
+const { applyGate1RefinementToStatus, workspacePlanMatchesPrompt } = require('../dist/src/mcp/gate1_refinement_router');
 const { planNode } = require('../dist/src/mcp/langgraph/nodes/plan');
+const { todoNode } = require('../dist/src/mcp/langgraph/nodes/todo');
 
 async function runTests(): Promise<void> {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_ws_plan_test_'));
@@ -424,6 +425,60 @@ async function runTests(): Promise<void> {
     applyGate1RefinementToStatus(anbuExplicit, 'Add Postgres backoff index');
     assert.strictEqual(anbuExplicit.assigned_agent, 'anbu', 'Explicit selected_agent must take precedence over assigned_agent');
     console.log('  ✓ applyGate1RefinementToStatus fallback to kage and explicit agent precedence verified');
+
+    // Stale user-authored PLAN.md from a prior release/issue must NOT hijack a new prompt sharing generic release words
+    const staleReleasePlan = [
+      '# Plan: `feat/issue-66` Mandatory Severity-Based Bug Triage & `v2.2.35` Release Readiness',
+      '',
+      '**Branch**: `feat/issue-66` (based from `master`)',
+      'Bump `2.2.34` -> `2.2.35`, commit locally in every phase, sync `docs/*.md`, `assets/*.webp`, drawio, and konoha maintenance skills.'
+    ].join('\n');
+    const newIssuePrompt = '/konoha please fix https://github.com/andycungkrinx91/konoha/issues/67 and https://github.com/andycungkrinx91/konoha/issues/70. before you work create first new branch base from master with name feat/v2.2.36 and then commit locally in every phase. bump up the version into v2.2.36 and then ensure all docs/*.md, assets/*webp, drawio, konoha maintenance skills sync properly.';
+    assert.strictEqual(workspacePlanMatchesPrompt(staleReleasePlan, newIssuePrompt), false, 'Stale feat/issue-66 v2.2.35 PLAN.md must NOT match issues #67/#70 feat/v2.2.36 prompt');
+    assert.strictEqual(workspacePlanMatchesPrompt('# Fix #66\n\nPatch issue #66 boundary checks.', 'Fix #6 boundary checks'), false, 'Issue ID substring #6 must NOT match #66');
+    assert.strictEqual(workspacePlanMatchesPrompt('# Release v2.2.35\n\nBranch feat/issue-66.', 'Bump version into v2.2.36 and sync docs'), false, 'Target version v2.2.36 must NOT match v2.2.35 plan');
+    assert.strictEqual(workspacePlanMatchesPrompt('# Branch feat/alpha\n\nHarden boundary checks.', 'Update feat/beta boundary checks'), false, 'Branch mismatch feat/beta vs feat/alpha must return false');
+    assert.strictEqual(
+      workspacePlanMatchesPrompt(
+        '# Plan: feat/v2.2.36 Issue #67 & Issue #70\n\nEnforce boundary checks for #67, investigate Socket delta for #70, bump v2.2.36.',
+        newIssuePrompt
+      ),
+      true,
+      'Matching anchors (#67, #70, feat/v2.2.36, v2.2.36) and domain words must return true'
+    );
+
+    const projStale = path.join(tmpRoot, 'stale-release-project');
+    const taskStale = path.join(tmpRoot, 'tasks', 'task_stale_release_1');
+    fs.mkdirSync(projStale, { recursive: true });
+    fs.mkdirSync(taskStale, { recursive: true });
+    fs.writeFileSync(path.join(projStale, 'PLAN.md'), staleReleasePlan, 'utf8');
+    const resolvedStale = resolveGate1Plan(
+      { task_id: 'task_stale_release_1', project_path: projStale, prompt: newIssuePrompt, tasks: [] },
+      taskStale,
+      undefined,
+      projStale
+    );
+    assert.notStrictEqual(resolvedStale.source, 'workspace_plan.md', 'resolveGate1Plan must reject stale mismatched user-authored PLAN.md');
+    const g1Stale = JSON.parse(buildGate1Prompt(
+      { task_id: 'task_stale_release_1', project_path: projStale, prompt: newIssuePrompt, tasks: [] },
+      taskStale,
+      'task_stale_release_1',
+      '## Fresh Plan\n- Handle #67 and #70 on feat/v2.2.36\n',
+      { client: 'antigravity', projectPath: projStale }
+    ));
+    assert.strictEqual(g1Stale.workspace_plan_path, null, 'buildGate1Prompt must NOT link a mismatched user-authored PLAN.md');
+    assert.strictEqual(fs.readFileSync(path.join(projStale, 'PLAN.md'), 'utf8'), staleReleasePlan, 'Mismatched user-authored PLAN.md must stay untouched on disk');
+    const staleTodoOut = await todoNode({
+      prompt: newIssuePrompt,
+      projectPath: projStale,
+      taskDir: taskStale,
+      status: { task_id: 'task_stale_release_1', project_path: projStale, prompt: newIssuePrompt, tasks: [] }
+    });
+    assert.ok(
+      !JSON.stringify(staleTodoOut).toLowerCase().includes('issue-66'),
+      'todoNode must NOT ingest tasks from a mismatched workspace PLAN.md'
+    );
+    console.log('  ✓ Stale mismatched PLAN.md rejected across matcher, resolveGate1Plan, buildGate1Prompt, and todoNode');
 
     console.log('\nAll test_gate1_workspace_plan_md tests passed successfully!');
   } finally {

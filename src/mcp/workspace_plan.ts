@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { swallow } from '@konoha/kernel';
+import { workspacePlanMatchesPrompt } from './gate1_refinement_router';
 
 export const WORKSPACE_PLAN_MARKER = '<!-- KONOHA-GATE1-PLAN -->';
 export const WORKSPACE_PLAN_FILENAME = 'PLAN.md';
@@ -22,6 +23,7 @@ export interface WriteWorkspacePlanMeta {
   planPath?: string | null;
   taskDir?: string | null;
   tasks?: WorkspaceTaskLike[];
+  prompt?: string;
 }
 
 function _safeRealpath(target: unknown): string | null {
@@ -182,7 +184,11 @@ export function writeWorkspacePlanFile(
 
   const inspection = _inspectWorkspacePlanTarget(realDir);
   if (inspection.state === 'unsafe') return null;
-  if (inspection.state === 'user_authored') return inspection.candidate;
+  if (inspection.state === 'user_authored') {
+    const prompt = typeof meta.prompt === 'string' ? meta.prompt.trim() : '';
+    if (prompt && !workspacePlanMatchesPrompt(inspection.content, prompt)) return null;
+    return inspection.candidate;
+  }
 
   const trimmed = String(planText ?? '').trim();
   if (!trimmed || trimmed === PLAN_UNRECORDED_NOTICE) return null;

@@ -405,23 +405,63 @@ export function buildDomainSpecializedTasks(opts: {
 }
 
 const PLAN_STOP_WORDS = new Set([
-  'about', 'after', 'again', 'agent', 'agents', 'already', 'also', 'always', 'because', 'before',
-  'being', 'broken', 'build', 'change', 'changes', 'check', 'client', 'clients', 'code', 'create',
-  'current', 'deep', 'ensure', 'every', 'feature', 'file', 'files', 'find', 'finding', 'fixed',
-  'fixing', 'from', 'full', 'have', 'here', 'into', 'issue', 'issues', 'just', 'konoha', 'make',
-  'more', 'need', 'needs', 'never', 'only', 'other', 'please', 'project', 'prompt', 'properly',
-  'really', 'report', 'reported', 'rule', 'rules', 'should', 'some', 'still', 'task', 'tasks',
-  'that', 'their', 'them', 'then', 'there', 'these', 'they', 'this', 'update', 'updated', 'using',
-  'version', 'wait', 'want', 'what', 'when', 'where', 'which', 'while', 'whole', 'will', 'with',
-  'work', 'working', 'workflow', 'workflows', 'your', 'zero'
+  'about', 'after', 'again', 'agent', 'agents', 'already', 'also', 'always', 'assets', 'base',
+  'because', 'before', 'being', 'branch', 'broken', 'build', 'bump', 'change', 'changes', 'check',
+  'client', 'clients', 'code', 'commit', 'create', 'current', 'deep', 'docs', 'drawio', 'ensure',
+  'every', 'feature', 'file', 'files', 'find', 'finding', 'fixed', 'fixing', 'from', 'full',
+  'have', 'here', 'http', 'https', 'into', 'issue', 'issues', 'just', 'konoha', 'locally', 'make',
+  'maintenance', 'master', 'more', 'name', 'need', 'needs', 'never', 'only', 'other', 'phase',
+  'phases', 'please', 'project', 'prompt', 'properly', 'really', 'report', 'reported', 'rule',
+  'rules', 'should', 'skill', 'skills', 'some', 'still', 'sync', 'task', 'tasks', 'that', 'their',
+  'them', 'then', 'there', 'these', 'they', 'this', 'update', 'updated', 'using', 'version', 'wait',
+  'want', 'webp', 'what', 'when', 'where', 'which', 'while', 'whole', 'will', 'with', 'work',
+  'working', 'workflow', 'workflows', 'your', 'zero'
 ]);
 
 const VERSION_TOKEN_RE = /^v?\d+\.\d+(?:\.\d+)?(?:-[a-z0-9.]+)?$/i;
+const ISSUE_ANCHOR_RE = /(?:https?:\/\/[^\s]*?\/(?:issues|pull)\/(\d{1,6})\b)|(?:\b(?:issues?|pulls?|pr)\s*[:/#-]?\s*(\d{1,6})\b)|(?:^|[\s(,\[])#(\d{1,6})\b/gi;
+const BRANCH_ANCHOR_RE = /\b(?:feat|fix|chore|docs|refactor|perf|test|hotfix|release|security)\/[a-z0-9][a-z0-9._-]{1,}/gi;
+const TARGET_VERSION_RE = /(?:\b(?:bump|release|upgrade|into|target|branch|tag)\b(?:\s+[a-z0-9._-]+){0,4}\s+|\/)v?(\d+\.\d+\.\d+(?:-[a-z0-9.]+)?)\b/gi;
 
-function _extractDomainTokens(text: string): string[] {
-  const cleaned = String(text || '')
+interface HardPlanAnchors {
+  issues: string[];
+  branches: string[];
+  targetVersions: string[];
+}
+
+function _stripCommandPrefix(text: string): string {
+  return String(text || '')
     .replace(/^(?:\/?konoha\b|\/?@(?:sannin|kage|genin|jonin|anbu|chunin|akatsuki|tokubetsu[-_]jonin|yamanaka)\b)\s*/i, '')
     .toLowerCase();
+}
+
+function _extractHardAnchors(text: string): HardPlanAnchors {
+  const cleaned = _stripCommandPrefix(text);
+  const issues: string[] = [];
+  const branches: string[] = [];
+  const targetVersions: string[] = [];
+  for (const m of cleaned.matchAll(ISSUE_ANCHOR_RE)) {
+    const id = m[1] || m[2] || m[3] || '';
+    if (id && !issues.includes(id)) issues.push(id);
+  }
+  for (const m of cleaned.matchAll(BRANCH_ANCHOR_RE)) {
+    const br = m[0].replace(/[.,;:!?)]+$/, '');
+    if (br && !branches.includes(br)) branches.push(br);
+  }
+  for (const m of cleaned.matchAll(TARGET_VERSION_RE)) {
+    const ver = m[1] || '';
+    if (ver && !targetVersions.includes(ver)) targetVersions.push(ver);
+  }
+  return { issues, branches, targetVersions };
+}
+
+function _planContainsIssueId(planLower: string, id: string): boolean {
+  const re = new RegExp(`(?:issues?|pulls?|pr)\\s*[:/#-]?\\s*${id}\\b|(?:^|[\\s(,\\[])#${id}\\b`, 'i');
+  return re.test(planLower);
+}
+
+function _extractDomainTokens(text: string): string[] {
+  const cleaned = _stripCommandPrefix(text).replace(/https?:\/\/\S+/gi, ' ');
   const matches = cleaned.match(/[a-z0-9][a-z0-9._/-]{3,}/g) || [];
   const unique: string[] = [];
   for (const tok of matches) {
@@ -437,9 +477,17 @@ function _extractDomainTokens(text: string): string[] {
  * to a previous unrelated task so Gate 1 compiles a fresh plan for the current prompt.
  */
 export function workspacePlanMatchesPrompt(planContent: string, rawPrompt: string): boolean {
-  const promptTokens = _extractDomainTokens(rawPrompt);
-  if (promptTokens.length === 0) return false;
   const planLower = String(planContent || '').toLowerCase();
+  if (!planLower.trim()) return false;
+  const anchors = _extractHardAnchors(rawPrompt);
+  if (anchors.issues.some((id) => !_planContainsIssueId(planLower, id))) return false;
+  if (anchors.branches.some((br) => !planLower.includes(br))) return false;
+  if (anchors.targetVersions.some((ver) => !new RegExp(`\\bv?${ver.replace(/\./g, '\\.')}\\b`, 'i').test(planLower))) return false;
+
+  const promptTokens = _extractDomainTokens(rawPrompt);
+  if (promptTokens.length === 0) {
+    return anchors.issues.length > 0 || anchors.branches.length > 0;
+  }
   const firstHeading = (String(planContent || '').match(/^#\s+(.+)$/m)?.[1] || '').toLowerCase();
   let hits = 0;
   let headingHits = 0;

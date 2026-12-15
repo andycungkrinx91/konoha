@@ -85,9 +85,10 @@ export async function todoNode(state: TodoNodeState): Promise<Record<string, unk
     if (!planSource) {
       try {
         const { readWorkspacePlanFile } = require('../../workspace_plan') as typeof import('../../workspace_plan');
+        const { workspacePlanMatchesPrompt } = require('../../gate1_refinement_router') as typeof import('../../gate1_refinement_router');
         const projectPath = String(state.projectPath || status.project_path || '');
         const wsPlan = readWorkspacePlanFile(projectPath, taskDir);
-        if (wsPlan) planSource = wsPlan;
+        if (wsPlan && (!rawPrompt || workspacePlanMatchesPrompt(wsPlan, rawPrompt))) planSource = wsPlan;
       } catch (err) {
         swallow(err, 'todoNode#readWorkspacePlanFile');
       }
