@@ -2,10 +2,10 @@
 
 ### Fixed
 
-- **Gate 1 stale workspace `PLAN.md` prompt-mismatch hijack (`src/mcp/gate1_refinement_router.ts`, `src/mcp/gate_payload.ts`, `src/mcp/workspace_plan.ts`, `src/mcp/workflow_gates.ts`, `src/mcp/langgraph/nodes/todo.ts`)**:
-  - Added hard-anchor validation (`issues`/`PR` IDs, `feat/...` branch names, and explicit target semver versions) inside `workspacePlanMatchesPrompt`, stripped URLs from domain-token extraction after anchor checks, and moved generic release boilerplate words (`branch`, `base`, `master`, `commit`, `docs`, `assets`, `webp`, `drawio`, `maintenance`, `skills`, `sync`, etc.) into `PLAN_STOP_WORDS` so an unrelated release plan (`feat/issue-66` / `v2.2.35`) can no longer hijack a new prompt (`issues/67`, `issues/70`, `feat/v2.2.36`).
-  - Updated `resolveGate1Plan` and `todoNode` to reject mismatched workspace `PLAN.md` files when `status.prompt` is present, and updated `writeWorkspacePlanFile` / `buildGate1Prompt` to return `workspace_plan_path: null` while preserving mismatched user-authored `PLAN.md` files untouched on disk.
-  - Added regression assertions in `tests/test_gate1_workspace_plan_md.ts` covering the exact `feat/issue-66` vs `issues/67`+`issues/70` scenario, issue-ID substring safety (`#6` vs `#66`), branch mismatch, target version mismatch, and `todoNode` isolation.
+- **Gate 1 stale workspace `PLAN.md` prompt-mismatch hijack (`src/mcp/workspace_plan.ts`, `src/mcp/gate1_plan_compiler.ts`, `src/mcp/gate_payload.ts`, `src/mcp/workflow_gates.ts`, `src/mcp/langgraph/nodes/todo.ts`)**:
+  - Replaced heuristic `PLAN.md` prompt-matching across Gate 1 runtime with deterministic ownership binding (`computePromptHash` + `isWorkspacePlanOwnedByTask`) storing `Task ID` and `Prompt Hash` (SHA-256) in managed `<!-- KONOHA-GATE1-PLAN -->` headers — repo-agnostic and language-agnostic across GitHub, GitLab, Jira, and local non-git folders.
+  - Updated `ensureCompiledGate1Plan`, `resolveGate1Plan`, and `todoNode` to refuse unmarked user-authored `PLAN.md` files and prior-task managed `PLAN.md` files whenever a prompt is present; `writeWorkspacePlanFile` / `buildGate1Prompt` replace prior managed plans with the active task's plan and preserve unmarked user-authored files untouched while returning `workspace_plan_path: null`.
+  - Added regression assertions in `tests/test_gate1_workspace_plan_md.ts` covering unmarked overlapping-word plans, non-English prompts, prior-task managed plans, same-task ownership matching, and `todoNode` isolation.
 
 ### Added
 

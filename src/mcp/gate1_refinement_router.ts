@@ -405,153 +405,23 @@ export function buildDomainSpecializedTasks(opts: {
 }
 
 const PLAN_STOP_WORDS = new Set([
-  'about', 'after', 'again', 'agent', 'agents', 'already', 'also', 'always', 'assets', 'base',
-  'because', 'before', 'being', 'branch', 'broken', 'build', 'bump', 'change', 'changes', 'check',
-  'client', 'clients', 'code', 'commit', 'create', 'current', 'deep', 'docs', 'drawio', 'ensure',
-  'every', 'feature', 'file', 'files', 'find', 'finding', 'fixed', 'fixing', 'from', 'full',
-  'have', 'here', 'http', 'https', 'into', 'issue', 'issues', 'just', 'konoha', 'locally', 'make',
-  'maintenance', 'master', 'more', 'name', 'need', 'needs', 'never', 'only', 'other', 'phase',
-  'phases', 'please', 'project', 'prompt', 'properly', 'really', 'report', 'reported', 'rule',
-  'rules', 'should', 'skill', 'skills', 'some', 'still', 'sync', 'task', 'tasks', 'that', 'their',
-  'them', 'then', 'there', 'these', 'they', 'this', 'update', 'updated', 'using', 'version', 'wait',
-  'want', 'webp', 'what', 'when', 'where', 'which', 'while', 'whole', 'will', 'with', 'work',
-  'working', 'workflow', 'workflows', 'your', 'zero'
+  'about', 'after', 'again', 'agent', 'agents', 'already', 'also', 'always', 'because', 'before',
+  'being', 'broken', 'build', 'change', 'changes', 'check', 'client', 'clients', 'code', 'create',
+  'current', 'deep', 'ensure', 'every', 'feature', 'file', 'files', 'find', 'finding', 'fixed',
+  'fixing', 'from', 'full', 'have', 'here', 'into', 'issue', 'issues', 'just', 'konoha', 'make',
+  'more', 'need', 'needs', 'never', 'only', 'other', 'please', 'project', 'prompt', 'properly',
+  'really', 'report', 'reported', 'rule', 'rules', 'should', 'some', 'still', 'task', 'tasks',
+  'that', 'their', 'them', 'then', 'there', 'these', 'they', 'this', 'update', 'updated', 'using',
+  'version', 'wait', 'want', 'what', 'when', 'where', 'which', 'while', 'whole', 'will', 'with',
+  'work', 'working', 'workflow', 'workflows', 'your', 'zero'
 ]);
 
-const SEMVER_CORE = '\\d+\\.\\d+\\.\\d+(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?';
-const VERSION_TOKEN_RE = /^v?\d+\.\d+(?:\.\d+)?(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$/i;
-const SEMVER_EXACT_RE = new RegExp(`(?<![a-z0-9._-])v?(${SEMVER_CORE})(?![a-z0-9._-])`, 'gi');
-const URL_TOKEN_RE = /https?:\/\/[^\s<>()"']+/gi;
-const ISSUE_KEYWORD_RE = /\b(?:issues?|pulls?|pr)(?:[ \t]*[:/#_-][ \t]*|[ \t]+)(\d{1,6})\b/gi;
-const BARE_HASH_ISSUE_RE = /(?:^|[\s(,[])#(\d{1,6})\b/g;
-const COLOR_PREFIX_RE = /(?:colou?r|hex|bg|background|fill|stroke|border|outline|tint|accent)(?:[ \t]+(?:to|is|as))?[ \t]*[:=]?[ \t]*$/i;
-const BRANCH_ANCHOR_RE = /(?<![a-z0-9._/-])(feat|fix|chore|docs|refactor|perf|test|hotfix|release|security)\/([a-z0-9][a-z0-9._-]{1,})/gi;
-const AMBIGUOUS_PATH_BRANCH_PREFIXES = new Set(['docs', 'test', 'security', 'release']);
-const BRANCH_CONTEXT_RE = /\b(?:branch|checkout|merge|rebase|named|from|base)\b(?:[ \t]+[a-z0-9._-]+){0,2}[ \t]+$/i;
-const FILE_EXT_RE = /\.(?:md|mdx|ts|tsx|mts|cts|js|jsx|mjs|cjs|json|ya?ml|pdf|webp|png|jpe?g|gif|svg|drawio|sh|ps1|cmd|py|css|scss|html|svelte|toml|txt|lock)$/i;
-const TARGET_VERSION_VERBS = new Set(['bump', 'release', 'upgrade', 'update', 'into', 'to', 'target', 'tag']);
-const SOURCE_VERSION_PREPOSITIONS = new Set(['from', 'since', 'after', 'before', 'in']);
-const BRANCH_SEMVER_TAIL_RE = new RegExp(`(?:^|[/_-])v?(${SEMVER_CORE})$`, 'i');
-
-interface HardPlanAnchors {
-  issues: Set<string>;
-  branches: Set<string>;
-  targetVersions: Set<string>;
-  allVersions: Set<string>;
-}
-
-function _stripCommandPrefix(text: string): string {
-  return String(text || '')
-    .replace(/^(?:\/?konoha\b|\/?@(?:sannin|kage|genin|jonin|anbu|chunin|akatsuki|tokubetsu[-_]jonin|yamanaka)\b)\s*/i, '')
-    .toLowerCase();
-}
-
-function _extractIssueIds(cleaned: string): Set<string> {
-  const issues = new Set<string>();
-  const withoutUrls = cleaned.replace(URL_TOKEN_RE, (rawUrl) => {
-    try {
-      const parsed = new URL(rawUrl.replace(/[.,;:!?)]+$/, ''));
-      const m = /^\/[^/]+\/[^/]+\/(?:issues|pull)\/(\d{1,6})(?:\/|$)/i.exec(parsed.pathname);
-      if (m?.[1]) issues.add(m[1]);
-    } catch {
-      /* ignore malformed URL token */
-    }
-    return ' ';
-  });
-  for (const m of withoutUrls.matchAll(ISSUE_KEYWORD_RE)) {
-    if (m[1]) issues.add(m[1]);
-  }
-  for (const m of withoutUrls.matchAll(BARE_HASH_ISSUE_RE)) {
-    const id = m[1] || '';
-    if (!id) continue;
-    const beforeHash = withoutUrls.slice(0, m.index ?? 0);
-    if (id.length === 6 && COLOR_PREFIX_RE.test(beforeHash)) continue;
-    issues.add(id);
-  }
-  return issues;
-}
-
-function _extractBranches(withoutUrls: string): Set<string> {
-  const branches = new Set<string>();
-  for (const m of withoutUrls.matchAll(BRANCH_ANCHOR_RE)) {
-    const prefix = (m[1] || '').toLowerCase();
-    const rawSuffix = (m[2] || '').replace(/[.,;:!?)]+$/, '');
-    if (!rawSuffix || FILE_EXT_RE.test(rawSuffix)) continue;
-    if (AMBIGUOUS_PATH_BRANCH_PREFIXES.has(prefix)) {
-      const before = withoutUrls.slice(Math.max(0, (m.index ?? 0) - 48), m.index ?? 0);
-      if (!BRANCH_CONTEXT_RE.test(before)) continue;
-    }
-    branches.add(`${prefix}/${rawSuffix}`);
-  }
-  return branches;
-}
-
-function _collectTargetVersionsFromLine(line: string, targetVersions: Set<string>): void {
-  const tokens = line.split(/[ \t]+/).filter(Boolean);
-  let expectTarget = false;
-  let skipNext = false;
-  let distance = 0;
-  for (const rawTok of tokens) {
-    const tok = rawTok.replace(/^[([{"'`]+|[.,;:!?)\]}"'`]+$/g, '').toLowerCase();
-    if (!tok) continue;
-    if (SOURCE_VERSION_PREPOSITIONS.has(tok)) {
-      skipNext = true;
-      expectTarget = false;
-      distance = 0;
-      continue;
-    }
-    if (TARGET_VERSION_VERBS.has(tok)) {
-      expectTarget = true;
-      skipNext = false;
-      distance = 0;
-      continue;
-    }
-    if (VERSION_TOKEN_RE.test(tok)) {
-      const norm = tok.replace(/^v/i, '');
-      if (!skipNext && expectTarget && /^\d+\.\d+\.\d+/.test(norm)) {
-        targetVersions.add(norm);
-      }
-      skipNext = false;
-      continue;
-    }
-    if (expectTarget) {
-      distance += 1;
-      if (distance > 4) expectTarget = false;
-    }
-    if (skipNext && tok !== 'the' && tok !== 'version') skipNext = false;
-  }
-}
-
-function _extractVersions(withoutUrls: string, branches: Set<string>): { allVersions: Set<string>; targetVersions: Set<string> } {
-  const allVersions = new Set<string>();
-  const targetVersions = new Set<string>();
-  for (const br of branches) {
-    const tail = BRANCH_SEMVER_TAIL_RE.exec(br);
-    if (tail?.[1]) {
-      allVersions.add(tail[1]);
-      targetVersions.add(tail[1]);
-    }
-  }
-  for (const m of withoutUrls.matchAll(SEMVER_EXACT_RE)) {
-    if (m[1]) allVersions.add(m[1]);
-  }
-  for (const line of withoutUrls.split(/\r?\n/)) {
-    _collectTargetVersionsFromLine(line, targetVersions);
-  }
-  return { allVersions, targetVersions };
-}
-
-function _extractHardAnchors(text: string): HardPlanAnchors {
-  const cleaned = _stripCommandPrefix(text);
-  const withoutUrls = cleaned.replace(URL_TOKEN_RE, ' ');
-  const issues = _extractIssueIds(cleaned);
-  const branches = _extractBranches(withoutUrls);
-  const { allVersions, targetVersions } = _extractVersions(withoutUrls, branches);
-  return { issues, branches, targetVersions, allVersions };
-}
+const VERSION_TOKEN_RE = /^v?\d+\.\d+(?:\.\d+)?(?:-[a-z0-9.]+)?$/i;
 
 function _extractDomainTokens(text: string): string[] {
-  const cleaned = _stripCommandPrefix(text).replace(URL_TOKEN_RE, ' ');
+  const cleaned = String(text || '')
+    .replace(/^(?:\/?konoha\b|\/?@(?:sannin|kage|genin|jonin|anbu|chunin|akatsuki|tokubetsu[-_]jonin|yamanaka)\b)\s*/i, '')
+    .toLowerCase();
   const matches = cleaned.match(/[a-z0-9][a-z0-9._/-]{3,}/g) || [];
   const unique: string[] = [];
   for (const tok of matches) {
@@ -563,28 +433,13 @@ function _extractDomainTokens(text: string): string[] {
 }
 
 /**
- * Returns false when an existing user-authored workspace PLAN.md clearly belongs
- * to a previous unrelated task so Gate 1 compiles a fresh plan for the current prompt.
+ * Pure lexical overlap helper kept for unit tests; Gate 1 runtime ownership
+ * relies on `isWorkspacePlanOwnedByTask` (task ID + prompt SHA-256) instead.
  */
 export function workspacePlanMatchesPrompt(planContent: string, rawPrompt: string): boolean {
-  const planLower = String(planContent || '').toLowerCase();
-  if (!planLower.trim()) return false;
-  const promptAnchors = _extractHardAnchors(rawPrompt);
-  const planAnchors = _extractHardAnchors(planContent);
-  for (const id of promptAnchors.issues) {
-    if (!planAnchors.issues.has(id)) return false;
-  }
-  for (const br of promptAnchors.branches) {
-    if (!planAnchors.branches.has(br)) return false;
-  }
-  for (const ver of promptAnchors.targetVersions) {
-    if (!planAnchors.allVersions.has(ver)) return false;
-  }
-
   const promptTokens = _extractDomainTokens(rawPrompt);
-  if (promptTokens.length === 0) {
-    return promptAnchors.issues.size > 0 || promptAnchors.branches.size > 0;
-  }
+  if (promptTokens.length === 0) return false;
+  const planLower = String(planContent || '').toLowerCase();
   const firstHeading = (String(planContent || '').match(/^#\s+(.+)$/m)?.[1] || '').toLowerCase();
   let hits = 0;
   let headingHits = 0;

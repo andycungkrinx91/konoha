@@ -11,8 +11,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { swallow } from '@konoha/kernel';
 
-import { readWorkspacePlanFile } from './workspace_plan';
-import { workspacePlanMatchesPrompt } from './gate1_refinement_router';
+import { isWorkspacePlanOwnedByTask, readWorkspacePlanFile } from './workspace_plan';
 
 export const CONTRACT_JSONL_NAME = 'contract.jsonl';
 export const PLAN_ARTIFACT_NAME = 'contract.jsonl';
@@ -425,7 +424,8 @@ export function resolveGate1Plan(
   if (artifact) return { content: artifact, source: artifactSource };
   const workspacePlan = readWorkspacePlanFile(projectPath || (status && typeof status.project_path === 'string' ? status.project_path : null), resolvedTaskDir);
   const statusPrompt = status && typeof status.prompt === 'string' ? status.prompt.trim() : '';
-  if (workspacePlan.trim() && (!statusPrompt || workspacePlanMatchesPrompt(workspacePlan, statusPrompt))) {
+  const statusTaskId = status && typeof status.task_id === 'string' ? status.task_id.trim() : '';
+  if (workspacePlan.trim() && (!statusPrompt || isWorkspacePlanOwnedByTask(workspacePlan, { taskId: statusTaskId, prompt: statusPrompt }))) {
     return { content: workspacePlan, source: 'workspace_plan.md' };
   }
   const fromTasks = planFromTasks(status).trim();

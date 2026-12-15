@@ -10,6 +10,8 @@ const path = require('node:path');
 
 const {
   WORKSPACE_PLAN_MARKER,
+  computePromptHash,
+  isWorkspacePlanOwnedByTask,
   writeWorkspacePlanFile,
   readWorkspacePlanFile
 } = require('../dist/src/mcp/workspace_plan');
@@ -20,7 +22,7 @@ const {
   applyGate1Choice
 } = require('../dist/src/mcp/workflow_gates');
 const { saveWorkflowStatus } = require('../dist/src/mcp/workflow_common');
-const { applyGate1RefinementToStatus, workspacePlanMatchesPrompt } = require('../dist/src/mcp/gate1_refinement_router');
+const { applyGate1RefinementToStatus } = require('../dist/src/mcp/gate1_refinement_router');
 const { planNode } = require('../dist/src/mcp/langgraph/nodes/plan');
 const { todoNode } = require('../dist/src/mcp/langgraph/nodes/todo');
 
@@ -426,68 +428,100 @@ async function runTests(): Promise<void> {
     assert.strictEqual(anbuExplicit.assigned_agent, 'anbu', 'Explicit selected_agent must take precedence over assigned_agent');
     console.log('  ✓ applyGate1RefinementToStatus fallback to kage and explicit agent precedence verified');
 
-    // Stale user-authored PLAN.md from a prior release/issue must NOT hijack a new prompt sharing generic release words
-    const staleReleasePlan = [
-      '# Plan: `feat/issue-66` Mandatory Severity-Based Bug Triage & `v2.2.35` Release Readiness',
+    // Universal Gate 1 PLAN.md isolation: works for ANY repo (GitHub, GitLab, Jira, local non-git) and ANY language without regex heuristics
+    const oldUnmarkedPlan = [
+      '# Checkout Refactor',
       '',
-      '**Branch**: `feat/issue-66` (based from `master`)',
-      'Bump `2.2.34` -> `2.2.35`, commit locally in every phase, sync `docs/*.md`, `assets/*.webp`, drawio, and konoha maintenance skills.'
+      '## Tasks',
+      '- [ ] **task_old** (`@anbu`): Update checkout button and payment webhook'
     ].join('\n');
-    const newIssuePrompt = '/konoha please fix https://github.com/andycungkrinx91/konoha/issues/67 and https://github.com/andycungkrinx91/konoha/issues/70. before you work create first new branch base from master with name feat/v2.2.36 and then commit locally in every phase. bump up the version into v2.2.36 and then ensure all docs/*.md, assets/*webp, drawio, konoha maintenance skills sync properly.';
-    assert.strictEqual(workspacePlanMatchesPrompt(staleReleasePlan, newIssuePrompt), false, 'Stale feat/issue-66 v2.2.35 PLAN.md must NOT match issues #67/#70 feat/v2.2.36 prompt');
-    assert.strictEqual(workspacePlanMatchesPrompt('# Fix #66\n\nPatch issue #66 boundary checks.', 'Fix #6 boundary checks'), false, 'Issue ID substring #6 must NOT match #66');
-    assert.strictEqual(workspacePlanMatchesPrompt('# Release v2.2.35\n\nBranch feat/issue-66.', 'Bump version into v2.2.36 and sync docs'), false, 'Target version v2.2.36 must NOT match v2.2.35 plan');
-    assert.strictEqual(workspacePlanMatchesPrompt('# Branch feat/alpha\n\nHarden boundary checks.', 'Update feat/beta boundary checks'), false, 'Branch mismatch feat/beta vs feat/alpha must return false');
-    assert.strictEqual(workspacePlanMatchesPrompt('# Branch feat/foo-bar\n\nHarden parser rules.', 'Update feat/foo parser rules'), false, 'Branch prefix feat/foo must NOT match feat/foo-bar');
-    assert.strictEqual(workspacePlanMatchesPrompt('# Button Accent Plan\n\nAdjust button styling.', 'Update button color to #123456'), true, '6-digit CSS hex color must NOT be treated as an issue ID');
-    assert.strictEqual(workspacePlanMatchesPrompt('# Security Audit Plan\n\nReview security notes.', 'Review docs/SECURITY.md and security notes'), true, 'Doc/file paths must NOT be treated as branch anchors');
-    assert.strictEqual(workspacePlanMatchesPrompt('# Asset Path Plan\n\nRefresh runtime path handling.', 'Refresh path /opt/node/24.19.4/bin and https://cdn.example.com/lib/1.2.3/app.js handling'), true, 'Filesystem/URL semver paths must NOT be treated as target versions');
-    assert.strictEqual(workspacePlanMatchesPrompt('# Upgrade to v2.2.35\n\nVerify package rollout.', 'Upgrade from 2.2.34 to 2.2.35 rollout'), true, 'Source version after "from" must NOT be required as target version');
-    assert.strictEqual(workspacePlanMatchesPrompt('# Release v2.2.36-beta.1\n\nVerify package rollout.', 'Bump version into v2.2.36 rollout'), false, 'Version 2.2.36 must NOT match prerelease 2.2.36-beta.1');
-    const t0 = Date.now();
-    assert.strictEqual(workspacePlanMatchesPrompt('# Unrelated Plan\n\nNo matches.', `Check https://example.com/${'a/'.repeat(500)}token`), false, 'Long non-matching URL must reject cleanly');
-    assert.ok(Date.now() - t0 < 200, 'Long URL matching must stay linear (no ReDoS backtracking)');
-    assert.strictEqual(
-      workspacePlanMatchesPrompt(
-        '# Plan: feat/v2.2.36 Issue #67 & Issue #70\n\nEnforce boundary checks for #67, investigate Socket delta for #70, bump v2.2.36.',
-        newIssuePrompt
-      ),
-      true,
-      'Matching anchors (#67, #70, feat/v2.2.36, v2.2.36) and domain words must return true'
-    );
+    const newGenericPrompt = 'Update checkout button in local non-git folder';
+    const newIndonesianPrompt = 'buat halaman checkout baru untuk toko lokal';
 
-    const projStale = path.join(tmpRoot, 'stale-release-project');
-    const taskStale = path.join(tmpRoot, 'tasks', 'task_stale_release_1');
+    assert.strictEqual(isWorkspacePlanOwnedByTask(oldUnmarkedPlan, { taskId: 'task_new', prompt: newGenericPrompt }), false, 'Unmarked PLAN.md must NEVER claim ownership for a new task');
+
+    const projStale = path.join(tmpRoot, 'stale-generic-project');
     fs.mkdirSync(projStale, { recursive: true });
-    fs.mkdirSync(taskStale, { recursive: true });
-    fs.writeFileSync(path.join(projStale, 'PLAN.md'), staleReleasePlan, 'utf8');
-    const resolvedStale = resolveGate1Plan(
-      { task_id: 'task_stale_release_1', project_path: projStale, prompt: newIssuePrompt, tasks: [] },
-      taskStale,
-      undefined,
-      projStale
-    );
-    assert.notStrictEqual(resolvedStale.source, 'workspace_plan.md', 'resolveGate1Plan must reject stale mismatched user-authored PLAN.md');
-    const g1Stale = JSON.parse(buildGate1Prompt(
-      { task_id: 'task_stale_release_1', project_path: projStale, prompt: newIssuePrompt, tasks: [] },
-      taskStale,
-      'task_stale_release_1',
-      '## Fresh Plan\n- Handle #67 and #70 on feat/v2.2.36\n',
-      { client: 'antigravity', projectPath: projStale }
-    ));
-    assert.strictEqual(g1Stale.workspace_plan_path, null, 'buildGate1Prompt must NOT link a mismatched user-authored PLAN.md');
-    assert.strictEqual(fs.readFileSync(path.join(projStale, 'PLAN.md'), 'utf8'), staleReleasePlan, 'Mismatched user-authored PLAN.md must stay untouched on disk');
-    const staleTodoOut = await todoNode({
-      prompt: newIssuePrompt,
-      projectPath: projStale,
-      taskDir: taskStale,
-      status: { task_id: 'task_stale_release_1', project_path: projStale, prompt: newIssuePrompt, tasks: [] }
+    fs.writeFileSync(path.join(projStale, 'PLAN.md'), oldUnmarkedPlan, 'utf8');
+
+    const promptsToCheck = [newGenericPrompt, newIndonesianPrompt];
+    for (let i = 0; i < promptsToCheck.length; i += 1) {
+      const activePrompt = promptsToCheck[i];
+      const taskId = `task_stale_generic_${i + 1}`;
+      const taskStale = path.join(tmpRoot, 'tasks', taskId);
+      fs.mkdirSync(taskStale, { recursive: true });
+      const freshStatus: Record<string, any> = {
+        task_id: taskId,
+        project_path: projStale,
+        prompt: activePrompt,
+        assigned_agent: 'sannin',
+        tasks: [{ id: 'task_1', agent: 'sannin', task: activePrompt, status: 'pending' }]
+      };
+      const compiled = ensureCompiledGate1Plan(freshStatus, taskStale, projStale, { prompt: activePrompt });
+      assert.ok(compiled && !compiled.includes('payment webhook'), 'ensureCompiledGate1Plan must compile fresh plan instead of hijacking unmarked PLAN.md even when words overlap');
+      const resolved = resolveGate1Plan(
+        { task_id: taskId, project_path: projStale, prompt: activePrompt, tasks: [] },
+        taskStale,
+        undefined,
+        projStale
+      );
+      assert.notStrictEqual(resolved.source, 'workspace_plan.md', 'resolveGate1Plan must never fall back to unmarked PLAN.md when prompt is present');
+      const g1 = JSON.parse(buildGate1Prompt(
+        { task_id: taskId, project_path: projStale, prompt: activePrompt, tasks: [] },
+        taskStale,
+        taskId,
+        compiled,
+        { client: 'antigravity', projectPath: projStale }
+      ));
+      assert.strictEqual(g1.workspace_plan_path, null, 'buildGate1Prompt must NOT link an unmarked PLAN.md when prompt is present');
+      assert.strictEqual(fs.readFileSync(path.join(projStale, 'PLAN.md'), 'utf8'), oldUnmarkedPlan, 'Unmarked PLAN.md must stay untouched on disk');
+      const todoOut = await todoNode({
+        prompt: activePrompt,
+        projectPath: projStale,
+        taskDir: taskStale,
+        status: { task_id: taskId, project_path: projStale, prompt: activePrompt, tasks: [] }
+      });
+      assert.ok(!JSON.stringify(todoOut).includes('payment webhook'), 'todoNode must NOT ingest tasks from an unmarked PLAN.md when prompt is present');
+    }
+
+    // Konoha-managed PLAN.md from a prior task (task_prev / prompt_prev) must NOT be reused by task_next / prompt_next
+    const projManaged = path.join(tmpRoot, 'managed-stale-project');
+    const taskPrev = path.join(tmpRoot, 'tasks', 'task_prev');
+    const taskNext = path.join(tmpRoot, 'tasks', 'task_next');
+    fs.mkdirSync(projManaged, { recursive: true });
+    fs.mkdirSync(taskPrev, { recursive: true });
+    fs.mkdirSync(taskNext, { recursive: true });
+    const prevPrompt = 'Build invoice API';
+    const nextPrompt = 'Build invoice API with PDF export';
+    writeWorkspacePlanFile(projManaged, '## Old Invoice Plan\n- [ ] **task_prev** (`@anbu`): Build invoice API\n', {
+      taskId: 'task_prev',
+      taskDir: taskPrev,
+      prompt: prevPrompt
     });
-    assert.ok(
-      !JSON.stringify(staleTodoOut).toLowerCase().includes('issue-66'),
-      'todoNode must NOT ingest tasks from a mismatched workspace PLAN.md'
+    const managedPrevContent = fs.readFileSync(path.join(projManaged, 'PLAN.md'), 'utf8');
+    assert.ok(managedPrevContent.includes(`- **Prompt Hash:** \`${computePromptHash(prevPrompt)}\``), 'Managed PLAN.md must persist Prompt Hash');
+    assert.strictEqual(isWorkspacePlanOwnedByTask(managedPrevContent, { taskId: 'task_prev', prompt: prevPrompt }), true, 'Same taskId + promptHash must match');
+    assert.strictEqual(isWorkspacePlanOwnedByTask(managedPrevContent, { taskId: 'task_next', prompt: prevPrompt }), false, 'Different taskId must NOT match');
+    assert.strictEqual(isWorkspacePlanOwnedByTask(managedPrevContent, { taskId: 'task_prev', prompt: nextPrompt }), false, 'Different promptHash must NOT match');
+    assert.notStrictEqual(
+      resolveGate1Plan({ task_id: 'task_next', project_path: projManaged, prompt: nextPrompt, tasks: [] }, taskNext, undefined, projManaged).source,
+      'workspace_plan.md',
+      'resolveGate1Plan must reject prior managed PLAN.md owned by another task/prompt'
     );
-    console.log('  ✓ Stale mismatched PLAN.md rejected across matcher, resolveGate1Plan, buildGate1Prompt, and todoNode');
+    const nextStatus: Record<string, any> = {
+      task_id: 'task_next',
+      project_path: projManaged,
+      prompt: nextPrompt,
+      assigned_agent: 'sannin',
+      tasks: [{ id: 'task_1', agent: 'sannin', task: nextPrompt, status: 'pending' }]
+    };
+    const nextCompiled = ensureCompiledGate1Plan(nextStatus, taskNext, projManaged, { prompt: nextPrompt });
+    assert.ok(nextCompiled && !nextCompiled.includes('Old Invoice Plan'), 'ensureCompiledGate1Plan must ignore prior managed PLAN.md from another task');
+    const g1Next = JSON.parse(buildGate1Prompt(nextStatus, taskNext, 'task_next', nextCompiled, { client: 'antigravity', projectPath: projManaged }));
+    assert.strictEqual(g1Next.workspace_plan_path, path.join(fs.realpathSync(projManaged), 'PLAN.md'), 'Managed PLAN.md should be replaced with the new task plan');
+    const managedNextContent = fs.readFileSync(path.join(projManaged, 'PLAN.md'), 'utf8');
+    assert.ok(managedNextContent.includes('`task_next`') && managedNextContent.includes(computePromptHash(nextPrompt)), 'Managed PLAN.md must update Task ID and Prompt Hash for the active task');
+    console.log('  ✓ Universal Gate 1 PLAN.md isolation verified across unmarked, non-English, prior-managed, and same-task flows');
 
     console.log('\nAll test_gate1_workspace_plan_md tests passed successfully!');
   } finally {

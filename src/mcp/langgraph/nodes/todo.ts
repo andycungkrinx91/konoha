@@ -84,11 +84,11 @@ export async function todoNode(state: TodoNodeState): Promise<Record<string, unk
     }
     if (!planSource) {
       try {
-        const { readWorkspacePlanFile } = require('../../workspace_plan') as typeof import('../../workspace_plan');
-        const { workspacePlanMatchesPrompt } = require('../../gate1_refinement_router') as typeof import('../../gate1_refinement_router');
+        const { isWorkspacePlanOwnedByTask, readWorkspacePlanFile } = require('../../workspace_plan') as typeof import('../../workspace_plan');
         const projectPath = String(state.projectPath || status.project_path || '');
+        const taskId = typeof status.task_id === 'string' ? status.task_id : '';
         const wsPlan = readWorkspacePlanFile(projectPath, taskDir);
-        if (wsPlan && (!rawPrompt || workspacePlanMatchesPrompt(wsPlan, rawPrompt))) planSource = wsPlan;
+        if (wsPlan && (!rawPrompt || isWorkspacePlanOwnedByTask(wsPlan, { taskId, prompt: rawPrompt }))) planSource = wsPlan;
       } catch (err) {
         swallow(err, 'todoNode#readWorkspacePlanFile');
       }
