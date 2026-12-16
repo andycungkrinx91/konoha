@@ -24,14 +24,23 @@ installing.
 
 ## Install
 
-CPU-only VPS (recommended — skips `onnxruntime-node`'s NuGet CUDA download and works on both npm 10 and npm 11+):
+Persistent global install (recommended — `ONNXRUNTIME_NODE_INSTALL=skip` only suppresses install-time CUDA NuGet downloads and does not disable runtime ONNX Execution Provider discovery + CPU fallback):
 
 ```bash
-ONNXRUNTIME_NODE_INSTALL=skip npm i -g --ignore-scripts konoha-mcp@latest
+ONNXRUNTIME_NODE_INSTALL=skip npm i -g konoha-mcp@latest
+# or simply: npm i -g konoha-mcp@latest
 konoha init --yes
 ```
 
-Or run the GPU/CUDA auto-detect installer (skips CUDA on CPU-only VPS, preserves CUDA on GPU VPS with automatic CPU fallback):
+Ephemeral one-shot execution (no persistent global install) or local project install:
+
+```bash
+npm exec --yes --package=konoha-mcp@latest -- konoha init --yes
+# or: pnpm dlx konoha-mcp init --yes
+# or local: npm install konoha-mcp@latest
+```
+
+Or run the scripted installer (`scripts/install.sh`, which enforces `ONNXRUNTIME_NODE_INSTALL=skip` so no GPU provider downloads happen at install time):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.sh | bash

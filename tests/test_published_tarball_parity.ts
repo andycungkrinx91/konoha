@@ -188,6 +188,32 @@ function run(): void {
     }
     console.log('  ok   konoha --version exited 0 in both npm and pnpm consumers');
 
+    // 6. Doc-drift regression protection: active docs must not advertise stale install-time CUDA/ignore-scripts branches
+    const activeDocPaths = [
+      'README.md',
+      'docs/SETUP-CLI.md',
+      'docs/VPS-INSTALL.md',
+      'docs/MANUAL.md',
+      'docs/SECURITY.md',
+      'docs/ARCHITECTURE.md'
+    ];
+    const forbiddenDocPatterns: Array<{ label: string; re: RegExp }> = [
+      { label: 'npm i -g --ignore-scripts', re: /npm i -g --ignore-scripts/ },
+      { label: 'Linux x64 CUDA 12', re: /Linux x64 CUDA 12/ },
+      { label: 'Auto-detect install (CPU or CUDA GPU)', re: /Auto-detect install \(CPU or CUDA GPU\)/ }
+    ];
+    for (const relDocPath of activeDocPaths) {
+      const fullDocPath = path.join(ROOT, relDocPath);
+      const docContent = fs.readFileSync(fullDocPath, 'utf8');
+      for (const { label, re } of forbiddenDocPatterns) {
+        assert.ok(
+          !re.test(docContent),
+          `${relDocPath} must not contain stale install branch "${label}"`
+        );
+      }
+    }
+    console.log('  ok   active docs doc-drift regression checks passed');
+
     console.log('PASS test_published_tarball_parity');
   } finally {
     rmSyncWithRetry(tmpBase, { recursive: true, force: true });

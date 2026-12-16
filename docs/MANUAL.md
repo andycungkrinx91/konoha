@@ -171,14 +171,14 @@ Install globally with npm, then run `konoha`. Do not use `npx i -g`: `npx` runs 
 and `i -g` inside it is a mistake that npm happens to tolerate poorly. The two correct forms are:
 
 ```bash
-# published release, no global install, runs once
-npx konoha-mcp@2.2.29 init
+# ephemeral one-shot execution, no global install:
+npm exec --yes --package=konoha-mcp@latest -- konoha --version
+# or: pnpm dlx konoha-mcp --version
 
-# real installation — auto-detect CPU vs NVIDIA CUDA GPU (Linux/macOS):
-curl -fsSL https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.sh | bash
-
-# or direct npm on CPU-only hosts (skips NuGet CUDA download; works on npm 10 & npm 11+):
-ONNXRUNTIME_NODE_INSTALL=skip npm i -g --ignore-scripts konoha-mcp@latest
+# persistent global install (no install-time GPU provider downloads; runtime-only ONNX EP auto-selection with CPU fallback):
+npm i -g konoha-mcp@latest
+# or explicitly suppress install-time CUDA NuGet download (does not disable runtime EP discovery):
+# ONNXRUNTIME_NODE_INSTALL=skip npm i -g konoha-mcp@latest
 konoha init
 ```
 
@@ -192,7 +192,7 @@ distributions.
 ```bash
 node -v                       # must print v24.x or newer
 npm config set prefix "$HOME/.local"
-ONNXRUNTIME_NODE_INSTALL=skip npm i -g --ignore-scripts konoha-mcp@latest
+ONNXRUNTIME_NODE_INSTALL=skip npm i -g konoha-mcp@latest
 konoha version
 ```
 
@@ -230,7 +230,7 @@ Windows path handling lives in `src/deploy_utils.ts:48`. When `process.platform 
 ```powershell
 node -v
 $env:ONNXRUNTIME_NODE_INSTALL='skip'
-npm i -g --ignore-scripts konoha-mcp@latest
+npm i -g konoha-mcp@latest
 konoha version
 ```
 

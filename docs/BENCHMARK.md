@@ -85,7 +85,7 @@ Process memory and host CPU belong to `--measure`, never committed snapshots.
 
 | Architecture | Process model | Inter-agent communication |
 |:---|:---|:---|
-| **Konoha MCP Village (v2.2.36)** | One in-process daemon hosting every specialist | In-process calls, no IPC serialization |
+| **Konoha MCP Village (v2.2.37)** | One in-process daemon hosting every specialist | In-process calls, no IPC serialization |
 | Multi-process microservices | One runtime per agent | HTTP or gRPC over loopback |
 | Containerized agent swarms | One container per agent | Bridge network and overlay filesystem |
 
@@ -293,7 +293,7 @@ rtk node scripts/bench_goals.ts --check
 
 | Check | Command | Expected Result |
 |---|---|---|
-| Full Test Suite | `rtk node tests/run_all.ts` | 414 executed suites pass (17 experimental Yamanaka suites withheld on 2.2.*, out of 431 discovered) |
+| Full Test Suite | `rtk node tests/run_all.ts` | 417 executed suites pass (17 experimental Yamanaka suites withheld on 2.2.*, out of 434 discovered) |
 | Zero-AI-Slop Gate | `rtk npx aislop scan --changes` | 100/100 Healthy, 0 errors, 0 warnings |
 | Canonical API Sync | `rtk node scripts/sync_canonical_api.ts --check` | Exit 0 (all 60 canonical tools in sync) |
 | Benchmark Sync | `rtk node scripts/generate_benchmark.ts --check` | Exit 0 (managed region in sync, no host telemetry) |
