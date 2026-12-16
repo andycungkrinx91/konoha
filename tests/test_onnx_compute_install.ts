@@ -21,7 +21,7 @@ const ROOT = path.resolve(__dirname, '..');
 function run(): void {
   console.log('Running test_onnx_compute_install (Issue #74 ONNX provider/install contract)...');
 
-  // 1. Retired onnx_compute.ts must not exist and its exports must be removed from @konoha/kernel
+  // Retired onnx_compute.ts must not exist and its exports must be removed from @konoha/kernel
   const retiredPath = path.join(ROOT, 'packages', 'kernel', 'src', 'onnx_compute.ts');
   assert.strictEqual(fs.existsSync(retiredPath), false, 'packages/kernel/src/onnx_compute.ts must be retired');
 
@@ -39,7 +39,7 @@ function run(): void {
   }
   console.log('  ✓ onnx_compute.ts retired and legacy exports removed from @konoha/kernel');
 
-  // 2. Installer scripts and runtime modules must not contain nvidia-smi ONNX mode detection or NuGet CUDA downloads
+  // Installer scripts and runtime modules must not contain nvidia-smi ONNX mode detection or NuGet CUDA downloads
   const shPath = path.join(ROOT, 'scripts', 'install.sh');
   const psPath = path.join(ROOT, 'scripts', 'install.ps1');
   const upgradePmPath = path.join(ROOT, 'bin', 'lib', 'upgrade_pm.ts');
@@ -81,7 +81,7 @@ function run(): void {
   }
   console.log('  ✓ installers, upgrade_pm, deploy_installer, and doctor_runtime verified');
 
-  // 3. upgrade_pm.buildPmSpawnEnv unconditionally sets ONNX skip env and buildInstallRetryAttempts has no CUDA retry branch
+  // upgrade_pm.buildPmSpawnEnv unconditionally sets ONNX skip env and buildInstallRetryAttempts has no CUDA retry branch
   const installEnv = upgradePm.buildPmSpawnEnv();
   assert.strictEqual(installEnv.ONNXRUNTIME_NODE_INSTALL, 'skip');
   assert.strictEqual(installEnv.npm_config_onnxruntime_node_install, 'skip');

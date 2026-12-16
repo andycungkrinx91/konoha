@@ -31,7 +31,7 @@ const { getDb } = require('../dist/src/db');
 async function runTests(): Promise<void> {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_issue75_test_'));
   try {
-    // 1. Pre-Gate-1 progressive PLAN.md lifecycle (Triage -> Exploration -> Brief -> Plan)
+    // Pre-Gate-1 progressive PLAN.md lifecycle (Triage -> Exploration -> Brief -> Plan)
     const proj1 = path.join(tmpRoot, 'proj-full-sdlc');
     const taskDir1 = path.join(tmpRoot, 'tasks', 'task_issue75_1');
     fs.mkdirSync(path.join(proj1, 'src'), { recursive: true });
@@ -167,7 +167,7 @@ async function runTests(): Promise<void> {
     assert.ok(emptySkillsPlan.includes('## Routed & Selected Skills\n- None required'), 'Empty skills must render None required');
     console.log('  ✓ Empty pre-Gate-1 skills render "None required" without fabrication');
 
-    // 2. Gate 1 refinement updates same PLAN.md; Gate 1 approval freezes approved_plan_revision before briefNode -> todoNode
+    // Gate 1 refinement updates same PLAN.md; Gate 1 approval freezes approved_plan_revision before briefNode -> todoNode
     const refineRes = await planNode({
       taskDir: taskDir1,
       threadId: 'task_issue75_1',
@@ -225,7 +225,7 @@ async function runTests(): Promise<void> {
     assert.ok(fs.existsSync(path.join(taskDir1, 'walkthrough_todos.json')), 'todoNode writes walkthrough_todos.json in taskDir');
     console.log('  ✓ Gate 1 refinement updates PLAN.md, approval freezes revision, briefNode preserves brief, todoNode derives TODOs');
 
-    // 3. Fast-track routing remains unaffected and fast-track no-op does NOT delete user PLAN.md
+    // Fast-track routing remains unaffected and fast-track no-op does NOT delete user PLAN.md
     const projFast = path.join(tmpRoot, 'proj-fast-track');
     const taskDirFast = path.join(tmpRoot, 'tasks', 'task_fast_1');
     fs.mkdirSync(projFast, { recursive: true });
@@ -256,7 +256,7 @@ async function runTests(): Promise<void> {
     assert.ok(fs.existsSync(userFastPlan), 'Fast-track no-op must preserve user-authored PLAN.md');
     console.log('  ✓ Fast-track routing unaffected and no-op preserves workspace files');
 
-    // 4. Gate 2 approval / completion cleanup
+    // Gate 2 approval / completion cleanup
     const conn = getDb();
     try {
       conn.prepare(`

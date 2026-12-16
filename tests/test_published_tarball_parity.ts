@@ -88,7 +88,7 @@ function run(): void {
     fs.mkdirSync(npmConsumer, { recursive: true });
     fs.mkdirSync(pnpmConsumer, { recursive: true });
 
-    // 1. Build and pack konoha-mcp into temp dir
+    // Build and pack konoha-mcp into temp dir
     execSync('pnpm build:ts', { cwd: ROOT, stdio: 'inherit', env: process.env });
     packWithoutLeavingBridge(ROOT, () => {
       runCmd('pnpm', ['pack', '--pack-destination', packDir], ROOT);
@@ -111,7 +111,7 @@ function run(): void {
       pnpm_config_cache_dir: pnpmCache
     };
 
-    // 2. Install into isolated npm consumer project (postinstall runs)
+    // Install into isolated npm consumer project (postinstall runs)
     fs.writeFileSync(
       path.join(npmConsumer, 'package.json'),
       JSON.stringify({ name: 'npm-consumer', version: '1.0.0', private: true }, null, 2) + '\n'
@@ -119,7 +119,7 @@ function run(): void {
     runCmd('npm', ['install', '--no-audit', '--no-fund', tgzPath], npmConsumer, installEnv);
     console.log('  ok   installed tarball into isolated npm consumer');
 
-    // 3. Install into isolated pnpm consumer project (--ignore-scripts)
+    // Install into isolated pnpm consumer project (--ignore-scripts)
     fs.writeFileSync(
       path.join(pnpmConsumer, 'package.json'),
       JSON.stringify({ name: 'pnpm-consumer', version: '1.0.0', private: true }, null, 2) + '\n'
@@ -127,7 +127,7 @@ function run(): void {
     runCmd('pnpm', ['add', '--ignore-scripts', tgzPath], pnpmConsumer, installEnv);
     console.log('  ok   installed tarball into isolated pnpm consumer');
 
-    // 4. Assertions across both consumer trees
+    // Assertions across both consumer trees
     for (const [label, consumerDir] of [
       ['npm', npmConsumer],
       ['pnpm', pnpmConsumer]
@@ -165,7 +165,7 @@ function run(): void {
     );
     console.log('  ok   picomatch, gpt-tokenizer/src/scraper, and playwright-core ps1 assertions passed');
 
-    // 5. Execute konoha --version in both installed consumer projects
+    // Execute konoha --version in both installed consumer projects
     for (const [label, consumerDir] of [
       ['npm', npmConsumer],
       ['pnpm', pnpmConsumer]
@@ -188,7 +188,7 @@ function run(): void {
     }
     console.log('  ok   konoha --version exited 0 in both npm and pnpm consumers');
 
-    // 6. Doc-drift regression protection: active docs must not advertise stale install-time CUDA/ignore-scripts branches
+    // Doc-drift regression protection: active docs must not advertise stale install-time CUDA/ignore-scripts branches
     const activeDocPaths = [
       'README.md',
       'docs/SETUP-CLI.md',
