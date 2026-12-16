@@ -410,7 +410,10 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
   verifyInitRuntimeParity();
   // A fresh install must fail closed when the mirrored MCP server cannot boot:
   // a version string and a present file both stay green on a broken require chain.
-  const bootProbe = probeRuntimeMcpBoot(SKILLS_DB_DIR);
+  const explicitRecovery = args.includes('--yes') || args.includes('-y') || args.includes('--force');
+  const bootProbe = explicitRecovery
+    ? probeRuntimeMcpBoot(SKILLS_DB_DIR, { explicitRecovery: true })
+    : probeRuntimeMcpBoot(SKILLS_DB_DIR);
   if (!bootProbe.ok) {
     error(`Runtime MCP server failed to boot: ${bootProbe.error || 'unknown error'}`);
     error('Re-run: konoha init --yes');

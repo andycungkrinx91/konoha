@@ -213,6 +213,7 @@ async function runForcedRuntimeSync(
   options: {
     migrateClientPaths?: boolean;
     skipEmbeddings?: boolean;
+    explicitRecovery?: boolean;
     logStep?: (msg: string) => void;
     logSink?: (line: string) => void;
     deps?: ForcedRuntimeSyncDeps;
@@ -285,7 +286,10 @@ async function runForcedRuntimeSync(
     failures.push(`Template skill sync failed: ${reason}`);
   }
   try {
-    const bootFailure = runtimeMcpBootFailure(SKILLS_DB_DIR, { probe: deps.probeRuntimeMcpBoot });
+    const bootFailure = runtimeMcpBootFailure(SKILLS_DB_DIR, {
+      probe: deps.probeRuntimeMcpBoot,
+      ...(options.explicitRecovery ? { explicitRecovery: true } : {})
+    });
     if (bootFailure) failures.push(bootFailure);
   } catch (err) {
     const reason = messageOf(err);

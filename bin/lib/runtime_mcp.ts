@@ -428,15 +428,95 @@ function registerHooks(silent = false, allowHooks?: boolean, options: McpRegiste
   }
 }
 
-function parseToolsFromSmokeStdout(stdout: string): string[] | null {
-  const lines = (stdout || '').trim().split('\n').filter(Boolean);
-  for (let i = lines.length - 1; i >= 0; i--) {
+interface SmokeParsedOutput {
+  initializeOk: boolean;
+  tools: unknown[] | null;
+}
+
+function parseSmokeStdout(stdout: string): SmokeParsedOutput {
+  const lines = (stdout || '').trim().split(/\r?\n/).filter(Boolean);
+  let initializeOk = false;
+  let tools: unknown[] | null = null;
+  for (const line of lines) {
     try {
-      const parsed = JSON.parse(lines[i]);
-      if (Array.isArray(parsed.result?.tools)) return parsed.result.tools;
-    } catch (_) { /* ignore */ }
+      const parsed = JSON.parse(line) as {
+        id?: unknown;
+        result?: { tools?: unknown[] } | null;
+        error?: unknown;
+      };
+      if (!parsed || typeof parsed !== 'object') continue;
+      if (parsed.id === 1 && parsed.result && !parsed.error) {
+        initializeOk = true;
+      }
+      if (parsed.id === 2 && !parsed.error && Array.isArray(parsed.result?.tools)) {
+        tools = parsed.result.tools;
+      }
+    } catch (_) { /* ignore non-JSON stdout noise */ }
   }
-  return null;
+  return { initializeOk, tools };
+}
+
+type RuntimeBootStage =
+  | 'spawn_error'
+  | 'startup_timeout'
+  | 'missing_initialize'
+  | 'missing_tools_list'
+  | 'insufficient_tools'
+  | 'premature_exit';
+
+interface SmokeRunResult {
+  status: number | null;
+  stdout?: string | null;
+  stderr?: string | null;
+  error?: (Error & { code?: string }) | null;
+  pid?: number;
+}
+
+interface SmokeOptions {
+  timeoutMs?: number;
+  serverPath?: string;
+  minTools?: number;
+  env?: Record<string, string | undefined>;
+  probeRunner?: (command: string, args: string[], spawnOpts: Record<string, unknown>) => SmokeRunResult;
+  killTree?: (pid: number) => void;
+}
+
+interface SmokeTestResult {
+  ok: boolean;
+  error?: string;
+  toolCount?: number;
+  stage?: RuntimeBootStage;
+  initializeOk?: boolean;
+  durationMs?: number;
+}
+
+function terminateProcessTree(pid: number | undefined, killTreeFn?: (pid: number) => void): void {
+  if (typeof pid !== 'number' || !Number.isFinite(pid) || pid <= 0) return;
+  if (typeof killTreeFn === 'function') {
+    try {
+      killTreeFn(pid);
+    } catch (err) {
+      swallow(err, 'runtime_mcp:kill_tree');
+    }
+    return;
+  }
+  if (process.platform === 'win32') {
+    try {
+      spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true,
+        timeout: 5000
+      });
+    } catch (err) {
+      swallow(err, 'runtime_mcp:taskkill');
+    }
+    return;
+  }
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch (err) {
+    swallow(err, 'runtime_mcp:kill_sigkill');
+  }
 }
 
 /**
@@ -449,12 +529,7 @@ function parseToolsFromSmokeStdout(stdout: string): string[] | null {
  * suite, which would let a deleted workspace package resolve from the golden
  * seed and hide a broken mirror (CI shard 9/10, run 47594467664).
  */
-interface SmokeOptions {
-  timeoutMs?: number;
-  serverPath?: string;
-}
-
-function smokeChildEnv(): Record<string, string> {
+function smokeChildEnv(extraEnv?: Record<string, string | undefined>): Record<string, string> {
   const cleanEnv: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
@@ -463,17 +538,31 @@ function smokeChildEnv(): Record<string, string> {
     if (upper.startsWith('KONOHA_') && /(?:PROJECT|WORKSPACE|SKILLS_DB|DB_PATH|HOME|SOURCE_ROOT)/.test(upper)) continue;
     cleanEnv[key] = value;
   }
+  if (extraEnv) {
+    for (const [key, value] of Object.entries(extraEnv)) {
+      if (value === undefined) delete cleanEnv[key];
+      else cleanEnv[key] = value;
+    }
+  }
   return cleanEnv;
 }
 
-function smokeTestKonohaFilesMcp(useLauncher = false, options: SmokeOptions = {}) {
+function smokeTestKonohaFilesMcp(useLauncher = false, options: SmokeOptions = {}): SmokeTestResult {
+  const startedAt = Date.now();
   const timeoutMs = options.timeoutMs || 60000;
   const serverPath = options.serverPath || FILE_TOOLS_MCP_PATH;
+  const minTools = typeof options.minTools === 'number' ? options.minTools : 4;
   if (!fileExists(serverPath)) {
-    return { ok: false, error: `${serverPath} missing` };
+    return {
+      ok: false,
+      error: `${serverPath} missing`,
+      stage: 'spawn_error',
+      initializeOk: false,
+      durationMs: Date.now() - startedAt
+    };
   }
 
-  const cleanEnv = smokeChildEnv();
+  const cleanEnv = smokeChildEnv(options.env);
   // Pin cwd to the runtime root: the server walks up from cwd looking for
   // packages/*/dist, so a repo cwd would resolve a package the mirror lost.
   const childCwd = path.dirname(path.dirname(path.dirname(serverPath)));
@@ -487,40 +576,87 @@ function smokeTestKonohaFilesMcp(useLauncher = false, options: SmokeOptions = {}
     ''
   ].join('\n');
 
-  let run;
+  const execRunner = (cmd: string, cmdArgs: string[], opts: Record<string, unknown>): SmokeRunResult => {
+    if (typeof options.probeRunner === 'function') {
+      return options.probeRunner(cmd, cmdArgs, opts);
+    }
+    return spawnSync(cmd, cmdArgs, opts) as SmokeRunResult;
+  };
+
+  let run: SmokeRunResult | undefined;
   let usedLauncher = false;
   if (useLauncher) {
     const entry = deployUtils.buildKonohaFilesMcpEntry('execPath');
     if (entry) {
       usedLauncher = true;
-      run = spawnSync(entry.command, entry.args, {
+      run = execRunner(entry.command, entry.args, {
         input, encoding: 'utf-8', timeout: timeoutMs, env: cleanEnv, killSignal: 'SIGKILL', cwd: childCwd, windowsHide: true
       });
     }
   }
   if (!usedLauncher && !run) {
-    // spawnSync kills the child on timeout, so a wedged server leaves no orphan.
-    run = spawnSync(process.execPath, [serverPath], {
+    // spawnSync kills the child on timeout, and terminateProcessTree cleans up any remaining tree.
+    run = execRunner(process.execPath, [serverPath], {
       input, encoding: 'utf-8', timeout: timeoutMs, env: cleanEnv, killSignal: 'SIGKILL', cwd: childCwd, windowsHide: true
     });
   }
 
   if (!run || run.status !== 0) {
-    const timedOut = run?.error && (run.error as { code?: string }).code === 'ETIMEDOUT';
-    const stderrLines = String(run?.stderr || '').split('\n').map((l: string) => l.trim()).filter(Boolean);
+    const timedOut = Boolean(run?.error && (run.error as { code?: string }).code === 'ETIMEDOUT');
+    if (timedOut) {
+      terminateProcessTree(run?.pid, options.killTree);
+    }
+    const stderrLines = String(run?.stderr || '').split(/\r?\n/).map((l: string) => l.trim()).filter(Boolean);
     // A MODULE_NOT_FOUND dump leads with a file:line frame; the cause is the Error line.
     const causeLine = stderrLines.find((l: string) => /^(?:Error|TypeError|RangeError|SyntaxError):|Cannot find module/.test(l));
+    const stage: RuntimeBootStage = timedOut ? 'startup_timeout' : ((!run || run.error) ? 'spawn_error' : 'premature_exit');
     const errText = timedOut
       ? `no initialize/tools/list answer within ${timeoutMs}ms`
       : (run ? (causeLine || stderrLines[0] || run.error?.message || `exit code ${run.status}`) : 'smoke command failed');
-    return { ok: false, error: usedLauncher ? `launcher failed: ${errText}` : errText };
+    return {
+      ok: false,
+      error: usedLauncher ? `launcher failed: ${errText}` : errText,
+      stage,
+      initializeOk: false,
+      durationMs: Date.now() - startedAt
+    };
   }
 
-  const tools = parseToolsFromSmokeStdout(run.stdout);
-  if (!Array.isArray(tools) || tools.length < 4) {
-    return { ok: false, error: `tools/list returned ${tools ? tools.length : 0} tools` };
+  const { initializeOk, tools } = parseSmokeStdout(String(run.stdout || ''));
+  if (!initializeOk) {
+    return {
+      ok: false,
+      error: 'missing initialize response (id: 1)',
+      stage: 'missing_initialize',
+      initializeOk: false,
+      durationMs: Date.now() - startedAt
+    };
   }
-  return { ok: true, toolCount: tools.length };
+  if (!Array.isArray(tools)) {
+    return {
+      ok: false,
+      error: 'missing tools/list response (id: 2)',
+      stage: 'missing_tools_list',
+      initializeOk: true,
+      durationMs: Date.now() - startedAt
+    };
+  }
+  if (tools.length < minTools) {
+    return {
+      ok: false,
+      error: `tools/list returned ${tools.length} tools`,
+      stage: 'insufficient_tools',
+      toolCount: tools.length,
+      initializeOk: true,
+      durationMs: Date.now() - startedAt
+    };
+  }
+  return {
+    ok: true,
+    toolCount: tools.length,
+    initializeOk: true,
+    durationMs: Date.now() - startedAt
+  };
 }
 
 function installFileTools(silent = true) {
@@ -532,4 +668,5 @@ function installFileTools(silent = true) {
   return ok;
 }
 
-export { ensureCoreDirectories, purgePackageCaches, registerMcp, registerPermissions, unregisterPermissions, registerHooks, smokeTestKonohaFilesMcp, installFileTools };
+export { ensureCoreDirectories, purgePackageCaches, registerMcp, registerPermissions, unregisterPermissions, registerHooks, smokeTestKonohaFilesMcp, installFileTools, parseSmokeStdout, terminateProcessTree };
+export type { RuntimeBootStage, SmokeOptions, SmokeRunResult, SmokeTestResult };

@@ -439,7 +439,7 @@ async function withUpgradeStep<T>(step: string, fn: () => Promise<T> | T): Promi
   }
 }
 
-async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globalPkgRoot: string | null, migrateClientPaths = true, deps: PostUpgradeDeps = {}): Promise<void> {
+async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globalPkgRoot: string | null, migrateClientPaths = true, deps: PostUpgradeDeps = {}, explicitRecovery = false): Promise<void> {
   const { runForcedRuntimeSync = defaultRunForcedRuntimeSync, assertForcedRuntimeSync = defaultAssertForcedRuntimeSync, cmdInit = defaultCmdInit, syncMigratedClientPaths = defaultSyncMigratedClientPaths, assertClientPathMigration = defaultAssertClientPathMigration } = deps;
   if (!injectConfigs) {
     pbar.logStep('Syncing Konoha runtime and SQLite database (no client config injection; use "konoha init --client=<name>" to append client configs)');
@@ -448,6 +448,7 @@ async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globa
     if (globalPkgRoot) {
       const syncResult = await withUpgradeStep('runtime install', () => runForcedRuntimeSync(globalPkgRoot, purgePackageCaches, {
         migrateClientPaths,
+        ...(explicitRecovery ? { explicitRecovery: true } : {}),
         logStep: (msg: string) => pbar.logStep(msg)
       }));
       await withUpgradeStep('runtime install verification', () => assertForcedRuntimeSync(syncResult));
@@ -466,8 +467,8 @@ async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globa
   }
 }
 
-async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: { injectConfigs?: boolean; migrateClientPaths?: boolean; rtk?: boolean; aislop?: boolean } = {}, isWin = process.platform === 'win32', deps: PostUpgradeDeps = {}): Promise<void> {
-  const { injectConfigs = false, migrateClientPaths = true, rtk = true, aislop = true } = choices;
+async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: { injectConfigs?: boolean; migrateClientPaths?: boolean; rtk?: boolean; aislop?: boolean; explicitRecovery?: boolean } = {}, isWin = process.platform === 'win32', deps: PostUpgradeDeps = {}): Promise<void> {
+  const { injectConfigs = false, migrateClientPaths = true, rtk = true, aislop = true, explicitRecovery = false } = choices;
   const { syncMigratedClientPaths = defaultSyncMigratedClientPaths, assertClientPathMigration = defaultAssertClientPathMigration } = deps;
   const cleanTarget = String(targetTag || '').replace(/^v/, '');
   const globalPkgRoot = (deps.locateGlobalPackageRoot ?? locateGlobalPackageRoot)(isWin, cleanTarget);
@@ -478,7 +479,7 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
 
   pbar.update(2, `${C.cyan}[Stage 3/7]${C.reset} Verifying Node.js, uv, and runtime dependencies...`);
   try {
-    await runInitOrSyncStep(pbar, injectConfigs, globalPkgRoot, migrateClientPaths, deps);
+    await runInitOrSyncStep(pbar, injectConfigs, globalPkgRoot, migrateClientPaths, deps, explicitRecovery);
     if (!globalPkgRoot && migrateClientPaths) {
       await withUpgradeStep('client-path migration', () => assertClientPathMigration(syncMigratedClientPaths((msg: string) => pbar.logStep(msg))));
     }
@@ -620,7 +621,7 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
   })) {
     pbar.update(1, `${C.cyan}[Stage 2/7]${C.reset} Konoha v${cleanTarget} is already up to date (published: v${resolved!.latestVer}); skipping redundant download...`);
     pbar.logStep(`Already running Konoha v${cleanTarget} (latest published: v${resolved!.latestVer}); verifying runtime and client configurations`);
-    await runPostUpgradeInit(pbar, targetTag, choices, isWin);
+    await runPostUpgradeInit(pbar, targetTag, { ...choices, explicitRecovery: autoYes }, isWin);
     return;
   }
 
@@ -677,7 +678,7 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
     process.exit(1);
   }
 
-  await runPostUpgradeInit(pbar, targetTag, choices, isWin);
+  await runPostUpgradeInit(pbar, targetTag, { ...choices, explicitRecovery: autoYes }, isWin);
 }
 
 export { withUpgradeStep, runPostUpgradeInit, cmdUpgrade, writeUpgradePendingMarker, readUpgradePendingMarker, clearUpgradePendingMarker, cmdUpgradeHelp, locateGlobalPackageRoot, readInstalledVersion, buildPackageManagerCandidates, executePackageInstall, parseSemver, semverCompare, fetchJsonUrl, getLatestVersion };
