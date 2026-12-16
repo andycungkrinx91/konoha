@@ -22,7 +22,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -40,11 +40,23 @@ function check() {
   for (const hook of ['preinstall', 'install']) {
     assert.ok(!pkg.scripts || !pkg.scripts[hook], `package.json must not declare a "${hook}" script`);
   }
-  assert.strictEqual(
-    pkg.scripts && pkg.scripts.postinstall,
-    'node dist/src/postinstall_sanitize.js',
-    'package.json postinstall must run only dist/src/postinstall_sanitize.js'
+  assert.ok(
+    pkg.scripts && typeof pkg.scripts.postinstall === 'string' && pkg.scripts.postinstall.includes('dist/src/postinstall_sanitize.js'),
+    'package.json postinstall must wire dist/src/postinstall_sanitize.js'
   );
+  {
+    const noDistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gpostinstall_nodist_'));
+    try {
+      const res = spawnSync(pkg.scripts.postinstall, { cwd: noDistDir, shell: true, encoding: 'utf8' });
+      assert.strictEqual(
+        res.status,
+        0,
+        `postinstall must exit 0 when dist/ does not exist (got ${res.status}): ${res.stderr || ''}`
+      );
+    } finally {
+      fs.rmSync(noDistDir, { recursive: true, force: true });
+    }
+  }
   assert.ok(
     !fs.existsSync(path.join(ROOT, 'bin', 'postinstall.js')),
     'bin/postinstall.js must stay deleted'

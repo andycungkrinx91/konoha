@@ -109,7 +109,7 @@
   "scripts": {
     "build": "node dist/bin/cli.js ui build",
     "build:ts": "node scripts/build_workspaces.ts && node ./node_modules/typescript/bin/tsc -p tsconfig.build.json && node ./node_modules/typescript/bin/tsc -p tsconfig.bin.json && node scripts/verify_runtime_bundle.ts",
-    "postinstall": "node dist/src/postinstall_sanitize.js",
+    "postinstall": "node -e \"const p=require('path').resolve('dist/src/postinstall_sanitize.js');if(require('fs').existsSync(p))require(p).sanitizeInstalledDependencies()\"",
     "pretest": "npm run build:ts",
     "prepack": "npm run build:ts && node scripts/pack_v25_bridge.ts prepare",
     "postpack": "node scripts/pack_v25_bridge.ts cleanup",

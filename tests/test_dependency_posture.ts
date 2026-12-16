@@ -4,6 +4,7 @@ require('./helpers/isolate_db.ts');
 'use strict';
 
 const assert = require('assert');
+const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -110,11 +111,23 @@ assert.deepStrictEqual(
   ['gpt-tokenizer'],
   'package.json must bundle gpt-tokenizer so the patched tree ships in the tarball'
 );
-assert.strictEqual(
-  pkg.scripts && pkg.scripts.postinstall,
-  'node dist/src/postinstall_sanitize.js',
+assert.ok(
+  pkg.scripts && typeof pkg.scripts.postinstall === 'string' && pkg.scripts.postinstall.includes('dist/src/postinstall_sanitize.js'),
   'package.json must wire postinstall to dist/src/postinstall_sanitize.js'
 );
+{
+  const noDistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_postinstall_nodist_'));
+  try {
+    const res = spawnSync(pkg.scripts.postinstall, { cwd: noDistDir, shell: true, encoding: 'utf8' });
+    assert.strictEqual(
+      res.status,
+      0,
+      `postinstall must exit 0 when dist/ does not exist (got ${res.status}): ${res.stderr || ''}`
+    );
+  } finally {
+    fs.rmSync(noDistDir, { recursive: true, force: true });
+  }
+}
 const postinstallSrc = read('src/postinstall_sanitize.ts');
 assert.ok(!SINK_PATTERN.test(postinstallSrc), 'src/postinstall_sanitize.ts must not contain dynamic execution sinks');
 assert.ok(!/\bchild_process\b/.test(postinstallSrc), 'src/postinstall_sanitize.ts must not import child_process');
