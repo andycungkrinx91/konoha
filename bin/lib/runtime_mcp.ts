@@ -513,9 +513,14 @@ function terminateProcessTree(pid: number | undefined, killTreeFn?: (pid: number
     return;
   }
   try {
-    process.kill(pid, 'SIGKILL');
-  } catch (err) {
-    swallow(err, 'runtime_mcp:kill_sigkill');
+    process.kill(-pid, 'SIGKILL');
+  } catch (groupErr) {
+    swallow(groupErr, 'runtime_mcp:kill_pgroup_sigkill');
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch (err) {
+      swallow(err, 'runtime_mcp:kill_sigkill');
+    }
   }
 }
 
@@ -576,11 +581,32 @@ function smokeTestKonohaFilesMcp(useLauncher = false, options: SmokeOptions = {}
     ''
   ].join('\n');
 
+  const spawnWithTreeTimeout = (cmd: string, cmdArgs: string[], opts: Record<string, unknown>): SmokeRunResult => {
+    const supTimeoutMs = typeof opts.timeout === 'number' && opts.timeout > 0 ? opts.timeout : timeoutMs;
+    const supervisorScript = [
+      'const { spawn, spawnSync } = require("child_process"); const cfg = JSON.parse(process.argv[1]), isWin = process.platform === "win32"; let stdout = "", stderr = "", timedOut = false, spawnErr = null, finished = false; const child = spawn(cfg.cmd, cfg.args, { cwd: cfg.cwd, env: process.env, detached: !isWin, windowsHide: cfg.windowsHide !== false, stdio: ["pipe", "pipe", "pipe"] });',
+      'if (child.stdin) { child.stdin.on("error", (e) => { void e; }); process.stdin.pipe(child.stdin); } if (child.stdout) { child.stdout.setEncoding("utf8"); child.stdout.on("data", (d) => { stdout += d; }); } if (child.stderr) { child.stderr.setEncoding("utf8"); child.stderr.on("data", (d) => { stderr += d; }); }',
+      'const killTree = (pid) => { if (!pid || pid <= 0) return; if (isWin) { try { spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true, timeout: 5000 }); } catch (e) { void e; } return; } try { process.kill(-pid, "SIGKILL"); } catch (e) { void e; try { process.kill(pid, "SIGKILL"); } catch (e2) { void e2; } } };',
+      'const finish = (code) => { if (finished) return; finished = true; clearTimeout(timer); process.stdout.write(JSON.stringify({ status: timedOut ? null : code, stdout, stderr, pid: child.pid, timedOut, errorCode: spawnErr ? spawnErr.code : (timedOut ? "ETIMEDOUT" : undefined), errorMessage: spawnErr ? spawnErr.message : (timedOut ? "ETIMEDOUT" : undefined) })); }; const timer = setTimeout(() => { timedOut = true; killTree(child.pid); }, cfg.timeoutMs); child.on("error", (err) => { spawnErr = err; finish(null); }); child.on("close", (code) => { finish(code); });'
+    ].join('\n');
+    const payload = JSON.stringify({ cmd, args: cmdArgs, timeoutMs: supTimeoutMs, cwd: opts.cwd, windowsHide: opts.windowsHide !== false });
+    const supRun = spawnSync(process.execPath, ['-e', supervisorScript, payload], { input: opts.input, encoding: 'utf-8', env: opts.env, windowsHide: true, timeout: supTimeoutMs + 5000 });
+    if (supRun.error || supRun.status !== 0) return { status: supRun.status, stdout: supRun.stdout, stderr: supRun.stderr, error: supRun.error || new Error(String(supRun.stderr || 'smoke supervisor failed')), pid: supRun.pid };
+    try {
+      const parsed = JSON.parse(String(supRun.stdout || '')) as { status: number | null; stdout?: string; stderr?: string; pid?: number; errorCode?: string; errorMessage?: string };
+      const errObj = parsed.errorCode || parsed.errorMessage ? Object.assign(new Error(parsed.errorMessage || parsed.errorCode || 'smoke error'), parsed.errorCode ? { code: parsed.errorCode } : {}) : null;
+      return { status: typeof parsed.status === 'number' ? parsed.status : null, stdout: parsed.stdout ?? '', stderr: parsed.stderr ?? '', error: errObj, pid: typeof parsed.pid === 'number' ? parsed.pid : undefined };
+    } catch (err) {
+      swallow(err, 'runtime_mcp:supervisor_parse');
+      return { status: null, stdout: supRun.stdout, stderr: supRun.stderr, error: err instanceof Error ? err : new Error(String(err)), pid: supRun.pid };
+    }
+  };
+
   const execRunner = (cmd: string, cmdArgs: string[], opts: Record<string, unknown>): SmokeRunResult => {
     if (typeof options.probeRunner === 'function') {
       return options.probeRunner(cmd, cmdArgs, opts);
     }
-    return spawnSync(cmd, cmdArgs, opts) as SmokeRunResult;
+    return spawnWithTreeTimeout(cmd, cmdArgs, opts);
   };
 
   let run: SmokeRunResult | undefined;

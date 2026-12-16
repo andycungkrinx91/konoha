@@ -37,7 +37,7 @@ const _RERANK_CACHE = new Map<string, number>();
 const _SESSION_QUEUES = new Map<string, Promise<unknown>>();
 
 interface HfOnnxBackendLike {
-  getSupportedDevices?: () => unknown;
+  getSupportedDevices?: () => unknown | Promise<unknown>;
 }
 interface HfEnvLike {
   cacheDir: string | null | undefined;
@@ -192,10 +192,10 @@ async function _disposePipeline(resolved: ModelSession | null | undefined): Prom
   try { await resolved.model.dispose(); } catch (err) { swallow(err, 'vector_pipeline#disposePipeline'); }
 }
 
-function _discoverSupportedDevices(mod: TransformersModuleLike): string[] {
+async function _discoverSupportedDevices(mod: TransformersModuleLike): Promise<string[]> {
   let rawDevices: unknown;
   try {
-    rawDevices = mod.env?.backends?.onnx?.getSupportedDevices?.();
+    rawDevices = await Promise.resolve(mod.env?.backends?.onnx?.getSupportedDevices?.());
   } catch (err) {
     swallow(err, 'vector_pipeline#getSupportedDevices');
     return ['cpu'];
@@ -286,7 +286,7 @@ async function _initModelPair(kind: 'embed' | 'rerank', repo: string, modelKey: 
   const tokenizer = await AutoTokenizer.from_pretrained(resolved.modelRef, { local_files_only: true });
 
   if (_supportedDevices === null) {
-    _supportedDevices = _discoverSupportedDevices(mod);
+    _supportedDevices = await _discoverSupportedDevices(mod);
   }
   const candidates = _buildExecutionProviderCandidates(_supportedDevices, _resolvedDevice);
   let lastErr: unknown = null;

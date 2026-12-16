@@ -119,11 +119,18 @@ function readCircuitState(
 
 function writeCircuitState(runtimeDir: string, state: BootProbeCircuitState): void {
   const circuitPath = getCircuitFilePath(runtimeDir);
+  const tmpPath = `${circuitPath}.${process.pid}.${Date.now()}.tmp`;
   try {
     fs.mkdirSync(runtimeDir, { recursive: true });
-    fs.writeFileSync(circuitPath, JSON.stringify(state, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2) + '\n', 'utf8');
+    fs.renameSync(tmpPath, circuitPath);
   } catch (err) {
     swallow(err, 'runtime_boot_circuit:write');
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch (cleanupErr) {
+      swallow(cleanupErr, 'runtime_boot_circuit:write_cleanup');
+    }
   }
 }
 

@@ -178,16 +178,20 @@ function probeRuntimeMcpBoot(runtimeDir: string, options: ProbeRuntimeMcpOptions
       ...(options.killTree ? { killTree: options.killTree } : {})
     };
 
+    const probeOptions = gate.state.state === 'half-open'
+      ? { ...options, maxRetries: 0 }
+      : options;
+
     // Probe BOTH entrypoints independently so diagnostics cover both even when one fails.
     const fileToolsResult = probeEntrypointWithRetry(
       smokeFn,
       { ...baseSmokeOpts, serverPath: fileToolsPath },
-      options
+      probeOptions
     );
     const serverResult = probeEntrypointWithRetry(
       smokeFn,
       { ...baseSmokeOpts, serverPath },
-      options
+      probeOptions
     );
 
     const entrypoints = {

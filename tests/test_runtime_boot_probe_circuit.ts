@@ -379,6 +379,104 @@ function testCircuitBreakerStateMachine(): void {
   console.log('  ok   (5) circuit breaker closed -> open -> half-open -> closed transitions verified');
 }
 
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code !== 'ESRCH';
+  }
+  if (process.platform === 'linux') {
+    try {
+      const status = fs.readFileSync(`/proc/${pid}/status`, 'utf8');
+      if (/^State:\s+Z\b/m.test(status)) return false;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    }
+  }
+  return true;
+}
+
+function testProcessTreeCleanupOnRealTimeout(): void {
+  const tmpDir = makeTempRuntimeDir();
+  let grandchildPid = 0;
+  try {
+    const serverPath = path.join(tmpDir, 'dist', 'src', 'file_tools_mcp.js');
+    const grandchildPidFile = path.join(tmpDir, 'grandchild.pid');
+    const stubScript = [
+      'const fs = require("fs");',
+      'const { spawn } = require("child_process");',
+      `const child = spawn(${JSON.stringify(process.execPath)}, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });`,
+      `fs.writeFileSync(${JSON.stringify(grandchildPidFile)}, String(child.pid), "utf8");`,
+      'setInterval(() => {}, 1000);'
+    ].join('\n');
+    fs.writeFileSync(serverPath, stubScript, 'utf8');
+
+    const res = smokeTestKonohaFilesMcp(false, {
+      serverPath,
+      timeoutMs: 1000
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.stage, 'startup_timeout');
+    assert.ok(fs.existsSync(grandchildPidFile), 'child must have spawned grandchild before timeout');
+    grandchildPid = Number(fs.readFileSync(grandchildPidFile, 'utf8').trim());
+    assert.ok(Number.isInteger(grandchildPid) && grandchildPid > 0, 'grandchild pid must be valid');
+
+    const deadline = Date.now() + 1000;
+    let alive = true;
+    while (Date.now() < deadline) {
+      if (!isProcessAlive(grandchildPid)) {
+        alive = false;
+        break;
+      }
+      const arr = new Int32Array(new SharedArrayBuffer(4));
+      Atomics.wait(arr, 0, 0, 25);
+    }
+    assert.equal(alive, false, `grandchild process ${grandchildPid} must be terminated on timeout`);
+    grandchildPid = 0;
+  } finally {
+    if (grandchildPid > 0) {
+      try { process.kill(grandchildPid, 'SIGKILL'); } catch (err) { void err; }
+    }
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
+  }
+  console.log('  ok   (6) process-tree cleanup terminates grandchild on real timeout verified');
+}
+
+function testHalfOpenSingleProbeAndAtomicCircuitWrite(): void {
+  const tmpDir = makeTempRuntimeDir();
+  try {
+    const failSmoke = () => ({ ok: false, stage: 'premature_exit', error: 'boom' });
+    for (let i = 0; i < 3; i += 1) {
+      probeRuntimeMcpBoot(tmpDir, { smokeTest: failSmoke, nowMs: 1000 + i * 100 });
+    }
+    assert.equal(readCircuitState(tmpDir).state, 'open');
+
+    const probeCounts: Record<string, number> = { 'file_tools_mcp.js': 0, 'server.js': 0 };
+    const recoveryRes = probeRuntimeMcpBoot(tmpDir, {
+      explicitRecovery: true,
+      nowMs: 5000,
+      maxRetries: 2,
+      retryBackoffMs: 1,
+      smokeTest: (_useLauncher: boolean, opts: { serverPath?: string }) => {
+        const name = path.basename(String(opts.serverPath));
+        probeCounts[name] = (probeCounts[name] || 0) + 1;
+        return { ok: false, stage: 'startup_timeout', error: 'timed out' };
+      }
+    });
+
+    assert.equal(recoveryRes.ok, false);
+    assert.equal(recoveryRes.circuitState?.state, 'open');
+    assert.equal(probeCounts['file_tools_mcp.js'], 1, 'half-open must run only 1 probe for file_tools_mcp.js');
+    assert.equal(probeCounts['server.js'], 1, 'half-open must run only 1 probe for server.js');
+
+    const tmpFiles = fs.readdirSync(tmpDir).filter((f: string) => f.endsWith('.tmp'));
+    assert.deepEqual(tmpFiles, [], 'atomic circuit state write must leave no .tmp files behind');
+  } finally {
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
+  }
+  console.log('  ok   (7) half-open single-probe recovery and atomic circuit write verified');
+}
+
 function main(): void {
   console.log('Running test_runtime_boot_probe_circuit...');
   testStageDiagnosticsAndCrlfParsing();
@@ -386,6 +484,8 @@ function main(): void {
   testTransientRetryVsPermanentFailure();
   testIndependentEntrypointDiagnostics();
   testCircuitBreakerStateMachine();
+  testProcessTreeCleanupOnRealTimeout();
+  testHalfOpenSingleProbeAndAtomicCircuitWrite();
   console.log('\nAll test_runtime_boot_probe_circuit checks passed!');
 }
 

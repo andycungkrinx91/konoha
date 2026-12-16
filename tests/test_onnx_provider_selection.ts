@@ -261,6 +261,49 @@ async function testMissingOrThrowingGetSupportedDevicesFallsBackToCpu(): Promise
   console.log('  ✓ throwing getSupportedDevices() safely fell back to cpu');
 }
 
+async function testAsyncGetSupportedDevices(): Promise<void> {
+  console.log('\n=== 4. Async getSupportedDevices() Support ===');
+  await kernel.resetPipelinesForTest();
+  kernel.resetExecutionProviderStateForTests();
+
+  const devicesTried: string[] = [];
+  const mockMod = {
+    env: {
+      cacheDir: null,
+      allowRemoteModels: false,
+      allowLocalModels: true,
+      backends: {
+        onnx: {
+          getSupportedDevices: async () => ['cuda', 'cpu']
+        }
+      }
+    },
+    AutoTokenizer: {
+      from_pretrained: async () => () => ({
+        input_ids: { dispose: () => {} }
+      })
+    },
+    AutoModel: {
+      from_pretrained: async (_repo: string, opts: { device: string }) => {
+        devicesTried.push(opts.device);
+        return Object.assign(
+          async () => makeProbeTensors('embed', [], true).outMap,
+          { dispose: async () => {} }
+        );
+      }
+    }
+  };
+
+  kernel.setTransformersModuleForTest(mockMod);
+  await kernel.getEmbedPipeline();
+  assert.deepStrictEqual(devicesTried, ['cuda']);
+  const status = kernel.getRuntimeStatus();
+  assert.strictEqual(status.executionProvider.selected, 'cuda');
+  assert.deepStrictEqual(status.executionProvider.supportedDevices, ['cuda', 'cpu']);
+
+  console.log('  ✓ async getSupportedDevices() discovered and selected cuda identically to sync');
+}
+
 async function run(): Promise<void> {
   console.log('Running test_onnx_provider_selection (Issue #74)...');
   const prevBundledDir = process.env.KONOHA_BUNDLED_MODELS_DIR;
@@ -271,6 +314,7 @@ async function run(): Promise<void> {
     await testEpDiscoveryAndFallbackToCpu();
     await testSharedFallbackWhenRerankFailsOnCachedAccelerator();
     await testMissingOrThrowingGetSupportedDevicesFallsBackToCpu();
+    await testAsyncGetSupportedDevices();
     console.log('\nAll test_onnx_provider_selection checks passed!');
   } finally {
     await kernel.resetPipelinesForTest();
