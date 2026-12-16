@@ -9,6 +9,7 @@ const domain = loadWorkspacePackage<typeof DomainApi>('@konoha/domain', 'domain'
 
 export const {
   PLAYWRIGHT_ARTIFACT_ARGS,
+  buildPlaywrightEnv,
   localPlaywrightBin,
   playwrightExec,
   playwrightExecAsync,

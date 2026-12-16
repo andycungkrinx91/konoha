@@ -16,6 +16,21 @@ const ROOT = path.resolve(__dirname, '..');
 function runCmd(cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = process.env): string {
   const isWin = process.platform === 'win32';
   const resolvedCmd = isWin && (cmd === 'npm' || cmd === 'pnpm') ? `${cmd}.cmd` : cmd;
+  if (isWin && resolvedCmd.toLowerCase().endsWith('.cmd')) {
+    const { quoteCmdArg } = require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')) as {
+      quoteCmdArg: (value: string) => string;
+    };
+    const cmdLine = `"${[resolvedCmd, ...args].map(quoteCmdArg).join(' ')}"`;
+    return execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdLine], {
+      cwd,
+      env,
+      encoding: 'utf8',
+      timeout: 600000,
+      windowsHide: true,
+      windowsVerbatimArguments: true,
+      maxBuffer: 64 * 1024 * 1024
+    });
+  }
   return execFileSync(resolvedCmd, args, {
     cwd,
     env,
@@ -178,13 +193,7 @@ function run(): void {
         process.platform === 'win32' ? 'konoha.cmd' : 'konoha'
       );
       assert.ok(fs.existsSync(binPath), `${label} consumer must expose .bin/konoha`);
-      const out = execFileSync(binPath, ['--version'], {
-        cwd: consumerDir,
-        env: installEnv,
-        encoding: 'utf8',
-        timeout: 30000,
-        windowsHide: true
-      }).trim();
+      const out = runCmd(binPath, ['--version'], consumerDir, installEnv).trim();
       assert.ok(out.length > 0, `${label} consumer konoha --version must print version`);
     }
     console.log('  ok   konoha --version exited 0 in both npm and pnpm consumers');

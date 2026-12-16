@@ -74,7 +74,7 @@ function buildPhase4b2DomainSpecs(domainDist) {
     d('workflow/kage-reviewer/structured_judgment', 'workflowKageStructuredJudgment', ['SJ_AMBIGUITY_MARGIN', 'SJ_CACHE_MAX', 'SJ_FALLBACK_TTL_MS', 'SJ_MAX_TOKENS', 'SJ_MIN_CONFIDENCE', 'SJ_MODEL_TIMEOUT_MS', 'SJ_PROMPT_CHARS', 'clearJudgmentCache', 'judgeDrift', 'judgeRoute']),
     d('workflow/qa-automation/qa_codify', 'workflowQaCodify', ['buildSpecFile', 'findProjectRoot', 'getSha256', 'qaCodify', 'stripAnsi', 'verifyFlowExecution']),
     d('workflow/qa-automation/qa_retention', 'workflowQaRetention', ['copyFailureEvidence', 'ensureQaGitignore', 'getProjectOutputDirs', 'runQaRetention']),
-    d('workflow/qa-automation/qa_runner', 'workflowQaRunner', ['PLAYWRIGHT_ARTIFACT_ARGS', 'localPlaywrightBin', 'playwrightExec', 'playwrightExecAsync', 'resolveTargetProjectDir', 'verifyPlaywrightSpec']),
+    d('workflow/qa-automation/qa_runner', 'workflowQaRunner', ['PLAYWRIGHT_ARTIFACT_ARGS', 'buildPlaywrightEnv', 'localPlaywrightBin', 'playwrightExec', 'playwrightExecAsync', 'resolveTargetProjectDir', 'verifyPlaywrightSpec']),
     d('workflow/qa-automation/qa_tools', 'workflowQaTools', ['cancelQaRun', 'copyFailureEvidence', 'ensureQaGitignore', 'getProjectOutputDirs', 'getQaRunStatus', 'getSha256', 'qaCodify', 'qaE2eRun', 'qaE2eRunAsync', 'runQaRetention', 'stripAnsi']),
     d('workflow/sannin-orchestrator/workflow_reminder', 'workflowSanninReminder', ['REMINDER', 'detectActiveHookClient', 'runWorkflowReminder']),
     d('workflow/tokubetsu-scribe/chromium_utils', 'workflowDocChromiumUtils', ['escapeHtml', 'getPlaywright', 'launchChromium', 'setupOfflineInterception']),
