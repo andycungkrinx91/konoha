@@ -4,6 +4,7 @@
 require('./helpers/isolate_db.ts');
 
 const assert = require('node:assert/strict');
+import type * as fsTypes from 'node:fs';
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -50,7 +51,7 @@ function findMatchingPathsInNodeModules(
   if (!fs.existsSync(nodeModulesRoot)) return hits;
 
   const visit = (dir: string) => {
-    let entries: fs.Dirent[];
+    let entries: fsTypes.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
     } catch {
