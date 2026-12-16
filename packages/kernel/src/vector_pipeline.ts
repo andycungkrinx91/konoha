@@ -211,16 +211,21 @@ async function _discoverSupportedDevices(mod: TransformersModuleLike): Promise<s
 }
 
 function _buildExecutionProviderCandidates(supportedDevices: readonly string[], cachedDevice: string | null): string[] {
+  const skipDml = Boolean(process.env.CI);
   const base: string[] = [];
   for (const raw of supportedDevices) {
     const trimmed = raw.trim();
     const lower = trimmed.toLowerCase();
     if (!trimmed || lower === 'cpu' || lower === 'auto' || lower === 'gpu') continue;
+    if (skipDml && lower === 'dml') continue;
     if (!base.includes(trimmed)) base.push(trimmed);
   }
   base.push('cpu');
   if (cachedDevice && cachedDevice.trim()) {
     const cached = cachedDevice.trim();
+    if (skipDml && cached.toLowerCase() === 'dml') {
+      return base;
+    }
     return [cached, ...base.filter((c) => c !== cached)];
   }
   return base;
@@ -261,6 +266,33 @@ async function _probeInitializedModel(
   } finally {
     _disposeTensorMap(probeOut);
     _disposeTensorMap(probeInputs);
+  }
+}
+
+const MAX_NON_CPU_PROBE_MS = 500;
+
+async function _probeCandidateWithBudget(
+  kind: 'embed' | 'rerank',
+  candidate: string,
+  tokenizer: ModelSession['tokenizer'],
+  model: ModelSession['model']
+): Promise<void> {
+  const probeStart = Date.now();
+  await _probeInitializedModel(kind, tokenizer, model);
+  const probeMs = Date.now() - probeStart;
+  if (candidate.toLowerCase() !== 'cpu' && probeMs > MAX_NON_CPU_PROBE_MS) {
+    throw new EmbeddingRuntimeUnavailableError(
+      `Provider '${candidate}' probe took ${probeMs}ms (>${MAX_NON_CPU_PROBE_MS}ms); falling back to CPU`
+    );
+  }
+}
+
+async function _disposeModelSafely(model: ModelSession['model'] | null): Promise<void> {
+  if (!model || typeof model.dispose !== 'function') return;
+  try {
+    await model.dispose();
+  } catch (disposeErr) {
+    swallow(disposeErr, 'vector_pipeline#disposeFailedProbeModel');
   }
 }
 
@@ -313,15 +345,13 @@ async function _initModelPair(kind: 'embed' | 'rerank', repo: string, modelKey: 
     }
 
     try {
-      await _probeInitializedModel(kind, tokenizer, model);
+      await _probeCandidateWithBudget(kind, candidate, tokenizer, model);
     } catch (err) {
       lastErr = err;
       if (_resolvedDevice === candidate) _resolvedDevice = null;
       const msg = err instanceof Error ? err.message : String(err || '');
       _providerFallbacks.push({ device: candidate, stage: 'inference', error: msg });
-      if (model && typeof model.dispose === 'function') {
-        try { await model.dispose(); } catch (disposeErr) { swallow(disposeErr, 'vector_pipeline#disposeFailedProbeModel'); }
-      }
+      await _disposeModelSafely(model);
       continue;
     }
 
