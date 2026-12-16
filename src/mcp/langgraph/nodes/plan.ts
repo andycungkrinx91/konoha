@@ -6,6 +6,8 @@ const { resolveWorkflowNodeStatus, saveWorkflowStatus } = require('../../workflo
 
 const { applyGate1Choice, buildGate1Prompt, parseGateChoice } = require('../../workflow_gates') as { applyGate1Choice: typeof import('../../workflow_gates').applyGate1Choice; buildGate1Prompt: typeof import('../../workflow_gates').buildGate1Prompt; parseGateChoice: typeof import('../../workflow_gates').parseGateChoice };
 const { ensureCompiledGate1Plan } = require('../../gate1_plan_compiler') as typeof import('../../gate1_plan_compiler');
+const { buildBriefObject } = require('./brief') as typeof import('./brief');
+const { computePromptHash } = require('../../workspace_plan') as typeof import('../../workspace_plan');
 const sdlcManager = require('../../../workflow/kage-reviewer/sdlc_manager') as typeof import('../../../workflow/kage-reviewer/sdlc_manager');
 const { superviseLifecycleStage } = require('../../../workflow/kage-reviewer/advisor_monitor') as { superviseLifecycleStage: typeof import('../../../workflow/kage-reviewer/advisor_monitor').superviseLifecycleStage };
 const { finalizeNodeResult } = require('../budget') as { finalizeNodeResult: typeof import('../budget').finalizeNodeResult };
@@ -14,10 +16,25 @@ type AnyRec = Record<string, any>;
 
 function _pauseAtGate1(state: AnyRec, status: AnyRec, taskDir: string, rootTaskId: string, clearChoice = false): AnyRec {
   const projectPath = String(status.project_path || state.projectPath || '');
+  const rawPrompt = String(status.prompt || state.prompt || '');
+  if (!status.brief || clearChoice) {
+    status.brief = buildBriefObject({
+      prompt: rawPrompt,
+      plan: status.plan || 'Pending plan compilation.',
+      tokenBudget: typeof state.tokenBudget === 'number' ? state.tokenBudget : undefined
+    });
+  }
   const compiledPlan = ensureCompiledGate1Plan(status, taskDir, projectPath, {
-    prompt: String(status.prompt || state.prompt || ''),
+    prompt: rawPrompt,
     forceRegenerate: clearChoice
   });
+  if (compiledPlan || clearChoice || !status.brief) {
+    status.brief = buildBriefObject({
+      prompt: rawPrompt,
+      plan: compiledPlan || status.plan || 'Standard implementation plan.',
+      tokenBudget: typeof state.tokenBudget === 'number' ? state.tokenBudget : undefined
+    });
+  }
   if (taskDir) saveWorkflowStatus(taskDir, status);
   const prompt = buildGate1Prompt(
     status,
@@ -107,6 +124,14 @@ export async function planNode(state: AnyRec): Promise<AnyRec> {
     status.plan_approved = true;
     status.hitl_gate = null;
     status.phase = 'brief';
+    if (!status.approved_plan_revision) {
+      status.approved_plan_revision = {
+        revision: (typeof status.plan_rejected_count === 'number' ? status.plan_rejected_count : 0) + 1,
+        plan_hash: computePromptHash(status.plan || ''),
+        approved_at: new Date().toISOString(),
+        task_id: rootTaskId
+      };
+    }
     if (taskDir) saveWorkflowStatus(taskDir, status);
 
     const planData = status.plan || 'Plan approved.';
@@ -135,6 +160,14 @@ export async function planNode(state: AnyRec): Promise<AnyRec> {
     status.hitl_gate = null;
     status.gate_verdict = { gate: 'gate_1', action: 'approve', choice: 'YOLO auto-approval', auto: true };
     status.phase = 'brief';
+    if (!status.approved_plan_revision) {
+      status.approved_plan_revision = {
+        revision: (typeof status.plan_rejected_count === 'number' ? status.plan_rejected_count : 0) + 1,
+        plan_hash: computePromptHash(status.plan || ''),
+        approved_at: new Date().toISOString(),
+        task_id: rootTaskId
+      };
+    }
     if (taskDir) saveWorkflowStatus(taskDir, status);
     return finalizeNodeResult(state, {
       status,

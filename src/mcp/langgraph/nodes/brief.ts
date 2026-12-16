@@ -97,11 +97,22 @@ export async function briefNode(state: BriefNodeState): Promise<Record<string, u
     ? state.prompt
     : (typeof status.prompt === 'string' && status.prompt ? status.prompt : 'Execute engineering workflow according to plan.');
 
-  const brief = buildBriefObject({
-    prompt: promptStr,
-    plan: state.plan || status.plan || 'Standard implementation plan.',
-    tokenBudget: state.tokenBudget
-  });
+  const existingBrief = (status.brief && typeof status.brief === 'object') ? (status.brief as Record<string, unknown>) : null;
+  const preserveApprovedBrief = Boolean(
+    status.plan_approved === true
+    && existingBrief
+    && typeof existingBrief.objective === 'string'
+    && existingBrief.objective.trim()
+    && typeof existingBrief.plan_reference === 'string'
+  );
+
+  const brief: BriefObject = preserveApprovedBrief
+    ? (existingBrief as unknown as BriefObject)
+    : buildBriefObject({
+        prompt: promptStr,
+        plan: state.plan || status.plan || 'Standard implementation plan.',
+        tokenBudget: state.tokenBudget
+      });
 
   status.brief = brief;
   if (taskDir) {

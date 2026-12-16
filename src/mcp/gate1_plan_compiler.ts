@@ -33,11 +33,46 @@ export interface GatePlanTask {
   parallel_group?: string;
 }
 
+export interface Gate1TriageMetadata {
+  intent?: string;
+  track?: string;
+  risk?: string;
+  lead_agent?: string;
+  scope?: string;
+  dor_ready?: boolean;
+  recorded_at?: string;
+}
+
+export interface Gate1ExplorationMetadata {
+  status?: string;
+  rationale?: string;
+  findings?: string[];
+  files_inspected?: string[];
+  recorded_at?: string;
+}
+
+export interface Gate1BriefMetadata {
+  objective?: string;
+  plan_reference?: string;
+  architecture_boundaries?: {
+    zero_slop?: boolean;
+    circuit_breaker_active?: boolean;
+    token_budget?: number;
+    max_remediations?: number;
+  };
+  validation_criteria?: string;
+}
+
 export interface CompileGate1PlanInput {
   prompt: string;
   selectedAgent?: string;
   executionTrack?: string;
   routedSkills?: string[];
+  selectedSkills?: string[];
+  activeSkills?: string[];
+  triage?: Gate1TriageMetadata | null;
+  exploration?: Gate1ExplorationMetadata | null;
+  brief?: Gate1BriefMetadata | null;
   parallelWorkstreams?: Array<{ agent?: string; domain?: string; task?: string; parallel_group?: string }>;
   existingTasks?: GatePlanTask[];
   projectPath?: string;
@@ -483,6 +518,97 @@ function _appendDeliverablesAndCriteria(
   ].join('\n'));
 }
 
+function _collectUniqueSkills(...sources: Array<unknown>): string[] {
+  const out: string[] = [];
+  for (const src of sources) {
+    if (!Array.isArray(src)) continue;
+    for (const item of src) {
+      if (typeof item === 'string') {
+        const trimmed = item.trim();
+        if (trimmed && !out.includes(trimmed)) out.push(trimmed);
+      }
+    }
+  }
+  return out;
+}
+
+function _appendPreGate1ProvenanceSections(
+  sections: string[],
+  params: {
+    track: string;
+    leadAgent: string;
+    refinement: string;
+    iteration?: number;
+    triage?: Gate1TriageMetadata | null;
+    exploration?: Gate1ExplorationMetadata | null;
+    brief?: Gate1BriefMetadata | null;
+    actualSkills: string[];
+  }
+): void {
+  const { track, leadAgent, refinement, iteration, triage, exploration, brief, actualSkills } = params;
+  const triageStatus = triage ? 'recorded' : 'pending';
+  const explorationStatus = exploration?.status === 'explored'
+    ? 'explored'
+    : (exploration?.status === 'not_required' ? 'not_required' : 'pending');
+  const briefStatus = brief ? 'synthesized' : 'pending';
+  const planStatus = refinement
+    ? `refined${typeof iteration === 'number' && iteration > 0 ? ` (revision ${iteration})` : ''}`
+    : 'compiled (awaiting Gate 1 approval)';
+
+  sections.push([
+    `## Phase Provenance`,
+    `- **Triage:** ${triageStatus}`,
+    `- **Exploration:** ${explorationStatus}`,
+    `- **Brief:** ${briefStatus}`,
+    `- **Plan:** ${planStatus}`
+  ].join('\n'));
+
+  const triageLines: string[] = [`## Triage & Exploration`];
+  if (triage) {
+    triageLines.push(`- **Intent / Track:** \`${triage.intent || track}\` / \`${triage.track || track}\``);
+    if (triage.risk) triageLines.push(`- **Risk:** ${triage.risk}`);
+    triageLines.push(`- **Triage Lead Agent:** \`@${triage.lead_agent || leadAgent}\``);
+    triageLines.push(`- **DoR Ready:** ${triage.dor_ready !== false ? 'true' : 'false'}`);
+  }
+  if (exploration) {
+    triageLines.push(`- **Exploration Status:** \`${exploration.status || 'not_required'}\``);
+    triageLines.push(`- **Rationale:** ${exploration.rationale || 'No rationale recorded.'}`);
+    if (Array.isArray(exploration.files_inspected) && exploration.files_inspected.length > 0) {
+      triageLines.push(`- **Files Inspected:** ${exploration.files_inspected.map((f) => `\`${f}\``).join(', ')}`);
+    }
+    if (Array.isArray(exploration.findings) && exploration.findings.length > 0) {
+      for (const finding of exploration.findings) {
+        triageLines.push(`- **Finding:** ${finding}`);
+      }
+    }
+  } else {
+    triageLines.push(`- **Exploration Status:** \`not_required\``);
+    triageLines.push(`- **Rationale:** No prior exploration recorded.`);
+  }
+  sections.push(triageLines.join('\n'));
+
+  if (brief) {
+    const ab = brief.architecture_boundaries || {};
+    const briefLines: string[] = [
+      `## Brief & Architecture Boundaries`,
+      `- **Objective:** ${brief.objective || 'Execute engineering workflow according to plan.'}`,
+      `- **Architecture Boundaries:** zero_slop=${ab.zero_slop !== false}, circuit_breaker_active=${ab.circuit_breaker_active !== false}, token_budget=${ab.token_budget || 8192}, max_remediations=${ab.max_remediations || 7}`,
+      `- **Validation Criteria:** ${brief.validation_criteria || 'All tests pass with 0 errors and 0 warnings.'}`
+    ];
+    sections.push(briefLines.join('\n'));
+  }
+
+  const skillLines: string[] = [`## Routed & Selected Skills`];
+  if (actualSkills.length === 0) {
+    skillLines.push(`- None required`);
+  } else {
+    for (const skillName of actualSkills) {
+      skillLines.push(`- \`${skillName}\` — Agent: \`@${leadAgent}\` — Rationale: Pre-Gate-1 routed/selected skill for \`${track}\` execution`);
+    }
+  }
+  sections.push(skillLines.join('\n'));
+}
+
 export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGate1Plan {
   const goal = cleanGoalPrompt(input.prompt);
   const refinement = String(input.refinement || '').trim();
@@ -500,9 +626,12 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
     : detectFrameworkSpec(`${goal}\n${refinement}`, candidateLead);
   const requirements = _extractExplicitRequirements(goal);
   const domainHints = inferDomainHints(`${goal}\n${refinement}`);
-  const rawSkills = Array.isArray(input.routedSkills)
-    ? input.routedSkills.filter((s) => typeof s === 'string' && s.trim())
-    : [];
+  const actualPreGate1Skills = _collectUniqueSkills(
+    input.routedSkills,
+    input.selectedSkills,
+    input.activeSkills
+  );
+  const rawSkills = actualPreGate1Skills;
   const fwRefs = fw ? resolveFrameworkRoutingRefs(fw.canonical) : [];
   const heroLayout = fw ? pickHeroLayoutPattern(title) : null;
   const preserveExisting = Array.isArray(input.existingTasks)
@@ -555,6 +684,16 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
       ...(requirements.length > 0 ? ['', '### Explicit Requirements', ...requirements.map((r) => `- ${r}`)] : [])
     ].join('\n')
   ];
+  _appendPreGate1ProvenanceSections(sections, {
+    track,
+    leadAgent,
+    refinement,
+    iteration: input.iteration,
+    triage: input.triage || null,
+    exploration: input.exploration || null,
+    brief: input.brief || null,
+    actualSkills: actualPreGate1Skills
+  });
   _appendArchitectureAndPhases(sections, {
     fw,
     heroLayout,
@@ -654,9 +793,12 @@ export function ensureCompiledGate1Plan(
     prompt: rawPrompt,
     selectedAgent,
     executionTrack: typeof status.execution_track === 'string' ? status.execution_track : 'full_sdlc',
-    routedSkills: Array.isArray(status.routed_skills)
-      ? (status.routed_skills as string[])
-      : (Array.isArray(status.skills) ? (status.skills as string[]) : []),
+    routedSkills: _collectUniqueSkills(status.routed_skills, status.skills),
+    selectedSkills: _collectUniqueSkills(status.selected_skills),
+    activeSkills: _collectUniqueSkills(status.active_skills),
+    triage: (status.triage && typeof status.triage === 'object') ? (status.triage as Gate1TriageMetadata) : null,
+    exploration: (status.exploration && typeof status.exploration === 'object') ? (status.exploration as Gate1ExplorationMetadata) : null,
+    brief: (status.brief && typeof status.brief === 'object') ? (status.brief as Gate1BriefMetadata) : null,
     parallelWorkstreams: Array.isArray(status.parallel_workstreams)
       ? (status.parallel_workstreams as CompileGate1PlanInput['parallelWorkstreams'])
       : [],

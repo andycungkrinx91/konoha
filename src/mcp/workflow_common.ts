@@ -372,3 +372,69 @@ export function cleanupTransientScratchFiles(
     }
   }
 }
+
+export function cleanupCompletedTaskArtifacts(
+  taskDir: string | null = null,
+  status: Record<string, unknown> | null = null
+): { removedWorkspacePlan: boolean; removedTaskFiles: string[]; removedSessions: number } {
+  const effStatus = (status && typeof status === 'object')
+    ? status
+    : (taskDir ? (loadWorkflowStatus(taskDir) as Record<string, unknown>) : {});
+  const rootTaskId = (typeof effStatus.task_id === 'string' && effStatus.task_id.trim())
+    ? effStatus.task_id.trim()
+    : (taskDir ? path.basename(taskDir) : '');
+  const projectPath = typeof effStatus.project_path === 'string' ? effStatus.project_path.trim() : '';
+  const promptStr = typeof effStatus.prompt === 'string' ? effStatus.prompt : undefined;
+  const sessionId = typeof effStatus.session_id === 'string' ? effStatus.session_id.trim() : '';
+
+  let removedWorkspacePlan = false;
+  if (projectPath && rootTaskId) {
+    try {
+      const wsPlanPath = path.join(projectPath, 'PLAN.md');
+      if (fs.existsSync(wsPlanPath)) {
+        const stat = fs.lstatSync(wsPlanPath);
+        if (!stat.isSymbolicLink() && stat.isFile() && (typeof stat.nlink !== 'number' || stat.nlink <= 1)) {
+          const content = fs.readFileSync(wsPlanPath, 'utf8');
+          const { isWorkspacePlanOwnedByTask } = require('./workspace_plan') as typeof import('./workspace_plan');
+          if (isWorkspacePlanOwnedByTask(content, { taskId: rootTaskId, prompt: promptStr })) {
+            fs.unlinkSync(wsPlanPath);
+            removedWorkspacePlan = true;
+          }
+        }
+      }
+    } catch (err) {
+      swallow(err, 'workflow_common.cleanupCompletedTaskArtifacts.workspacePlan');
+    }
+  }
+
+  const removedTaskFiles: string[] = [];
+  if (taskDir && fs.existsSync(taskDir) && fs.statSync(taskDir).isDirectory()) {
+    for (const filename of ['TODO.md', 'walkthrough_todos.json']) {
+      try {
+        const target = path.join(taskDir, filename);
+        if (fs.existsSync(target)) {
+          const stat = fs.lstatSync(target);
+          if (!stat.isSymbolicLink() && stat.isFile()) {
+            fs.unlinkSync(target);
+            removedTaskFiles.push(filename);
+          }
+        }
+      } catch (err) {
+        swallow(err, `workflow_common.cleanupCompletedTaskArtifacts.${filename}`);
+      }
+    }
+  }
+
+  let removedSessions = 0;
+  try {
+    removedSessions = clientDetection.removeActiveSession({
+      sessionId: sessionId || undefined,
+      workspaceRoot: projectPath || undefined,
+      taskId: rootTaskId || undefined
+    });
+  } catch (err) {
+    swallow(err, 'workflow_common.cleanupCompletedTaskArtifacts.removeActiveSession');
+  }
+
+  return { removedWorkspacePlan, removedTaskFiles, removedSessions };
+}

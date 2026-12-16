@@ -48,10 +48,11 @@ function _requireModule<T>(candidates: readonly string[]): T {
   throw new Error(`Module unreachable (tried ${candidates.join(', ')})`);
 }
 
-const { classifyExecutionTrack, computeFlowHash, parseKonohaCommandInvocation } = _requireModule<{
+const { classifyExecutionTrack, computeFlowHash, parseKonohaCommandInvocation, routeByKeywordsWithPrompt } = _requireModule<{
   classifyExecutionTrack: (prompt: string, parsedCmd?: unknown) => string;
   computeFlowHash: (sessionId: string, taskId: string, prompt: string) => string;
   parseKonohaCommandInvocation: (prompt?: string) => ParsedInvocation;
+  routeByKeywordsWithPrompt?: (taskDir: string | null, prompt: string) => string;
 }>(['../../workflow_sannin', '../../../../src/mcp/workflow_sannin']);
 const advisorMonitor: typeof AdvisorMonitorMod = require('../../../workflow/kage-reviewer/advisor_monitor');
 const { buildAdvisorStartupDirective } = _requireModule<{ buildAdvisorStartupDirective: (opts: Record<string, unknown>) => Record<string, unknown> }>([
@@ -62,6 +63,101 @@ const budget = _requireModule<{ finalizeNodeResult: (state: unknown, payload: Re
   '../budget',
   '../../../../dist/mcp/langgraph/budget'
 ]);
+
+const EXPLORE_MAX_ENTRIES = 20;
+const EXPLORE_MAX_FILES = 6;
+const EXPLORE_IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', '.konoha', '.next', 'build', '.turbo']);
+const EXPLORE_CANDIDATE_FILES = [
+  'package.json',
+  'tsconfig.json',
+  'pyproject.toml',
+  'go.mod',
+  'Cargo.toml',
+  'README.md',
+  'src/index.ts',
+  'src/main.ts',
+  'src/app.ts',
+  'app/page.tsx',
+  'src/routes/+page.svelte',
+  'index.ts',
+  'index.js',
+  'main.py'
+] as const;
+
+function _exploreWorkspaceReadOnly(projectPath: string): {
+  status: 'explored' | 'not_required';
+  rationale: string;
+  findings: string[];
+  files_inspected: string[];
+  recorded_at: string;
+} {
+  const recordedAt = new Date().toISOString();
+  const findings: string[] = [];
+  const filesInspected: string[] = [];
+
+  try {
+    const entries = fs.readdirSync(projectPath)
+      .filter((name) => !EXPLORE_IGNORED_DIRS.has(name))
+      .sort()
+      .slice(0, EXPLORE_MAX_ENTRIES);
+    findings.push(`Workspace root entries (${entries.length}): ${entries.slice(0, 12).join(', ') || '(empty)'}${entries.length > 12 ? ', ...' : ''}`);
+  } catch {
+    return {
+      status: 'not_required',
+      rationale: 'Workspace directory could not be read for exploration.',
+      findings: [],
+      files_inspected: [],
+      recorded_at: recordedAt
+    };
+  }
+
+  for (const relPath of EXPLORE_CANDIDATE_FILES) {
+    if (filesInspected.length >= EXPLORE_MAX_FILES) break;
+    const absPath = path.join(projectPath, relPath);
+    try {
+      const stat = fs.lstatSync(absPath);
+      if (stat.isSymbolicLink() || !stat.isFile()) continue;
+      filesInspected.push(relPath);
+      if (relPath === 'package.json') {
+        const raw = fs.readFileSync(absPath, 'utf8');
+        const pkg = JSON.parse(raw) as {
+          name?: string;
+          scripts?: Record<string, string>;
+          dependencies?: Record<string, string>;
+          devDependencies?: Record<string, string>;
+        };
+        const pkgName = typeof pkg.name === 'string' && pkg.name ? pkg.name : '(unnamed)';
+        const scriptNames = pkg.scripts && typeof pkg.scripts === 'object' ? Object.keys(pkg.scripts).slice(0, 8) : [];
+        const depNames = [
+          ...Object.keys(pkg.dependencies && typeof pkg.dependencies === 'object' ? pkg.dependencies : {}),
+          ...Object.keys(pkg.devDependencies && typeof pkg.devDependencies === 'object' ? pkg.devDependencies : {})
+        ].slice(0, 8);
+        findings.push(
+          `package.json: name=${pkgName}${scriptNames.length ? `, scripts=[${scriptNames.join(', ')}]` : ''}${depNames.length ? `, deps=[${depNames.join(', ')}]` : ''}`
+        );
+      } else {
+        findings.push(`Detected ${relPath} (${stat.size} bytes)`);
+      }
+    } catch {
+      // Skip unreadable or invalid files in read-only exploration
+    }
+  }
+
+  return {
+    status: 'explored',
+    rationale: 'Bounded read-only inspection of workspace root, manifest, and entry points.',
+    findings,
+    files_inspected: filesInspected,
+    recorded_at: recordedAt
+  };
+}
+
+function _preserveStringArrayField(target: Record<string, unknown>, key: string, candidate: unknown): void {
+  if (Array.isArray(target[key]) && (target[key] as unknown[]).length > 0) return;
+  if (Array.isArray(candidate) && candidate.length > 0) {
+    target[key] = candidate.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()));
+  }
+}
 
 export async function classifyNode(state: ClassifyNodeState, config?: ClassifyNodeConfig): Promise<Record<string, unknown>> {
   const taskDir = state.taskDir || '';
@@ -137,6 +233,58 @@ export async function classifyNode(state: ClassifyNodeState, config?: ClassifyNo
   }
 
   const advisorStatus: Record<string, unknown> = taskDir ? (workflowCommon.loadWorkflowStatus(taskDir) || state.status || {}) : (state.status || {});
+  _preserveStringArrayField(advisorStatus, 'routed_skills', state.routedSkills ?? state.routed_skills);
+  _preserveStringArrayField(advisorStatus, 'selected_skills', state.selectedSkills ?? state.selected_skills);
+  _preserveStringArrayField(advisorStatus, 'active_skills', state.activeSkills ?? state.active_skills);
+
+  const resolvedIntent = isFastTrack ? 'fast_track' : (isPentest ? 'pentest' : 'full_sdlc');
+  const existingAgent = [advisorStatus.selected_agent, advisorStatus.assigned_agent]
+    .find((a): a is string => typeof a === 'string' && Boolean(a.trim()) && !['sannin', 'auto'].includes(a.trim().toLowerCase()));
+  let triageLeadAgent = existingAgent || (isPentest ? 'akatsuki' : (isFastTrack ? 'sannin' : ''));
+  if (!triageLeadAgent && typeof routeByKeywordsWithPrompt === 'function' && prompt) {
+    try {
+      const routed = routeByKeywordsWithPrompt(taskDir || null, prompt);
+      triageLeadAgent = routed.startsWith('mcp_') ? routed.substring(4) : routed;
+    } catch {
+      triageLeadAgent = 'anbu';
+    }
+  }
+  if (!triageLeadAgent) triageLeadAgent = 'anbu';
+
+  advisorStatus.triage = {
+    intent: resolvedIntent,
+    track,
+    risk: isPentest ? 'high' : (isFastTrack ? 'low' : 'medium'),
+    lead_agent: triageLeadAgent,
+    scope: parsedCmd.cleanPrompt ? parsedCmd.cleanPrompt.slice(0, 140) : track,
+    dor_ready: typeof advisorStatus.dor_ready === 'boolean' ? advisorStatus.dor_ready : true,
+    recorded_at: new Date().toISOString()
+  };
+
+  if (!isFastTrack) {
+    const projectPath = String(state.projectPath || advisorStatus.project_path || '').trim();
+    const explorationDisabled = advisorStatus.exploration_required === false || state.skipExploration === true;
+    if (explorationDisabled) {
+      advisorStatus.exploration = {
+        status: 'not_required',
+        rationale: 'Marked unnecessary by triage.',
+        findings: [],
+        files_inspected: [],
+        recorded_at: new Date().toISOString()
+      };
+    } else if (!projectPath || !fs.existsSync(projectPath) || !fs.statSync(projectPath).isDirectory()) {
+      advisorStatus.exploration = {
+        status: 'not_required',
+        rationale: 'No valid workspace directory available for exploration.',
+        findings: [],
+        files_inspected: [],
+        recorded_at: new Date().toISOString()
+      };
+    } else {
+      advisorStatus.exploration = _exploreWorkspaceReadOnly(projectPath);
+    }
+  }
+
   const advisorSupervisor = advisorMonitor.initAdvisorSessionSupervisor({
     client: state.client || (advisorStatus.client as string), status: advisorStatus, goal: prompt, todos: ((advisorStatus.tasks as AdvisorSteeringMod.TodoItemLike[]) || [])
   });
@@ -150,7 +298,8 @@ export async function classifyNode(state: ClassifyNodeState, config?: ClassifyNo
 
   const payload = {
     threadId,
-    intent: isFastTrack ? 'fast_track' : (isPentest ? 'pentest' : 'full_sdlc'),
+    status: advisorStatus,
+    intent: resolvedIntent,
     invocationMode: parsedCmd.invocationMode,
     isFastTrack,
     phase: isFastTrack ? 'fast_track' : 'plan',

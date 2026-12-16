@@ -3,14 +3,14 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
-import { saveWorkflowStatus, cleanupTransientScratchFiles, loadWorkflowStatus } from './workflow_common';
+import { saveWorkflowStatus, cleanupTransientScratchFiles, cleanupCompletedTaskArtifacts, loadWorkflowStatus } from './workflow_common';
 import { extractModifiedFiles, formatTaskSummary } from './workflow_completion_helpers';
 import todoSync = require('./todo_walkthrough_sync');
 const { syncTodoAndWalkthrough } = todoSync;
 import { buildPickerBinding, type HitlGatePrompt, type PickerOption } from './hitl_picker';
 import { slicePreservingHeadMiddleTail, getConfigValue, swallow, contextCompaction } from '@konoha/kernel';
 const { resolveDynamicInputQuota, captureLangGraphCompactionState } = contextCompaction;
-import { writeWorkspacePlanFile } from './workspace_plan';
+import { writeWorkspacePlanFile, computePromptHash } from './workspace_plan';
 import {
   PLAN_ARTIFACT_NAME, GATE1_COMPACT_PLAN_THRESHOLD,
   resolveGate1Plan, buildPlanSections, buildGate1MessagePlanBody,
@@ -603,7 +603,14 @@ function applyGate1Choice(
     status.plan_approved = true;
     status.hitl_gate = null;
     status.phase = 'execute';
-    status.gate_verdict = { gate: 'gate_1', action: 'approve', choice: '1. Compact and approve', decided_at: new Date().toISOString() };
+    const approvedAt = new Date().toISOString();
+    status.approved_plan_revision = {
+      revision: (typeof status.plan_rejected_count === 'number' ? status.plan_rejected_count : 0) + 1,
+      plan_hash: computePromptHash(status.plan || ''),
+      approved_at: approvedAt,
+      task_id: rootTaskId
+    };
+    status.gate_verdict = { gate: 'gate_1', action: 'approve', choice: '1. Compact and approve', decided_at: approvedAt };
     const compaction = compactPostApprovalContext(resolvedTaskDir, status);
     const syncBundle = syncTodoAndWalkthrough(status, { taskDir: resolvedTaskDir });
     try {
@@ -666,6 +673,7 @@ function applyGate2Choice(
       contractStore.recordContract({ task_id: rootId, record_type: 'gate2_verdict', payload: { verdict: 'signed_off', choice: choiceObj.raw || '1. Compact and approve' } });
     } catch (err) { _recordGateSyncWarning(status, 'gate2_approve', err); }
     cleanupTransientScratchFiles(resolvedTaskDir, status);
+    cleanupCompletedTaskArtifacts(resolvedTaskDir, status);
     saveWorkflowStatus(resolvedTaskDir, status);
     return { ok: true, status, nextPhase: 'done', signed_off: true };
   }
