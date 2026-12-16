@@ -143,7 +143,7 @@ runs:
         exit 1
 
     - name: Install Playwright browsers (Windows/macOS)
-      if: runner.os != 'Linux' && steps.playwright-cache.outputs.cache-hit != 'true'
+      if: runner.os != 'Linux'
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       env:
         PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright

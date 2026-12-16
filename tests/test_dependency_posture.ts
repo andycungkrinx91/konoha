@@ -517,7 +517,90 @@ assertCopyleftAllowlisted();
       nodeFs.rmSync = origRmSync;
     }
 
-    console.log('  ok   postinstall_sanitize unit tests (owned scope, ancestor/symlink isolation, error reporting)');
+    // (d) npm-hoisted Konoha dependencies under <host>/node_modules are cleaned only when
+    //     <host>/package.json does not declare them (and never via external symlinks or invalid JSON).
+    const hostDeclaredDir = path.join(tmpSanitize, 'host_declared');
+    const hostDeclaredKonoha = path.join(hostDeclaredDir, 'node_modules', 'konoha-mcp');
+    const hostDeclaredPwCoreBin = path.join(hostDeclaredDir, 'node_modules', 'playwright-core', 'bin');
+    fs.mkdirSync(hostDeclaredKonoha, { recursive: true });
+    fs.mkdirSync(hostDeclaredPwCoreBin, { recursive: true });
+    fs.writeFileSync(
+      path.join(hostDeclaredDir, 'package.json'),
+      JSON.stringify({ name: 'host-declared', version: '1.0.0', dependencies: { 'playwright-core': '^1.0.0' } })
+    );
+    fs.writeFileSync(path.join(hostDeclaredKonoha, 'package.json'), '{"name":"konoha-mcp"}');
+    fs.writeFileSync(path.join(hostDeclaredDir, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(hostDeclaredPwCoreBin, 'reinstall_msedge_stable_win.ps1'), 'host-owned-ps1');
+
+    const hostDeclaredRes = sanitizeInstalledDependencies(hostDeclaredKonoha);
+    assert.deepStrictEqual(hostDeclaredRes.removed, [], 'must not touch hoisted playwright-core when host declares playwright-core');
+    assert.ok(
+      fs.existsSync(path.join(hostDeclaredPwCoreBin, 'reinstall_msedge_stable_win.ps1')),
+      'host-declared playwright-core ps1 must remain untouched'
+    );
+
+    const hostPlaywrightDeclaredDir = path.join(tmpSanitize, 'host_pw_declared');
+    const hostPlaywrightKonoha = path.join(hostPlaywrightDeclaredDir, 'node_modules', 'konoha-mcp');
+    const hostPlaywrightPwCoreBin = path.join(hostPlaywrightDeclaredDir, 'node_modules', 'playwright-core', 'bin');
+    fs.mkdirSync(hostPlaywrightKonoha, { recursive: true });
+    fs.mkdirSync(hostPlaywrightPwCoreBin, { recursive: true });
+    fs.writeFileSync(
+      path.join(hostPlaywrightDeclaredDir, 'package.json'),
+      JSON.stringify({ name: 'host-pw-declared', version: '1.0.0', devDependencies: { playwright: '^1.50.0' } })
+    );
+    fs.writeFileSync(path.join(hostPlaywrightKonoha, 'package.json'), '{"name":"konoha-mcp"}');
+    fs.writeFileSync(path.join(hostPlaywrightDeclaredDir, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(hostPlaywrightPwCoreBin, 'reinstall_msedge_beta_win.ps1'), 'host-pw-owned-ps1');
+
+    const hostPwRes = sanitizeInstalledDependencies(hostPlaywrightKonoha);
+    assert.deepStrictEqual(hostPwRes.removed, [], 'must not touch hoisted playwright-core when host declares playwright');
+    assert.ok(
+      fs.existsSync(path.join(hostPlaywrightPwCoreBin, 'reinstall_msedge_beta_win.ps1')),
+      'host-declared playwright transitive playwright-core ps1 must remain untouched'
+    );
+
+    const hostBadJsonDir = path.join(tmpSanitize, 'host_bad_json');
+    const hostBadJsonKonoha = path.join(hostBadJsonDir, 'node_modules', 'konoha-mcp');
+    const hostBadJsonPwCoreBin = path.join(hostBadJsonDir, 'node_modules', 'playwright-core', 'bin');
+    fs.mkdirSync(hostBadJsonKonoha, { recursive: true });
+    fs.mkdirSync(hostBadJsonPwCoreBin, { recursive: true });
+    fs.writeFileSync(path.join(hostBadJsonDir, 'package.json'), '{invalid-json');
+    fs.writeFileSync(path.join(hostBadJsonKonoha, 'package.json'), '{"name":"konoha-mcp"}');
+    fs.writeFileSync(path.join(hostBadJsonDir, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(hostBadJsonPwCoreBin, 'reinstall_msedge_dev_win.ps1'), 'unverified-host-ps1');
+
+    const hostBadJsonRes = sanitizeInstalledDependencies(hostBadJsonKonoha);
+    assert.deepStrictEqual(hostBadJsonRes.removed, [], 'must abort hoisted cleanup safely on invalid host package.json');
+    assert.ok(fs.existsSync(path.join(hostBadJsonPwCoreBin, 'reinstall_msedge_dev_win.ps1')));
+
+    const hostHoistedDir = path.join(tmpSanitize, 'host_hoisted');
+    const hostHoistedKonoha = path.join(hostHoistedDir, 'node_modules', 'konoha-mcp');
+    const hostHoistedPwCoreBin = path.join(hostHoistedDir, 'node_modules', 'playwright-core', 'bin');
+    fs.mkdirSync(hostHoistedKonoha, { recursive: true });
+    fs.mkdirSync(hostHoistedPwCoreBin, { recursive: true });
+    fs.writeFileSync(
+      path.join(hostHoistedDir, 'package.json'),
+      JSON.stringify({ name: 'host-consumer', version: '1.0.0', dependencies: { 'konoha-mcp': '1.0.0' } })
+    );
+    fs.writeFileSync(path.join(hostHoistedKonoha, 'package.json'), '{"name":"konoha-mcp"}');
+    fs.writeFileSync(path.join(hostHoistedDir, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(hostHoistedPwCoreBin, 'reinstall_msedge_beta_win.ps1'), 'hoisted-ps1');
+    fs.writeFileSync(path.join(hostHoistedPwCoreBin, 'reinstall_msedge_dev_win.ps1'), 'hoisted-ps1');
+    fs.writeFileSync(path.join(hostHoistedPwCoreBin, 'reinstall_msedge_stable_win.ps1'), 'hoisted-ps1');
+    fs.writeFileSync(path.join(hostHoistedPwCoreBin, 'keep.js'), '// keep');
+
+    const hostHoistedRes = sanitizeInstalledDependencies(hostHoistedKonoha);
+    assert.strictEqual(
+      hostHoistedRes.removed.length,
+      3,
+      `expected 3 removed hoisted ps1 scripts, got ${hostHoistedRes.removed.length}`
+    );
+    assert.ok(!fs.existsSync(path.join(hostHoistedPwCoreBin, 'reinstall_msedge_beta_win.ps1')));
+    assert.ok(!fs.existsSync(path.join(hostHoistedPwCoreBin, 'reinstall_msedge_dev_win.ps1')));
+    assert.ok(!fs.existsSync(path.join(hostHoistedPwCoreBin, 'reinstall_msedge_stable_win.ps1')));
+    assert.ok(fs.existsSync(path.join(hostHoistedPwCoreBin, 'keep.js')));
+
+    console.log('  ok   postinstall_sanitize unit tests (owned scope, hoisted npm scope, ancestor/symlink isolation, error reporting)');
   } finally {
     fs.rmSync(tmpSanitize, { recursive: true, force: true });
   }

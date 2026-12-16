@@ -38,6 +38,42 @@ function isStrictlyInside(targetPath: string, rootPath: string): boolean {
   return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
+const HOST_DEPENDENCY_FIELDS = [
+  'dependencies',
+  'devDependencies',
+  'optionalDependencies',
+  'peerDependencies'
+] as const;
+
+function hostProjectDeclaresPackage(hostProjectDir: string, pkgName: string): boolean {
+  const hostPkgJsonPath = path.join(hostProjectDir, 'package.json');
+  if (!fs.lstatSync(hostPkgJsonPath, { throwIfNoEntry: false })) {
+    return false;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(hostPkgJsonPath, 'utf8'));
+  } catch {
+    return true;
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return true;
+  }
+
+  const manifest = parsed as Record<string, unknown>;
+  for (const field of HOST_DEPENDENCY_FIELDS) {
+    const depMap = manifest[field];
+    if (!depMap || typeof depMap !== 'object' || Array.isArray(depMap)) continue;
+    if (Object.prototype.hasOwnProperty.call(depMap, pkgName)) return true;
+    if (pkgName === 'playwright-core' && Object.prototype.hasOwnProperty.call(depMap, 'playwright')) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function collectPackageDirs(rootDir: string, pkgName: string): string[] {
   const resolvedRoot = path.resolve(rootDir);
   if (!fs.existsSync(resolvedRoot)) return [];
@@ -46,19 +82,22 @@ function collectPackageDirs(rootDir: string, pkgName: string): string[] {
   const seen = new Set<string>();
   const dirs: string[] = [];
 
-  const addIfPresent = (candidate: string | null) => {
+  const addIfPresent = (candidate: string | null, boundaryRealpath: string) => {
     if (!candidate || !fs.existsSync(candidate)) return;
     const canonical = fs.realpathSync(candidate);
-    if (!isStrictlyInside(canonical, rootRealpath)) return;
+    if (!isStrictlyInside(canonical, boundaryRealpath)) return;
     if (!seen.has(canonical)) {
       seen.add(canonical);
       dirs.push(canonical);
     }
   };
 
-  addIfPresent(path.join(resolvedRoot, 'node_modules', pkgName));
+  addIfPresent(path.join(resolvedRoot, 'node_modules', pkgName), rootRealpath);
   if (pkgName === 'playwright-core') {
-    addIfPresent(path.join(resolvedRoot, 'node_modules', 'playwright', 'node_modules', 'playwright-core'));
+    addIfPresent(
+      path.join(resolvedRoot, 'node_modules', 'playwright', 'node_modules', 'playwright-core'),
+      rootRealpath
+    );
   }
 
   const searchPaths = [resolvedRoot];
@@ -71,7 +110,26 @@ function collectPackageDirs(rootDir: string, pkgName: string): string[] {
       }
     }
   }
-  addIfPresent(tryResolvePackageDir(pkgName, searchPaths));
+  addIfPresent(tryResolvePackageDir(pkgName, searchPaths), rootRealpath);
+
+  const parentNodeModules = path.dirname(resolvedRoot);
+  if (
+    path.basename(parentNodeModules) === 'node_modules' &&
+    path.basename(resolvedRoot) === 'konoha-mcp' &&
+    fs.existsSync(parentNodeModules)
+  ) {
+    const hostProjectDir = path.dirname(parentNodeModules);
+    if (!hostProjectDeclaresPackage(hostProjectDir, pkgName)) {
+      const parentNodeModulesReal = fs.realpathSync(parentNodeModules);
+      addIfPresent(path.join(parentNodeModules, pkgName), parentNodeModulesReal);
+      if (pkgName === 'playwright-core') {
+        addIfPresent(
+          path.join(parentNodeModules, 'playwright', 'node_modules', 'playwright-core'),
+          parentNodeModulesReal
+        );
+      }
+    }
+  }
 
   return dirs;
 }
