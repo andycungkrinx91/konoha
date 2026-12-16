@@ -4,7 +4,7 @@ import type { DoctorContext } from '../lib/cli_types.js';
 
 const fs = require('fs');
 const path = require('path');
-const { fileExists, ensureDir, swallow, isSamePath, detectCudaCapability } = require('@konoha/kernel');
+const { fileExists, ensureDir, swallow, isSamePath, getRuntimeStatus } = require('@konoha/kernel');
 const { copyFile } = require('../lib/prompt');
 const {
   PROJECT_ROOT,
@@ -409,13 +409,17 @@ function testServerMcpSmoke(context: DoctorContext): void {
 
 function checkOnnxComputeMode(context: DoctorContext): void {
   try {
-    const info = detectCudaCapability();
-    const detail = info.mode === 'cuda'
-      ? `CUDA (${info.gpuName || 'NVIDIA GPU'}${info.cudaVersion ? `, CUDA ${info.cudaVersion}` : ''})`
-      : `CPU (bundled ONNX Runtime; ${info.reason})`;
+    const status = getRuntimeStatus() as {
+      semanticStatus?: string;
+      executionProvider?: { selected?: string | null } | null;
+      reason?: string;
+    };
+    const provider = status.executionProvider?.selected || 'cpu (lazy runtime selection)';
+    const semanticStatus = status.semanticStatus || 'unknown';
+    const detail = `semantic=${semanticStatus}, executionProvider=${provider}${status.reason ? ` (${status.reason})` : ''}`;
     context.record('ONNX Compute Mode', 'HEALTHY', detail);
   } catch (err) {
-    context.record('ONNX Compute Mode', 'WARN', `Detection skipped: ${messageOf(err)}`);
+    context.record('ONNX Compute Mode', 'WARN', `Runtime status check skipped: ${messageOf(err)}`);
   }
 }
 

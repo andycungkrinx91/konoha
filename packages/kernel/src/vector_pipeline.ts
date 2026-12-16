@@ -36,10 +36,17 @@ export const _EMBED_CACHE = new Map<string, Float32Array>();
 const _RERANK_CACHE = new Map<string, number>();
 const _SESSION_QUEUES = new Map<string, Promise<unknown>>();
 
+interface HfOnnxBackendLike {
+  getSupportedDevices?: () => unknown;
+}
 interface HfEnvLike {
   cacheDir: string | null | undefined;
   allowRemoteModels: boolean;
   allowLocalModels?: boolean;
+  backends?: {
+    onnx?: HfOnnxBackendLike;
+    [key: string]: unknown;
+  };
   [key: string]: unknown;
 }
 interface DisposableTensor {
@@ -82,6 +89,17 @@ export interface RerankDocInput {
   [key: string]: unknown;
 }
 export interface EmbedMiss { cacheKey: string; norm: string; indices: number[]; }
+export interface ExecutionProviderFallback {
+  device: string;
+  stage: 'init' | 'inference';
+  error: string;
+}
+export interface ExecutionProviderStatus {
+  selected: string | null;
+  supportedDevices: string[] | null;
+  attempted: string[];
+  fallbackReasons: ExecutionProviderFallback[];
+}
 
 let _tfModulePromise: Promise<TransformersModuleLike> | null = null;
 let _defaultCacheDir: string | null | undefined;
@@ -91,6 +109,10 @@ let _rerankPipelinePromise: Promise<ModelSession | null> | null = null;
 let _embedLoaded = false;
 let _rerankLoaded = false;
 let _moduleLoadError: string | null = null;
+let _resolvedDevice: string | null = null;
+let _supportedDevices: string[] | null = null;
+let _providerAttempts: string[] = [];
+let _providerFallbacks: ExecutionProviderFallback[] = [];
 
 export class EmbeddingRuntimeUnavailableError extends Error {
   readonly code = 'EMBEDDING_RUNTIME_UNAVAILABLE';
@@ -170,6 +192,78 @@ async function _disposePipeline(resolved: ModelSession | null | undefined): Prom
   try { await resolved.model.dispose(); } catch (err) { swallow(err, 'vector_pipeline#disposePipeline'); }
 }
 
+function _discoverSupportedDevices(mod: TransformersModuleLike): string[] {
+  let rawDevices: unknown;
+  try {
+    rawDevices = mod.env?.backends?.onnx?.getSupportedDevices?.();
+  } catch (err) {
+    swallow(err, 'vector_pipeline#getSupportedDevices');
+    return ['cpu'];
+  }
+  if (!Array.isArray(rawDevices)) return ['cpu'];
+  const cleaned: string[] = [];
+  for (const item of rawDevices) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (trimmed && !cleaned.includes(trimmed)) cleaned.push(trimmed);
+  }
+  return cleaned.length > 0 ? cleaned : ['cpu'];
+}
+
+function _buildExecutionProviderCandidates(supportedDevices: readonly string[], cachedDevice: string | null): string[] {
+  const base: string[] = [];
+  for (const raw of supportedDevices) {
+    const trimmed = raw.trim();
+    const lower = trimmed.toLowerCase();
+    if (!trimmed || lower === 'cpu' || lower === 'auto' || lower === 'gpu') continue;
+    if (!base.includes(trimmed)) base.push(trimmed);
+  }
+  base.push('cpu');
+  if (cachedDevice && cachedDevice.trim()) {
+    const cached = cachedDevice.trim();
+    return [cached, ...base.filter((c) => c !== cached)];
+  }
+  return base;
+}
+
+async function _probeInitializedModel(
+  kind: 'embed' | 'rerank',
+  tokenizer: ModelSession['tokenizer'],
+  model: ModelSession['model']
+): Promise<void> {
+  let probeInputs: Record<string, unknown> | null = null;
+  let probeOut: Record<string, unknown> | null = null;
+  try {
+    if (kind === 'embed') {
+      probeInputs = tokenizer(['konoha provider probe'], {
+        padding: true,
+        truncation: true,
+        max_length: DEFAULT_EMBED_MAX_LENGTH
+      });
+      probeOut = await model(probeInputs);
+      const hidden = probeOut && (probeOut.last_hidden_state as DisposableTensor | undefined);
+      if (!hidden || typeof hidden.slice !== 'function') {
+        throw new EmbeddingRuntimeUnavailableError('Unexpected ONNX output tensor during embed provider probe.');
+      }
+    } else {
+      probeInputs = tokenizer(['konoha'], {
+        text_pair: ['probe'],
+        padding: true,
+        truncation: true,
+        max_length: DEFAULT_RERANK_MAX_LENGTH
+      });
+      probeOut = await model(probeInputs);
+      const logitTensor = probeOut && (probeOut.logits as DisposableTensor | undefined);
+      if (!logitTensor || !logitTensor.data) {
+        throw new EmbeddingRuntimeUnavailableError('Unexpected ONNX output tensor during rerank provider probe.');
+      }
+    }
+  } finally {
+    _disposeTensorMap(probeOut);
+    _disposeTensorMap(probeInputs);
+  }
+}
+
 async function _initModelPair(kind: 'embed' | 'rerank', repo: string, modelKey: string): Promise<ModelSession> {
   const { mod } = await _loadTransformersModule();
   const AutoTokenizer = mod.AutoTokenizer;
@@ -190,23 +284,61 @@ async function _initModelPair(kind: 'embed' | 'rerank', repo: string, modelKey: 
   mod.env.allowRemoteModels = false;
   if (resolved.cacheDir) mod.env.cacheDir = resolved.cacheDir;
   const tokenizer = await AutoTokenizer.from_pretrained(resolved.modelRef, { local_files_only: true });
-  const model = await ModelClass.from_pretrained(resolved.modelRef, {
-    dtype: 'q8',
-    local_files_only: true,
-    session_options: {
-      intraOpNumThreads: embedThreadCount(),
-      interOpNumThreads: 1,
-      extra: { session: { intra_op: { allow_spinning: '0' } } }
+
+  if (_supportedDevices === null) {
+    _supportedDevices = _discoverSupportedDevices(mod);
+  }
+  const candidates = _buildExecutionProviderCandidates(_supportedDevices, _resolvedDevice);
+  let lastErr: unknown = null;
+  for (const candidate of candidates) {
+    if (!_providerAttempts.includes(candidate)) _providerAttempts.push(candidate);
+    let model: ModelSession['model'] | null = null;
+    try {
+      model = await ModelClass.from_pretrained(resolved.modelRef, {
+        device: candidate,
+        dtype: 'q8',
+        local_files_only: true,
+        session_options: {
+          intraOpNumThreads: embedThreadCount(),
+          interOpNumThreads: 1,
+          extra: { session: { intra_op: { allow_spinning: '0' } } }
+        }
+      });
+    } catch (err) {
+      lastErr = err;
+      if (_resolvedDevice === candidate) _resolvedDevice = null;
+      const msg = err instanceof Error ? err.message : String(err || '');
+      _providerFallbacks.push({ device: candidate, stage: 'init', error: msg });
+      continue;
     }
-  });
-  if (kind === 'embed') _embedLoaded = true;
-  else _rerankLoaded = true;
-  return {
-    tokenizer, model, repo, cacheDir: resolved.cacheDir,
-    resolvedCacheDir: resolved.cacheDir,
-    cacheLayout: resolved.layout,
-    offline: true
-  };
+
+    try {
+      await _probeInitializedModel(kind, tokenizer, model);
+    } catch (err) {
+      lastErr = err;
+      if (_resolvedDevice === candidate) _resolvedDevice = null;
+      const msg = err instanceof Error ? err.message : String(err || '');
+      _providerFallbacks.push({ device: candidate, stage: 'inference', error: msg });
+      if (model && typeof model.dispose === 'function') {
+        try { await model.dispose(); } catch (disposeErr) { swallow(disposeErr, 'vector_pipeline#disposeFailedProbeModel'); }
+      }
+      continue;
+    }
+
+    _resolvedDevice = candidate;
+    if (kind === 'embed') _embedLoaded = true;
+    else _rerankLoaded = true;
+    return {
+      tokenizer, model, repo, cacheDir: resolved.cacheDir,
+      resolvedCacheDir: resolved.cacheDir,
+      cacheLayout: resolved.layout,
+      offline: true
+    };
+  }
+
+  const errMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || 'all execution providers failed');
+  if (lastErr instanceof EmbeddingRuntimeUnavailableError) throw lastErr;
+  throw new EmbeddingRuntimeUnavailableError(`Failed to initialize ${kind} model '${repo}' on any ONNX execution provider: ${errMsg}`, lastErr);
 }
 
 function _getOrInitPipeline(
@@ -280,6 +412,12 @@ export function getRuntimeStatus(): Record<string, unknown> {
     enabled, available, semanticStatus, backend: '@huggingface/transformers', offline, cacheDir,
     embedModel: { repo: EMBED_MODEL_REPO, loaded: _embedLoaded, cached: embedCached, cacheLayout: embedLocation ? embedLocation.layout : null },
     rerankModel: { repo: RERANK_MODEL_REPO, loaded: _rerankLoaded, cached: rerankCached, cacheLayout: rerankLocation ? rerankLocation.layout : null },
+    executionProvider: {
+      selected: _resolvedDevice,
+      supportedDevices: _supportedDevices ? [..._supportedDevices] : null,
+      attempted: [..._providerAttempts],
+      fallbackReasons: _providerFallbacks.map((entry) => ({ ...entry }))
+    },
     reason
   };
 }
@@ -683,9 +821,23 @@ export function setEmbedPipelineForTest(session: ModelSession | null): void {
   _embedLoaded = Boolean(session);
 }
 
+export function setTransformersModuleForTest(mod: TransformersModuleLike | null): void {
+  _tfModulePromise = mod ? Promise.resolve(mod) : null;
+  _moduleLoadError = null;
+}
+
+export function resetExecutionProviderStateForTests(): void {
+  _resolvedDevice = null;
+  _supportedDevices = null;
+  _providerAttempts = [];
+  _providerFallbacks = [];
+}
+
 export async function resetPipelinesForTest(): Promise<void> {
   _moduleLoadError = null;
+  _tfModulePromise = null;
   _RERANK_CACHE.clear();
+  resetExecutionProviderStateForTests();
   await disposePipelines(2000);
 }
 

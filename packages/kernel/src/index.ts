@@ -599,7 +599,6 @@ export { DISK_WRITE_COALESCE_MS, HANDOFF_RETENTION_MS, LIVE_ACTIVE_TTL_MS, LIVE_
 export { pidAlive, readPidFile, startDaemonOrphanGuard, startStdioOrphanGuard } from './mcp_orphan_guard.js';
 export { MAX_HTTP_RESPONSE_BYTES, MAX_SSRF_REDIRECT_HOPS, classifyIpAddress, createSsrfSafeLookup, httpGetWithSsrfProtection, isLoopbackHost, normalizeHostname, validateSafeHttpUrl } from './network_guard.js';
 export { PROBE_TIMEOUT_MS, findCredentialLeaks, parseModelsPayload, probeOpenAiCompatibleEndpoint } from './provider_sources.js';
-export { applyOnnxComputeInstallEnv, detectCudaCapability, forceOnnxCpuInstallEnv, isOnnxCudaPostinstallError } from './onnx_compute.js';
 export { PROVIDER_USAGE_SOURCES, recordProviderUsage } from './provider_usage_logger.js';
 export { checkNodeCandidate, isNodeVersionCompatible, parseNodeVersion, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from './runtime_resolver.js';
 export { AGENTS_DIR, CLAUDE_DIR, CURSOR_DIR, GEMINI_DIR, HOME, KONOHA_DIR, getActiveClient, getActiveSessionId, getMcpContext, getWorkspaceRoot, isIdeInstallationDir, isPathVisible, konohaTmp, normCase, runWithMcpContext, setActiveClient, setActiveSessionId, setWorkspaceRoot } from './runtime_state.js';
@@ -608,7 +607,7 @@ export { CANONICAL_MCP_CLIENTS, detectClientFromEnv, envPointsAtOmpStateDir, map
 export { TOKEN_FILE_NAME, getTokenFilePath, readPersistedTokenAgeMs, readSessionToken } from './session_token.js';
 export { AISLOP_PACKAGE, resolveUvxExecutablePath } from './uvx_runtime.js';
 export { backfillAllEmbeddings, indexSingleSkillChunks } from './vector_backfill.js';
-export { DEFAULT_EMBED_BATCH_SIZE, DEFAULT_EMBED_CHUNK_TIMEOUT_MS, DEFAULT_EMBED_MAX_LENGTH, DEFAULT_RERANK_BATCH_SIZE, DEFAULT_RERANK_MAX_LENGTH, EMBED_DIM, EMBED_MODEL_REPO, EmbedBudgetExceededError, EmbeddingRuntimeUnavailableError, RERANK_MODEL_REPO, _EMBED_CACHE, _MAX_EMBED_CACHE, cosineSimilarity, disposePipelines, embedBatch, embedText, formatCodeForRerank, getBundledModelsDir, getEmbedPipeline, getRerankPipeline, getRuntimeStatus, hasLoadedPipelines, isSemanticCapable, rerank, resetPipelinesForTest } from './vector_pipeline.js';
+export { DEFAULT_EMBED_BATCH_SIZE, DEFAULT_EMBED_CHUNK_TIMEOUT_MS, DEFAULT_EMBED_MAX_LENGTH, DEFAULT_RERANK_BATCH_SIZE, DEFAULT_RERANK_MAX_LENGTH, EMBED_DIM, EMBED_MODEL_REPO, EmbedBudgetExceededError, EmbeddingRuntimeUnavailableError, RERANK_MODEL_REPO, _EMBED_CACHE, _MAX_EMBED_CACHE, cosineSimilarity, disposePipelines, embedBatch, embedText, formatCodeForRerank, getBundledModelsDir, getEmbedPipeline, getRerankPipeline, getRuntimeStatus, hasLoadedPipelines, isSemanticCapable, rerank, resetExecutionProviderStateForTests, resetPipelinesForTest, setEmbedPipelineForTest, setTransformersModuleForTest } from './vector_pipeline.js';
 export { chunkDocument, enableLoadExtensionSafe, enable_load_extension_safe, ensureVectorExtension, findSkillHybrid, findSkillSemantic, getPlatformAssetInfo, getPlatformTag, getVendorDir, initVectorTableIfSupported, isSoulBoundDisciplineSkill, loadVectorExtension, queryExplicitlyTargetsDisciplineSkill, reciprocalRankFusion, scanNearestChunks, searchChunksRAG, searchFtsSkillEntries, searchFtsSkills } from './vector_search.js';
 export { FTS_MULTILINGUAL_SYNONYMS, FTS_STOP_WORDS, extractCoreQueryTokens, extractTokenSet } from './vector_fts.js';
 export type { FtsConnectionLike, FtsScoredSkillEntry } from './vector_fts.js';
@@ -630,8 +629,7 @@ export type { DiscoveredModelEntry, ParsedModelsPayload, ProbeEndpointOptions } 
 export type { ProviderUsageEvent, RecordProviderUsageResult } from './provider_usage_logger.js';
 export type { ParsedNodeVersion, NodeCandidateInfo, ResolveNodeOptions } from './runtime_resolver.js';
 export type { BackfillStatementLike, BackfillConnectionLike, BackfillProgress } from './vector_backfill.js';
-export type { EmbedBatchOptions, RerankOptions, RerankDocInput, EmbedMiss } from './vector_pipeline.js';
-export type { OnnxComputeMode, OnnxDetectionSource, CudaDetectionResult, DetectCudaOptions } from './onnx_compute.js';
+export type { EmbedBatchOptions, RerankOptions, RerankDocInput, EmbedMiss, ExecutionProviderFallback, ExecutionProviderStatus } from './vector_pipeline.js';
 
 // Type aliases for retired host re-export shims.
 export type { SupportedAislopClient, ClientAislopPaths, AislopNormalizedConfig, ResolvedAislopConfig } from './aislop_config.js';

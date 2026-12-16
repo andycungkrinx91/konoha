@@ -2,7 +2,17 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
-import { loadBinLib, IS_WIN, swallow, isSamePath, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord, forceOnnxCpuInstallEnv } from '@konoha/kernel';
+import { loadBinLib, IS_WIN, swallow, isSamePath, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from '@konoha/kernel';
+
+function withOnnxInstallSkipEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return {
+    ...baseEnv,
+    ONNXRUNTIME_NODE_INSTALL: 'skip',
+    npm_config_onnxruntime_node_install: 'skip',
+    ONNXRUNTIME_NODE_INSTALL_CUDA: 'skip',
+    npm_config_onnxruntime_node_install_cuda: 'skip'
+  };
+}
 import { FIXED_INSTALLER_TIMEOUT_MS, FIXED_INSTALLER_TIMEOUT_SECONDS, formatOperationTimeoutHandling, isTimeoutError } from '@konoha/primitives';
 import { pruneStaleRuntimeMirrors, applyPruneToCleanResult } from './deploy_runtime_prune';
 import { sanitizeInstalledDependencies } from './postinstall_sanitize';
@@ -285,7 +295,7 @@ function installRuntimePackageDependencies(destDir: string, silent: boolean, sou
   const isWin = process.platform === 'win32';
   const pnpmCmd = isWin ? 'pnpm.cmd' : 'pnpm';
   const { env: nodeEnv } = resolveCompatibleNodeEnv(process.env);
-  const childEnv = forceOnnxCpuInstallEnv({
+  const childEnv = withOnnxInstallSkipEnv({
     ...nodeEnv, CI: nodeEnv.CI || 'true', npm_config_fetch_timeout: String(FIXED_INSTALLER_TIMEOUT_MS), npm_config_fetch_retries: '5', npm_config_maxsockets: '1', npm_config_network_concurrency: '1'
   });
   const pnpmArgs = ['install', '--prod', '--no-frozen-lockfile', `--fetch-timeout=${FIXED_INSTALLER_TIMEOUT_MS}`, '--network-concurrency=1', '--fetch-retries=5'];
