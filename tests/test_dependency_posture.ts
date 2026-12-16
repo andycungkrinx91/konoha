@@ -415,4 +415,126 @@ assertCopyleftAllowlisted();
   }
 }
 
+{
+  const { sanitizeInstalledDependencies } = require('../dist/src/postinstall_sanitize');
+  const tmpSanitize = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_sanitize_unit_'));
+  try {
+    // (a) Cleans playwright-core (top-level + nested under playwright) and gpt-tokenizer inside rootDir/node_modules.
+    const projectRoot = path.join(tmpSanitize, 'project');
+    const pwCoreTop = path.join(projectRoot, 'node_modules', 'playwright-core');
+    const pwCoreNested = path.join(projectRoot, 'node_modules', 'playwright', 'node_modules', 'playwright-core');
+    const gptTokDir = path.join(projectRoot, 'node_modules', 'gpt-tokenizer');
+
+    fs.mkdirSync(path.join(pwCoreTop, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(pwCoreTop, 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_beta_win.ps1'), 'ps1');
+    fs.writeFileSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_dev_win.ps1'), 'ps1');
+    fs.writeFileSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_stable_win.ps1'), 'ps1');
+    fs.writeFileSync(path.join(pwCoreTop, 'bin', 'keep.js'), '// keep');
+
+    fs.mkdirSync(path.join(pwCoreNested, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(pwCoreNested, 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(pwCoreNested, 'bin', 'reinstall_msedge_stable_win.ps1'), 'ps1');
+
+    fs.mkdirSync(path.join(gptTokDir, 'src', 'scraper'), { recursive: true });
+    fs.writeFileSync(path.join(gptTokDir, 'package.json'), '{"name":"gpt-tokenizer"}');
+    fs.writeFileSync(path.join(gptTokDir, 'src', 'scraper', 'index.js'), 'vm');
+    fs.writeFileSync(path.join(gptTokDir, 'src', 'index.js'), '// keep');
+
+    // (b) Ancestor node_modules and external symlink targets must NEVER be mutated.
+    const ancestorPwCore = path.join(tmpSanitize, 'node_modules', 'playwright-core', 'bin');
+    const ancestorGptTok = path.join(tmpSanitize, 'node_modules', 'gpt-tokenizer', 'src', 'scraper');
+    fs.mkdirSync(ancestorPwCore, { recursive: true });
+    fs.writeFileSync(path.join(tmpSanitize, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(ancestorPwCore, 'reinstall_msedge_stable_win.ps1'), 'ancestor-ps1');
+    fs.mkdirSync(ancestorGptTok, { recursive: true });
+    fs.writeFileSync(path.join(tmpSanitize, 'node_modules', 'gpt-tokenizer', 'package.json'), '{"name":"gpt-tokenizer"}');
+    fs.writeFileSync(path.join(ancestorGptTok, 'index.js'), 'ancestor-vm');
+
+    const externalStore = path.join(tmpSanitize, 'external_store');
+    const externalPwCore = path.join(externalStore, 'playwright-core');
+    const externalGptTok = path.join(externalStore, 'gpt-tokenizer');
+    fs.mkdirSync(path.join(externalPwCore, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(externalPwCore, 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(externalPwCore, 'bin', 'reinstall_msedge_beta_win.ps1'), 'ext-ps1');
+    fs.mkdirSync(path.join(externalGptTok, 'src', 'scraper'), { recursive: true });
+    fs.writeFileSync(path.join(externalGptTok, 'package.json'), '{"name":"gpt-tokenizer"}');
+    fs.writeFileSync(path.join(externalGptTok, 'src', 'scraper', 'index.js'), 'ext-vm');
+
+    const isolatedProject = path.join(tmpSanitize, 'isolated_project');
+    fs.mkdirSync(path.join(isolatedProject, 'node_modules'), { recursive: true });
+    const pwSymlink = path.join(isolatedProject, 'node_modules', 'playwright-core');
+    const gptSymlink = path.join(isolatedProject, 'node_modules', 'gpt-tokenizer');
+    fs.symlinkSync(externalPwCore, pwSymlink, 'junction');
+    fs.symlinkSync(externalGptTok, gptSymlink, 'junction');
+
+    try {
+      const cleanRes = sanitizeInstalledDependencies(projectRoot);
+      assert.strictEqual(cleanRes.removed.length, 5, `expected 5 removed artifacts, got ${cleanRes.removed.length}`);
+      assert.ok(!fs.existsSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_beta_win.ps1')));
+      assert.ok(!fs.existsSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_dev_win.ps1')));
+      assert.ok(!fs.existsSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_stable_win.ps1')));
+      assert.ok(fs.existsSync(path.join(pwCoreTop, 'bin', 'keep.js')));
+      assert.ok(!fs.existsSync(path.join(pwCoreNested, 'bin', 'reinstall_msedge_stable_win.ps1')));
+      assert.ok(!fs.existsSync(path.join(gptTokDir, 'src', 'scraper')));
+      assert.ok(fs.existsSync(path.join(gptTokDir, 'src', 'index.js')));
+
+      const isolatedRes = sanitizeInstalledDependencies(isolatedProject);
+      assert.deepStrictEqual(isolatedRes.removed, [], 'must not remove artifacts outside rootDir');
+      assert.ok(fs.existsSync(path.join(ancestorPwCore, 'reinstall_msedge_stable_win.ps1')), 'ancestor playwright-core must remain untouched');
+      assert.ok(fs.existsSync(path.join(ancestorGptTok, 'index.js')), 'ancestor gpt-tokenizer must remain untouched');
+      assert.ok(fs.existsSync(path.join(externalPwCore, 'bin', 'reinstall_msedge_beta_win.ps1')), 'external symlink target playwright-core must remain untouched');
+      assert.ok(fs.existsSync(path.join(externalGptTok, 'src', 'scraper', 'index.js')), 'external symlink target gpt-tokenizer must remain untouched');
+    } finally {
+      for (const link of [pwSymlink, gptSymlink]) {
+        if (fs.lstatSync(link, { throwIfNoEntry: false })) fs.rmSync(link, { force: true });
+      }
+    }
+
+    // (c) Removal failures must surface as a thrown Error, never swallowed.
+    const roProject = path.join(tmpSanitize, 'ro_project');
+    const roBin = path.join(roProject, 'node_modules', 'playwright-core', 'bin');
+    const roTarget = path.join(roBin, 'reinstall_msedge_beta_win.ps1');
+    fs.mkdirSync(roBin, { recursive: true });
+    fs.writeFileSync(path.join(roProject, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(roTarget, 'locked-ps1');
+
+    const isNonRootPosix = process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() !== 0;
+    if (isNonRootPosix) {
+      fs.chmodSync(roBin, 0o555);
+      try {
+        assert.throws(
+          () => sanitizeInstalledDependencies(roProject),
+          (err: unknown) => err instanceof Error && err.message.includes('reinstall_msedge_beta_win.ps1'),
+          'sanitizeInstalledDependencies must throw when removal fails'
+        );
+      } finally {
+        fs.chmodSync(roBin, 0o755);
+      }
+    } else {
+      const nodeFs = require('node:fs');
+      const origRmSync = nodeFs.rmSync;
+      nodeFs.rmSync = () => {
+        throw new Error('EACCES: permission denied (simulated)');
+      };
+      try {
+        assert.throws(
+          () => sanitizeInstalledDependencies(roProject),
+          (err: unknown) =>
+            err instanceof Error &&
+            err.message.includes('reinstall_msedge_beta_win.ps1') &&
+            err.message.includes('EACCES: permission denied (simulated)'),
+          'sanitizeInstalledDependencies must throw when rmSync fails'
+        );
+      } finally {
+        nodeFs.rmSync = origRmSync;
+      }
+    }
+
+    console.log('  ok   postinstall_sanitize unit tests (owned scope, ancestor/symlink isolation, error reporting)');
+  } finally {
+    fs.rmSync(tmpSanitize, { recursive: true, force: true });
+  }
+}
+
 console.log('\nAll test_dependency_posture checks passed successfully!');

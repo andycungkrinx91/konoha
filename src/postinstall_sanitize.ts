@@ -33,67 +33,86 @@ function tryResolvePackageDir(pkgName: string, searchPaths: string[]): string | 
   }
 }
 
+function isStrictlyInside(targetPath: string, rootPath: string): boolean {
+  const rel = path.relative(rootPath, targetPath);
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
 function collectPackageDirs(rootDir: string, pkgName: string): string[] {
+  const resolvedRoot = path.resolve(rootDir);
+  if (!fs.existsSync(resolvedRoot)) return [];
+  const rootRealpath = fs.realpathSync(resolvedRoot);
+
   const seen = new Set<string>();
   const dirs: string[] = [];
 
   const addIfPresent = (candidate: string | null) => {
     if (!candidate || !fs.existsSync(candidate)) return;
-    let canonical = path.resolve(candidate);
-    try {
-      canonical = fs.realpathSync(candidate);
-    } catch {
-      // Keep resolved path when realpath fails on broken links.
-    }
+    const canonical = fs.realpathSync(candidate);
+    if (!isStrictlyInside(canonical, rootRealpath)) return;
     if (!seen.has(canonical)) {
       seen.add(canonical);
       dirs.push(canonical);
     }
   };
 
-  let cur = path.resolve(rootDir);
-  while (true) {
-    addIfPresent(path.join(cur, 'node_modules', pkgName));
-    const parent = path.dirname(cur);
-    if (parent === cur) break;
-    cur = parent;
+  addIfPresent(path.join(resolvedRoot, 'node_modules', pkgName));
+  if (pkgName === 'playwright-core') {
+    addIfPresent(path.join(resolvedRoot, 'node_modules', 'playwright', 'node_modules', 'playwright-core'));
   }
 
-  const searchPaths = [path.resolve(rootDir)];
+  const searchPaths = [resolvedRoot];
   if (pkgName === 'playwright-core') {
     const playwrightDir = tryResolvePackageDir('playwright', searchPaths);
-    if (playwrightDir) searchPaths.push(playwrightDir);
+    if (playwrightDir && fs.existsSync(playwrightDir)) {
+      const playwrightReal = fs.realpathSync(playwrightDir);
+      if (isStrictlyInside(playwrightReal, rootRealpath)) {
+        searchPaths.push(playwrightReal);
+      }
+    }
   }
   addIfPresent(tryResolvePackageDir(pkgName, searchPaths));
 
   return dirs;
 }
 
-function removeIfPresent(targetPath: string, removed: string[]): void {
+interface RemovalFailure {
+  targetPath: string;
+  reason: string;
+}
+
+function removeIfPresent(targetPath: string, removed: string[], failures: RemovalFailure[]): void {
   const stat = fs.lstatSync(targetPath, { throwIfNoEntry: false });
   if (!stat) return;
   try {
     fs.rmSync(targetPath, { recursive: true, force: true });
     removed.push(targetPath);
-  } catch {
-    // Best-effort cleanup; do not abort install on read-only package stores.
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    failures.push({ targetPath, reason });
   }
 }
 
 export function sanitizeInstalledDependencies(rootDir?: string): { removed: string[] } {
   const baseRoot = rootDir ? path.resolve(rootDir) : resolveDefaultPackageRoot();
   const removed: string[] = [];
+  const failures: RemovalFailure[] = [];
 
   for (const pwCoreDir of collectPackageDirs(baseRoot, 'playwright-core')) {
     for (const relSegments of PLAYWRIGHT_CORE_REMOVALS) {
-      removeIfPresent(path.join(pwCoreDir, ...relSegments), removed);
+      removeIfPresent(path.join(pwCoreDir, ...relSegments), removed, failures);
     }
   }
 
   for (const gptTokDir of collectPackageDirs(baseRoot, 'gpt-tokenizer')) {
     for (const relSegments of GPT_TOKENIZER_REMOVALS) {
-      removeIfPresent(path.join(gptTokDir, ...relSegments), removed);
+      removeIfPresent(path.join(gptTokDir, ...relSegments), removed, failures);
     }
+  }
+
+  if (failures.length > 0) {
+    const detail = failures.map((f) => `${f.targetPath}: ${f.reason}`).join('; ');
+    throw new Error(`Failed to sanitize installed dependencies: ${detail}`);
   }
 
   return { removed };
