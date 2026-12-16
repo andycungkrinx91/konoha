@@ -437,7 +437,7 @@ function runUpgradeTimeoutBudgets(): void {
   expectNoStrayBudget('install', approved);
   expectNoStrayBudget('deployInstaller', [...approved, 5000]);
   expectNoStrayBudget('runtimeShims', approved);
-  expectNoStrayBudget('mcp', approved);
+  expectNoStrayBudget('mcp', [...approved, 5000]);
 
   const files = [path.join(ROOT, 'bin'), path.join(ROOT, 'src')].flatMap(collectSources);
   const violations: Array<{ file: string; lineNo: number; line: string }> = [];

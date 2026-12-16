@@ -1,12 +1,12 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.36**
+**Version of record: 2.2.37**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.36 |
-| Code reference | `package.json` version `2.2.36` on branch `feat/v2.2.36` (local branch build) |
-| Release | **2.2.36** — 2026-12-15. Release record: [CHANGELOG.md](../CHANGELOG.md). Fixes Gate 1 stale workspace `PLAN.md` prompt-mismatch hijacking, enforces AST source-level dependency boundaries across workspace packages (Fixes #67), and documents inconclusive Socket.dev `v2.2.35` score delta / Quality 96 investigation progress (Related to #70 — live Socket data blocked by HTTP 403), building on `v2.2.35` mandatory severity-based bug triage (Fixes #66) and `v2.2.34` Code Intelligence repository isolation (Fixes #65) |
+| Manual version | 2.2.37 |
+| Code reference | `package.json` version `2.2.37` on branch `feat/v2.2.37` (local branch build) |
+| Release | **2.2.37** — 2026-12-16. Release record: [CHANGELOG.md](../CHANGELOG.md). Closes published-consumer supply-chain parity gaps (Fixes #73) and enforces `ONNXRUNTIME_NODE_INSTALL=skip` / runtime-only ONNX Execution Provider probing (Fixes #74), building on `v2.2.36` Gate 1 stale `PLAN.md` fix and AST layer boundaries (Fixes #67), `v2.2.35` mandatory severity-based bug triage (Fixes #66), and `v2.2.34` Code Intelligence repository isolation (Fixes #65) |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
@@ -19,7 +19,7 @@ bump. Whenever a statement rests on source
 inspection rather than live execution, or when a platform constraint prevented exercising a path directly, the text names
 the exact file, line, and substitute evidence.
 
-This manual documents release 2.2.36. Until `konoha-mcp@2.2.36` is published to npm, the source/branch install path is documented in Section 2.6.
+This manual documents release 2.2.37. Until `konoha-mcp@2.2.37` is published to npm, the source/branch install path is documented in Section 2.6.
 Section 2.6 gives the exact commands.
 
 ## Surfaces and their legend
@@ -1854,7 +1854,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual documents release **2.2.36** (`package.json` version on `feat/v2.2.36`); prior release `konoha-mcp@2.2.35` is on the npm registry. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
+This manual documents release **2.2.37** (`package.json` version on `feat/v2.2.37`); prior release `konoha-mcp@2.2.35` is on the npm registry. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

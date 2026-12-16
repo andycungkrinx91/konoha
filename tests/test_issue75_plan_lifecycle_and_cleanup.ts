@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const { classifyNode } = require('../dist/src/mcp/langgraph/nodes/classify');
 const { planNode } = require('../dist/src/mcp/langgraph/nodes/plan');
@@ -354,7 +355,7 @@ async function runTests(): Promise<void> {
 
     console.log('\nAll test_issue75_plan_lifecycle_and_cleanup tests passed successfully!');
   } finally {
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }
 }
 

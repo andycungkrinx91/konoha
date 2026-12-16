@@ -1,4 +1,4 @@
-# Konoha MCP Security Architecture & Ingress Controls (v2.2.36)
+# Konoha MCP Security Architecture & Ingress Controls (v2.2.37)
 
 ## 1. Overview & Threat Model
 

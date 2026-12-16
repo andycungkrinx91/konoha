@@ -12,6 +12,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const kernel = require('@konoha/kernel');
 
@@ -276,7 +277,7 @@ async function run(): Promise<void> {
     kernel.resetExecutionProviderStateForTests();
     if (prevBundledDir === undefined) delete process.env.KONOHA_BUNDLED_MODELS_DIR;
     else process.env.KONOHA_BUNDLED_MODELS_DIR = prevBundledDir;
-    fs.rmSync(dummyDir, { recursive: true, force: true });
+    rmSyncWithRetry(dummyDir, { recursive: true, force: true });
   }
 }
 

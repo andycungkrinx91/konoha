@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const {
   smokeTestKonohaFilesMcp,
@@ -155,7 +156,7 @@ function testStageDiagnosticsAndCrlfParsing(): void {
     assert.equal(okRes.toolCount, MIN_RUNTIME_MCP_TOOLS);
     assert.equal(typeof okRes.durationMs, 'number');
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
   console.log('  ok   (1) stage-specific diagnostics, CRLF parsing, and timeout cleanup verified');
 }
@@ -187,7 +188,7 @@ function testTimeoutStrategyAndWindowsColdStart(): void {
     assert.equal(coldWinRes.ok, true);
     assert.equal(observedTimeoutMs, 30000, 'Windows probe must pass 30000ms timeout to child');
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
   console.log('  ok   (2) timeout strategy & Windows 30s cold-start verified');
 }
@@ -256,11 +257,11 @@ function testTransientRetryVsPermanentFailure(): void {
         assert.equal(permRes.ok, false);
         assert.equal(permCalls, 1, `permanent failure (${permCase.error}) must fail with zero retries`);
       } finally {
-        fs.rmSync(permDir, { recursive: true, force: true });
+        rmSyncWithRetry(permDir, { recursive: true, force: true });
       }
     }
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
   console.log('  ok   (3) bounded transient retry vs immediate permanent failure verified');
 }
@@ -289,7 +290,7 @@ function testIndependentEntrypointDiagnostics(): void {
     const failureMsg = runtimeMcpBootFailure(tmpDir, { probe: () => res });
     assert.match(String(failureMsg), /^Runtime MCP server failed to boot: Cannot find module '@konoha\/kernel' \(stage: premature_exit\)$/);
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
   console.log('  ok   (4) independent entrypoint diagnostics verified');
 }
@@ -373,7 +374,7 @@ function testCircuitBreakerStateMachine(): void {
     assert.equal(afterCooldown.ok, true);
     assert.equal(afterCooldown.circuitState?.state, 'closed');
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
   console.log('  ok   (5) circuit breaker closed -> open -> half-open -> closed transitions verified');
 }
