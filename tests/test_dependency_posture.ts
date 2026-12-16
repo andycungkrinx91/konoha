@@ -499,36 +499,22 @@ assertCopyleftAllowlisted();
     fs.writeFileSync(path.join(roProject, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
     fs.writeFileSync(roTarget, 'locked-ps1');
 
-    const isNonRootPosix = process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() !== 0;
-    if (isNonRootPosix) {
-      fs.chmodSync(roBin, 0o555);
-      try {
-        assert.throws(
-          () => sanitizeInstalledDependencies(roProject),
-          (err: unknown) => err instanceof Error && err.message.includes('reinstall_msedge_beta_win.ps1'),
-          'sanitizeInstalledDependencies must throw when removal fails'
-        );
-      } finally {
-        fs.chmodSync(roBin, 0o755);
-      }
-    } else {
-      const nodeFs = require('node:fs');
-      const origRmSync = nodeFs.rmSync;
-      nodeFs.rmSync = () => {
-        throw new Error('EACCES: permission denied (simulated)');
-      };
-      try {
-        assert.throws(
-          () => sanitizeInstalledDependencies(roProject),
-          (err: unknown) =>
-            err instanceof Error &&
-            err.message.includes('reinstall_msedge_beta_win.ps1') &&
-            err.message.includes('EACCES: permission denied (simulated)'),
-          'sanitizeInstalledDependencies must throw when rmSync fails'
-        );
-      } finally {
-        nodeFs.rmSync = origRmSync;
-      }
+    const nodeFs = require('node:fs');
+    const origRmSync = nodeFs.rmSync;
+    nodeFs.rmSync = () => {
+      throw new Error('EACCES: permission denied (simulated)');
+    };
+    try {
+      assert.throws(
+        () => sanitizeInstalledDependencies(roProject),
+        (err: unknown) =>
+          err instanceof Error &&
+          err.message.includes('reinstall_msedge_beta_win.ps1') &&
+          err.message.includes('EACCES: permission denied (simulated)'),
+        'sanitizeInstalledDependencies must throw when rmSync fails'
+      );
+    } finally {
+      nodeFs.rmSync = origRmSync;
     }
 
     console.log('  ok   postinstall_sanitize unit tests (owned scope, ancestor/symlink isolation, error reporting)');
