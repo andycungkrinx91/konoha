@@ -139,6 +139,10 @@ try {
   const pnpmBinArg = path.join(tmpBase, 'pnpm-root', 'bin');
   const binDirEnv = upgradePmMod.buildPmSpawnEnv({ PATH: '/usr/bin' }, pnpmBinArg);
   assert.strictEqual(binDirEnv.CI, 'true', 'buildPmSpawnEnv must enable CI=true to prevent interactive pnpm build prompts');
+  assert.strictEqual(binDirEnv.ONNXRUNTIME_NODE_INSTALL, 'skip', 'buildPmSpawnEnv must always set ONNXRUNTIME_NODE_INSTALL=skip');
+  assert.strictEqual(binDirEnv.npm_config_onnxruntime_node_install, 'skip', 'buildPmSpawnEnv must always set npm_config_onnxruntime_node_install=skip');
+  assert.strictEqual(binDirEnv.ONNXRUNTIME_NODE_INSTALL_CUDA, 'skip', 'buildPmSpawnEnv must always set ONNXRUNTIME_NODE_INSTALL_CUDA=skip');
+  assert.strictEqual(binDirEnv.npm_config_onnxruntime_node_install_cuda, 'skip', 'buildPmSpawnEnv must always set npm_config_onnxruntime_node_install_cuda=skip');
   assert.ok(
     String(binDirEnv.PATH || '').startsWith(pnpmBinArg),
     `Expected PATH to lead with ${pnpmBinArg}, got ${binDirEnv.PATH}`
@@ -242,8 +246,12 @@ try {
   const installSh = fs.readFileSync(path.join(ROOT, 'scripts', 'install.sh'), 'utf8');
   const installPs1 = fs.readFileSync(path.join(ROOT, 'scripts', 'install.ps1'), 'utf8');
   assert.ok(installSh.includes('env "CI=true"'), 'install.sh must run pnpm non-interactively with CI=true');
+  assert.ok(installSh.includes('ONNXRUNTIME_NODE_INSTALL=skip'), 'install.sh must always set ONNXRUNTIME_NODE_INSTALL=skip');
+  assert.ok(installSh.includes('npm_config_onnxruntime_node_install=skip'), 'install.sh must always set npm_config_onnxruntime_node_install=skip');
   assert.ok(installSh.includes('--allow-build=onnxruntime-node,protobufjs'), 'install.sh must auto-approve mandatory pnpm >= 10 native builds');
   assert.ok(installPs1.includes("$env:CI = 'true'") || installPs1.includes("else { 'true' }"), 'install.ps1 must set CI=true for pnpm');
+  assert.ok(installPs1.includes("$env:ONNXRUNTIME_NODE_INSTALL = 'skip'"), 'install.ps1 must always set ONNXRUNTIME_NODE_INSTALL=skip');
+  assert.ok(installPs1.includes("$env:npm_config_onnxruntime_node_install = 'skip'"), 'install.ps1 must always set npm_config_onnxruntime_node_install=skip');
   assert.ok(installPs1.includes('--allow-build=onnxruntime-node,protobufjs'), 'install.ps1 must auto-approve mandatory pnpm >= 10 native builds');
   assert.ok(upgradePmMod.PNPM_MANDATORY_ALLOW_BUILDS.includes('onnxruntime-node') && upgradePmMod.PNPM_MANDATORY_ALLOW_BUILDS.includes('protobufjs'));
   const allowBuildArgs = upgradePmMod.appendPnpmAllowBuildFlag(

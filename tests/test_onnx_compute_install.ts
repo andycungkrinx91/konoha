@@ -118,14 +118,19 @@ function run() {
   }
   console.log('  ✓ upgrade_pm automatically retries in CPU mode on NuGet CUDA postinstall ECONNRESET');
 
-  // Installer scripts exist and pass syntax/content validation
+  // Installer scripts exist and enforce ONNXRUNTIME_NODE_INSTALL=skip unconditionally
   const shPath = path.join(ROOT, 'scripts', 'install.sh');
   const psPath = path.join(ROOT, 'scripts', 'install.ps1');
   assert.ok(fs.existsSync(shPath), 'scripts/install.sh must exist');
   assert.ok(fs.existsSync(psPath), 'scripts/install.ps1 must exist');
   const shText = fs.readFileSync(shPath, 'utf8');
-  assert.ok(shText.includes('ONNXRUNTIME_NODE_INSTALL=skip'), 'install.sh must set ONNXRUNTIME_NODE_INSTALL=skip on CPU fallback');
-  assert.ok(shText.includes('nvidia-smi'), 'install.sh must probe nvidia-smi for CUDA detection');
+  const psText = fs.readFileSync(psPath, 'utf8');
+  assert.ok(shText.includes('ONNXRUNTIME_NODE_INSTALL=skip'), 'install.sh must set ONNXRUNTIME_NODE_INSTALL=skip');
+  assert.ok(shText.includes('npm_config_onnxruntime_node_install=skip'), 'install.sh must set npm_config_onnxruntime_node_install=skip');
+  assert.ok(!shText.includes('nvidia-smi'), 'install.sh must not branch on nvidia-smi CUDA NuGet downloads');
+  assert.ok(psText.includes("$env:ONNXRUNTIME_NODE_INSTALL = 'skip'"), 'install.ps1 must set ONNXRUNTIME_NODE_INSTALL=skip');
+  assert.ok(psText.includes("$env:npm_config_onnxruntime_node_install = 'skip'"), 'install.ps1 must set npm_config_onnxruntime_node_install=skip');
+  assert.ok(!psText.includes('nvidia-smi'), 'install.ps1 must not branch on nvidia-smi CUDA NuGet downloads');
   if (process.platform !== 'win32') {
     execFileSync('bash', ['-n', shPath], { stdio: 'pipe' });
   }

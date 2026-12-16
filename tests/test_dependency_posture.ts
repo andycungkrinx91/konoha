@@ -103,6 +103,23 @@ for (const [pkg, patchFile] of [
 }
 console.log('  ok   bundled packages ship no browser bundle or eval sink');
 
+// Bundle gpt-tokenizer so the workspace-patched tree (without src/scraper) ships in the tarball,
+// and wire postinstall_sanitize so npm/pnpm consumers strip unpatched ps1/scraper artifacts.
+assert.deepStrictEqual(
+  pkg.bundleDependencies,
+  ['gpt-tokenizer'],
+  'package.json must bundle gpt-tokenizer so the patched tree ships in the tarball'
+);
+assert.strictEqual(
+  pkg.scripts && pkg.scripts.postinstall,
+  'node dist/src/postinstall_sanitize.js',
+  'package.json must wire postinstall to dist/src/postinstall_sanitize.js'
+);
+const postinstallSrc = read('src/postinstall_sanitize.ts');
+assert.ok(!SINK_PATTERN.test(postinstallSrc), 'src/postinstall_sanitize.ts must not contain dynamic execution sinks');
+assert.ok(!/\bchild_process\b/.test(postinstallSrc), 'src/postinstall_sanitize.ts must not import child_process');
+console.log('  ok   bundleDependencies and postinstall_sanitize posture verified');
+
 // The emitted hook payloads must not rebuild their guardrail checker with new Function().
 assert.ok(!/new Function\(/.test(read('src/mcp_clients/command_code.ts')), 'command_code hook must not use new Function');
 assert.ok(!/new Function\(/.test(read('src/mcp_clients/claude_code_hooks.ts')), 'claude_code hook must not use new Function');

@@ -89,14 +89,28 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
     assert.ok(paths.some((p) => p.startsWith(required)), `tarball must preserve ${required}`);
   }
 
-  // Native OOXML writers removed the last bundled package: cfb (and its adler-32 /
-  // crc-32 closure) had no runtime `require` left, so the tarball must ship no
-  // node_modules at all rather than an unpatched or unused copy.
-  assert.strictEqual(pkg.bundleDependencies, undefined, "package.json must declare no bundleDependencies");
+  // Issue #73: only the patched `gpt-tokenizer` package is bundled so consumers
+  // across npm/pnpm/npx receive it with `src/scraper` already removed.
+  assert.deepStrictEqual(
+    pkg.bundleDependencies,
+    ["gpt-tokenizer"],
+    "package.json must bundle only gpt-tokenizer"
+  );
+  const bundledRootPkgs = [...new Set(
+    paths
+      .filter((p) => p.startsWith("node_modules/"))
+      .map((p) => p.split("/")[1])
+      .filter(Boolean)
+  )];
+  assert.deepStrictEqual(
+    bundledRootPkgs,
+    ["gpt-tokenizer"],
+    `tarball must only bundle gpt-tokenizer under node_modules/, found: ${bundledRootPkgs.join(", ")}`
+  );
   assert.strictEqual(
-    paths.some((p) => p.startsWith("node_modules/")),
+    paths.some((p) => p.startsWith("node_modules/gpt-tokenizer/src/scraper")),
     false,
-    "tarball must not bundle any node_modules package"
+    "tarball must not ship gpt-tokenizer/src/scraper"
   );
   assert.strictEqual(
     paths.some((p) => p.includes("Sh33tJ5")),

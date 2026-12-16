@@ -109,6 +109,7 @@
   "scripts": {
     "build": "node dist/bin/cli.js ui build",
     "build:ts": "node scripts/build_workspaces.ts && node ./node_modules/typescript/bin/tsc -p tsconfig.build.json && node ./node_modules/typescript/bin/tsc -p tsconfig.bin.json && node scripts/verify_runtime_bundle.ts",
+    "postinstall": "node dist/src/postinstall_sanitize.js",
     "pretest": "npm run build:ts",
     "prepack": "npm run build:ts && node scripts/pack_v25_bridge.ts prepare",
     "postpack": "node scripts/pack_v25_bridge.ts cleanup",
@@ -138,6 +139,9 @@
     "linux",
     "darwin",
     "win32"
+  ],
+  "bundleDependencies": [
+    "gpt-tokenizer"
   ],
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",

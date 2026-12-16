@@ -4,7 +4,6 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const {
   swallow,
-  applyOnnxComputeInstallEnv,
   forceOnnxCpuInstallEnv,
   isOnnxCudaPostinstallError
 } = require('@konoha/kernel');
@@ -276,8 +275,7 @@ export function buildPmSpawnEnv(
   env.npm_config_maxsockets = String(PM_NETWORK_CONCURRENCY);
   env.npm_config_network_concurrency = String(PM_NETWORK_CONCURRENCY);
 
-  const { env: onnxEnv } = applyOnnxComputeInstallEnv(env);
-  Object.assign(env, onnxEnv);
+  Object.assign(env, forceOnnxCpuInstallEnv(env));
 
   if (extraPathDir && extraPathDir.trim()) {
     const cleanDir = extraPathDir.trim();
