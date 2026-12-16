@@ -171,7 +171,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Restore build cache
+        id: build-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            dist
+            packages/*/dist
+            apps/*/dist
+            apps/web/build
+          key: konoha-build-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','tsconfig*.json','src/**','bin/**','scripts/**','packages/**','apps/**') }}
+
       - name: Build TypeScript
+        if: steps.build-cache.outputs.cache-hit != 'true'
         run: pnpm build:ts
 
       - name: Restore Hugging Face model cache
@@ -186,9 +198,22 @@ jobs:
             konoha-hf-models-${{ runner.os }}-
 
       - name: Build web
+        if: steps.build-cache.outputs.cache-hit != 'true'
         env:
           SOURCE_DATE_EPOCH: ${{ env.SOURCE_DATE_EPOCH }}
         run: pnpm --filter konoha-web build
+
+      - name: Save build cache
+        if: steps.build-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            dist
+            packages/*/dist
+            apps/*/dist
+            apps/web/build
+          key: konoha-build-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','tsconfig*.json','src/**','bin/**','scripts/**','packages/**','apps/**') }}
 
       - name: Restore golden seed
         id: seed-cache

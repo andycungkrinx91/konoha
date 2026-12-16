@@ -39,7 +39,19 @@ runs:
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       run: pnpm install --frozen-lockfile
 
+    - name: Restore build cache
+      id: build-cache
+      uses: actions/cache/restore@v5
+      with:
+        path: |
+          dist
+          packages/*/dist
+          apps/*/dist
+          apps/web/build
+        key: konoha-build-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','tsconfig*.json','src/**','bin/**','scripts/**','packages/**','apps/**') }}
+
     - name: Build TypeScript
+      if: steps.build-cache.outputs.cache-hit != 'true'
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       run: pnpm build:ts
 
@@ -61,6 +73,7 @@ runs:
           konoha-hf-models-${{ runner.os }}-
 
     - name: Build web
+      if: steps.build-cache.outputs.cache-hit != 'true'
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       env:
         SOURCE_DATE_EPOCH: ${{ inputs.source_date_epoch }}
@@ -107,6 +120,7 @@ runs:
     # ~120 MB chromium download off every run; the install step still runs
     # because Linux also needs the apt-side system libraries.
     - name: Cache Playwright browsers
+      id: playwright-cache
       uses: actions/cache@v5
       with:
         path: ${{ runner.temp }}/ms-playwright
@@ -129,7 +143,7 @@ runs:
         exit 1
 
     - name: Install Playwright browsers (Windows/macOS)
-      if: runner.os != 'Linux'
+      if: runner.os != 'Linux' && steps.playwright-cache.outputs.cache-hit != 'true'
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       env:
         PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
@@ -219,7 +233,10 @@ runs:
     - name: Install Xvfb (Linux)
       if: runner.os == 'Linux'
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
-      run: sudo apt-get update && sudo apt-get install -y xvfb
+      run: |
+        if ! command -v xvfb-run >/dev/null 2>&1; then
+          sudo apt-get install -y xvfb
+        fi
 
     # Full suite via tests/run_all.ts, split into the shard this job owns.
     # Parallel mode is the harness's own feature (KONOHA_TEST_PARALLEL=1,
@@ -236,4 +253,4 @@ runs:
         KONOHA_SHARD_TIMEOUT: '3600000'
         KONOHA_SEED_DIR: ${{ runner.temp }}/konoha_golden_seed
         PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
-      run: pnpm test
+      run: node tests/run_all.ts
