@@ -2,11 +2,11 @@
 'use strict';
 
 /**
- * scripts/check_workspace_source_boundaries.ts — Issue #67.
+ * scripts/check_workspace_source_boundaries.ts — Issues #67 & #72.
  *
- * AST-based (TypeScript compiler API) source-level dependency boundary checker
- * for `packages/*\/src/**` and `apps/*\/src/**`. Complements the legacy `src/`
- * boundary audit and workspace manifest checks in `scripts/check_layers.ts`.
+ * AST-based (TypeScript compiler API + Svelte compiler) source-level dependency
+ * boundary checker for `packages/*\/src/**` and `apps/*\/src/**`. Complements the
+ * legacy `src/` boundary audit and workspace manifest checks in `scripts/check_layers.ts`.
  */
 
 const fs = require('node:fs');
@@ -82,6 +82,7 @@ export interface SourceBoundaryViolation extends SourceEdgeBase {
 
 export interface WorkspaceSourceReport {
   filesScanned: number;
+  fileTypeCounts: Record<string, number>;
   edgesChecked: number;
   crossPackageEdges: number;
   dynamicDiagnostics: number;
@@ -117,8 +118,8 @@ interface CollectedEdge {
   resolved: string | null;
 }
 
-const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts']);
-const RESOLVE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.json'];
+const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.svelte']);
+const RESOLVE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.svelte', '.js', '.jsx', '.mjs', '.cjs', '.json'];
 const WORKSPACE_DEP_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'] as const;
 const BUILTIN_MODULES = new Set(moduleBuiltin.builtinModules.flatMap((m: string) => [m, m.replace(/^node:/, '')]));
 
@@ -258,6 +259,80 @@ function extractSourceReferences(filePath: string, content: string): RawReferenc
     tsRuntime.forEachChild(node, visit);
   };
   visit(sf);
+  return refs;
+}
+
+interface SvelteScriptBlock {
+  content?: { start?: number; end?: number } | null;
+}
+
+interface SvelteModernAst {
+  instance?: SvelteScriptBlock | null;
+  module?: SvelteScriptBlock | null;
+}
+
+interface SvelteCompilerModule {
+  parse: (source: string, options?: { modern?: boolean }) => SvelteModernAst;
+}
+
+const svelteCompilerCache = new Map<string, SvelteCompilerModule>();
+
+function loadSvelteCompiler(pkgDir: string): SvelteCompilerModule {
+  const cached = svelteCompilerCache.get(pkgDir);
+  if (cached) return cached;
+  const fallbackPkgJson = path.resolve(__dirname, '..', 'apps', 'web', 'package.json');
+  const candidates = [path.join(pkgDir, 'package.json'), fallbackPkgJson];
+  let lastErr: unknown = null;
+  for (const pkgJsonPath of candidates) {
+    try {
+      const req = moduleBuiltin.createRequire(pkgJsonPath);
+      const compiler = req('svelte/compiler') as SvelteCompilerModule;
+      svelteCompilerCache.set(pkgDir, compiler);
+      return compiler;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw new Error(
+    `Unable to load svelte/compiler from ${pkgDir} or ${fallbackPkgJson}: ${lastErr instanceof Error ? lastErr.message : String(lastErr)}`
+  );
+}
+
+function computeLineColOffset(content: string, startIndex: number): { lineOffset: number; colOffset: number } {
+  const prefix = content.slice(0, startIndex);
+  let lineOffset = 0;
+  for (let i = 0; i < prefix.length; i += 1) {
+    if (prefix.charCodeAt(i) === 10) lineOffset += 1;
+  }
+  const lastNl = prefix.lastIndexOf('\n');
+  const colOffset = lastNl === -1 ? startIndex : startIndex - (lastNl + 1);
+  return { lineOffset, colOffset };
+}
+
+function extractSvelteReferences(filePath: string, content: string, pkgDir: string): RawReference[] {
+  const svelte = loadSvelteCompiler(pkgDir);
+  const ast = svelte.parse(content, { modern: true });
+  const blocks: Array<{ start: number; end: number }> = [];
+  for (const scriptNode of [ast.module, ast.instance]) {
+    const start = scriptNode?.content?.start;
+    const end = scriptNode?.content?.end;
+    if (typeof start === 'number' && typeof end === 'number' && end >= start) {
+      blocks.push({ start, end });
+    }
+  }
+  blocks.sort((a, b) => a.start - b.start);
+  const refs: RawReference[] = [];
+  for (const block of blocks) {
+    const { lineOffset, colOffset } = computeLineColOffset(content, block.start);
+    const scriptContent = content.slice(block.start, block.end);
+    for (const ref of extractSourceReferences(filePath, scriptContent)) {
+      refs.push({
+        ...ref,
+        line: ref.line + lineOffset,
+        column: ref.line === 1 ? ref.column + colOffset : ref.column
+      });
+    }
+  }
   return refs;
 }
 
@@ -401,6 +476,41 @@ function collectBarrelTargets(startFile: string, reExportsByFile: Map<string, st
   return [...results].sort();
 }
 
+function matchPackageImportPattern(spec: string, pattern: string): string | null {
+  const starIdx = pattern.indexOf('*');
+  if (starIdx === -1) return spec === pattern ? '' : null;
+  const prefix = pattern.slice(0, starIdx);
+  const suffix = pattern.slice(starIdx + 1);
+  if (!spec.startsWith(prefix) || !spec.endsWith(suffix) || spec.length < prefix.length + suffix.length) {
+    return null;
+  }
+  return spec.slice(prefix.length, spec.length - suffix.length);
+}
+
+function resolvePackageImport(spec: string, pkgMeta: WorkspaceManifestMeta): string | null {
+  const importsObj = pkgMeta.pkg.imports && typeof pkgMeta.pkg.imports === 'object'
+    ? (pkgMeta.pkg.imports as Record<string, unknown>)
+    : null;
+  if (!importsObj) return null;
+
+  const patterns = Object.keys(importsObj).sort((a, b) => {
+    const exactDiff = (b.includes('*') ? 0 : 1) - (a.includes('*') ? 0 : 1);
+    return exactDiff !== 0 ? exactDiff : b.replace('*', '').length - a.replace('*', '').length;
+  });
+
+  for (const pattern of patterns) {
+    const matched = matchPackageImportPattern(spec, pattern);
+    if (matched === null) continue;
+    const rawTarget = pickExportTarget(importsObj[pattern]);
+    if (!rawTarget) continue;
+    const expandedTarget = pattern.includes('*') ? rawTarget.replace('*', matched) : rawTarget;
+    if (!expandedTarget.startsWith('./') && !expandedTarget.startsWith('../')) continue;
+    const hit = resolveExportTarget(pkgMeta.dir, expandedTarget);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 function resolveSpecifierInScope(
   file: string,
   pkgMeta: WorkspaceManifestMeta,
@@ -418,6 +528,9 @@ function resolveSpecifierInScope(
   if (isWebApp && spec.startsWith('$lib/')) {
     return { inScope: true, resolved: resolveCandidateFile(path.join(pkgMeta.dir, 'src', 'lib', spec.slice('$lib/'.length))) };
   }
+  if (spec.startsWith('#')) {
+    return { inScope: true, resolved: resolvePackageImport(spec, pkgMeta) };
+  }
   if (pkgPaths.some((entry) => matchTsPathPattern(spec, entry) !== null)) {
     return { inScope: true, resolved: resolveViaPaths(spec, pkgPaths) };
   }
@@ -434,7 +547,11 @@ function recordFileRefs(
   collected: CollectedEdge[],
   reExportsByFile: Map<string, string[]>
 ): void {
-  for (const ref of extractSourceReferences(file, fs.readFileSync(file, 'utf8'))) {
+  const content = fs.readFileSync(file, 'utf8');
+  const refs = file.endsWith('.svelte')
+    ? extractSvelteReferences(file, content, pkgMeta.dir)
+    : extractSourceReferences(file, content);
+  for (const ref of refs) {
     if (ref.dynamic) {
       collected.push({ file, pkg: pkgMeta, ref, resolved: null });
       continue;
@@ -455,6 +572,7 @@ function recordFileRefs(
 
 function collectWorkspaceEdges(rootDir: string, manifests: WorkspaceManifestMeta[], manifestsByNameDesc: WorkspaceManifestMeta[]): {
   filesScanned: number;
+  fileTypeCounts: Record<string, number>;
   collected: CollectedEdge[];
   reExportsByFile: Map<string, string[]>;
 } {
@@ -462,6 +580,7 @@ function collectWorkspaceEdges(rootDir: string, manifests: WorkspaceManifestMeta
   const collected: CollectedEdge[] = [];
   const reExportsByFile = new Map<string, string[]>();
   const seenKey = new Set<string>();
+  const rawCounts = new Map<string, number>();
   let filesScanned = 0;
 
   for (const pkgMeta of manifests) {
@@ -470,10 +589,16 @@ function collectWorkspaceEdges(rootDir: string, manifests: WorkspaceManifestMeta
     const pkgPaths = sortEntries([...readTsConfigPaths(path.join(pkgMeta.dir, 'tsconfig.json')), ...rootPaths]);
     for (const file of walkSourceFiles(srcDir)) {
       filesScanned += 1;
+      const ext = path.extname(file);
+      rawCounts.set(ext, (rawCounts.get(ext) || 0) + 1);
       recordFileRefs(file, pkgMeta, pkgPaths, manifestsByNameDesc, seenKey, collected, reExportsByFile);
     }
   }
-  return { filesScanned, collected, reExportsByFile };
+  const fileTypeCounts: Record<string, number> = {};
+  for (const ext of [...rawCounts.keys()].sort((a, b) => a.localeCompare(b))) {
+    fileTypeCounts[ext] = rawCounts.get(ext)!;
+  }
+  return { filesScanned, fileTypeCounts, collected, reExportsByFile };
 }
 
 function makeEdgeBase(
@@ -577,7 +702,7 @@ function checkWorkspaceSourceBoundaries(opts: CheckWorkspaceSourceOptions): Work
   const manifestsByDirDesc = [...opts.manifests].sort((a, b) => b.dir.length - a.dir.length);
   const manifestsByNameDesc = [...opts.manifests].filter((m) => m.name).sort((a, b) => b.name.length - a.name.length);
   const declaredDepsByPkg = new Map<string, Set<string>>(opts.manifests.map((m) => [m.name, collectDeclaredDeps(m)]));
-  const { filesScanned, collected, reExportsByFile } = collectWorkspaceEdges(opts.rootDir, opts.manifests, manifestsByNameDesc);
+  const { filesScanned, fileTypeCounts, collected, reExportsByFile } = collectWorkspaceEdges(opts.rootDir, opts.manifests, manifestsByNameDesc);
 
   const edges: SourceImportEdge[] = [];
   const violations: SourceBoundaryViolation[] = [];
@@ -593,6 +718,7 @@ function checkWorkspaceSourceBoundaries(opts: CheckWorkspaceSourceOptions): Work
 
   return {
     filesScanned,
+    fileTypeCounts,
     edgesChecked: edges.length,
     crossPackageEdges: edges.filter((e) => e.targetPackage && e.targetPackage !== e.sourcePackage).length,
     dynamicDiagnostics: violations.filter((v) => v.rule === 'dynamic-specifier').length,
