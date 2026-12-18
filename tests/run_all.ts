@@ -507,6 +507,7 @@ async function runAllParallel() {
     || f === 'test_tarball_copyleft_scan.ts'
     || f === 'test_package_tarball_files.ts'
     || f === 'test_published_tarball_parity.ts'
+    || f === 'test_custom_installer_sanitization.ts'
     || f === 'test_global_install.ts'
     || f === 'test_pure_ts_svelte_migration.ts'
   );
