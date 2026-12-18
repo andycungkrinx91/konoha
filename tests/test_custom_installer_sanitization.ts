@@ -11,6 +11,7 @@ const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const { ensureWebBuildPresent } = require('./helpers/web_build_preflight.ts');
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 const SANITIZER_MODULE = path.join(ROOT, 'dist', 'src', 'postinstall_sanitize.js');
@@ -599,27 +600,18 @@ function verifyInstallPs1Parity(): void {
     });
     if (pwshCheck.status === 0) {
       const mockBin = path.join(tmp, 'mock-bin');
-      const mockNpmRoot = path.join(tmp, 'mock-npm-root');
+      const mockNpmRoot = path.join(tmp, 'mock-npm', 'node_modules');
       const mockNpmPkg = path.join(mockNpmRoot, 'konoha-mcp');
       const mockNpmPwCore = path.join(mockNpmRoot, 'playwright-core');
       fs.mkdirSync(mockBin, { recursive: true });
       fs.mkdirSync(path.join(mockNpmPkg, 'dist', 'src'), { recursive: true });
-      fs.writeFileSync(path.join(mockNpmPkg, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.37' }));
+      fs.writeFileSync(path.join(mockNpmPkg, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.38' }));
       fs.copyFileSync(SANITIZER_MODULE, path.join(mockNpmPkg, 'dist', 'src', 'postinstall_sanitize.js'));
       createPlaywrightCoreFixture(mockNpmPwCore);
 
-      if (process.platform === 'win32') {
-        fs.writeFileSync(
-          path.join(mockBin, 'npm.cmd'),
-          `@echo off\r\nif "%1"=="root" if "%2"=="-g" (\r\n  echo ${mockNpmRoot}\r\n  exit /b 0\r\n)\r\nexit /b 0\r\n`
-        );
-      } else {
-        fs.writeFileSync(
-          path.join(mockBin, 'npm'),
-          `#!/bin/sh\nif [ "$1" = "root" ] && [ "$2" = "-g" ]; then\n  printf '%s\\n' "${mockNpmRoot}"\nfi\nexit 0\n`,
-          { mode: 0o755 }
-        );
-      }
+      writeFakeCli(mockBin, 'npm', {
+        nodeScript: `if (process.argv[2] === 'root' && process.argv[3] === '-g') console.log(${JSON.stringify(mockNpmRoot)});`
+      });
 
       const psRun = spawnSync(
         'pwsh',
@@ -653,11 +645,9 @@ function verifyInstallPs1Parity(): void {
       fs.mkdirSync(failBin, { recursive: true });
       fs.mkdirSync(path.join(missingSanitizerRoot, 'konoha-mcp'), { recursive: true });
       fs.writeFileSync(path.join(missingSanitizerRoot, 'konoha-mcp', 'package.json'), '{"name":"konoha-mcp"}');
-      fs.writeFileSync(
-        path.join(failBin, 'npm'),
-        `#!/bin/sh\nif [ "$1" = "root" ] && [ "$2" = "-g" ]; then\n  printf '%s\\n' "${missingSanitizerRoot}"\nfi\nexit 0\n`,
-        { mode: 0o755 }
-      );
+      writeFakeCli(failBin, 'npm', {
+        nodeScript: `if (process.argv[2] === 'root' && process.argv[3] === '-g') console.log(${JSON.stringify(missingSanitizerRoot)});`
+      });
       const failRun = spawnSync('bash', [INSTALL_SH], {
         cwd: tmp,
         env: {
