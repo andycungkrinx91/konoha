@@ -63,6 +63,7 @@ Per-client pages stay separate on purpose — different binaries, paths, and too
 | `integration/telegram` | [TELEGRAM_INTEGRATION_GUIDE.md](TELEGRAM_INTEGRATION_GUIDE.md) | Dual-mode bot setup and inbound prompting |
 | `integration/llm-bridge` | [LLM-BRIDGE-GATEWAY.md](LLM-BRIDGE-GATEWAY.md) | Multi-provider proxy router on port 19999 |
 | `skills/authoring` | [ADDING-SKILLS.md](ADDING-SKILLS.md) | Importing skills from skills.sh |
+| `skills/language-policy` | [SKILL-LANGUAGE-POLICY.md](SKILL-LANGUAGE-POLICY.md) | English-first skill corpus policy, language contract rules, and verified inventory |
 | `qa/harness` | [QA-AUTOMATION.md](QA-AUTOMATION.md) | Token-efficient QA workflow and Playwright usage |
 | `qa/test-matrix` | [QA-TEST-CHECKLIST.md](QA-TEST-CHECKLIST.md) | Verification checklist per subsystem |
 | `metrics/benchmark` | [BENCHMARK.md](BENCHMARK.md) | Generated token-savings report; edit only via `scripts/generate_benchmark.ts` |

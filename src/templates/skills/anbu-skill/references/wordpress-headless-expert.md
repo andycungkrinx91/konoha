@@ -134,12 +134,111 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 ### Integrasi Orkestrasi
 - **`headless-cms-expert`**: Pemilihan dan perbandingan CMS backend.
 - **`nextjs-app-router-expert`**: Integrasi Next.js App Router dengan query WPGraphQL.
+- **`astro-framework-expert`**: Pembuatan situs statis dan pipeline konten dari WordPress.
 - **`seo`**: Sinkronisasi data meta Yoast/RankMath ke tag metadata frontend modern.
+- **`performance-web-vitals`**: Optimasi caching dan Edge SSR untuk WordPress terpisah (*decoupled*).
 
 ### Deskripsi
-Panduan produksi untuk membangun dan memelihara arsitektur WordPress headless. Menggunakan WPGraphQL, ACF Pro, Faust.js, Next.js 15, atau Astro 5, revalidasi ISR instan via webhook, autentikasi aman, dan integrasi WooCommerce decoupled.
+Panduan produksi untuk membangun dan memelihara arsitektur WordPress headless. Menggunakan WPGraphQL, ACF Pro, Faust.js, Next.js 15, atau Astro 5, revalidasi ISR instan via webhook, autentikasi (JWT / Application Passwords), dan integrasi WooCommerce decoupled.
 
 ### Kondisi Pemicu
 - Memisahkan frontend WordPress ke arsitektur decoupled (Next.js/Astro).
 - Mengambil konten WordPress via WPGraphQL dan grup field ACF Pro.
-- Mengonfigurasi revalidasi instan saat konten diterbitkan di WordPress.
+- Menyelaraskan metadata SEO (Yoast / RankMath) dengan API metadata frontend modern.
+- Mengonfigurasi revalidasi ISR instan dari event publikasi WordPress.
+
+---
+
+### Arsitektur & Pola Inti
+
+#### 1. Integrasi Query WPGraphQL (Server Component Next.js 15)
+```typescript
+const WP_GRAPHQL_ENDPOINT = process.env.WORDPRESS_API_URL || 'https://cms.example.com/graphql';
+
+interface PostPreview {
+  id: string;
+  title: string;
+  slug: string;
+  date: string;
+  excerpt: string;
+  featuredImage?: {
+    node: {
+      sourceUrl: string;
+      altText: string;
+    };
+  };
+}
+
+export async function fetchWordPressPosts(): Promise<PostPreview[]> {
+  const query = `
+    query GetLatestPosts {
+      posts(first: 10, where: { orderby: { field: DATE, order: DESC } }) {
+        nodes {
+          id
+          title
+          slug
+          date
+          excerpt
+          featuredImage {
+            node {
+              sourceUrl
+              altText
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  const res = await fetch(WP_GRAPHQL_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query }),
+    next: { tags: ['wordpress:posts'], revalidate: 3600 },
+  });
+
+  const { data } = await res.json();
+  return data?.posts?.nodes ?? [];
+}
+```
+
+#### 2. Ekstraksi Metadata SEO Yoast / RankMath
+```typescript
+export async function generateMetadata({ params }: { params: { slug: string } }) {
+  const query = `
+    query GetPostSEO($slug: ID!) {
+      post(id: $slug, idType: SLUG) {
+        title
+        seo {
+          title
+          metaDesc
+          opengraphTitle
+          opengraphDescription
+          opengraphImage {
+            sourceUrl
+          }
+        }
+      }
+    }
+  `;
+
+  const res = await fetch(WP_GRAPHQL_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query, variables: { slug: params.slug } }),
+  });
+
+  const { data } = await res.json();
+  const seo = data?.post?.seo;
+
+  return {
+    title: seo?.title || data?.post?.title,
+    description: seo?.metaDesc,
+    openGraph: {
+      title: seo?.opengraphTitle,
+      description: seo?.opengraphDescription,
+      images: seo?.opengraphImage ? [{ url: seo.opengraphImage.sourceUrl }] : [],
+    },
+  };
+}
+```

@@ -335,6 +335,239 @@ Aktifkan skill ini ketika:
 - Menyiapkan agregasi dan pencarian log (Axiom, Datadog, Grafana Loki).
 - Mengonfigurasi aturan alerting untuk error produksi.
 - Mengimplementasikan manajemen log sesuai GDPR (redaksi PII).
+- Menyiapkan upload source map untuk debugging produksi.
+
+---
+
+### Panduan Pemilihan Library Logging
+
+| Library | Terbaik Untuk | Performa | Format Output |
+|---|---|---|---|
+| **Pino** | Layanan Node.js throughput tinggi | ⭐⭐⭐⭐⭐ (tercepat) | JSON (terstruktur) |
+| **Winston** | Enterprise, banyak transport | ⭐⭐⭐ | Dapat dikonfigurasi |
+| **Bunyan** | Proyek legacy | ⭐⭐⭐⭐ | JSON |
+| **console.log** | Jangan dipakai di produksi | ❌ | Tidak terstruktur |
+
+**Rekomendasi**: Gunakan **Pino** untuk seluruh layanan produksi (10x lebih cepat daripada Winston, JSON native).
+
+### 1. Structured Logging dengan Pino
+
+```typescript
+// lib/logger.ts
+import pino from 'pino';
+
+export const logger = pino({
+  level: process.env.LOG_LEVEL ?? 'info',
+  redact: {
+    paths: ['req.headers.authorization', 'req.headers.cookie', '*.password', '*.token', '*.ssn', '*.creditCard'],
+    censor: '[REDACTED]',
+  },
+  formatters: {
+    level: (label) => ({ level: label }),
+    bindings: (bindings) => ({
+      service: process.env.SERVICE_NAME ?? 'app',
+      environment: process.env.NODE_ENV,
+      version: process.env.APP_VERSION,
+      pid: bindings.pid,
+      hostname: bindings.hostname,
+    }),
+  },
+  timestamp: pino.stdTimeFunctions.isoTime,
+});
+
+export const dbLogger = logger.child({ module: 'database' });
+export const authLogger = logger.child({ module: 'auth' });
+export const paymentLogger = logger.child({ module: 'payment' });
+```
+
+#### Strategi Level Log
+```typescript
+logger.fatal('Application cannot start — exiting');
+logger.error({ err }, 'Payment processing failed');
+logger.warn('Rate limit threshold at 80%');
+logger.info({ userId, action: 'login' }, 'User logged in');
+logger.debug({ query, params }, 'Database query executed');
+logger.trace({ request }, 'Incoming request');
+```
+
+### 2. Korelasi Request ID
+
+```typescript
+// middleware/request-id.ts
+import { randomUUID } from 'crypto';
+import { AsyncLocalStorage } from 'async_hooks';
+
+export const requestContext = new AsyncLocalStorage<{ requestId: string }>();
+
+export function requestIdMiddleware(req: Request): string {
+  const requestId = req.headers.get('x-request-id') ?? randomUUID();
+  return requestId;
+}
+
+export function getRequestLogger() {
+  const ctx = requestContext.getStore();
+  return ctx ? logger.child({ requestId: ctx.requestId }) : logger;
+}
+
+export async function GET(request: Request) {
+  const requestId = requestIdMiddleware(request);
+  return requestContext.run({ requestId }, async () => {
+    const log = getRequestLogger();
+    log.info('Processing request');
+    const result = await fetchData(log);
+    return Response.json(result);
+  });
+}
+```
+
+### 3. Integrasi Sentry (Next.js)
+
+```typescript
+// sentry.client.config.ts
+import * as Sentry from '@sentry/nextjs';
+
+Sentry.init({
+  dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  environment: process.env.NODE_ENV,
+  release: process.env.SENTRY_RELEASE,
+  tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1.0,
+  replaysSessionSampleRate: 0.01,
+  replaysOnErrorSampleRate: 1.0,
+  integrations: [
+    Sentry.replayIntegration({ maskAllText: false, blockAllMedia: false }),
+  ],
+  ignoreErrors: [
+    'ResizeObserver loop',
+    'Non-Error promise rejection',
+    /Loading chunk \d+ failed/,
+  ],
+  beforeSend(event) {
+    if (event.user) {
+      delete event.user.ip_address;
+      delete event.user.email;
+    }
+    return event;
+  },
+});
+```
+
+```typescript
+// sentry.server.config.ts
+import * as Sentry from '@sentry/nextjs';
+
+Sentry.init({
+  dsn: process.env.SENTRY_DSN,
+  tracesSampleRate: 0.1,
+  integrations: [
+    Sentry.prismaIntegration(),
+  ],
+});
+```
+
+#### Upload Source Map (CI/CD)
+```yaml
+# .github/workflows/deploy.yml
+- name: Upload Source Maps to Sentry
+  env:
+    SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+    SENTRY_ORG: your-org
+    SENTRY_PROJECT: your-project
+  run: |
+    npx @sentry/cli sourcemaps upload \
+      --release=${{ github.sha }} \
+      .next/static
+```
+
+### 4. Setup Agregasi Log (Axiom)
+
+```typescript
+// lib/axiom-transport.ts
+import { pino } from 'pino';
+
+const transport = pino.transport({
+  targets: [
+    { target: 'pino-pretty', level: 'debug' },
+    {
+      target: '@axiomhq/pino',
+      level: 'info',
+      options: {
+        dataset: process.env.AXIOM_DATASET,
+        token: process.env.AXIOM_TOKEN,
+      },
+    },
+  ],
+});
+
+export const logger = pino(transport);
+```
+
+### 5. Konfigurasi Aturan Alerting
+
+```typescript
+const ALERT_RULES = {
+  criticalErrors: {
+    condition: 'error count > 50 in 5 minutes',
+    severity: 'critical',
+    notification: ['pagerduty', 'slack'],
+  },
+  highErrorRate: {
+    condition: 'error rate > 5% of total requests',
+    severity: 'high',
+    notification: ['slack'],
+  },
+  slowResponses: {
+    condition: 'p99 response time > 3000ms for 10 minutes',
+    severity: 'medium',
+    notification: ['slack'],
+  },
+  diskSpace: {
+    condition: 'disk usage > 85%',
+    severity: 'warning',
+    notification: ['email'],
+  },
+};
+```
+
+### 6. Manajemen Log Sesuai GDPR
+
+```typescript
+// lib/pii-redactor.ts
+const PII_PATTERNS = [
+  /\b\d{3}-\d{2}-\d{4}\b/g,
+  /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g,
+  /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g,
+];
+
+export function redactPII(text: string): string {
+  let result = text;
+  for (const pattern of PII_PATTERNS) {
+    result = result.replace(pattern, '[REDACTED]');
+  }
+  return result;
+}
+
+const LOG_RETENTION = {
+  debug: '7 days',
+  info: '30 days',
+  warn: '90 days',
+  error: '365 days',
+  audit: '7 years',
+};
+```
+
+### Jebakan Umum yang Harus Dihindari
+
+| Anti-Pattern | Masalah | Pendekatan yang Benar |
+|---|---|---|
+| `console.log` di produksi | Tidak terstruktur, tanpa level, tanpa rotasi | Gunakan Pino dengan output JSON |
+| Mencatat PII (email, kata sandi) | Pelanggaran GDPR, risiko keamanan | Gunakan opsi `redact` pada Pino |
+| Tanpa ID korelasi request | Tidak bisa melacak request lintas layanan | Teruskan header `x-request-id` |
+| Mencatat semua pada level `info` | Kebisingan log, pemborosan penyimpanan | Gunakan level tepat (debug/info/warn/error) |
+| Tanpa source map pada error produksi | "Minified React error #xxx" | Unggah source map ke Sentry |
+| Tanpa kebijakan rotasi/retensi log | Disk penuh, biaya penyimpanan membengkak | Tetapkan TTL per level, arsipkan log lama |
+| Mengirim alert untuk setiap error | Kelelahan alert (*alert fatigue*) | Tetapkan ambang batas dan level keparahan jelas |
+
+---
 
 ### Integrasi dengan Skill Lain
 
@@ -343,3 +576,4 @@ Aktifkan skill ini ketika:
 - `js-backend-expert` — Middleware logging sisi server (Fastify/Hono/Express)
 - `ci-cd-devops-architect` — Upload source map dalam pipeline CI/CD
 - `production-ready-hardener` — Audit logging dan monitoring pra-peluncuran
+- `zero-trust-secret-vault` — Pencatatan akses secret yang aman

@@ -253,6 +253,14 @@ export default defineConfig({
 
 **Deployment target**: Cloudflare Pages or Vercel for CDN-served static SPA. Backend API deployed separately to Railway/Fly.io.
 
+### 📄 Standard Pages Mandate (CRITICAL)
+**MANDATORY**: Whenever building a new application, landing page, or website, automatically create these five standard pages with customizable boilerplate content:
+1. **About Page** (`/about`)
+2. **Profile Page** (`/profile`)
+3. **Contact Page** (`/contact`)
+4. **Terms of Reference / Terms of Service** (`/terms`)
+5. **Privacy Policy** (`/privacy-policy`)
+
 ---
 
 <a name="bahasa-indonesia"></a>
@@ -297,12 +305,10 @@ Ekspor `AppType` dari backend Hono dan gunakan `hc<AppType>()` di frontend untuk
 Gunakan plugin `TanStackRouterVite` untuk auto-generate route tree. Konfigurasi `manualChunks` untuk code splitting yang optimal. Deploy SPA ke Cloudflare Pages atau Vercel; backend API ke Railway/Fly.io secara terpisah.
 
 ---
-### 📄 Standard Pages Mandate (CRITICAL)
-**MANDATORY**: Whenever you are building a new application, landing page, or website, you MUST automatically create the following standard pages:
-1. **About Page** (`/about`)
-2. **Profile Page** (`/profile`)
-3. **Contact Page** (`/contact`)
-4. **Terms of Reference / Terms of Service** (`/terms`)
-5. **Privacy Policy** (`/privacy-policy`)
-
-These pages must be generated with standard boilerplate content that can later be customized to fit the specific application. Do not wait for the user to ask for them; they are a strict requirement for all web projects. / **WAJIB**: Otomatis buatkan halaman standar (About, Profile, Contact, Terms, Privacy Policy) pada setiap pembuatan aplikasi/website baru dengan konten boilerplate yang bisa disesuaikan nanti.
+### 📄 Mandat Halaman Standar (KRITIS)
+**WAJIB**: Saat membangun aplikasi, landing page, atau website baru, otomatis buatkan lima halaman standar berikut beserta konten boilerplate yang dapat disesuaikan nanti:
+1. **Halaman Tentang** (`/about`)
+2. **Halaman Profil** (`/profile`)
+3. **Halaman Kontak** (`/contact`)
+4. **Ketentuan Layanan / Terms of Service** (`/terms`)
+5. **Kebijakan Privasi** (`/privacy-policy`)

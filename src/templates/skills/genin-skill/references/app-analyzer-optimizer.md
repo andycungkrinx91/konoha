@@ -142,6 +142,9 @@ go tool pprof -http=:8080 profile.out
 | No caching | Same data fetched repeatedly | Redis, React Query staleTime, HTTP cache |
 | Bundle bloat | Large JS payload | Tree-shaking, code splitting, lazy imports |
 
+### Orchestration & Integration
+- Integrates with `performance-web-vitals` and `production-ready-hardener`.
+
 ---
 
 <a name="bahasa-indonesia"></a>
@@ -193,5 +196,5 @@ Gunakan CodeRabbit untuk review PR otomatis, Sourcegraph Cody untuk pencarian se
 | Bundle membengkak | Payload JS besar | Tree-shaking, code splitting, lazy imports |
 
 
-## Orchestration & Integration
-- Integrates with performance-web-vitals and production-ready-hardener.
+### Orkestrasi & Integrasi
+- Terintegrasi dengan `performance-web-vitals` dan `production-ready-hardener`.

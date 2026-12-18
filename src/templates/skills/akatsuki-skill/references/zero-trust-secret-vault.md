@@ -64,6 +64,11 @@ Standar keamanan tingkat produksi untuk pengelolaan rahasia aplikasi, variabel l
 - **Rotasi Otomatis**: Rotasi terprogram untuk kunci API, rahasia JWT, dan kata sandi database.
 - **Audit Logging**: Pelacakan akses rahasia, riwayat versi, dan kebijakan izin di seluruh tim pengembangan.
 
+```bash
+# Injeksi Rahasia Runtime dengan Infisical CLI
+infisical run -- env | grep DATABASE_URL
+```
+
 ### Checklist Implementasi
 - [ ] Instal Infisical CLI atau agen Vault di lingkungan deployment.
 - [ ] Petakan variabel lingkungan (Development, Staging, Production) di Secret Manager.

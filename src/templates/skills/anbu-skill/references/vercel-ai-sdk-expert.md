@@ -224,3 +224,179 @@ Panduan produksi untuk membangun aplikasi AI menggunakan **Vercel AI SDK (Core &
 - Membangun loop pemanggilan tool (*tool-calling loops*) multi-langkah di Route Handler atau Server Actions.
 - Beralih fleksibel antar penyedia model frontier (Claude 3.7 Sonnet, Gemini 3.8 Flash, OpenAI o3/GPT-4.5, Ollama).
 - Mengelola status eksekusi tool, indikator loading, dan rendering komponen UI secara dinamis saat streaming berlangsung.
+
+### Arsitektur Vercel AI SDK (Core vs UI)
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                       LAPISAN KLIEN                         │
+│  useChat / useCompletion / Komponen React Generative UI     │
+│  • Optimistic updates  • Stream reader  • Tool invocation   │
+└──────────────────────────────▲──────────────────────────────┘
+                               │ Protokol HTTP SSE / Data Stream
+┌──────────────────────────────▼──────────────────────────────┐
+│                    SERVER ROUTE / ACTION                    │
+│  streamText({                                               │
+│    model: anthropic('claude-3-7-sonnet-20250219'),          │
+│    tools: { weatherTool, dbQueryTool },                     │
+│    maxSteps: 5,                                             │
+│  }).toDataStreamResponse()                                  │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Panduan Implementasi Inti
+
+#### 1. Next.js 15 Route Handler dengan Loop Pemanggilan Tool Multi-Langkah
+Gunakan `streamText` bersama `maxSteps` agar model dapat memanggil tool secara otonom, meninjau hasil, dan melanjutkan penalaran:
+```typescript
+// app/api/chat/route.ts
+import { anthropic } from '@ai-sdk/anthropic';
+import { streamText, tool } from 'ai';
+import { z } from 'zod';
+
+export const maxDuration = 60; // Izinkan penalaran agentik jangka panjang
+
+export async function POST(req: Request) {
+  const { messages } = await req.json();
+
+  const result = streamText({
+    model: anthropic('claude-3-7-sonnet-20250219'),
+    messages,
+    maxSteps: 5, // Mengaktifkan loop pemanggilan tool iteratif
+    tools: {
+      calculateMetrics: tool({
+        description: 'Computes analytical metrics from raw time series data',
+        parameters: z.object({
+          datasetId: z.string(),
+          metricType: z.enum(['p95_latency', 'error_rate', 'throughput']),
+        }),
+        execute: async ({ datasetId, metricType }) => {
+          const data = await fetchDatasetMetrics(datasetId, metricType);
+          return { datasetId, metricType, value: data.result };
+        },
+      }),
+    },
+    system: 'You are an elite software performance auditor. Always back up your conclusions with data tool outputs.',
+  });
+
+  return result.toDataStreamResponse();
+}
+```
+
+#### 2. Streaming Objek Terstruktur Type-Safe (`streamObject`)
+Alirkan objek JSON terstruktur langsung ke UI saat sedang dihasilkan:
+```typescript
+import { google } from '@ai-sdk/google';
+import { streamObject } from 'ai';
+import { z } from 'zod';
+
+export async function POST(req: Request) {
+  const { codeDiff } = await req.json();
+
+  const result = streamObject({
+    model: google('gemini-3.8-flash'),
+    schema: z.object({
+      securityVulnerabilities: z.array(z.object({
+        severity: z.enum(['low', 'medium', 'high', 'critical']),
+        cwe: z.string(),
+        explanation: z.string(),
+        suggestedFix: z.string(),
+      })),
+      overallRiskScore: z.number().min(0).max(100),
+      passesReview: z.boolean(),
+    }),
+    prompt: `Audit the following git diff for security regressions:\n${codeDiff}`,
+  });
+
+  return result.toTextStreamResponse();
+}
+```
+
+#### 3. Integrasi Hook Klien (`useChat` dengan Pemanggilan Tool)
+Render token streaming real-time, skeleton loading, dan hasil pemanggilan tool secara interaktif:
+```tsx
+'use client';
+
+import { useChat } from '@ai-sdk/react';
+
+export function AgenticChat() {
+  const { messages, input, handleInputChange, handleSubmit, isLoading } = useChat({
+    maxSteps: 5,
+  });
+
+  return (
+    <div className="flex flex-col h-[600px] w-full max-w-2xl mx-auto border rounded-xl p-4 bg-background">
+      <div className="flex-1 overflow-y-auto space-y-4 pr-2">
+        {messages.map((m) => (
+          <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+            <div className={`p-3 rounded-lg max-w-[80%] ${m.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+              <div className="whitespace-pre-wrap">{m.content}</div>
+              {m.toolInvocations?.map((toolInvocation) => (
+                <div key={toolInvocation.toolCallId} className="mt-2 text-xs p-2 bg-black/10 rounded">
+                  <span className="font-semibold">Tool [{toolInvocation.toolName}]:</span>{' '}
+                  {'result' in toolInvocation ? JSON.stringify(toolInvocation.result) : 'Executing...'}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <form onSubmit={handleSubmit} className="flex gap-2 pt-3 border-t">
+        <input
+          value={input}
+          onChange={handleInputChange}
+          placeholder="Ask the agent..."
+          className="flex-1 px-3 py-2 border rounded-md"
+        />
+        <button type="submit" disabled={isLoading} className="px-4 py-2 bg-primary text-primary-foreground rounded-md">
+          Send
+        </button>
+      </form>
+    </div>
+  );
+}
+```
+
+#### 4. Streaming Token Penalaran
+Tangani `part.type === 'reasoning'` pada respons `streamText` untuk membangun UI penalaran yang dapat dilipat (*collapsible*).
+
+Konfigurasi berpikir spesifik penyedia model:
+- Anthropic: `thinking: { type: 'enabled', budgetTokens: 10000 }`
+- Google: `thinkingConfig: { thinkingBudget: 10000 }`
+- OpenAI: `reasoningEffort: 'high'`
+
+```typescript
+// Server: Route handler dengan streaming reasoning
+const result = streamText({
+  model: anthropic('claude-3-7-sonnet-20250219'),
+  prompt: userMessage,
+  providerOptions: {
+    anthropic: { thinking: { type: 'enabled', budgetTokens: 10000 } }
+  }
+});
+```
+
+```tsx
+// Klien: Komponen React merender akordeon penalaran
+{message.parts?.map((part, i) => {
+  if (part.type === 'reasoning') {
+    return <ThinkingAccordion key={i} content={part.reasoning} />;
+  }
+  if (part.type === 'text') {
+    return <Markdown key={i}>{part.text}</Markdown>;
+  }
+})}
+```
+
+#### 5. Lampiran Multimodal di `useChat`
+Tangani gambar dan dokumen yang diunggah pengguna di `useChat` menggunakan `experimental_attachments` pada input chat untuk mengirim lampiran base64 atau URL ke model visi.
+
+```tsx
+const { messages, input, handleSubmit, handleInputChange } = useChat();
+
+const handleFileUpload = (files: FileList) => {
+  // Konversi ke data URL atau unggah ke storage
+};
+
+handleSubmit(e, { experimental_attachments: attachments });
+```

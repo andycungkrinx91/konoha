@@ -205,6 +205,12 @@ main().catch(console.error);
 | Incomplete Tool Schema Descriptions | AI Agent misinterprets tool usage | Provide clear parameter descriptions and strict `required` fields in JSON schema. |
 | Returning Raw Errors | Unfriendly LLM agent experience | Catch API errors and return structured error JSON response in MCP tool text output. |
 
+### 🚨 SNAP Integration Mandate (CRITICAL)
+**MANDATORY**: Automatically apply the **SNAP API v1.0** standard (Standar Nasional Open API Pembayaran) for all DOKU integrations instead of legacy Jokul API v2 unless explicitly requested otherwise. All generated signatures, headers, and endpoints MUST follow SNAP BI.
+
+### 🧪 DOKU Sandbox Simulator
+**MANDATORY**: In Sandbox testing, use this exact Payment Simulator URL: `https://sandbox.doku.com/gtw-config-v2/simulator`.
+
 ---
 
 <a name="bahasa-indonesia"></a>
@@ -245,14 +251,25 @@ Aktifkan skill ini ketika pengguna sedang:
 }
 ```
 
+**Lokasi Claude Desktop (`claude_desktop_config.json`):** `%APPDATA%\Claude\claude_desktop_config.json` (Windows) atau `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) dengan blok `mcpServers` yang sama:
+```json
+{ "mcpServers": { "doku-payment": { "command": "node", "args": ["/path/to/doku-mcp-server/dist/index.js"] } } }
+```
+
+### Server MCP TypeScript Kustom untuk DOKU
+Gunakan `Server`, `StdioServerTransport`, `ListToolsRequestSchema`, dan `CallToolRequestSchema` dari `@modelcontextprotocol/sdk`, hitung `SHA-256` Base64 digest + `HMACSHA256` header (`Client-Id`, `Request-Id`, `Request-Timestamp`, `Request-Target`, `Digest`, `Signature`), serta ekspos tool `create_checkout_payment`, `create_virtual_account`, `create_qris_payment`, dan `check_transaction_status`:
+```typescript
+const signature = 'HMACSHA256=' + crypto.createHmac('sha256', SECRET_KEY).update(component).digest('base64');
+```
+
 ### Integrasi dengan Skill Lain
 - `mcp-server-architect` — Untuk arsitektur dan pengamanan server MCP tingkat lanjut.
 - `doku-payment-gateway` — Untuk rumus signature HMAC-SHA256 dan API spesifik DOKU.
 - `multi-agent-orchestration` — Untuk mengaitkan DOKU MCP Server dengan swarm agen AI otonom.
 
 ---
-### 🚨 SNAP Integration Mandate (CRITICAL)
-**MANDATORY**: The AI Agent MUST automatically apply the SNAP API v1.0 standard (Standard Nasional Open API Pembayaran) for all DOKU integrations, instead of the legacy Jokul API v2, unless the user explicitly requests otherwise. All generated signatures, headers, and endpoints MUST follow the SNAP BI standard.
+### 🚨 Mandat Integrasi SNAP (KRITIS)
+**WAJIB**: Terapkan standar **SNAP API v1.0** (Standar Nasional Open API Pembayaran) secara otomatis untuk semua integrasi DOKU alih-alih Jokul API v2 kecuali diminta sebaliknya. Seluruh signature, header, dan endpoint WAJIB mengikuti standar SNAP BI.
 
-### 🧪 DOKU Sandbox Simulator
-**MANDATORY**: When testing in Sandbox mode and needing to access the Payment Simulator, the AI Agent MUST use this exact URL: `https://sandbox.doku.com/gtw-config-v2/simulator`.
+### 🧪 Simulator Sandbox DOKU
+**WAJIB**: Saat menguji di mode Sandbox, gunakan URL Payment Simulator resmi berikut: `https://sandbox.doku.com/gtw-config-v2/simulator`.

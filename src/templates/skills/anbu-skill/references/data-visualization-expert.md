@@ -153,3 +153,17 @@ Panduan ahli untuk membangun visualisasi data dan dashboard analitik berkualitas
 - Membuat visualisasi data (line, bar, pie, scatter, heatmap, treemap).
 - Mengimplementasikan chart yang update real-time atau feed data langsung.
 - Memilih library charting untuk React, Vue, atau vanilla JS.
+
+### Panduan Pemilihan Library & Pola Inti
+
+| Library | Framework | Rendering | Kustomisasi | Terbaik Untuk |
+|---|---|---|---|---|
+| `D3.js` v7 | Agnostik | SVG/Canvas | ★★★★★ | Visualisasi sangat kustom |
+| `Recharts` | React | SVG | ★★★★ | Chart standar React (`ResponsiveContainer`) |
+| `Nivo` | React | SVG/Canvas | ★★★★★ | Chart interaktif beranimasi |
+| `Tremor` | React | SVG (Recharts) | ★★★ | Dashboard cepat & kartu KPI |
+| `Chart.js` 4 | Agnostik | Canvas | ★★★ | Chart ringan |
+| `ECharts` | Agnostik | Canvas/SVG | ★★★★★ | Dataset besar & kompleks |
+
+- **Update Real-Time & Dataset Besar:** Gunakan `EventSource` (SSE) dengan window buffer (misal 60 titik terakhir), pilih rendering **Canvas** (`ECharts` / `Chart.js`) untuk `> 5K` titik data, lakukan downsampling di server (500–1000 titik), dan terapkan zoom/pan ter-debounce.
+- **Tata Letak Dashboard:** Susun dari **baris KPI → grafik tren → tabel detail**, sertakan filter sidebar global, dukungan drill-down, dan ekspor `CSV`/`PNG`/`PDF`.

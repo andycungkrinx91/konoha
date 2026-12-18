@@ -58,3 +58,19 @@ Panduan ahli untuk membangun situs dokumentasi teknis dan library komponen. Menc
 - Membuat situs dokumentasi untuk API, library, atau produk.
 - Menyiapkan Storybook untuk dokumentasi komponen.
 - Memilih framework dokumentasi.
+- Menghasilkan dokumentasi referensi API dari spesifikasi OpenAPI.
+
+### Pemilihan Framework
+
+| Framework | Stack | Pencarian | Versioning | Terbaik Untuk |
+|---|---|---|---|---|
+| Mintlify | React/MDX | ✅ AI Bawaan | ✅ | Dokumentasi API SaaS |
+| Docusaurus 3 | React/MDX | ✅ Algolia | ✅ | Dokumentasi proyek OSS |
+| Storybook 8 | Framework apa saja | ❌ | ❌ | Playground & docs komponen |
+| VitePress | Vue/Markdown | ✅ Bawaan | ❌ | Dokumentasi ekosistem Vue |
+| Starlight | Astro/MDX | ✅ Pagefind | ✅ | Dokumentasi berbasis konten |
+
+**Rekomendasi:** Gunakan **Mintlify** untuk dokumentasi API SaaS, **Docusaurus** untuk proyek open-source, dan **Storybook** untuk library komponen.
+
+### Orkestrasi & Integrasi
+- `openapi-swagger-codegen-expert`, `design-system-architect`, `astro-framework-expert`, `seo`.

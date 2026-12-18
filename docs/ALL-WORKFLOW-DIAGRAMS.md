@@ -149,7 +149,8 @@ config:
     wrappingWidth: 380
 ---
 flowchart TD
-    Init["Prompt Ingestion"] --> Phase0["Phase 0: ROUTE — node_classify (✧ Sannin &amp; LangGraph StateGraph)<br/>• LangGraph.js Production Orchestrator<br/>• Per-Turn Budget Governor (8k default)<br/>• Node Guard &amp; Circuit Breaker"]
+    Init["Prompt Ingestion"] --> LangContract["Ingress: Task Language Contract<br/>• Resolve task-input &amp; reply language before triage<br/>• Precedence: explicit override &gt; prompt locale &gt; safe en fallback<br/>• Keep canonical skill instructions en"]
+    LangContract --> Phase0["Phase 0: ROUTE — node_classify (✧ Sannin &amp; LangGraph StateGraph)<br/>• LangGraph.js Production Orchestrator<br/>• Per-Turn Budget Governor (8k default)<br/>• Node Guard &amp; Circuit Breaker"]
     Phase0 --> Phase1["Phase 1: EXPLORE (⚑ Genin, inside node_dispatch)<br/>• Read-only symbol discovery<br/>• Map blast radius &amp; dependencies<br/>• Structured report_from_agent payload"]
     Phase1 --> Phase2["Phase 2: PLAN — node_plan (◎ Kage)<br/>• Evaluate architecture &amp; trade-offs<br/>• Formulate contracted task checklist<br/>• Register tasks in sdlc_tasks"]
 
@@ -1113,7 +1114,8 @@ config:
 flowchart TD
     StartGraph([__start__]) --> EntryRouter{"entryRouter<br/>(state.resumeNode)"}
     EntryRouter -- "resumeNode in RESUMABLE_NODES" --> ResumeTarget["resume at allowlisted node"]
-    EntryRouter -- "unset / not allowlisted" --> ClassifyNode[node_classify]
+    EntryRouter -- "unset / not allowlisted" --> LangContractNode["Task Language Contract<br/>(pre-triage locale &amp; precedence resolution)"]
+    LangContractNode --> ClassifyNode[node_classify]
 
     ClassifyNode -- "isFastTrack" --> CompleteNode[node_complete]
     ClassifyNode -- "direct_subagent intent" --> DispatchNode[node_dispatch]

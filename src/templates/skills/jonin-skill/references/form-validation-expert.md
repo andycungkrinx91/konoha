@@ -399,6 +399,18 @@ Aktifkan skill ini ketika:
 - Membangun formulir dinamis dari definisi skema.
 - Membuat formulir yang aksesibel (atribut ARIA, pengumuman error).
 
+### Panduan Pemilihan Library & Pola Inti
+
+| Library | Terbaik Untuk | Keunggulan Utama |
+|---|---|---|
+| **React Hook Form + Zod** | Mayoritas aplikasi React | Performa tinggi (uncontrolled), `zodResolver` |
+| **Conform** | Progressive enhancement, RSC | Berjalan tanpa JS, validasi native |
+| **TanStack Form** | Formulir headless kompleks | Framework-agnostic, type-safe |
+
+- **Validasi Client & Server:** Gunakan `useForm({ resolver: zodResolver(schema), mode: 'onBlur' })` di klien DAN selalu validasi ulang di server dengan `useActionState` + `safeParse` pada Server Action (lihat contoh di bagian English).
+- **Wizard Multi-Langkah:** Gunakan `FormProvider`, pecah skema per langkah (`step1Schema`..`step3Schema`), dan validasi per langkah dengan `methods.trigger(fields)`.
+- **Aksesibilitas & Anti-Pola:** WAJIB hubungkan `<label htmlFor>`, `aria-invalid`, `aria-describedby`, `role="alert"`, `autoComplete`, nonaktifkan tombol submit saat `isSubmitting`/`isPending`, dan JANGAN pernah mengandalkan validasi client-side saja.
+
 ### Integrasi dengan Skill Lain
 
 - `senior-frontend` — Pola formulir React 19, useActionState, useOptimistic

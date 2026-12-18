@@ -79,3 +79,18 @@ Panduan ahli mengintegrasikan peta dan data geospasial ke dalam aplikasi web dan
 - Menambahkan peta interaktif ke aplikasi web atau mobile.
 - Mengimplementasikan fitur geolokasi (pelacakan GPS, geofencing).
 - Membangun pencarian berbasis lokasi atau store locator.
+- Mengolah data spasial `PostGIS` atau `GeoJSON`.
+
+### Pemilihan Library Peta & Integrasi
+
+| Library | Rendering | 3D | Tier Gratis | Terbaik Untuk |
+|---|---|---|---|---|
+| `Mapbox GL JS` v3 | WebGL | ✅ | 50K load/bulan | Peta premium & 3D (`NEXT_PUBLIC_MAPBOX_TOKEN`) |
+| `Leaflet` | DOM | ❌ | Tanpa batas (OSM) | Peta ringan & sederhana |
+| `Google Maps` | WebGL | ✅ | Kredit $200/bulan | Bisnis & Street View |
+| `deck.gl` | WebGL | ✅ | Open-source | Visualisasi geospasial skala besar |
+
+- **Implementasi React:** Gunakan `react-map-gl` (`Map`, `Marker`, `Popup`, `NavigationControl`) dengan `mapbox-gl/dist/mapbox-gl.css` (lihat contoh `StoreLocator` pada bagian English).
+
+### Orkestrasi & Integrasi
+- `database-orm-expert`, `senior-frontend`, `mobile-expo-expert`, `performance-web-vitals`.

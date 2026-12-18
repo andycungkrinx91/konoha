@@ -196,6 +196,12 @@ export function verifyDokuWebhook(req: Request, secretKey: string): boolean {
 | Unsorted JSON body in digest calculation | Body hash mismatch | Pass exact raw stringified JSON body used in HTTP POST. |
 | Missing Idempotency Check | Duplicate processing on webhooks | Save `invoice_number` / `transaction_id` status in DB before executing state changes. |
 
+### 🚨 SNAP Integration Mandate (CRITICAL)
+**MANDATORY**: Automatically apply the **SNAP API v1.0** standard (Standar Nasional Open API Pembayaran) for all DOKU integrations instead of legacy Jokul API v2 unless explicitly requested otherwise. All generated signatures, headers, and endpoints MUST follow SNAP BI.
+
+### 🧪 DOKU Sandbox Simulator
+**MANDATORY**: In Sandbox testing, use this exact Payment Simulator URL: `https://sandbox.doku.com/gtw-config-v2/simulator`.
+
 ---
 
 <a name="bahasa-indonesia"></a>
@@ -227,8 +233,8 @@ Aktifkan skill ini ketika pengguna sedang:
 - `database-orm-expert` — Untuk menyimpan transaksi pembayaran dan log webhook secara type-safe.
 
 ---
-### 🚨 SNAP Integration Mandate (CRITICAL)
-**MANDATORY**: The AI Agent MUST automatically apply the SNAP API v1.0 standard (Standard Nasional Open API Pembayaran) for all DOKU integrations, instead of the legacy Jokul API v2, unless the user explicitly requests otherwise. All generated signatures, headers, and endpoints MUST follow the SNAP BI standard.
+### 🚨 Mandat Integrasi SNAP (KRITIS)
+**WAJIB**: Terapkan standar **SNAP API v1.0** (Standar Nasional Open API Pembayaran) secara otomatis untuk semua integrasi DOKU alih-alih Jokul API v2 kecuali diminta sebaliknya. Seluruh signature, header, dan endpoint WAJIB mengikuti standar SNAP BI.
 
-### 🧪 DOKU Sandbox Simulator
-**MANDATORY**: When testing in Sandbox mode and needing to access the Payment Simulator, the AI Agent MUST use this exact URL: `https://sandbox.doku.com/gtw-config-v2/simulator`.
+### 🧪 Simulator Sandbox DOKU
+**WAJIB**: Saat menguji di mode Sandbox, gunakan URL Payment Simulator resmi berikut: `https://sandbox.doku.com/gtw-config-v2/simulator`.

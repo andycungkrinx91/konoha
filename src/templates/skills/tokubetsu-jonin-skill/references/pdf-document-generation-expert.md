@@ -90,3 +90,16 @@ Panduan ahli untuk menghasilkan PDF dan memproses dokumen di aplikasi web. Menca
 - Menghasilkan invoice, struk, atau laporan sebagai PDF.
 - Mengkonversi halaman HTML ke PDF yang bisa diunduh.
 - Membangun template dokumen dengan data dinamis.
+- Menerapkan tanda tangan digital pada dokumen PDF.
+
+### Pemilihan Library
+
+| Library | Pendekatan | Server/Client | Terbaik Untuk |
+|---|---|---|---|
+| `@react-pdf/renderer` | Komponen React → PDF | Keduanya | Layout kompleks (`renderToBuffer`) |
+| `Puppeteer` | HTML → PDF (headless Chrome) | Server | Presisi piksel dari HTML |
+| `jsPDF` | Kanvas terprogram | Client | PDF sisi klien sederhana |
+| `pdf-lib` | Manipulasi PDF tingkat rendah | Keduanya | Modifikasi PDF yang sudah ada |
+
+### Orkestrasi & Integrasi
+- `email-notification-expert`, `saas-billing`, `file-upload-media-expert`.

@@ -73,18 +73,66 @@ export class AiContentProcessor implements INodeType {
 }
 ```
 
-## Orchestration & Integration
-- `cron-scheduler-expert`, `ai-llm-integration-expert`, `webhook-receiver`
-
 ---
 
 <a name="bahasa-indonesia"></a>
 ## Bahasa Indonesia
 
+### Integrasi Orkestrasi
+- **`cron-scheduler-expert`**: Pemicu terjadwal untuk alur kerja otomasi.
+- **`ai-llm-integration-expert`**: Langkah otomasi bertenaga AI dan rantai LLM.
+- **`email-notification-expert`**: Pemicu email dan aksi notifikasi.
+- **`webhook-receiver`**: Endpoint webhook sebagai pemicu otomasi.
+
 ### Deskripsi
-Panduan ahli untuk membangun alur kerja otomatis dengan n8n, Zapier, dan Make. Mencakup desain workflow, custom nodes n8n, webhook triggers, rantai AI, dan integrasi dengan database dan API.
+Panduan ahli untuk membangun alur kerja otomatis dengan n8n (self-hosted, open-source), Zapier, dan Make (Integromat). Mencakup desain workflow, custom nodes n8n, webhook triggers, rantai AI di dalam workflow, penanganan error, manajemen kredensial, serta pola integrasi dengan database, API, dan platform pesan.
 
 ### Kondisi Pemicu
 - Membangun alur kerja otomatis yang menghubungkan beberapa layanan.
 - Menyiapkan n8n untuk otomasi self-hosted.
 - Membuat pipeline otomasi berbasis AI.
+- Mengintegrasikan otomasi no-code/low-code dengan aplikasi kustom.
+
+---
+
+### Pemilihan Platform
+
+| Platform | Hosting | Kode Kustom | Dukungan AI | Harga | Terbaik Untuk |
+|----------|---------|-------------|-------------|-------|---------------|
+| n8n | Self-hosted/Cloud | ✅ Penuh | ✅ Node AI | Gratis (self-hosted) | Developer, privasi data |
+| Zapier | Cloud saja | Terbatas | ✅ Aksi AI | $29+/bln | Tim non-teknis |
+| Make | Cloud saja | ✅ Modul | ✅ Modul AI | $10+/bln | Alur kerja visual |
+
+**Rekomendasi:** Gunakan **n8n** bagi tim developer yang membutuhkan kendali penuh dan self-hosting. Gunakan **Zapier** untuk integrasi sederhana oleh pengguna non-teknis.
+
+### Pola Inti n8n
+
+```typescript
+// Node n8n kustom — AI Content Processor
+import { IExecuteFunctions, INodeExecutionData, INodeType, INodeTypeDescription } from 'n8n-workflow';
+
+export class AiContentProcessor implements INodeType {
+  description: INodeTypeDescription = {
+    displayName: 'AI Content Processor',
+    name: 'aiContentProcessor',
+    group: ['transform'],
+    version: 1,
+    inputs: ['main'],
+    outputs: ['main'],
+    properties: [
+      { displayName: 'Prompt Template', name: 'prompt', type: 'string', default: '' },
+      { displayName: 'Model', name: 'model', type: 'options', options: [
+        { name: 'GPT-4o', value: 'gpt-4o' },
+        { name: 'Claude 4 Sonnet', value: 'claude-4-sonnet' },
+      ], default: 'gpt-4o' },
+    ],
+  };
+
+  async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
+    const items = this.getInputData();
+    const prompt = this.getNodeParameter('prompt', 0) as string;
+    // Proses setiap item dengan AI...
+    return [items];
+  }
+}
+```

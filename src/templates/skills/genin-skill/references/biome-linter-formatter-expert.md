@@ -88,3 +88,19 @@ Panduan ahli Biome v2, linter dan formatter berbasis Rust yang menggantikan ESLi
 - Menyiapkan linting dan formatting kode untuk proyek baru.
 - Migrasi dari ESLint + Prettier ke Biome.
 - Mengkonfigurasi Biome di monorepo atau pipeline CI/CD.
+- Menyelesaikan masalah konfigurasi linting atau formatting.
+
+### Mengapa Biome dibanding ESLint + Prettier?
+
+| Aspek | Biome v2 | ESLint 9 + Prettier 3 |
+|---|---|---|
+| Kecepatan | 10-100x lebih cepat (Rust) | Baseline (Node.js) |
+| File Konfigurasi | 1 (`biome.json`) | 2-3 file |
+| Formatter + Linter | ✅ Terpadu | Tool terpisah |
+| Urutan Impor | ✅ Bawaan (`organizeImports`) | Butuh plugin |
+| Dukungan CSS/JSON | ✅ Bawaan | Butuh plugin |
+
+- Instal dan migrasi cepat melalui `@biomejs/biome`: `npx biome init`, `npx biome migrate eslint --write`, `npx biome migrate prettier --write` (lihat contoh `biome.json` pada bagian English).
+
+### Orkestrasi & Integrasi
+- `monorepo-architect`, `ci-cd-devops-architect`, `scalability-clean-code`, `typescript-expert`.

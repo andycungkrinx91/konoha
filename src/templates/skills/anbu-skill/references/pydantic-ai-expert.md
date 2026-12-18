@@ -160,3 +160,115 @@ Panduan produksi untuk membangun agen AI kelas perusahaan menggunakan **Pydantic
 - Mengekstrak data terstruktur yang dijamin valid dari model penalaran tanpa kegagalan parsing JSON.
 - Merancang delegasi tugas antar agen (*agent handoffs*) pada arsitektur microservices berbasis Python.
 - Menjalankan unit test deterministik dan evaluasi agen dengan `TestModel` tanpa konsumsi token API nyata.
+
+### Arsitektur Pydantic AI
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    DEFINISI AGEN                            │
+│  Agent[DatabaseDeps, AuditReport](                          │
+│    model='anthropic:claude-3-7-sonnet-latest',              │
+│    result_type=AuditReport,                                 │
+│  )                                                          │
+└──────────────────────────────┬──────────────────────────────┘
+                               │
+       ┌───────────────────────┴───────────────────────┐
+       ▼                                               ▼
+┌──────────────────────────────┐       ┌──────────────────────────────┐
+│     DEPENDENCY INJECTION     │       │     TOOL EXECUTION LOOP      │
+│  RunContext[DatabaseDeps]    │       │  @agent.tool                 │
+│  • Pool koneksi DB async     │       │  • Validasi Pydantic otomatis│
+│  • Auth tenant & sesi        │       │  • Return error terstruktur  │
+└──────────────────────────────┘       └──────────────────────────────┘
+                               │
+                               ▼
+┌─────────────────────────────────────────────────────────────┐
+│             HASIL TERSTRUKTUR DETERMINISTIK                 │
+│  result.data -> Instance Pydantic BaseModel tervalidasi     │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Panduan Implementasi Inti
+
+#### 1. Agen Type-Safe dengan Dependency Injection
+Teruskan pool database atau klien HTTP langsung ke tool tanpa state global:
+```python
+from dataclasses import dataclass
+import asyncpg
+from pydantic import BaseModel, Field
+from pydantic_ai import Agent, RunContext
+
+@dataclass
+class DatabaseDeps:
+    pool: asyncpg.Pool
+    tenant_id: str
+
+class UserAnomalyReport(BaseModel):
+    user_id: str
+    risk_score: float = Field(ge=0.0, le=1.0)
+    anomalous_events: list[str]
+    action_recommended: str
+
+# Agen bertipe statis: Agent[DependencyType, ResultType]
+security_agent = Agent[DatabaseDeps, UserAnomalyReport](
+    model='google-gla:gemini-2.5-flash',
+    result_type=UserAnomalyReport,
+    system_prompt=(
+        "You are an automated SecOps auditor. Analyze the user access logs provided "
+        "and generate a strictly structured anomaly assessment."
+    ),
+)
+
+@security_agent.system_prompt
+async def add_tenant_context(ctx: RunContext[DatabaseDeps]) -> str:
+    return f"Active Tenant ID: {ctx.deps.tenant_id}. Only audit records matching this tenant."
+
+@security_agent.tool
+async def query_audit_logs(ctx: RunContext[DatabaseDeps], user_id: str, limit: int = 50) -> list[dict]:
+    """Ambil event autentikasi mentah pengguna dari penyimpanan audit."""
+    async with ctx.deps.pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT event_time, ip_address, action, status FROM audit_logs "
+            "WHERE tenant_id = $1 AND user_id = $2 ORDER BY event_time DESC LIMIT $3",
+            ctx.deps.tenant_id, user_id, limit
+        )
+        return [dict(r) for r in rows]
+
+# Eksekusi:
+async def run_audit(pool: asyncpg.Pool, tenant_id: str, target_user: str) -> UserAnomalyReport:
+    deps = DatabaseDeps(pool=pool, tenant_id=tenant_id)
+    result = await security_agent.run(f"Audit user activity for {target_user}", deps=deps)
+    return result.data  # Dijamin berupa instance UserAnomalyReport
+```
+
+#### 2. Perpindahan Model Agnostik & Fallback SLM Lokal
+Pydantic AI memungkinkan pergantian antara API cloud dan model Ollama lokal dengan mudah:
+```python
+import os
+from pydantic_ai.models.anthropic import AnthropicModel
+from pydantic_ai.models.ollama import OllamaModel
+
+def get_agent_model():
+    if os.getenv("ENV") == "production":
+        return AnthropicModel('claude-3-7-sonnet-20250219')
+    else:
+        # Pengembangan lokal tanpa biaya dengan Ollama
+        return OllamaModel(model_name='qwen2.5-coder:7b')
+```
+
+#### 3. Pengujian Deterministik dengan `TestModel`
+Tulis unit test untuk memverifikasi pemanggilan tool dan parsing output terstruktur tanpa memanggil LLM live:
+```python
+import pytest
+from pydantic_ai.models.test import TestModel
+
+@pytest.mark.asyncio
+async def test_security_agent_tool_dispatch():
+    # TestModel menyimulasikan respons deterministik atau pemanggilan tool
+    test_model = TestModel(call_tools=['query_audit_logs'])
+
+    with security_agent.override(model=test_model):
+        deps = DatabaseDeps(pool=mock_pool, tenant_id="tenant_123")
+        result = await security_agent.run("Audit user 456", deps=deps)
+        assert result.data is not None
+```

@@ -34,6 +34,9 @@ Dedicated expert guide for API contract-first development using OpenAPI 3.1, Swa
 3. **Automated Validation**: Integrate API schema validation in the CI/CD pipeline using tools like `Spectral` to enforce API design standards.
 4. **Mocking**: Use tools like `Prism` to spin up mock servers from the OpenAPI spec, allowing frontend teams to start development immediately.
 
+### Orchestration & Integration
+- Connects to `api-design-expert` for core API design rules, `ci-cd-devops-architect` for CI/CD validation, and `senior-frontend` / `tanstack-query-expert` to consume generated clients.
+
 ---
 
 <a name="bahasa-indonesia"></a>
@@ -62,7 +65,7 @@ Panduan ahli khusus untuk pengembangan API dengan pendekatan *contract-first* me
 3. **Validasi Otomatis**: Integrasikan validasi skema API di pipeline CI/CD menggunakan tool seperti `Spectral` untuk memastikan standar desain API terpenuhi.
 4. **Mocking**: Gunakan tool seperti `Prism` untuk menjalankan mock server dari spesifikasi OpenAPI, memungkinkan tim frontend memulai pengembangan tanpa harus menunggu backend selesai.
 
-## Orchestration & Integration
-- Connects to `api-design-expert` for the core design rules.
-- Connects to `ci-cd-devops-architect` to implement CI/CD validation.
-- Connects to `senior-frontend` / `tanstack-query-expert` to consume the generated clients.
+### Orkestrasi & Integrasi
+- Terhubung ke `api-design-expert` untuk aturan inti desain API.
+- Terhubung ke `ci-cd-devops-architect` untuk validasi CI/CD (`Spectral`, `Prism`).
+- Terhubung ke `senior-frontend` / `tanstack-query-expert` untuk mengonsumsi klien hasil generasi (`openapi-typescript`, `Orval`, `Kiota`).

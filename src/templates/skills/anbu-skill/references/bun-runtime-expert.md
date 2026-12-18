@@ -107,6 +107,10 @@ const users = await sql`SELECT * FROM users WHERE active = ${true}`;
 - **Security:** Always parameterize queries via template literals in `Bun.sql` (automatically prevents SQL injection).
 - **Testing:** Use `bun:test` — it's Jest-compatible and significantly faster.
 
+### Limitations
+- Use this skill only when the task involves the Bun runtime specifically.
+- Bun's Node.js compatibility is extensive but not 100%; always verify critical `node:*` API usage.
+
 ---
 
 <a name="bahasa-indonesia"></a>
@@ -207,6 +211,6 @@ const users = await sql`SELECT * FROM users WHERE active = ${true}`;
 
 ---
 
-### Limitations / Batasan
-- Use this skill only when the task involves the Bun runtime specifically.
-- Bun's Node.js compatibility is extensive but not 100%. Always verify critical `node:*` API usage.
+### Batasan
+- Gunakan skill ini hanya ketika tugas secara khusus melibatkan runtime Bun.
+- Kompatibilitas Bun terhadap Node.js sangat luas tetapi belum 100%; selalu verifikasi penggunaan API `node:*` yang kritis.

@@ -114,3 +114,9 @@ Panduan produksi untuk membangun aplikasi terdesentralisasi (dApp) di jaringan E
 - Mengintegrasikan koneksi dompet Web3 ke aplikasi web.
 - Berinteraksi dengan smart contract di jaringan Ethereum, Base, Arbitrum, atau Polygon.
 - Menerapkan login dengan dompet kripto (SIWE).
+- Melakukan minting, transfer, atau kueri token ERC-20 maupun NFT.
+
+### Arsitektur Inti & Pola Modern
+1. **Konfigurasi Koneksi Dompet (`wagmi.config.ts`):** Gunakan `createConfig`, `http()`, `injected()`, dan `walletConnect({ projectId })` dengan `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` untuk jaringan EVM (`mainnet`, `base`, `arbitrum`).
+2. **Interaksi Smart Contract Type-Safe (`wagmi` v2 + `viem`):** Definisikan ABI dengan `parseAbi`, baca saldo via `useReadContract`, kirim transaksi via `useWriteContract`, dan tunggu konfirmasi on-chain melalui `useWaitForTransactionReceipt` (lihat contoh `TokenTransferCard` pada bagian English).
+3. **Standar & Penyimpanan:** Dukung standar token `ERC-20` / `ERC-721` / `ERC-1155`, estimasi gas, autentikasi `SIWE` (`ERC-4361`), serta penyimpanan terdesentralisasi (IPFS/Arweave).

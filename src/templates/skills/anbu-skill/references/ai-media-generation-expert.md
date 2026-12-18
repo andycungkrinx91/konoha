@@ -171,3 +171,16 @@ Panduan tingkat produksi untuk mengintegrasikan generasi media berbasis AI ke da
 - Mengimplementasikan kloning suara atau generasi avatar AI.
 - Menambahkan kemampuan generasi atau editing video AI.
 - Membangun pipeline pemrosesan media dengan model AI.
+
+### Arsitektur Inti & Pemilihan Penyedia
+
+| Jenis Media | Penyedia / Model Rekomendasi | Keunggulan Utama |
+|---|---|---|
+| Gambar (`Flux 1.1 Pro` / `Flux Schnell`) | Replicate (`REPLICATE_API_TOKEN`) | Fotorealisme produksi (`~3s`) atau pratinjau cepat (`~1s`) |
+| Text-to-Speech (`eleven_v3` / `eleven_flash_v2_5`) | ElevenLabs (`ELEVENLABS_API_KEY`) / OpenAI `tts-1-hd` | Ekspresif atau streaming chatbot latensi rendah (`~200ms`) |
+| Speech-to-Text (`whisper-1`) | OpenAI Audio Transcriptions | Transkripsi JSON dengan granularitas `word` & `segment` |
+| Video (`minimax/video-01`) | Replicate Predictions + Webhook | Generasi video asinkron via callback `/api/webhooks/replicate` |
+
+### Pola Produksi Wajib
+- **Pemrosesan Asinkron & Webhook:** Selalu jalankan generasi `> 2s` melalui background job (BullMQ, Inngest) dan gunakan webhook alih-alih polling.
+- **Keamanan Konten & Biaya:** Terapkan filter NSFW (OpenAI Moderation API), batas kuota harian per pengguna, caching prompt identik, dan pipeline penyimpanan **Generate → S3/R2 → CDN → URL di DB**.

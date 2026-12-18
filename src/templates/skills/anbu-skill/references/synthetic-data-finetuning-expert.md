@@ -154,3 +154,109 @@ Panduan produksi untuk menghasilkan dataset pelatihan sintetis, mengurasi pasang
 - Melakukan fine-tuning model berbobot terbuka (Llama 3.3, Qwen 2.5, Mistral) dengan QLoRA 4-bit secara hemat memori VRAM.
 - Menyelaraskan respon model dengan Direct Preference Optimization (DPO) agar mematuhi aturan format dan gaya tertentu.
 - Mengkuantisasi model hasil fine-tuning ke format GGUF (q4_k_m, q8_0) untuk inferensi lokal instan di Ollama atau llama.cpp.
+
+### Siklus Hidup Data Sintetis & Fine-Tuning
+
+```
+1. EKSTRAKSI SEED & SINTESIS
+   [Dokumen Mentah / Codebase] ──► [Frontier LLM / Distilabel] ──► Pasangan Instruksi Mentah (10k+)
+
+2. PENYARINGAN KUALITAS (LLM-AS-A-JUDGE)
+   Pasangan Mentah ──► [Rubric Scorer / De-duplication] ──► Dataset Emas Terkurasi (2k-5k)
+
+3. 4-BIT QLORA FINE-TUNING (UNSLOTH)
+   Model Dasar (mis. Qwen 2.5-Coder) + Adapter LoRA ──► Loop Pelatihan SFT / DPO
+
+4. KUANTISASI & DEPLOYMENT LOKAL
+   Bobot 16-bit Gabungan ──► [Ekspor GGUF llama.cpp] ──► Layanan Ollama Lokal (latensi <50ms)
+```
+
+### Panduan Implementasi Inti
+
+#### 1. Generasi Instruksi Sintetis & Rejection Sampling
+Gunakan model frontier untuk menghasilkan pasangan input-output dengan kriteria penolakan ketat:
+```python
+from pydantic import BaseModel, Field
+from openai import OpenAI
+import json
+
+client = OpenAI()
+
+class SyntheticInstructionPair(BaseModel):
+    user_instruction: str = Field(description="Realistic developer query")
+    input_context: str = Field(description="Code snippet or API contract")
+    ground_truth_response: str = Field(description="Flawless, production-grade output")
+    quality_score: int = Field(ge=1, le=5, description="Self-evaluated quality score")
+
+def generate_synthetic_samples(seed_text: str) -> list[SyntheticInstructionPair]:
+    response = client.beta.chat.completions.parse(
+        model="gpt-4o-mini",
+        messages=[
+            {"role": "system", "content": "Generate 5 diverse, hard edge-case instruction pairs based on the seed code."},
+            {"role": "user", "content": seed_text}
+        ],
+        response_format=SyntheticInstructionPair,
+    )
+    # Saring sampel di bawah skor 4 (Rejection Sampling)
+    return [sample for sample in [response.choices[0].message.parsed] if sample.quality_score >= 4]
+```
+
+#### 2. QLoRA 4-Bit Berkecepatan Tinggi dengan Unsloth
+Lakukan fine-tuning pada GPU konsumen (mis. RTX 3090/4090 atau satu A10G) dengan throughput 5x lebih cepat:
+```python
+from unsloth import FastLanguageModel
+import torch
+from trl import SFTTrainer
+from transformers import TrainingArguments
+
+# 1. Muat Model & Tokenizer dalam 4-bit
+max_seq_length = 2048
+model, tokenizer = FastLanguageModel.from_pretrained(
+    model_name="unsloth/Qwen2.5-Coder-7B-Instruct-bnb-4bit",
+    max_seq_length=max_seq_length,
+    load_in_4bit=True,
+)
+
+# 2. Tambahkan Adapter LoRA
+model = FastLanguageModel.get_peft_model(
+    model,
+    r=16,
+    target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+    lora_alpha=16,
+    lora_dropout=0, # Dioptimalkan dropout 0 untuk Unsloth
+    bias="none",
+)
+
+# 3. Supervised Fine-Tuning (SFT)
+trainer = SFTTrainer(
+    model=model,
+    tokenizer=tokenizer,
+    train_dataset=dataset,
+    dataset_text_field="text",
+    max_seq_length=max_seq_length,
+    args=TrainingArguments(
+        per_device_train_batch_size=2,
+        gradient_accumulation_steps=4,
+        warmup_steps=10,
+        max_steps=100,
+        learning_rate=2e-4,
+        fp16=not torch.cuda.is_bf16_supported(),
+        bf16=torch.cuda.is_bf16_supported(),
+        logging_steps=1,
+        output_dir="outputs",
+    ),
+)
+trainer.train()
+```
+
+#### 3. Ekspor GGUF untuk Deployment Ollama Lokal
+Ekspor model gabungan ke format GGUF terkuantisasi 4-bit atau 8-bit:
+```python
+# Simpan ke 16-bit atau langsung ke GGUF
+model.save_pretrained_gguf("custom-domain-coder", tokenizer, quantization_method="q4_k_m")
+
+# Hasilkan Modelfile untuk Ollama:
+# FROM ./custom-domain-coder-q4_k_m.gguf
+# PARAMETER temperature 0.2
+# SYSTEM You are an expert domain coder.
+```

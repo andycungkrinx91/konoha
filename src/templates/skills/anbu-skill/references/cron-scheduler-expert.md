@@ -296,6 +296,21 @@ Aktifkan skill ini ketika:
 - Membangun pipeline agregasi data atau ETL pada jadwal tertentu.
 - Membutuhkan penguncian cron terdistribusi untuk mencegah eksekusi duplikat.
 
+### Panduan Pemilihan Platform & Pola Penjadwalan
+
+| Platform | Terbaik Untuk | Frekuensi Maksimal | Model Pemanggilan |
+|---|---|---|---|
+| **Vercel Cron** | Aplikasi Next.js di Vercel | 1/menit (Pro), 1/hari (Hobby) | Trigger endpoint HTTP |
+| **Cloudflare Workers Cron** | Aplikasi edge-first | 1/menit | Trigger skrip Worker |
+| **Inngest** | Workflow kompleks, fan-out | Bebas (event-driven) | Serverless function |
+| **BullMQ Repeatable** | Self-hosted berbasis Redis | Bebas | Worker process |
+| **node-cron** | Server Node.js sederhana | Bebas | In-process |
+
+- **Vercel Cron & Keamanan:** Definisikan jadwal di `vercel.json`, verifikasi header `Authorization: Bearer ${CRON_SECRET}`, dan atur `maxDuration` agar eksekusi aman dari akses publik.
+- **Inngest & BullMQ:** Gunakan `TZ=Asia/Jakarta` (parameter `tz` eksplisit) dan `jobId` deterministik untuk mencegah duplikasi job saat restart.
+- **Distributed Locking (`acquireCronLock`):** Gunakan Redis `SET ... EX <ttlSeconds> NX` sebelum menjalankan job kritis lintas instance, dan lepaskan lock di blok `finally` (`releaseCronLock`).
+- **Hindari:** Jangan jalankan cron tanpa lock terdistribusi, tanpa timeout (`maxDuration`), atau dengan timezone hardcoded tanpa `tz`.
+
 ### Integrasi dengan Skill Lain
 
 - `async-queue-temporal-expert` — BullMQ repeatable jobs, Inngest scheduled functions

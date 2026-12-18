@@ -127,3 +127,8 @@ Panduan produksi untuk membangun aplikasi desktop cross-platform yang aman dan e
 - Membangun aplikasi desktop menggunakan teknologi web berbasis Electron.
 - Memperketat keamanan Electron (Context Isolation, Sandbox, sanitasi IPC).
 - Mengonfigurasi auto-updater dan packaging multi-OS.
+
+### Pola Keamanan & Arsitektur Inti
+1. **Hardening `BrowserWindow` (`main.ts`):** WAJIB aktifkan `contextIsolation: true`, `sandbox: true`, dan `webSecurity: true`; JANGAN PERNAH mengaktifkan `nodeIntegration: true` di renderer. Daftarkan handler IPC bertipe dengan `ipcMain.handle()` dan validasi seluruh argumen masukan.
+2. **Skrip Preload Type-Safe (`preload.ts`):** Ekspos API terbatas ke renderer hanya melalui `contextBridge.exposeInMainWorld('electronAPI', api)` dan `ipcRenderer.invoke()`.
+3. **Konsumsi di Renderer (`renderer.tsx`):** Akses kapabilitas native secara aman melalui `window.electronAPI` (lihat contoh kode lengkap pada bagian English).

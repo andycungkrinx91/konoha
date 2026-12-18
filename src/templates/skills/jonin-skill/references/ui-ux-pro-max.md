@@ -112,6 +112,14 @@ python scripts/search.py "<query>" --stack <stack> --max-results 3
 - [ ] **Layout & Responsive**: Tested across 375px, 768px, 1024px, 1440px breakpoints. No unintentional horizontal scrolling on mobile.
 - [ ] **Accessibility**: All images have meaningful `alt` text. Form inputs have explicitly connected `<label>` elements or `aria-label`.
 
+### 🎨 Automatic Visual Assets Generation Mandate (CRITICAL)
+**MANDATORY**: Whenever building a new application, scaffolding a project, or finalizing the initial UI/UX, automatically use the `generate_image` tool to create a custom logo matching the application's core concept and aesthetic, and use it as:
+1. The primary application logo (header/navbar).
+2. The website favicon (`favicon.ico` or equivalent).
+3. The Open Graph (OG) image for SEO metadata (`og:image`).
+
+Do not use placeholders for these assets; generate and integrate them automatically.
+
 ---
 
 <a name="bahasa-indonesia"></a>
@@ -215,11 +223,10 @@ python scripts/search.py "<kueri>" --stack <stack> --max-results 3
 - [ ] **Aksesibilitas**: Semua gambar memiliki `alt` text yang bermakna. Form input memiliki `<label>` terhubung atau `aria-label`.
 
 ---
-### 🎨 Automatic Visual Assets Generation Mandate (CRITICAL)
-**MANDATORY**: Whenever you are building a new application, scaffolding a project, or finalizing the initial UI/UX, you MUST automatically use the `generate_image` tool to create a custom logo that perfectly matches the application's core concept and aesthetic. 
-This generated image MUST be explicitly used as:
-1. The primary application logo (e.g., in the header/navbar).
-2. The website favicon (`favicon.ico` or equivalent).
-3. The Open Graph (OG) image for SEO metadata (`og:image`).
+### 🎨 Mandat Pembuatan Aset Visual Otomatis (KRITIS)
+**WAJIB**: Saat membangun aplikasi baru, melakukan scaffolding proyek, atau memfinalisasi UI/UX awal, gunakan tool `generate_image` secara otomatis untuk membuat logo kustom yang sesuai dengan konsep inti aplikasi, lalu terapkan sebagai:
+1. Logo utama aplikasi (di header/navbar).
+2. Favicon situs (`favicon.ico` atau yang setara).
+3. Gambar Open Graph (OG) untuk metadata SEO (`og:image`).
 
-Do not use placeholders for these assets. Generate and integrate them automatically.
+Jangan gunakan placeholder untuk aset ini; hasilkan dan integrasikan secara otomatis.
