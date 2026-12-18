@@ -25,7 +25,7 @@ function packWithoutLeavingBridge(root, pack) {
 // also the only packer that reads a pnpm symlink tree once bundleDependencies is
 // set: `npm pack` aborts there with "Exit handler never called", which is an npm
 // defect, not a packaging failure. Assert against the tool that ships.
-test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, src/templates/skills, and bundles nothing", () => {
+test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, src/templates/skills, and bundles only gpt-tokenizer", () => {
   const root = path.resolve(__dirname, "..");
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 
@@ -133,8 +133,8 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
     );
   }
 
-  // Nothing is redistributed, so NOTICE must say so instead of attributing packages
-  // that no longer ship; a stale attribution would misreport the distribution.
+  // Only gpt-tokenizer is redistributed (patched via patches/gpt-tokenizer@4.1.0.patch),
+  // so NOTICE must attribute gpt-tokenizer accurately and must not name retired packages.
   assert.ok(paths.includes("NOTICE"), "tarball must ship NOTICE");
   assert.ok(paths.includes("LICENSE"), "tarball must ship LICENSE");
   const notice = fs.readFileSync(path.join(root, "NOTICE"), "utf8");
@@ -145,7 +145,9 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
       `NOTICE must not attribute ${retired}: it is no longer redistributed`
     );
   }
-  assert.ok(/no third-party packages/i.test(notice), "NOTICE must state that nothing is redistributed");
+  assert.ok(notice.includes("gpt-tokenizer 4.1.0"), "NOTICE must attribute bundled gpt-tokenizer 4.1.0");
+  assert.ok(notice.includes("Bazyli Brzoska"), "NOTICE must preserve gpt-tokenizer copyright holder");
+  assert.ok(/No other third-party package is bundled/i.test(notice), "NOTICE must state no other third-party package is redistributed");
   assert.ok(notice.includes("MIT"), "NOTICE must name the MIT license Konoha itself ships under");
   assert.strictEqual(
     /\b(LGPL-3\.0-or-later|MPL-2\.0|AGPL-3\.0)\b/.test(notice),

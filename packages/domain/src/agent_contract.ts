@@ -4,7 +4,7 @@ import { loadKernel, loadKernelSwallow } from './workspace_bridge.js';
 
 const swallow = loadKernelSwallow();
 
-const CONTRACT_VERSION = '2.2.37';
+const CONTRACT_VERSION = '2.2.38';
 const CONTRACT_START = '<!-- KONOHA-CONTRACT-START -->';
 const CONTRACT_END = '<!-- KONOHA-CONTRACT-END -->';
 

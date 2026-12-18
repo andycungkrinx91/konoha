@@ -1,4 +1,4 @@
-# Konoha MCP Security Architecture & Ingress Controls (v2.2.37)
+# Konoha MCP Security Architecture & Ingress Controls (v2.2.38)
 
 ## 1. Overview & Threat Model
 
@@ -184,7 +184,7 @@ Run it with `KONOHA_SOCKET_OPTIONAL_AUDIT=1 SOCKET_CLI_API_TOKEN=… pnpm audit:
 - **Why**: two supply-chain findings only existed because Konoha delegated document output to a third-party library. `xlsx-populate@1.21.0` pulled `lodash`, whose `template()` compiles strings with `Function`; `pptxgenjs@4.0.1` pulled `image-size < 2.0.3` (CVE-2025-71330, CVE-2025-71329) and opened `addImage({ path })` as a filesystem read and an HTTPS GET. Both packages had to be patched and bundled so the patched copies reached consumers.
 - **What**: `packages/domain/src/workflow/tokubetsu-scribe/ooxml_zip.ts` writes the OPC ZIP container with `node:zlib#deflateRawSync` and a local CRC-32 table. `ooxml_xlsx.ts` emits SpreadsheetML (sheets, inline strings, formulas, merged cells, frozen panes, auto filters, number formats, fonts, fills, borders, alignment) and `ooxml_pptx.ts` emits PresentationML (16:9 slide size, theme, master, layout, shapes, text runs, tables, inline PNG media). Neither reads the filesystem or the network for input, and neither loads a third-party archive or workbook library.
 - **Formula hardening is unchanged**: `sanitizeFormula()` still rejects `WEBSERVICE(`, `ENCODEURL(`, `HYPERLINK(`, `CALL(`, `REGISTER[.(]`, `DDE(`, `DDEREFERENCE(`, `SQL.REQUEST(`, and any `|` outside a string literal, before the writer sees the text (`tests/test_document_engine_security.ts`).
-- **Package surface**: `pptxgenjs`, `xlsx-populate`, `patches/pptxgenjs@4.0.1.patch`, `patches/xlsx-populate@1.21.0.patch`, and the now-unused `patches/jszip@3.10.2.patch` / `patches/string_decoder@1.3.0.patch` are deleted. The published tarball drops from 19 redistributed packages to none: `cfb` and its `adler-32` / `crc-32` closure had no runtime `require` left, so `bundleDependencies` was removed and `NOTICE` now states that nothing is redistributed.
+- **Package surface**: `pptxgenjs`, `xlsx-populate`, `patches/pptxgenjs@4.0.1.patch`, `patches/xlsx-populate@1.21.0.patch`, and the now-unused `patches/jszip@3.10.2.patch` / `patches/string_decoder@1.3.0.patch` are deleted. In `v2.2.27`, the published tarball dropped from 19 redistributed packages to none after `cfb` and its `adler-32` / `crc-32` closure were removed. Starting in `v2.2.37` (#73), `bundleDependencies` declares `gpt-tokenizer` alone (`gpt-tokenizer@4.1.0`, `MIT`, patched to strip `src/scraper/`), and `NOTICE` documents that single bundled component (see Sections 12.5 and 12.6).
 - **Verification**: `tests/test_native_ooxml_writers.ts` unpacks both generated files, asserts the OOXML parts and escaping, rejects non-PNG image payloads, and converts both files with LibreOffice when it is installed.
 
 ### 12.3 Presentation Image Boundary (`src/workflow/tokubetsu-scribe/doc_engine_presentation.ts`)

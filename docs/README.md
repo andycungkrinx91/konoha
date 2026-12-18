@@ -12,7 +12,7 @@ Single entry point for every live document. One topic, one source of truth. `doc
 | `architecture/canonical-api` | [architecture/CANONICAL-API.md](architecture/CANONICAL-API.md) | Authoritative exported API and MCP tool signatures |
 | `architecture/canonical-cli` | [architecture/CANONICAL-CLI.md](architecture/CANONICAL-CLI.md) | Authoritative CLI command tree and flags |
 | `architecture/canonical-naming` | [architecture/CANONICAL-NAMING.md](architecture/CANONICAL-NAMING.md) | Approved identifiers; blocks synonyms in code review |
-| `architecture/capabilities` | [architecture/CAPABILITY-MAP.md](architecture/CAPABILITY-MAP.md) | Capability to file to tool mapping for v2.2.37 |
+| `architecture/capabilities` | [architecture/CAPABILITY-MAP.md](architecture/CAPABILITY-MAP.md) | Capability to file to tool mapping for v2.2.38 |
 | `architecture/src-boundaries` | [architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md](architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md) | Issue #25 `src/` dependency audit: inventory, cycles, hubs, and the phased modularization plan |
 | `architecture/adr-layer-rules` | [adr/ADR-0001-v3-layer-rules.md](adr/ADR-0001-v3-layer-rules.md) | Accepted: the five layer rules and the direction dependencies may point, enforced by `scripts/check_layers.ts` |
 | `architecture/adr-contracts-package` | [adr/ADR-0002-contracts-package.md](adr/ADR-0002-contracts-package.md) | Accepted: why `packages/contracts` is separate, runtime-free, and TypeScript from day one |
@@ -30,7 +30,7 @@ Single entry point for every live document. One topic, one source of truth. `doc
 
 | Topic key | Document | Answers |
 |---|---|---|
-| `security/architecture` | [SECURITY.md](SECURITY.md) | v2.2.37 ingress, auth, Telegram, and queue controls |
+| `security/architecture` | [SECURITY.md](SECURITY.md) | v2.2.38 ingress, auth, Telegram, and queue controls |
 | `security/vault` | [VAULT-GUIDE.md](VAULT-GUIDE.md) | Zero-Leakage Credential Vault architecture, Web UI `/vault`, `konoha vault run` CLI, and DevOps/agent recipes |
 | `security/database-isolation` | [security/DATABASE-ISOLATION-INVENTORY.md](security/DATABASE-ISOLATION-INVENTORY.md) | Which database every lab and skill may touch |
 | `security/kali-tools-provenance` | [security/DB-KALI-TOOLS-PROVENANCE.md](security/DB-KALI-TOOLS-PROVENANCE.md) | Provenance and disposition of every `kali_tools` row |
@@ -40,6 +40,7 @@ Single entry point for every live document. One topic, one source of truth. `doc
 | `compliance/current` | [SecurityCompliance/security_compliance_report_2.2.23_2026-11-17.md](SecurityCompliance/security_compliance_report_2.2.23_2026-11-17.md) | Newest external compliance audit; older audits are in the archive |
 | `security/socket-v2.2.35-investigation` | [SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md](SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md) | Issue #70 (open, inconclusive): published npm tarball diff (`2.2.34` vs `2.2.35`), pnpm-vs-npm patch gap, and Socket.dev Quality 96 investigation (HTTP 403) |
 | `security/supply-chain-parity-2.2.37` | [SecurityCompliance/supply_chain_parity_2.2.37_2026-12-16.md](SecurityCompliance/supply_chain_parity_2.2.37_2026-12-16.md) | Issues #73 & #74: published-consumer tarball parity (`npm`, `pnpm`, `npx`) and `ONNXRUNTIME_NODE_INSTALL=skip` runtime EP probing |
+| `docs/audit-2.2.38` | [SecurityCompliance/docs_audit_2.2.38_2026-12-18.md](SecurityCompliance/docs_audit_2.2.38_2026-12-18.md) | Issue #84: repository-wide live documentation audit against shipped source (`NOTICE`, `MANUAL.md`, `QA-TEST-CHECKLIST.md`, lifecycle and bundle parity) |
 
 ## Setup per client
 
@@ -62,7 +63,7 @@ Per-client pages stay separate on purpose — different binaries, paths, and too
 | `data/erd` | [DATABASE-ERD.md](DATABASE-ERD.md) | Tables, relations, and lifecycle rules |
 | `integration/telegram` | [TELEGRAM_INTEGRATION_GUIDE.md](TELEGRAM_INTEGRATION_GUIDE.md) | Dual-mode bot setup and inbound prompting |
 | `integration/llm-bridge` | [LLM-BRIDGE-GATEWAY.md](LLM-BRIDGE-GATEWAY.md) | Multi-provider proxy router on port 19999 |
-| `skills/authoring` | [ADDING-SKILLS.md](ADDING-SKILLS.md) | Importing skills from skills.sh |
+| `skills/authoring` | [ADDING-SKILLS.md](ADDING-SKILLS.md) | Importing skills from skills.sh, GitHub repositories, Claude skill trees, Hermes directories, and bare skill folders |
 | `skills/language-policy` | [SKILL-LANGUAGE-POLICY.md](SKILL-LANGUAGE-POLICY.md) | English-first skill corpus policy, language contract rules, and verified inventory |
 | `qa/harness` | [QA-AUTOMATION.md](QA-AUTOMATION.md) | Token-efficient QA workflow and Playwright usage |
 | `qa/test-matrix` | [QA-TEST-CHECKLIST.md](QA-TEST-CHECKLIST.md) | Verification checklist per subsystem |
@@ -75,7 +76,7 @@ Per-client pages stay separate on purpose — different binaries, paths, and too
 | `metrics/goals-benchmark` | [benchmarks/konoha-goals-benchmark.json](benchmarks/konoha-goals-benchmark.json) | 17-goal v2.2.35 benchmark artifact generated by `scripts/bench_goals.ts` (prior measured baseline) |
 | `ops/troubleshooting` | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Symptom to cause to fix |
 | `ops/ci` | [CI.md](CI.md) | Cross-platform workflow, browser provisioning, engine capability split |
-| `manual/operators` | [MANUAL.md](MANUAL.md) and [MANUAL.pdf](MANUAL.pdf) | The whole product for 2.2.36 in reading order: install, first run, CLI, TUI, Vault, Web UI, Telegram, harnesses, architecture, agents, token economy, diagnostics, troubleshooting, security, appendix |
+| `manual/operators` | [MANUAL.md](MANUAL.md) and [MANUAL.pdf](MANUAL.pdf) | The whole product for 2.2.38 in reading order: install, first run, CLI, TUI, Vault, Web UI, Telegram, harnesses, architecture, agents, token economy, diagnostics, troubleshooting, security, appendix |
 
 ## Assets
 
@@ -93,7 +94,7 @@ Per-client pages stay separate on purpose — different binaries, paths, and too
 ## Conventions
 
 - Live documents only. Dated audit reports, superseded guides, and completed reviews live in `docs/archive/`.
-- 700-line ceiling per file. Recorded exceptions: `ALL-WORKFLOW-DIAGRAMS.md` (1498), `QA-TEST-CHECKLIST.md` (1175), `ARCHITECTURE.md` (1108), `TROUBLESHOOTING.md` (991), `CI.md` (1120), `MANUAL.md` (1865) — catalogs, CI records, and checklists whose splitting would fragment embeds or break anchors, and a manual whose chapter order is the render order of the PDF.
+- 700-line ceiling per file. Recorded exceptions: `ALL-WORKFLOW-DIAGRAMS.md` (1506), `QA-TEST-CHECKLIST.md` (1175), `ARCHITECTURE.md` (1141), `TROUBLESHOOTING.md` (1016), `CI.md` (1126), `MANUAL.md` (1865) — catalogs, CI records, and checklists whose splitting would fragment embeds or break anchors, and a manual whose chapter order is the render order of the PDF.
 - Every internal link resolves; `tests/test_docs_currency_and_ai_detector.ts` walks `README.md` and `docs/**`, and `tests/test_docs_freshness_and_index.ts` asserts this index matches the filesystem.
 - `BENCHMARK.md` is generated. `node scripts/generate_benchmark.ts --check` fails on manual edits.
 - Generated output carries no section-sign glyph (`§`); write `Section 4` or link the heading. See rule 35 in the shared maintenance rules.
