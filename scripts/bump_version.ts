@@ -18,6 +18,7 @@ const ROOT_DIR = process.env.KONOHA_BUMP_ROOT
 
 const { discoverVersionClaims, claimDrift, rewriteStaleClaims } = require('./lib/version_claims.ts');
 const { checkUpstreamSkills } = require('./check_upstream_skills.ts');
+const { MANIFEST_REL_PATH, verifyRenderedAssetsManifest } = require('./lib/rendered_assets_manifest.ts');
 
 const SEMVER_REGEX = /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.]+)?$/;
 
@@ -202,19 +203,6 @@ function getDocumentationFiles(version) {
       }
     },
     {
-      // tests/test_diagram_sync.js fails on any diagram caption that names a
-      // version other than package.json, so the label is managed here rather
-      // than left to rot until CI notices.
-      path: 'docs/diagrams/konoha-architecture.drawio',
-      check: (c) => c.includes(`(v${version})`),
-      bump: (oldV, newV) => replaceInFile('docs/diagrams/konoha-architecture.drawio', new RegExp(`v${oldV.replace(/\./g, '\\.')}\\b`, 'g'), `v${newV}`)
-    },
-    {
-      path: 'docs/diagrams/konoha-infrastructure-architecture.drawio',
-      check: (c) => c.includes(`(v${version})`),
-      bump: (oldV, newV) => replaceInFile('docs/diagrams/konoha-infrastructure-architecture.drawio', new RegExp(`v${oldV.replace(/\./g, '\\.')}\\b`, 'g'), `v${newV}`)
-    },
-    {
       path: 'docs/README.md',
       check: (c) => c.includes(`Capability to file to tool mapping for v${version}`) && c.includes(`| v${version} ingress, auth`),
       bump: (oldV, newV) => {
@@ -269,11 +257,37 @@ function getDocumentationFiles(version) {
   ];
 }
 
+function getDiagramFiles(version) {
+  return [
+    {
+      path: 'docs/diagrams/konoha-architecture.drawio',
+      check: (c) => c.includes(`(v${version})`),
+      bump: (oldV, newV) => replaceInFile('docs/diagrams/konoha-architecture.drawio', new RegExp(`v${oldV.replace(/\./g, '\\.')}\\b`, 'g'), `v${newV}`)
+    },
+    {
+      path: 'docs/diagrams/konoha-infrastructure-architecture.drawio',
+      check: (c) => c.includes(`(v${version})`),
+      bump: (oldV, newV) => replaceInFile('docs/diagrams/konoha-infrastructure-architecture.drawio', new RegExp(`v${oldV.replace(/\./g, '\\.')}\\b`, 'g'), `v${newV}`)
+    },
+    {
+      path: 'docs/diagrams/yamanaka-2d-workflow.drawio',
+      check: (c) => c.includes(`· v${version}`),
+      bump: (oldV, newV) => replaceInFile('docs/diagrams/yamanaka-2d-workflow.drawio', new RegExp(`v${oldV.replace(/\./g, '\\.')}\\b`, 'g'), `v${newV}`)
+    },
+    {
+      path: 'docs/diagrams/yamanaka-3d-workflow.drawio',
+      check: (c) => c.includes(`· v${version}`),
+      bump: (oldV, newV) => replaceInFile('docs/diagrams/yamanaka-3d-workflow.drawio', new RegExp(`v${oldV.replace(/\./g, '\\.')}\\b`, 'g'), `v${newV}`)
+    }
+  ];
+}
+
 function getManagedFileList(version) {
   return [
     ...getPackageFiles(version),
     ...getTemplateAndConfigFiles(version),
-    ...getDocumentationFiles(version)
+    ...getDocumentationFiles(version),
+    ...getDiagramFiles(version)
   ];
 }
 
@@ -331,6 +345,19 @@ function runCheck() {
       process.exit(1);
     }
     console.log(`  ✓ Upstream skills manifest verified (${upstreamCheck.checkedSkills} sources, ${upstreamCheck.checkedFiles} files reviewed for v${currentVersion})`);
+  }
+
+  const renderedManifestPath = path.join(ROOT_DIR, MANIFEST_REL_PATH);
+  if (fs.existsSync(renderedManifestPath) || ROOT_DIR === path.resolve(__dirname, '..')) {
+    const assetCheck = verifyRenderedAssetsManifest(currentVersion, { rootDir: ROOT_DIR, minAssets: 22 });
+    if (!assetCheck.ok) {
+      console.error('\nRendered version-bearing assets check FAILED:');
+      for (const err of assetCheck.errors) {
+        console.error(`  ✗ ${err}`);
+      }
+      process.exit(1);
+    }
+    console.log(`  ✓ Rendered assets manifest verified (${assetCheck.checked} assets match v${currentVersion} SHA-256)`);
   }
 
   console.log(`\nVersion consistency check PASSED (all ${manifest.length} files synchronized at v${currentVersion}).`);
@@ -400,7 +427,25 @@ function runBump(newVersion) {
     process.exit(1);
   }
 
+  // Regenerate version-bearing assets and update scripts/lib/rendered_assets_manifest.json
+  // unless --skip-assets is passed (reserved for isolated temp-dir unit tests).
+  if (!process.argv.includes('--skip-assets')) {
+    for (const generator of [
+      'scripts/generate_drawio_flow_webp.ts',
+      'scripts/generate_tokubetsu_flow_webp.ts',
+      'scripts/generate_all_command_screenshots.ts'
+    ]) {
+      console.log(`\n▶ Regenerating assets via ${generator}...`);
+      const genRes = spawnSync(process.execPath, [path.join(ROOT_DIR, generator)], { cwd: ROOT_DIR, stdio: 'inherit' });
+      if (genRes.status !== 0) {
+        console.error(`\n✗ Asset regeneration failed: ${generator} (exit ${genRes.status})`);
+        process.exit(1);
+      }
+    }
+  }
+
   console.log(`\n✨ Successfully bumped all ${manifest.length} files to v${newVersion}.`);
+  console.log('ℹ Note: if CLI/Web UI demo frames changed, also re-run `node scripts/generate_real_demo_gifs.ts` / `node scripts/generate_web_demo_gif.ts` and `node scripts/convert_all_gifs_to_webp.ts`.');
   console.log('ℹ Next required step before release: run `node scripts/check_upstream_skills.ts --fetch`, review upstream skill updates safely, update `scripts/upstream_skills_manifest.json` (`reviewed_for_version`), and run `pnpm sync:skills`.');
 }
 

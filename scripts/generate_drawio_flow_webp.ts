@@ -31,6 +31,7 @@ const playwright = require('playwright');
 const { loadDrawioCorpus } = require('./lib/drawio_pages.ts');
 const { pageHtml, assetNameFor, CANVAS } = require('./lib/drawio_flow_svg.ts');
 const { renderAndExportWebP } = require('./generate_tokubetsu_flow_webp.ts');
+const { recordRenderedAssets } = require('./lib/rendered_assets_manifest.ts');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const ASSETS_DIR = path.join(ROOT_DIR, 'assets');
@@ -214,6 +215,10 @@ async function main() {
   }
 
   const totalKb = results.reduce((sum, r) => sum + Number(r.sizeKb), 0);
+  recordRenderedAssets(
+    targets.map((t) => path.join('assets', t.asset)),
+    { generator: 'scripts/generate_drawio_flow_webp.ts', version: VERSION, rootDir: ROOT_DIR }
+  );
   console.log(`\n✓ ${results.length} animated WebP tabs rendered, ${totalKb.toFixed(1)} KB total`);
 }
 

@@ -31,6 +31,7 @@ const {
   generateAkatsukiHtml,
   generateAnbuHtml
 } = require('./lib/tokubetsu_flow_anbu.ts');
+const { recordRenderedAssets } = require('./lib/rendered_assets_manifest.ts');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const ASSETS_DIR = path.join(ROOT_DIR, 'assets');
@@ -178,6 +179,11 @@ async function main() {
     await renderAndExportWebP(t.html, tmpPath, { width: t.w, height: t.h, totalFrames: t.frames, fps: t.fps });
     fs.renameSync(tmpPath, outPath);
   }
+
+  recordRenderedAssets(
+    selected.map((t) => path.join('assets', t.name)),
+    { generator: 'scripts/generate_tokubetsu_flow_webp.ts', rootDir: ROOT_DIR }
+  );
 
   console.log('\n================================================================');
   console.log(`✓ All ${selected.length} Tokubetsu-Jonin Animated Flow Diagrams Generated Cleanly!`);

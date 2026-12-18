@@ -43,7 +43,7 @@ const EXCLUDED_DIRS = new Set([
 
 const EXCLUDED_FILE = /^(CHANGELOG\.md|package-lock\.json|pnpm-lock\.yaml)$/;
 const DATED_ARTIFACT = /\d{4}-\d{2}-\d{2}/;
-const SCANNED_EXT = new Set(['.md', '.json', '.js', '.ts', '.svelte', '.yml', '.yaml']);
+const SCANNED_EXT = new Set(['.md', '.json', '.js', '.ts', '.svelte', '.yml', '.yaml', '.drawio']);
 
 /** Vendored skill material for other personas, not Konoha's own release claims. */
 function isThirdPartyReference(relPath) {
@@ -86,11 +86,13 @@ const CLAIM_PATTERNS = [
   { label: 'live surface header', re: /Live v(\d+\.\d+\.\d+) surface:/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
   { label: 'live footprint label', re: /\b[Ll]ive `v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
   { label: 'live catalog row', re: /live `v(\d+\.\d+\.\d+)`: 60 tools/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
-  { label: 'live catalog bytes', re: /\(`v(\d+\.\d+\.\d+)`: 31,928\)/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
-  { label: 'live catalog tokens', re: /\(`v(\d+\.\d+\.\d+)`: \*\*7,437\*\*\)/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
+  { label: 'live catalog bytes', re: /\(`v(\d+\.\d+\.\d+)`: [\d,]+\)/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
+  { label: 'live catalog tokens', re: /\(`v(\d+\.\d+\.\d+)`: \*\*[\d,]+\*\*\)/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
   { label: 'benchmark canonical header', re: /Canonical TypeScript \(`v(\d+\.\d+\.\d+)`\)/g, only: /^docs[\\/]BENCHMARK\.md$/ },
   { label: 'benchmark goal proof', re: /Measured Goal Proof \(`v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]BENCHMARK\.md$/ },
-  { label: 'benchmark canonical col', re: /Canonical TS \(`v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]BENCHMARK\.md$/ }
+  { label: 'benchmark canonical col', re: /Canonical TS \(`v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]BENCHMARK\.md$/ },
+  { label: 'drawio subtitle version', re: /· v(\d+\.\d+\.\d+)\b/g, only: /^docs[\\/]diagrams[\\/].*\.drawio$/ },
+  { label: 'drawio title version', re: /\(v(\d+\.\d+\.\d+)\)"/g, only: /^docs[\\/]diagrams[\\/].*\.drawio$/ }
 ];
 
 /** The heading a claim sits under, used to drop historical sections. */
