@@ -8,7 +8,7 @@
  * assert the current release, including ones nobody added to that manifest. A
  * stale claim is a documentation bug even when no bump touched it.
  *
- * Discovery is by shape, so a new doc that says "**Version of record: 2.2.38**"
+ * Discovery is by shape, so a new doc that says "**Version of record: 2.2.39**"
  * is covered the day it lands, without editing a list here.
  *
  * Only release-identity shapes count. Incidental semver in prose or third-party
@@ -43,7 +43,7 @@ const EXCLUDED_DIRS = new Set([
 
 const EXCLUDED_FILE = /^(CHANGELOG\.md|package-lock\.json|pnpm-lock\.yaml)$/;
 const DATED_ARTIFACT = /\d{4}-\d{2}-\d{2}/;
-const SCANNED_EXT = new Set(['.md', '.json', '.js', '.ts', '.svelte', '.yml', '.yaml']);
+const SCANNED_EXT = new Set(['.md', '.json', '.js', '.ts', '.svelte', '.yml', '.yaml', '.drawio']);
 
 /** Vendored skill material for other personas, not Konoha's own release claims. */
 function isThirdPartyReference(relPath) {
@@ -79,6 +79,8 @@ const CLAIM_PATTERNS = [
   { label: 'version row', re: /\| Displays `(\d+\.\d+\.\d+)`, queries npm registry/g },
   { label: 'index row mapping', re: /Capability to file to tool mapping for v(\d+\.\d+\.\d+)/g },
   { label: 'index row security', re: /\| v(\d+\.\d+\.\d+) ingress, auth/g },
+  { label: 'index row manual', re: /The whole product for (\d+\.\d+\.\d+)/g, only: /^docs[\\/]README\.md$/ },
+  { label: 'index row goals benchmark', re: /17-goal v(\d+\.\d+\.\d+) benchmark artifact/g, only: /^docs[\\/]README\.md$/ },
   { label: 'svelte layout version', re: /\bversion: '(\d+\.\d+\.\d+)'/g, only: /^apps[\\/]web[\\/]src[\\/]routes[\\/]\+layout\.svelte$/ },
   { label: 'build meta version', re: /"version":\s*"(\d+\.\d+\.\d+)"/g, only: /^apps[\\/]web[\\/]build[\\/]build-meta\.json$/ },
   { label: 'document title', re: /^#\s.*\(v(\d+\.\d+\.\d+)\)[ \t]*$/gm, only: /^(docs|src[\\/]templates|\.agents[\\/]skills)[\\/]/ },
@@ -86,11 +88,13 @@ const CLAIM_PATTERNS = [
   { label: 'live surface header', re: /Live v(\d+\.\d+\.\d+) surface:/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
   { label: 'live footprint label', re: /\b[Ll]ive `v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
   { label: 'live catalog row', re: /live `v(\d+\.\d+\.\d+)`: 60 tools/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
-  { label: 'live catalog bytes', re: /\(`v(\d+\.\d+\.\d+)`: 31,928\)/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
-  { label: 'live catalog tokens', re: /\(`v(\d+\.\d+\.\d+)`: \*\*7,437\*\*\)/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
+  { label: 'live catalog bytes', re: /\(`v(\d+\.\d+\.\d+)`: [\d,]+\)/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
+  { label: 'live catalog tokens', re: /\(`v(\d+\.\d+\.\d+)`: \*\*[\d,]+\*\*\)/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
   { label: 'benchmark canonical header', re: /Canonical TypeScript \(`v(\d+\.\d+\.\d+)`\)/g, only: /^docs[\\/]BENCHMARK\.md$/ },
   { label: 'benchmark goal proof', re: /Measured Goal Proof \(`v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]BENCHMARK\.md$/ },
-  { label: 'benchmark canonical col', re: /Canonical TS \(`v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]BENCHMARK\.md$/ }
+  { label: 'benchmark canonical col', re: /Canonical TS \(`v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]BENCHMARK\.md$/ },
+  { label: 'drawio subtitle version', re: /· v(\d+\.\d+\.\d+)\b/g, only: /^docs[\\/]diagrams[\\/].*\.drawio$/ },
+  { label: 'drawio title version', re: /\(v(\d+\.\d+\.\d+)\)"/g, only: /^docs[\\/]diagrams[\\/].*\.drawio$/ }
 ];
 
 /** The heading a claim sits under, used to drop historical sections. */

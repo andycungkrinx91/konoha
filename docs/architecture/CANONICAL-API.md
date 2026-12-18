@@ -1,8 +1,8 @@
 # Konoha Canonical API Snapshot
 
-**Document Version:** 2.2.38  
+**Document Version:** 2.2.39  
 **Date:** 2026-12-14  
-**Status:** Machine-Readable & Authoritative Architecture Snapshot (v2.2.38)
+**Status:** Machine-Readable & Authoritative Architecture Snapshot (v2.2.39)
 
 ---
 

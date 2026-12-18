@@ -1,11 +1,11 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.38**
+**Version of record: 2.2.39**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.38 |
-| Code reference | `package.json` version `2.2.38` on branch `feat/v2.2.38` (local branch build) |
+| Manual version | 2.2.39 |
+| Code reference | `package.json` version `2.2.39` on branch `feat/v2.2.38` (local branch build) |
 | Release | **2.2.38** — 2026-12-18. Release record: [CHANGELOG.md](../CHANGELOG.md). Adds deterministic zero-LLM Task Language Contract and bilingual skill policy (#78), custom-installer dependency sanitization (#79), bundled `gpt-tokenizer` global-install regression coverage (#80), independent per-pipeline ONNX Execution Provider diagnostics (#82), five specialist role skill-pack upgrades with pinned upstream provenance (#83), and repository-wide live documentation audit and reconciliation (#84) |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
@@ -1853,7 +1853,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual documents release **2.2.38** (`package.json` version on `feat/v2.2.38`); prior release `konoha-mcp@2.2.37` is the latest published npm release until `2.2.38` ships. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
+This manual documents release **2.2.39** (`package.json` version on `fix/bump-version`); prior release `konoha-mcp@2.2.38` (`v2.2.38` tag) precedes `2.2.39`. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

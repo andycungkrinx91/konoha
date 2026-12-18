@@ -6,7 +6,7 @@ are strictly excluded.
 
 ================================================================================
 Component: web-tree-sitter (runtime WASM)
-Package Version: 0.27.2
+Package Version: 0.27.3
 Repository: https://github.com/tree-sitter/tree-sitter
 License: MIT
 --------------------------------------------------------------------------------

@@ -1,3 +1,18 @@
+## [2.2.39] - 2026-12-18
+
+### Fixed
+
+- **Version-bump parity across `.drawio` diagrams & rendered WebP assets (`scripts/bump_version.ts`, `scripts/lib/version_claims.ts`, `scripts/lib/drawio_flow_svg.ts`, `scripts/lib/rendered_assets_manifest.{ts,json}`, `scripts/generate_{drawio,tokubetsu}_flow_webp.ts`, `tests/test_version_consistency.ts`, `assets/konoha-*.webp`)**:
+  - Removed hardcoded `'2.2.36'` default in `scripts/lib/drawio_flow_svg.ts` (now reads `package.json`), added `.drawio` claim scanning and `yamanaka-{2d,3d}-workflow.drawio` management in `bump_version.ts`, introduced SHA-256 + version tracking for all `22` committed workflow WebPs in `scripts/lib/rendered_assets_manifest.json`, regenerated all `22` workflow WebPs and `docs/MANUAL.pdf`, and reconciled `docs/architecture/TOKEN-BASELINE.md` (`31,958 bytes` / `7,455 tokens`).
+
+### Changed
+
+- **Core & Svelte Web UI dependency updates (`package.json`, `apps/web/package.json`, `pnpm-lock.yaml`)**:
+  - Upgraded `12` unpatched patch/minor dependencies to latest (`@langchain/core@1.5.6`, `@langchain/langgraph@1.8.1`, `docx@9.17.0`, `marked@18.4.2`, `web-tree-sitter@0.27.3`, `@sveltejs/adapter-node@6.0.7`, `@sveltejs/kit@3.5.3`, `@sveltejs/vite-plugin-svelte@7.3.3`, `@threlte/extras@9.25.1`, `svelte@5.61.1`, `svelte-check@4.8.1`, `vite@8.4.4`); verified `0` known CVEs via `pnpm audit`.
+  - Held `6` packages deliberately (`gpt-tokenizer@4.1.0` and `playwright`/`@playwright/test@1.64.1` for pinned `patches/*.patch`, `@types/node@24.19.4` for Node 24 LTS, `typescript@6.0.3` for `svelte-check@4.8.1` peer compatibility, and `manifold-3d@3.2.1` pending a major `4.0.0` migration).
+- **Version bump (`2.2.38` -> `2.2.39`)**:
+  - Updated all `27` managed targets, discovered `.md`/`.drawio` claims, `scripts/upstream_skills_manifest.json` (`reviewed_for_version: "2.2.39"`), `docs/MANUAL.pdf`, `docs/benchmarks/konoha-goals-benchmark.json`, `docs/BENCHMARK.md`, and all `22` committed workflow WebPs.
+
 ## [2.2.38] - 2026-12-18
 
 ### Added

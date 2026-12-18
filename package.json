@@ -1,6 +1,6 @@
 {
   "name": "konoha-mcp",
-  "version": "2.2.38",
+  "version": "2.2.39",
   "description": "Autonomous multi-agent MCP orchestration platform powered by LangGraph state machines, 9 specialist ninja agents, SQLite FTS5 skill indexing, and per-turn token governors saving 60–90% context across 8 AI coding clients",
   "homepage": "https://github.com/andycungkrinx91/konoha#readme",
   "bugs": "https://github.com/andycungkrinx91/konoha/issues",
@@ -146,19 +146,19 @@
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
     "@huggingface/transformers": "4.3.2",
-    "@langchain/core": "1.5.1",
-    "@langchain/langgraph": "1.7.5",
+    "@langchain/core": "1.5.6",
+    "@langchain/langgraph": "1.8.1",
     "@langchain/langgraph-checkpoint": "1.2.3",
     "@napi-rs/canvas": "^1.2.1",
-    "docx": "9.16.1",
+    "docx": "9.17.0",
     "gifenc": "^1.0.3",
     "gpt-tokenizer": "4.1.0",
     "hash-wasm": "4.13.0",
     "manifold-3d": "3.2.1",
-    "marked": "18.3.0",
+    "marked": "18.4.2",
     "playwright": "1.64.1",
     "three": "0.187.0",
-    "web-tree-sitter": "0.27.2",
+    "web-tree-sitter": "0.27.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
