@@ -369,6 +369,14 @@
           "flow_hash": {
             "type": "string"
           },
+          "language": {
+            "type": "string",
+            "description": "Optional response language hint (e.g., 'en', 'id')."
+          },
+          "task_dir": {
+            "type": "string",
+            "description": "Optional task directory to inherit its locked language contract."
+          },
           "full": {
             "type": "boolean"
           }
@@ -451,6 +459,14 @@
           "flow_hash": {
             "type": "string"
           },
+          "language": {
+            "type": "string",
+            "description": "Optional response language hint (e.g., 'en', 'id')."
+          },
+          "task_dir": {
+            "type": "string",
+            "description": "Optional task directory to inherit its locked language contract."
+          },
           "full": {
             "type": "boolean"
           }
@@ -503,6 +519,14 @@
           },
           "flow_hash": {
             "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "description": "Optional response language hint (e.g., 'en', 'id')."
+          },
+          "task_dir": {
+            "type": "string",
+            "description": "Optional task directory to inherit its locked language contract."
           },
           "full": {
             "type": "boolean"

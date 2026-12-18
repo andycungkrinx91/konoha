@@ -43,6 +43,7 @@ const { formatBriefBlock } = require('../dist/src/mcp/langgraph/nodes/brief');
 const { buildSpawnDirective, buildDelegationEnvelope } = require('../dist/src/mcp/sannin_router');
 const { serializeSpawnContext } = require('../dist/src/mcp/subagent_spawner_harness');
 const { runSannin } = require('../dist/src/mcp/workflow_sannin');
+const { executeTool, executeToolSync, validateManifestArguments } = require('../dist/src/mcp/tool_dispatch');
 const { runMcpAgent } = require('../dist/src/mcp/memory_subagent_runner');
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus } = require('../dist/src/mcp/workflow_common');
 const { compileSkillDigest, getServedSkillsSet } = require('../dist/src/mcp/skills_common');
@@ -499,7 +500,7 @@ async function testTamperDriftAndDirectSubagent(): Promise<void> {
   }
 }
 
-function testBilingualSkillsAndBenchmark(lifecycleBench: Awaited<ReturnType<typeof testFullLifecycleAndResume>>): void {
+async function testBilingualSkillsAndBenchmark(lifecycleBench: Awaited<ReturnType<typeof testFullLifecycleAndResume>>): Promise<void> {
   const tauriPath = path.join(REPO_ROOT, 'src/templates/skills/anbu-skill/references/tauri-expert.md');
   const apiPath = path.join(REPO_ROOT, 'src/templates/skills/anbu-skill/references/api-design-expert.md');
   const tauriRaw = fs.readFileSync(tauriPath, 'utf8');
@@ -601,6 +602,45 @@ function testBilingualSkillsAndBenchmark(lifecycleBench: Awaited<ReturnType<type
     getServedSkillsSet('bilingual_use_id').clear();
     const usedId = JSON.parse(useSkills(['bilingual-test-skill'], 'anbu', { sessionId: 'bilingual_use_id', language: 'id', full: true }));
     assert.ok(usedId.content.includes('## Bahasa Indonesia') && !usedId.content.includes('## English'));
+
+    // MCP manifest schemas + sync/async tool_dispatch must accept and forward language & task_dir.
+    const mcpTaskBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_mcp_lang_'));
+    try {
+      const idContract = resolveTaskLanguageContract({ prompt: 'Tolong perbaiki keamanan autentikasi API ini' });
+      saveWorkflowStatus(mcpTaskBase, { original_prompt: 'Tolong perbaiki keamanan autentikasi API ini', original_prompt_hash: idContract.original_prompt_hash, language_contract: idContract });
+
+      for (const [tool, payload] of [
+        ['find_skill', { keyword: 'bilingual-test-skill', language: 'id', task_dir: mcpTaskBase }],
+        ['get_skill', { name: 'bilingual-test-skill', language: 'id', task_dir: mcpTaskBase, full: true }],
+        ['use_skills', { skills: ['bilingual-test-skill'], language: 'id', task_dir: mcpTaskBase, full: true }]
+      ] as const) {
+        assert.doesNotThrow(() => validateManifestArguments(tool, { ...payload }), `${tool} manifest schema must accept language and task_dir`);
+      }
+
+      clearSkillQueryCache();
+      getServedSkillsSet('mcp_find_id').clear();
+      const asyncFindByLang = JSON.parse(await executeTool('find_skill', { keyword: 'bilingual-test-skill', language: 'id', task_id: 'mcp_find_id' }));
+      assert.ok(asyncFindByLang.results[0].snippet.includes('Pengaturan Keamanan'), `async find_skill(language='id') must return Indonesian snippet, got: ${asyncFindByLang.results[0].snippet}`);
+      clearSkillQueryCache();
+      getServedSkillsSet('mcp_find_taskdir').clear();
+      const asyncFindByTaskDir = JSON.parse(await executeTool('find_skill', { keyword: 'bilingual-test-skill', task_dir: mcpTaskBase, task_id: 'mcp_find_taskdir' }));
+      assert.ok(asyncFindByTaskDir.results[0].snippet.includes('Pengaturan Keamanan'), `async find_skill(task_dir) must inherit Indonesian contract, got: ${asyncFindByTaskDir.results[0].snippet}`);
+      clearSkillQueryCache();
+      getServedSkillsSet('mcp_find_en').clear();
+      const asyncFindEn = JSON.parse(await executeTool('find_skill', { keyword: 'bilingual-test-skill', language: 'en', task_id: 'mcp_find_en' }));
+      assert.ok(asyncFindEn.results[0].snippet.includes('Security Setup'), `async find_skill(language='en') must return English snippet, got: ${asyncFindEn.results[0].snippet}`);
+      clearSkillQueryCache();
+      getServedSkillsSet('mcp_sync_taskdir').clear();
+      const syncFindByTaskDir = JSON.parse(executeToolSync('find_skill', { keyword: 'bilingual-test-skill', task_dir: mcpTaskBase, task_id: 'mcp_sync_taskdir' }));
+      assert.ok(syncFindByTaskDir.results[0].snippet.includes('Pengaturan Keamanan'), 'sync find_skill(task_dir) must inherit Indonesian contract');
+
+      const mcpGetByTaskDir = JSON.parse(await executeTool('get_skill', { name: 'bilingual-test-skill', task_dir: mcpTaskBase, session_id: 'mcp_get_taskdir', full: true }));
+      assert.ok(mcpGetByTaskDir.content.includes('## Bahasa Indonesia') && !mcpGetByTaskDir.content.includes('## English'));
+      const mcpUseByTaskDir = JSON.parse(await executeTool('use_skills', { skills: ['bilingual-test-skill'], task_dir: mcpTaskBase, session_id: 'mcp_use_taskdir', full: true }));
+      assert.ok(mcpUseByTaskDir.content.includes('## Bahasa Indonesia') && !mcpUseByTaskDir.content.includes('## English'));
+    } finally {
+      rmSyncWithRetry(mcpTaskBase);
+    }
   } finally {
     conn.prepare('DELETE FROM skills WHERE name = ?').run('bilingual-test-skill');
     conn.close();
@@ -643,7 +683,7 @@ async function main(): Promise<void> {
   console.log('✓ Full workflow immutability, Gate 1/2, compaction, & SQLite checkpoint resume passed');
   await testTamperDriftAndDirectSubagent();
   console.log('✓ Contract tamper rejection, original_prompt immutability, drift block, & direct subagent passed');
-  testBilingualSkillsAndBenchmark(bench);
+  await testBilingualSkillsAndBenchmark(bench);
   console.log('✓ Bilingual skill parity/pruning, EN/ID/mixed retrieval, & byte/tiktoken benchmark passed');
 }
 

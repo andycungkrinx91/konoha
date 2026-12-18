@@ -120,7 +120,7 @@ function _skillTargetNames(toolName: string, args: AnyRec): string[] {
   return [];
 }
 
-function _prepareFindSkillArgs(args: AnyRec, agent: string): { deniedJson: string } | { keyword: string; limit: number; compact: boolean; taskId: string | null; flowHash: string | null } {
+function _prepareFindSkillArgs(args: AnyRec, agent: string): { deniedJson: string } | { keyword: string; limit: number; compact: boolean; taskId: string | null; flowHash: string | null; language?: string; taskDir?: string } {
   let keyword: unknown = args.keyword || args.keywords || args.query || args.Query || '';
   if (Array.isArray(keyword)) keyword = keyword.join(' ');
   const { authorizeSkillAccess, authorizationDeniedResult } = require('@konoha/domain');
@@ -128,18 +128,15 @@ function _prepareFindSkillArgs(args: AnyRec, agent: string): { deniedJson: strin
   if (!keyDenied.authorized) return { deniedJson: JSON.stringify(authorizationDeniedResult(keyDenied, String(keyword))) };
   const parsedLimit = parseInt(String(args.limit ?? 3), 10);
   const limit = Math.min(Math.max(Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 3, 1), 10);
-  return { keyword: String(keyword), limit, compact: Boolean(args.compact), taskId: _str(args.task_id || args.taskId), flowHash: _str(args.flow_hash || args.flowHash) };
+  return { keyword: String(keyword), limit, compact: Boolean(args.compact), taskId: _str(args.task_id || args.taskId), flowHash: _str(args.flow_hash || args.flowHash), language: _str(args.language || args.lang) || undefined, taskDir: _str(args.task_dir || args.taskDir) || undefined };
 }
+const _findSkillLimitArg = (p: { limit: number; compact: boolean; taskId: string | null; flowHash: string | null; language?: string; taskDir?: string }, agent: string) =>
+  (p.language || p.taskDir) ? { limit: p.limit, agentName: agent, compact: p.compact, taskId: p.taskId, flowHash: p.flowHash, language: p.language, taskDir: p.taskDir } : p.limit;
 
 function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): string | null {
   if (toolName === 'find_skill') {
     const p = _prepareFindSkillArgs(args, agent);
-    if ('deniedJson' in p) return p.deniedJson;
-    const lang = _str(args.language || args.lang) || undefined;
-    const tDir = _str(args.task_dir || args.taskDir) || undefined;
-    return (lang || tDir)
-      ? findSkill(p.keyword, { limit: p.limit, agentName: agent, compact: p.compact, taskId: p.taskId, flowHash: p.flowHash, language: lang, taskDir: tDir })
-      : findSkill(p.keyword, p.limit, agent, p.compact, p.taskId, p.flowHash);
+    return 'deniedJson' in p ? p.deniedJson : findSkill(p.keyword, _findSkillLimitArg(p, agent), agent, p.compact, p.taskId, p.flowHash);
   }
   if (SKILL_READ_TOOLS.includes(toolName)) {
     const authz = require('@konoha/domain');
@@ -632,7 +629,7 @@ async function executeTool(toolName: string, args: AnyRec = {}): Promise<string>
 
     if (toolName === 'find_skill') {
       const p = _prepareFindSkillArgs(boundedArgs, agent);
-      return recordOutcome('deniedJson' in p ? p.deniedJson : await findSkillAsync(p.keyword, p.limit, agent, p.compact, p.taskId, p.flowHash));
+      return recordOutcome('deniedJson' in p ? p.deniedJson : await findSkillAsync(p.keyword, _findSkillLimitArg(p, agent), agent, p.compact, p.taskId, p.flowHash));
     }
 
     const heavyRes = await _executeHeavyToolAsync(toolName, boundedArgs, effectiveAgent);
