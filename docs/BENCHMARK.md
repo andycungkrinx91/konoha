@@ -203,7 +203,7 @@ Hiding 54 of 58 schemas (4 core left) cut ~77 points at `eb185475`. Wording twea
 
 Both shared controls drifted 15%, leaving middle variants indistinguishable across repeat swings.
 
-Live `tools/list`: 60 tools = 31928 B; 4-tool core = 2753 B.
+Live `tools/list`: 60 tools = 31958 B; 4-tool core = 2753 B.
 
 OpenCode `-free` returned HTTP 402 and rotating aliases returned 404 or stalled, so a dated local gateway alias ran after Section 6B.
 

@@ -256,21 +256,21 @@
     },
     {
       "name": "website_ai_detector",
-      "description": "Scan a website directory, file, or URL for AI-generation fingerprints.",
+      "description": "Scan site/file/URL for AI-generation fingerprints.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "target": {
             "type": "string",
-            "description": "Site directory path, file path, or http(s) URL to scan"
+            "description": "Dir, file, or http(s) URL"
           },
           "path": {
             "type": "string",
-            "description": "Alias for target: site directory or file path"
+            "description": "Alias: target dir/file"
           },
           "url": {
             "type": "string",
-            "description": "Alias for target: http(s) URL"
+            "description": "Alias: target URL"
           }
         },
         "anyOf": [
@@ -295,17 +295,17 @@
     },
     {
       "name": "docs_ai_detector",
-      "description": "Scan a document for AI-generation fingerprints and return a 0-100 score.",
+      "description": "Scan doc for AI-generation fingerprints (0-100).",
       "inputSchema": {
         "type": "object",
         "properties": {
           "file_path": {
             "type": "string",
-            "description": "Document file path to scan"
+            "description": "Doc file path"
           },
           "target": {
             "type": "string",
-            "description": "Alias for file_path: document file path"
+            "description": "Alias: file_path"
           }
         },
         "anyOf": [
@@ -370,12 +370,10 @@
             "type": "string"
           },
           "language": {
-            "type": "string",
-            "description": "Optional response language hint (e.g., 'en', 'id')."
+            "type": "string"
           },
           "task_dir": {
-            "type": "string",
-            "description": "Optional task directory to inherit its locked language contract."
+            "type": "string"
           },
           "full": {
             "type": "boolean"
@@ -460,12 +458,10 @@
             "type": "string"
           },
           "language": {
-            "type": "string",
-            "description": "Optional response language hint (e.g., 'en', 'id')."
+            "type": "string"
           },
           "task_dir": {
-            "type": "string",
-            "description": "Optional task directory to inherit its locked language contract."
+            "type": "string"
           },
           "full": {
             "type": "boolean"
@@ -505,9 +501,6 @@
           "section": {
             "type": "string"
           },
-          "full": {
-            "type": "boolean"
-          },
           "task_id": {
             "type": "string"
           },
@@ -521,12 +514,10 @@
             "type": "string"
           },
           "language": {
-            "type": "string",
-            "description": "Optional response language hint (e.g., 'en', 'id')."
+            "type": "string"
           },
           "task_dir": {
-            "type": "string",
-            "description": "Optional task directory to inherit its locked language contract."
+            "type": "string"
           },
           "full": {
             "type": "boolean"
