@@ -50,6 +50,11 @@ runs:
           apps/web/build
         key: konoha-build-${{ runner.os }}-${{ github.sha }}
 
+    - name: Link workspace packages
+      if: steps.build-cache.outputs.cache-hit == 'true'
+      shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
+      run: node scripts/build_workspaces.ts --link-only
+
     - name: Build TypeScript
       if: steps.build-cache.outputs.cache-hit != 'true'
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}

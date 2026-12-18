@@ -140,6 +140,7 @@ function main() {
   cleanupPackBridge(ROOT);
   pruneStaleDistOutputs(ROOT);
   linkWorkspacePackages();
+  if (process.argv.includes('--link-only')) return;
   buildWorkspaces();
 }
 
