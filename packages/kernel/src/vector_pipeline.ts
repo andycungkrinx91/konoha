@@ -8,13 +8,9 @@
 
 import { embedThreadCount } from './embed_threads.js';
 import {
-  isSemanticSearchEnabled,
-  resolveHfCacheOverride as _resolveHfCacheOverride,
-  resolveStandardHfHubCacheDir as _resolveStandardHfHubCacheDir,
-  resolveBundledModelsDir as _resolveBundledModelsDir,
-  resolveDefaultPackageCacheDir,
-  resolveCacheSearchDirs,
-  configureHfEnv,
+  isSemanticSearchEnabled, resolveHfCacheOverride as _resolveHfCacheOverride,
+  resolveStandardHfHubCacheDir as _resolveStandardHfHubCacheDir, resolveBundledModelsDir as _resolveBundledModelsDir,
+  resolveDefaultPackageCacheDir, resolveCacheSearchDirs, configureHfEnv,
   resolveCachedRepoLocation as _resolveCachedRepoLocation
 } from './hf_cache_resolver.js';
 import { normalizeForEmbedding, hashNormalizedText, makeEmbedCacheKey, planEmbedBatches } from './embed_batching.js';
@@ -36,36 +32,24 @@ export const _EMBED_CACHE = new Map<string, Float32Array>();
 const _RERANK_CACHE = new Map<string, number>();
 const _SESSION_QUEUES = new Map<string, Promise<unknown>>();
 
-interface HfOnnxBackendLike {
-  getSupportedDevices?: () => unknown | Promise<unknown>;
-}
+interface HfOnnxBackendLike { getSupportedDevices?: () => unknown | Promise<unknown>; }
 interface HfEnvLike {
   cacheDir: string | null | undefined;
   allowRemoteModels: boolean;
   allowLocalModels?: boolean;
-  backends?: {
-    onnx?: HfOnnxBackendLike;
-    [key: string]: unknown;
-  };
+  backends?: { onnx?: HfOnnxBackendLike; [key: string]: unknown };
   [key: string]: unknown;
 }
 interface DisposableTensor {
   dispose?: () => Promise<void> | void;
   slice?: (a: unknown, b: number) => DisposableTensor;
   normalize?: (p: number, dim: number) => { data?: ArrayLike<number>; dims?: number[]; dispose?: () => void };
-  data?: ArrayLike<number>;
-  dims?: number[];
+  data?: ArrayLike<number>; dims?: number[];
 }
 interface ModelSession {
   tokenizer: (input: string[], opts: Record<string, unknown>) => Record<string, unknown>;
-  model: ((inputs: Record<string, unknown>) => Promise<{ last_hidden_state?: DisposableTensor; logits?: DisposableTensor } & Record<string, unknown>>) & {
-    dispose?: () => Promise<void> | void;
-  };
-  repo: string;
-  cacheDir: string | null | undefined;
-  resolvedCacheDir: string | null | undefined;
-  cacheLayout: string;
-  offline: boolean;
+  model: ((inputs: Record<string, unknown>) => Promise<{ last_hidden_state?: DisposableTensor; logits?: DisposableTensor } & Record<string, unknown>>) & { dispose?: () => Promise<void> | void };
+  repo: string; cacheDir: string | null | undefined; resolvedCacheDir: string | null | undefined; cacheLayout: string; offline: boolean;
 }
 interface TransformersModuleLike {
   env: HfEnvLike;
@@ -73,32 +57,32 @@ interface TransformersModuleLike {
   [key: string]: unknown;
 }
 export interface EmbedBatchOptions {
-  modelRepo?: string;
-  maxLength?: number;
-  batchSize?: number;
-  paceMs?: number;
-  onChunkDone?: (done: number, total: number) => void;
-  deadlineMs?: number;
-  chunkTimeoutMs?: number;
+  modelRepo?: string; maxLength?: number; batchSize?: number; paceMs?: number;
+  onChunkDone?: (done: number, total: number) => void; deadlineMs?: number; chunkTimeoutMs?: number;
 }
 export interface RerankOptions { topK?: number; batchSize?: number; maxLength?: number; }
 export interface RerankDocInput {
   chunk_text?: string; content?: string; matched_chunk?: string; text?: string; snippet?: string;
   relative_path?: string; file_path?: string; symbol_name?: string; qualified_name?: string;
-  start_line?: number | null; end_line?: number | null;
-  [key: string]: unknown;
+  start_line?: number | null; end_line?: number | null; [key: string]: unknown;
 }
 export interface EmbedMiss { cacheKey: string; norm: string; indices: number[]; }
-export interface ExecutionProviderFallback {
-  device: string;
-  stage: 'init' | 'inference';
-  error: string;
-}
+export type PipelineKind = 'embed' | 'rerank';
+export interface ExecutionProviderFallback { pipeline: PipelineKind; device: string; stage: 'init' | 'inference'; error: string; }
+export interface PipelineExecutionProviderState { selected: string | null; attempted: string[]; fallbackReasons: ExecutionProviderFallback[]; }
+/**
+ * Runtime ONNX execution-provider diagnostics across pipelines.
+ * `selected` holds the shared provider when both pipelines agree (or one is active),
+ * `'mixed'` when `embed` and `rerank` use different providers, and `null` when idle.
+ */
 export interface ExecutionProviderStatus {
-  selected: string | null;
-  supportedDevices: string[] | null;
-  attempted: string[];
-  fallbackReasons: ExecutionProviderFallback[];
+  selected: string | null; supportedDevices: string[] | null;
+  attempted: string[]; fallbackReasons: ExecutionProviderFallback[];
+  embed: PipelineExecutionProviderState; rerank: PipelineExecutionProviderState;
+}
+
+function _createEmptyPipelineEpState(): PipelineExecutionProviderState {
+  return { selected: null, attempted: [], fallbackReasons: [] };
 }
 
 let _tfModulePromise: Promise<TransformersModuleLike> | null = null;
@@ -109,10 +93,13 @@ let _rerankPipelinePromise: Promise<ModelSession | null> | null = null;
 let _embedLoaded = false;
 let _rerankLoaded = false;
 let _moduleLoadError: string | null = null;
-let _resolvedDevice: string | null = null;
 let _supportedDevices: string[] | null = null;
-let _providerAttempts: string[] = [];
-let _providerFallbacks: ExecutionProviderFallback[] = [];
+const _pipelineEpState: Record<PipelineKind, PipelineExecutionProviderState> = {
+  embed: _createEmptyPipelineEpState(),
+  rerank: _createEmptyPipelineEpState()
+};
+let _fallbackSeq = 0;
+const _fallbackSeqMap = new WeakMap<ExecutionProviderFallback, number>();
 
 export class EmbeddingRuntimeUnavailableError extends Error {
   readonly code = 'EMBEDDING_RUNTIME_UNAVAILABLE';
@@ -177,7 +164,7 @@ function _runSerialized<T>(lockKey: string, taskFn: () => Promise<T>): Promise<T
   return next;
 }
 
-function _clearPipelineSlot(kind: 'embed' | 'rerank'): void {
+function _clearPipelineSlot(kind: PipelineKind): void {
   if (kind === 'embed') {
     _embedPipelinePromise = null;
     _embedLoaded = false;
@@ -185,6 +172,34 @@ function _clearPipelineSlot(kind: 'embed' | 'rerank'): void {
     _rerankPipelinePromise = null;
     _rerankLoaded = false;
   }
+  _pipelineEpState[kind].selected = null;
+}
+
+function _recordPipelineFallback(kind: PipelineKind, device: string, stage: 'init' | 'inference', err: unknown): void {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  const entry: ExecutionProviderFallback = { pipeline: kind, device, stage, error: msg };
+  _fallbackSeqMap.set(entry, ++_fallbackSeq);
+  _pipelineEpState[kind].fallbackReasons.push(entry);
+}
+
+function _clonePipelineEpState(kind: PipelineKind): PipelineExecutionProviderState {
+  const s = _pipelineEpState[kind];
+  return { selected: s.selected, attempted: [...s.attempted], fallbackReasons: s.fallbackReasons.map((e) => ({ ...e })) };
+}
+
+function _buildExecutionProviderStatus(): ExecutionProviderStatus {
+  const embed = _clonePipelineEpState('embed');
+  const rerank = _clonePipelineEpState('rerank');
+  const es = embed.selected;
+  const rs = rerank.selected;
+  const selected = es === rs ? es : (es && rs ? 'mixed' : (es ?? rs));
+  const attempted = Array.from(new Set([...embed.attempted, ...rerank.attempted]));
+  const combined = [..._pipelineEpState.embed.fallbackReasons, ..._pipelineEpState.rerank.fallbackReasons]
+    .sort((a, b) => (_fallbackSeqMap.get(a) ?? 0) - (_fallbackSeqMap.get(b) ?? 0));
+  return {
+    selected, supportedDevices: _supportedDevices ? [..._supportedDevices] : null,
+    attempted, fallbackReasons: combined.map((e) => ({ ...e })), embed, rerank
+  };
 }
 
 async function _disposePipeline(resolved: ModelSession | null | undefined): Promise<void> {
@@ -271,32 +286,28 @@ async function _probeInitializedModel(
 
 const MAX_NON_CPU_PROBE_MS = 500;
 
-async function _probeCandidateWithBudget(
-  kind: 'embed' | 'rerank',
-  candidate: string,
-  tokenizer: ModelSession['tokenizer'],
-  model: ModelSession['model']
-): Promise<void> {
+async function _probeCandidateWithBudget(kind: PipelineKind, candidate: string, tokenizer: ModelSession['tokenizer'], model: ModelSession['model']): Promise<void> {
   const probeStart = Date.now();
   await _probeInitializedModel(kind, tokenizer, model);
   const probeMs = Date.now() - probeStart;
   if (candidate.toLowerCase() !== 'cpu' && probeMs > MAX_NON_CPU_PROBE_MS) {
-    throw new EmbeddingRuntimeUnavailableError(
-      `Provider '${candidate}' probe took ${probeMs}ms (>${MAX_NON_CPU_PROBE_MS}ms); falling back to CPU`
-    );
+    throw new EmbeddingRuntimeUnavailableError(`Provider '${candidate}' probe took ${probeMs}ms (>${MAX_NON_CPU_PROBE_MS}ms); falling back to CPU`);
   }
 }
 
 async function _disposeModelSafely(model: ModelSession['model'] | null): Promise<void> {
   if (!model || typeof model.dispose !== 'function') return;
-  try {
-    await model.dispose();
-  } catch (disposeErr) {
-    swallow(disposeErr, 'vector_pipeline#disposeFailedProbeModel');
-  }
+  try { await model.dispose(); } catch (disposeErr) { swallow(disposeErr, 'vector_pipeline#disposeFailedProbeModel'); }
 }
 
-async function _initModelPair(kind: 'embed' | 'rerank', repo: string, modelKey: string): Promise<ModelSession> {
+async function _initModelPair(kind: PipelineKind, repo: string, modelKey: string): Promise<ModelSession> {
+  const siblingKind: PipelineKind = kind === 'embed' ? 'rerank' : 'embed';
+  const epState = _pipelineEpState[kind];
+  const hintDevice = epState.selected ?? _pipelineEpState[siblingKind].selected;
+  epState.selected = null;
+  epState.attempted = [];
+  epState.fallbackReasons = [];
+
   const { mod } = await _loadTransformersModule();
   const AutoTokenizer = mod.AutoTokenizer;
   const ModelClass = mod[modelKey] as { from_pretrained?: (t: string, o: Record<string, unknown>) => Promise<ModelSession['model']> } | undefined;
@@ -320,10 +331,10 @@ async function _initModelPair(kind: 'embed' | 'rerank', repo: string, modelKey: 
   if (_supportedDevices === null) {
     _supportedDevices = await _discoverSupportedDevices(mod);
   }
-  const candidates = _buildExecutionProviderCandidates(_supportedDevices, _resolvedDevice);
+  const candidates = _buildExecutionProviderCandidates(_supportedDevices, hintDevice);
   let lastErr: unknown = null;
   for (const candidate of candidates) {
-    if (!_providerAttempts.includes(candidate)) _providerAttempts.push(candidate);
+    if (!epState.attempted.includes(candidate)) epState.attempted.push(candidate);
     let model: ModelSession['model'] | null = null;
     try {
       model = await ModelClass.from_pretrained(resolved.modelRef, {
@@ -338,9 +349,7 @@ async function _initModelPair(kind: 'embed' | 'rerank', repo: string, modelKey: 
       });
     } catch (err) {
       lastErr = err;
-      if (_resolvedDevice === candidate) _resolvedDevice = null;
-      const msg = err instanceof Error ? err.message : String(err || '');
-      _providerFallbacks.push({ device: candidate, stage: 'init', error: msg });
+      _recordPipelineFallback(kind, candidate, 'init', err);
       continue;
     }
 
@@ -348,22 +357,15 @@ async function _initModelPair(kind: 'embed' | 'rerank', repo: string, modelKey: 
       await _probeCandidateWithBudget(kind, candidate, tokenizer, model);
     } catch (err) {
       lastErr = err;
-      if (_resolvedDevice === candidate) _resolvedDevice = null;
-      const msg = err instanceof Error ? err.message : String(err || '');
-      _providerFallbacks.push({ device: candidate, stage: 'inference', error: msg });
+      _recordPipelineFallback(kind, candidate, 'inference', err);
       await _disposeModelSafely(model);
       continue;
     }
 
-    _resolvedDevice = candidate;
+    epState.selected = candidate;
     if (kind === 'embed') _embedLoaded = true;
     else _rerankLoaded = true;
-    return {
-      tokenizer, model, repo, cacheDir: resolved.cacheDir,
-      resolvedCacheDir: resolved.cacheDir,
-      cacheLayout: resolved.layout,
-      offline: true
-    };
+    return { tokenizer, model, repo, cacheDir: resolved.cacheDir, resolvedCacheDir: resolved.cacheDir, cacheLayout: resolved.layout, offline: true };
   }
 
   const errMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || 'all execution providers failed');
@@ -372,7 +374,7 @@ async function _initModelPair(kind: 'embed' | 'rerank', repo: string, modelKey: 
 }
 
 function _getOrInitPipeline(
-  kind: 'embed' | 'rerank',
+  kind: PipelineKind,
   repo: string,
   modelKey: string,
   currentPromise: Promise<ModelSession | null> | null,
@@ -387,7 +389,7 @@ function _getOrInitPipeline(
       if (existing && existing.cacheLayout === 'test') return existing;
       const sameCache = desiredCache === undefined || (existing && existing.cacheDir === desiredCache);
       if (existing && sameCache && existing.offline === true) return existing;
-      setPromise(null);
+      _clearPipelineSlot(kind);
       return _disposePipeline(existing).then(() => getOrReset());
     });
   }
@@ -414,6 +416,12 @@ export function getRerankPipeline(): Promise<ModelSession | null> {
   return _getOrInitPipeline('rerank', RERANK_MODEL_REPO, 'AutoModelForSequenceClassification', _rerankPipelinePromise, (p) => { _rerankPipelinePromise = p; });
 }
 
+/**
+ * Returns semantic runtime availability, cache diagnostics, and per-pipeline
+ * ONNX execution-provider telemetry (`executionProvider.embed`,
+ * `executionProvider.rerank`, plus compatibility `executionProvider.selected`
+ * which reports `'mixed'` when active pipelines use different providers).
+ */
 export function getRuntimeStatus(): Record<string, unknown> {
   const enabled = isSemanticSearchEnabled();
   const offline = true;
@@ -442,12 +450,7 @@ export function getRuntimeStatus(): Record<string, unknown> {
     enabled, available, semanticStatus, backend: '@huggingface/transformers', offline, cacheDir,
     embedModel: { repo: EMBED_MODEL_REPO, loaded: _embedLoaded, cached: embedCached, cacheLayout: embedLocation ? embedLocation.layout : null },
     rerankModel: { repo: RERANK_MODEL_REPO, loaded: _rerankLoaded, cached: rerankCached, cacheLayout: rerankLocation ? rerankLocation.layout : null },
-    executionProvider: {
-      selected: _resolvedDevice,
-      supportedDevices: _supportedDevices ? [..._supportedDevices] : null,
-      attempted: [..._providerAttempts],
-      fallbackReasons: _providerFallbacks.map((entry) => ({ ...entry }))
-    },
+    executionProvider: _buildExecutionProviderStatus(),
     reason
   };
 }
@@ -547,29 +550,15 @@ function _awaitWithTimeout<T>(promise: Promise<T>, timeoutMs: number, onTimeout:
       reject(onTimeout());
     }, timeoutMs);
     promise.then(
-      (value) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (err) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reject(err);
-      }
+      (value) => { if (!settled) { settled = true; clearTimeout(timer); resolve(value); } },
+      (err) => { if (!settled) { settled = true; clearTimeout(timer); reject(err); } }
     );
   });
 }
 
 async function _runEmbedBatchChunk(
-  pipeline: ModelSession,
-  batchInputs: string[],
-  maxLength: number,
-  chunk: readonly EmbedMiss[],
-  results: Float32Array[],
-  chunkTimeoutMs: number
+  pipeline: ModelSession, batchInputs: string[], maxLength: number,
+  chunk: readonly EmbedMiss[], results: Float32Array[], chunkTimeoutMs: number
 ): Promise<void> {
   return _runSerialized('embed', async () => {
     const inputs = pipeline.tokenizer(batchInputs, { padding: true, truncation: true, max_length: maxLength });
@@ -580,15 +569,11 @@ async function _runEmbedBatchChunk(
     let modelPromise: Promise<{ last_hidden_state?: DisposableTensor; logits?: DisposableTensor } & Record<string, unknown>> | null = null;
     try {
       modelPromise = pipeline.model(inputs);
-      out = await _awaitWithTimeout(
-        modelPromise,
-        chunkTimeoutMs,
-        () => {
-          timedOut = true;
-          _clearPipelineSlot('embed');
-          return new EmbeddingRuntimeUnavailableError(`ONNX embed inference timed out after ${chunkTimeoutMs}ms`);
-        }
-      );
+      out = await _awaitWithTimeout(modelPromise, chunkTimeoutMs, () => {
+        timedOut = true;
+        _clearPipelineSlot('embed');
+        return new EmbeddingRuntimeUnavailableError(`ONNX embed inference timed out after ${chunkTimeoutMs}ms`);
+      });
       const hidden = out && (out.last_hidden_state as DisposableTensor | undefined);
       if (!hidden || typeof hidden.slice !== 'function') {
         throw new EmbeddingRuntimeUnavailableError('Unexpected ONNX output tensor from Granite embedder.');
@@ -606,15 +591,8 @@ async function _runEmbedBatchChunk(
       _disposeTensorMap(out);
       if (timedOut && modelPromise) {
         modelPromise.then(
-          (lateOut) => {
-            _disposeTensorMap(lateOut);
-            _disposeTensorMap(inputs);
-            return _disposePipeline(pipeline);
-          },
-          () => {
-            _disposeTensorMap(inputs);
-            return _disposePipeline(pipeline);
-          }
+          (lateOut) => { _disposeTensorMap(lateOut); _disposeTensorMap(inputs); return _disposePipeline(pipeline); },
+          () => { _disposeTensorMap(inputs); return _disposePipeline(pipeline); }
         );
       } else {
         _disposeTensorMap(inputs);
@@ -812,8 +790,8 @@ export function hasLoadedPipelines(): boolean {
 
 export async function disposePipelines(timeoutMs = 2000): Promise<void> {
   if (!_embedPipelinePromise && !_rerankPipelinePromise) {
-    _embedLoaded = false;
-    _rerankLoaded = false;
+    _clearPipelineSlot('embed');
+    _clearPipelineSlot('rerank');
     return;
   }
   const prevEmbed = _embedPipelinePromise;
@@ -849,6 +827,7 @@ export async function disposePipelines(timeoutMs = 2000): Promise<void> {
 export function setEmbedPipelineForTest(session: ModelSession | null): void {
   _embedPipelinePromise = session ? Promise.resolve(session) : null;
   _embedLoaded = Boolean(session);
+  if (!session) _pipelineEpState.embed.selected = null;
 }
 
 export function setTransformersModuleForTest(mod: TransformersModuleLike | null): void {
@@ -857,10 +836,10 @@ export function setTransformersModuleForTest(mod: TransformersModuleLike | null)
 }
 
 export function resetExecutionProviderStateForTests(): void {
-  _resolvedDevice = null;
   _supportedDevices = null;
-  _providerAttempts = [];
-  _providerFallbacks = [];
+  _pipelineEpState.embed = _createEmptyPipelineEpState();
+  _pipelineEpState.rerank = _createEmptyPipelineEpState();
+  _fallbackSeq = 0;
 }
 
 export async function resetPipelinesForTest(): Promise<void> {
@@ -871,10 +850,4 @@ export async function resetPipelinesForTest(): Promise<void> {
   await disposePipelines(2000);
 }
 
-export {
-  isSemanticSearchEnabled,
-  normalizeForEmbedding,
-  hashNormalizedText,
-  makeEmbedCacheKey,
-  embedThreadCount
-};
+export { isSemanticSearchEnabled, normalizeForEmbedding, hashNormalizedText, makeEmbedCacheKey, embedThreadCount };

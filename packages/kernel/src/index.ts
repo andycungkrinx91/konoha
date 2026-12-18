@@ -629,7 +629,7 @@ export type { DiscoveredModelEntry, ParsedModelsPayload, ProbeEndpointOptions } 
 export type { ProviderUsageEvent, RecordProviderUsageResult } from './provider_usage_logger.js';
 export type { ParsedNodeVersion, NodeCandidateInfo, ResolveNodeOptions } from './runtime_resolver.js';
 export type { BackfillStatementLike, BackfillConnectionLike, BackfillProgress } from './vector_backfill.js';
-export type { EmbedBatchOptions, RerankOptions, RerankDocInput, EmbedMiss, ExecutionProviderFallback, ExecutionProviderStatus } from './vector_pipeline.js';
+export type { EmbedBatchOptions, RerankOptions, RerankDocInput, EmbedMiss, PipelineKind, PipelineExecutionProviderState, ExecutionProviderFallback, ExecutionProviderStatus } from './vector_pipeline.js';
 
 // Type aliases for retired host re-export shims.
 export type { SupportedAislopClient, ClientAislopPaths, AislopNormalizedConfig, ResolvedAislopConfig } from './aislop_config.js';
