@@ -22,7 +22,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -35,25 +35,41 @@ function check() {
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-  // No install-time script can fire, and no allowScripts escape hatch is
-  //    documented as required.
-  for (const hook of ['postinstall', 'preinstall', 'install']) {
+  // Issue #73: preinstall/install remain absent; postinstall runs only the
+  // zero-network, zero-eval dependency sanitizer (`dist/src/postinstall_sanitize.js`).
+  for (const hook of ['preinstall', 'install']) {
     assert.ok(!pkg.scripts || !pkg.scripts[hook], `package.json must not declare a "${hook}" script`);
+  }
+  assert.ok(
+    pkg.scripts && typeof pkg.scripts.postinstall === 'string' && pkg.scripts.postinstall.includes('dist/src/postinstall_sanitize.js'),
+    'package.json postinstall must wire dist/src/postinstall_sanitize.js'
+  );
+  {
+    const noDistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gpostinstall_nodist_'));
+    try {
+      const res = spawnSync(pkg.scripts.postinstall, { cwd: noDistDir, shell: true, encoding: 'utf8' });
+      assert.strictEqual(
+        res.status,
+        0,
+        `postinstall must exit 0 when dist/ does not exist (got ${res.status}): ${res.stderr || ''}`
+      );
+    } finally {
+      fs.rmSync(noDistDir, { recursive: true, force: true });
+    }
   }
   assert.ok(
     !fs.existsSync(path.join(ROOT, 'bin', 'postinstall.js')),
     'bin/postinstall.js must stay deleted'
   );
-  console.log('  ok   no install hooks declared');
+  console.log('  ok   only postinstall_sanitize hook declared');
 
-  // Nothing is bundled any more: the native OOXML writers removed the last
-  //   bundled package, so a global install resolves deps from the registry.
-  assert.strictEqual(
+  // Issue #73: only gpt-tokenizer is bundled so its patched tree ships to all consumers.
+  assert.deepStrictEqual(
     pkg.bundleDependencies ?? pkg.bundledDependencies,
-    undefined,
-    'package.json must declare no bundleDependencies'
+    ['gpt-tokenizer'],
+    'package.json must bundle only gpt-tokenizer'
   );
-  console.log('  ok   no bundleDependencies declared');
+  console.log('  ok   only gpt-tokenizer bundleDependencies declared');
 
   // A shipped tarball exists and ships dist/ with no node_modules.
   const packDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_pack_'));

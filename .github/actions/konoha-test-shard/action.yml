@@ -39,7 +39,24 @@ runs:
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       run: pnpm install --frozen-lockfile
 
+    - name: Restore build cache
+      id: build-cache
+      uses: actions/cache/restore@v5
+      with:
+        path: |
+          dist
+          packages/*/dist
+          apps/*/dist
+          apps/web/build
+        key: konoha-build-${{ runner.os }}-${{ github.sha }}
+
+    - name: Link workspace packages
+      if: steps.build-cache.outputs.cache-hit == 'true'
+      shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
+      run: node scripts/build_workspaces.ts --link-only
+
     - name: Build TypeScript
+      if: steps.build-cache.outputs.cache-hit != 'true'
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       run: pnpm build:ts
 
@@ -61,23 +78,26 @@ runs:
           konoha-hf-models-${{ runner.os }}-
 
     - name: Build web
+      if: steps.build-cache.outputs.cache-hit != 'true'
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       env:
         SOURCE_DATE_EPOCH: ${{ inputs.source_date_epoch }}
       run: pnpm --filter konoha-web build
 
     # The golden seed is a full `konoha init` HOME (~400 MB) that every suite
-    # is copied from. It is content-addressed by the same tree hash the
-    # harness validates (tests/run_all.ts sourceFingerprint over src, bin and
-    # scripts), so a hit is provably the seed this commit needs and a miss
-    # rebuilds it. Building it costs ~4 minutes on every OS and used to land
-    # inside whichever suite started first, blocking all workers.
+    # is copied from. It is keyed per commit (`github.sha`) so `seed` and every
+    # shard compute the identical key (avoiding `pnpm install` node_modules tree
+    # drift under `packages/**`/`apps/**`); the harness still validates
+    # `sourceFingerprint` over src, bin and scripts, so a hit is provably the
+    # seed this commit needs and a miss rebuilds it. Building it costs ~4 minutes
+    # on every OS and used to land inside whichever suite started first, blocking
+    # all workers.
     - name: Restore golden seed
       id: seed-cache
       uses: actions/cache/restore@v5
       with:
         path: ${{ runner.temp }}/konoha_golden_seed
-        key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}
+        key: konoha-seed-${{ runner.os }}-${{ github.sha }}
 
     - name: Build golden seed
       if: steps.seed-cache.outputs.cache-hit != 'true'
@@ -98,7 +118,7 @@ runs:
       uses: actions/cache/save@v5
       with:
         path: ${{ runner.temp }}/konoha_golden_seed
-        key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}
+        key: konoha-seed-${{ runner.os }}-${{ github.sha }}
 
     # Bare runners have no browser cache. The harness forwards
     # PLAYWRIGHT_BROWSERS_PATH (tests/run_all.ts), defaulting to
@@ -107,6 +127,7 @@ runs:
     # ~120 MB chromium download off every run; the install step still runs
     # because Linux also needs the apt-side system libraries.
     - name: Cache Playwright browsers
+      id: playwright-cache
       uses: actions/cache@v5
       with:
         path: ${{ runner.temp }}/ms-playwright
@@ -219,7 +240,10 @@ runs:
     - name: Install Xvfb (Linux)
       if: runner.os == 'Linux'
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
-      run: sudo apt-get update && sudo apt-get install -y xvfb
+      run: |
+        if ! command -v xvfb-run >/dev/null 2>&1; then
+          sudo apt-get install -y xvfb
+        fi
 
     # Full suite via tests/run_all.ts, split into the shard this job owns.
     # Parallel mode is the harness's own feature (KONOHA_TEST_PARALLEL=1,
@@ -236,4 +260,4 @@ runs:
         KONOHA_SHARD_TIMEOUT: '3600000'
         KONOHA_SEED_DIR: ${{ runner.temp }}/konoha_golden_seed
         PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
-      run: pnpm test
+      run: node tests/run_all.ts

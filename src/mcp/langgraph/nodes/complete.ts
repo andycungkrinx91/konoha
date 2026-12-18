@@ -43,6 +43,13 @@ export async function completeNode(state: CompleteNodeState): Promise<Record<str
   const allTasksDone = tasks.length > 0 && tasks.every((t) => t.status === 'completed');
   const completedDispatches = Array.isArray(status.completed_dispatches) ? status.completed_dispatches : [];
   const hasDelegatedWork = completedDispatches.length > 0 || allTasksDone;
+  const isFastTrackNoOp = state.isFastTrack === true
+    || status.execution_track === 'fast_track'
+    || status.intent === 'fast_track'
+    || (!hasDelegatedWork && status.human_signed_off !== true);
+  if (status.phase === 'done' && !isFastTrackNoOp && (hasDelegatedWork || status.human_signed_off === true)) {
+    workflowCommon.cleanupCompletedTaskArtifacts(taskDir || null, status);
+  }
   try {
     if (hasDelegatedWork && rootId) {
       sdlcManager.updateTask(rootId, { status: 'completed' });

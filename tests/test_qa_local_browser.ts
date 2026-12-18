@@ -14,6 +14,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { startWebServer } = require('../dist/src/web_server');
+const { buildPlaywrightEnv } = require('../dist/src/workflow/qa-automation/qa_runner');
 const qaTools = require('../dist/src/workflow/qa-automation/qa_tools');
 const { createLocalQaFixture } = require('./helpers/local_qa_fixture.ts');
 const { ensureChromiumOrSkip } = require('./helpers/playwright_preflight.ts');
@@ -37,6 +38,35 @@ function httpCall(options, body: unknown = null) {
   });
 }
 
+function testBuildPlaywrightEnv() {
+  const localBin = path.join(os.tmpdir(), 'pw-fixture', 'node_modules', '.bin');
+  const prevPathEntries = Object.entries(process.env).filter(([k]) => k.toUpperCase() === 'PATH');
+  for (const [k] of prevPathEntries) delete process.env[k];
+
+  try {
+    const pwshPath = ['C:\\Windows\\System32', 'C:\\pnpm'].join(path.delimiter);
+    process.env.Path = pwshPath;
+    const builtFromProc = buildPlaywrightEnv(localBin, { KONOHA_PW_TEST: '1' });
+    assert.strictEqual(builtFromProc.PATH, localBin + path.delimiter + pwshPath);
+    assert.strictEqual('Path' in builtFromProc, false, 'non-PATH casing key must be removed');
+    assert.strictEqual(builtFromProc.KONOHA_PW_TEST, '1');
+  } finally {
+    delete process.env.PATH;
+    delete process.env.Path;
+    for (const [k, v] of prevPathEntries) {
+      if (v !== undefined) process.env[k] = v;
+    }
+  }
+
+  const overrideEnv = buildPlaywrightEnv(localBin, { PATH: '/custom/bin' }, { Path: '/legacy/bin' });
+  assert.strictEqual(overrideEnv.PATH, localBin + path.delimiter + '/custom/bin');
+  assert.strictEqual('Path' in overrideEnv, false);
+
+  const emptyEnv = buildPlaywrightEnv(localBin, {}, {});
+  assert.strictEqual(emptyEnv.PATH, localBin + path.delimiter);
+  console.log('  ✓ buildPlaywrightEnv preserves mixed-case Path entries on Windows');
+}
+
 async function run() {
   console.log('Running test_qa_local_browser...');
   if (!(await ensureChromiumOrSkip(__filename, { probeLaunch: true }))) {
@@ -47,6 +77,7 @@ async function run() {
   let testPageSrv: ReturnType<typeof JSON.parse> = null;
 
   try {
+    testBuildPlaywrightEnv();
     // The container machinery is gone, not merely unused.
     for (const rel of [
       'src/workflow/qa-automation/browser_session_manager.js',
@@ -95,7 +126,14 @@ async function run() {
     console.log('  ✓ no container was created for QA execution');
 
     // Activity API keeps its auth contract and no longer ships container sessions.
-    srv = await startWebServer({ port: 14219, host: '127.0.0.1' });
+    const prevPoller = process.env.KONOHA_DISABLE_TELEGRAM_POLLER;
+    process.env.KONOHA_DISABLE_TELEGRAM_POLLER = '1';
+    try {
+      srv = await startWebServer({ port: 14219, host: '127.0.0.1' });
+    } finally {
+      if (prevPoller === undefined) delete process.env.KONOHA_DISABLE_TELEGRAM_POLLER;
+      else process.env.KONOHA_DISABLE_TELEGRAM_POLLER = prevPoller;
+    }
     const unauthActivity = await httpCall({
       hostname: '127.0.0.1', port: 14219,
       path: '/api/v1/activity/live',
@@ -226,7 +264,8 @@ async function run() {
     }
   } finally {
     if (testPageSrv) await new Promise<ReturnType<typeof JSON.parse>>((r) => testPageSrv!.close(r));
-    if (srv && srv.server) await new Promise<ReturnType<typeof JSON.parse>>((r) => srv!.server.close(r));
+    if (srv && typeof srv.stop === 'function') await srv.stop();
+    else if (srv && srv.server) await new Promise<ReturnType<typeof JSON.parse>>((r) => srv!.server.close(r));
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }

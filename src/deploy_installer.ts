@@ -2,9 +2,20 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
-import { loadBinLib, IS_WIN, swallow, isSamePath, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord, applyOnnxComputeInstallEnv, forceOnnxCpuInstallEnv } from '@konoha/kernel';
+import { loadBinLib, IS_WIN, swallow, isSamePath, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from '@konoha/kernel';
+
+function withOnnxInstallSkipEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return {
+    ...baseEnv,
+    ONNXRUNTIME_NODE_INSTALL: 'skip',
+    npm_config_onnxruntime_node_install: 'skip',
+    ONNXRUNTIME_NODE_INSTALL_CUDA: 'skip',
+    npm_config_onnxruntime_node_install_cuda: 'skip'
+  };
+}
 import { FIXED_INSTALLER_TIMEOUT_MS, FIXED_INSTALLER_TIMEOUT_SECONDS, formatOperationTimeoutHandling, isTimeoutError } from '@konoha/primitives';
 import { pruneStaleRuntimeMirrors, applyPruneToCleanResult } from './deploy_runtime_prune';
+import { sanitizeInstalledDependencies } from './postinstall_sanitize';
 import {
   readPackageVersion,
   readDeclaredDependencies,
@@ -268,11 +279,15 @@ function installRuntimePackageDependencies(destDir: string, silent: boolean, sou
 
   const declaredDeps = readDeclaredDependencies(pkgPath);
   if (declaredDeps.length === 0 || listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps).length === 0) {
+    sanitizeInstalledDependencies(destDir);
     return true;
   }
 
   tryReuseRootNodeModules(rootDir, nodeModulesPath, pkgPath, copyRecursiveIfDifferent);
-  if (listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps).length === 0) return true;
+  if (listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps).length === 0) {
+    sanitizeInstalledDependencies(destDir);
+    return true;
+  }
 
   // Never let package manager installs mutate rootDir/node_modules through a symlink.
   unlinkIfSymlink(nodeModulesPath);
@@ -280,7 +295,7 @@ function installRuntimePackageDependencies(destDir: string, silent: boolean, sou
   const isWin = process.platform === 'win32';
   const pnpmCmd = isWin ? 'pnpm.cmd' : 'pnpm';
   const { env: nodeEnv } = resolveCompatibleNodeEnv(process.env);
-  const { env: childEnv, detection } = applyOnnxComputeInstallEnv({
+  const childEnv = withOnnxInstallSkipEnv({
     ...nodeEnv, CI: nodeEnv.CI || 'true', npm_config_fetch_timeout: String(FIXED_INSTALLER_TIMEOUT_MS), npm_config_fetch_retries: '5', npm_config_maxsockets: '1', npm_config_network_concurrency: '1'
   });
   const pnpmArgs = ['install', '--prod', '--no-frozen-lockfile', `--fetch-timeout=${FIXED_INSTALLER_TIMEOUT_MS}`, '--network-concurrency=1', '--fetch-retries=5'];
@@ -297,17 +312,17 @@ function installRuntimePackageDependencies(destDir: string, silent: boolean, sou
     { cmd: pnpmCmd, args: pnpmArgs },
     { cmd: isWin ? 'npm.cmd' : 'npm', args: ['install', '--omit=dev', '--no-audit', '--no-fund', `--fetch-timeout=${FIXED_INSTALLER_TIMEOUT_MS}`, '--fetch-retries=5', '--maxsockets=1'] }
   ];
-  const envAttempts: NodeJS.ProcessEnv[] = detection.mode === 'cuda' ? [childEnv, forceOnnxCpuInstallEnv(childEnv)] : [childEnv];
   let timeoutErr: unknown = null;
   let lastErr: unknown = null;
   for (const pm of pmCandidates) {
-    for (const attemptEnv of envAttempts) {
-      try {
-        if (isWin) execSync(`"${pm.cmd}" ${pm.args.join(' ')}`, { cwd: destDir, timeout: INSTALLER_TIMEOUT_MS, stdio: 'ignore', env: attemptEnv, windowsHide: true });
-        else execFileSync(pm.cmd, pm.args, { cwd: destDir, timeout: INSTALLER_TIMEOUT_MS, stdio: 'ignore', env: attemptEnv });
-        if (listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps).length === 0) return true;
-      } catch (err) { lastErr = err; if (isTimeoutError(err)) timeoutErr = err; }
-    }
+    try {
+      if (isWin) execSync(`"${pm.cmd}" ${pm.args.join(' ')}`, { cwd: destDir, timeout: INSTALLER_TIMEOUT_MS, stdio: 'ignore', env: childEnv, windowsHide: true });
+      else execFileSync(pm.cmd, pm.args, { cwd: destDir, timeout: INSTALLER_TIMEOUT_MS, stdio: 'ignore', env: childEnv });
+      if (listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps).length === 0) {
+        sanitizeInstalledDependencies(destDir);
+        return true;
+      }
+    } catch (err) { lastErr = err; if (isTimeoutError(err)) timeoutErr = err; }
   }
   const remaining = listBrokenOrStaleDependencies(destDir, pkgPath, declaredDeps);
   if (timeoutErr) {

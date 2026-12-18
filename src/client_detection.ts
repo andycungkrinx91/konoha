@@ -345,6 +345,59 @@ function _saveActiveSession(fpath: string, convId: string | null | undefined): v
   }
 }
 
+function removeActiveSession(opts: {
+  sessionId?: string | null;
+  workspaceRoot?: string | null;
+  taskId?: string | null;
+} = {}): number {
+  const sessionId = typeof opts.sessionId === 'string' ? opts.sessionId.trim() : '';
+  const workspaceRoot = typeof opts.workspaceRoot === 'string' ? opts.workspaceRoot.trim() : '';
+  const taskId = typeof opts.taskId === 'string' ? opts.taskId.trim() : '';
+  const effectiveSessionId = sessionId || taskId;
+  if (!effectiveSessionId && !workspaceRoot) return 0;
+
+  let conn: Database | null = null;
+  try {
+    conn = getDb();
+    const tableRow = conn.prepare(
+      `SELECT name FROM sqlite_master WHERE type='table' AND name='active_sessions'`
+    ).get() as { name?: string } | undefined;
+    if (!tableRow?.name) return 0;
+
+    if (effectiveSessionId && workspaceRoot) {
+      const info = conn.prepare(
+        `DELETE FROM active_sessions WHERE session_id = ? AND workspace_root = ?`
+      ).run(effectiveSessionId, workspaceRoot) as { changes?: number };
+      if ((info.changes || 0) > 0 || !taskId || taskId === effectiveSessionId) {
+        return info.changes || 0;
+      }
+      const fallbackInfo = conn.prepare(
+        `DELETE FROM active_sessions WHERE session_id = ? AND workspace_root = ?`
+      ).run(taskId, workspaceRoot) as { changes?: number };
+      return fallbackInfo.changes || 0;
+    }
+
+    if (effectiveSessionId) {
+      const info = conn.prepare(
+        `DELETE FROM active_sessions WHERE session_id = ?`
+      ).run(effectiveSessionId) as { changes?: number };
+      return info.changes || 0;
+    }
+
+    const info = conn.prepare(
+      `DELETE FROM active_sessions WHERE workspace_root = ?`
+    ).run(workspaceRoot) as { changes?: number };
+    return info.changes || 0;
+  } catch (err) {
+    process.stderr.write(`  [Warning] Failed to remove active session: ${(err as Error).message}\n`);
+    return 0;
+  } finally {
+    if (conn) {
+      try { conn.close(); } catch (_) { /* best-effort */ }
+    }
+  }
+}
+
 function _detectFromSessionDb(): string | null {
   const wsRoot = runtimeState.getWorkspaceRoot();
   if (!wsRoot) return null;
@@ -637,6 +690,7 @@ export = {
   getKonohaTmpRoot,
   getSessionKey,
   getAndIncrementSessionTurn,
+  removeActiveSession,
   SESSION_TURNS,
   SESSION_TURN_LAST_ACCESS,
   SESSION_IDLE_RESET_SECONDS,

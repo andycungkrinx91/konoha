@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.36-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.36"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.37-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.37"></a>
   <a href="https://github.com/andycungkrinx91/konoha/actions/workflows/cross-platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/andycungkrinx91/konoha/cross-platform.yml?branch=master&label=cross-platform%20CI&style=for-the-badge&logo=githubactions&logoColor=white" alt="Cross-platform CI on master"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License: MIT"></a>
   <a href="docs/SETUP-CLI.md"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2024.0.0-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js >= 24.0.0"></a>
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.36%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
+  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.37%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
   <a href="https://socket.dev/npm/package/konoha-mcp"><img src="https://img.shields.io/badge/Socket%20score-82%20(license%2070)-blue?style=for-the-badge&logo=socketdotio&logoColor=white" alt="Socket score 82, license category 70"></a>
   <a href="docs/QA-AUTOMATION.md"><img src="https://img.shields.io/badge/QA-Playwright%20E2E-10b981?style=for-the-badge&logo=vitest&logoColor=white" alt="QA automation"></a>
   <a href="docs/TELEGRAM_INTEGRATION_GUIDE.md"><img src="https://img.shields.io/badge/Telegram-Dual--Mode%20Remote-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram remote"></a>
@@ -69,14 +69,12 @@ Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/archit
 
 **Prerequisites.** Node.js `>= 24.0.0` (`node:sqlite` with FTS5 is required; `bin/cli.ts` exits before loading modules on older runtimes). One MCP-capable coding client. Docker is optional: the 3-OS CI sandbox and the Red-Team lab use it, and no part of the QA or frontend path does.
 
-> **Which version installs?** Release 2.2.35: Issue #66 mandatory severity-based bug triage in developer-only Konoha Maintenance (`P0`–`P3` and `Needs Investigation`, 7-field evidence schema, surgical scope control), building on `v2.2.34` Issue #65 Code Intelligence repository isolation (`root`/`root_hash` identity, cross-root `ambiguous` detection, `root_hash`-scoped impact BFS, and `_resolveAnchoredRootPath` async LSP anchoring), `v2.2.33` Zero-Leakage Credential Vault (`enc:v3:` AAD, `vault_list` / `vault_run`, `/vault` Web UI, `konoha vault`), `v2.2.32` ONNX compute auto-detection (Issue #62) and hardened hybrid memory retrieval, and pure-script Yamanaka Forma 3D + 2D creative studio (zero Blender). While [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record, `konoha upgrade --yes` resolves `konoha-mcp@latest`.
+> **Which version installs?** Release 2.2.37: published-consumer dependency parity across npm, pnpm, and npx (`#73`), runtime-only ONNX Execution Provider auto-selection with deterministic CPU fallback and zero install-time GPU provider downloads (`#74`), Svelte `<script>` AST source-boundary enforcement (`#72`), and pre-Gate-1 progressive `PLAN.md` + post-Gate-2 task artifact cleanup (`#75`), building on `v2.2.36` Gate 1 `PLAN.md` ownership (`#67`), `v2.2.35` mandatory severity triage (`#66`), `v2.2.34` Code Intelligence repository isolation (`#65`), and `v2.2.33` Zero-Leakage Credential Vault. While [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record, `konoha upgrade --yes` resolves `konoha-mcp@latest`.
 
 | Mode | Command | Notes |
 |:---|:---|:---|
-| Auto-detect install (CPU or CUDA GPU) | `curl -fsSL https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.sh \| bash` | Probes NVIDIA CUDA 12+ before installing. On CPU-only hosts (or non-CUDA Intel/AMD iGPUs), skips `onnxruntime-node`'s NuGet CUDA download (`ONNXRUNTIME_NODE_INSTALL=skip`) and uses the bundled CPU runtime; on CUDA 12+ hosts, keeps GPU install enabled with automatic CPU fallback if NuGet resets. Windows PowerShell: `irm https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.ps1 \| iex`. |
-| Persistent install (CPU-only / default) | `ONNXRUNTIME_NODE_INSTALL=skip npm i -g --ignore-scripts konoha-mcp@latest` | Works on both npm 10 and npm 11+ with zero `allow-scripts` config required: `onnxruntime-node` ships prebuilt CPU binaries for Linux, macOS, and Windows. |
-| Persistent install (Linux x64 NVIDIA CUDA 12) | `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user && npm i -g konoha-mcp@latest` | **`allow-scripts` needs npm 11+; it fails on npm 10.** Only needed when you explicitly want `onnxruntime-node` to download CUDA 12 execution-provider binaries from NuGet (unverified download; one-shot: `npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest`). Konoha itself ships no install-time lifecycle script. |
-| In-place upgrade | `konoha upgrade` | Auto-detects CPU vs NVIDIA CUDA (`ONNXRUNTIME_NODE_INSTALL=skip` on CPU-only hosts, automatic CPU fallback on CUDA NuGet reset), reinstalls across `npm`/`pnpm`/`yarn` with 1800 s fetch timeout and single-stream concurrency, and re-runs the runtime lifecycle. |
+| Persistent install | `npm i -g konoha-mcp@latest` (or `ONNXRUNTIME_NODE_INSTALL=skip npm i -g konoha-mcp@latest`) | No GPU provider downloads at install time. `onnxruntime-node` ships prebuilt CPU binaries, and Konoha uses runtime-only ONNX EP auto-selection with CPU fallback. See [docs/SECURITY.md](docs/SECURITY.md) and [docs/SETUP-CLI.md](docs/SETUP-CLI.md). |
+| In-place upgrade | `konoha upgrade` | Enforces `ONNXRUNTIME_NODE_INSTALL=skip` (no GPU provider downloads), reinstalls across `npm`/`pnpm`/`yarn` with 1800 s fetch timeout and single-stream concurrency, and uses runtime-only ONNX EP auto-selection with CPU fallback. |
 | Ephemeral run | `npm exec --yes --package=konoha-mcp@latest -- konoha --version` | No persistent install. `pnpm dlx konoha-mcp` works the same way. |
 
 `npx -g` is not valid syntax. Use one of the forms above.
@@ -84,15 +82,14 @@ Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/archit
 ### 2.1 First four commands
 
 ```bash
-# Option A: Auto-detect CPU or NVIDIA CUDA GPU (recommended on Linux/macOS):
-curl -fsSL https://raw.githubusercontent.com/andycungkrinx91/konoha/master/scripts/install.sh | bash
+# Option A: Persistent global install (no GPU provider downloads; runtime-only ONNX EP auto-selection with CPU fallback):
+npm i -g konoha-mcp@latest
+# Or explicitly suppress any install-time CUDA NuGet download:
+# ONNXRUNTIME_NODE_INSTALL=skip npm i -g konoha-mcp@latest
 
-# Option B: Direct npm install on CPU-only hosts (works on npm 10 & npm 11+):
-ONNXRUNTIME_NODE_INSTALL=skip npm i -g --ignore-scripts konoha-mcp@latest
-
-# Option C: Direct npm install on Linux x64 WITH NVIDIA CUDA 12 GPU (npm 11+):
-# npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
-# npm i -g konoha-mcp@latest
+# Option B: Ephemeral one-shot execution (no persistent global install):
+# npm exec --yes --package=konoha-mcp@latest -- konoha --version
+# pnpm dlx konoha-mcp --version
 
 # 1. Create ~/.konoha, the SQLite FTS5 database, and the skill index.
 #    Add --no-embed on CI or containers without ONNX support.

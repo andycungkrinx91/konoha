@@ -1,6 +1,6 @@
-# Konoha Cross-Platform Auto-Detect Installer (Windows PowerShell)
-# Configures resilient fetch timeouts, single-stream concurrency, and CPU/CUDA
-# ONNX Runtime environment variables so `konoha-mcp` installs cleanly on Windows.
+# Konoha Cross-Platform Installer (Windows PowerShell)
+# Configures resilient fetch timeouts, single-stream concurrency, and
+# ONNXRUNTIME_NODE_INSTALL=skip so `konoha-mcp` never triggers NuGet CUDA downloads.
 $ErrorActionPreference = 'Stop'
 
 $PkgSpec = if ($env:KONOHA_PKG_SPEC) { $env:KONOHA_PKG_SPEC } else { 'konoha-mcp@latest' }
@@ -13,25 +13,17 @@ $env:npm_config_fetch_retry_mintimeout = '10000'
 $env:npm_config_fetch_retry_maxtimeout = '120000'
 $env:npm_config_maxsockets = '1'
 $env:npm_config_network_concurrency = '1'
-
-# Windows x64/arm64 onnxruntime-node ships prebuilt CPU binaries and requires no NuGet CUDA download.
-$ComputeOverride = if ($env:KONOHA_ONNX_COMPUTE) { $env:KONOHA_ONNX_COMPUTE.ToLowerInvariant() } else { 'auto' }
-if ($ComputeOverride -eq 'cpu' -or -not (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
-  $env:ONNXRUNTIME_NODE_INSTALL = 'skip'
-  $env:npm_config_onnxruntime_node_install = 'skip'
-  $env:ONNXRUNTIME_NODE_INSTALL_CUDA = 'skip'
-  $env:npm_config_onnxruntime_node_install_cuda = 'skip'
-  $Mode = 'cpu'
-} else {
-  $Mode = 'cuda'
-}
+$env:ONNXRUNTIME_NODE_INSTALL = 'skip'
+$env:npm_config_onnxruntime_node_install = 'skip'
+$env:ONNXRUNTIME_NODE_INSTALL_CUDA = 'skip'
+$env:npm_config_onnxruntime_node_install_cuda = 'skip'
 
 $Pm = if ($env:KONOHA_PM) { $env:KONOHA_PM } elseif (Get-Command npm -ErrorAction SilentlyContinue) { 'npm' } elseif (Get-Command pnpm -ErrorAction SilentlyContinue) { 'pnpm' } else { '' }
 if (-not $Pm) {
   throw 'Neither npm nor pnpm was found on PATH. Install Node.js >= 24 first.'
 }
 
-Write-Host "[konoha-install] Detected ONNX compute mode: $Mode (package manager: $Pm, target: $PkgSpec)"
+Write-Host "[konoha-install] Installing with ONNXRUNTIME_NODE_INSTALL=skip (package manager: $Pm, target: $PkgSpec)"
 if ($Pm -eq 'pnpm') {
   if (-not $env:CI) { $env:CI = 'true' }
   $PnpmExtra = @()

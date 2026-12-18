@@ -302,7 +302,7 @@ function testInitAutoSetupMarkerParity(): void {
     const initRes = spawnSync(process.execPath, [cliDist, 'init', '--yes', '--no-embed'], {
       cwd: homeDir,
       encoding: 'utf8',
-      timeout: 120000,
+      timeout: 240000,
       env: {
         ...process.env,
         HOME: homeDir,

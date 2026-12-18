@@ -2,134 +2,109 @@
 require('./helpers/isolate_db.ts');
 
 /**
- * tests/test_onnx_compute_install.ts — Regression suite for GitHub Issue #62:
- * Auto-detect NVIDIA CUDA GPU vs CPU-only hosts for `onnxruntime-node` installs,
- * automatic CPU fallback on NuGet `ECONNRESET` / socket hang up, and installer script integrity.
+ * tests/test_onnx_compute_install.ts — Contract suite for Phase 3 (Issue #74):
+ * Install-time CUDA probing and NuGet CUDA downloads are retired; all installers
+ * and package-manager helpers unconditionally enforce ONNXRUNTIME_NODE_INSTALL=skip,
+ * and execution provider selection happens strictly at runtime.
  */
 
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-const { execFileSync } = require('child_process');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const kernel = require('@konoha/kernel');
 const upgradePm = require('../dist/bin/lib/upgrade_pm.js');
 
 const ROOT = path.resolve(__dirname, '..');
 
-function run() {
-  console.log('Running test_onnx_compute_install (Issue #62)...');
+function run(): void {
+  console.log('Running test_onnx_compute_install (Issue #74 ONNX provider/install contract)...');
 
-  // CPU-only Linux x64 (no nvidia-smi, no nvcc) -> must fall back to CPU skip env
-  const cpuLinux = kernel.detectCudaCapability({
-    platform: 'linux',
-    arch: 'x64',
-    env: {},
-    probeCommand: () => null,
-    existsSync: () => false
-  });
-  assert.strictEqual(cpuLinux.mode, 'cpu');
-  assert.strictEqual(cpuLinux.hasCudaGpu, false);
-  assert.strictEqual(cpuLinux.envOverrides.ONNXRUNTIME_NODE_INSTALL, 'skip');
-  assert.strictEqual(cpuLinux.envOverrides.npm_config_onnxruntime_node_install, 'skip');
-  assert.strictEqual(cpuLinux.envOverrides.ONNXRUNTIME_NODE_INSTALL_CUDA, 'skip');
-  console.log('  ✓ CPU-only Linux x64 automatically sets ONNXRUNTIME_NODE_INSTALL=skip');
+  // Retired onnx_compute.ts must not exist and its exports must be removed from @konoha/kernel
+  const retiredPath = path.join(ROOT, 'packages', 'kernel', 'src', 'onnx_compute.ts');
+  assert.strictEqual(fs.existsSync(retiredPath), false, 'packages/kernel/src/onnx_compute.ts must be retired');
 
-  // Linux x64 with NVIDIA RTX GPU + CUDA 12.4 -> keeps GPU CUDA install enabled
-  const cuda12Linux = kernel.detectCudaCapability({
-    platform: 'linux',
-    arch: 'x64',
-    env: {},
-    probeCommand: (cmd: string, args: string[]) => {
-      if (cmd === 'nvidia-smi' && args.includes('--query-gpu=name')) return 'NVIDIA GeForce RTX 4090\n';
-      if (cmd === 'nvcc') return 'Cuda compilation tools, release 12.4, V12.4.131\n';
-      return null;
-    },
-    existsSync: (p: string) => p === '/dev/nvidia0' || p.includes('libcuda.so.1')
-  });
-  assert.strictEqual(cuda12Linux.mode, 'cuda');
-  assert.strictEqual(cuda12Linux.hasCudaGpu, true);
-  assert.strictEqual(cuda12Linux.gpuName, 'NVIDIA GeForce RTX 4090');
-  assert.strictEqual(cuda12Linux.cudaVersion, '12.4');
-  assert.deepStrictEqual(cuda12Linux.envOverrides, {});
-  console.log('  ✓ NVIDIA CUDA 12+ Linux x64 keeps GPU install enabled');
-
-  // Linux x64 with legacy CUDA 11.8 (< 12) -> falls back to CPU (onnxruntime-node 1.30.0 rejects CUDA 11)
-  const cuda11Linux = kernel.detectCudaCapability({
-    platform: 'linux',
-    arch: 'x64',
-    env: {},
-    probeCommand: (cmd: string, args: string[]) => {
-      if (cmd === 'nvidia-smi' && args.includes('--query-gpu=name')) return 'NVIDIA Tesla T4\n';
-      if (cmd === 'nvcc') return 'Cuda compilation tools, release 11.8, V11.8.89\n';
-      return null;
-    },
-    existsSync: () => false
-  });
-  assert.strictEqual(cuda11Linux.mode, 'cpu');
-  assert.strictEqual(cuda11Linux.envOverrides.ONNXRUNTIME_NODE_INSTALL, 'skip');
-  console.log('  ✓ Legacy CUDA 11 Linux x64 falls back to CPU safely');
-
-  // Non-linux/x64 platforms (darwin/arm64, win32/x64, linux/arm64) -> no NuGet CUDA download needed
-  for (const [platform, arch] of [['darwin', 'arm64'], ['win32', 'x64'], ['linux', 'arm64']]) {
-    const res = kernel.detectCudaCapability({ platform, arch, env: {}, probeCommand: () => null, existsSync: () => false });
-    assert.strictEqual(res.mode, 'cpu');
-    assert.strictEqual(res.cudaRequiredForInstall, false);
+  for (const legacyExport of [
+    'detectCudaCapability',
+    'applyOnnxComputeInstallEnv',
+    'forceOnnxCpuInstallEnv',
+    'isOnnxCudaPostinstallError'
+  ]) {
+    assert.strictEqual(
+      Object.prototype.hasOwnProperty.call(kernel, legacyExport),
+      false,
+      `@konoha/kernel must not export retired ${legacyExport}`
+    );
   }
-  console.log('  ✓ macOS, Windows, and Linux arm64 use bundled CPU platform default');
+  console.log('  ✓ onnx_compute.ts retired and legacy exports removed from @konoha/kernel');
 
-  // Explicit user overrides are honored without clobbering
-  const forcedCuda = kernel.applyOnnxComputeInstallEnv({ ONNXRUNTIME_NODE_INSTALL: 'cuda12' }, {
-    platform: 'linux',
-    arch: 'x64',
-    probeCommand: () => null,
-    existsSync: () => false
-  });
-  assert.strictEqual(forcedCuda.detection.mode, 'cuda');
-  assert.strictEqual(forcedCuda.env.ONNXRUNTIME_NODE_INSTALL, 'cuda12');
+  // Installer scripts and runtime modules must not contain nvidia-smi ONNX mode detection or NuGet CUDA downloads
+  const shPath = path.join(ROOT, 'scripts', 'install.sh');
+  const psPath = path.join(ROOT, 'scripts', 'install.ps1');
+  const upgradePmPath = path.join(ROOT, 'bin', 'lib', 'upgrade_pm.ts');
+  const deployInstallerPath = path.join(ROOT, 'src', 'deploy_installer.ts');
+  const doctorRuntimePath = path.join(ROOT, 'bin', 'commands', 'doctor_runtime.ts');
 
-  const forcedCpu = kernel.applyOnnxComputeInstallEnv({ KONOHA_ONNX_COMPUTE: 'cpu' }, {
-    platform: 'linux',
-    arch: 'x64',
-    probeCommand: () => 'NVIDIA H100',
-    existsSync: () => true
-  });
-  assert.strictEqual(forcedCpu.detection.mode, 'cpu');
-  assert.strictEqual(forcedCpu.env.ONNXRUNTIME_NODE_INSTALL, 'skip');
-  console.log('  ✓ Explicit ONNXRUNTIME_NODE_INSTALL and KONOHA_ONNX_COMPUTE overrides respected');
+  for (const filePath of [shPath, psPath, upgradePmPath, deployInstallerPath, doctorRuntimePath]) {
+    assert.ok(fs.existsSync(filePath), `${path.relative(ROOT, filePath)} must exist`);
+    const text = fs.readFileSync(filePath, 'utf8');
+    assert.ok(!text.includes('nvidia-smi'), `${path.relative(ROOT, filePath)} must not contain nvidia-smi probing`);
+    assert.ok(!text.includes('api.nuget.org'), `${path.relative(ROOT, filePath)} must not reference NuGet CUDA downloads`);
+    assert.ok(!text.includes('detectCudaCapability'), `${path.relative(ROOT, filePath)} must not reference detectCudaCapability`);
+    assert.ok(!text.includes('forceOnnxCpuInstallEnv'), `${path.relative(ROOT, filePath)} must not reference forceOnnxCpuInstallEnv`);
+    assert.ok(!text.includes('isOnnxCudaPostinstallError'), `${path.relative(ROOT, filePath)} must not reference isOnnxCudaPostinstallError`);
+  }
 
-  // NuGet CUDA ECONNRESET / socket hang up triggers automatic CPU fallback retry in upgrade_pm
+  const shText = fs.readFileSync(shPath, 'utf8');
+  const psText = fs.readFileSync(psPath, 'utf8');
+  assert.ok(shText.includes('ONNXRUNTIME_NODE_INSTALL=skip'), 'install.sh must set ONNXRUNTIME_NODE_INSTALL=skip');
+  assert.ok(shText.includes('npm_config_onnxruntime_node_install=skip'), 'install.sh must set npm_config_onnxruntime_node_install=skip');
+  assert.ok(psText.includes("$env:ONNXRUNTIME_NODE_INSTALL = 'skip'"), 'install.ps1 must set ONNXRUNTIME_NODE_INSTALL=skip');
+  assert.ok(psText.includes("$env:npm_config_onnxruntime_node_install = 'skip'"), 'install.ps1 must set npm_config_onnxruntime_node_install=skip');
+
+  const upgradePmText = fs.readFileSync(upgradePmPath, 'utf8');
+  const deployInstallerText = fs.readFileSync(deployInstallerPath, 'utf8');
+  for (const [name, text] of [['bin/lib/upgrade_pm.ts', upgradePmText], ['src/deploy_installer.ts', deployInstallerText]]) {
+    assert.ok(text.includes('withOnnxInstallSkipEnv'), `${name} must define/use withOnnxInstallSkipEnv`);
+    assert.ok(text.includes("ONNXRUNTIME_NODE_INSTALL: 'skip'"), `${name} must set ONNXRUNTIME_NODE_INSTALL=skip`);
+    assert.ok(text.includes("npm_config_onnxruntime_node_install: 'skip'"), `${name} must set npm_config_onnxruntime_node_install=skip`);
+    assert.ok(text.includes("ONNXRUNTIME_NODE_INSTALL_CUDA: 'skip'"), `${name} must set ONNXRUNTIME_NODE_INSTALL_CUDA=skip`);
+    assert.ok(text.includes("npm_config_onnxruntime_node_install_cuda: 'skip'"), `${name} must set npm_config_onnxruntime_node_install_cuda=skip`);
+  }
+
+  const doctorRuntimeText = fs.readFileSync(doctorRuntimePath, 'utf8');
+  assert.ok(doctorRuntimeText.includes('getRuntimeStatus'), 'doctor_runtime.ts must use getRuntimeStatus()');
+
+  if (process.platform !== 'win32') {
+    execFileSync('bash', ['-n', shPath], { stdio: 'pipe' });
+  }
+  console.log('  ✓ installers, upgrade_pm, deploy_installer, and doctor_runtime verified');
+
+  // upgrade_pm.buildPmSpawnEnv unconditionally sets ONNX skip env and buildInstallRetryAttempts has no CUDA retry branch
+  const installEnv = upgradePm.buildPmSpawnEnv();
+  assert.strictEqual(installEnv.ONNXRUNTIME_NODE_INSTALL, 'skip');
+  assert.strictEqual(installEnv.npm_config_onnxruntime_node_install, 'skip');
+  assert.strictEqual(installEnv.ONNXRUNTIME_NODE_INSTALL_CUDA, 'skip');
+  assert.strictEqual(installEnv.npm_config_onnxruntime_node_install_cuda, 'skip');
+
   const nugetResetRaw = [
     'npm error command sh -c node ./script/install',
     'npm error Failed to download from https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.linux/1.30.0/microsoft.ml.onnxruntime.gpu.linux.1.30.0.nupkg',
     'npm error Error: read ECONNRESET / socket hang up'
   ].join('\n');
-  assert.strictEqual(kernel.isOnnxCudaPostinstallError(nugetResetRaw), true);
-
-  for (const pmName of ['npm', 'pnpm', 'yarn']) {
-    const retries = upgradePm.buildInstallRetryAttempts(
-      { name: pmName, cmd: pmName, args: ['install', '-g', 'konoha-mcp@latest'] },
-      ['install', '-g', 'konoha-mcp@latest'],
-      { success: false, error: 'ECONNRESET', rawOutput: nugetResetRaw },
-      { isWin: false, spawnEnv: {} }
-    );
-    const cpuRetry = retries.find((r: { env?: Record<string, string> }) => r.env && r.env.ONNXRUNTIME_NODE_INSTALL === 'skip');
-    assert.ok(cpuRetry, `${pmName} must produce an ONNX CPU fallback retry on NuGet ECONNRESET`);
-  }
-  console.log('  ✓ upgrade_pm automatically retries in CPU mode on NuGet CUDA postinstall ECONNRESET');
-
-  // Installer scripts exist and pass syntax/content validation
-  const shPath = path.join(ROOT, 'scripts', 'install.sh');
-  const psPath = path.join(ROOT, 'scripts', 'install.ps1');
-  assert.ok(fs.existsSync(shPath), 'scripts/install.sh must exist');
-  assert.ok(fs.existsSync(psPath), 'scripts/install.ps1 must exist');
-  const shText = fs.readFileSync(shPath, 'utf8');
-  assert.ok(shText.includes('ONNXRUNTIME_NODE_INSTALL=skip'), 'install.sh must set ONNXRUNTIME_NODE_INSTALL=skip on CPU fallback');
-  assert.ok(shText.includes('nvidia-smi'), 'install.sh must probe nvidia-smi for CUDA detection');
-  if (process.platform !== 'win32') {
-    execFileSync('bash', ['-n', shPath], { stdio: 'pipe' });
-  }
-  console.log('  ✓ scripts/install.sh and scripts/install.ps1 verified');
+  const retries = upgradePm.buildInstallRetryAttempts(
+    { name: 'npm', cmd: 'npm', args: ['install', '-g', 'konoha-mcp@latest'] },
+    ['install', '-g', 'konoha-mcp@latest'],
+    { success: false, error: 'ECONNRESET', rawOutput: nugetResetRaw },
+    { isWin: false, spawnEnv: {} }
+  );
+  assert.strictEqual(
+    retries.some((r: { labelSuffix?: string }) => String(r.labelSuffix || '').includes('ONNX CPU fallback')),
+    false,
+    'upgrade_pm must not emit legacy ONNX CPU fallback retry branch'
+  );
+  console.log('  ✓ upgrade_pm.buildInstallEnv and retry behavior verified');
 
   console.log('\nAll test_onnx_compute_install checks passed!');
 }

@@ -2,11 +2,11 @@
 'use strict';
 
 /**
- * scripts/check_workspace_source_boundaries.ts — Issue #67.
+ * scripts/check_workspace_source_boundaries.ts — Issues #67 & #72.
  *
- * AST-based (TypeScript compiler API) source-level dependency boundary checker
- * for `packages/*\/src/**` and `apps/*\/src/**`. Complements the legacy `src/`
- * boundary audit and workspace manifest checks in `scripts/check_layers.ts`.
+ * AST-based (TypeScript compiler API + Svelte compiler) source-level dependency
+ * boundary checker for `packages/*\/src/**` and `apps/*\/src/**`. Complements the
+ * legacy `src/` boundary audit and workspace manifest checks in `scripts/check_layers.ts`.
  */
 
 const fs = require('node:fs');
@@ -82,6 +82,7 @@ export interface SourceBoundaryViolation extends SourceEdgeBase {
 
 export interface WorkspaceSourceReport {
   filesScanned: number;
+  fileTypeCounts: Record<string, number>;
   edgesChecked: number;
   crossPackageEdges: number;
   dynamicDiagnostics: number;
@@ -117,12 +118,13 @@ interface CollectedEdge {
   resolved: string | null;
 }
 
-const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts']);
-const RESOLVE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.json'];
+const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.svelte']);
+const RESOLVE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.svelte', '.js', '.jsx', '.mjs', '.cjs', '.json'];
 const WORKSPACE_DEP_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'] as const;
 const BUILTIN_MODULES = new Set(moduleBuiltin.builtinModules.flatMap((m: string) => [m, m.replace(/^node:/, '')]));
 
 const { WORKSPACE_SOURCE_EXCEPTIONS } = require('./workspace_source_exceptions.ts');
+const { extractSvelteReferences, resolvePackageImport } = require('./workspace_source_svelte.ts');
 const DEFAULT_SOURCE_EXCEPTIONS: WorkspaceSourceException[] = WORKSPACE_SOURCE_EXCEPTIONS;
 
 function toPosix(p: string): string {
@@ -418,6 +420,9 @@ function resolveSpecifierInScope(
   if (isWebApp && spec.startsWith('$lib/')) {
     return { inScope: true, resolved: resolveCandidateFile(path.join(pkgMeta.dir, 'src', 'lib', spec.slice('$lib/'.length))) };
   }
+  if (spec.startsWith('#')) {
+    return { inScope: true, resolved: resolvePackageImport(spec, pkgMeta, { pickExportTarget, resolveExportTarget }) };
+  }
   if (pkgPaths.some((entry) => matchTsPathPattern(spec, entry) !== null)) {
     return { inScope: true, resolved: resolveViaPaths(spec, pkgPaths) };
   }
@@ -434,7 +439,11 @@ function recordFileRefs(
   collected: CollectedEdge[],
   reExportsByFile: Map<string, string[]>
 ): void {
-  for (const ref of extractSourceReferences(file, fs.readFileSync(file, 'utf8'))) {
+  const content = fs.readFileSync(file, 'utf8');
+  const refs = file.endsWith('.svelte')
+    ? extractSvelteReferences(file, content, pkgMeta.dir, extractSourceReferences)
+    : extractSourceReferences(file, content);
+  for (const ref of refs) {
     if (ref.dynamic) {
       collected.push({ file, pkg: pkgMeta, ref, resolved: null });
       continue;
@@ -455,6 +464,7 @@ function recordFileRefs(
 
 function collectWorkspaceEdges(rootDir: string, manifests: WorkspaceManifestMeta[], manifestsByNameDesc: WorkspaceManifestMeta[]): {
   filesScanned: number;
+  fileTypeCounts: Record<string, number>;
   collected: CollectedEdge[];
   reExportsByFile: Map<string, string[]>;
 } {
@@ -462,6 +472,7 @@ function collectWorkspaceEdges(rootDir: string, manifests: WorkspaceManifestMeta
   const collected: CollectedEdge[] = [];
   const reExportsByFile = new Map<string, string[]>();
   const seenKey = new Set<string>();
+  const rawCounts = new Map<string, number>();
   let filesScanned = 0;
 
   for (const pkgMeta of manifests) {
@@ -470,10 +481,16 @@ function collectWorkspaceEdges(rootDir: string, manifests: WorkspaceManifestMeta
     const pkgPaths = sortEntries([...readTsConfigPaths(path.join(pkgMeta.dir, 'tsconfig.json')), ...rootPaths]);
     for (const file of walkSourceFiles(srcDir)) {
       filesScanned += 1;
+      const ext = path.extname(file);
+      rawCounts.set(ext, (rawCounts.get(ext) || 0) + 1);
       recordFileRefs(file, pkgMeta, pkgPaths, manifestsByNameDesc, seenKey, collected, reExportsByFile);
     }
   }
-  return { filesScanned, collected, reExportsByFile };
+  const fileTypeCounts: Record<string, number> = {};
+  for (const ext of [...rawCounts.keys()].sort((a, b) => a.localeCompare(b))) {
+    fileTypeCounts[ext] = rawCounts.get(ext)!;
+  }
+  return { filesScanned, fileTypeCounts, collected, reExportsByFile };
 }
 
 function makeEdgeBase(
@@ -577,7 +594,7 @@ function checkWorkspaceSourceBoundaries(opts: CheckWorkspaceSourceOptions): Work
   const manifestsByDirDesc = [...opts.manifests].sort((a, b) => b.dir.length - a.dir.length);
   const manifestsByNameDesc = [...opts.manifests].filter((m) => m.name).sort((a, b) => b.name.length - a.name.length);
   const declaredDepsByPkg = new Map<string, Set<string>>(opts.manifests.map((m) => [m.name, collectDeclaredDeps(m)]));
-  const { filesScanned, collected, reExportsByFile } = collectWorkspaceEdges(opts.rootDir, opts.manifests, manifestsByNameDesc);
+  const { filesScanned, fileTypeCounts, collected, reExportsByFile } = collectWorkspaceEdges(opts.rootDir, opts.manifests, manifestsByNameDesc);
 
   const edges: SourceImportEdge[] = [];
   const violations: SourceBoundaryViolation[] = [];
@@ -593,6 +610,7 @@ function checkWorkspaceSourceBoundaries(opts: CheckWorkspaceSourceOptions): Work
 
   return {
     filesScanned,
+    fileTypeCounts,
     edgesChecked: edges.length,
     crossPackageEdges: edges.filter((e) => e.targetPackage && e.targetPackage !== e.sourcePackage).length,
     dynamicDiagnostics: violations.filter((v) => v.rule === 'dynamic-specifier').length,

@@ -258,6 +258,7 @@ function checkWorkspacePackages(rootDir = ROOT) {
       violatingEdges: violations.length,
       unclassifiedEdges: unclassified.length,
       sourceFilesScanned: source.filesScanned,
+      sourceFileTypeCounts: source.fileTypeCounts,
       sourceEdgesChecked: source.edgesChecked,
       sourceCrossPackageEdges: source.crossPackageEdges,
       sourceViolations: source.violations.length,
@@ -311,6 +312,7 @@ function main(argv) {
     ...workspace,
     source: {
       filesScanned: workspace.source.filesScanned,
+      fileTypeCounts: workspace.source.fileTypeCounts,
       edgesChecked: workspace.source.edgesChecked,
       crossPackageEdges: workspace.source.crossPackageEdges,
       dynamicDiagnostics: workspace.source.dynamicDiagnostics,
@@ -349,8 +351,14 @@ function main(argv) {
     `${workspace.summary.violatingEdges} violating, ` +
     `${workspace.summary.unclassifiedEdges} unclassified`
   );
+  const fileTypeBreakdown = Object.entries(workspace.summary.sourceFileTypeCounts || {})
+    .map(([ext, count]) => `${ext}: ${count}`)
+    .join(', ');
+  const fileSummary = fileTypeBreakdown
+    ? `${workspace.summary.sourceFilesScanned} files (${fileTypeBreakdown})`
+    : `${workspace.summary.sourceFilesScanned} files`;
   console.log(
-    `Workspace source imports: ${workspace.summary.sourceFilesScanned} files, ` +
+    `Workspace source imports: ${fileSummary}, ` +
     `${workspace.summary.sourceEdgesChecked} edges (${workspace.summary.sourceCrossPackageEdges} cross-package), ` +
     `${workspace.summary.sourceViolations} violations, ` +
     `${workspace.summary.sourceExemptedCount} exempted`

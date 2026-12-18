@@ -4,6 +4,7 @@ require('./helpers/isolate_db.ts');
 'use strict';
 
 const assert = require('assert');
+const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -102,6 +103,35 @@ for (const [pkg, patchFile] of [
   assert.ok(/^deleted file mode/m.test(read(patchFile)), `${patchFile} must delete the browser build`);
 }
 console.log('  ok   bundled packages ship no browser bundle or eval sink');
+
+// Bundle gpt-tokenizer so the workspace-patched tree (without src/scraper) ships in the tarball,
+// and wire postinstall_sanitize so npm/pnpm consumers strip unpatched ps1/scraper artifacts.
+assert.deepStrictEqual(
+  pkg.bundleDependencies,
+  ['gpt-tokenizer'],
+  'package.json must bundle gpt-tokenizer so the patched tree ships in the tarball'
+);
+assert.ok(
+  pkg.scripts && typeof pkg.scripts.postinstall === 'string' && pkg.scripts.postinstall.includes('dist/src/postinstall_sanitize.js'),
+  'package.json must wire postinstall to dist/src/postinstall_sanitize.js'
+);
+{
+  const noDistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_postinstall_nodist_'));
+  try {
+    const res = spawnSync(pkg.scripts.postinstall, { cwd: noDistDir, shell: true, encoding: 'utf8' });
+    assert.strictEqual(
+      res.status,
+      0,
+      `postinstall must exit 0 when dist/ does not exist (got ${res.status}): ${res.stderr || ''}`
+    );
+  } finally {
+    fs.rmSync(noDistDir, { recursive: true, force: true });
+  }
+}
+const postinstallSrc = read('src/postinstall_sanitize.ts');
+assert.ok(!SINK_PATTERN.test(postinstallSrc), 'src/postinstall_sanitize.ts must not contain dynamic execution sinks');
+assert.ok(!/\bchild_process\b/.test(postinstallSrc), 'src/postinstall_sanitize.ts must not import child_process');
+console.log('  ok   bundleDependencies and postinstall_sanitize posture verified');
 
 // The emitted hook payloads must not rebuild their guardrail checker with new Function().
 assert.ok(!/new Function\(/.test(read('src/mcp_clients/command_code.ts')), 'command_code hook must not use new Function');
@@ -382,6 +412,197 @@ assertCopyleftAllowlisted();
     }
   } finally {
     fs.rmSync(tmpStore, { recursive: true, force: true });
+  }
+}
+
+{
+  const { sanitizeInstalledDependencies } = require('../dist/src/postinstall_sanitize');
+  const tmpSanitize = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_sanitize_unit_'));
+  try {
+    // (a) Cleans playwright-core (top-level + nested under playwright) and gpt-tokenizer inside rootDir/node_modules.
+    const projectRoot = path.join(tmpSanitize, 'project');
+    const pwCoreTop = path.join(projectRoot, 'node_modules', 'playwright-core');
+    const pwCoreNested = path.join(projectRoot, 'node_modules', 'playwright', 'node_modules', 'playwright-core');
+    const gptTokDir = path.join(projectRoot, 'node_modules', 'gpt-tokenizer');
+
+    fs.mkdirSync(path.join(pwCoreTop, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(pwCoreTop, 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_beta_win.ps1'), 'ps1');
+    fs.writeFileSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_dev_win.ps1'), 'ps1');
+    fs.writeFileSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_stable_win.ps1'), 'ps1');
+    fs.writeFileSync(path.join(pwCoreTop, 'bin', 'keep.js'), '// keep');
+
+    fs.mkdirSync(path.join(pwCoreNested, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(pwCoreNested, 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(pwCoreNested, 'bin', 'reinstall_msedge_stable_win.ps1'), 'ps1');
+
+    fs.mkdirSync(path.join(gptTokDir, 'src', 'scraper'), { recursive: true });
+    fs.writeFileSync(path.join(gptTokDir, 'package.json'), '{"name":"gpt-tokenizer"}');
+    fs.writeFileSync(path.join(gptTokDir, 'src', 'scraper', 'index.js'), 'vm');
+    fs.writeFileSync(path.join(gptTokDir, 'src', 'index.js'), '// keep');
+
+    // (b) Ancestor node_modules and external symlink targets must NEVER be mutated.
+    const ancestorPwCore = path.join(tmpSanitize, 'node_modules', 'playwright-core', 'bin');
+    const ancestorGptTok = path.join(tmpSanitize, 'node_modules', 'gpt-tokenizer', 'src', 'scraper');
+    fs.mkdirSync(ancestorPwCore, { recursive: true });
+    fs.writeFileSync(path.join(tmpSanitize, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(ancestorPwCore, 'reinstall_msedge_stable_win.ps1'), 'ancestor-ps1');
+    fs.mkdirSync(ancestorGptTok, { recursive: true });
+    fs.writeFileSync(path.join(tmpSanitize, 'node_modules', 'gpt-tokenizer', 'package.json'), '{"name":"gpt-tokenizer"}');
+    fs.writeFileSync(path.join(ancestorGptTok, 'index.js'), 'ancestor-vm');
+
+    const externalStore = path.join(tmpSanitize, 'external_store');
+    const externalPwCore = path.join(externalStore, 'playwright-core');
+    const externalGptTok = path.join(externalStore, 'gpt-tokenizer');
+    fs.mkdirSync(path.join(externalPwCore, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(externalPwCore, 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(externalPwCore, 'bin', 'reinstall_msedge_beta_win.ps1'), 'ext-ps1');
+    fs.mkdirSync(path.join(externalGptTok, 'src', 'scraper'), { recursive: true });
+    fs.writeFileSync(path.join(externalGptTok, 'package.json'), '{"name":"gpt-tokenizer"}');
+    fs.writeFileSync(path.join(externalGptTok, 'src', 'scraper', 'index.js'), 'ext-vm');
+
+    const isolatedProject = path.join(tmpSanitize, 'isolated_project');
+    fs.mkdirSync(path.join(isolatedProject, 'node_modules'), { recursive: true });
+    const pwSymlink = path.join(isolatedProject, 'node_modules', 'playwright-core');
+    const gptSymlink = path.join(isolatedProject, 'node_modules', 'gpt-tokenizer');
+    fs.symlinkSync(externalPwCore, pwSymlink, 'junction');
+    fs.symlinkSync(externalGptTok, gptSymlink, 'junction');
+
+    try {
+      const cleanRes = sanitizeInstalledDependencies(projectRoot);
+      assert.strictEqual(cleanRes.removed.length, 5, `expected 5 removed artifacts, got ${cleanRes.removed.length}`);
+      assert.ok(!fs.existsSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_beta_win.ps1')));
+      assert.ok(!fs.existsSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_dev_win.ps1')));
+      assert.ok(!fs.existsSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_stable_win.ps1')));
+      assert.ok(fs.existsSync(path.join(pwCoreTop, 'bin', 'keep.js')));
+      assert.ok(!fs.existsSync(path.join(pwCoreNested, 'bin', 'reinstall_msedge_stable_win.ps1')));
+      assert.ok(!fs.existsSync(path.join(gptTokDir, 'src', 'scraper')));
+      assert.ok(fs.existsSync(path.join(gptTokDir, 'src', 'index.js')));
+
+      const isolatedRes = sanitizeInstalledDependencies(isolatedProject);
+      assert.deepStrictEqual(isolatedRes.removed, [], 'must not remove artifacts outside rootDir');
+      assert.ok(fs.existsSync(path.join(ancestorPwCore, 'reinstall_msedge_stable_win.ps1')), 'ancestor playwright-core must remain untouched');
+      assert.ok(fs.existsSync(path.join(ancestorGptTok, 'index.js')), 'ancestor gpt-tokenizer must remain untouched');
+      assert.ok(fs.existsSync(path.join(externalPwCore, 'bin', 'reinstall_msedge_beta_win.ps1')), 'external symlink target playwright-core must remain untouched');
+      assert.ok(fs.existsSync(path.join(externalGptTok, 'src', 'scraper', 'index.js')), 'external symlink target gpt-tokenizer must remain untouched');
+    } finally {
+      for (const link of [pwSymlink, gptSymlink]) {
+        if (fs.lstatSync(link, { throwIfNoEntry: false })) fs.rmSync(link, { force: true });
+      }
+    }
+
+    // (c) Removal failures must surface as a thrown Error, never swallowed.
+    const roProject = path.join(tmpSanitize, 'ro_project');
+    const roBin = path.join(roProject, 'node_modules', 'playwright-core', 'bin');
+    const roTarget = path.join(roBin, 'reinstall_msedge_beta_win.ps1');
+    fs.mkdirSync(roBin, { recursive: true });
+    fs.writeFileSync(path.join(roProject, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(roTarget, 'locked-ps1');
+
+    const nodeFs = require('node:fs');
+    const origRmSync = nodeFs.rmSync;
+    nodeFs.rmSync = () => {
+      throw new Error('EACCES: permission denied (simulated)');
+    };
+    try {
+      assert.throws(
+        () => sanitizeInstalledDependencies(roProject),
+        (err: unknown) =>
+          err instanceof Error &&
+          err.message.includes('reinstall_msedge_beta_win.ps1') &&
+          err.message.includes('EACCES: permission denied (simulated)'),
+        'sanitizeInstalledDependencies must throw when rmSync fails'
+      );
+    } finally {
+      nodeFs.rmSync = origRmSync;
+    }
+
+    // (d) npm-hoisted Konoha dependencies under <host>/node_modules are cleaned only when
+    //     <host>/package.json does not declare them (and never via external symlinks or invalid JSON).
+    const hostDeclaredDir = path.join(tmpSanitize, 'host_declared');
+    const hostDeclaredKonoha = path.join(hostDeclaredDir, 'node_modules', 'konoha-mcp');
+    const hostDeclaredPwCoreBin = path.join(hostDeclaredDir, 'node_modules', 'playwright-core', 'bin');
+    fs.mkdirSync(hostDeclaredKonoha, { recursive: true });
+    fs.mkdirSync(hostDeclaredPwCoreBin, { recursive: true });
+    fs.writeFileSync(
+      path.join(hostDeclaredDir, 'package.json'),
+      JSON.stringify({ name: 'host-declared', version: '1.0.0', dependencies: { 'playwright-core': '^1.0.0' } })
+    );
+    fs.writeFileSync(path.join(hostDeclaredKonoha, 'package.json'), '{"name":"konoha-mcp"}');
+    fs.writeFileSync(path.join(hostDeclaredDir, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(hostDeclaredPwCoreBin, 'reinstall_msedge_stable_win.ps1'), 'host-owned-ps1');
+
+    const hostDeclaredRes = sanitizeInstalledDependencies(hostDeclaredKonoha);
+    assert.deepStrictEqual(hostDeclaredRes.removed, [], 'must not touch hoisted playwright-core when host declares playwright-core');
+    assert.ok(
+      fs.existsSync(path.join(hostDeclaredPwCoreBin, 'reinstall_msedge_stable_win.ps1')),
+      'host-declared playwright-core ps1 must remain untouched'
+    );
+
+    const hostPlaywrightDeclaredDir = path.join(tmpSanitize, 'host_pw_declared');
+    const hostPlaywrightKonoha = path.join(hostPlaywrightDeclaredDir, 'node_modules', 'konoha-mcp');
+    const hostPlaywrightPwCoreBin = path.join(hostPlaywrightDeclaredDir, 'node_modules', 'playwright-core', 'bin');
+    fs.mkdirSync(hostPlaywrightKonoha, { recursive: true });
+    fs.mkdirSync(hostPlaywrightPwCoreBin, { recursive: true });
+    fs.writeFileSync(
+      path.join(hostPlaywrightDeclaredDir, 'package.json'),
+      JSON.stringify({ name: 'host-pw-declared', version: '1.0.0', devDependencies: { playwright: '^1.50.0' } })
+    );
+    fs.writeFileSync(path.join(hostPlaywrightKonoha, 'package.json'), '{"name":"konoha-mcp"}');
+    fs.writeFileSync(path.join(hostPlaywrightDeclaredDir, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(hostPlaywrightPwCoreBin, 'reinstall_msedge_beta_win.ps1'), 'host-pw-owned-ps1');
+
+    const hostPwRes = sanitizeInstalledDependencies(hostPlaywrightKonoha);
+    assert.deepStrictEqual(hostPwRes.removed, [], 'must not touch hoisted playwright-core when host declares playwright');
+    assert.ok(
+      fs.existsSync(path.join(hostPlaywrightPwCoreBin, 'reinstall_msedge_beta_win.ps1')),
+      'host-declared playwright transitive playwright-core ps1 must remain untouched'
+    );
+
+    const hostBadJsonDir = path.join(tmpSanitize, 'host_bad_json');
+    const hostBadJsonKonoha = path.join(hostBadJsonDir, 'node_modules', 'konoha-mcp');
+    const hostBadJsonPwCoreBin = path.join(hostBadJsonDir, 'node_modules', 'playwright-core', 'bin');
+    fs.mkdirSync(hostBadJsonKonoha, { recursive: true });
+    fs.mkdirSync(hostBadJsonPwCoreBin, { recursive: true });
+    fs.writeFileSync(path.join(hostBadJsonDir, 'package.json'), '{invalid-json');
+    fs.writeFileSync(path.join(hostBadJsonKonoha, 'package.json'), '{"name":"konoha-mcp"}');
+    fs.writeFileSync(path.join(hostBadJsonDir, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(hostBadJsonPwCoreBin, 'reinstall_msedge_dev_win.ps1'), 'unverified-host-ps1');
+
+    const hostBadJsonRes = sanitizeInstalledDependencies(hostBadJsonKonoha);
+    assert.deepStrictEqual(hostBadJsonRes.removed, [], 'must abort hoisted cleanup safely on invalid host package.json');
+    assert.ok(fs.existsSync(path.join(hostBadJsonPwCoreBin, 'reinstall_msedge_dev_win.ps1')));
+
+    const hostHoistedDir = path.join(tmpSanitize, 'host_hoisted');
+    const hostHoistedKonoha = path.join(hostHoistedDir, 'node_modules', 'konoha-mcp');
+    const hostHoistedPwCoreBin = path.join(hostHoistedDir, 'node_modules', 'playwright-core', 'bin');
+    fs.mkdirSync(hostHoistedKonoha, { recursive: true });
+    fs.mkdirSync(hostHoistedPwCoreBin, { recursive: true });
+    fs.writeFileSync(
+      path.join(hostHoistedDir, 'package.json'),
+      JSON.stringify({ name: 'host-consumer', version: '1.0.0', dependencies: { 'konoha-mcp': '1.0.0' } })
+    );
+    fs.writeFileSync(path.join(hostHoistedKonoha, 'package.json'), '{"name":"konoha-mcp"}');
+    fs.writeFileSync(path.join(hostHoistedDir, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
+    fs.writeFileSync(path.join(hostHoistedPwCoreBin, 'reinstall_msedge_beta_win.ps1'), 'hoisted-ps1');
+    fs.writeFileSync(path.join(hostHoistedPwCoreBin, 'reinstall_msedge_dev_win.ps1'), 'hoisted-ps1');
+    fs.writeFileSync(path.join(hostHoistedPwCoreBin, 'reinstall_msedge_stable_win.ps1'), 'hoisted-ps1');
+    fs.writeFileSync(path.join(hostHoistedPwCoreBin, 'keep.js'), '// keep');
+
+    const hostHoistedRes = sanitizeInstalledDependencies(hostHoistedKonoha);
+    assert.strictEqual(
+      hostHoistedRes.removed.length,
+      3,
+      `expected 3 removed hoisted ps1 scripts, got ${hostHoistedRes.removed.length}`
+    );
+    assert.ok(!fs.existsSync(path.join(hostHoistedPwCoreBin, 'reinstall_msedge_beta_win.ps1')));
+    assert.ok(!fs.existsSync(path.join(hostHoistedPwCoreBin, 'reinstall_msedge_dev_win.ps1')));
+    assert.ok(!fs.existsSync(path.join(hostHoistedPwCoreBin, 'reinstall_msedge_stable_win.ps1')));
+    assert.ok(fs.existsSync(path.join(hostHoistedPwCoreBin, 'keep.js')));
+
+    console.log('  ok   postinstall_sanitize unit tests (owned scope, hoisted npm scope, ancestor/symlink isolation, error reporting)');
+  } finally {
+    fs.rmSync(tmpSanitize, { recursive: true, force: true });
   }
 }
 

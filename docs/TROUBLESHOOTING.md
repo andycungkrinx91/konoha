@@ -984,6 +984,31 @@ If running `get_file_structure` with `{"dir_path": "."}` on Windows outputs IDE 
 
 ---
 
+### 🧠 ONNX Runtime Execution Provider (EP) Diagnostics (`v2.2.37+`, Issue #74)
+
+1. **`ONNXRUNTIME_NODE_INSTALL=skip` is set — does that disable GPU/accelerator Execution Providers at runtime?**
+   - **No.** `ONNXRUNTIME_NODE_INSTALL=skip` only suppresses install-time CUDA NuGet downloads in `onnxruntime-node` so installs remain deterministic and offline-safe.
+   - At runtime, `packages/kernel/src/vector_pipeline.ts` queries the installed Transformers.js / ONNX Runtime backend for supported devices (`_discoverSupportedDevices`), probes candidate Execution Providers with session initialization and representative inference, caches the verified provider, and falls back deterministically to `cpu` for both embedding and reranking.
+   - **Verify active EP & fallback diagnostics**: Run `konoha doctor` (which checks `getRuntimeStatus()` via `checkOnnxComputeMode`) or inspect `executionProvider` / `executionProviderFallbacks` returned by `getRuntimeStatus()` in `packages/kernel/src/vector_pipeline.ts`.
+
+2. **Accelerated EP falls back to `cpu` during embedding or reranking**:
+   - **Cause**: The candidate EP either failed session initialization or failed the representative inference probe (e.g., missing/incompatible local GPU driver or unsupported op), so `vector_pipeline.ts` recorded the fallback reason and switched to `cpu`.
+   - **Fix**: Check `getRuntimeStatus().executionProviderStatus` for `attemptedCandidates`, `selectedProvider`, and `fallbacks`. CPU fallback is intentional and keeps semantic search/reranking functional without failing the workflow.
+
+---
+
+### 📋 Workflow `PLAN.md`, Gate 1 & Gate 2 Cleanup Issues (`v2.2.37+`, Issue #75)
+
+1. **Managed `PLAN.md` is missing or rejected at Gate 1 (`workspace_plan_path: null`)**:
+   - **Cause**: An unmarked user-authored `PLAN.md` exists in the workspace root (preserved untouched by Gate 1 ownership checks in `src/mcp/gate1_plan_compiler.ts`), or a prior task's managed `PLAN.md` had a mismatched `Task ID` / `Prompt Hash` (`<!-- KONOHA-GATE1-PLAN -->`).
+   - **Fix**: Review or move any unrelated user-authored `PLAN.md` if you want Konoha to manage the workspace `PLAN.md`, or inspect the task-scoped plan inside the active task directory (`get_resolved_task_dir`). Progressive `PLAN.md` enrichment happens before Gate 1, and TODO checklists are derived only after Gate 1 approval.
+
+2. **Managed `PLAN.md` or task-scoped TODO artifacts remain after Gate 2 sign-off**:
+   - **Cause**: The workflow exited or errored before `completeNode` (`src/mcp/langgraph/nodes/complete.ts`) invoked `cleanupCompletedTaskArtifacts()` (`src/mcp/workflow_common.ts`), or the `PLAN.md` file was user-authored (unmarked) rather than Konoha-managed.
+   - **Fix**: Complete Gate 2 sign-off via `sannin({ task_dir, choice: ... })` so `cleanupCompletedTaskArtifacts()` removes the managed workspace `PLAN.md`, task-scoped `TODO.md` / `walkthrough_todos.json`, and active-session registry entry (`src/client_detection.ts`). Unmarked user-authored `PLAN.md` files are never deleted automatically.
+
+---
+
 ## Getting Help
 
 1. Run `konoha status` for diagnostics and `konoha test` for server health.

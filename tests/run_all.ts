@@ -42,7 +42,9 @@ const keepFailedSnapshot = process.argv.includes('--keep-failed-snapshot');
 const includePython = process.argv.includes('--include-python');
 const isParallel = process.argv.includes('--parallel') || process.env.KONOHA_TEST_PARALLEL === '1';
 const concurrencyArg = process.argv.find((a) => a.startsWith('--concurrency='));
-const concurrency = concurrencyArg ? parseInt(concurrencyArg.split('=')[1], 10) : 4;
+const concurrency = concurrencyArg
+  ? parseInt(concurrencyArg.split('=')[1], 10)
+  : Math.max(4, Math.min(8, (typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length) || 4));
 const shardArg = process.argv.find((a) => a.startsWith('--shard='));
 const shardValue = shardArg ? shardArg.split('=')[1] : process.env.KONOHA_TEST_SHARD;
 const { selectShard, parseShard } = require('./helpers/shard.ts');
@@ -504,6 +506,7 @@ async function runAllParallel() {
     || f === 'test_vector_search.ts'
     || f === 'test_tarball_copyleft_scan.ts'
     || f === 'test_package_tarball_files.ts'
+    || f === 'test_published_tarball_parity.ts'
     || f === 'test_global_install.ts'
     || f === 'test_pure_ts_svelte_migration.ts'
   );

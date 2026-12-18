@@ -3,14 +3,14 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
-import { saveWorkflowStatus, cleanupTransientScratchFiles, loadWorkflowStatus } from './workflow_common';
+import { saveWorkflowStatus, cleanupTransientScratchFiles, cleanupCompletedTaskArtifacts, loadWorkflowStatus } from './workflow_common';
 import { extractModifiedFiles, formatTaskSummary } from './workflow_completion_helpers';
 import todoSync = require('./todo_walkthrough_sync');
 const { syncTodoAndWalkthrough } = todoSync;
 import { buildPickerBinding, type HitlGatePrompt, type PickerOption } from './hitl_picker';
 import { slicePreservingHeadMiddleTail, getConfigValue, swallow, contextCompaction } from '@konoha/kernel';
 const { resolveDynamicInputQuota, captureLangGraphCompactionState } = contextCompaction;
-import { writeWorkspacePlanFile } from './workspace_plan';
+import { writeWorkspacePlanFile, computePromptHash } from './workspace_plan';
 import {
   PLAN_ARTIFACT_NAME, GATE1_COMPACT_PLAN_THRESHOLD,
   resolveGate1Plan, buildPlanSections, buildGate1MessagePlanBody,
@@ -56,25 +56,18 @@ function options_baseUrl(): string {
 function _compactHistoryEntries(history: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
   const beforeBytes = Buffer.byteLength(JSON.stringify(history), 'utf8');
   if (history.length > 3) {
-    const first = history[0];
-    const last = history[history.length - 1];
     const candidate = [
-      first,
+      history[0],
       { stage: 'exploration_compacted', summary: `Compacted ${history.length - 2} exploratory turns into LangGraph checkpoint.` },
-      last
+      history[history.length - 1]
     ];
-    if (Buffer.byteLength(JSON.stringify(candidate), 'utf8') < beforeBytes) {
-      return candidate;
-    }
-    return history;
+    return Buffer.byteLength(JSON.stringify(candidate), 'utf8') < beforeBytes ? candidate : history;
   }
   const compacted = history.map((entry) => {
     if (!entry || typeof entry !== 'object') return entry;
     const next: Record<string, unknown> = { ...entry };
     for (const [k, v] of Object.entries(next)) {
-      if (typeof v === 'string' && v.length > 400) {
-        next[k] = slicePreservingHeadMiddleTail(v, 400, { markerLabel: 'compacted' });
-      }
+      if (typeof v === 'string' && v.length > 400) next[k] = slicePreservingHeadMiddleTail(v, 400, { markerLabel: 'compacted' });
     }
     return next;
   });
@@ -88,9 +81,7 @@ function _compactDispatchEntry(val: unknown): unknown {
     candidate = slicePreservingHeadMiddleTail(val, 400, { markerLabel: 'compacted' });
   } else if (val && typeof val === 'object') {
     const str = JSON.stringify(val);
-    if (str.length > 400) {
-      candidate = { compacted: true, summary: slicePreservingHeadMiddleTail(str, 400, { markerLabel: 'compacted' }) };
-    }
+    if (str.length > 400) candidate = { compacted: true, summary: slicePreservingHeadMiddleTail(str, 400, { markerLabel: 'compacted' }) };
   }
   return Buffer.byteLength(JSON.stringify(candidate), 'utf8') < beforeBytes ? candidate : val;
 }
@@ -586,6 +577,12 @@ function _recordGateSyncWarning(status: GateStatus, stage: string, err: unknown)
   (status as Record<string, unknown>).gate_sync_warnings = warnings;
 }
 
+function _recordGateContractVerdict(resolvedTaskDir: string, taskId: string, stage: 'gate1' | 'gate2', verdict: string, choice: string): void {
+  const contractStore = require('../workflow/kage-reviewer/sdlc_contract_store');
+  contractStore.writeContractJsonlRecord(resolvedTaskDir, { record_type: 'gate', stage, verdict, task_id: taskId, choice });
+  contractStore.recordContract({ task_id: taskId, record_type: `${stage}_verdict`, payload: { verdict, choice } });
+}
+
 function applyGate1Choice(
   choiceObj: ParsedGateChoice | null | undefined,
   status: GateStatus,
@@ -603,21 +600,20 @@ function applyGate1Choice(
     status.plan_approved = true;
     status.hitl_gate = null;
     status.phase = 'execute';
-    status.gate_verdict = { gate: 'gate_1', action: 'approve', choice: '1. Compact and approve', decided_at: new Date().toISOString() };
+    const approvedAt = new Date().toISOString();
+    status.approved_plan_revision = {
+      revision: (typeof status.plan_rejected_count === 'number' ? status.plan_rejected_count : 0) + 1,
+      plan_hash: computePromptHash(status.plan || ''),
+      approved_at: approvedAt,
+      task_id: rootTaskId
+    };
+    status.gate_verdict = { gate: 'gate_1', action: 'approve', choice: '1. Compact and approve', decided_at: approvedAt };
     const compaction = compactPostApprovalContext(resolvedTaskDir, status);
     const syncBundle = syncTodoAndWalkthrough(status, { taskDir: resolvedTaskDir });
     try {
       sdlcManager.updateTask(rootTaskId, { status: 'in_progress', evidence: { gate1_verdict: 'approved', approved_at: new Date().toISOString(), compaction } });
-      const contractStore = require('../workflow/kage-reviewer/sdlc_contract_store');
-      contractStore.writeContractJsonlRecord(resolvedTaskDir, {
-        record_type: 'gate', stage: 'gate1', verdict: 'approved', task_id: rootTaskId, choice: choiceObj.raw || '1. Compact and approve'
-      });
-      contractStore.recordContract({
-        task_id: rootTaskId, record_type: 'gate1_verdict', payload: { verdict: 'approved', choice: choiceObj.raw || '1. Compact and approve' }
-      });
-    } catch (err) {
-      _recordGateSyncWarning(status, 'gate1_approve', err);
-    }
+      _recordGateContractVerdict(resolvedTaskDir, rootTaskId, 'gate1', 'approved', choiceObj.raw || '1. Compact and approve');
+    } catch (err) { _recordGateSyncWarning(status, 'gate1_approve', err); }
     saveWorkflowStatus(resolvedTaskDir, status);
     return {
       ok: true, status, nextPhase: 'execute', approved: true, compaction,
@@ -659,13 +655,12 @@ function applyGate2Choice(
       status.history.push({ phase: 'synthesize', agent: 'sannin' });
     }
     status.gate_verdict = { gate: 'gate_2', action: 'approve', choice: '1. Compact and approve', signed_off_at: new Date().toISOString() };
-    const contractStore = require('../workflow/kage-reviewer/sdlc_contract_store');
     try {
       sdlcManager.updateTask(rootId, { status: 'completed', evidence: { gate2_verdict: 'signed_off', completed_at: new Date().toISOString() } });
-      contractStore.writeContractJsonlRecord(resolvedTaskDir, { record_type: 'gate', stage: 'gate2', verdict: 'signed_off', task_id: rootId, choice: choiceObj.raw || '1. Compact and approve' });
-      contractStore.recordContract({ task_id: rootId, record_type: 'gate2_verdict', payload: { verdict: 'signed_off', choice: choiceObj.raw || '1. Compact and approve' } });
+      _recordGateContractVerdict(resolvedTaskDir, rootId, 'gate2', 'signed_off', choiceObj.raw || '1. Compact and approve');
     } catch (err) { _recordGateSyncWarning(status, 'gate2_approve', err); }
     cleanupTransientScratchFiles(resolvedTaskDir, status);
+    cleanupCompletedTaskArtifacts(resolvedTaskDir, status);
     saveWorkflowStatus(resolvedTaskDir, status);
     return { ok: true, status, nextPhase: 'done', signed_off: true };
   }
@@ -679,15 +674,16 @@ function applyGate2Choice(
     status.remediation_feedback = feedbackNotes;
     const { handleAdvisorRemediation } = require('./workflow_completion') as typeof import('./workflow_completion');
     const outcome = handleAdvisorRemediation({ status, resolvedTaskDir, sdlcManager, reason: feedbackNotes });
-    if (status.status === 'blocked') {
-      const blockErr = 'Advisor remediation limit exceeded (7 cycles). Manual developer intervention required.';
-      try { sdlcManager.updateTask(rootId, { status: 'blocked', evidence: { gate2_verdict: 'blocked', feedback: feedbackNotes, cycle: status.remediation_cycles } }); } catch (err) { _recordGateSyncWarning(status, 'gate2_blocked', err); }
-      saveWorkflowStatus(resolvedTaskDir, status);
-      return { ok: false, blocked: true, error: blockErr, status, outcome };
-    }
-    try { sdlcManager.updateTask(rootId, { status: 'remediating', evidence: { gate2_verdict: 'remediation_requested', feedback: feedbackNotes, cycle: status.remediation_cycles } }); } catch (err) { _recordGateSyncWarning(status, 'gate2_remediate', err); }
+    const isBlocked = status.status === 'blocked';
+    const taskStatus = isBlocked ? 'blocked' : 'remediating';
+    const verdict = isBlocked ? 'blocked' : 'remediation_requested';
+    try {
+      sdlcManager.updateTask(rootId, { status: taskStatus, evidence: { gate2_verdict: verdict, feedback: feedbackNotes, cycle: status.remediation_cycles } });
+    } catch (err) { _recordGateSyncWarning(status, isBlocked ? 'gate2_blocked' : 'gate2_remediate', err); }
     saveWorkflowStatus(resolvedTaskDir, status);
-    return { ok: true, status, nextPhase: 'execute', remediation: true, outcome };
+    return isBlocked
+      ? { ok: false, blocked: true, error: 'Advisor remediation limit exceeded (7 cycles). Manual developer intervention required.', status, outcome }
+      : { ok: true, status, nextPhase: 'execute', remediation: true, outcome };
   }
   return { ok: false, error: `Unrecognized Gate 2 action: ${String(choiceObj.action)}` };
 }

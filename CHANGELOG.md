@@ -1,3 +1,32 @@
+## [2.2.37] - 2026-12-16
+
+### Added
+
+- **Svelte `<script>` AST source-boundary enforcement (Fixes #72) (`scripts/check_workspace_source_boundaries.ts`, `scripts/check_layers.ts`, `tests/test_workspace_source_boundaries.ts`)**:
+  - Extended workspace source-boundary scanning to `.svelte` files under `apps/web/src` (`147` `.svelte` + `385` `.ts` = `532` total files), parsing `<script>` and `<script module>` / `<script context="module">` blocks via `svelte/compiler` (`parse(..., { modern: true })`) with accurate 1-based line/column offsets.
+  - Added `package.json#imports` (`#lib/*`) resolution in `apps/web`, reporting unresolved `#` specifiers as `unresolved-specifier` and exposing `fileTypeCounts` in `WorkspaceSourceReport`.
+- **Pre-Gate-1 progressive `PLAN.md` lifecycle & post-Gate-2 cleanup (Fixes #75) (`src/mcp/langgraph/nodes/{classify,brief,plan,complete}.ts`, `src/mcp/gate1_plan_compiler.ts`, `src/mcp/workflow_common.ts`, `src/mcp/workflow_gates.ts`, `src/client_detection.ts`, `tests/test_issue75_plan_lifecycle_and_cleanup.ts`)**:
+  - Enforced the ordered full-SDLC lifecycle (`Triage -> Exploration -> Brief -> progressive PLAN.md -> Gate 1 -> Approval -> TODO checklist -> Sannin delegation -> Execution`), enriching managed workspace `PLAN.md` progressively before Gate 1 with routed/selected skills and phase evidence, freezing the approved plan on Gate 1 approval, and deriving TODOs only post-approval.
+  - Added `cleanupCompletedTaskArtifacts()` on Gate 2 completion (`completeNode`) to remove managed workspace `PLAN.md`, task-scoped `TODO.md` / `walkthrough_todos.json`, and active-session registry entries while preserving unmarked user-authored `PLAN.md` files.
+
+### Fixed
+
+- **Published-consumer dependency parity across `npm`, `pnpm`, and `npx` (Fixes #73) (`package.json`, `src/postinstall_sanitize.ts`, `src/deploy_installer.ts`, `bin/lib/upgrade_pm.ts`, `scripts/install.{sh,ps1}`, `tests/test_published_tarball_parity.ts`, `tests/test_dependency_posture.ts`, `tests/test_package_tarball_files.ts`)**:
+  - Bundled workspace-patched `gpt-tokenizer@4.1.0` via `bundleDependencies: ["gpt-tokenizer"]` so `src/scraper/*` never ships to `npm`, `pnpm`, or `npx` / `npm exec` consumers even under `--ignore-scripts`.
+  - Added zero-network, zero-eval `src/postinstall_sanitize.ts` (`postinstall`) and `sanitizeInstalledDependencies()` in `src/deploy_installer.ts` to strip `playwright-core/bin/reinstall_msedge_*.ps1` across consumer and runtime installs.
+  - Verified `picomatch` remains dev-only (`apps/web`) and absent from published consumer `node_modules` trees, classified all `72` `pnpm-workspace.yaml` overrides (`4` prod tree / `68` dev-only), and documented the supply-chain parity audit in `docs/SecurityCompliance/supply_chain_parity_2.2.37_2026-12-16.md`.
+- **Runtime-only ONNX Execution Provider auto-selection with CPU fallback (Fixes #74) (`packages/kernel/src/vector_pipeline.ts`, `packages/kernel/src/index.ts`, `bin/commands/doctor_runtime.ts`, `bin/lib/upgrade_pm.ts`, `src/deploy_installer.ts`, `tests/test_onnx_provider_selection.ts`, `tests/test_onnx_compute_install.ts`)**:
+  - Retired install-time `nvidia-smi` / CUDA NuGet probing (`packages/kernel/src/onnx_compute.ts`) and enforced `ONNXRUNTIME_NODE_INSTALL=skip` across install, upgrade, and deploy paths so zero unverified GPU provider binaries download at install time.
+  - Implemented runtime-only EP discovery on first semantic inference in `packages/kernel/src/vector_pipeline.ts` (`_discoverSupportedDevices`, `_buildExecutionProviderCandidates`, `_probeInitializedModel`, `getRuntimeStatus`), probing supported devices, verifying session init + representative inference for both embedding and reranking, caching the verified provider, falling back deterministically to `cpu`, and recording `ExecutionProviderStatus` diagnostics.
+- **Windows upgrade runtime MCP boot verification & circuit breaker (Fixes #76) (`bin/lib/runtime_mcp.ts`, `bin/lib/runtime_boot_probe.ts`, `bin/lib/runtime_boot_circuit.ts`, `bin/lib/upgrade_verify.ts`, `bin/commands/{init,upgrade}.ts`, `tests/test_runtime_boot_probe_circuit.ts`)**:
+  - Updated `smokeTestKonohaFilesMcp` to handle Windows CRLF stdout, validate both `initialize` and `tools/list` JSON-RPC responses, classify stage-specific failures (`spawn_error`, `startup_timeout`, `missing_initialize`, `missing_tools_list`, `insufficient_tools`, `premature_exit`), and deterministically terminate timed-out child process trees (`taskkill /PID ... /T /F` on `win32`, `SIGKILL` on POSIX).
+  - Added `resolveRuntimeBootTimeoutMs` (30s default on `win32` cold-start, 15s on POSIX, `KONOHA_MCP_BOOT_TIMEOUT_MS` configurable), independent probing of both `dist/src/file_tools_mcp.js` and `dist/src/server.js`, bounded transient-failure retries, and a persisted upgrade-local circuit breaker (`closed -> open -> half-open -> closed` in `.boot_probe_circuit.json`).
+
+### Changed
+
+- **Version bump & coordinated documentation (`2.2.36` → `2.2.37`)**:
+  - Bumped `package.json`, `apps/web/package.json`, and `src/templates/skills/konoha/SKILL.md` to `2.2.37`, synchronized skill mirrors, updated `README.md`, `docs/{SETUP-CLI,VPS-INSTALL,MANUAL,SECURITY,ARCHITECTURE,TROUBLESHOOTING}.md`, `docs/architecture/CAPABILITY-MAP.md`, and added doc-drift regression assertions in `tests/test_published_tarball_parity.ts`.
+
 ## [2.2.36] - 2026-12-15
 
 ### Fixed

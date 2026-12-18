@@ -54,14 +54,42 @@ export function localPlaywrightBin(resolvedProject: string): string | null {
   return fs.existsSync(bin) ? bin : null;
 }
 
+export function buildPlaywrightEnv(
+  localBin: string,
+  extraEnv?: Record<string, string | undefined>,
+  baseEnv: NodeJS.ProcessEnv = process.env
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...baseEnv };
+  if (extraEnv) {
+    for (const [key, value] of Object.entries(extraEnv)) {
+      if (key.toUpperCase() === 'PATH') {
+        for (const existingKey of Object.keys(env)) {
+          if (existingKey.toUpperCase() === 'PATH' && existingKey !== key) {
+            delete env[existingKey];
+          }
+        }
+      }
+      env[key] = value;
+    }
+  }
+  const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH');
+  const currentPath = pathKey ? env[pathKey] || '' : '';
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === 'PATH' && key !== 'PATH') {
+      delete env[key];
+    }
+  }
+  env.PATH = localBin + path.delimiter + currentPath;
+  return env;
+}
+
 export function playwrightExec(
   resolvedProject: string,
   args: string[],
   extraEnv?: Record<string, string | undefined>
 ): SpawnSyncReturns<string> {
   const localBin = path.join(resolvedProject, 'node_modules', '.bin');
-  const env: NodeJS.ProcessEnv = { ...process.env, ...extraEnv };
-  env.PATH = localBin + path.delimiter + (env.PATH || '');
+  const env = buildPlaywrightEnv(localBin, extraEnv);
   const isWin = process.platform === 'win32';
   return isWin
     ? spawnSync(`pnpm.cmd ${args.join(' ')}`, {
@@ -170,8 +198,7 @@ export function playwrightExecAsync(
 ): Promise<PlaywrightAsyncResult> {
   return new Promise((resolve) => {
     const localBin = path.join(resolvedProject, 'node_modules', '.bin');
-    const env: NodeJS.ProcessEnv = { ...process.env, ...extraEnv };
-    env.PATH = localBin + path.delimiter + (env.PATH || '');
+    const env = buildPlaywrightEnv(localBin, extraEnv);
     const isWin = process.platform === 'win32';
     const child = isWin
       ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'pnpm.cmd', ...args], {
