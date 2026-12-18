@@ -21,7 +21,7 @@ const { detectDocsAi } = require(path.join(ROOT_DIR, 'dist', 'src', 'workflow', 
 
 function assertCorpusInventoryAndParity() {
   const report = auditSkillCorpus(SKILLS_DIR);
-  assert.strictEqual(report.totalFiles, 690, `Expected 690 skill corpus files, got ${report.totalFiles}`);
+  assert.strictEqual(report.totalFiles, 698, `Expected 698 skill corpus files, got ${report.totalFiles}`);
   assert.strictEqual(Object.keys(report.packCounts).length, 17, 'Expected 17 canonical top-level skill packs');
   assert.strictEqual(
     report.counts['Bilingual / multilingual, unstructured'],

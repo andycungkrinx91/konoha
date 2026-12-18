@@ -63,5 +63,7 @@ Load on demand via `konoha.get_skill("yamanaka-skill/<ref>")`:
 | LangGraph 3D/2D workflows (`creative_studio`, `anime_story`, `five_role_film`, `arena_combat`), `@konoha/motion` & Threlte web rendering | `yamanaka-skill/architecture` |
 | Headless Forma 3D CLI/MCP runtime, pure-script 4-mode creative engine & GPU compute | `yamanaka-skill/forma-3d-toolchain` |
 | `MeshPhysicalMaterial` PBR ranges, Zero-Roblox & `scoreSpec` | `yamanaka-skill/production-pbr` |
+| Creative brief, story intent, storyboard/shot plan, motion-language spec & renderer selection | `yamanaka-skill/motion-direction-and-storyboarding` |
+| Timing/spacing, anticipation, staging, camera language, lighting, 2D compositing & 3D turntables | `yamanaka-skill/animation-principles-and-shot-composition` |
 
 **Closing Invariant: Never invoke Blender in Yamanaka; always use headless Forma 3D or pure-script 2D/3D synthesis, and never promote a 3D mesh below 80% on `scoreSpec`.**

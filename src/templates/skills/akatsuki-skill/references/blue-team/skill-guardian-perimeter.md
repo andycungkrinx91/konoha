@@ -9,7 +9,7 @@ The Skill Guardian Perimeter Defense workflow evaluates skills, prompts, scripts
 
 ## When to Use
 - Skill Installation Defense: audit third-party skills before copying to live directories.
-- Repository Perimeter Verification: scan all files under `.agents/skills/`, `.cursor/skills/`, `.omp/skills/`.
+- Repository & Global Perimeter Verification: scan repository skill trees (`src/templates/skills/`, `.agents/skills/`) and global-only client mirrors under user home (`~/.agents/skills/`, `~/.cursor/skills/`, `~/.omp/skills/`). Never create or expect `.cursor/` or `.omp/` directories inside user projects.
 - Prompt & Command Analysis: intercept destructive or obfuscated scripts before execution.
 
 ## Core Rules & Risk Scores
@@ -28,6 +28,9 @@ The Skill Guardian Perimeter Defense workflow evaluates skills, prompts, scripts
 
 ## Audit Workflow
 ```bash
-# 1. Run unit test suite for Skill Guardian
-node tests/test_skill_guardian.ts
+# 1. Run Akatsuki security centralization suite (covers Skill Guardian checks)
+node tests/test_akatsuki_security_centralization.ts
+
+# 2. Verify blue-skill templates remain free of instructional privileged patterns
+node tests/test_blue_skill_privileged_patterns.ts
 ```

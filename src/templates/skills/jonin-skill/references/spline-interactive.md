@@ -479,12 +479,12 @@ export default function ScrollAnimated() {
 }
 ```
 
-### With Framer Motion (motion-framer)
+### With Motion (`motion/react`)
 
 Animate container while Spline handles 3D:
 
 ```jsx
-import { motion } from 'framer-motion';
+import { motion } from 'motion/react';
 import Spline from '@splinetool/react-spline';
 
 export default function AnimatedContainer() {

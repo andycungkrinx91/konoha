@@ -56,7 +56,7 @@ python scripts/search.py "<query>" --domain <domain> --max-results 3
   - `product`: Product-type specific design system blueprints (SaaS, E-commerce, Fintech, Crypto, AI-Native Chat Interfaces, etc.)
   - `ux`: UX anti-patterns, usability best practices, severity, and good/bad code examples
   - `typography`: Google font pairings, heading/body recommendations, mood keywords & CSS imports
-  - `icons`: Icon usage guidance, SVG libraries (Lucide, Heroicons), and code imports
+  - `icons`: Icon usage guidance, SVG libraries (Phosphor Icons, inline SVGs; never banned `lucide-*` packages), and code imports
   - `react`: React & Next.js performance optimizations, re-render fixes & dynamic imports
   - `web`: Web interface guidelines (ARIA, focus traps, virtual list, form inputs)
   - `m3`: Material Design 3 specific design tokens, color roles, elevation, and component specs
@@ -106,13 +106,13 @@ python scripts/search.py "<query>" --stack <stack> --max-results 3
 ---
 
 ### UI/UX Design Pre-Delivery Checklist
-- [ ] **Visual Quality**: No emojis used as UI icons (use SVG icons from Lucide/Heroicons). Hover states do not cause layout shifts.
+- [ ] **Visual Quality**: No emojis used as UI icons (use Phosphor Icons `@phosphor-icons/*` or hand-exported inline SVGs; never banned `lucide-*` packages). Hover states do not cause layout shifts.
 - [ ] **Interaction**: `cursor-pointer` applied to all interactive elements. Smooth 150–300ms transitions.
 - [ ] **Contrast**: Text contrast ratio >= 4.5:1 in light mode. Visible borders in both light and dark modes.
 - [ ] **Layout & Responsive**: Tested across 375px, 768px, 1024px, 1440px breakpoints. No unintentional horizontal scrolling on mobile.
 - [ ] **Accessibility**: All images have meaningful `alt` text. Form inputs have explicitly connected `<label>` elements or `aria-label`.
 
-### 🎨 Automatic Visual Assets Generation Mandate (CRITICAL)
+### Automatic Visual Assets Generation Mandate (CRITICAL)
 **MANDATORY**: Whenever building a new application, scaffolding a project, or finalizing the initial UI/UX, automatically use the `generate_image` tool to create a custom logo matching the application's core concept and aesthetic, and use it as:
 1. The primary application logo (header/navbar).
 2. The website favicon (`favicon.ico` or equivalent).
@@ -166,7 +166,7 @@ python scripts/search.py "<kueri>" --domain <domain> --max-results 3
   - `product`: Cetak biru sistem desain spesifik jenis produk (SaaS, E-commerce, Fintech, Crypto, Antarmuka Chat AI-Native, dll.)
   - `ux`: Anti-pattern UX, praktik terbaik kegunaan, tingkat keparahan, serta contoh kode baik/buruk
   - `typography`: Pasangan font Google Fonts, rekomendasi font judul/isi, mood & CSS import
-  - `icons`: Panduan penggunaan ikon, pustaka SVG (Lucide, Heroicons), & import kode
+  - `icons`: Panduan penggunaan ikon, pustaka SVG (Phosphor Icons, SVG inline; jangan gunakan paket `lucide-*` yang dilarang), & import kode
   - `react`: Optimasi performa React & Next.js, perbaikan re-render & dynamic import
   - `web`: Pedoman antarmuka web (ARIA, focus trap, virtual list, input form)
   - `m3`: Token desain spesifik Material Design 3, peran warna, elevasi, dan spesifikasi komponen
@@ -216,14 +216,14 @@ python scripts/search.py "<kueri>" --stack <stack> --max-results 3
 ---
 
 ### Checklist Desain UI/UX Sebelum Delivery
-- [ ] **Visual**: Tidak menggunakan emoji sebagai ikon UI (gunakan ikon SVG seperti Lucide/Heroicons). Efek hover tidak menggeser tata letak.
+- [ ] **Visual**: Tidak menggunakan emoji sebagai ikon UI (gunakan Phosphor Icons `@phosphor-icons/*` atau ikon SVG inline; jangan gunakan paket `lucide-*` yang dilarang). Efek hover tidak menggeser tata letak.
 - [ ] **Interaksi**: `cursor-pointer` diterapkan pada semua elemen interaktif. Transisi halus 150–300ms.
 - [ ] **Kontras**: Rasio kontras teks minimal 4.5:1 pada mode terang. Border terlihat di kedua mode (terang & gelap).
 - [ ] **Tata Letak & Responsif**: Diuji pada breakpoint 375px, 768px, 1024px, 1440px. Tidak ada scroll horizontal tak disengaja pada perangkat mobile.
 - [ ] **Aksesibilitas**: Semua gambar memiliki `alt` text yang bermakna. Form input memiliki `<label>` terhubung atau `aria-label`.
 
 ---
-### 🎨 Mandat Pembuatan Aset Visual Otomatis (KRITIS)
+### Mandat Pembuatan Aset Visual Otomatis (KRITIS)
 **WAJIB**: Saat membangun aplikasi baru, melakukan scaffolding proyek, atau memfinalisasi UI/UX awal, gunakan tool `generate_image` secara otomatis untuk membuat logo kustom yang sesuai dengan konsep inti aplikasi, lalu terapkan sebagai:
 1. Logo utama aplikasi (di header/navbar).
 2. Favicon situs (`favicon.ico` atau yang setara).

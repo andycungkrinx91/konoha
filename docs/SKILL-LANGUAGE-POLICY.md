@@ -1,6 +1,6 @@
 # Skill Corpus Language Policy & Verified Inventory
 
-This policy governs authoring language, ingress language routing, bilingual structural parity, and third-party provenance across all 690 files in `src/templates/skills/` covering the 17 canonical top-level packs listed in `packages/domain/src/canonical_skills.ts`.
+This policy governs authoring language, ingress language routing, bilingual structural parity, and third-party provenance across all 698 files in `src/templates/skills/` covering the 17 canonical top-level packs listed in `packages/domain/src/canonical_skills.ts`.
 
 ## 1. English-First Multilingual Architecture
 
@@ -36,23 +36,23 @@ Run `node scripts/audit_skill_languages.ts --strict` (exit code `1` upon mismatc
 
 Execute `node tests/test_skill_language_policy.ts` alongside `node tests/test_client_skills_sync.ts` and `node tests/test_archetype_skill_budgets.ts` so CI verifies zero defects, negative fixtures, client mirror checksums, line ceilings, and per-pack totals across all `17` packs (`antislop`, `konoha`, ninja archetypes).
 
-## 5. Classification Summary (690 Total Files)
+## 5. Classification Summary (698 Total Files)
 
 | Code | Category | Count | Normative Definition |
 |---|---|---:|---|
-| `C1` | `English-only canonical` | 162 | Native English specification (including writing guides holding Indonesian cliché tables) |
+| `C1` | `English-only canonical` | 168 | Native English specification (including writing guides holding Indonesian cliché tables) |
 | `C2` | `Bilingual / multilingual, structured` | 119 | Anchored EN/ID split passing section, fence, symbol, and safety parity checks |
 | `C3` | `Bilingual / multilingual, unstructured` | 0 | Mixed inline prose, missing anchors, slash titles, or interleaved blocks (must equal 0) |
 | `C4` | `Partial translation` | 0 | Stubbed Indonesian sections or dropped snippets, tokens, or warnings (must equal 0) |
 | `C5` | `Non-prose / language-neutral` | 213 | Code scripts, XSD schemas, JSON/YAML configs, CSV datasets, XML templates, compressed indices |
-| `C6` | `External / generated / vendored` | 196 | Upstream-pinned or third-party licensed skill files preserving original attribution (`NOTICE`) |
-| — | **Corpus Total** | **690** | Recursive file total across all packs, entrypoints, references, scripts, and assets |
+| `C6` | `External / generated / vendored` | 198 | Upstream-pinned or third-party licensed skill files preserving original attribution (`NOTICE`) |
+| — | **Corpus Total** | **698** | Recursive file total across all packs, entrypoints, references, scripts, and assets |
 
 ## 6. Per-Pack Summary (17 Canonical Packs)
 
 | Pack | Total | `md` | `C5` | `SKILL.md` |
 |---|---:|---:|---:|---|
-| `akatsuki-skill` | 48 | 48 | 0 | `C1` |
+| `akatsuki-skill` | 50 | 50 | 0 | `C1` |
 | `anbu-skill` | 176 | 154 | 22 | `C1` |
 | `antislop` | 2 | 2 | 0 | `C6` |
 | `antislop-code` | 1 | 1 | 0 | `C6` |
@@ -63,15 +63,15 @@ Execute `node tests/test_skill_language_policy.ts` alongside `node tests/test_cl
 | `chunin-skill` | 15 | 15 | 0 | `C1` |
 | `genin-skill` | 38 | 25 | 13 | `C1` |
 | `i-have-adhd` | 1 | 1 | 0 | `C6` |
-| `jonin-skill` | 168 | 139 | 29 | `C1` |
-| `kage-skill` | 91 | 42 | 49 | `C1` |
+| `jonin-skill` | 169 | 140 | 29 | `C1` |
+| `kage-skill` | 93 | 44 | 49 | `C1` |
 | `konoha` | 5 | 5 | 0 | `C1` |
 | `sannin-skill` | 12 | 12 | 0 | `C1` |
-| `tokubetsu-jonin-skill` | 122 | 25 | 97 | `C1` |
-| `yamanaka-skill` | 4 | 4 | 0 | `C1` |
-| **Total (17 packs)** | **690** | **477** | **213** | **0 `C3` / 0 `C4`** |
+| `tokubetsu-jonin-skill` | 123 | 26 | 97 | `C1` |
+| `yamanaka-skill` | 6 | 6 | 0 | `C1` |
+| **Total (17 packs)** | **698** | **485** | **213** | **0 `C3` / 0 `C4`** |
 
-## 7. Verified Markdown Inventory (477 Entrypoints & References)
+## 7. Verified Markdown Inventory (485 Entrypoints & References)
 
 Provenance codes: `N` = Native authored; `S` = `miqdadbadjuber/anti-slop` MIT pin (`3.2.24` / `3005235`); `I` = `ayghri/i-have-adhd` MIT pin (`1ecea19`); `T` = `leonxlnx/taste-skill` MIT pin (`v2.1.5` / `12af471`); `B` = Claude-BugHunter (CC BY 4.0 / MIT); `A` = Adapted upstream doc; `G` = Generated (`antfu/skills` scripts); `M` = Upstream MIT (`OrchestKit`, Google LLC, `ejirocodes`, `samber`, `devops-skills`, `jgraph/drawio-mcp`, `tailwind`); `E` = External asset subtree inheriting parent upstream license.
 
@@ -79,7 +79,7 @@ Provenance codes: `N` = Native authored; `S` = `miqdadbadjuber/anti-slop` MIT pi
 |---|---|---|---|---|
 | `akatsuki-skill/references` | `C6` | `en` | `A` | `anthropic-cybersecurity-skills.md`, `i-have-adhd.md` |
 | `akatsuki-skill/references` | `C2` | `en+id` | `N` | `autonomous-red-teamer.md`, `zero-trust-secret-vault.md` |
-| `akatsuki-skill/references/blue-team` | `C1` | `en` | `N` | `config-hardening.md`, `dependency-cve-audit.md`, `sast-static-analysis.md`, `secret-leakage-audit.md`, `security-final-gate.md`, `skill-guardian-perimeter.md` |
+| `akatsuki-skill/references/blue-team` | `C1` | `en` | `N` | `blue-team-operations.md`, `config-hardening.md`, `cve-applicability-analysis.md`, `dependency-cve-audit.md`, `sast-static-analysis.md`, `secret-leakage-audit.md`, `security-final-gate.md`, `skill-guardian-perimeter.md` |
 | `akatsuki-skill/references` | `C1` | `en` | `N` | `blue-team-defense.md`, `red-team-offensive.md`, `skill-guardian.md` |
 | `akatsuki-skill/references/red-team` | `C6` | `en` | `B` | `api-security-audit.md`, `auth-oauth-jwt-audit.md`, `bug-hunting-methodology.md`, `business-logic-race-audit.md`, `cloud-iam-audit.md`, `csrf-cors-session-audit.md`, `idor-audit.md`, `k8s-cicd-supply-chain-audit.md`, `llm-ai-rag-security-audit.md`, `rce-ssti-deserialization-audit.md`, `sqli-audit.md`, `ssrf-audit.md`, `triage-validation-evidence-hygiene.md`, `xss-audit.md` |
 | `akatsuki-skill/references/tools` | `C1` | `en` | `N` | `burpsuite.md`, `curl_probe.md`, `droopescan.md`, `feroxbuster.md`, `ffuf.md`, `httpx.md`, `katana.md`, `metasploit.md`, `msfvenom.md`, `nikto.md`, `nmap.md`, `nuclei.md`, `searchsploit.md`, `sqlmap.md`, `testssl.md`, `trivy.md`, `tshark.md`, `whatweb.md`, `wpscan.md`, `zap.md` |
@@ -122,7 +122,7 @@ Provenance codes: `N` = Native authored; `S` = `miqdadbadjuber/anti-slop` MIT pi
 | `genin-skill/templates` | `C1` | `en` | `N` | `report_template.md` |
 | `i-have-adhd` | `C6` | `en` | `I` | `SKILL.md` |
 | `jonin-skill/references` | `C2` | `en+id` | `N` | `accessibility-testing-expert.md`, `astro-framework-expert.md`, `design-system-architect.md`, `desktop-electron-expert.md`, `form-validation-expert.md`, `global-a11y-i18n-expert.md`, `glsl-shader-expert.md`, `hig.md`, `micro-frontend-architect.md`, `mobile-expo-expert.md`, `modern-css-native-expert.md`, `rich-text-editor-expert.md`, `senior-frontend.md`, `solidjs-expert.md`, `state-management-expert.md`, `svg-animation-motion-expert.md`, `tanstack-query-expert.md`, `ui-ux-pro-max.md`, `web-3d-graphics-expert.md`, `web-game-engine-expert.md`, `website-design-cloner.md` |
-| `jonin-skill/references` | `C1` | `en` | `N` | `angular-code-expert.md`, `angular-ui-expert.md`, `build-directives-manifest.md`, `design-brief-rubric.md`, `framer-motion-animator.md`, `index-frameworks.md`, `index-motion-3d.md`, `motion-angular.md`, `motion-nextjs.md`, `motion-nuxt.md`, `motion-svelte.md`, `nextjs-code-expert.md`, `nextjs-ui-expert.md`, `nuxt-code-expert.md`, `nuxt-ui-expert.md`, `owasp-security.md`, `react-nextjs-patterns.md`, `react-patterns.md`, `react-testing.md`, `reference-style-design.md`, `source-fidelity-directives.md`, `spline-interactive.md`, `svelte-code-expert.md`, `svelte-ui-expert.md`, `tailwind-design-system.md` |
+| `jonin-skill/references` | `C1` | `en` | `N` | `angular-code-expert.md`, `angular-ui-expert.md`, `build-directives-manifest.md`, `design-brief-rubric.md`, `framer-motion-animator.md`, `index-frameworks.md`, `index-motion-3d.md`, `motion-angular.md`, `motion-nextjs.md`, `motion-nuxt.md`, `motion-svelte.md`, `nextjs-code-expert.md`, `nextjs-ui-expert.md`, `nuxt-code-expert.md`, `nuxt-ui-expert.md`, `owasp-security.md`, `react-nextjs-patterns.md`, `react-patterns.md`, `react-testing.md`, `reference-style-design.md`, `source-fidelity-directives.md`, `spline-interactive.md`, `svelte-code-expert.md`, `svelte-ui-expert.md`, `tailwind-design-system.md`, `ux-designer-workflow.md` |
 | `jonin-skill/references/angular-developer-refs` | `C6` | `en` | `E` | `angular-animations.md`, `angular-aria.md`, `cli.md`, `component-harnesses.md`, `component-styling.md`, `components.md`, `creating-services.md`, `data-resolvers.md`, `define-routes.md`, `defining-providers.md`, `di-fundamentals.md`, `e2e-testing.md`, `effects.md`, `environment-configuration.md`, `hierarchical-injectors.md`, `host-elements.md`, `injection-context.md`, `inputs.md`, `linked-signal.md`, `loading-strategies.md`, `mcp.md`, `migrations.md`, `navigate-to-routes.md`, `outputs.md`, `pipes.md`, `reactive-forms.md`, `rendering-strategies.md`, `resource.md`, `route-animations.md`, `route-guards.md`, `router-lifecycle.md`, `router-testing.md`, `show-routes-with-outlets.md`, `signal-forms-part2.md`, `signal-forms.md`, `signals-overview.md`, `tailwind-css.md`, `template-driven-forms.md`, `testing-fundamentals.md` |
 | `jonin-skill/references` | `C6` | `en` | `M` | `angular-developer.md`, `svelte5-best-practices.md`, `tailwind-v4-shadcn.md` |
 | `jonin-skill/references` | `C6` | `en` | `A` | `i-have-adhd.md`, `react-performance.md` |
@@ -139,7 +139,8 @@ Provenance codes: `N` = Native authored; `S` = `miqdadbadjuber/anti-slop` MIT pi
 | `jonin-skill` | `C1` | `en` | `N` | `SKILL.md` |
 | `kage-skill/references` | `C2` | `en+id` | `N` | `ai-safety-governance-expert.md`, `compliance-gdpr-privacy-expert.md`, `composable-mach-architect.md`, `post-quantum-crypto-migrator.md`, `saas-architect.md`, `saas-multi-tenant.md` |
 | `kage-skill/references/antislop-assets` | `C1` | `en` | `N` | `antislop-extended.md` |
-| `kage-skill/references` | `C1` | `en` | `N` | `antislop-code.md`, `antislop-copywriting.md`, `antislop-human.md`, `antislop-layoutmobile.md`, `antislop-ui.md`, `antislop.md`, `gate-templates.md`, `improve-codebase-architecture.md`, `mermaid-diagrams.md`, `risk-assessment.md` |
+| `kage-skill/references` | `C1` | `en` | `N` | `antislop-code.md`, `antislop-copywriting.md`, `antislop-human.md`, `antislop-layoutmobile.md`, `antislop-ui.md`, `antislop.md`, `gate-templates.md`, `improve-codebase-architecture.md`, `mermaid-diagrams.md`, `risk-assessment.md`, `solution-architecture-cross-domain.md` |
+| `kage-skill/references` | `C6` | `en` | `A` | `architecture-analysis-and-adr.md` |
 | `kage-skill/references/drawio-skill-assets/data` | `C6` | `en` | `A` | `SHAPE-INDEX-NOTICE.md` |
 | `kage-skill/references/drawio-skill-assets/references` | `C6` | `en` | `E` | `autolayout.md`, `derasterize.md`, `diagram-types.md`, `live-infra.md`, `pr-bot.md`, `shapes.md`, `style-extraction.md`, `style-presets.md`, `toolbox.md`, `troubleshooting.md`, `tubemap.md`, `xml-authoring.md` |
 | `kage-skill/references/drawio-skill-assets/references` | `C6` | `en` | `A` | `mermaid-authoring.md` |
@@ -157,13 +158,13 @@ Provenance codes: `N` = Native authored; `S` = `miqdadbadjuber/anti-slop` MIT pi
 | `tokubetsu-jonin-skill/references/elite-powerpoint-designer-assets/examples` | `C1` | `en` | `N` | `corporate-report-example.md`, `investor-pitch-example.md`, `tech-keynote-example.md` |
 | `tokubetsu-jonin-skill/references/elite-powerpoint-designer-assets` | `C1` | `en` | `N` | `README.md` |
 | `tokubetsu-jonin-skill/references/elite-powerpoint-designer-assets/templates` | `C1` | `en` | `N` | `ANIMATION_GUIDE.md` |
-| `tokubetsu-jonin-skill/references` | `C6` | `en` | `A` | `i-have-adhd.md` |
+| `tokubetsu-jonin-skill/references` | `C6` | `en` | `A` | `i-have-adhd.md`, `professional-writing-and-editing.md` |
 | `tokubetsu-jonin-skill/references/pdf-assets` | `C1` | `en` | `N` | `forms.md` |
 | `tokubetsu-jonin-skill/references/pdf-assets` | `C6` | `en` | `A` | `reference.md` |
 | `tokubetsu-jonin-skill/references/technical-article-writer-assets/references` | `C6` | `en` | `E` | `article-structures.md`, `hooks-and-titles.md` |
 | `tokubetsu-jonin-skill/references` | `C6` | `en` | `M` | `technical-article-writer.md` |
 | `tokubetsu-jonin-skill` | `C1` | `en` | `N` | `SKILL.md` |
-| `yamanaka-skill/references` | `C1` | `en` | `N` | `architecture.md`, `forma-3d-toolchain.md`, `production-pbr.md` |
+| `yamanaka-skill/references` | `C1` | `en` | `N` | `animation-principles-and-shot-composition.md`, `architecture.md`, `forma-3d-toolchain.md`, `motion-direction-and-storyboarding.md`, `production-pbr.md` |
 | `yamanaka-skill` | `C1` | `en` | `N` | `SKILL.md` |
 
 ## 8. Non-Prose / Language-Neutral Asset Inventory (213 Files, `C5`)

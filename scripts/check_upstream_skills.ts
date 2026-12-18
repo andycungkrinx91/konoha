@@ -6,12 +6,19 @@
  * online upstream-skill update check for Konoha version bumps.
  *
  * Usage:
- *   node scripts/check_upstream_skills.ts --check   # Deterministic offline gate (default)
- *   node scripts/check_upstream_skills.ts --fetch   # Query GitHub for newer upstream SHAs
+ *   node scripts/check_upstream_skills.ts --check          # Full offline gate (default)
+ *   node scripts/check_upstream_skills.ts --manifest-only  # Validate manifest + README Credits only
+ *   node scripts/check_upstream_skills.ts --fetch          # Query GitHub for newer upstream SHAs
  */
 
 const fs = require('fs');
 const path = require('path');
+
+type AdoptionMode =
+  | 'adapted'
+  | 'reference-only'
+  | 'unverified-license-no-new-copy'
+  | 'existing-adaptation-license-note';
 
 interface UpstreamSkillEntry {
   id: string;
@@ -22,6 +29,7 @@ interface UpstreamSkillEntry {
   pinned_date: string;
   license: string;
   copyright: string;
+  adoption_mode?: AdoptionMode;
   reviewed_for_version: string;
   target_skill: string;
   required_attribution_terms?: string[];
@@ -45,7 +53,28 @@ interface CheckResult {
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
 const MANIFEST_REL = path.join('scripts', 'upstream_skills_manifest.json');
-const SHA_RE = /^[0-9a-f]{40}$/i;
+const SHA_RE = /^[0-9a-f]{40}$/;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}Z)?$/;
+const VALID_ADOPTION_MODES = new Set<string>([
+  'adapted',
+  'reference-only',
+  'unverified-license-no-new-copy',
+  'existing-adaptation-license-note'
+]);
+const LICENSE_TOKENS = [
+  'Apache-2.0',
+  'CC-BY-4.0',
+  'CC0-1.0',
+  'BSD-3-Clause',
+  'BSD-2-Clause',
+  'MPL-2.0',
+  'ISC',
+  'MIT'
+];
+const UNSAFE_DIRECTIVE_RE =
+  /(?:!`\s*(?:curl|wget)\b|!(?:curl|wget)\b|(?:curl|wget)\s+[^|\n]*\|\s*(?:sudo\s+)?(?:ba|z|k)?sh\b)/i;
+const MISSING_LICENSE_RE = /\bno root LICENSE\b|\bno declared\b|\bunverified\b/i;
+const CREDITS_CAVEAT_RE = /no root `?LICENSE`?|no further copying|without a declared upstream license|unverified/i;
 
 function readManifest(rootDir: string): UpstreamSkillsManifest {
   const fullPath = path.join(rootDir, MANIFEST_REL);
@@ -66,9 +95,97 @@ function readPackageVersion(rootDir: string): string {
   return pkg.version;
 }
 
+function extractCreditsSection(rootDir: string, errors: string[]): string | null {
+  const readmePath = path.join(rootDir, 'README.md');
+  if (!fs.existsSync(readmePath)) {
+    errors.push('Missing root README.md for Credits provenance parity check');
+    return null;
+  }
+  const text = fs.readFileSync(readmePath, 'utf8');
+  const start = text.indexOf('**Credits**');
+  if (start === -1) {
+    errors.push('README.md missing **Credits** subsection');
+    return null;
+  }
+  const afterStart = text.indexOf('\n**License**', start);
+  return afterStart === -1 ? text.slice(start) : text.slice(start, afterStart);
+}
+
 function isSafeRelativePath(relPath: string): boolean {
   const normalized = relPath.replace(/\\/g, '/');
   return Boolean(normalized) && !normalized.startsWith('/') && !normalized.split('/').includes('..');
+}
+
+function extractLicenseTokens(licenseText: string): string[] {
+  const found: string[] = [];
+  for (const token of LICENSE_TOKENS) {
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`\\b${escaped}\\b`, 'i').test(licenseText)) {
+      found.push(token);
+    }
+  }
+  return found;
+}
+
+function validateReadmeCreditsParity(
+  entry: UpstreamSkillEntry,
+  creditsSection: string,
+  errors: string[]
+): void {
+  const repoLower = entry.repo.toLowerCase();
+  const matchingLines = creditsSection
+    .split('\n')
+    .filter((line) => line.toLowerCase().includes(repoLower));
+
+  if (matchingLines.length === 0) {
+    errors.push(`[${entry.id}] README.md **Credits** missing entry for repo "${entry.repo}"`);
+    return;
+  }
+
+  const combined = matchingLines.join('\n');
+  const shortSha = entry.pinned_sha.slice(0, 7);
+  if (SHA_RE.test(entry.pinned_sha) && !combined.includes(entry.pinned_sha) && !combined.includes(shortSha)) {
+    errors.push(
+      `[${entry.id}] README.md **Credits** entry for "${entry.repo}" missing pinned SHA (${shortSha} / ${entry.pinned_sha})`
+    );
+  }
+
+  const requiresCaveat =
+    MISSING_LICENSE_RE.test(entry.license || '') ||
+    entry.adoption_mode === 'existing-adaptation-license-note' ||
+    entry.adoption_mode === 'unverified-license-no-new-copy';
+  if (requiresCaveat && !CREDITS_CAVEAT_RE.test(combined)) {
+    errors.push(
+      `[${entry.id}] README.md **Credits** overclaims license for "${entry.repo}" (must disclose missing root LICENSE / no-further-copy caveat)`
+    );
+  }
+
+  if (/\bper-skill\b/i.test(entry.license || '') && !/\bper-skill\b/i.test(combined)) {
+    errors.push(
+      `[${entry.id}] README.md **Credits** must disclose per-skill license scope for "${entry.repo}"`
+    );
+  }
+
+  for (const token of extractLicenseTokens(entry.license || '')) {
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!new RegExp(`\\b${escaped}\\b`, 'i').test(combined)) {
+      errors.push(`[${entry.id}] README.md **Credits** missing license identifier "${token}" for "${entry.repo}"`);
+    }
+  }
+}
+
+function scanUnsafeDirectives(
+  entry: UpstreamSkillEntry,
+  relPath: string,
+  content: string,
+  errors: string[]
+): void {
+  const lines = content.split('\n');
+  for (const [idx, line] of lines.entries()) {
+    if (UNSAFE_DIRECTIVE_RE.test(line)) {
+      errors.push(`[${entry.id}] unsafe directive in ${relPath}:${idx + 1}: ${line.trim().slice(0, 120)}`);
+    }
+  }
 }
 
 function validateTargetPaths(
@@ -90,6 +207,7 @@ function validateTargetPaths(
     }
     checkedFiles += 1;
     const content = fs.readFileSync(absPath, 'utf8');
+    scanUnsafeDirectives(entry, relPath, content, errors);
     for (const term of terms) {
       if (!content.includes(term)) {
         errors.push(`[${entry.id}] ${relPath} missing required attribution term "${term}"`);
@@ -110,7 +228,8 @@ function validateExcludedItems(
     const cleanName = item.replace(/\/+$/, '');
     const forbiddenCandidates = [
       path.join(skillRoot, cleanName),
-      path.join(skillRoot, 'references', 'red-team', `${cleanName}.md`)
+      path.join(skillRoot, 'references', 'red-team', `${cleanName}.md`),
+      path.join(skillRoot, 'references', `${path.posix.basename(cleanName)}.md`)
     ];
     for (const candidate of forbiddenCandidates) {
       if (fs.existsSync(candidate)) {
@@ -120,9 +239,40 @@ function validateExcludedItems(
   }
 }
 
-function checkUpstreamSkills(options: { rootDir?: string; expectedVersion?: string } = {}): CheckResult {
+function validateMetadata(
+  entry: UpstreamSkillEntry,
+  expectedVersion: string,
+  errors: string[]
+): void {
+  if (!SHA_RE.test(entry.pinned_sha || '')) {
+    errors.push(`[${entry.id}] pinned_sha must be a 40-char lowercase hex commit SHA (got "${entry.pinned_sha || ''}")`);
+  }
+  if (!entry.pinned_date || !ISO_DATE_RE.test(entry.pinned_date)) {
+    errors.push(`[${entry.id}] pinned_date must be ISO-8601 YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ (got "${entry.pinned_date || ''}")`);
+  }
+  if (!entry.license || !entry.license.trim()) {
+    errors.push(`[${entry.id}] missing required license field`);
+  }
+  if (!entry.copyright || !entry.copyright.trim()) {
+    errors.push(`[${entry.id}] missing required copyright field`);
+  }
+  if (entry.adoption_mode !== undefined && !VALID_ADOPTION_MODES.has(entry.adoption_mode)) {
+    errors.push(`[${entry.id}] invalid adoption_mode "${String(entry.adoption_mode)}"`);
+  }
+  if (entry.reviewed_for_version !== expectedVersion) {
+    errors.push(
+      `[${entry.id}] reviewed_for_version "${entry.reviewed_for_version}" != package.json "${expectedVersion}". ` +
+      `Run \`node scripts/check_upstream_skills.ts --fetch\`, review upstream changes safely, and update ${MANIFEST_REL}.`
+    );
+  }
+}
+
+function checkUpstreamSkills(
+  options: { rootDir?: string; expectedVersion?: string; manifestOnly?: boolean } = {}
+): CheckResult {
   const rootDir = options.rootDir ? path.resolve(options.rootDir) : DEFAULT_ROOT;
   const expectedVersion = options.expectedVersion || readPackageVersion(rootDir);
+  const manifestOnly = Boolean(options.manifestOnly);
   const errors: string[] = [];
   let checkedFiles = 0;
 
@@ -138,27 +288,25 @@ function checkUpstreamSkills(options: { rootDir?: string; expectedVersion?: stri
     };
   }
 
+  const creditsSection = extractCreditsSection(rootDir, errors);
+
   for (const entry of manifest.skills) {
     if (!entry.id || !entry.repo || !entry.branch) {
       errors.push(`Upstream entry missing id/repo/branch: ${JSON.stringify(entry.id || 'unknown')}`);
       continue;
     }
-    if (!SHA_RE.test(entry.pinned_sha || '')) {
-      errors.push(`[${entry.id}] pinned_sha must be a 40-char commit SHA (got "${entry.pinned_sha || ''}")`);
-    }
-    if (entry.reviewed_for_version !== expectedVersion) {
-      errors.push(
-        `[${entry.id}] reviewed_for_version "${entry.reviewed_for_version}" != package.json "${expectedVersion}". ` +
-        `Run \`node scripts/check_upstream_skills.ts --fetch\`, review upstream changes safely, and update ${MANIFEST_REL}.`
-      );
-    }
+    validateMetadata(entry, expectedVersion, errors);
     if (!Array.isArray(entry.target_paths) || entry.target_paths.length === 0) {
       errors.push(`[${entry.id}] target_paths must list at least one managed skill file`);
       continue;
     }
-
-    checkedFiles += validateTargetPaths(entry, rootDir, errors);
-    validateExcludedItems(entry, rootDir, errors);
+    if (creditsSection !== null) {
+      validateReadmeCreditsParity(entry, creditsSection, errors);
+    }
+    if (!manifestOnly) {
+      checkedFiles += validateTargetPaths(entry, rootDir, errors);
+      validateExcludedItems(entry, rootDir, errors);
+    }
   }
 
   return {
@@ -184,7 +332,7 @@ async function fetchLatestUpstreamCommits(rootDir: string): Promise<number> {
         }
       });
       if (!res.ok) {
-        console.error(`  ✗ [${entry.id}] GitHub API ${res.status} for ${entry.repo}@${entry.branch}`);
+        console.error(`  x [${entry.id}] GitHub API ${res.status} for ${entry.repo}@${entry.branch}`);
         fetchErrors += 1;
         continue;
       }
@@ -193,16 +341,16 @@ async function fetchLatestUpstreamCommits(rootDir: string): Promise<number> {
       const remoteDate = data.commit?.committer?.date || 'unknown';
       const subject = String(data.commit?.message || '').split('\n')[0];
       if (remoteSha === entry.pinned_sha) {
-        console.log(`  ✓ [${entry.id}] up to date at ${remoteSha.slice(0, 12)} (${remoteDate})`);
+        console.log(`  ok [${entry.id}] up to date at ${remoteSha.slice(0, 12)} (${remoteDate})`);
       } else {
         updatesAvailable += 1;
         console.log(
-          `  ⚠ [${entry.id}] UPDATE AVAILABLE: pinned ${entry.pinned_sha.slice(0, 12)} → remote ${remoteSha.slice(0, 12)} (${remoteDate}) — ${subject}`
+          `  WARN [${entry.id}] UPDATE AVAILABLE: pinned ${entry.pinned_sha.slice(0, 12)} -> remote ${remoteSha.slice(0, 12)} (${remoteDate}) — ${subject}`
         );
         console.log(`    Review diff before adapting: https://github.com/${entry.repo}/compare/${entry.pinned_sha}...${remoteSha}`);
       }
     } catch (err) {
-      console.error(`  ✗ [${entry.id}] fetch failed: ${err instanceof Error ? err.message : String(err)}`);
+      console.error(`  x [${entry.id}] fetch failed: ${err instanceof Error ? err.message : String(err)}`);
       fetchErrors += 1;
     }
   }
@@ -219,20 +367,32 @@ async function fetchLatestUpstreamCommits(rootDir: string): Promise<number> {
 async function main(): Promise<void> {
   const arg = process.argv[2] || '--check';
   if (arg === '--help' || arg === '-h') {
-    console.log('Usage:\n  node scripts/check_upstream_skills.ts --check\n  node scripts/check_upstream_skills.ts --fetch');
+    console.log(
+      'Usage:\n' +
+      '  node scripts/check_upstream_skills.ts --check\n' +
+      '  node scripts/check_upstream_skills.ts --manifest-only\n' +
+      '  node scripts/check_upstream_skills.ts --fetch'
+    );
     process.exit(0);
   }
   if (arg === '--fetch') {
     const code = await fetchLatestUpstreamCommits(DEFAULT_ROOT);
     process.exit(code);
   }
-  const result = checkUpstreamSkills({ rootDir: DEFAULT_ROOT });
+  const manifestOnly = arg === '--manifest-only';
+  const result = checkUpstreamSkills({ rootDir: DEFAULT_ROOT, manifestOnly });
   if (!result.ok) {
     console.error('Upstream skills manifest check FAILED:');
-    for (const err of result.errors) console.error(`  ✗ ${err}`);
+    for (const err of result.errors) console.error(`  x ${err}`);
     process.exit(1);
   }
-  console.log(`✓ Upstream skills manifest check PASSED (${result.checkedSkills} sources, ${result.checkedFiles} files verified offline).`);
+  if (manifestOnly) {
+    console.log(
+      `PASS Upstream skills manifest check (manifest-only: ${result.checkedSkills} sources, README Credits parity verified; target files skipped).`
+    );
+    return;
+  }
+  console.log(`PASS Upstream skills manifest check (${result.checkedSkills} sources, ${result.checkedFiles} files verified offline).`);
 }
 
 if (require.main === module) {
