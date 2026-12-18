@@ -150,7 +150,7 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
   assert.ok(/No other third-party package is bundled/i.test(notice), "NOTICE must state no other third-party package is redistributed");
   assert.ok(notice.includes("MIT"), "NOTICE must name the MIT license Konoha itself ships under");
   assert.strictEqual(
-    /\b(LGPL-3\.0-or-later|MPL-2\.0|AGPL-3\.0)\b/.test(notice),
+    /\b(LGPL-3\.0-or-later|LGPL-2\.1|GPL-2\.0|GPL-3\.0|MPL-2\.0|AGPL-3\.0|SSPL-1\.0)\b/.test(notice),
     false,
     "NOTICE ships in the published tarball and must not list non-redistributed copyleft SPDX identifiers (causes Socket/SPDX scanners to misclassify konoha-mcp itself)"
   );

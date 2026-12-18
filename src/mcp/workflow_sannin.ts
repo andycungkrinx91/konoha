@@ -441,9 +441,11 @@ function _prepareSanninDispatch(
     logToolCall('sannin', `task_dir=${resolvedTaskDir}`, res, 'sannin');
     return { earlyReturn: res };
   }
+  if (pendingGate.isGate1 || pendingGate.isGate2) {
+    enforceOrInitializeTaskLanguageContract({ status: status as AnyRec, incomingPrompt: prompt, explicitLanguage: extractExplicitLanguageOption(options), contextLabel: 'sannin_pending_gate', allowAutoInit: false });
+  }
   const gateHandledRes = _handlePendingGateSannin(status, prompt, options, resolvedTaskDir, sdlcManager);
   if (gateHandledRes) {
-    enforceOrInitializeTaskLanguageContract({ status: status as AnyRec, incomingPrompt: prompt, explicitLanguage: extractExplicitLanguageOption(options), contextLabel: 'sannin_pending_gate', allowAutoInit: false });
     return { earlyReturn: gateHandledRes };
   }
 

@@ -29,29 +29,29 @@ run_pm_install() {
   )
 
   if [ "$pm" = "pnpm" ]; then
+    local pnpm_path="$PATH"
+    if [ -n "${PNPM_HOME:-}" ]; then
+      pnpm_path="${PNPM_HOME}/bin:${PNPM_HOME}:${PATH}"
+    fi
     local pnpm_extra=()
     local pnpm_major
-    pnpm_major="$(pnpm --version 2>/dev/null | cut -d. -f1 || echo 0)"
+    pnpm_major="$(PATH="${pnpm_path}" pnpm --version 2>/dev/null | cut -d. -f1 || echo 0)"
     if [ "${pnpm_major:-0}" -ge 10 ] 2>/dev/null; then
       pnpm_extra+=(--allow-build=onnxruntime-node,protobufjs)
     fi
     if [ "${pnpm_major:-0}" -gt 0 ] 2>/dev/null && [ "${pnpm_major:-0}" -lt 12 ] 2>/dev/null; then
       pnpm_extra+=("--fetch-timeout=${FETCH_TIMEOUT_MS}" --network-concurrency=1 --fetch-retries=5)
     fi
-    local pnpm_path="$PATH"
-    if [ -n "${PNPM_HOME:-}" ]; then
-      pnpm_path="${PNPM_HOME}/bin:${PNPM_HOME}:${PATH}"
-    fi
     env "CI=true" "PATH=${pnpm_path}" "${env_args[@]}" pnpm add -g --force \
       "${pnpm_extra[@]}" \
-      "$PKG_SPEC"
+      -- "$PKG_SPEC"
   else
     env "${env_args[@]}" npm install -g --force \
       "--fetch-timeout=${FETCH_TIMEOUT_MS}" \
       --fetch-retries=5 \
       --maxsockets=1 \
       --ignore-scripts \
-      "$PKG_SPEC"
+      -- "$PKG_SPEC"
   fi
 }
 

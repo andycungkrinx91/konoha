@@ -176,25 +176,33 @@ export function resolveResponseLanguageFromContext(opts: {
   status?: Record<string, unknown> | null;
 } = {}): SupportedTaskLanguage {
   const fromExplicit = extractExplicitLanguagePreference(null, extractExplicitLanguageOption(opts.language));
-  if (fromExplicit) return fromExplicit;
+  let lockedLang: SupportedTaskLanguage | null = null;
 
   if (opts.languageContract !== undefined && opts.languageContract !== null) {
     const valid = assertValidTaskLanguageContract(opts.languageContract, undefined, 'skill_context');
-    return valid.response_language;
-  }
-
-  if (opts.status && typeof opts.status === 'object') {
+    lockedLang = valid.response_language;
+  } else if (opts.status && typeof opts.status === 'object') {
     const meta = extractStatusLanguageMetadata(opts.status, 'skill_status');
-    if (meta) return meta.contract.response_language;
-  }
-
-  if (opts.taskDir && typeof opts.taskDir === 'string') {
-    const statusPath = path.join(opts.taskDir, 'status.json');
-    if (fs.existsSync(statusPath)) {
-      const raw = JSON.parse(fs.readFileSync(statusPath, 'utf8')) as Record<string, unknown>;
-      const meta = extractStatusLanguageMetadata(raw, 'skill_task_dir');
-      if (meta) return meta.contract.response_language;
+    if (meta) lockedLang = meta.contract.response_language;
+  } else if (opts.taskDir && typeof opts.taskDir === 'string') {
+    const resolvedTaskDir = path.resolve(opts.taskDir);
+    if (fs.existsSync(resolvedTaskDir) && fs.statSync(resolvedTaskDir).isDirectory()) {
+      const taskDirReal = fs.realpathSync(resolvedTaskDir);
+      const statusPath = path.join(taskDirReal, 'status.json');
+      if (fs.existsSync(statusPath)) {
+        const statusReal = fs.realpathSync(statusPath);
+        if (path.dirname(statusReal) !== taskDirReal) {
+          throw new Error('[skill_task_dir] status.json escapes taskDir boundary');
+        }
+        const raw = JSON.parse(fs.readFileSync(statusReal, 'utf8')) as Record<string, unknown>;
+        const meta = extractStatusLanguageMetadata(raw, 'skill_task_dir');
+        if (meta) lockedLang = meta.contract.response_language;
+      }
     }
   }
-  return 'en';
+
+  if (lockedLang && fromExplicit && fromExplicit !== lockedLang) {
+    throw new Error(`[skill_context] Explicit language '${fromExplicit}' conflicts with locked contract response_language '${lockedLang}'`);
+  }
+  return lockedLang || fromExplicit || 'en';
 }

@@ -72,7 +72,7 @@ const LICENSE_TOKENS = [
   'MIT'
 ];
 const UNSAFE_DIRECTIVE_RE =
-  /(?:!`\s*(?:curl|wget)\b|!(?:curl|wget)\b|(?:curl|wget)\s+[^|\n]*\|\s*(?:sudo\s+)?(?:ba|z|k)?sh\b)/i;
+  /(?:!`\s*(?:curl|wget|bash|sh|node|python|python3)\b|!(?:curl|wget)\b|(?:curl|wget)\s+[^|\n]*\|\s*(?:sudo\s+)?(?:ba|z|k)?sh\b|\b(?:irm|iwr)\s+[^|\n]*\|\s*(?:iex|Invoke-Expression)\b)/i;
 const MISSING_LICENSE_RE = /\bno root LICENSE\b|\bno declared\b|\bunverified\b/i;
 const CREDITS_CAVEAT_RE = /no root `?LICENSE`?|no further copying|without a declared upstream license|unverified/i;
 
@@ -326,6 +326,7 @@ async function fetchLatestUpstreamCommits(rootDir: string): Promise<number> {
     const apiUrl = `https://api.github.com/repos/${entry.repo}/commits/${encodeURIComponent(entry.branch)}`;
     try {
       const res = await fetch(apiUrl, {
+        signal: AbortSignal.timeout(15000),
         headers: {
           Accept: 'application/vnd.github+json',
           'User-Agent': 'konoha-upstream-skill-check'

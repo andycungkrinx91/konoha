@@ -1,7 +1,7 @@
 'use strict';
 
 import type SoulMod = require('@konoha/domain');
-import { formatLanguageContractAnchor, sliceBytesPreservingHeadMiddleTail, swallow, assertValidTaskLanguageContract } from '@konoha/kernel';
+import { formatLanguageContractAnchor, isValidLanguageContractAnchor, sliceBytesPreservingHeadMiddleTail, swallow, assertValidTaskLanguageContract } from '@konoha/kernel';
 
 type AnyRec = Record<string, unknown>;
 
@@ -352,11 +352,16 @@ function _prepareDelegationEnvelope({ agentName = '', projectPath = null, prompt
   const soulSnippet = buildSoulSnippet(resolvedAgentName, resolvedProjectPath ?? null);
   const recall = buildRecallSnippet(resolvedAgentName, resolvedProjectPath ?? null, prompt || '');
   let validatedContract: unknown = undefined;
-  let resolvedAnchor = typeof languageAnchor === 'string' && languageAnchor.trim() ? languageAnchor.trim() : '';
+  let resolvedAnchor = '';
   if (languageContract !== undefined && languageContract !== null) {
     const valid = assertValidTaskLanguageContract(languageContract, undefined, 'sannin_router');
     validatedContract = valid;
     resolvedAnchor = formatLanguageContractAnchor(valid);
+  } else if (languageAnchor !== undefined && languageAnchor !== null && String(languageAnchor).trim()) {
+    if (!isValidLanguageContractAnchor(languageAnchor)) {
+      throw new Error('[sannin_router] Invalid unanchored languageAnchor format');
+    }
+    resolvedAnchor = languageAnchor.trim();
   }
   return {
     agentName: resolvedAgentName, skills, droppedSkills, blocked, soul: soulSnippet, recall,

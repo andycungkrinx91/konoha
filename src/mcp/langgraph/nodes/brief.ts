@@ -38,17 +38,12 @@ export function formatBriefBlock(brief: unknown): string {
   const objective = typeof b.objective === 'string' ? b.objective.trim() : '';
   const validation = typeof b.validation_criteria === 'string' ? b.validation_criteria.trim() : '';
   let langLine = '';
-  if (b.language_contract && typeof b.language_contract === 'object') {
-    try {
-      const valid = assertValidTaskLanguageContract(b.language_contract, undefined, 'formatBriefBlock');
-      langLine = `\n- Language Contract: ${formatLanguageContractAnchor(valid)}`;
-    } catch {
-      if (typeof b.language_anchor === 'string' && b.language_anchor.trim()) {
-        langLine = `\n- Language Contract: ${b.language_anchor.trim()}`;
-      }
+  if (b.language_contract !== undefined && b.language_contract !== null) {
+    if (typeof b.language_contract !== 'object') {
+      throw new Error('[formatBriefBlock] Invalid language_contract value: expected object');
     }
-  } else if (typeof b.language_anchor === 'string' && b.language_anchor.trim()) {
-    langLine = `\n- Language Contract: ${b.language_anchor.trim()}`;
+    const valid = assertValidTaskLanguageContract(b.language_contract, undefined, 'formatBriefBlock');
+    langLine = `\n- Language Contract: ${formatLanguageContractAnchor(valid)}`;
   }
   if (!objective && !validation && !langLine) return '';
   return `Brief:\n- Objective: ${objective || 'not recorded'}\n- Validation: ${validation || 'not recorded'}${langLine}`;

@@ -283,6 +283,9 @@ function runUnitAndStoreFixtureChecks(): void {
     assertPlaywrightCoreUntouched(hostFixture.pwCoreReal, 'host-declared playwright .pnpm');
     assertGptTokenizerUntouched(hostFixture.gptTokReal, 'host-declared gpt-tokenizer .pnpm');
 
+    const { runSanitizerBoundaryRegressionChecks } = require('./helpers/custom_installer_security_checks.ts');
+    runSanitizerBoundaryRegressionChecks({ tmp, sanitizeInstalledDependencies, createPlaywrightCoreFixture, assertPlaywrightCoreUntouched, makeDirLink });
+
     console.log('  ok   unit/store fixtures (npm hoisted/nested, pnpm .pnpm + v11 links) & negative isolation checks passed');
   } finally {
     rmSyncWithRetry(tmp, { recursive: true, force: true });

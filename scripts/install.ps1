@@ -100,11 +100,13 @@ if ($Pm -eq 'pnpm') {
   if (-not $env:CI) { $env:CI = 'true' }
   $PnpmExtra = @()
   $PnpmMajor = 0
-  try {
-    $PnpmVer = (& pnpm --version 2>$null | Select-Object -First 1)
-    if ($PnpmVer -match '^(\d+)\.') { $PnpmMajor = [int]$Matches[1] }
-  } catch {
-    Write-Warning "[konoha-install] Could not read pnpm version ($($_.Exception.Message)); skipping --allow-build flag."
+  Invoke-WithScopedPnpmPath {
+    try {
+      $PnpmVer = (& pnpm --version 2>$null | Select-Object -First 1)
+      if ($PnpmVer -match '^(\d+)\.') { $PnpmMajor = [int]$Matches[1] }
+    } catch {
+      Write-Warning "[konoha-install] Could not read pnpm version ($($_.Exception.Message)); skipping --allow-build flag."
+    }
   }
   if ($PnpmMajor -ge 10) {
     $PnpmExtra += '--allow-build=onnxruntime-node,protobufjs'
@@ -143,4 +145,7 @@ if ($LASTEXITCODE -ne 0) {
 
 if ($SkipInit -ne '1' -and (Get-Command konoha -ErrorAction SilentlyContinue)) {
   & konoha init --yes
+  if ($LASTEXITCODE -ne 0) {
+    throw "konoha init --yes failed with exit code $LASTEXITCODE"
+  }
 }

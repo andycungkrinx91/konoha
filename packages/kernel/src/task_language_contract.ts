@@ -444,6 +444,15 @@ export function resolveTaskLanguageContract(
   });
 }
 
+const LANGUAGE_CONTRACT_ANCHOR_RE = /^\[LANG v\d+\|in:(?:en|id|mixed|undetermined)(?:\((?:en|id|none)(?:,(?:en|id))*\))?\|out:(?:en|id)\|src:(?:explicit|persisted|detect|fallback)\|skill:en\|p:[0-9a-f]{8}\|c:[0-9a-f]{8}\]$/;
+
+export function isValidLanguageContractAnchor(anchor: unknown): anchor is string {
+  if (typeof anchor !== 'string') return false;
+  const trimmed = anchor.trim();
+  if (!trimmed || Buffer.byteLength(trimmed, 'utf8') > LANGUAGE_ANCHOR_MAX_BYTES) return false;
+  return LANGUAGE_CONTRACT_ANCHOR_RE.test(trimmed);
+}
+
 export function formatLanguageContractAnchor(contract: TaskLanguageContract): string {
   const srcMap: Record<LanguageDecisionSource, string> = {
     explicit_preference: 'explicit',

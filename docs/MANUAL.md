@@ -1853,7 +1853,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual documents release **2.2.37** (`package.json` version on `feat/v2.2.37`); prior release `konoha-mcp@2.2.35` is on the npm registry. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
+This manual documents release **2.2.38** (`package.json` version on `feat/v2.2.38`); prior release `konoha-mcp@2.2.37` is the latest published npm release until `2.2.38` ships. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

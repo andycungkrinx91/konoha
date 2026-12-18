@@ -219,7 +219,7 @@ function collectFromPnpmGlobalLinksStore(
           const virtualStoreAbs = path.resolve(parentNm, virtualStoreRel);
           if (fs.existsSync(virtualStoreAbs)) {
             const virtualStoreReal = fs.realpathSync(virtualStoreAbs);
-            if (isStrictlyInside(rootRealpath, virtualStoreReal)) {
+            if (isStrictlyInside(virtualStoreReal, prefixReal) && isStrictlyInside(rootRealpath, virtualStoreReal)) {
               resolveTransitiveInBoundary([rootRealpath, resolvedRoot], pkgName, virtualStoreReal, addIfPresent);
             }
           }
@@ -380,9 +380,35 @@ interface RemovalFailure {
   reason: string;
 }
 
-function removeIfPresent(targetPath: string, removed: string[], failures: RemovalFailure[]): void {
+function hasSymlinkSegment(pkgRealpath: string, relSegments: readonly string[]): boolean {
+  let cursor = pkgRealpath;
+  for (let i = 0; i < relSegments.length - 1; i++) {
+    cursor = path.join(cursor, relSegments[i]);
+    const st = fs.lstatSync(cursor, { throwIfNoEntry: false });
+    if (!st) return false;
+    if (st.isSymbolicLink()) return true;
+  }
+  return false;
+}
+
+function removeIfPresent(
+  pkgRealpath: string,
+  relSegments: readonly string[],
+  removed: string[],
+  failures: RemovalFailure[]
+): void {
+  const targetPath = path.join(pkgRealpath, ...relSegments);
   const stat = fs.lstatSync(targetPath, { throwIfNoEntry: false });
   if (!stat) return;
+  if (hasSymlinkSegment(pkgRealpath, relSegments)) {
+    failures.push({ targetPath, reason: 'Refused to remove through symlinked intermediate directory' });
+    return;
+  }
+  const parentReal = fs.realpathSync(path.dirname(targetPath));
+  if (parentReal !== pkgRealpath && !isStrictlyInside(parentReal, pkgRealpath)) {
+    failures.push({ targetPath, reason: `Parent escapes package root (${parentReal})` });
+    return;
+  }
   try {
     fs.rmSync(targetPath, { recursive: true, force: true });
     removed.push(targetPath);
@@ -398,14 +424,16 @@ export function sanitizeInstalledDependencies(rootDir?: string): { removed: stri
   const failures: RemovalFailure[] = [];
 
   for (const pwCoreDir of collectPackageDirs(baseRoot, 'playwright-core')) {
+    const pwReal = fs.realpathSync(pwCoreDir);
     for (const relSegments of PLAYWRIGHT_CORE_REMOVALS) {
-      removeIfPresent(path.join(pwCoreDir, ...relSegments), removed, failures);
+      removeIfPresent(pwReal, relSegments, removed, failures);
     }
   }
 
   for (const gptTokDir of collectPackageDirs(baseRoot, 'gpt-tokenizer')) {
+    const gptReal = fs.realpathSync(gptTokDir);
     for (const relSegments of GPT_TOKENIZER_REMOVALS) {
-      removeIfPresent(path.join(gptTokDir, ...relSegments), removed, failures);
+      removeIfPresent(gptReal, relSegments, removed, failures);
     }
   }
 

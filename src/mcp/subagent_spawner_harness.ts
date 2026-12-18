@@ -377,10 +377,15 @@ export function serializeSpawnContext(context: unknown, maxLen = 300): string {
   let langAnchor = '';
   if (typeof context === 'object' && !Array.isArray(context)) {
     const rec = context as Record<string, unknown>;
-    const { extractStatusLanguageMetadata } = require('@konoha/kernel') as typeof import('@konoha/kernel');
+    const { extractStatusLanguageMetadata, isValidLanguageContractAnchor } = require('@konoha/kernel') as typeof import('@konoha/kernel');
     const meta = extractStatusLanguageMetadata(rec, 'serializeSpawnContext');
     if (meta) langAnchor = meta.anchor;
-    else if (typeof rec.language_anchor === 'string' && rec.language_anchor.trim()) langAnchor = rec.language_anchor.trim();
+    else if (rec.language_anchor !== undefined && rec.language_anchor !== null && String(rec.language_anchor).trim()) {
+      if (!isValidLanguageContractAnchor(rec.language_anchor)) {
+        throw new Error('[serializeSpawnContext] Invalid unanchored language_anchor format');
+      }
+      langAnchor = rec.language_anchor.trim();
+    }
   }
   let raw = '';
   if (typeof context === 'string') {

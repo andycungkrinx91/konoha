@@ -596,6 +596,7 @@ export {
   extractExplicitLanguagePreference,
   extractStatusLanguageMetadata,
   formatLanguageContractAnchor,
+  isValidLanguageContractAnchor,
   hasBilingualSectionParity,
   resolveTaskLanguageContract,
   selectBilingualSkillSection,
