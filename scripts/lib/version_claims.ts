@@ -8,7 +8,7 @@
  * assert the current release, including ones nobody added to that manifest. A
  * stale claim is a documentation bug even when no bump touched it.
  *
- * Discovery is by shape, so a new doc that says "**Version of record: 2.2.38**"
+ * Discovery is by shape, so a new doc that says "**Version of record: 2.2.39**"
  * is covered the day it lands, without editing a list here.
  *
  * Only release-identity shapes count. Incidental semver in prose or third-party
@@ -79,6 +79,8 @@ const CLAIM_PATTERNS = [
   { label: 'version row', re: /\| Displays `(\d+\.\d+\.\d+)`, queries npm registry/g },
   { label: 'index row mapping', re: /Capability to file to tool mapping for v(\d+\.\d+\.\d+)/g },
   { label: 'index row security', re: /\| v(\d+\.\d+\.\d+) ingress, auth/g },
+  { label: 'index row manual', re: /The whole product for (\d+\.\d+\.\d+)/g, only: /^docs[\\/]README\.md$/ },
+  { label: 'index row goals benchmark', re: /17-goal v(\d+\.\d+\.\d+) benchmark artifact/g, only: /^docs[\\/]README\.md$/ },
   { label: 'svelte layout version', re: /\bversion: '(\d+\.\d+\.\d+)'/g, only: /^apps[\\/]web[\\/]src[\\/]routes[\\/]\+layout\.svelte$/ },
   { label: 'build meta version', re: /"version":\s*"(\d+\.\d+\.\d+)"/g, only: /^apps[\\/]web[\\/]build[\\/]build-meta\.json$/ },
   { label: 'document title', re: /^#\s.*\(v(\d+\.\d+\.\d+)\)[ \t]*$/gm, only: /^(docs|src[\\/]templates|\.agents[\\/]skills)[\\/]/ },

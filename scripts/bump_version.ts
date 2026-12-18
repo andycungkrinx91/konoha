@@ -204,10 +204,13 @@ function getDocumentationFiles(version) {
     },
     {
       path: 'docs/README.md',
-      check: (c) => c.includes(`Capability to file to tool mapping for v${version}`) && c.includes(`| v${version} ingress, auth`),
+      check: (c) => c.includes(`Capability to file to tool mapping for v${version}`)
+        && c.includes(`| v${version} ingress, auth`)
+        && c.includes(`The whole product for ${version}`),
       bump: (oldV, newV) => {
         let n = replaceInFile('docs/README.md', new RegExp(`Capability to file to tool mapping for v${oldV.replace(/\./g, '\\.')}`, 'g'), `Capability to file to tool mapping for v${newV}`);
         n += replaceInFile('docs/README.md', new RegExp(`\\| v${oldV.replace(/\./g, '\\.')} ingress, auth`, 'g'), `| v${newV} ingress, auth`);
+        n += replaceInFile('docs/README.md', new RegExp(`The whole product for ${oldV.replace(/\./g, '\\.')}`, 'g'), `The whole product for ${newV}`);
         return n;
       }
     },
