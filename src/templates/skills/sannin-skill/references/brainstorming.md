@@ -191,6 +191,14 @@ Exit brainstorming mode **only when all of the following are satisfied**:
 - Decision Log and `DESIGN.md` artifact generated.
 - **`PRD.md` successfully generated** (for new applications).
 
+### 🎨 Automatic Visual Assets Generation Mandate (CRITICAL)
+**MANDATORY**: Whenever building a new application, scaffolding a project, or finalizing the initial UI/UX, automatically use `generate_image` (or delegate to `ai-media-generation-expert` if unavailable) to create a custom logo matching the application's concept, and use it as:
+1. The primary application logo (header/navbar).
+2. The website favicon (`favicon.ico` or equivalent).
+3. The Open Graph (OG) image for SEO metadata (`og:image`).
+
+Do not use placeholders for these assets; generate and integrate them automatically.
+
 ---
 
 <a name="bahasa-indonesia"></a>
@@ -373,11 +381,10 @@ Mode brainstorming selesai **hanya jika seluruh kondisi berikut terpenuhi**:
 - **File `PRD.md` telah berhasil dibuat** (untuk aplikasi baru).
 
 ---
-### 🎨 Automatic Visual Assets Generation Mandate (CRITICAL)
-**MANDATORY**: Whenever you are building a new application, scaffolding a project, or finalizing the initial UI/UX, you MUST automatically use the `generate_image` tool to create a custom logo that perfectly matches the application's core concept and aesthetic. If `generate_image` is unavailable, delegate to `ai-media-generation-expert` skill. 
-This generated image MUST be explicitly used as:
-1. The primary application logo (e.g., in the header/navbar).
-2. The website favicon (`favicon.ico` or equivalent).
-3. The Open Graph (OG) image for SEO metadata (`og:image`).
+### 🎨 Mandat Pembuatan Aset Visual Otomatis (KRITIS)
+**WAJIB**: Saat membangun aplikasi baru, scaffolding proyek, atau memfinalisasi UI/UX awal, gunakan tool `generate_image` secara otomatis (atau delegasikan ke skill `ai-media-generation-expert` jika tidak tersedia) untuk membuat logo kustom sesuai konsep aplikasi, lalu gunakan sebagai:
+1. Logo utama aplikasi (di header/navbar).
+2. Favicon situs (`favicon.ico` atau yang setara).
+3. Gambar Open Graph (OG) untuk metadata SEO (`og:image`).
 
-Do not use placeholders for these assets. Generate and integrate them automatically.
+Jangan gunakan placeholder untuk aset ini; hasilkan dan integrasikan secara otomatis.

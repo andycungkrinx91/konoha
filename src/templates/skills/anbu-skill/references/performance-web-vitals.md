@@ -332,8 +332,8 @@ Panduan ahli untuk mengukur, mendiagnosis, dan mengoptimalkan performa aplikasi 
 
 ### Ringkasan Strategi Optimasi
 
-- **LCP**: Preload hero image, gunakan `priority` di Next.js Image, optimalkan TTFB dengan CDN.
-- **INP**: Pecah long task dengan `scheduler.yield()`, gunakan `useTransition` React 19, virtualisasi list panjang.
-- **CLS**: Reservasi ruang untuk gambar dengan `aspect-ratio`, hindari penyisipan konten di atas konten yang sudah ada.
-- **Bundle**: Analisis bundle, gunakan dynamic import, tree-shaking, dan named imports.
-- **Monitoring**: Implementasikan `web-vitals` library untuk melaporkan metrik ke analytics secara real-time.
+- **LCP**: Preload gambar hero dengan `priority` / `fetchpriority="high"`, gunakan `<link rel="preload">`, format `WebP`/`AVIF` dengan `srcset`, dan optimalkan TTFB `< 600ms` via CDN edge caching.
+- **INP**: Pecah long task (`> 50ms`) dengan `scheduler.yield()`, gunakan `useTransition` / `useDeferredValue` React 19, pindahkan tugas berat ke Web Worker, dan virtualisasikan list panjang (`> 100` item).
+- **CLS**: Reservasi ruang media dengan `aspect-ratio`, muat font via `font-display: optional`, dan hindari penyisipan konten di atas viewport aktif.
+- **Bundle & Resource**: Jaga ukuran awal JS `< 200KB` gzipped, gunakan dynamic import (`loading="lazy"`), tree-shaking, `defer`/`async`, `dns-prefetch`, dan `preconnect`.
+- **Monitoring**: Implementasikan pustaka `web-vitals` (`onLCP`, `onINP`, `onCLS`) untuk pelaporan RUM secara real-time.

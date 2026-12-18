@@ -107,100 +107,20 @@ Humans write with professional perspective, decisive trade-offs, and willingness
 
 ---
 
-## 4. Metadata Sanitization & OPC ZIP Scrubbing
+## 4. Metadata Hygiene & Native Node.js Writers
 
-AI detectors and enterprise document inspectors inspect document container metadata (`docProps/core.xml`, `pdf:Producer`, `dc:creator`). Default tool properties instantly reveal automated generation.
+Enterprise document inspectors check container metadata (`docProps/core.xml`, `docProps/app.xml`, `dc:creator`, PDF info dictionaries) for un-sanitized library footprints.
 
-### Automated OPC ZIP Scrubbing (DOCX, PPTX, XLSX)
-Every generated OPC ZIP document must be post-processed to remove generator signatures and reset timestamps:
+### Native Node.js OOXML & PDF Pipeline (No Python Libraries)
+Konoha's `SKILL.md` hard invariant bans Python document libraries (`python-docx`, `python-pptx`, `openpyxl`, `ReportLab`, `WeasyPrint`). Do NOT post-process deliverables with Python scripts such as `scrub_opc_zip` or `pydyf`. Route every generated artifact through Konoha's native Node.js writers backed by `src/workflow/tokubetsu-scribe/document_engine.ts`:
 
-```python
-import os, re, shutil, tempfile, zipfile
+- **DOCX (`document_create`, `format: "docx"`)**: `doc_engine_docx.ts` sets `creator`, `title`, and `description` explicitly via the native Node.js `docx` builder before archiving.
+- **XLSX (`spreadsheet_create`)**: `ooxml_xlsx.ts` + `ooxml_zip.ts` write `docProps/core.xml` (`dc:creator`, `cp:lastModifiedBy`) and `docProps/app.xml` (`<Application>Konoha</Application>`) directly in TypeScript without third-party Excel libraries.
+- **PPTX (`presentation_create`)**: `ooxml_pptx.ts` + `ooxml_zip.ts` emit `docProps/core.xml` (`dc:creator`, `cp:lastModifiedBy`) and `docProps/app.xml` (`<Application>Konoha</Application>`) directly in TypeScript.
+- **PDF (`document_create`, `format: "pdf"`)**: `doc_engine_pdf.ts` renders pure light-mode HTML/CSS via headless Chromium (Playwright) with offline interception and controlled `<title>` / footer metadata.
 
-def scrub_opc_zip(zip_path, app_name="Microsoft Word for Windows"):
-    """Scrub generator metadata from DOCX, PPTX, or XLSX archives."""
-    temp_dir = tempfile.mkdtemp()
-    try:
-        with zipfile.ZipFile(zip_path, "r") as zin:
-            zin.extractall(temp_dir)
-
-        # 1. Scrub docProps/core.xml
-        core_path = os.path.join(temp_dir, "docProps", "core.xml")
-        if os.path.exists(core_path):
-            with open(core_path, "rb") as f:
-                core_xml = f.read()
-            core_xml = re.sub(
-                rb"<cp:lastModifiedBy>[^<]*</cp:lastModifiedBy>",
-                rb"<cp:lastModifiedBy>Editor</cp:lastModifiedBy>",
-                core_xml,
-            )
-            core_xml = re.sub(
-                rb"<dc:creator>[^<]*</dc:creator>",
-                rb"<dc:creator>Lead Analyst</dc:creator>",
-                core_xml,
-            )
-            with open(core_path, "wb") as f:
-                f.write(core_xml)
-
-        # 2. Scrub docProps/app.xml
-        app_path = os.path.join(temp_dir, "docProps", "app.xml")
-        if os.path.exists(app_path):
-            with open(app_path, "rb") as f:
-                app_xml = f.read()
-            app_xml = re.sub(
-                rb"<Application>[^<]*</Application>",
-                f"<Application>{app_name}</Application>".encode(),
-                app_xml,
-            )
-            with open(app_path, "wb") as f:
-                f.write(app_xml)
-
-        # 3. Scrub word/document.xml or ppt/slides/*.xml
-        for root_d, _, files_d in os.walk(temp_dir):
-            for fd in files_d:
-                if fd.endswith(".xml"):
-                    fp = os.path.join(root_d, fd)
-                    with open(fp, "rb") as f:
-                        xml_content = f.read()
-                    scrubbed = re.sub(
-                        rb"(python-docx|docx-js|docx4j|python-pptx|openpyxl|xlsxwriter)",
-                        rb"",
-                        xml_content,
-                        flags=re.IGNORECASE,
-                    )
-                    if scrubbed != xml_content:
-                        with open(fp, "wb") as f:
-                            f.write(scrubbed)
-
-        # Re-pack clean ZIP
-        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zout:
-            for root_d, _, files_d in os.walk(temp_dir):
-                for fd in files_d:
-                    full_p = os.path.join(root_d, fd)
-                    rel_p = os.path.relpath(full_p, temp_dir)
-                    zout.write(full_p, rel_p)
-    finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
-```
-
-### PDF Metadata Sanitization (WeasyPrint / pydyf / ReportLab)
-When generating PDF documents with WeasyPrint:
-
-```python
-import pydyf
-
-def sanitize_pdf(document, pdf):
-    """Sanitize PDF info dictionary for WeasyPrint output."""
-    try:
-        info = pydyf.Dictionary()
-        info["Title"] = pydyf.String("Enterprise Technical Whitepaper")
-        info["Author"] = pydyf.String("Lead Systems Architect")
-        info["Creator"] = pydyf.String("Adobe InDesign 19.0 (Windows)")
-        info["Producer"] = pydyf.String("Acrobat Distiller 24.0 (Windows)")
-        pdf.info = info
-    except Exception:
-        pass
-```
+### Verification Check
+Scan the final artifact with `konoha.docs_ai_detector` to confirm zero `META-01` generator-signature findings, zero `WM-01` watermarks, and zero `THEME-01` dark-theme violations. Pass an explicit human/team `author` parameter to the MCP tool call rather than patching archive XML out-of-band. Treat `docs_ai_detector` strictly as a quality/metadata signal — never as proof of human authorship or factual correctness.
 
 ---
 

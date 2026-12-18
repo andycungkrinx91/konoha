@@ -67,7 +67,7 @@ Konoha has three distinct modes. They are not interchangeable, and no mode perfo
 
 | Mode | Command | Behavior |
 |:---|:---|:---|
-| **Persistent global install** | `npm i -g konoha-mcp@latest` (or `ONNXRUNTIME_NODE_INSTALL=skip npm i -g konoha-mcp@latest`; `pnpm add -g konoha-mcp@latest`) | Installs `konoha` globally with zero install-time GPU provider downloads (`onnxruntime-node` ships prebuilt CPU binaries). `ONNXRUNTIME_NODE_INSTALL=skip` only suppresses install-time CUDA NuGet downloads and does not disable runtime ONNX Execution Provider discovery + CPU fallback. Runtime setup stays explicit (`konoha init --yes`). |
+| **Persistent global install** | `npm i -g konoha-mcp@latest` (or `ONNXRUNTIME_NODE_INSTALL=skip npm i -g konoha-mcp@latest`; `pnpm add -g konoha-mcp@latest`) | Installs `konoha` globally with zero install-time GPU provider downloads (`onnxruntime-node` ships prebuilt CPU binaries). `ONNXRUNTIME_NODE_INSTALL=skip` only suppresses install-time CUDA NuGet downloads and does not disable runtime ONNX Execution Provider discovery + CPU fallback. `package.json#scripts.postinstall` runs Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core` Windows `.ps1` cleanup) when allowed, and custom installers (`scripts/install.sh`, `scripts/install.ps1`) invoke it directly when lifecycle scripts are skipped (#79). Runtime setup stays explicit (`konoha init --yes`). |
 | **Local project install** | `npm install konoha-mcp@latest` (or `pnpm add konoha-mcp@latest`) | Installs into the current workspace `node_modules/.bin/konoha` with identical dependency parity (`gpt-tokenizer` bundled without `gpt-tokenizer/src/scraper`, `playwright-core` Windows `.ps1` sanitized on npm `postinstall`). |
 | **In-place upgrade** | `konoha upgrade` | Enforces `ONNXRUNTIME_NODE_INSTALL=skip` (no install-time GPU provider downloads), reinstalls via the owning package manager (`npm`/`pnpm`/`yarn`) with 1800 s fetch timeout and single-stream concurrency, then runs the runtime lifecycle with runtime-only ONNX EP auto-selection and CPU fallback. |
 | **Ephemeral execution** | `npm exec --yes --package=konoha-mcp@latest -- konoha --version` (or `pnpm dlx konoha-mcp`) | Runs one command from the registry. No persistent global install, no install-script side effects. |
@@ -464,7 +464,7 @@ To verify all components and configurations are operating correctly, you can run
 To keep Konoha updated with the latest optimizations and features, you can check your installed version and perform in-place upgrades:
 
 * **Check Current Version**:
-  Displays the installed local version (`2.2.37`) and queries the official npm registry to check if a newer version is available:
+  Displays the installed local version (`2.2.38`) and queries the official npm registry to check if a newer version is available:
   ```bash
   konoha version
   ```

@@ -28,6 +28,7 @@ Surfaces: `marketing` blocks all gates; `application` waives hero/`theme_toggle`
 | Build directives & cross-fw scripts | `jonin-skill/build-directives-manifest` |
 | Taste-Skill anti-slop & typography | `jonin-skill/taste-skill-frontend-expert` |
 | Design systems & semantic tokens | `jonin-skill/design-system-architect` |
+| UX research, IA, flows, usability & AI UX | `jonin-skill/ux-designer-workflow` |
 | All 38 framework UI/code/a11y refs | `jonin-skill/index-frameworks` |
 | Motion, SVG, WebGL/GLSL & 3D (11) | `jonin-skill/index-motion-3d` |
 | 3D floating-island virtual office | `threlte-3d-virtual-office` |

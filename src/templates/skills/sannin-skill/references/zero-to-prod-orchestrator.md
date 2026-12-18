@@ -120,6 +120,20 @@ Launch/Deploy <--- Security/GEO <--- Testing/QA  <--- Frontend/UI
 - [ ] Finalize `CHANGELOG.md`, `BLUEPRINT.md`, and `PROGRESS.md`.
 - [ ] Handover the production-grade application to the user.
 
+### 🎨 Automatic Visual Assets Generation Mandate (CRITICAL)
+**MANDATORY**: Whenever building a new application, scaffolding a project, or finalizing UI/UX, automatically use `generate_image` (or delegate to `ai-media-generation-expert` if unavailable) to create a custom logo matching the application's concept, and apply it as:
+1. The primary application logo (header/navbar).
+2. The website favicon (`favicon.ico` or equivalent).
+3. The Open Graph (OG) image for SEO metadata (`og:image`).
+
+### 📄 Standard Pages Mandate (CRITICAL)
+**MANDATORY**: Whenever building a new application, landing page, or website, automatically create these five standard pages with customizable boilerplate content:
+1. **About Page** (`/about`)
+2. **Profile Page** (`/profile`)
+3. **Contact Page** (`/contact`)
+4. **Terms of Reference / Terms of Service** (`/terms`)
+5. **Privacy Policy** (`/privacy-policy`)
+
 ---
 
 <a name="bahasa-indonesia"></a>
@@ -222,22 +236,19 @@ Terhubung dan mengorkestrasi skill domain yang relevan seperti `brainstorming`, 
 - [ ] Serah terima aplikasi siap produksi kepada pengguna.
 
 ---
-### 🎨 Automatic Visual Assets Generation Mandate (CRITICAL)
-**MANDATORY**: Whenever you are building a new application, scaffolding a project, or finalizing the initial UI/UX, you MUST automatically use the `generate_image` tool to create a custom logo that perfectly matches the application's core concept and aesthetic. 
-This generated image MUST be explicitly used as:
-1. The primary application logo (e.g., in the header/navbar).
-2. The website favicon (`favicon.ico` or equivalent).
-3. The Open Graph (OG) image for SEO metadata (`og:image`).
+### 🎨 Mandat Pembuatan Aset Visual Otomatis (KRITIS)
+**WAJIB**: Saat membangun aplikasi baru, scaffolding proyek, atau memfinalisasi UI/UX awal, gunakan tool `generate_image` secara otomatis (atau delegasikan ke skill `ai-media-generation-expert` jika tidak tersedia) untuk membuat logo kustom sesuai konsep aplikasi, lalu terapkan sebagai:
+1. Logo utama aplikasi (di header/navbar).
+2. Favicon situs (`favicon.ico` atau yang setara).
+3. Gambar Open Graph (OG) untuk metadata SEO (`og:image`).
 
-Do not use placeholders for these assets. Generate and integrate them automatically. If `generate_image` is unavailable, delegate to `ai-media-generation-expert` skill.
+Jangan gunakan placeholder untuk aset ini; hasilkan dan integrasikan secara otomatis.
 
 ---
-### 📄 Standard Pages Mandate (CRITICAL)
-**MANDATORY**: Whenever you are building a new application, landing page, or website, you MUST automatically create the following standard pages:
-1. **About Page** (`/about`)
-2. **Profile Page** (`/profile`)
-3. **Contact Page** (`/contact`)
-4. **Terms of Reference / Terms of Service** (`/terms`)
-5. **Privacy Policy** (`/privacy-policy`)
-
-These pages must be generated with standard boilerplate content that can later be customized to fit the specific application. Do not wait for the user to ask for them; they are a strict requirement for all web projects. / **WAJIB**: Otomatis buatkan halaman standar (About, Profile, Contact, Terms, Privacy Policy) pada setiap pembuatan aplikasi/website baru dengan konten boilerplate yang bisa disesuaikan nanti.
+### 📄 Mandat Halaman Standar (KRITIS)
+**WAJIB**: Saat membangun aplikasi, landing page, atau website baru, otomatis buatkan lima halaman standar berikut beserta konten boilerplate yang dapat disesuaikan nanti:
+1. **Halaman Tentang** (`/about`)
+2. **Halaman Profil** (`/profile`)
+3. **Halaman Kontak** (`/contact`)
+4. **Ketentuan Layanan / Terms of Service** (`/terms`)
+5. **Kebijakan Privasi** (`/privacy-policy`)

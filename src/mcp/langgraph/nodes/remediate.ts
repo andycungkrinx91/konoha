@@ -56,6 +56,8 @@ export async function remediateNode(
   const taskDir = state.taskDir || '';
   if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
   const status: Record<string, unknown> = workflowCommon.loadWorkflowStatus(taskDir) || state.status || {};
+  const { buildLanguageStateFields, enforceOrInitializeTaskLanguageContract } = require('../../language_contract_boundary') as typeof import('../../language_contract_boundary');
+  const langFields = buildLanguageStateFields(enforceOrInitializeTaskLanguageContract({ status, state, contextLabel: 'remediateNode', allowAutoInit: true }));
   const statusTaskId = typeof status.task_id === 'string' ? status.task_id : '';
   const rootId = statusTaskId || path.basename(taskDir) || process.env.KONOHA_TASK_ID || state.threadId || '';
   const threadId = state.threadId || config?.configurable?.thread_id || '';
@@ -96,6 +98,7 @@ export async function remediateNode(
 
     const payload = {
       status,
+      ...langFields,
       phase: 'error',
       circuitOpen: true,
       circuitState: 'OPEN',
@@ -179,6 +182,7 @@ export async function remediateNode(
 
   const payload = {
     status,
+    ...langFields,
     phase: 'execute',
     circuitOpen: false,
     remediationCount: currentCycles,

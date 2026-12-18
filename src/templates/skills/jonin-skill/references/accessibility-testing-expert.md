@@ -115,3 +115,8 @@ Panduan produksi untuk pengujian aksesibilitas web (a11y) otomatis dan manual. M
 - Menjalankan audit aksesibilitas otomatis di pipeline CI/CD.
 - Memverifikasi kepatuhan hukum aksesibilitas (WCAG 2.2, ADA, EAA).
 - Menguji alur keyboard dan pembaca layar (screen reader) pada komponen kompleks seperti modal dan dropdown.
+
+### Alur Kerja Pengujian Inti
+1. **Playwright + `@axe-core/playwright` (`AxeBuilder`):** Pindai tag `wcag2a`, `wcag2aa`, `wcag22aa`, pastikan `violations` kosong (`[]`), uji focus trapping di `[role="dialog"]`, dan verifikasi penutupan modal dengan tombol `Escape`.
+2. **Pa11y CI (`.pa11yci.json`):** Konfigurasikan standar `WCAG2AA`, `timeout`, serta runner `axe` dan `htmlcs` di seluruh rute kritis.
+3. **Checklist Keyboard & Screen Reader:** Pastikan navigasi `Tab` / `Shift+Tab` / `Esc` bebas jebakan fokus, indikator fokus `outline` kontras tinggi, landmark semantik (`<header>`, `<nav>`, `<main>`, `<footer>`, `<aside>`), dan atribut `aria-expanded` / `aria-controls` / `aria-live` diperbarui secara dinamis.

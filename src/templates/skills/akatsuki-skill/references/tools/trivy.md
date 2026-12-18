@@ -30,7 +30,7 @@ trivy fs --severity HIGH,CRITICAL --format json -o /tmp/akatsuki_trivy.json .
 trivy image --severity HIGH,CRITICAL --format json -o /tmp/akatsuki_trivy.json node:22-slim
 
 # 3. Fast vulnerability scan of package lockfiles only
-trivy fs --scanners vuln --format json -o /tmp/akatsuki_trivy.json package-lock.json
+trivy fs --scanners vuln --format json -o /tmp/akatsuki_trivy.json pnpm-lock.yaml
 ```
 
 ## Fail-Closed Notes

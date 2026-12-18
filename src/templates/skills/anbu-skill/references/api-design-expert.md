@@ -284,10 +284,10 @@ components:
 ## Bahasa Indonesia
 
 ### Integrasi Orkestrasi
-Terhubung dan mengorkestrasi skill domain yang relevan seperti `brainstorming`, `zero-to-prod-orchestrator`, dan `session-memory-manager` untuk memastikan eksekusi yang kohesif.
+Terhubung dan mengorkestrasi skill domain yang relevan seperti `brainstorming`, `zero-to-prod-orchestrator`, `session-memory-manager`, `js-backend-expert`, `graphql-apollo-expert`, dan `openapi-swagger-codegen-expert` untuk memastikan eksekusi API yang kohesif.
 
 ### Deskripsi
-Panduan ahli untuk merancang, mendokumentasikan, dan mengembangkan API berkualitas produksi. Mencakup pemodelan resource **REST** dan semantik HTTP, desain skema **GraphQL**, **gRPC** dengan protobuf, dan **tRPC** untuk API end-to-end type-safe di TypeScript. Termasuk dokumentasi OpenAPI 3.1, strategi versioning API, rate limiting, idempotency, dan alur kerja contract-first.
+Panduan ahli untuk merancang, mendokumentasikan, dan mengembangkan API berkualitas produksi. Mencakup pemodelan resource **REST** dan semantik HTTP, desain skema **GraphQL**, **gRPC** dengan protobuf, dan **tRPC** untuk API end-to-end type-safe di monorepo TypeScript. Termasuk dokumentasi OpenAPI 3.1, strategi versioning API, rate limiting, idempotency, dan alur kerja contract-first.
 
 ### Kondisi Pemicu
 - Merancang API baru dari nol (REST, GraphQL, gRPC, atau tRPC).
@@ -296,23 +296,188 @@ Panduan ahli untuk merancang, mendokumentasikan, dan mengembangkan API berkualit
 - Mengimplementasikan rate limiting, throttling, atau idempotency.
 - Memilih antara REST, GraphQL, gRPC, dan tRPC.
 - Merancang sistem webhook.
+- Mengimplementasikan autentikasi API (API keys, JWT, OAuth2).
+
+---
 
 ### Panduan Pemilihan Protokol API
 
-- **REST**: API publik, klien mobile, konsumsi universal.
-- **GraphQL**: Data graph kompleks, kebutuhan query fleksibel dari klien.
-- **gRPC**: Komunikasi layanan-ke-layanan dengan performa tinggi.
-- **tRPC**: Proyek full-stack TypeScript monorepo (Next.js + backend).
+| Kriteria | REST | GraphQL | gRPC | tRPC |
+|---|---|---|---|---|
+| **Type Safety** | Manual (OpenAPI) | Ditegakkan skema | Protobuf | End-to-end TS |
+| **Performa** | Baik | Baik | Sangat Baik (HTTP/2) | Baik |
+| **Dukungan Browser** | Native | Native | Butuh proxy | TS/JS saja |
+| **Streaming** | SSE / WebSocket | Subscriptions | Bi-directional native | SSE |
+| **Terbaik Untuk** | API publik, mobile | Data graph kompleks | Antar-microservice | Full-stack Next.js |
+| **Tooling** | Universal | Ekosistem kaya | Kuat (Go, Java) | Next.js / Expo |
 
-### Prinsip REST
+---
 
-1. **Penamaan resource**: Gunakan kata benda jamak (`/posts`, bukan `/getPost`).
-2. **Status HTTP**: Gunakan kode yang tepat (201 untuk create, 204 untuk delete).
-3. **Konsistensi respons**: Selalu kembalikan struktur `data` + `meta` yang konsisten.
-4. **Versioning**: Gunakan URL path (`/api/v1/`) untuk API publik.
-5. **Idempotency**: Implementasikan `Idempotency-Key` header untuk operasi mutasi yang kritis.
-6. **Rate Limiting**: Selalu sertakan header `X-RateLimit-*` dan kode `429` yang benar.
+### Prinsip Desain REST API
 
+#### Konvensi Penamaan Resource
+```
+Koleksi:      GET    /api/v1/posts
+Item:         GET    /api/v1/posts/{id}
+Sub-resource: GET    /api/v1/posts/{id}/comments
+Aksi:         POST   /api/v1/posts/{id}/publish   (gunakan secukupnya)
 
-## Orchestration & Integration
-- Connects to other backend skills as part of the orchestration flow.
+HINDARI: /api/v1/getPosts, /api/v1/createPost, /api/v1/deletePost/{id}
+```
+
+#### Semantik Metode HTTP
+| Metode | Idempoten | Aman | Kasus Penggunaan |
+|---|---|---|---|
+| `GET` | Ya | Ya | Mengambil resource |
+| `POST` | Tidak | Tidak | Membuat resource, memicu aksi |
+| `PUT` | Ya | Tidak | Mengganti seluruh resource |
+| `PATCH` | Tidak | Tidak | Pembaruan parsial |
+| `DELETE` | Ya | Tidak | Menghapus resource |
+
+#### Struktur Respons Konsisten (`data`, `meta`, RFC 9457)
+```typescript
+// Respons sukses
+{ "data": { "id": "usr_01", "email": "user@example.com" }, "meta": { "requestId": "req_xyz", "timestamp": "2026-01-01T00:00:00Z" } }
+
+// Respons paginasi
+{ "data": [...], "meta": { "total": 1234, "page": 2, "pageSize": 20, "hasNextPage": true, "nextCursor": "eyJpZCI6" } }
+
+// Respons error (RFC 9457 Problem Details)
+{ "type": "https://api.example.com/errors/validation-failed", "title": "Validation Failed", "status": 422, "detail": "The 'email' field must be a valid email address.", "instance": "/api/v1/users", "errors": [{ "field": "email", "message": "Invalid email format" }] }
+```
+
+#### Kode Status HTTP — Penggunaan Tepat
+```
+200 OK | 201 Created (sertakan header Location) | 204 No Content
+400 Bad Request | 401 Unauthorized | 403 Forbidden | 404 Not Found
+409 Conflict | 422 Unprocessable Entity | 429 Too Many Requests (Retry-After)
+500 Internal Server Error
+```
+
+---
+
+### Strategi Versioning API
+```
+Strategi 1 — URL Path (Direkomendasikan untuk API publik):
+  GET /api/v1/users
+  GET /api/v2/users
+
+Strategi 2 — Header:
+  GET /api/users
+  Accept: application/vnd.example.v2+json
+
+Strategi 3 — Query Parameter (Hindari di produksi):
+  GET /api/users?version=2
+```
+- **Perubahan non-breaking**: menambah field respons opsional, parameter request opsional, atau endpoint baru.
+- **Breaking changes (wajib versi baru)**: menghapus/mengubah nama field, mengubah tipe data field, atau mengubah struktur error.
+
+---
+
+### tRPC — End-to-End Type Safety
+
+```typescript
+// server/router.ts
+import { initTRPC, TRPCError } from '@trpc/server';
+import { z } from 'zod';
+
+const t = initTRPC.context<Context>().create();
+export const router = t.router;
+export const publicProcedure = t.procedure;
+export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
+  if (!ctx.session?.user) throw new TRPCError({ code: 'UNAUTHORIZED' });
+  return next({ ctx: { ...ctx, user: ctx.session.user } });
+});
+
+export const appRouter = router({
+  users: router({
+    list: publicProcedure
+      .input(z.object({ page: z.number().int().min(1).default(1) }))
+      .query(async ({ input, ctx }) => ctx.db.user.findMany({ skip: (input.page - 1) * 20, take: 20 })),
+    create: protectedProcedure
+      .input(z.object({ email: z.string().email(), name: z.string().min(2) }))
+      .mutation(async ({ input, ctx }) => ctx.db.user.create({ data: input })),
+  }),
+});
+
+export type AppRouter = typeof appRouter;
+```
+
+---
+
+### Implementasi Rate Limiting
+
+```typescript
+import { Ratelimit } from '@upstash/ratelimit';
+import { Redis } from '@upstash/redis';
+
+const ratelimit = new Ratelimit({
+  redis: Redis.fromEnv(),
+  limiter: Ratelimit.slidingWindow(100, '1 m'),
+  analytics: true,
+  prefix: 'api:ratelimit',
+});
+
+export async function rateLimitMiddleware(req: Request) {
+  const ip = req.headers.get('x-forwarded-for') ?? '127.0.0.1';
+  const { success, limit, remaining, reset } = await ratelimit.limit(ip);
+  if (!success) {
+    return new Response(JSON.stringify({ error: 'Too Many Requests' }), {
+      status: 429,
+      headers: {
+        'X-RateLimit-Limit': limit.toString(),
+        'X-RateLimit-Remaining': remaining.toString(),
+        'X-RateLimit-Reset': new Date(reset).toISOString(),
+        'Retry-After': Math.ceil((reset - Date.now()) / 1000).toString(),
+      },
+    });
+  }
+}
+```
+
+---
+
+### Idempotency untuk Mutasi
+
+```typescript
+// Klien mengirim header Idempotency-Key untuk retry aman
+async function handlePayment(req: Request) {
+  const idempotencyKey = req.headers.get('idempotency-key');
+  if (!idempotencyKey) return errorResponse(400, 'Idempotency-Key header required');
+  const cached = await redis.get(`idempotency:${idempotencyKey}`);
+  if (cached) return Response.json(JSON.parse(cached), { status: 200 });
+  const result = await processPayment(await req.json());
+  await redis.setex(`idempotency:${idempotencyKey}`, 86400, JSON.stringify(result));
+  return Response.json(result, { status: 201 });
+}
+```
+
+---
+
+### Dokumentasi OpenAPI 3.1
+
+```yaml
+openapi: "3.1.0"
+info:
+  title: Example API
+  version: "1.0.0"
+  description: "RESTful API for Example SaaS"
+paths:
+  /api/v1/users:
+    get:
+      operationId: listUsers
+      summary: List all users
+      tags: [Users]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Users list
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+```

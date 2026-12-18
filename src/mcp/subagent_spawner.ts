@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawn, spawnSync, type ChildProcessByStdio } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
-import { getDeployableAgentNames, normalizeAgentName, swallow } from '@konoha/kernel';
+import { assertValidTaskLanguageContract, extractStatusLanguageMetadata, formatLanguageContractAnchor, getDeployableAgentNames, normalizeAgentName, swallow } from '@konoha/kernel';
 import { appendBounded, parseJsonlOutput } from './subagent_output';
 import {
   HARNESS_PATH_ORDER, HARNESS_BINARIES, HARNESS_BINARY_CANDIDATES, canonicalClientKey,
@@ -32,7 +32,7 @@ export interface SpawnOptions {
   skills?: string[]; projectPath?: string; cwd?: string; taskDir?: string | null; sessionId?: string | null;
   flowHash?: string | null; taskId?: string | null; autoReport?: boolean; dispatchId?: string | null;
   execute?: boolean; harnessBin?: string; pathEnv?: string; timeoutMs?: number; killGraceMs?: number;
-  signal?: AbortSignal; piSubagentSupported?: boolean; model?: string; [key: string]: unknown;
+  signal?: AbortSignal; piSubagentSupported?: boolean; model?: string; languageContract?: unknown; [key: string]: unknown;
 }
 type SpawnedChild = ChildProcessByStdio<Writable, Readable, Readable>;
 interface PreparedSpawnSpec {
@@ -313,6 +313,17 @@ function _prepareSpawnSpec(options: SpawnOptions): { ok: true; spec: PreparedSpa
     options.fullPrompt || null
   );
   const useHarnessBinary = Boolean(options.execute || options.harnessBin);
+  let spawnLangContract: unknown = undefined;
+  let spawnLangAnchor = '';
+  if (options.languageContract !== undefined && options.languageContract !== null) {
+    const valid = assertValidTaskLanguageContract(options.languageContract, undefined, 'spawnSubagent:options');
+    spawnLangContract = valid;
+    spawnLangAnchor = formatLanguageContractAnchor(valid);
+  } else if (options.taskDir && fs.existsSync(path.join(options.taskDir, 'status.json'))) {
+    const rawSt = JSON.parse(fs.readFileSync(path.join(options.taskDir, 'status.json'), 'utf8')) as Record<string, unknown>;
+    const meta = extractStatusLanguageMetadata(rawSt, 'spawnSubagent:status');
+    if (meta) { spawnLangContract = meta.contract; spawnLangAnchor = meta.anchor; }
+  }
 
   if (useHarnessBinary) {
     const basePrompt = options.task || '';
@@ -323,8 +334,9 @@ function _prepareSpawnSpec(options: SpawnOptions): { ok: true; spec: PreparedSpa
       || canonicalClient === 'cursor'
       || canonicalClient === 'commandcode'
       || canonicalClient === 'antigravity';
-    if (!options.fullPrompt && (lacksRoleFlag || serializedContext || options.taskDir || options.taskId || (options.skills && options.skills.length > 0))) {
+    if (!options.fullPrompt && (lacksRoleFlag || serializedContext || spawnLangAnchor || options.taskDir || options.taskId || (options.skills && options.skills.length > 0))) {
       contextHeader.push(`[Konoha Subagent] @${normalizedAgent} | mode=${readOnly ? 'read-only' : 'workspace-write'}`);
+      if (spawnLangAnchor) contextHeader.push(`language_contract=${spawnLangAnchor}`);
       if (options.taskId) contextHeader.push(`task_id=${options.taskId}`);
       if (options.taskDir) contextHeader.push(`task_dir=${options.taskDir}`);
       if (options.skills?.length) contextHeader.push(`skills=${options.skills.join(', ')}`);
@@ -365,7 +377,8 @@ function _prepareSpawnSpec(options: SpawnOptions): { ok: true; spec: PreparedSpa
         skills: Array.isArray(options.skills) ? options.skills : [], projectPath, cwd: effectiveCwd,
         taskDir: options.taskDir || null, sessionId: options.sessionId || null, flowHash: options.flowHash || null,
         taskId: options.taskId || null, client: capability.client, autoReport: Boolean(options.autoReport),
-        dispatchId: options.dispatchId || null, parentPid: process.pid
+        dispatchId: options.dispatchId || null, parentPid: process.pid,
+        ...(spawnLangContract ? { language_contract: spawnLangContract, language_anchor: spawnLangAnchor } : {})
       })
     }
   };

@@ -65,8 +65,10 @@ const budget = _requireModule<{ finalizeNodeResult: (state: unknown, payload: Re
 export async function todoNode(state: TodoNodeState): Promise<Record<string, unknown>> {
   const taskDir = state.taskDir || '';
   const status: Record<string, unknown> = workflowCommon.resolveWorkflowNodeStatus(taskDir, state.status, {});
+  const { buildLanguageStateFields, enforceOrInitializeTaskLanguageContract } = require('../../language_contract_boundary') as typeof import('../../language_contract_boundary');
+  const langCtx = enforceOrInitializeTaskLanguageContract({ status, state, contextLabel: 'todoNode', allowAutoInit: true });
 
-  const rawPrompt = String(state.prompt || (typeof status.prompt === 'string' ? status.prompt : '') || '').trim();
+  const rawPrompt = String(status.original_prompt || state.prompt || (typeof status.prompt === 'string' ? status.prompt : '') || '').trim();
   const { isRawPromptTaskStub } = require('../../gate1_plan_compiler') as typeof import('../../gate1_plan_compiler');
   let tasks = (Array.isArray(status.tasks) ? status.tasks : []) as TodoItemInput[];
   if (!tasks.length || isRawPromptTaskStub(tasks, rawPrompt)) {
@@ -161,6 +163,7 @@ export async function todoNode(state: TodoNodeState): Promise<Record<string, unk
 
   const payload = {
     status,
+    ...buildLanguageStateFields(langCtx),
     todos: tasks,
     walkthrough_steps: syncBundle.walkthrough_steps,
     client_todo_directive: syncBundle.client_todo_directive,

@@ -1,6 +1,7 @@
 # 🌊 Konoha Complete Workflows Architecture & Flow Diagrams
 
-All active **Konoha** workflows are mapped below (`konoha-mcp`, v2.2.36 strict TypeScript monorepo across `packages/*` and `apps/*`). Every Mermaid diagram follows the **Tokubetsu-Jonin Light Design Standard** — `#FFFFFF` canvas, `#0F172A` ink, and zero dark fills.
+All active **Konoha** workflows are mapped below (`konoha-mcp`, v2.2.38 strict TypeScript monorepo across `packages/*` and `apps/*`). Every Mermaid diagram follows the **Tokubetsu-Jonin Light Design Standard** — `#FFFFFF` canvas, `#0F172A` ink, and zero dark fills.
+> **v2.2.38 Language Governance, Installer Sanitization, ONNX Observability, Specialist Skills & Docs Audit Update (#78, #79, #80, #82, #83, #84):** Enforces a deterministic zero-LLM **Task Language Contract** across ingress, triage, Brief, Plan, Gate 1/2, TODO, delegation, execution, review, compaction, and bilingual skill retrieval (`packages/kernel/src/task_language_contract.ts`, `src/mcp/language_contract_boundary.ts`, `docs/SKILL-LANGUAGE-POLICY.md`); executes Konoha's trusted `postinstall_sanitize` from `scripts/install.{sh,ps1}` when custom installers bypass `postinstall` (#79); aligns global-install packaging checks with bundled `gpt-tokenizer@4.1.0` (#80); tracks ONNX `embed` vs `rerank` Execution Provider state independently in `vector_pipeline.ts` and `konoha doctor` (#82); upgrades `@akatsuki`, `@yamanaka`, `@jonin`, `@kage`, and `@tokubetsu-jonin` role packs with pinned upstream provenance (`scripts/upstream_skills_manifest.json`, `docs/ADDING-SKILLS.md`) (#83); reconciles `NOTICE`, `docs/README.md`, `docs/MANUAL.md`/`MANUAL.pdf`, and live docs with shipped source plus source-linked checks (#84).
 > **v2.2.36 Gate 1 Integrity, Source-Level Layer Guard & Socket Investigation Update (Fixes #67; Related to #70 — inconclusive):** Enforces deterministic Gate 1 `PLAN.md` ownership (`Task ID` + SHA-256 `Prompt Hash` in `<!-- KONOHA-GATE1-PLAN -->` headers) across `workspace_plan.ts`, `gate1_plan_compiler.ts`, `gate_payload.ts`, `workflow_gates.ts`, and `todoNode` — rejecting unmarked and prior-task `PLAN.md` files with zero repo/language heuristics; adds TypeScript compiler-API workspace source-import boundary enforcement (`scripts/check_workspace_source_boundaries.ts`, `scripts/workspace_source_exceptions.ts`, `pnpm check:layers`) across `385` files / `1,423` edges with exact-expression exceptions; records inconclusive published npm tarball investigation progress for `konoha-mcp@2.2.34` vs `2.2.35` (`docs/SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md`; live Socket data blocked by HTTP 403).
 > **v2.2.35 Mandatory Severity-Based Bug Triage Update (Fixes #66):** Enforces `P0`–`P3` / `Needs Investigation` bug classification, a 7-field evidence schema, and surgical scope-control gates in developer-only `.agents/dev-skills/konoha-maintenance/` (`SKILL.md` + `references/triage.md`), excluded from `src/templates/skills/`, `.agents/skills/`, and `packages/skills/`.
 > **v2.2.34 Code Intelligence Repository Isolation Update (Fixes #65):** Preserves repository identity (`root`, `root_hash`) across `code_search` (FTS5, LIKE fallback, vector cache), `code_symbol` (`ambiguous` across distinct roots), `code_context`, `code_impact` (`root_hash`-scoped `FrontierTarget` BFS), and `code_related` anchors, and anchors async LSP enrichment (`_resolveAnchoredRootPath`) to the exact selected repository root (`tests/test_code_intel_isolation.ts`).
@@ -149,7 +150,8 @@ config:
     wrappingWidth: 380
 ---
 flowchart TD
-    Init["Prompt Ingestion"] --> Phase0["Phase 0: ROUTE — node_classify (✧ Sannin &amp; LangGraph StateGraph)<br/>• LangGraph.js Production Orchestrator<br/>• Per-Turn Budget Governor (8k default)<br/>• Node Guard &amp; Circuit Breaker"]
+    Init["Prompt Ingestion"] --> LangContract["Ingress: Task Language Contract<br/>• Resolve task-input &amp; reply language before triage<br/>• Precedence: explicit override &gt; prompt locale &gt; safe en fallback<br/>• Keep canonical skill instructions en"]
+    LangContract --> Phase0["Phase 0: ROUTE — node_classify (✧ Sannin &amp; LangGraph StateGraph)<br/>• LangGraph.js Production Orchestrator<br/>• Per-Turn Budget Governor (8k default)<br/>• Node Guard &amp; Circuit Breaker"]
     Phase0 --> Phase1["Phase 1: EXPLORE (⚑ Genin, inside node_dispatch)<br/>• Read-only symbol discovery<br/>• Map blast radius &amp; dependencies<br/>• Structured report_from_agent payload"]
     Phase1 --> Phase2["Phase 2: PLAN — node_plan (◎ Kage)<br/>• Evaluate architecture &amp; trade-offs<br/>• Formulate contracted task checklist<br/>• Register tasks in sdlc_tasks"]
 
@@ -1113,7 +1115,8 @@ config:
 flowchart TD
     StartGraph([__start__]) --> EntryRouter{"entryRouter<br/>(state.resumeNode)"}
     EntryRouter -- "resumeNode in RESUMABLE_NODES" --> ResumeTarget["resume at allowlisted node"]
-    EntryRouter -- "unset / not allowlisted" --> ClassifyNode[node_classify]
+    EntryRouter -- "unset / not allowlisted" --> LangContractNode["Task Language Contract<br/>(pre-triage locale &amp; precedence resolution)"]
+    LangContractNode --> ClassifyNode[node_classify]
 
     ClassifyNode -- "isFastTrack" --> CompleteNode[node_complete]
     ClassifyNode -- "direct_subagent intent" --> DispatchNode[node_dispatch]

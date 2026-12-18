@@ -13,10 +13,12 @@ The Blue-Team Defender workflow is a comprehensive, non-invasive security audit 
    - **Static Analysis & Sanitization**: Verify parameterized queries, HTML encoding, boundary validation.
    - **Zero-Hidden-Errors & Suppression Audit**: Actively flag empty `catch` blocks, ignored/swallowed promise rejections, silenced logs or `stderr`, bypassed error checks, fake happy-path fallback returns, and suppressed build/test/runtime warnings (`high`/`critical` severity).
    - **Skill Guardian Perimeter**: Evaluate all local skills and scripts against `src/workflow/kage-reviewer/skill_guardian.ts`.
-   - **Supply Chain / CVE Audit**: Run package dependency audit to ensure 0 High / 0 Critical CVEs.
+   - **Supply Chain / CVE Audit**: Run package dependency audit to ensure 0 High / 0 Critical CVEs, and triage every hit via `akatsuki-skill/blue-team/cve-applicability-analysis` (`./blue-team/cve-applicability-analysis.md`).
+   - **Defensive Operations & Telemetry Review**: For broader posture, config, logging/detection, threat-hunting, incident response, ATT&CK mapping, and agentic CI supply-chain assessments, load `akatsuki-skill/blue-team/blue-team-operations` (`./blue-team/blue-team-operations.md`).
 
 3. **Classification & Evidence**:
    - Classify findings into Critical, High, Medium, Low with reproducible evidence.
+   - Keep observed evidence, scanner output, inferred risk, and unknowns/coverage limits strictly separated.
    - Provide concrete remediation patches for identified defects.
 
 4. **Structured Report**:

@@ -470,6 +470,35 @@ async function runDocsCurrencyChecks() {
     `Runtime-layout guard must catch stale claims and root launcher path (got ${inducedRuntimeHits.length}: ${inducedRuntimeHits.join('; ')})`
   );
 
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+  const noticeText = fs.readFileSync(path.join(ROOT_DIR, 'NOTICE'), 'utf8');
+  const docsReadmeText = fs.readFileSync(path.join(DOC_DIR, 'README.md'), 'utf8');
+  const manualText = fs.readFileSync(path.join(DOC_DIR, 'MANUAL.md'), 'utf8');
+  const qaChecklistText = fs.readFileSync(path.join(DOC_DIR, 'QA-TEST-CHECKLIST.md'), 'utf8');
+  const capMapText = fs.readFileSync(path.join(DOC_DIR, 'architecture', 'CAPABILITY-MAP.md'), 'utf8');
+  const toolManifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'src', 'mcp_tool_manifest.json'), 'utf8'));
+  const agentsYaml = fs.readFileSync(path.join(ROOT_DIR, 'src', 'templates', 'agents.yaml'), 'utf8');
+  const agentRoster = [...agentsYaml.matchAll(/^- name:\s*(\S+)/gm)].map((m) => m[1]);
+
+  assert.strictEqual(pkgJson.engines?.node, '>=24.0.0', 'package.json engines.node must remain >=24.0.0');
+  assert.ok(manualText.includes('>= 24.0.0'), 'docs/MANUAL.md must document Node.js >= 24.0.0');
+  assert.ok(capMapText.includes('engines.node >= 24.0.0'), 'docs/architecture/CAPABILITY-MAP.md must document engines.node >= 24.0.0');
+
+  const bundledDeps: string[] = Array.isArray(pkgJson.bundleDependencies) ? pkgJson.bundleDependencies : [];
+  assert.deepStrictEqual(bundledDeps, ['gpt-tokenizer'], 'package.json bundleDependencies contract drifted');
+  for (const dep of bundledDeps) {
+    assert.ok(noticeText.includes(dep), `NOTICE must attribute bundled dependency "${dep}"`);
+  }
+  assert.ok(pkgJson.scripts?.postinstall?.includes('postinstall_sanitize'), 'package.json postinstall must invoke postinstall_sanitize');
+  assert.ok(qaChecklistText.includes('postinstall_sanitize'), 'docs/QA-TEST-CHECKLIST.md must document Konoha postinstall_sanitize');
+  assert.ok(!/konoha-mcp`? ships no install-time lifecycle script/i.test(qaChecklistText), 'docs/QA-TEST-CHECKLIST.md must not deny scripts.postinstall');
+  assert.strictEqual(Array.isArray(toolManifest.tools) ? toolManifest.tools.length : 0, 60, 'Expected 60 canonical MCP tools in src/mcp_tool_manifest.json');
+  assert.strictEqual(agentRoster.length, 9, `Expected 9 agents in src/templates/agents.yaml, got ${agentRoster.length}`);
+  for (const agentName of agentRoster) {
+    assert.ok(archContent.toLowerCase().includes(agentName), `docs/ARCHITECTURE.md missing canonical agent "${agentName}"`);
+  }
+  assert.ok(docsReadmeText.includes(`The whole product for ${pkgJson.version}`), `docs/README.md manual row must match package.json version ${pkgJson.version}`);
+
   // Check active-doc broken paths last so synthetic & runtime-layout guards always execute first.
   const formattedMissing = activeScan.missing.map((m: { file: string; line: number; refPath: string }) => `${m.file}:${m.line} -> ${m.refPath}`);
   assert.deepStrictEqual(

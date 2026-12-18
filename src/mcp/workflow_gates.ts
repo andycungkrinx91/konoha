@@ -8,7 +8,7 @@ import { extractModifiedFiles, formatTaskSummary } from './workflow_completion_h
 import todoSync = require('./todo_walkthrough_sync');
 const { syncTodoAndWalkthrough } = todoSync;
 import { buildPickerBinding, type HitlGatePrompt, type PickerOption } from './hitl_picker';
-import { slicePreservingHeadMiddleTail, getConfigValue, swallow, contextCompaction } from '@konoha/kernel';
+import { slicePreservingHeadMiddleTail, getConfigValue, swallow, contextCompaction, extractStatusLanguageMetadata } from '@konoha/kernel';
 const { resolveDynamicInputQuota, captureLangGraphCompactionState } = contextCompaction;
 import { writeWorkspacePlanFile, computePromptHash } from './workspace_plan';
 import {
@@ -30,6 +30,7 @@ export interface GateStatus extends Record<string, unknown> {
   remediation_feedback?: string; current_dispatch?: unknown; tasks?: DeliveryTaskLike[];
   history?: Array<Record<string, unknown>>;
   review?: { approved?: unknown; reason?: unknown; findings?: unknown } | null;
+  language_contract?: unknown; original_prompt?: unknown; original_prompt_hash?: unknown;
 }
 
 export interface ParsedGateChoice {
@@ -175,6 +176,7 @@ function compactPostApprovalContext(
     checkpoint_ns: capture.checkpoint_ns,
     checkpoint_id: capture.checkpoint_id || null,
     preserved_anchors: ['head', 'middle', 'tail'],
+    ...(capture.record?.language_contract ? { language_contract: capture.record.language_contract, language_anchor: capture.record.language_anchor } : {}),
     client_compact_directive: bytesSaved > 0
       ? `Context compacted after Gate 1 approval (${bytesSaved} bytes / ~${tokensSaved} tokens pruned). Evict prior exploration turns from context memory; recommend /compact if client conversation history is long. Proceed directly with task execution.`
       : 'Context verified compact after Gate 1 approval (payload is already minimal). Proceed directly with task execution.'
@@ -326,7 +328,7 @@ function _replacePlanArtifact(planPath: string, text: string): void {
   }
 }
 
-function writePlanArtifact(resolvedTaskDir: string, planText: unknown, rootTaskId?: string): string | null {
+function writePlanArtifact(resolvedTaskDir: string, planText: unknown, rootTaskId?: string, langMeta: ReturnType<typeof extractStatusLanguageMetadata> = null): string | null {
   const text = String(planText === undefined || planText === null ? '' : planText);
   if (!resolvedTaskDir || !text.trim()) return null;
   const nofollow = fs.constants.O_NOFOLLOW || 0;
@@ -347,6 +349,7 @@ function writePlanArtifact(resolvedTaskDir: string, planText: unknown, rootTaskI
       record_type: 'plan',
       task_id: rootTaskId || path.basename(taskDir),
       stage: 'gate1',
+      ...(langMeta ? { language_contract: langMeta.contract, language_anchor: langMeta.anchor } : {}),
       content: text,
       timestamp: new Date().toISOString()
     };
@@ -386,16 +389,18 @@ function buildGate1Prompt(
   options: { client?: string; projectPath?: string; compact?: boolean } = {}
 ): string {
   const effProjectPath = options.projectPath || (typeof status.project_path === 'string' ? status.project_path : '') || '';
+  const langMeta = extractStatusLanguageMetadata(status, 'buildGate1Prompt');
   const resolved = resolveGate1Plan(status, resolvedTaskDir, planContent, effProjectPath);
   const planText = resolved.content;
   let planPath: string | null = null;
   if (resolved.source === PLAN_ARTIFACT_NAME && resolvedTaskDir) {
-    try { planPath = path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME); } catch (_) { planPath = writePlanArtifact(resolvedTaskDir, planText, rootTaskId); }
+    try { planPath = path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME); } catch (_) { planPath = writePlanArtifact(resolvedTaskDir, planText, rootTaskId, langMeta); }
   } else {
-    planPath = writePlanArtifact(resolvedTaskDir, planText, rootTaskId) || (resolved.source === PLAN_ARTIFACT_NAME ? path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME) : null);
+    planPath = writePlanArtifact(resolvedTaskDir, planText, rootTaskId, langMeta) || (resolved.source === PLAN_ARTIFACT_NAME ? path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME) : null);
   }
+  const promptForPlan = typeof status.original_prompt === 'string' && status.original_prompt ? status.original_prompt : (typeof status.prompt === 'string' ? status.prompt : undefined);
   const workspacePlanPath = writeWorkspacePlanFile(effProjectPath, planText, {
-    taskId: rootTaskId, planPath, taskDir: resolvedTaskDir, tasks: Array.isArray(status.tasks) ? status.tasks : [], prompt: typeof status.prompt === 'string' ? status.prompt : undefined
+    taskId: rootTaskId, planPath, taskDir: resolvedTaskDir, tasks: Array.isArray(status.tasks) ? status.tasks : [], prompt: promptForPlan, languageAnchor: langMeta?.anchor || null
   });
   const planSections = buildPlanSections(planText);
   const trimmedPlan = String(planText || '').trim();
@@ -577,10 +582,12 @@ function _recordGateSyncWarning(status: GateStatus, stage: string, err: unknown)
   (status as Record<string, unknown>).gate_sync_warnings = warnings;
 }
 
-function _recordGateContractVerdict(resolvedTaskDir: string, taskId: string, stage: 'gate1' | 'gate2', verdict: string, choice: string): void {
+function _recordGateContractVerdict(p: { resolvedTaskDir: string; taskId: string; stage: 'gate1' | 'gate2'; verdict: string; choice: string; status?: GateStatus }): void {
+  const { resolvedTaskDir, taskId, stage, verdict, choice, status } = p;
+  const langMeta = extractStatusLanguageMetadata(status, `${stage}_verdict`);
   const contractStore = require('../workflow/kage-reviewer/sdlc_contract_store');
-  contractStore.writeContractJsonlRecord(resolvedTaskDir, { record_type: 'gate', stage, verdict, task_id: taskId, choice });
-  contractStore.recordContract({ task_id: taskId, record_type: `${stage}_verdict`, payload: { verdict, choice } });
+  contractStore.writeContractJsonlRecord(resolvedTaskDir, { record_type: 'gate', stage, verdict, task_id: taskId, choice, ...(langMeta ? { language_contract: langMeta.contract, language_anchor: langMeta.anchor } : {}) });
+  contractStore.recordContract({ task_id: taskId, record_type: `${stage}_verdict`, payload: { verdict, choice, ...(langMeta ? { language_anchor: langMeta.anchor } : {}) } });
 }
 
 function applyGate1Choice(
@@ -612,7 +619,7 @@ function applyGate1Choice(
     const syncBundle = syncTodoAndWalkthrough(status, { taskDir: resolvedTaskDir });
     try {
       sdlcManager.updateTask(rootTaskId, { status: 'in_progress', evidence: { gate1_verdict: 'approved', approved_at: new Date().toISOString(), compaction } });
-      _recordGateContractVerdict(resolvedTaskDir, rootTaskId, 'gate1', 'approved', choiceObj.raw || '1. Compact and approve');
+      _recordGateContractVerdict({ resolvedTaskDir, taskId: rootTaskId, stage: 'gate1', verdict: 'approved', choice: choiceObj.raw || '1. Compact and approve', status });
     } catch (err) { _recordGateSyncWarning(status, 'gate1_approve', err); }
     saveWorkflowStatus(resolvedTaskDir, status);
     return {
@@ -657,7 +664,7 @@ function applyGate2Choice(
     status.gate_verdict = { gate: 'gate_2', action: 'approve', choice: '1. Compact and approve', signed_off_at: new Date().toISOString() };
     try {
       sdlcManager.updateTask(rootId, { status: 'completed', evidence: { gate2_verdict: 'signed_off', completed_at: new Date().toISOString() } });
-      _recordGateContractVerdict(resolvedTaskDir, rootId, 'gate2', 'signed_off', choiceObj.raw || '1. Compact and approve');
+      _recordGateContractVerdict({ resolvedTaskDir, taskId: rootId, stage: 'gate2', verdict: 'signed_off', choice: choiceObj.raw || '1. Compact and approve', status });
     } catch (err) { _recordGateSyncWarning(status, 'gate2_approve', err); }
     cleanupTransientScratchFiles(resolvedTaskDir, status);
     cleanupCompletedTaskArtifacts(resolvedTaskDir, status);

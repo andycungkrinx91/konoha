@@ -32,6 +32,12 @@ const { getDb, registerDbCloseListener } = require('../../db');
 const { normalizeTokenBudget } = require('./token_guard');
 const { wrapGuardedNode } = require('./node_guard');
 const {
+  buildLanguageStateFields,
+  enforceOrInitializeTaskLanguageContract,
+  extractExplicitLanguageOption
+} = require('../language_contract_boundary') as typeof import('../language_contract_boundary');
+const workflowCommonMod = require('../workflow_common') as typeof import('../workflow_common');
+const {
   setSliceExecutor,
   getSliceExecutor,
   clearSliceExecutor,
@@ -348,12 +354,16 @@ function formatGraphOutput(graphRes: any): any { // graphRes: dynamic LangGraph 
   );
 
   const workflowStatus = graphRes.status && typeof graphRes.status === 'object' ? graphRes.status : null;
+  const languageContract = graphRes.languageContract || (workflowStatus && (workflowStatus as Record<string, unknown>).language_contract) || undefined;
+  const originalPromptHash = graphRes.originalPromptHash || (workflowStatus && (workflowStatus as Record<string, unknown>).original_prompt_hash) || undefined;
   const status = resultPayload.status || (isPaused ? 'paused_budget_exceeded' : (isError ? 'error' : (isComplete ? 'completed' : (graphRes.status?.phase || graphRes.phase || 'in_progress'))));
 
   return {
     ...graphRes,
     status,
     workflow_status: workflowStatus,
+    ...(languageContract ? { language_contract: languageContract } : {}),
+    ...(originalPromptHash ? { original_prompt_hash: originalPromptHash } : {}),
     resume_node: resumeNode,
     next_action: nextAction,
     workflow_complete: isComplete,
@@ -382,13 +392,49 @@ async function runKonohaGraph(input: GraphStateInput, options: GraphOptions = {}
 
   const turnIndex = await resolveTurnIndex(graph, config, threadId);
 
+  let snapshotValues: Record<string, unknown> | null = null;
+  try {
+    const snap = await graph.getState(config);
+    if (snap && snap.values && typeof snap.values === 'object') {
+      snapshotValues = snap.values as Record<string, unknown>;
+    }
+  } catch (err) {
+    process.stderr.write(`[langgraph] getState pre-check for ${threadId}: ${err instanceof Error ? err.message : String(err)}\n`);
+  }
+
+  const diskStatus = taskDir ? (workflowCommonMod.loadWorkflowStatus(taskDir) as Record<string, unknown>) : null;
   const { resumeNode: _stripResume, sliceExecutor: _stripExecutor, subagentSpawner: _stripSpawner, ...restInput } = input || {};
   void _stripResume;
   void _stripExecutor;
   void _stripSpawner;
 
+  const explicitLang = extractExplicitLanguageOption(restInput);
+  const boundaryState = snapshotValues?.languageContract
+    ? snapshotValues
+    : (restInput.languageContract || restInput.originalPromptHash || restInput.originalPrompt ? restInput : null);
+  if (snapshotValues?.languageContract && (restInput.languageContract || restInput.originalPromptHash || restInput.originalPrompt)) {
+    enforceOrInitializeTaskLanguageContract({
+      status: diskStatus,
+      state: restInput,
+      incomingPrompt: typeof restInput.prompt === 'string' ? restInput.prompt : undefined,
+      explicitLanguage: explicitLang,
+      contextLabel: 'runKonohaGraph:incoming',
+      allowAutoInit: false
+    });
+  }
+  const hasPromptInput = typeof restInput.prompt === 'string' && restInput.prompt.length > 0;
+  const langCtx = enforceOrInitializeTaskLanguageContract({
+    status: diskStatus,
+    state: boundaryState,
+    incomingPrompt: hasPromptInput ? String(restInput.prompt) : undefined,
+    explicitLanguage: explicitLang,
+    contextLabel: 'runKonohaGraph',
+    allowAutoInit: hasPromptInput || Boolean(diskStatus?.original_prompt || diskStatus?.prompt)
+  });
+
   const invokeInput = {
     ...restInput,
+    ...(langCtx ? buildLanguageStateFields(langCtx) : {}),
     taskDir: taskDir || restInput.taskDir || '',
     threadId,
     turnTokensUsed: 0,

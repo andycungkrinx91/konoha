@@ -37,10 +37,102 @@ function _markStatusSteersDelivered(status: Record<string, any>, delivered: Arra
   }
 }
 
+function _finalizeParallelDispatch(params: {
+  state: DispatchState;
+  status: Record<string, any>;
+  parsed: Array<Record<string, any>>;
+  taskDir: string;
+  client: string;
+  projectPath: string;
+  langFields: Record<string, unknown>;
+  languageAnchor?: string;
+}): unknown {
+  const { state, status, parsed, taskDir, client, projectPath, langFields, languageAnchor } = params;
+  const parallelDispatches: Array<Record<string, any>> = parsed.map((d) => {
+    const assignedAgent = d.agent || status.assigned_agent;
+    const skills = d.skills || status.routed_skills || status.skills || [];
+    const steerCtx = consumeAdvisorSteerContext(taskDir, assignedAgent, { taskId: d.task_id, workflowStatus: status });
+    _markStatusSteersDelivered(status, steerCtx.pending);
+    const taskPrompt = [d.task || state.prompt || '', formatBriefBlock(status.brief), steerCtx.block]
+      .filter(Boolean)
+      .join('\n\n');
+    const spawnDirective = buildSpawnDirective({
+      client,
+      agent: assignedAgent,
+      skills,
+      projectPath: d.worktree_path || projectPath,
+      prompt: taskPrompt,
+      taskDir: taskDir || undefined,
+      languageAnchor,
+      worktree: d.worktree_path ? { worktree_path: d.worktree_path, branch: d.branch, base_sha: d.base_sha } : null
+    });
+    return {
+      ...d,
+      skills,
+      turn_budget: state.tokenBudget || 8192,
+      spawn_directive: spawnDirective,
+      // The MCP runner prepares a directive; it never starts the child.
+      spawn_state: 'directive_only',
+      advisor_steers: steerCtx.pending.length > 0 ? steerCtx.pending : undefined,
+      todo: {
+        id: d.task_id,
+        task: d.task,
+        agent: assignedAgent,
+        worktree_path: d.worktree_path || undefined,
+        branch: d.branch || undefined
+      }
+    };
+  });
+  const parallelDirective = buildParallelSpawnDirective({
+    client,
+    projectPath,
+    taskDir: taskDir || undefined,
+    languageAnchor,
+    dispatches: parallelDispatches
+  });
+  const todoSync = syncTodoAndWalkthrough(status, { client, taskDir });
+  if (taskDir) saveWorkflowStatus(taskDir, status);
+  const batchEnvelope = {
+    status: 'parallel_ready',
+    phase: 'execute',
+    parallel_group: status.active_parallel_group || 'parallel_group_1',
+    parallel_dispatches: parallelDispatches,
+    parallel_spawn_directive: parallelDirective,
+    advisor_supervisor: status.advisor_supervisor,
+    todos: todoSync.todos,
+    walkthrough_steps: todoSync.walkthrough_steps,
+    client_todo_directive: todoSync.client_todo_directive,
+    turn_budget: state.tokenBudget || 8192,
+    task_dir: taskDir
+  };
+  const payload = {
+    status,
+    ...langFields,
+    phase: 'execute',
+    todos: todoSync.todos,
+    walkthrough_steps: todoSync.walkthrough_steps,
+    client_todo_directive: todoSync.client_todo_directive,
+    result: batchEnvelope,
+  };
+  return finalizeNodeResult(state, payload, 'node_execute', {
+    source: {
+      status: batchEnvelope.status,
+      phase: batchEnvelope.phase,
+      parallel_group: batchEnvelope.parallel_group,
+      task_ids: parallelDispatches.map((d) => d.task_id),
+      turn_budget: batchEnvelope.turn_budget
+    }
+  });
+}
+
 async function dispatchNode(state: DispatchState): Promise<unknown> {
   const taskDir = state.taskDir || '';
   if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
   const status = resolveWorkflowNodeStatus(taskDir, state.status, { tasks: state.todos || [] });
+  const { buildLanguageStateFields, enforceOrInitializeTaskLanguageContract } = require('../../language_contract_boundary') as typeof import('../../language_contract_boundary');
+  const langCtx = enforceOrInitializeTaskLanguageContract({ status, state, contextLabel: 'dispatchNode', allowAutoInit: true });
+  const langFields = buildLanguageStateFields(langCtx);
+  const languageAnchor = langCtx ? langCtx.anchor : undefined;
   if (!status.brief && taskDir) {
     try {
       const disk = require('../../workflow_common').loadWorkflowStatus(taskDir) as Record<string, unknown>;
@@ -62,6 +154,7 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
     if (taskDir) saveWorkflowStatus(taskDir, status);
     const payload = {
       status,
+      ...langFields,
       phase: nextPhase,
     };
     return finalizeNodeResult(state, payload, 'node_execute', { source: { phase: nextPhase } });
@@ -83,78 +176,7 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
   const projectPath = status.project_path || (typeof getWorkspaceRoot === 'function' ? getWorkspaceRoot() : null) || process.cwd();
 
   if (Array.isArray(parsed)) {
-    const parallelDispatches = parsed.map((d) => {
-      const assignedAgent = d.agent || status.assigned_agent;
-      const skills = d.skills || status.routed_skills || status.skills || [];
-      const steerCtx = consumeAdvisorSteerContext(taskDir, assignedAgent, { taskId: d.task_id, workflowStatus: status });
-      _markStatusSteersDelivered(status, steerCtx.pending);
-      const taskPrompt = [d.task || state.prompt || '', formatBriefBlock(status.brief), steerCtx.block]
-        .filter(Boolean)
-        .join('\n\n');
-      const spawnDirective = buildSpawnDirective({
-        client,
-        agent: assignedAgent,
-        skills,
-        projectPath: d.worktree_path || projectPath,
-        prompt: taskPrompt,
-        taskDir: taskDir || undefined,
-        worktree: d.worktree_path ? { worktree_path: d.worktree_path, branch: d.branch, base_sha: d.base_sha } : null
-      });
-      return {
-        ...d,
-        skills,
-        turn_budget: state.tokenBudget || 8192,
-        spawn_directive: spawnDirective,
-        // The MCP runner prepares a directive; it never starts the child.
-        spawn_state: 'directive_only',
-        advisor_steers: steerCtx.pending.length > 0 ? steerCtx.pending : undefined,
-        todo: {
-          id: d.task_id,
-          task: d.task,
-          agent: assignedAgent,
-          worktree_path: d.worktree_path || undefined,
-          branch: d.branch || undefined
-        }
-      };
-    });
-    const parallelDirective = buildParallelSpawnDirective({
-      client,
-      projectPath,
-      taskDir: taskDir || undefined,
-      dispatches: parallelDispatches
-    });
-    const todoSync = syncTodoAndWalkthrough(status, { client, taskDir });
-    if (taskDir) saveWorkflowStatus(taskDir, status);
-    const batchEnvelope = {
-      status: 'parallel_ready',
-      phase: 'execute',
-      parallel_group: status.active_parallel_group || 'parallel_group_1',
-      parallel_dispatches: parallelDispatches,
-      parallel_spawn_directive: parallelDirective,
-      advisor_supervisor: status.advisor_supervisor,
-      todos: todoSync.todos,
-      walkthrough_steps: todoSync.walkthrough_steps,
-      client_todo_directive: todoSync.client_todo_directive,
-      turn_budget: state.tokenBudget || 8192,
-      task_dir: taskDir
-    };
-    const payload = {
-      status,
-      phase: 'execute',
-      todos: todoSync.todos,
-      walkthrough_steps: todoSync.walkthrough_steps,
-      client_todo_directive: todoSync.client_todo_directive,
-      result: batchEnvelope,
-    };
-    return finalizeNodeResult(state, payload, 'node_execute', {
-      source: {
-        status: batchEnvelope.status,
-        phase: batchEnvelope.phase,
-        parallel_group: batchEnvelope.parallel_group,
-        task_ids: parallelDispatches.map((d) => d.task_id),
-        turn_budget: batchEnvelope.turn_budget
-      }
-    });
+    return _finalizeParallelDispatch({ state, status, parsed, taskDir, client, projectPath, langFields, languageAnchor });
   }
 
   if (parsed && typeof parsed === 'object') {
@@ -173,6 +195,7 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
       projectPath: parsed.worktree_path || projectPath,
       prompt: taskPrompt,
       taskDir: taskDir || undefined,
+      languageAnchor,
       worktree: parsed.worktree_path ? { worktree_path: parsed.worktree_path, branch: parsed.branch, base_sha: parsed.base_sha } : null
     });
     parsed.spawn_state = 'directive_only';
@@ -191,6 +214,7 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
   if (taskDir) saveWorkflowStatus(taskDir, status);
   const payload = {
     status,
+    ...langFields,
     phase: parsed ? (parsed.phase || targetPhase) : (status.phase || 'review'),
     todos: todoSync.todos,
     walkthrough_steps: todoSync.walkthrough_steps,

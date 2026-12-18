@@ -319,6 +319,17 @@ Skill ini TIDAK menggantikan skill individual — ia **mengoordinasikan** mereka
 
 ### Peta Skill yang Diorkestrasi
 
+```text
+PRODUCTION-READY HARDENER (Orkestrator Utama — 7 Fase)
+├─ FASE 1: Arsitektur & Kualitas Kode (scalability-clean-code, fullstack-expert, app-analyzer-optimizer, monorepo-architect, dependency-upgrade-migrator, anti-slop, typescript-expert)
+├─ FASE 2: Pengerasan Frontend (senior-frontend, design-system-architect, tailwind-expert, form-validation-expert, state-management-expert, ui-ux-pro-max, hig, global-a11y-i18n-expert)
+├─ FASE 3: Backend & Layanan AI (js-backend-expert, go-programming-expert, python-programming-expert, rust-programming-expert, database-orm-expert, cron-scheduler-expert, async-queue-temporal-expert, mcp-server-architect)
+├─ FASE 4: Pengerasan Keamanan (supabase-security-expert, firebase-security-expert, authentication-identity-expert, zero-trust-secret-vault, rate-limit-abuse-prevention, secure-fuzz-testing)
+├─ FASE 5: Testing & QA (e2e-testing-expert, browser-automation-expert, error-resilience-expert, logging-error-tracking-expert, coderabbit)
+├─ FASE 6: Performa & GEO/SEO (seo, seo-geo, seo-aeo-landing-page-writer, performance-web-vitals, app-analyzer-optimizer)
+└─ FASE 7: DevOps & Deployment (ci-cd-devops-architect, cloud-hosting-expert, data-telemetry-expert, session-memory-manager, prd-architect)
+```
+
 | Fase | Skill yang Digunakan | Fokus Utama |
 |------|---------------------|-------------|
 | 1. Arsitektur & Kualitas Kode | `scalability-clean-code`, `fullstack-expert`, `app-analyzer-optimizer`, `monorepo-architect`, `dependency-upgrade-migrator`, `anti-slop`, `typescript-expert` | SOLID, DRY, Clean Architecture, RFC 9457 errors, pembersihan AI slop, strict TS |
@@ -433,6 +444,17 @@ python scripts/production_readiness_scanner.py /path/to/project --run-tsc --run-
 ```
 
 ---
+
+### Format Laporan Kesiapan Produksi
+
+```markdown
+# Laporan Kesiapan Produksi
+## Ringkasan Eksekutif — Skor keseluruhan (0-100) dengan grade (A/B/C/D/F)
+## Skor Fase — 1..7 (Skor, Isu Kritis, Peringatan)
+## 🔴 Isu Kritis (Wajib Diselesaikan Sebelum Produksi)
+## 🟡 Peringatan & 🔵 Rekomendasi
+## Rencana Remediasi Terurut Prioritas
+```
 
 ### Metodologi Penilaian
 

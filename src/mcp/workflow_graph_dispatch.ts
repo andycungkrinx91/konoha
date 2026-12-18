@@ -78,6 +78,7 @@ function _buildAwaitingHumanEnvelope(
 ): AnyRec {
   const resolvedClient = _validClient(graphInit.client, parsedSannin.client, wfStatus?.client);
   const briefSummary = _resolveBriefSummary(graphInit, wfStatus, gateEnvelope);
+  const langContract = graphInit.languageContract || wfStatus?.language_contract || parsedSannin.language_contract;
   let picker = gateEnvelope.picker;
   if (!picker && gateEnvelope.interactive_prompt && typeof gateEnvelope.interactive_prompt === 'object') {
     try {
@@ -107,6 +108,7 @@ function _buildAwaitingHumanEnvelope(
     akatsuki_gate: wfStatus?.akatsuki_gate || wfStatus?.akatsuki_final_gate,
     hitlPending: true,
     hitlStage: graphInit.hitlStage || null,
+    ...(langContract ? { language_contract: langContract } : {}),
     next_action: 'answer_hitl_gate',
     langgraph_checkpoint: checkpoint
   };
@@ -404,6 +406,7 @@ export async function dispatchWorkflowGraphAsync(toolName: string, args: AnyRec,
       choice: args.choice || args.gate_choice || args.gateChoice || args.hitl_choice || args.action,
       refinement: args.refinement || args.feedback || args.notes,
       client: resolvedClient,
+      language: args.language ?? args.explicitLanguage ?? args.explicit_language ?? args.lang,
       sessionId: (parsedSannin && parsedSannin.session_id) || sessId,
     };
     let graphInitRes = await sanninWorkflowInit(String(resolvedTaskDir), graphOptions);

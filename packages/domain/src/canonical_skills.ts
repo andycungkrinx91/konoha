@@ -2,7 +2,7 @@
  * src/canonical_skills.ts
  *
  * Authoritative single source of truth for:
- * 1. The 16 canonical top-level skills in Konoha.
+ * 1. The 17 canonical top-level skills in Konoha.
  * 2. Embedded reference skills (skills consolidated into references/*.md inside ninja skills).
  * 3. Pruning and protection invariants across all coding clients and database migrations.
  */

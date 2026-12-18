@@ -11,7 +11,7 @@
       "pinned_date": "2026-11-30T04:30:50Z",
       "license": "CC-BY-4.0 (content) / MIT (code)",
       "copyright": "Copyright (c) 2026 Sachin Sharma",
-      "reviewed_for_version": "2.2.37",
+      "reviewed_for_version": "2.2.38",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "CC BY 4.0",
@@ -68,7 +68,7 @@
       "pinned_date": "2026-11-29T20:19:58Z",
       "license": "MIT",
       "copyright": "miqdadbadjuber",
-      "reviewed_for_version": "2.2.37",
+      "reviewed_for_version": "2.2.38",
       "target_skill": "antislop",
       "required_attribution_terms": [],
       "target_paths": [
@@ -83,6 +83,217 @@
         "root anti-slop/audit-001-*.md Mode 2 folder creation in target codebases"
       ],
       "change_notice": "Bundled antislop skill suite synced via scripts/sync_skills.ts. Excluded Mode 2 root-repo anti-slop/audit-001-*.md directory writes per zero-root-pollution invariant. 2.2.33: reviewed upstream compare without auto-import; pinned_sha unchanged. 2.2.34: offline release bump for Issue #65 Code Intelligence isolation; pinned_sha unchanged. 2.2.35: checked upstream compare 6437589d..823aa67e (v4.1.1; no auto-import; pinned_sha unchanged) for Issue #66 / v2.2.35 release bump. 2.2.36: checked upstream compare 6437589d..823aa67e (v4.1.1; not auto-imported; pinned_sha unchanged) for Gate 1 stale PLAN.md fix, Issue #67, Issue #70, and v2.2.36 release bump."
+    },
+    {
+      "id": "j4flmao-agent-skills-threat-intel",
+      "repo": "j4flmao/agent-skills",
+      "url": "https://github.com/j4flmao/agent-skills",
+      "branch": "main",
+      "pinned_sha": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "pinned_date": "2026-11-17",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2026 j4flmao",
+      "adoption_mode": "adapted",
+      "reviewed_for_version": "2.2.38",
+      "target_skill": "akatsuki-skill",
+      "required_attribution_terms": [
+        "j4flmao/agent-skills",
+        "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+        "Copyright (c) 2026 j4flmao"
+      ],
+      "target_paths": [
+        "src/templates/skills/akatsuki-skill/references/blue-team/blue-team-operations.md"
+      ],
+      "excluded_upstream_items": [],
+      "change_notice": "Phase 4A/4B (#83): selective adaptation of threat-intel practices for blue-team-operations.md."
+    },
+    {
+      "id": "frankxai-motion-director",
+      "repo": "frankxai/awesome-motion-design-agent-skills",
+      "url": "https://github.com/frankxai/awesome-motion-design-agent-skills",
+      "branch": "main",
+      "pinned_sha": "f34fb2581199634686df6df53e3093fc92f53b95",
+      "pinned_date": "2026-12-07T19:31:10Z",
+      "license": "CC0-1.0",
+      "copyright": "frankxai",
+      "adoption_mode": "adapted",
+      "reviewed_for_version": "2.2.38",
+      "target_skill": "yamanaka-skill",
+      "required_attribution_terms": [
+        "frankxai/awesome-motion-design-agent-skills",
+        "f34fb2581199634686df6df53e3093fc92f53b95",
+        "CC0-1.0"
+      ],
+      "target_paths": [
+        "src/templates/skills/yamanaka-skill/references/motion-direction-and-storyboarding.md"
+      ],
+      "excluded_upstream_items": [],
+      "change_notice": "Phase 4A/4B (#83): selective adaptation of motion-director practices for motion-direction-and-storyboarding.md."
+    },
+    {
+      "id": "iart-ai-motion-design-skills",
+      "repo": "iart-ai/motion-design-skills",
+      "url": "https://github.com/iart-ai/motion-design-skills",
+      "branch": "main",
+      "pinned_sha": "1af52293e16d104cf95e2f56f8b13b73a1e5d476",
+      "pinned_date": "2026-12-08T16:11:09Z",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2026 iart.ai",
+      "adoption_mode": "adapted",
+      "reviewed_for_version": "2.2.38",
+      "target_skill": "yamanaka-skill",
+      "required_attribution_terms": [
+        "iart-ai/motion-design-skills",
+        "1af52293e16d104cf95e2f56f8b13b73a1e5d476",
+        "Copyright (c) 2026 iart.ai"
+      ],
+      "target_paths": [
+        "src/templates/skills/yamanaka-skill/references/motion-direction-and-storyboarding.md"
+      ],
+      "excluded_upstream_items": [],
+      "change_notice": "Phase 4A/4B (#83): selective adaptation of motion design timing, color, and composition guidance."
+    },
+    {
+      "id": "szilu-ux-designer-skill",
+      "repo": "szilu/ux-designer-skill",
+      "url": "https://github.com/szilu/ux-designer-skill",
+      "branch": "main",
+      "pinned_sha": "342ccb82d01fed36905f8083e97d1f690188acdc",
+      "pinned_date": "2026-11-15T19:35:24Z",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2026 Szilárd Hajba",
+      "adoption_mode": "adapted",
+      "reviewed_for_version": "2.2.38",
+      "target_skill": "jonin-skill",
+      "required_attribution_terms": [
+        "szilu/ux-designer-skill",
+        "342ccb82d01fed36905f8083e97d1f690188acdc",
+        "Copyright (c) 2026 Szilárd Hajba"
+      ],
+      "target_paths": [
+        "src/templates/skills/jonin-skill/references/ux-designer-workflow.md"
+      ],
+      "excluded_upstream_items": [],
+      "change_notice": "Phase 4A/4B (#83): selective adaptation of UX design workflow practices."
+    },
+    {
+      "id": "anthropics-skills-frontend-design",
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "branch": "main",
+      "pinned_sha": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "pinned_date": "2026-12-04T17:28:56Z",
+      "license": "Apache-2.0 (per-skill skills/frontend-design/LICENSE.txt; repo has no root LICENSE)",
+      "copyright": "Anthropic",
+      "adoption_mode": "adapted",
+      "reviewed_for_version": "2.2.38",
+      "target_skill": "jonin-skill",
+      "required_attribution_terms": [
+        "anthropics/skills",
+        "skills/frontend-design",
+        "c82f95bc9d46711013adb11f692bcd915f559ce0",
+        "Apache-2.0"
+      ],
+      "target_paths": [
+        "src/templates/skills/jonin-skill/references/ux-designer-workflow.md"
+      ],
+      "excluded_upstream_items": [
+        "skills/doc-coauthoring"
+      ],
+      "change_notice": "Phase 4A/4B (#83): selective adaptation of skills/frontend-design under per-skill Apache-2.0 license. skills/doc-coauthoring excluded (per-skill LICENSE.txt returned HTTP 404)."
+    },
+    {
+      "id": "magnus919-agent-skills-architecture",
+      "repo": "magnus919/agent-skills",
+      "url": "https://github.com/magnus919/agent-skills",
+      "branch": "main",
+      "pinned_sha": "61f5575c8b8b5958ea8347d93887aee7125a292b",
+      "pinned_date": "2026-12-17T13:14:23Z",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2026 Magnus Hedemark",
+      "adoption_mode": "adapted",
+      "reviewed_for_version": "2.2.38",
+      "target_skill": "kage-skill",
+      "required_attribution_terms": [
+        "Magnus Hedemark",
+        "magnus919/agent-skills",
+        "61f5575c8b8b5958ea8347d93887aee7125a292b"
+      ],
+      "target_paths": [
+        "src/templates/skills/kage-skill/references/architecture-analysis-and-adr.md"
+      ],
+      "excluded_upstream_items": [],
+      "change_notice": "Phase 4B (#83): selective adaptation of software-architecture, software-architecture-analysis, and adr-authoring."
+    },
+    {
+      "id": "riekelt-technical-writer",
+      "repo": "riekelt/technical-writer",
+      "url": "https://github.com/riekelt/technical-writer",
+      "branch": "main",
+      "pinned_sha": "d6c17be81adad54ee9b0fc90af54e3817846011d",
+      "pinned_date": "2026-12-01T06:15:49Z",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2026 riekelt",
+      "adoption_mode": "adapted",
+      "reviewed_for_version": "2.2.38",
+      "target_skill": "tokubetsu-jonin-skill",
+      "required_attribution_terms": [
+        "riekelt/technical-writer",
+        "Copyright (c) 2026 riekelt",
+        "d6c17be81adad54ee9b0fc90af54e3817846011d"
+      ],
+      "target_paths": [
+        "src/templates/skills/tokubetsu-jonin-skill/references/professional-writing-and-editing.md"
+      ],
+      "excluded_upstream_items": [],
+      "change_notice": "Phase 4B (#83): selective adaptation of engineering writing, editing, runbook, and postmortem practices."
+    },
+    {
+      "id": "anthropics-skills-internal-comms",
+      "repo": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "branch": "main",
+      "pinned_sha": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "pinned_date": "2026-12-04T17:28:56Z",
+      "license": "Apache-2.0 (per-skill skills/internal-comms/LICENSE.txt; repo has no root LICENSE)",
+      "copyright": "Anthropic",
+      "adoption_mode": "adapted",
+      "reviewed_for_version": "2.2.38",
+      "target_skill": "tokubetsu-jonin-skill",
+      "required_attribution_terms": [
+        "anthropics/skills",
+        "skills/internal-comms",
+        "c82f95bc9d46711013adb11f692bcd915f559ce0"
+      ],
+      "target_paths": [
+        "src/templates/skills/tokubetsu-jonin-skill/references/professional-writing-and-editing.md"
+      ],
+      "excluded_upstream_items": [
+        "skills/doc-coauthoring"
+      ],
+      "change_notice": "Phase 4B (#83): selective adaptation of skills/internal-comms under per-skill Apache-2.0 license. skills/doc-coauthoring excluded (per-skill LICENSE.txt returned HTTP 404)."
+    },
+    {
+      "id": "vercel-labs-react-best-practices",
+      "repo": "vercel-labs/agent-skills",
+      "url": "https://github.com/vercel-labs/agent-skills",
+      "branch": "main",
+      "pinned_sha": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "pinned_date": "2026-12-11T12:33:57Z",
+      "license": "MIT (declared in README.md and SKILL.md frontmatter; no root LICENSE file in repo — no further copying pending explicit LICENSE)",
+      "copyright": "Vercel Engineering",
+      "adoption_mode": "existing-adaptation-license-note",
+      "reviewed_for_version": "2.2.38",
+      "target_skill": "jonin-skill",
+      "required_attribution_terms": [
+        "vercel-labs/agent-skills",
+        "react-best-practices"
+      ],
+      "target_paths": [
+        "src/templates/skills/jonin-skill/references/react-performance.md"
+      ],
+      "excluded_upstream_items": [],
+      "change_notice": "Phase 4B (#83): existing adaptation documented with exact license posture; repo lacks a root LICENSE file, so no further copying is authorized until an explicit LICENSE is published."
     }
   ]
 }

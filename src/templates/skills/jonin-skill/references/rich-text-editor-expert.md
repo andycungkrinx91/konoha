@@ -176,3 +176,15 @@ Panduan ahli untuk mengintegrasikan editor rich text berkualitas produksi ke dal
 - Membangun fitur editing dokumen kolaboratif.
 - Membuat ekstensi editor kustom (mention, slash commands, embed).
 - Memilih antara Tiptap, Lexical, atau ProseMirror.
+
+### Panduan Pemilihan Editor & Pola Inti
+
+| Kriteria | Tiptap v2 | Lexical (Meta) | ProseMirror |
+|---|---|---|---|
+| Level Abstraksi | Tinggi | Menengah | Rendah |
+| Framework | React, Vue, vanilla | React (utama) | Vanilla JS |
+| Kolaborasi | Yjs bawaan | Plugin Yjs | Yjs via `prosemirror-collab` |
+| Terbaik Untuk | Mayoritas aplikasi, CMS | Aplikasi messaging skala besar | Editor kustom penuh |
+
+- **Pola Tiptap v2 & Lexical:** Gunakan `@tiptap/react` dengan `StarterKit.configure({ history: false })` saat memakai `Collaboration` (`Y.Doc`), `Extension.create` + `Suggestion` untuk slash commands, atau `@lexical/react` (`LexicalComposer`, `RichTextPlugin`, `HistoryPlugin`).
+- **Serialisasi & Checklist Produksi:** Simpan state sebagai JSON, sanitasi HTML dengan `DOMPurify`, gunakan presigned URL untuk upload gambar (bukan base64), sediakan toolbar responsif, serta terapkan autosave debounced `500ms`.

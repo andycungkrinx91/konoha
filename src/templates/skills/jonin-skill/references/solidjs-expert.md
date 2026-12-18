@@ -79,3 +79,12 @@ Panduan ahli SolidJS 2 dan SolidStart, framework reaktif fine-grained dengan ove
 ### Kondisi Pemicu
 - Membangun aplikasi dengan SolidJS atau SolidStart.
 - Memilih SolidJS untuk UI interaktif yang kritis performa.
+- Membandingkan SolidJS vs React untuk proyek baru.
+- Memahami pola reaktivitas fine-grained.
+
+### Inti Reaktivitas SolidJS
+- **Primitif Inti (`solid-js`):** Gunakan `createSignal` untuk state reaktif, `createMemo` untuk nilai turunan efisien, `createEffect` untuk efek samping, dan `createResource` untuk pengambilan data asinkron.
+- **Alur Kontrol Deklaratif:** Gunakan komponen `<For>` dan `<Show>` (serta `classList`) untuk rendering daftar dan kondisional yang presisi tanpa re-render komponen penuh (lihat contoh lengkap `TodoApp` pada bagian English).
+
+### Orkestrasi & Integrasi
+- `performance-web-vitals`, `tailwind-expert`, `state-management-expert`, `typescript-expert`.

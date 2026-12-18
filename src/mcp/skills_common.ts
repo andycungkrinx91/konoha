@@ -15,6 +15,7 @@ const skillAuthz = loadWorkspacePackage<typeof SkillAuthzApi>('@konoha/domain/sk
 const { PROJECT_SKILL_SUBDIRS } = loadWorkspacePackage<typeof ProjectSkillIndexerApi>('@konoha/domain/project_skill_indexer', 'domain');
 import type KernelApi = require('@konoha/kernel');
 type Database = KernelApi.SqliteDatabase;
+const { selectBilingualSkillSection } = contextBudget as typeof KernelApi;
 
 type SdlcManagerMod = typeof import('../workflow/kage-reviewer/sdlc_manager');
 
@@ -312,17 +313,19 @@ function _extractDigestHeader(content: string, normName: string): { headerLine: 
 export function compileSkillDigest(
   content: unknown,
   normName: string,
-  maxBytes: number
+  maxBytes: number,
+  targetLang: KernelApi.SupportedTaskLanguage = 'en'
 ): { text: string; truncated: boolean; remainingSections: string[] } {
   if (!content || typeof content !== 'string') {
     return { text: '', truncated: false, remainingSections: [] };
   }
-  if (Buffer.byteLength(content, 'utf8') <= maxBytes) {
-    return { text: content, truncated: false, remainingSections: [] };
+  const scoped = selectBilingualSkillSection(content, targetLang).content;
+  if (Buffer.byteLength(scoped, 'utf8') <= maxBytes) {
+    return { text: scoped, truncated: false, remainingSections: [] };
   }
 
   const isDiscipline = isDisciplineSkillName(normName);
-  const { headerLine, body } = _extractDigestHeader(content, normName);
+  const { headerLine, body } = _extractDigestHeader(scoped, normName);
   const rawSections = body.split(/\n(?=#{1,3}\s)/).filter(Boolean);
   const allTitles = rawSections.map(extractSectionTitle).filter(Boolean);
 

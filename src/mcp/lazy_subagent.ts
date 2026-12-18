@@ -265,11 +265,15 @@ type BuildSpawnDirectiveInput = {
   home?: string;
   agentDir?: string;
   settingsPath?: string;
+  languageAnchor?: string | null;
 };
 
 function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
   const { client, agent, skills, projectPath, prompt, taskDir, worktreePath, worktree,
-    piSubagentSupported, home, agentDir, settingsPath } = input;
+    piSubagentSupported, home, agentDir, settingsPath, languageAnchor } = input;
+  const effPrompt = (languageAnchor && (!prompt || !prompt.includes(languageAnchor)))
+    ? `${languageAnchor}\n${prompt || ''}`.trim()
+    : prompt;
   const resolvedWt = worktreePath || (typeof worktree === 'string' ? worktree : worktree?.worktree_path) || null;
   const resolveOpts: SpawnOptions = {};
   if (typeof piSubagentSupported === 'boolean') resolveOpts.piSubagentSupported = piSubagentSupported;
@@ -279,7 +283,7 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
   const desc = resolveSpawnDescriptor(client, resolveOpts);
   const rawAgent = _safeAgentToken(agent);
   const targetAgent = rawAgent === 'sannin' ? 'kage' : rawAgent;
-  const taskArg = spawnTaskArg(prompt, resolvedWt);
+  const taskArg = spawnTaskArg(effPrompt, resolvedWt);
   const clientFlag = _cliFallbackClientFlag(desc.client);
   // `--execute` is what turns this into a real child process: without it the CLI
   // only prints another spawn directive, so a harness that cannot spawn natively
@@ -287,7 +291,7 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
   // by the parser, and the raw text is POSIX-quoted instead of reusing the
   // JSON-encoded taskArg, whose `$` and backticks a shell would expand.
   const cliExcerptBytes = desc && desc.generic ? SPAWN_TASK_EXCERPT_BYTES : CLI_FALLBACK_EXCERPT_BYTES;
-  const cliBase = `rtk konoha run-agent --agent ${targetAgent}${clientFlag} --task ${_cliTaskExcerpt(prompt, cliExcerptBytes)} --execute${resolvedWt ? ` --cwd ${_shellQuotePosix(resolvedWt)}` : ''}${taskDir ? ` --task-dir ${_shellQuotePosix(taskDir)} --auto-report` : ''}`;
+  const cliBase = `rtk konoha run-agent --agent ${targetAgent}${clientFlag} --task ${_cliTaskExcerpt(effPrompt, cliExcerptBytes)} --execute${resolvedWt ? ` --cwd ${_shellQuotePosix(resolvedWt)}` : ''}${taskDir ? ` --task-dir ${_shellQuotePosix(taskDir)} --auto-report` : ''}`;
 
   // Red skills are @akatsuki-only: a spawn for any other agent never carries them.
   const skillAuthz = require('@konoha/domain');
@@ -316,7 +320,7 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
         `Spawn \`${targetAgent}\` via CLI fallback: \`${cliBase}\`.`
       ].join('\n');
     }
-    const callStr = desc.args({ client, agent: targetAgent, skills: skillsForTarget, projectPath, prompt, taskArg, taskDir, worktreePath: resolvedWt });
+    const callStr = desc.args({ client, agent: targetAgent, skills: skillsForTarget, projectPath, prompt: effPrompt, taskArg, taskDir, worktreePath: resolvedWt });
     return [
       '## Spawn (mandatory)',
       `Spawn \`${targetAgent}\` via \`${callStr}\` (CLI fallback: \`${cliBase}\`).`
@@ -348,9 +352,10 @@ function buildParallelSpawnDirective(input: {
   home?: string;
   agentDir?: string;
   settingsPath?: string;
+  languageAnchor?: string | null;
 } = {}): string {
   const { client, dispatches = [], taskDir = null, projectPath = null,
-    piSubagentSupported, home, agentDir, settingsPath } = input;
+    piSubagentSupported, home, agentDir, settingsPath, languageAnchor } = input;
   if (!Array.isArray(dispatches) || dispatches.length === 0) return '';
   const validDispatches = dispatches.filter((d) => {
     const ag = _normalizeSubagentName(d.agent || d.name || '');
@@ -391,7 +396,8 @@ function buildParallelSpawnDirective(input: {
 
   const lines: string[] = [
     '## Parallel Spawn Wave (mandatory concurrent execution)',
-    `Launch all ${validDispatches.length} independent worker subagents CONCURRENTLY (do NOT run them sequentially; @sannin acts strictly as router):`
+    `Launch all ${validDispatches.length} independent worker subagents CONCURRENTLY (do NOT run them sequentially; @sannin acts strictly as router):`,
+    ...(languageAnchor ? [`- Language Contract: ${languageAnchor}`] : [])
   ];
 
   for (const d of validDispatches) {

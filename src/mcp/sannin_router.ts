@@ -1,7 +1,7 @@
 'use strict';
 
 import type SoulMod = require('@konoha/domain');
-import { sliceBytesPreservingHeadMiddleTail, swallow } from '@konoha/kernel';
+import { formatLanguageContractAnchor, isValidLanguageContractAnchor, sliceBytesPreservingHeadMiddleTail, swallow, assertValidTaskLanguageContract } from '@konoha/kernel';
 
 type AnyRec = Record<string, unknown>;
 
@@ -307,6 +307,8 @@ interface EnvelopePrep {
   blocked: string[];
   soul: string;
   recall: string[];
+  languageContract?: unknown;
+  languageAnchor?: string;
 }
 
 interface DelegationEnvelopeInput {
@@ -314,9 +316,11 @@ interface DelegationEnvelopeInput {
   projectPath?: string | null;
   prompt?: string | null;
   routedSkills?: string[] | null;
+  languageContract?: unknown;
+  languageAnchor?: string | null;
 }
 
-function _prepareDelegationEnvelope({ agentName = '', projectPath = null, prompt = '', routedSkills = [] }: DelegationEnvelopeInput = {}): EnvelopePrep {
+function _prepareDelegationEnvelope({ agentName = '', projectPath = null, prompt = '', routedSkills = [], languageContract, languageAnchor }: DelegationEnvelopeInput = {}): EnvelopePrep {
   const resolvedAgentName = agentName || '';
   const resolvedProjectPath = projectPath ?? undefined;
   const rawSkills = Array.isArray(routedSkills) ? routedSkills : [];
@@ -347,12 +351,29 @@ function _prepareDelegationEnvelope({ agentName = '', projectPath = null, prompt
   const droppedSkills = permitted.filter((s) => !skills.includes(s));
   const soulSnippet = buildSoulSnippet(resolvedAgentName, resolvedProjectPath ?? null);
   const recall = buildRecallSnippet(resolvedAgentName, resolvedProjectPath ?? null, prompt || '');
-  return { agentName: resolvedAgentName, skills, droppedSkills, blocked, soul: soulSnippet, recall };
+  let validatedContract: unknown = undefined;
+  let resolvedAnchor = '';
+  if (languageContract !== undefined && languageContract !== null) {
+    const valid = assertValidTaskLanguageContract(languageContract, undefined, 'sannin_router');
+    validatedContract = valid;
+    resolvedAnchor = formatLanguageContractAnchor(valid);
+  } else if (languageAnchor !== undefined && languageAnchor !== null && String(languageAnchor).trim()) {
+    if (!isValidLanguageContractAnchor(languageAnchor)) {
+      throw new Error('[sannin_router] Invalid unanchored languageAnchor format');
+    }
+    resolvedAnchor = languageAnchor.trim();
+  }
+  return {
+    agentName: resolvedAgentName, skills, droppedSkills, blocked, soul: soulSnippet, recall,
+    ...(validatedContract ? { languageContract: validatedContract } : {}),
+    ...(resolvedAnchor ? { languageAnchor: resolvedAnchor } : {})
+  };
 }
 
 function _finalizeDelegationEnvelope(prep: EnvelopePrep, codeIntelBlock: CodeIntelRetrieved | null): AnyRec {
   const lines: string[] = [];
   lines.push(`### Delegation Envelope for \`${prep.agentName}\``);
+  if (prep.languageAnchor) lines.push(`- Language Contract: ${prep.languageAnchor}`);
   lines.push(`- Bound skills (${prep.skills.length}/${MAX_ENVELOPE_SKILLS}): ${prep.skills.length > 0 ? prep.skills.map((s) => `\`${s}\``).join(', ') : 'soul-bound defaults only'}`);
   if (prep.droppedSkills.length > 0) {
     lines.push(`- On-demand skills (load with \`konoha.use_skills\` only if needed): ${prep.droppedSkills.map((s) => `\`${s}\``).join(', ')}`);
@@ -375,6 +396,8 @@ function _finalizeDelegationEnvelope(prep: EnvelopePrep, codeIntelBlock: CodeInt
     blocked_skills: prep.blocked,
     soul: prep.soul || null,
     recall: prep.recall,
+    ...(prep.languageContract ? { language_contract: prep.languageContract } : {}),
+    ...(prep.languageAnchor ? { language_anchor: prep.languageAnchor } : {}),
     ...(codeIntelBlock ? { code_intel: codeIntelBlock } : {}),
     text: lines.join('\n')
   };

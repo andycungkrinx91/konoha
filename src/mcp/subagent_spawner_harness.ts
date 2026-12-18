@@ -374,6 +374,19 @@ export function extractStructuredSpawnError(stdout: string, stderr: string): str
 
 export function serializeSpawnContext(context: unknown, maxLen = 300): string {
   if (context === null || context === undefined) return '';
+  let langAnchor = '';
+  if (typeof context === 'object' && !Array.isArray(context)) {
+    const rec = context as Record<string, unknown>;
+    const { extractStatusLanguageMetadata, isValidLanguageContractAnchor } = require('@konoha/kernel') as typeof import('@konoha/kernel');
+    const meta = extractStatusLanguageMetadata(rec, 'serializeSpawnContext');
+    if (meta) langAnchor = meta.anchor;
+    else if (rec.language_anchor !== undefined && rec.language_anchor !== null && String(rec.language_anchor).trim()) {
+      if (!isValidLanguageContractAnchor(rec.language_anchor)) {
+        throw new Error('[serializeSpawnContext] Invalid unanchored language_anchor format');
+      }
+      langAnchor = rec.language_anchor.trim();
+    }
+  }
   let raw = '';
   if (typeof context === 'string') {
     raw = context.trim();
@@ -385,7 +398,11 @@ export function serializeSpawnContext(context: unknown, maxLen = 300): string {
       raw = String(context);
     }
   }
-  if (raw.length <= maxLen) return raw;
+  if (raw.length <= maxLen) return langAnchor && !raw.includes(langAnchor) && (langAnchor.length + 1 + raw.length <= maxLen) ? `${langAnchor} ${raw}` : raw;
+  if (langAnchor && langAnchor.length + 12 <= maxLen) {
+    const budgetForBody = maxLen - langAnchor.length - 1;
+    return `${langAnchor} ${slicePreservingHeadMiddleTail(raw, budgetForBody, { markerLabel: 'spawn-ctx' })}`.slice(0, maxLen);
+  }
   return slicePreservingHeadMiddleTail(raw, maxLen, { markerLabel: 'spawn-ctx' });
 }
 

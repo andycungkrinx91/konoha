@@ -67,7 +67,7 @@ konoha init --client=all
 
 | Mode | Command | Notes |
 |:---|:---|:---|
-| **Persistent global install** | `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user` then `npm i -g konoha-mcp@latest` (or one-shot `npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest`) | Konoha itself ships no install-time lifecycle script, while npm 11+ gates transitive `onnxruntime-node` and `protobufjs` unless permitted; nothing is written under `$HOME` during install. Runtime setup is explicit: `konoha init --yes` |
+| **Persistent global install** | `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user` then `npm i -g konoha-mcp@latest` (or one-shot `npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest`) | `package.json#scripts.postinstall` invokes Konoha's trusted, zero-network `dist/src/postinstall_sanitize.js` (`playwright-core` Windows `.ps1` cleanup) when present, while npm 11+ gates transitive `onnxruntime-node` and `protobufjs` scripts unless permitted; custom installers (`scripts/install.sh`, `scripts/install.ps1`) run `postinstall_sanitize` directly when `--ignore-scripts` or pnpm v10+ skips it (#79). Runtime setup is explicit: `konoha init --yes` |
 | **In-place upgrade** | `konoha upgrade --yes` | Aborts with `Upgrade aborted: no package manager could install konoha-mcp@<v>.` and exit `1` when every installer fails |
 | **Ephemeral execution** | `npm exec --yes --package=konoha-mcp@latest -- konoha init --yes` | No persistent install; still writes `~/.konoha` runtime state when `init` runs |
 

@@ -199,3 +199,17 @@ Panduan ahli untuk membangun website berperforma tinggi dan berfokus konten deng
 - Memilih antara Astro dan Next.js untuk proyek konten.
 - Mengimplementasikan partial hydration atau Islands Architecture.
 - Membuat situs dokumentasi atau landing page yang dioptimalkan untuk performa.
+
+### Konsep Inti & Panduan Keputusan
+
+| Kriteria | Astro 5 | Next.js 15 |
+|---|---|---|
+| Fokus Utama | Situs konten & SEO | Aplikasi full-stack interaktif |
+| JS Default | `0 KB` | Runtime React |
+| Rendering | Static-first + opt-in SSR | SSR-first + opt-in static |
+| Multi-framework | ✅ React, Vue, Svelte, Solid | React saja |
+| Content Collections | ✅ Bawaan, type-safe (`z.object`) | Manual dengan MDX |
+
+- **Setup & Content Collections:** Buat proyek dengan `npm create astro@latest -- --template blog --typescript strict` dan integrasikan via `npx astro add tailwind react mdx sitemap`. Definisikan skema koleksi di `src/content/config.ts` (`defineCollection`) dan render via `getCollection()`.
+- **Islands & View Transitions:** Gunakan direktif hidrasi parsial (`client:visible`, `client:load`, `client:idle`, `client:media`), `<ViewTransitions />` (`transition:persist`, `transition:animate="slide"`), serta `server:defer` untuk Server Islands.
+- **Checklist Produksi:** Aktifkan `@astrojs/sitemap`, optimasi gambar `astro:assets`, rendering hybrid, dan adapter deploy (Vercel, Cloudflare, Node).

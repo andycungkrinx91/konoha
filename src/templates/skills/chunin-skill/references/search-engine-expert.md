@@ -85,6 +85,21 @@ const results = await client.collections('products').documents().search({
 Panduan ahli untuk mengimplementasikan pencarian full-text di aplikasi web. Mencakup Typesense, Meilisearch, Elasticsearch, pencarian berfaset, autocomplete, dan optimasi relevansi.
 
 ### Kondisi Pemicu
-- Mengimplementasikan fungsionalitas pencarian di luar query SQL LIKE.
+- Mengimplementasikan fungsionalitas pencarian di luar query SQL `LIKE`.
 - Membangun fitur autocomplete atau search-as-you-type.
 - Memilih mesin pencarian untuk aplikasi.
+- Mengimplementasikan pencarian berfaset untuk filter produk e-commerce.
+
+### Pemilihan Mesin Pencarian
+
+| Mesin | Kecepatan | Setup | Toleransi Typo | Faset | Terbaik Untuk |
+|---|---|---|---|---|---|
+| `Typesense` | ★★★★★ | Mudah | ✅ Bawaan | ✅ | Aplikasi kecil–menengah |
+| `Meilisearch` | ★★★★★ | Mudah | ✅ Bawaan | ✅ | Pengalaman developer |
+| `Elasticsearch` | ★★★★ | Kompleks | Plugin | ✅ | Enterprise, analitik |
+| `Algolia` | ★★★★★ | SaaS | ✅ Bawaan | ✅ | Integrasi cepat |
+
+- Gunakan `Typesense` / `Meilisearch` untuk pencarian toleran-typo dengan facet filter (`filter_by`, `facet_by`, `sort_by`); lihat contoh konfigurasi `TYPESENSE_API_KEY` pada bagian English.
+
+### Orkestrasi & Integrasi
+- `database-orm-expert`, `vector-db-rag-expert`, `performance-web-vitals`, `ecommerce-expert`.

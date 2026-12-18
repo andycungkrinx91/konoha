@@ -5,7 +5,8 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { getAdvisorAgentDefinition, isResidentSupervisorAgent, sliceBytesPreservingHeadMiddleTail, slicePreservingHeadMiddleTail, getActiveClient, getWorkspaceRoot, swallow } from '@konoha/kernel';
+import { getAdvisorAgentDefinition, isResidentSupervisorAgent, sliceBytesPreservingHeadMiddleTail, slicePreservingHeadMiddleTail, getActiveClient, getWorkspaceRoot, selectBilingualSkillSection, swallow, type SupportedTaskLanguage } from '@konoha/kernel';
+import { enforceOrInitializeTaskLanguageContract, extractExplicitLanguageOption, type ResolvedBoundaryLanguageContext } from './language_contract_boundary';
 import { formatProjectContext as _formatProjectContext, loadBaseProjectContext as _loadBaseProjectContext } from './project_context_prompt';
 import { REMEDIATION_INVARIANT } from './remediation_contract';
 
@@ -18,14 +19,14 @@ interface ParsedTaskOptions {
   tasteDials: Record<string, number | undefined> | null; projectPath: string | null; taskDir: string | null;
   sessionId: string | null; flowHash: string | null; taskId: string | null; client: string | null;
   worktree: string | { worktree_path?: string } | null; isChildWorker?: boolean;
-  observedInputTokens?: unknown; agentInputTokenQuota?: unknown; piSubagentSupported?: boolean; retrievalOptions?: Record<string, unknown>;
+  observedInputTokens?: unknown; agentInputTokenQuota?: unknown; piSubagentSupported?: boolean; retrievalOptions?: Record<string, unknown>; explicitLanguage?: string | null; languageContract?: unknown;
 }
 interface AgentDbMetadata { title: string; purpose: string; agentConstraints: string; personaInstructions: string; skillsList: string[]; assignedModel: string; }
 interface PreparedAgentRun {
   earlyReturn?: string; agentName: string; opts: ParsedTaskOptions; dbAgentName: string; spawnClient: string;
   resolvedProjPath: string; resolvedSessionId: string; sdlcConfig: AnyRec; effTaskDir: string;
   steerCtx: { block?: string; pending: unknown[] }; meta: AgentDbMetadata; skillsList: string[];
-  instructions: string; skillsContent: string[]; soulBehaviorBlock: string; sharedRows: unknown[]; tasteSkillBlock: string; docDesignBlock: string;
+  instructions: string; skillsContent: string[]; soulBehaviorBlock: string; sharedRows: unknown[]; tasteSkillBlock: string; docDesignBlock: string; langCtx?: ResolvedBoundaryLanguageContext | null;
 }
 interface ClientDetectionModule {
   detectActiveClient: () => string; resolveFirstSpawnClient: (c: StrOpt[], f?: string) => string;
@@ -295,7 +296,7 @@ function _buildTokubetsuDocBlock(): string {
   );
 }
 
-function _loadSkillsContent(skillsList: string[], agentName: string): string[] {
+function _loadSkillsContent(skillsList: string[], agentName: string, targetLang: SupportedTaskLanguage = 'en'): string[] {
   if (!Array.isArray(skillsList) || skillsList.length === 0) return [];
   let skillConn: DbConnection | null = null;
   const skillsContent: string[] = [];
@@ -311,7 +312,8 @@ function _loadSkillsContent(skillsList: string[], agentName: string): string[] {
       if (!authorizeSkillAccess({ skillName: resolved, tags: lookupSkillTags(skillConn, resolved), agentName }).authorized) continue;
       const row = queryStmt.get(resolved) as { content?: string; type?: string } | undefined;
       if (!row?.content) continue;
-      const body = row.content.trim().replace(/^---[\s\S]*?---\s*/, '').trim() || row.content.trim();
+      const langBody = selectBilingualSkillSection(row.content.trim(), targetLang).content;
+      const body = langBody.replace(/^---[\s\S]*?---\s*/, '').trim() || langBody.trim();
       const preview = body.substring(0, 320).trim() + (body.length > 320 ? '... (Call konoha.get_skill)' : '');
       skillsContent.push(`### ${row.type === 'skill' ? 'Skill' : 'Reference'}: ${resolved}\n\n${preview}`);
     }
@@ -332,7 +334,7 @@ function _unsupportedSpawnError(raw: string): AnyRec | null {
 
 function _resolveSpawnDirective(params: {
   isChildWorker: boolean; client: string; agent: string; skills: string[];
-  projectPath: string; prompt: string; worktreePath?: string; worktree?: unknown; piSubagentSupported?: boolean;
+  projectPath: string; prompt: string; worktreePath?: string; worktree?: unknown; piSubagentSupported?: boolean; languageAnchor?: string | null;
 }): { spawnDirective?: string; spawnError?: AnyRec } {
   if (params.isChildWorker) return { spawnDirective: undefined, spawnError: undefined };
   const raw = buildSpawnDirective({
@@ -458,7 +460,8 @@ function _parseTaskOptions(task: unknown, context: unknown, constraints: unknown
         : (typeof opts.pi_subagent_supported === 'boolean' ? opts.pi_subagent_supported : undefined),
       retrievalOptions: (opts.retrievalOptions && typeof opts.retrievalOptions === 'object'
         ? opts.retrievalOptions
-        : (opts.retrieval_options && typeof opts.retrieval_options === 'object' ? opts.retrieval_options : undefined)) as Record<string, unknown> | undefined
+        : (opts.retrieval_options && typeof opts.retrieval_options === 'object' ? opts.retrieval_options : undefined)) as Record<string, unknown> | undefined,
+      explicitLanguage: extractExplicitLanguageOption(opts), languageContract: opts.languageContract
     };
   }
   return {
@@ -568,6 +571,9 @@ export function _prepareAgentRun(
   let instructions = _buildTaskInstructions(opts, dorResult);
   const dbAgentName = (agentName.startsWith('mcp_') ? agentName.substring(4) : agentName).replace(/_/g, '-');
   const effTaskDir = getResolvedTaskDir(opts.taskDir, resolvedProjPath, resolvedSessionId);
+  const explicitSt = opts.taskDir && fs.existsSync(path.join(effTaskDir, 'status.json')) ? loadWorkflowStatus(effTaskDir) : null;
+  const langCtx = enforceOrInitializeTaskLanguageContract({ status: explicitSt as AnyRec | null, state: opts.languageContract ? { languageContract: opts.languageContract, explicitLanguage: opts.explicitLanguage } : undefined, incomingPrompt: typeof opts.task === 'string' ? opts.task : undefined, explicitLanguage: opts.explicitLanguage, contextLabel: '_prepareAgentRun', allowAutoInit: true });
+  if (langCtx) instructions = `Language Contract: ${langCtx.anchor}\n\n${instructions}`;
   const steerCtx = consumeAdvisorSteerContext(effTaskDir, dbAgentName, { taskId: opts.taskId || null });
   if (steerCtx.block) instructions = `${steerCtx.block}\n\n${instructions}`;
   const sharedRows = readSharedContext({ taskId: resolveTaskId({ taskDir: effTaskDir }), excludeAgent: dbAgentName, projectPath: resolvedProjPath, sessionId: resolvedSessionId });
@@ -593,8 +599,8 @@ export function _prepareAgentRun(
     if (soulInfo?.behavior_directive) soulBehaviorBlock = `${soulInfo.behavior_directive}\n`;
   } catch (err) { swallow(err, 'memory_subagent_runner:getSoul'); }
   return {
-    agentName, opts, dbAgentName, spawnClient, resolvedProjPath, resolvedSessionId, sdlcConfig, effTaskDir, steerCtx, meta, skillsList,
-    instructions, skillsContent: _loadSkillsContent(skillsList, agentName), soulBehaviorBlock, sharedRows,
+    agentName, opts, dbAgentName, spawnClient, resolvedProjPath, resolvedSessionId, sdlcConfig, effTaskDir, steerCtx, meta, skillsList, langCtx,
+    instructions, skillsContent: _loadSkillsContent(skillsList, agentName, langCtx?.contract.response_language || 'en'), soulBehaviorBlock, sharedRows,
     tasteSkillBlock: dbAgentName === 'jonin' ? _buildTasteSkillBlock(opts.tasteDials) : '',
     docDesignBlock: dbAgentName.includes('tokubetsu') ? _buildTokubetsuDocBlock() : ''
   };
@@ -637,7 +643,7 @@ export function _finalizeAgentRun(p: PreparedAgentRun, projectContextBlock: stri
     isChildWorker, client: p.spawnClient, agent: p.dbAgentName, skills: p.skillsList,
     projectPath: resolvedWorktreePath || p.resolvedProjPath, prompt: typeof p.opts.task === 'string' ? p.opts.task : '',
     worktreePath: resolvedWorktreePath,
-    worktree: p.opts.worktree, piSubagentSupported: p.opts.piSubagentSupported
+    worktree: p.opts.worktree, piSubagentSupported: p.opts.piSubagentSupported, languageAnchor: p.langCtx?.anchor || null
   });
   if (spawnError && spawnError.code === 'SKILL_AUTHORIZATION_DENIED') {
     return JSON.stringify({ status: 'blocked', phase: 'skill_authorization', agent: p.dbAgentName, ...spawnError });
@@ -662,6 +668,7 @@ export function _finalizeAgentRun(p: PreparedAgentRun, projectContextBlock: stri
     mandatory_next_step: p.dbAgentName === 'kage' ? 'delivery' : 'kage_review', flow_hash: p.opts.flowHash || undefined,
     project_path: p.resolvedProjPath, session_id: p.resolvedSessionId, task_dir: p.effTaskDir, worktree_path: resolvedWorktreePath,
     spawn_directive: spawnDirective, spawn_error: spawnError, pre_report_ui_gate: preReportUiGate,
+    ...(p.langCtx ? { language_contract: p.langCtx.contract, language_anchor: p.langCtx.anchor } : {}),
     advisor_steers_delivered: p.steerCtx.pending.length > 0 ? p.steerCtx.pending : undefined,
     todos: compactTodos, walkthrough_steps: compactWalkthrough,
     client_todo_directive: compactDirective, quota_compaction: quotaCheck, instructions: finalInstruction

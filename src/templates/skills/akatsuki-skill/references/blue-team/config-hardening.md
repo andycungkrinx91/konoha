@@ -22,8 +22,9 @@ The Secure Configuration and Hardening Audit workflow evaluates container config
 # 1. Verify loopback port binding
 node -e "const net = require('net'); /* verify local listeners */"
 
-# 2. Run security baseline checks
-node tests/test_security_baseline.ts
+# 2. Run security hardening and Akatsuki centralization checks
+node tests/test_security_hardening.ts
+node tests/test_akatsuki_security_centralization.ts
 ```
 
 ## Fail-Closed Notes

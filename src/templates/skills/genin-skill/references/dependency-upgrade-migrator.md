@@ -293,6 +293,20 @@ Aktifkan skill ini ketika:
 - Menulis atau menjalankan codemod untuk migrasi API.
 - Membersihkan dependency tree dan menghapus paket yang tidak digunakan.
 
+### Matriks Strategi Upgrade & Prosedur Inti
+
+| Jenis Upgrade | Risiko | Strategi | Tool |
+|---|---|---|---|
+| **Patch** (`1.0.x`) | 🟢 Rendah | Auto-merge setelah test lulus | Renovate, Dependabot |
+| **Minor** (`1.x.0`) | 🟡 Sedang | Auto-merge dengan review manual | Renovate + test suite |
+| **Major** (`x.0.0`) | 🔴 Tinggi | Review manual, branch terpisah, codemod | `taze`, `jscodeshift` |
+| **Keamanan** (apa saja) | 🔴 Kritis | Upgrade segera, hotfix | `pnpm audit`, `pnpm patch` |
+
+- **Checklist Pra-Upgrade:** Jalankan `pnpm audit` / `npm audit`, pastikan baseline test lulus, buat branch khusus, periksa peer dependency dan changelog, serta cadangkan `pnpm-lock.yaml`.
+- **Otomasi & Codemod:** Gunakan `npx taze major` / `npx taze minor -w` / `npx ncu`, Renovate (`renovate.json`), dan `npx jscodeshift` (misal migrasi `forwardRef`, React 18→19 `useActionState` / `use()`, Next.js 14→15 async `params`/`fetch`, Tailwind v3→v4 `@theme`).
+- **Pembersihan & Katalog Monorepo:** Jalankan `pnpm patch`, `pnpm overrides`, `npx depcheck`, `pnpm dedupe`, dan `pnpm why` serta selaraskan versi via `pnpm-workspace.yaml` `catalog:`.
+- **Hindari:** Jangan upgrade semua dependensi mayor sekaligus, jangan jalankan `npm audit fix --force` tanpa review, dan selalu komit `pnpm-lock.yaml`.
+
 ### Integrasi dengan Skill Lain
 
 - `monorepo-architect` — pnpm catalogs, penyelarasan dependensi workspace

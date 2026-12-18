@@ -6,6 +6,7 @@ import workflowCommon = require('../../workflow_common');
 import sdlcManager = require('../../../workflow/kage-reviewer/sdlc_manager');
 import budget = require('../budget');
 import todoSyncMod = require('../../todo_walkthrough_sync');
+import { buildLanguageStateFields, enforceOrInitializeTaskLanguageContract } from '../../language_contract_boundary';
 
 export interface CompleteNodeState {
   taskDir?: string;
@@ -23,6 +24,8 @@ export interface CompleteNodeState {
 export async function completeNode(state: CompleteNodeState): Promise<Record<string, unknown>> {
   const taskDir = state.taskDir || '';
   const status: Record<string, unknown> = workflowCommon.loadWorkflowStatus(taskDir) || state.status || {};
+  const langCtx = enforceOrInitializeTaskLanguageContract({ status, state, contextLabel: 'completeNode', allowAutoInit: true });
+  const langFields = buildLanguageStateFields(langCtx);
   const statusTaskId = typeof status.task_id === 'string' ? status.task_id : '';
   const rootId = statusTaskId || path.basename(taskDir) || process.env.KONOHA_TASK_ID || state.threadId;
 
@@ -69,6 +72,7 @@ export async function completeNode(state: CompleteNodeState): Promise<Record<str
     ...(confidence !== undefined ? { confidence } : {}),
     ...(aiSlopFindings !== undefined ? { ai_slop_findings: aiSlopFindings } : {}),
     ...(akatsukiGate !== undefined ? { akatsuki_gate: akatsukiGate } : {}),
+    ...(langCtx ? { language_contract: langCtx.contract, original_prompt_hash: langCtx.originalPromptHash } : {}),
     tokens_used: state.tokensUsed || 0,
     turn_tokens_used: state.turnTokensUsed || 0,
     remediation_cycles: state.remediationCount,
@@ -81,6 +85,7 @@ export async function completeNode(state: CompleteNodeState): Promise<Record<str
 
   const payload = {
     status,
+    ...langFields,
     phase: 'done',
     ...(confidence !== undefined ? { confidence } : {}),
     ...(akatsukiGate !== undefined ? { akatsuki_gate: akatsukiGate } : {}),

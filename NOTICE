@@ -8,13 +8,21 @@ Konoha is licensed under the MIT License. The full license text is in the LICENS
 Bundled third-party components
 --------------------------------------------------------------------------
 
-Konoha bundles no third-party packages in its published tarball: `package.json`
-declares no `bundleDependencies`, so every dependency is installed by the
-package manager from its own published tarball and is not redistributed here.
+Konoha bundles exactly one third-party package in its published tarball via
+`bundleDependencies` in `package.json`:
+
+  gpt-tokenizer 4.1.0 (https://github.com/niieani/gpt-tokenizer)
+  License: MIT
+  Copyright (c) 2023-2024 Bazyli Brzoska
+
+`gpt-tokenizer` is bundled from the patched workspace dependency
+(`patches/gpt-tokenizer@4.1.0.patch`, which deletes `src/scraper/*`) so npm,
+pnpm, and npx/npm-exec consumers never pull the unpatched `src/scraper/` tree.
+No other third-party package is bundled or redistributed inside the tarball.
 
 Since v2.2.27 the document engines write OOXML natively (`node:zlib` + XML), so
-`pptxgenjs`, `xlsx-populate`, `jszip`, and their bundled Apache-2.0 closure
-(`adler-32`, `cfb`, `crc-32`) no longer ship inside the tarball.
+`pptxgenjs`, `xlsx-populate`, `jszip`, and their previously bundled Apache-2.0
+closure (`adler-32`, `cfb`, `crc-32`) no longer ship inside the tarball.
 
 --------------------------------------------------------------------------
 Runtime dependencies

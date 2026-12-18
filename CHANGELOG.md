@@ -1,3 +1,30 @@
+## [2.2.38] - 2026-12-18
+
+### Added
+
+- **Language governance, bilingual skill normalization & zero-LLM Task Language Contract (Fixes #78) (`packages/kernel/src/task_language_contract.ts`, `src/mcp/language_contract_boundary.ts`, `src/mcp/langgraph/**`, `src/mcp/skills_retrieval.ts`, `scripts/audit_skill_languages.ts`, `docs/SKILL-LANGUAGE-POLICY.md`, `tests/test_skill_language_policy.ts`, `tests/test_task_language_contract.ts`)**:
+  - Audited and normalized bilingual skill corpus structure across `src/templates/skills/**` (`698` files classified: `168` English-only canonical, `119` structured bilingual, `0` unstructured, `0` partial, `213` non-prose, `198` external/vendored) and published `docs/SKILL-LANGUAGE-POLICY.md`.
+  - Added deterministic, zero-LLM `TaskLanguageContract` resolution at ingress with immutable `original_prompt` + SHA-256 hash, explicit preference precedence, checkpoint/state propagation across triage/Brief/Plan/Gate 1/TODO/dispatch/execution/remediation/review/Gate 2/compaction, fail-closed tamper/drift guards, and bilingual EN/ID skill section selection with parity checks.
+- **Five specialist skill-pack upgrades & pinned upstream provenance (Fixes #83) (`src/templates/skills/{akatsuki,yamanaka,jonin,kage,tokubetsu-jonin}-skill/**`, `scripts/upstream_skills_manifest.json`, `scripts/check_upstream_skills.ts`, `docs/ADDING-SKILLS.md`, `README.md`, `tests/test_upstream_skills_manifest.ts`)**:
+  - Upgraded `@akatsuki` (Blue Team operations + CVE applicability analysis), `@yamanaka` (motion direction, storyboarding, shot composition — zero Blender/Remotion), `@jonin` (UX designer workflows, `motion/react`, Phosphor/attribution fixes), `@kage` (cross-domain solution architecture + ADR workflow), and `@tokubetsu-jonin` (technical writing and editing with native Node.js writer references).
+  - Pinned `11` upstream skill sources (`30` verified files) with full 40-character commit SHAs and attribution terms in `scripts/upstream_skills_manifest.json`, refreshed `README.md` Credits, and expanded `docs/ADDING-SKILLS.md` across `skills.sh`, GitHub repos, Claude skill trees, Hermes directories, and bare skill folders.
+- **Repository-wide live documentation audit & source-linked checks (Fixes #84) (`NOTICE`, `docs/README.md`, `docs/QA-TEST-CHECKLIST.md`, `docs/MANUAL.md`, `docs/MANUAL.pdf`, `docs/SecurityCompliance/docs_audit_2.2.38_2026-12-18.md`, `tests/test_docs_currency_and_ai_detector.ts`, `tests/test_package_tarball_files.ts`)**:
+  - Added dated audit inventory `docs/SecurityCompliance/docs_audit_2.2.38_2026-12-18.md`, reconciled `NOTICE` and `tests/test_package_tarball_files.ts` with bundled `gpt-tokenizer@4.1.0` (`MIT`, Bazyli Brzoska), updated `docs/QA-TEST-CHECKLIST.md` lifecycle rows, reconciled live docs (`ALL-WORKFLOW-DIAGRAMS.md`, `ARCHITECTURE.md`, `SECURITY.md`, `SETUP-CLI.md`, `SETUP-MCP-CLIENTS.md`, `CANONICAL-CLI.md`, `CAPABILITY-MAP.md`, `TROUBLESHOOTING.md`, `YAMANAKA-2D-WORKFLOW.md`, `MANUAL.md`/`MANUAL.pdf`), and added deterministic source-linked assertions in `tests/test_docs_currency_and_ai_detector.ts`.
+
+### Fixed
+
+- **Custom installer dependency sanitization (Fixes #79) (`scripts/install.sh`, `scripts/install.ps1`, `src/postinstall_sanitize.ts`, `tests/test_custom_installer_sanitization.ts`, `tests/run_all.ts`)**:
+  - Invoked Konoha's trusted, zero-network `postinstall_sanitize` directly against the globally installed `konoha-mcp` package root across POSIX and Windows installers when `--ignore-scripts` or pnpm v10+ skips `postinstall`, with CLI arg support, `.pnpm`/virtual-store/`pnpm v11+ links` discovery, and `pnpm_config_*` env vars for `pnpm >= 12` compatibility.
+- **Global-install packaging regression test for bundled `gpt-tokenizer` (Fixes #80) (`tests/test_global_install.ts`, `docs/QA-TEST-CHECKLIST.md`)**:
+  - Asserted `gpt-tokenizer` as the sole bundled root package in the `pnpm pack` tarball with `gpt-tokenizer/src/scraper/` absent and retired OOXML packages excluded, isolated `npm_config_cache`, set `ONNXRUNTIME_NODE_INSTALL=skip`, and updated the current QA checklist bundle row.
+- **Per-pipeline ONNX Execution Provider observability (Fixes #82) (`packages/kernel/src/vector_pipeline.ts`, `packages/kernel/src/index.ts`, `bin/commands/doctor_runtime.ts`, `tests/test_onnx_provider_selection.ts`)**:
+  - Tracked `embed` and `rerank` Execution Provider selections, attempts, and fallbacks independently (with `pipeline` attribution and `selected: 'mixed'` when divergent), cleared stale state on dispose/reset, and surfaced per-pipeline status in `konoha doctor`.
+
+### Changed
+
+- **Version bump (`2.2.37` -> `2.2.38`)**:
+  - Bumped `package.json`, `apps/web/package.json`, managed docs/templates, `scripts/upstream_skills_manifest.json` (`reviewed_for_version: "2.2.38"`), and regenerated `docs/MANUAL.pdf`.
+
 ## [2.2.37] - 2026-12-16
 
 ### Added

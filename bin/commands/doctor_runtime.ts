@@ -407,17 +407,84 @@ function testServerMcpSmoke(context: DoctorContext): void {
   context.markError();
 }
 
+interface DoctorEpFallbackEntry {
+  pipeline?: string;
+  device?: string;
+  stage?: string;
+  error?: string;
+}
+
+interface DoctorPipelineEpState {
+  selected?: string | null;
+  attempted?: string[];
+  fallbackReasons?: DoctorEpFallbackEntry[];
+}
+
+interface DoctorOnnxRuntimeStatus {
+  semanticStatus?: string;
+  executionProvider?: {
+    selected?: string | null;
+    attempted?: string[];
+    fallbackReasons?: DoctorEpFallbackEntry[];
+    embed?: DoctorPipelineEpState | null;
+    rerank?: DoctorPipelineEpState | null;
+  } | null;
+  reason?: string;
+}
+
+function _formatPipelineFallbackNote(fallbacks: readonly DoctorEpFallbackEntry[]): string {
+  if (fallbacks.length === 0) return '';
+  const items = fallbacks.map((f) => `${f.device || 'unknown'}:${f.stage || 'init'}`);
+  return ` (fallback: ${items.join(', ')})`;
+}
+
+function _collectPipelineFallbacks(
+  pipeline: 'embed' | 'rerank',
+  epState: DoctorPipelineEpState | null | undefined,
+  sharedFallbacks: readonly DoctorEpFallbackEntry[]
+): DoctorEpFallbackEntry[] {
+  if (epState && Array.isArray(epState.fallbackReasons)) {
+    return epState.fallbackReasons;
+  }
+  return sharedFallbacks.filter((entry) => entry.pipeline === pipeline);
+}
+
+function formatOnnxComputeModeDetail(status: DoctorOnnxRuntimeStatus): string {
+  const semanticStatus = status.semanticStatus || 'unknown';
+  const reasonSuffix = status.reason ? ` (${status.reason})` : '';
+  const ep = status.executionProvider;
+  const sharedFallbacks = Array.isArray(ep?.fallbackReasons) ? ep.fallbackReasons : [];
+  const embedSel = ep?.embed?.selected ?? null;
+  const rerankSel = ep?.rerank?.selected ?? null;
+  const embedFallbacks = _collectPipelineFallbacks('embed', ep?.embed, sharedFallbacks);
+  const rerankFallbacks = _collectPipelineFallbacks('rerank', ep?.rerank, sharedFallbacks);
+  const hasPerPipelineDetail = Boolean(ep?.embed || ep?.rerank);
+  const hasFallbacks = embedFallbacks.length > 0 || rerankFallbacks.length > 0 || sharedFallbacks.length > 0;
+
+  if (!hasPerPipelineDetail) {
+    const provider = ep?.selected || 'cpu (lazy runtime selection)';
+    const fallbackNote = _formatPipelineFallbackNote(sharedFallbacks);
+    return `semantic=${semanticStatus}, executionProvider=${provider}${fallbackNote}${reasonSuffix}`;
+  }
+
+  if (!embedSel && !rerankSel && !ep?.selected && !hasFallbacks) {
+    return `semantic=${semanticStatus}, executionProvider=cpu (lazy runtime selection)${reasonSuffix}`;
+  }
+
+  if (embedSel && embedSel === rerankSel && !hasFallbacks) {
+    return `semantic=${semanticStatus}, executionProvider=${embedSel}${reasonSuffix}`;
+  }
+
+  const provider = ep?.selected || (embedSel && rerankSel ? (embedSel === rerankSel ? embedSel : 'mixed') : (embedSel ?? rerankSel)) || 'none';
+  const embedLabel = `embed=${embedSel ?? 'lazy'}${_formatPipelineFallbackNote(embedFallbacks)}`;
+  const rerankLabel = `rerank=${rerankSel ?? 'lazy'}${_formatPipelineFallbackNote(rerankFallbacks)}`;
+  return `semantic=${semanticStatus}, executionProvider=${provider} [${embedLabel}, ${rerankLabel}]${reasonSuffix}`;
+}
+
 function checkOnnxComputeMode(context: DoctorContext): void {
   try {
-    const status = getRuntimeStatus() as {
-      semanticStatus?: string;
-      executionProvider?: { selected?: string | null } | null;
-      reason?: string;
-    };
-    const provider = status.executionProvider?.selected || 'cpu (lazy runtime selection)';
-    const semanticStatus = status.semanticStatus || 'unknown';
-    const detail = `semantic=${semanticStatus}, executionProvider=${provider}${status.reason ? ` (${status.reason})` : ''}`;
-    context.record('ONNX Compute Mode', 'HEALTHY', detail);
+    const status = getRuntimeStatus() as DoctorOnnxRuntimeStatus;
+    context.record('ONNX Compute Mode', 'HEALTHY', formatOnnxComputeModeDetail(status));
   } catch (err) {
     context.record('ONNX Compute Mode', 'WARN', `Runtime status check skipped: ${messageOf(err)}`);
   }
@@ -489,4 +556,4 @@ function restoreAnbu(context: DoctorContext): void {
   }
 }
 
-export { checkAndRepairFile, checkAndRepairRuntimeFiles, repairFileToolsSubsystem, purgeInvalidRuntimeMirrors, cleanCyberPack, restoreAnbu };
+export { checkAndRepairFile, checkAndRepairRuntimeFiles, repairFileToolsSubsystem, purgeInvalidRuntimeMirrors, cleanCyberPack, restoreAnbu, checkOnnxComputeMode, formatOnnxComputeModeDetail };

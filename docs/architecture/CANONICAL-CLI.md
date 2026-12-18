@@ -1,6 +1,6 @@
 # Konoha Canonical CLI Specification
 
-**Document Version:** 1.7.0 (Konoha v2.2.37)  
+**Document Version:** 1.7.0 (Konoha v2.2.38)  
 **Date:** 2026-11-16  
 **Status:** Authoritative CLI Command Reference
 
@@ -216,7 +216,7 @@ Three install modes, never blurred:
 
 | Mode | Invocation | Effect |
 |---|---|---|
-| Persistent global install | `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user` then `npm i -g konoha-mcp@latest` (or one-shot `npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest`, or `npm install -g ./konoha-mcp-<version>.tgz` for a packed tarball) | Permits transitive `onnxruntime-node`/`protobufjs` scripts on npm 11+, then installs the CLI. `konoha-mcp` itself ships no install-time lifecycle script, and runtime setup happens on the next `konoha init --yes` (or `konoha upgrade` on an existing tree). |
+| Persistent global install | `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user` then `npm i -g konoha-mcp@latest` (or one-shot `npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest`, or `npm install -g ./konoha-mcp-<version>.tgz` for a packed tarball) | Permits transitive `onnxruntime-node`/`protobufjs` scripts on npm 11+, then installs the CLI. `package.json#scripts.postinstall` runs Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core` Windows `.ps1` cleanup) when present; custom installers (`scripts/install.sh`, `scripts/install.ps1`) invoke it directly when lifecycle scripts are skipped (#79). Runtime setup happens on the next `konoha init --yes` (or `konoha upgrade` on an existing tree). |
 | In-place upgrade | `konoha upgrade` | Detects the package manager, installs the target version globally, re-syncs runtime and client configs, then verifies the version. |
 | Ephemeral run | `npm exec --yes --package=konoha-mcp@latest -- konoha --version` | Runs the CLI without installing it. Never claims to have performed a global install. |
 

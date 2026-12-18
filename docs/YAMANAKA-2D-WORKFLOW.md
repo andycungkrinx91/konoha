@@ -1,6 +1,6 @@
 # Yamanaka 2D Cinematic Art, Anime & Motion Production Workflow
 
-**Konoha MCP Version:** v2.2.37  
+**Konoha MCP Version:** v2.2.38  
 **Scope:** Unlocked pure-script 2D/3D cinematic image & video generation (`2d_image`, `2d_video`, `3d_image`, `3d_video`), 2D story-driven anime production, motion primitives, multi-stem audio mastering, and Threlte 2D studio rendering  
 **Editable Diagram Source:** [yamanaka-2d-workflow.drawio](diagrams/yamanaka-2d-workflow.drawio)  
 **Primary Modules:** `src/workflow/yamanaka/creative_studio.ts`, `src/workflow/yamanaka/anime_story/`, `src/workflow/yamanaka/five_role_film/`, `src/workflow/yamanaka/arena_combat/`, `src/workflow/yamanaka/stem_audio_master.ts`, `src/mcp/three_asset/threlte_video_renderer.ts`, `packages/motion/`  
@@ -173,12 +173,12 @@ flowchart LR
 
 ## 4. How to Use (Step-by-Step)
 
-### Option A: Web UI (`/yamanaka` — 2D-Only Studio)
+### Option A: Web UI (`/yamanaka` — Pure-Script 2D & 3D Creative Studio + 2D Anime)
 1. Start the local Web Console in the foreground and sign in at `http://127.0.0.1:1404`:
    ```bash
    konoha ui start
    ```
-2. Open `http://127.0.0.1:1404/yamanaka`. This page is dedicated strictly to **2D Storyboard + 2D Anime** production (generative 3D lives at `/3d/maker` and `/3d/setup`).
+2. Open `http://127.0.0.1:1404/yamanaka`. This page hosts the **Pure-Script 2D & 3D Creative Studio** (`2d_image`, `2d_video`, `3d_image`, `3d_video`) plus **2D Storyboard + 2D Anime** production (interactive 3D Mesh Maker and Headless Forma 3D Setup live at `/3d/maker` and `/3d/setup`).
 3. Verify detected hardware (`auto`, `gpu`, `igpu`, `cpu`), FFmpeg, and Chromium availability populated from `GET /api/v1/yamanaka/capabilities`.
 4. **Storyboard mode**: Enter a story prompt, choose `soundLanguage` (`ja` | `en` | `id`) and `translateTo` (`id` | `en` | `ja` | `none`), and generate validated `AnimeStorySpec` panels via `POST /api/v1/yamanaka/storyboard/generate`.
 5. **2D Anime Render mode**: Select compute mode (`auto`, `gpu`, `igpu`, or `cpu`) and even frame dimensions (`width`, `height`), then trigger `POST /api/v1/yamanaka/anime/generate`.

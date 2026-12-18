@@ -75,14 +75,14 @@ node --version  # Must be >= 24.0.0
 ### ❌ `Runtime not initialized. Run "konoha init --yes" first.`
 
 - **Cause**: the package is installed but `~/.konoha` has no runtime yet. `bin/cli.ts` detects `Cannot find module '…/.konoha/…'` and replaces the raw stack with this message.
-- **Fix**: `konoha init --yes`. Install mode notes: `npm i -g konoha-mcp@latest` (preceded by `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user`, or `npm install -g ./konoha-mcp-<version>.tgz` from a packed tarball) runs no `konoha-mcp` install-time script, so it cannot initialize the runtime for you — and it never will.
+- **Fix**: `konoha init --yes`. Install mode notes: `npm i -g konoha-mcp@latest` (preceded by `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user`, or `npm install -g ./konoha-mcp-<version>.tgz` from a packed tarball) runs only Konoha's local `postinstall_sanitize` cleanup (when allowed), never runtime initialization — `konoha init --yes` initializes `~/.konoha`.
 
 ---
 
 ### ❌ `npm error code EALLOWSCRIPTS` or npm 11+ `install-scripts` warning during a global install
 
-- **Cause**: 2.2.19 and earlier declared a `konoha-mcp` lifecycle script that caused stock npm to abort before linking the CLI. In 2.2.20+, `konoha-mcp` ships no lifecycle script at all, while transitive embedding dependencies (`onnxruntime-node`, `protobufjs`) carry postinstall scripts that npm 11+ flags (`allowScripts`) unless permitted.
-- **Fix**: use 2.2.20 or later (no `konoha-mcp` postinstall script is needed or allowed), permit `onnxruntime-node,protobufjs` in user npm config (or pass `--allow-scripts=onnxruntime-node,protobufjs` one-shot), and install `konoha-mcp@latest`:
+- **Cause**: 2.2.19 and earlier declared a guidance-only `konoha-mcp` lifecycle script that caused stock npm to abort before linking the CLI; 2.2.20–2.2.36 shipped no lifecycle script. In `v2.2.37+`, `package.json#scripts.postinstall` invokes only Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core` Windows `.ps1` cleanup), while transitive dependencies (`onnxruntime-node`, `protobufjs`) carry separate postinstall scripts that npm 11+ flags (`allowScripts`) unless permitted.
+- **Fix**: permit `onnxruntime-node,protobufjs` in user npm config (or pass `--allow-scripts=onnxruntime-node,protobufjs` one-shot) and install `konoha-mcp@latest`. When using `--ignore-scripts` or pnpm v10+ without approving `konoha-mcp`'s `postinstall`, custom installers (`scripts/install.sh`, `scripts/install.ps1`) and `src/deploy_installer.ts` execute `postinstall_sanitize` directly (#79):
   ```bash
   npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
   npm i -g konoha-mcp@latest
@@ -90,7 +90,7 @@ node --version  # Must be >= 24.0.0
   # npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest
   konoha init --yes   # or: konoha upgrade
   ```
-- **Note**: `konoha-mcp` itself still ships zero install hooks, so any `EALLOWSCRIPTS` failure mentioning `konoha-mcp` means an old version (<= 2.2.19) is being resolved; transitive `onnxruntime-node,protobufjs` warnings under npm 11+ are resolved by the `allow-scripts` step above.
+- **Note**: `v2.2.37+` declares `postinstall` solely for local `dist/src/postinstall_sanitize.js` cleanup (not runtime setup); if npm 11+ blocks `konoha-mcp`'s script, run `konoha init --yes` or use `scripts/install.sh` / `scripts/install.ps1` so sanitization executes cleanly. Transitive `onnxruntime-node,protobufjs` warnings under npm 11+ are resolved by the `allow-scripts` step above.
 
 ---
 

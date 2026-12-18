@@ -367,6 +367,261 @@ Aktifkan skill ini ketika:
 - Menyiapkan perlindungan DDoS di edge.
 - Mencegah serangan brute-force pada endpoint autentikasi.
 - Mengimplementasikan penerbitan API key dan kuota penggunaan untuk SaaS.
+- Membangun rate limit bertingkat berdasarkan paket langganan.
+
+---
+
+### Perbandingan Algoritma Rate Limiting
+
+| Algoritma | Perilaku | Terbaik Untuk | Penanganan Burst |
+|---|---|---|---|
+| **Fixed Window** | Mereset penghitung pada batas interval | Endpoint sederhana | Memungkinkan burst ganda di batas window |
+| **Sliding Window** | Window bergulir, distribusi mulus | Endpoint API | Mulus, tanpa burst tepi window |
+| **Token Bucket** | Token terisi kembali pada laju tetap | API throughput tinggi | Memungkinkan burst terkendali |
+| **Leaky Bucket** | Memproses pada laju tetap, mengantrekan kelebihan | Pemrosesan stream | Tanpa burst, laju konstan |
+
+**Rekomendasi**: Gunakan **Sliding Window** untuk sebagian besar endpoint API. Gunakan **Token Bucket** untuk endpoint yang perlu mengizinkan lalu lintas burst.
+
+### 1. Upstash Ratelimit (Kompatibel Edge)
+
+```typescript
+// lib/ratelimit.ts
+import { Ratelimit } from '@upstash/ratelimit';
+import { Redis } from '@upstash/redis';
+
+const redis = Redis.fromEnv();
+
+export const rateLimiters = {
+  public: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(10, '10s'),
+    prefix: 'rl:public',
+    analytics: true,
+  }),
+  authenticated: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(100, '1m'),
+    prefix: 'rl:auth',
+    analytics: true,
+  }),
+  pro: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(1000, '1m'),
+    prefix: 'rl:pro',
+    analytics: true,
+  }),
+  login: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(5, '15m'),
+    prefix: 'rl:login',
+  }),
+  passwordReset: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(3, '1h'),
+    prefix: 'rl:pwreset',
+  }),
+};
+```
+
+```typescript
+// middleware.ts (Next.js)
+import { NextResponse, type NextRequest } from 'next/server';
+import { rateLimiters } from '@/lib/ratelimit';
+
+export async function middleware(request: NextRequest) {
+  if (request.nextUrl.pathname.startsWith('/api/')) {
+    const ip = request.headers.get('x-forwarded-for') ?? request.ip ?? '127.0.0.1';
+    const limiter = request.nextUrl.pathname.startsWith('/api/auth/login')
+      ? rateLimiters.login
+      : rateLimiters.public;
+    const { success, limit, remaining, reset } = await limiter.limit(ip);
+
+    if (!success) {
+      return NextResponse.json(
+        { error: 'Too many requests', retryAfter: Math.ceil((reset - Date.now()) / 1000) },
+        {
+          status: 429,
+          headers: {
+            'X-RateLimit-Limit': limit.toString(),
+            'X-RateLimit-Remaining': '0',
+            'X-RateLimit-Reset': reset.toString(),
+            'Retry-After': Math.ceil((reset - Date.now()) / 1000).toString(),
+          },
+        },
+      );
+    }
+
+    const response = NextResponse.next();
+    response.headers.set('X-RateLimit-Limit', limit.toString());
+    response.headers.set('X-RateLimit-Remaining', remaining.toString());
+    response.headers.set('X-RateLimit-Reset', reset.toString());
+    return response;
+  }
+}
+
+export const config = { matcher: '/api/:path*' };
+```
+
+### 2. Rate Limit Bertingkat untuk SaaS
+
+```typescript
+// lib/tiered-ratelimit.ts
+import { Ratelimit } from '@upstash/ratelimit';
+
+type PlanTier = 'free' | 'pro' | 'enterprise';
+
+const PLAN_LIMITS: Record<PlanTier, { requests: number; window: string }> = {
+  free:       { requests: 100,    window: '1h' },
+  pro:        { requests: 5000,   window: '1h' },
+  enterprise: { requests: 50000,  window: '1h' },
+};
+
+export function getRateLimiterForPlan(plan: PlanTier): Ratelimit {
+  const config = PLAN_LIMITS[plan];
+  return new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(config.requests, config.window as any),
+    prefix: `rl:api:${plan}`,
+  });
+}
+
+export async function GET(request: Request) {
+  const user = await getAuthUser(request);
+  const limiter = getRateLimiterForPlan(user.plan);
+  const { success } = await limiter.limit(user.id);
+
+  if (!success) {
+    return Response.json({
+      error: 'Rate limit exceeded',
+      upgrade: user.plan !== 'enterprise' ? 'https://app.example.com/pricing' : undefined,
+    }, { status: 429 });
+  }
+}
+```
+
+### 3. Perlindungan Bot (Cloudflare Turnstile)
+
+```tsx
+// components/turnstile.tsx
+'use client';
+
+import { Turnstile } from '@marsidev/react-turnstile';
+
+interface TurnstileWidgetProps {
+  onVerify: (token: string) => void;
+}
+
+export function TurnstileWidget({ onVerify }: TurnstileWidgetProps) {
+  return (
+    <Turnstile
+      siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
+      onSuccess={onVerify}
+      options={{ theme: 'auto', size: 'flexible' }}
+    />
+  );
+}
+```
+
+```typescript
+// Verifikasi sisi server
+export async function verifyTurnstileToken(token: string, ip?: string): Promise<boolean> {
+  const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      secret: process.env.TURNSTILE_SECRET_KEY,
+      response: token,
+      remoteip: ip,
+    }),
+  });
+  const data = await response.json();
+  return data.success === true;
+}
+```
+
+### 4. Pencegahan Brute-Force Login
+
+```typescript
+// lib/login-protection.ts
+const MAX_ATTEMPTS = 5;
+const LOCKOUT_DURATION = 15 * 60;
+const PROGRESSIVE_DELAYS = [0, 1000, 2000, 4000, 8000];
+
+export async function checkLoginAttempt(email: string, ip: string): Promise<{
+  allowed: boolean;
+  remainingAttempts: number;
+  lockoutEndsAt?: Date;
+}> {
+  const key = `login-attempts:${email}:${ip}`;
+  const attempts = await redis.incr(key);
+  if (attempts === 1) await redis.expire(key, LOCKOUT_DURATION);
+
+  if (attempts > MAX_ATTEMPTS) {
+    const ttl = await redis.ttl(key);
+    return { allowed: false, remainingAttempts: 0, lockoutEndsAt: new Date(Date.now() + ttl * 1000) };
+  }
+
+  const delay = PROGRESSIVE_DELAYS[Math.min(attempts - 1, PROGRESSIVE_DELAYS.length - 1)];
+  if (delay > 0) await new Promise(r => setTimeout(r, delay));
+  return { allowed: true, remainingAttempts: MAX_ATTEMPTS - attempts };
+}
+
+export async function clearLoginAttempts(email: string, ip: string): Promise<void> {
+  await redis.del(`login-attempts:${email}:${ip}`);
+}
+```
+
+### 5. Manajemen API Key
+
+```typescript
+// lib/api-keys.ts
+import { nanoid } from 'nanoid';
+import { hash, verify } from '@node-rs/argon2';
+
+export async function createApiKey(userId: string, name: string) {
+  const rawKey = `sk_live_${nanoid(32)}`;
+  const prefix = rawKey.slice(0, 12);
+  const hashedKey = await hash(rawKey);
+  await db.insert(apiKeys).values({ userId, name, prefix, hashedKey, lastUsedAt: null });
+  return { key: rawKey, prefix };
+}
+
+export async function validateApiKey(rawKey: string) {
+  const prefix = rawKey.slice(0, 12);
+  const candidates = await db.query.apiKeys.findMany({
+    where: and(eq(apiKeys.prefix, prefix), eq(apiKeys.isRevoked, false)),
+  });
+  for (const candidate of candidates) {
+    if (await verify(candidate.hashedKey, rawKey)) {
+      await db.update(apiKeys).set({ lastUsedAt: new Date() }).where(eq(apiKeys.id, candidate.id));
+      return candidate;
+    }
+  }
+  return null;
+}
+```
+
+### Spesifikasi Header Respons
+
+| Header | Tujuan | Contoh |
+|---|---|---|
+| `X-RateLimit-Limit` | Maksimum request yang diizinkan | `100` |
+| `X-RateLimit-Remaining` | Sisa request dalam window | `87` |
+| `X-RateLimit-Reset` | Timestamp Unix saat window direset | `1723382400` |
+| `Retry-After` | Detik hingga percobaan ulang diizinkan (pada 429) | `60` |
+
+### Jebakan Umum yang Harus Dihindari
+
+| Anti-Pattern | Masalah | Pendekatan yang Benar |
+|---|---|---|
+| Rate limiting berdasarkan IP saja | IP bersama memengaruhi banyak pengguna | Gabungkan IP + user ID + API key |
+| Tanpa rate limit pada endpoint auth | Serangan brute-force | Batas ketat: 5 percobaan / 15 menit |
+| Rate limiting fixed window | Burst 2x di batas window | Gunakan algoritma sliding window |
+| Tanpa header respons 429 | Klien tidak dapat melakukan backoff | Selalu sertakan header `Retry-After` |
+| CAPTCHA di setiap request | UX buruk, masalah aksesibilitas | Picu hanya setelah perilaku mencurigakan |
+| Rate limit di lapisan aplikasi saja | Request tetap menghantam server | Tambahkan perlindungan edge (Cloudflare WAF) |
+
+---
 
 ### Integrasi dengan Skill Lain
 

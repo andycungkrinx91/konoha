@@ -592,6 +592,8 @@ function _collectPendingAdvisorSteers(status: ExecuteStatus, taskDir: string): A
 async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Promise<unknown> {
   const taskDir = state.taskDir || '';
   const status = resolveWorkflowNodeStatus(taskDir, state.status, {});
+  const { buildLanguageStateFields, enforceOrInitializeTaskLanguageContract } = require('../../language_contract_boundary') as typeof import('../../language_contract_boundary');
+  const langFields = buildLanguageStateFields(enforceOrInitializeTaskLanguageContract({ status, state, contextLabel: 'executeNode', allowAutoInit: true }));
   const threadId = state.threadId || config?.configurable?.thread_id || '';
   const breakerKey = threadId ? `workflow:${threadId}` : 'workflow';
   const breaker = globalCircuitRegistry.getOrCreate(breakerKey);
@@ -651,6 +653,7 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
   const resolvedTaskId = (typeof status.task_id === 'string' && status.task_id) || (primaryReply ? primaryReply.task_id : null);
   const outputPayload = {
     status,
+    ...langFields,
     phase: status.phase || (executionError ? 'error' : 'execute'),
     task_id: resolvedTaskId,
     record_id: primaryReply ? primaryReply.record_id : null,

@@ -233,7 +233,7 @@ Panduan ahli untuk merancang dan mengimplementasikan arsitektur SaaS multi-tenan
 | **DB per Org** | Database-level | Tinggi | Sangat Tinggi | Enterprise, industri teratur |
 
 ### Strategi 1: Shared Schema + RLS (Direkomendasikan)
-Rancang tabel `workspaces` (tenant), `workspace_members` (keanggotaan + role), dan semua tabel data dengan kolom `workspace_id`. Terapkan RLS agar pengguna hanya dapat melihat data workspace mereka sendiri.
+Rancang tabel `workspaces` (tenant), `workspace_members` (keanggotaan + role), dan semua tabel data dengan kolom `workspace_id`. WAJIB aktifkan RLS (`ENABLE ROW LEVEL SECURITY`) di semua tabel tenant dan JANGAN PERNAH mengekspos service role key ke frontend.
 
 #### Optimasi Session Management & RLS
 Untuk menghindari bottleneck performa, sematkan `workspace_id` dan `role` langsung ke dalam Session JWT pengguna (Custom Claims). Ini memungkinkan kebijakan RLS untuk memeriksa token sesi secara langsung (`auth.jwt()->>'workspace_id'`) daripada melakukan join ke tabel `workspace_members` pada setiap query.

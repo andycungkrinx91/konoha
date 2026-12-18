@@ -6,6 +6,7 @@ import crypto = require('crypto');
 import { getConfigValue } from './config_access.js';
 import { slicePreservingHeadMiddleTail } from './context_budget.js';
 import { loadPrimitives } from './primitives_bridge.js';
+import { extractStatusLanguageMetadata, type TaskLanguageContract } from './task_language_contract.js';
 import { resolvePackageRoot, requireHostModule } from './host_module_loader.js';
 import type Database = require('./sqlite_driver.js');
 
@@ -38,6 +39,9 @@ interface WorkflowStatusLike {
   task_id?: string;
   project_path?: string;
   prompt?: string;
+  original_prompt?: string;
+  original_prompt_hash?: string;
+  language_contract?: TaskLanguageContract;
   client?: string;
   assigned_agent?: string;
   phase?: string;
@@ -74,6 +78,8 @@ interface CompactionRecord {
   latest_condition: string;
   quota_tokens: number;
   observed_input_tokens: number;
+  language_contract?: TaskLanguageContract;
+  language_anchor?: string;
   [key: string]: unknown;
 }
 
@@ -91,6 +97,8 @@ interface CompactionMetadata {
   checkpoint_id: string | null;
   latest_condition: string;
   preserved_anchors: string[];
+  language_contract?: TaskLanguageContract;
+  language_anchor?: string;
 }
 
 interface CompactionCaptureResult {
@@ -343,6 +351,7 @@ function captureLangGraphCompactionState({
   const effectiveTodos: CompactionTodoItem[] = Array.isArray(todos) ? todos : statusTasks;
   const ref = resolveCompactionThreadRef({ taskId: taskId || (status && status.task_id) || '', taskDir, sessionId, agent });
   const cleanAgent = ref.clean_agent;
+  const langMeta = extractStatusLanguageMetadata(status as Record<string, unknown> | null, 'context_compaction');
   const record: CompactionRecord = {
     ts: new Date().toISOString(),
     trigger: trigger || 'input_token_quota',
@@ -360,7 +369,8 @@ function captureLangGraphCompactionState({
     progress: _redactSecrets(progress || _summarizeTodoProgress(effectiveTodos)),
     latest_condition: _redactSecrets(_compactField(latestCondition || '', 900)),
     quota_tokens: Number.isFinite(Number(quotaTokens)) ? Number(quotaTokens) : DEFAULT_AGENT_INPUT_TOKEN_QUOTA,
-    observed_input_tokens: Number.isFinite(Number(observedInputTokens)) ? Number(observedInputTokens) : 0
+    observed_input_tokens: Number.isFinite(Number(observedInputTokens)) ? Number(observedInputTokens) : 0,
+    ...(langMeta ? { language_contract: langMeta.contract, language_anchor: langMeta.anchor } : {})
   };
   if (status && typeof status === 'object') {
     status.agent_snapshots = { ...status.agent_snapshots, [cleanAgent]: record };
@@ -463,6 +473,7 @@ function compactAndBuildLatestCondition({
   const statusTasks = status && Array.isArray(status.tasks) ? status.tasks : [];
   const effectiveTodos: CompactionTodoItem[] = Array.isArray(todos) ? todos : statusTasks;
   const effProgress = _redactSecrets(progress || _summarizeTodoProgress(effectiveTodos));
+  const langMeta = extractStatusLanguageMetadata(status as Record<string, unknown> | null, 'context_compaction');
   const combinedWork = [work, contextText].filter(Boolean).join('\n');
   const rawWork = combinedWork || (status && status.plan) || '';
   const compactedWork = _compactField(rawWork, 650);
@@ -471,6 +482,7 @@ function compactAndBuildLatestCondition({
   const todoBrief = prioritizedTodos.slice(0, 6).map((t) => `${t.id}[${t.status}]`).join(', ');
   const rawCondition = [
     `Agent=@${agent || 'sannin'}`,
+    langMeta ? `Lang=${langMeta.anchor}` : '',
     `Progress=${effProgress}`,
     todoBrief ? `Todos=${todoBrief}` : '',
     compactedWork ? `Context=${compactedWork}` : ''
@@ -498,7 +510,8 @@ function compactAndBuildLatestCondition({
     checkpoint_ns: capture.checkpoint_ns,
     checkpoint_id: capture.checkpoint_id || null,
     latest_condition: latestCondition,
-    preserved_anchors: ['head', 'middle', 'tail']
+    preserved_anchors: ['head', 'middle', 'tail'],
+    ...(langMeta ? { language_contract: langMeta.contract, language_anchor: langMeta.anchor } : {})
   };
   if (status && typeof status === 'object') {
     status.compaction = compactionMeta;
@@ -515,6 +528,7 @@ function compactAndBuildLatestCondition({
     '## LATEST CONDITION CHECKPOINT (Auto-Continue)',
     `- Agent: @${safeAgent} | Quota: ${observed}/${effectiveQuota} tokens | Progress: ${effProgress}`,
     `- LangGraph State: thread=${capture.thread_id} ns=${capture.checkpoint_ns}${capture.checkpoint_id ? ` ckpt=${capture.checkpoint_id}` : ''}`,
+    langMeta ? `- Language Contract: ${langMeta.anchor}` : '',
     `- Latest Condition: ${latestCondition}`,
     '- Auto-Continue: Context compacted with Head+Middle+Tail preservation. Resume execution immediately from this LangGraph checkpoint.'
   ].filter(Boolean).join('\n');
@@ -675,16 +689,7 @@ function prepareAgentTurnEnvelope({
 }
 
 export = {
-  DEFAULT_AGENT_INPUT_TOKEN_QUOTA,
-  QUOTA_MIN,
-  QUOTA_MAX,
-  AGENT_INPUT_TOKENS,
-  resetAgentInputTokens,
-  resolveDynamicInputQuota,
-  resolveCompactionThreadRef,
-  captureLangGraphCompactionState,
-  getLatestLangGraphCompactionState,
-  compactAndBuildLatestCondition,
-  evaluateAgentQuotaTurn,
-  prepareAgentTurnEnvelope
+  DEFAULT_AGENT_INPUT_TOKEN_QUOTA, QUOTA_MIN, QUOTA_MAX, AGENT_INPUT_TOKENS, resetAgentInputTokens,
+  resolveDynamicInputQuota, resolveCompactionThreadRef, captureLangGraphCompactionState,
+  getLatestLangGraphCompactionState, compactAndBuildLatestCondition, evaluateAgentQuotaTurn, prepareAgentTurnEnvelope
 };

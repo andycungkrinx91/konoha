@@ -24,7 +24,8 @@ import {
   denyIfUnauthorized
 } from './skills_common';
 import { autoMigrateProjectSkills, querySkillsByKeyword } from './skills_search';
-import { swallow } from '@konoha/kernel';
+import { selectBilingualSkillSection, swallow, type SupportedTaskLanguage } from '@konoha/kernel';
+import { resolveResponseLanguageFromContext } from './language_contract_boundary';
 import type KernelApi = require('@konoha/kernel');
 type Database = KernelApi.SqliteDatabase;
 
@@ -48,6 +49,12 @@ export interface SkillRetrievalOptions {
   session_id?: string | null;
   flowHash?: string | null;
   flow_hash?: string | null;
+  language?: string;
+  lang?: string;
+  languageContract?: unknown;
+  language_contract?: unknown;
+  taskDir?: string | null;
+  task_dir?: string | null;
 }
 
 interface RetrievalRow {
@@ -154,10 +161,13 @@ export function truncateSkillContent(
   normName: string,
   tokenBudget: number,
   requestedSection: string | null,
-  forceFull = false
+  forceFull = false,
+  targetLang: SupportedTaskLanguage = 'en'
 ): { finalContent: string; truncated: boolean; remainingSections: string[]; hash: string } {
   const shielded = shieldPromptInjection(content);
-  let finalContent = shielded;
+  const langSelected = selectBilingualSkillSection(shielded, targetLang);
+  const langScoped = langSelected.content;
+  let finalContent = langScoped;
   let truncated = false;
   let remainingSections: string[] = [];
   const isContract = normName === 'konoha/contract' || normName === 'contract';
@@ -167,7 +177,7 @@ export function truncateSkillContent(
     : defaultCap;
 
   if (requestedSection) {
-    const rawSections = shielded.split(/\n(?=#{1,3}\s)/);
+    const rawSections = langScoped.split(/\n(?=#{1,3}\s)/);
     const sliced = _sliceSectionContent(rawSections, requestedSection, normName);
     finalContent = sliced.finalContent;
     remainingSections = sliced.remainingSections;
@@ -180,32 +190,32 @@ export function truncateSkillContent(
       finalContent += `\n\n[+${remainingSections.length} remaining sections: ${remainingSections.map((s) => '#' + s).join(', ')}. Pass section parameter to read each.]`;
     }
   } else if (tokenBudget > 0) {
-    const digestSource = shielded.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
+    const digestSource = langScoped.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
     const digest = isContract
-      ? compileSkillDigest(digestSource, normName, maxBytes)
+      ? compileSkillDigest(digestSource, normName, maxBytes, targetLang)
       : { ...smartTruncate(digestSource, maxBytes, normName), remainingSections: [] as string[] };
     finalContent = digest.text;
     truncated = digest.truncated;
     remainingSections = digest.remainingSections.length > 0
       ? digest.remainingSections
-      : (truncated ? _extractOmittedSections(shielded, finalContent) : []);
+      : (truncated ? _extractOmittedSections(langScoped, finalContent) : []);
   } else if (Buffer.byteLength(finalContent, 'utf8') > maxBytes && !forceFull) {
     if (isContract) {
-      const digest = compileSkillDigest(finalContent, normName, maxBytes);
+      const digest = compileSkillDigest(finalContent, normName, maxBytes, targetLang);
       finalContent = digest.text;
       truncated = digest.truncated;
       remainingSections = digest.remainingSections.length > 0
         ? digest.remainingSections
-        : (truncated ? _extractOmittedSections(shielded, finalContent) : []);
+        : (truncated ? _extractOmittedSections(langScoped, finalContent) : []);
     } else {
       const truncRes = smartTruncate(finalContent, maxBytes, normName);
       finalContent = truncRes.text;
       truncated = truncRes.truncated;
-      if (truncated) remainingSections = _extractOmittedSections(shielded, finalContent);
+      if (truncated) remainingSections = _extractOmittedSections(langScoped, finalContent);
     }
   }
 
-  return { finalContent, truncated, remainingSections, hash: contentHash(shielded) };
+  return { finalContent, truncated, remainingSections, hash: contentHash(langScoped) };
 }
 
 function resolveContractRow(normName: string): RetrievalRow | null {
@@ -341,6 +351,7 @@ export function getSkill(
   const taskId = options.taskId || options.task_id || null;
   const sessionId = options.sessionId || options.session_id || null;
   const flowHash = options.flowHash || options.flow_hash || null;
+  const targetLang = resolveResponseLanguageFromContext({ language: options.language ?? options.lang, languageContract: options.languageContract ?? options.language_contract, taskDir: options.taskDir ?? options.task_dir });
 
   const trackingKey = flowHash || taskId || sessionId || 'default_session';
 
@@ -367,7 +378,7 @@ export function getSkill(
 
     process.stderr.write(`  → Retrieved ${row.name} (${row.byte_size} bytes)\n`);
     const forceFull = options.full === true || options.forceFull === true;
-    const { finalContent, truncated, remainingSections, hash } = truncateSkillContent(row.content || '', normName, tokenBudget, requestedSection, forceFull);
+    const { finalContent, truncated, remainingSections, hash } = truncateSkillContent(row.content || '', normName, tokenBudget, requestedSection, forceFull, targetLang);
 
     const effFlowHash = resolveFlowHashFromTask(flowHash, taskId);
     _recordSkillFlow(effFlowHash, normName, taskId, sessionId, agentName);
@@ -525,6 +536,7 @@ export function useSkills(
   const taskId = options.taskId || options.task_id || null;
   const sessionId = options.sessionId || options.session_id || null;
   const flowHash = options.flowHash || options.flow_hash || null;
+  const targetLang = resolveResponseLanguageFromContext({ language: options.language ?? options.lang, languageContract: options.languageContract ?? options.language_contract, taskDir: options.taskDir ?? options.task_dir });
 
   const hasExplicitSessionKey = Boolean(flowHash || taskId || sessionId || agentName);
   const trackingKey = flowHash || taskId || sessionId || (agentName ? `agent_${agentName}` : 'default_session');
@@ -567,19 +579,19 @@ export function useSkills(
       let hash: string;
 
       if (forceFull && !requestedSection && !hasExplicitBudget) {
-        finalContent = shieldPromptInjection(loaded.content);
+        finalContent = selectBilingualSkillSection(shieldPromptInjection(loaded.content), targetLang).content;
         truncated = false;
         remainingSections = [];
         hash = contentHash(finalContent);
       } else if (skillNames.length > 1 && !forceFull && !requestedSection) {
-        const shielded = shieldPromptInjection(loaded.content);
-        const digest = compileSkillDigest(shielded, normName, perSkillBudgets[idx]);
+        const shielded = selectBilingualSkillSection(shieldPromptInjection(loaded.content), targetLang).content;
+        const digest = compileSkillDigest(shielded, normName, perSkillBudgets[idx], targetLang);
         finalContent = digest.text;
         truncated = digest.truncated;
         remainingSections = digest.remainingSections;
         hash = contentHash(shielded);
       } else {
-        const trunc = truncateSkillContent(loaded.content, normName, hasExplicitBudget ? Math.floor(perSkillBudgets[idx] / 4) : tokenBudget, requestedSection);
+        const trunc = truncateSkillContent(loaded.content, normName, hasExplicitBudget ? Math.floor(perSkillBudgets[idx] / 4) : tokenBudget, requestedSection, false, targetLang);
         finalContent = trunc.finalContent;
         truncated = trunc.truncated;
         remainingSections = trunc.remainingSections;

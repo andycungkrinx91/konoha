@@ -584,6 +584,25 @@ export { authenticate, checkLoginRateLimit, destroyAllSessions, destroySession, 
 export { SUPPORTED_CLIENTS, backupAllDetectedClients, backupClientConfigs, backupConfigFile, computeSha256, detectFormat, ensureBackupBeforeModify, formatBackupSummaryLines, getBackupRoot, getBackupsRoot, getClientConfigMap, getHomeDir, getKonohaRoot, getOwnershipManifestPath, inferClientAndScope, listClientBackups, loadOwnershipManifest, recordOwnership, restoreFromBackupSnapshot, restoreLatestClientBackups, saveOwnershipManifest, stripJsonComments, validateFileSyntax, verifyBackupIntegrity } from './config_backup_manager.js';
 export { KONOHA_END_TAG, KONOHA_START_TAG, applyTargetedTextPatch, computeLineDiffPatch, mergeJsonConfigAppendOnly, mergeJsonConfigFile, mergeObjectAppendOnly, mergePlainTextAppendOnly, mergeTextManagedBlock, mergeTomlConfigAppendOnly, mergeTomlConfigFile, mergeTomlSectionsAppendOnly, mergeXmlConfigAppendOnly, mergeXmlConfigFile, mergeYamlConfigAppendOnly, mergeYamlConfigFile, removeKonohaOwnedEntries } from './config_merger.js';
 export { ANCHOR_LINE_RE, extractKeyMiddleAnchors, sliceBytesPreservingHeadMiddleTail, slicePreservingHeadMiddleTail } from './context_budget.js';
+export {
+  CANONICAL_SKILL_LANGUAGE,
+  LANGUAGE_ANCHOR_MAX_BYTES,
+  TASK_LANGUAGE_CONTRACT_POLICY_VERSION,
+  TASK_LANGUAGE_CONTRACT_SCHEMA_VERSION,
+  TASK_TRANSLATION_POLICY,
+  assertValidTaskLanguageContract,
+  computeTaskLanguageContractHash,
+  expandBilingualSkillQuery,
+  extractExplicitLanguagePreference,
+  extractStatusLanguageMetadata,
+  formatLanguageContractAnchor,
+  isValidLanguageContractAnchor,
+  hasBilingualSectionParity,
+  resolveTaskLanguageContract,
+  selectBilingualSkillSection,
+  stripNonProseForLanguageDetection,
+  validateTaskLanguageContract
+} from './task_language_contract.js';
 export { autoMigrateYamlToDb, auto_migrate_yaml_to_db, bulkImportAgents, bulk_import_agents, deleteAgent, delete_agent, getDbConnection, get_db_connection, importYamlToDb, import_yaml_to_db, listAgents, list_agents, syncDbToYaml, sync_db_to_yaml, upsertAgent, upsert_agent } from './db_agents.js';
 export { buildSafeTableDdl, createSchemaNeutralizedProbe, quoteIdent, salvageDatabase, salvageViaNeutralizedSchema } from './db_recovery_salvage.js';
 export { getDbStats } from './db_stats.js';
@@ -616,6 +635,18 @@ export type { FtsConnectionLike, FtsScoredSkillEntry } from './vector_fts.js';
 export type { PasswordHashRecord, AuthConfigRecord, AuthSession, AuthenticateResult, PasswordMutationResult, AuthStatusResult } from './auth.js';
 export type { ConfigMergeOptions, TomlSectionEntry, TomlSectionsInput, LineDiffHunk, LineDiffResult, TargetedPatchResult } from './config_merger.js';
 export type { MiddleAnchorRange, SlicePreservingOptions } from './context_budget.js';
+export type {
+  BilingualQueryExpansion,
+  BilingualSkillSelectionResult,
+  ContractValidationResult,
+  InputLanguageClassification,
+  LanguageDecisionSource,
+  ResolveTaskLanguageContractInput,
+  SupportedTaskLanguage,
+  TaskLanguageContract,
+  TranslationPolicy,
+  TranslationValidationStatus
+} from './task_language_contract.js';
 export type { AgentDbRecord } from './db_agents.js';
 export type { RejectedObjectEntry, TableDdlFailure, TableDdlSuccess, TableDdlResult, SalvagePassResult, SalvageOptions } from './db_recovery_salvage.js';
 export type { DbStatsSummary } from './db_stats.js';
@@ -629,7 +660,7 @@ export type { DiscoveredModelEntry, ParsedModelsPayload, ProbeEndpointOptions } 
 export type { ProviderUsageEvent, RecordProviderUsageResult } from './provider_usage_logger.js';
 export type { ParsedNodeVersion, NodeCandidateInfo, ResolveNodeOptions } from './runtime_resolver.js';
 export type { BackfillStatementLike, BackfillConnectionLike, BackfillProgress } from './vector_backfill.js';
-export type { EmbedBatchOptions, RerankOptions, RerankDocInput, EmbedMiss, ExecutionProviderFallback, ExecutionProviderStatus } from './vector_pipeline.js';
+export type { EmbedBatchOptions, RerankOptions, RerankDocInput, EmbedMiss, PipelineKind, PipelineExecutionProviderState, ExecutionProviderFallback, ExecutionProviderStatus } from './vector_pipeline.js';
 
 // Type aliases for retired host re-export shims.
 export type { SupportedAislopClient, ClientAislopPaths, AislopNormalizedConfig, ResolvedAislopConfig } from './aislop_config.js';

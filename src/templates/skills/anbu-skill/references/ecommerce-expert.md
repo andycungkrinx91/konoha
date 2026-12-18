@@ -86,3 +86,18 @@ Panduan ahli untuk membangun aplikasi e-commerce modern. Mencakup Shopify Storef
 - Membangun toko online atau platform e-commerce.
 - Mengintegrasikan Shopify Storefront API dengan frontend kustom.
 - Menyiapkan Medusa.js atau Saleor untuk headless commerce.
+- Merancang skema katalog produk dan UX keranjang/checkout.
+
+### Pemilihan Platform & Pola Inti
+
+| Platform | Jenis | API | Self-Hosted | Terbaik Untuk |
+|---|---|---|---|---|
+| `Shopify Storefront` | SaaS + Headless | GraphQL | ❌ | Peluncuran cepat, katalog besar |
+| `Medusa.js` v2 | Open-source | REST + JS SDK | ✅ | Kontrol penuh & kustomisasi |
+| `Saleor` | Open-source | GraphQL | ✅ | Enterprise, multi-channel |
+| `WooCommerce` | Plugin (WordPress) | REST | ✅ | Ekosistem WordPress |
+
+- **Integrasi GraphQL Headless:** Kueri produk melalui `SHOPIFY_STOREFRONT_URL` dengan header `X-Shopify-Storefront-Access-Token` (`SHOPIFY_TOKEN`), petakan varian harga (`priceRange`) dan ketersediaan stok (`availableForSale`) (lihat contoh pada bagian English).
+
+### Orkestrasi & Integrasi
+- `payment-gateway-expert`, `nextjs-app-router-expert`, `seo`, `saas-billing`, `headless-cms-expert`.

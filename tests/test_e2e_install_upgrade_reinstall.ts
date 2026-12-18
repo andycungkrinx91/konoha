@@ -283,11 +283,12 @@ async function testWorkflowTokenBurnPrevention() {
   console.log(`  ✓ build_from_source payload is compact (${sourcePayloadLen} bytes, < 20KB, verified reduction)`);
 
   // runSannin triage payload size. The cap is checked on the *worst* client, not
-  // on whichever one the ambient machine happens to detect: OMP's `task(...)`
-  // call is the longest spawn form, and a gate that reads ambient state reports
-  // a different number per host. The advisor directive is turn-0 content the
-  // agent needs at rest, so the cap covers it rather than trimming it away.
-  const RUN_SANNIN_MAX_BYTES = 3400;
+  // on whichever one the ambient machine happens to detect: antigravity/OMP
+  // spawn forms are the longest, and a gate that reads ambient state reports
+  // a different number per host. The turn-0 advisor directive and Issue #78
+  // Task Language Contract fields are content the agent needs at rest, so the
+  // cap covers them rather than trimming them away.
+  const RUN_SANNIN_MAX_BYTES = 4500;
   const sanninClients = ['claude', 'omp', 'pi', 'cursor', 'codex', 'gemini', 'opencode', 'commandcode', 'antigravity', 'cli'];
   const sanninPrevClient = server.ACTIVE_CLIENT;
   let sanninWorst: { bytes: number; client: string | null } = { bytes: 0, client: null };

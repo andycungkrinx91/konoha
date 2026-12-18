@@ -515,7 +515,12 @@ export function ensureCompiledGate1Plan(
     activeSkills: collectUniqueSkills(status.active_skills),
     triage: (status.triage && typeof status.triage === 'object') ? (status.triage as Gate1TriageMetadata) : null,
     exploration: (status.exploration && typeof status.exploration === 'object') ? (status.exploration as Gate1ExplorationMetadata) : null,
-    brief: (status.brief && typeof status.brief === 'object') ? (status.brief as Gate1BriefMetadata) : null,
+    brief: (status.brief && typeof status.brief === 'object')
+      ? ({
+          ...(status.brief as Gate1BriefMetadata),
+          ...(status.language_contract ? { language_contract: status.language_contract } : {})
+        } as Gate1BriefMetadata)
+      : (status.language_contract ? ({ language_contract: status.language_contract } as Gate1BriefMetadata) : null),
     parallelWorkstreams: Array.isArray(status.parallel_workstreams)
       ? (status.parallel_workstreams as CompileGate1PlanInput['parallelWorkstreams'])
       : [],

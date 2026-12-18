@@ -113,3 +113,19 @@ Panduan ahli untuk membangun chatbot dan mengintegrasikan platform messaging ke 
 - Membangun chatbot untuk WhatsApp, Telegram, Discord, atau Slack.
 - Mengintegrasikan API platform messaging ke aplikasi yang sudah ada.
 - Membuat agen percakapan berbasis AI di platform messaging.
+- Mengimplementasikan handler webhook untuk notifikasi pesan.
+
+### Referensi Cepat Platform & Pola Inti
+
+| Platform | Jenis API | Autentikasi | Verifikasi Webhook |
+|---|---|---|---|
+| WhatsApp Business | REST (Cloud API) | Bearer Token (`WA_ACCESS_TOKEN`) | Token verifikasi `WA_VERIFY_TOKEN` |
+| Telegram | REST (Bot API) | Bot Token (`TELEGRAM_BOT_TOKEN`) | `setWebhook` (`grammy` `InlineKeyboard`) |
+| Discord | Gateway + REST | Bot Token | Event Gateway |
+| Slack | Events API + REST | OAuth + Signing Secret | Request signing |
+
+- **WhatsApp Business Cloud API:** Validasi tantangan `GET /webhook/whatsapp` (`hub.verify_token`) dan balas pesan teks masuk melalui `POST` ke Graph API (`WA_PHONE_ID`) secara aman.
+- **Telegram Bot:** Gunakan `grammy` dengan `InlineKeyboard` dan `callbackQuery` untuk tombol interaktif serta respons berbasis AI (lihat contoh Hono dan Grammy di bagian English).
+
+### Orkestrasi & Integrasi
+- `ai-llm-integration-expert`, `sse-websocket-streaming-expert`, `webhook-receiver`, `async-queue-temporal-expert`.

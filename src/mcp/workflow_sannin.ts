@@ -16,6 +16,7 @@ type SanninPrepareResult = SanninDispatchMod.SanninPrepareResult;
 
 const { getDb } = require('../db') as { getDb: () => Database };
 const { swallow } = require('@konoha/kernel') as { swallow: <T>(err: T, site: string) => T };
+const { extractExplicitLanguageOption, enforceOrInitializeTaskLanguageContract } = require('./language_contract_boundary') as typeof import('./language_contract_boundary');
 const { getKonohaTmpRoot } = require('./client_detection') as typeof import('./client_detection');
 const { logToolCall } = require('./skills') as typeof import('./skills');
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus } = require('./workflow_common') as typeof WorkflowCommonMod;
@@ -440,11 +441,17 @@ function _prepareSanninDispatch(
     logToolCall('sannin', `task_dir=${resolvedTaskDir}`, res, 'sannin');
     return { earlyReturn: res };
   }
+  if (pendingGate.isGate1 || pendingGate.isGate2) {
+    enforceOrInitializeTaskLanguageContract({ status: status as AnyRec, incomingPrompt: prompt, explicitLanguage: extractExplicitLanguageOption(options), contextLabel: 'sannin_pending_gate', allowAutoInit: false });
+  }
   const gateHandledRes = _handlePendingGateSannin(status, prompt, options, resolvedTaskDir, sdlcManager);
-  if (gateHandledRes) return { earlyReturn: gateHandledRes };
+  if (gateHandledRes) {
+    return { earlyReturn: gateHandledRes };
+  }
 
   const effPrompt = _resolveEffectivePrompt(prompt, status, taskId, sdlcManager);
   if (!effPrompt) return { earlyReturn: JSON.stringify({ status: 'error', message: 'No prompt provided for task execution.' }) };
+  const langCtx = enforceOrInitializeTaskLanguageContract({ status: status as AnyRec, incomingPrompt: effPrompt, explicitLanguage: extractExplicitLanguageOption(options), contextLabel: 'sannin_ingress', allowAutoInit: true })!;
 
   const parsedCmd = parseKonohaCommandInvocation(effPrompt);
   const invocationMode = parsedCmd.invocationMode;
@@ -477,6 +484,7 @@ function _prepareSanninDispatch(
     sdlcManager, taskId, effPrompt, sdlcConfig, dorResult, executionTrack, editDiscipline, flowHash,
     routedSkills, resolvedProjPath, resolvedSessionId, actClient, resolvedTaskDir,
     route, invocationMode, directSubagent, selectedAgent, parallelWorkstreams,
+    originalPrompt: langCtx.originalPrompt, languageContract: langCtx.contract, explicitLanguage: extractExplicitLanguageOption(options),
     loadStatus: loadWorkflowStatus as (dir: string) => AnyRec,
     saveStatus: saveWorkflowStatus as (dir: string, st: AnyRec) => void,
     initAdvisor: initAdvisorSessionSupervisor
@@ -497,7 +505,8 @@ function _prepareSanninDispatch(
   return {
     resolvedProjPath, resolvedSessionId, actClient, spawnClient, resolvedTaskDir, taskId,
     effPrompt, invocationMode, directSubagent, dorResult, executionTrack, editDiscipline, parallelWorkstreams,
-    route, flowHash, selectedAgent, routedSkills, judgment: options.judgment, status
+    route, flowHash, selectedAgent, routedSkills, judgment: options.judgment, status,
+    languageContract: langCtx.contract, languageAnchor: langCtx.anchor, originalPromptHash: langCtx.originalPromptHash
   };
 }
 
@@ -516,12 +525,13 @@ function _finalizeSanninDispatch(prep: SanninPrepareResult, envelope: unknown): 
   const prepStatus = (prep.status && typeof prep.status === 'object') ? prep.status as Record<string, unknown> : {};
   const briefBlock = require('./langgraph/nodes/brief').formatBriefBlock(prepStatus.brief) as string;
   const executorPrompt = briefBlock ? `${safePrompt}\n\n${briefBlock}` : safePrompt;
-  const spawnDirective = buildSpawnDirective({ client: spawnClient, agent: selectedAgent, skills: routedSkills, projectPath: safeProjPath, prompt: executorPrompt });
+  const spawnDirective = buildSpawnDirective({ client: spawnClient, agent: selectedAgent, skills: routedSkills, projectPath: safeProjPath, prompt: executorPrompt, languageAnchor: typeof prep.languageAnchor === 'string' ? prep.languageAnchor : undefined });
   const parallelSpawnDirective = parallelWorkstreams.length > 1
     ? buildParallelSpawnDirective({
       client: spawnClient,
       projectPath: safeProjPath,
-      dispatches: parallelWorkstreams.map((ws) => ({ agent: ws.agent, task: ws.task || `${safePrompt} (${ws.domain} slice)`, skills: _resolveRoutedSkills(safePrompt, ws.agent) }))
+      dispatches: parallelWorkstreams.map((ws) => ({ agent: ws.agent, task: ws.task || `${safePrompt} (${ws.domain} slice)`, skills: _resolveRoutedSkills(safePrompt, ws.agent) })),
+      languageAnchor: typeof prep.languageAnchor === 'string' ? prep.languageAnchor : undefined
     })
     : '';
 
@@ -554,7 +564,8 @@ function _finalizeSanninDispatch(prep: SanninPrepareResult, envelope: unknown): 
   const instruction = _parallelMod.buildSanninInstructionText({
     selectedAgent, executionTrack, editDiscipline, flowHash, routedSkills, description,
     resolvedTaskDir, taskId, effPrompt: safePrompt, dorResult, parallelWorkstreams, resolvedProjPath: safeProjPath,
-    route, envelope, spawnDirective, parallelSpawnDirective, advisorStartup
+    route, envelope, spawnDirective, parallelSpawnDirective, advisorStartup,
+    languageAnchor: typeof prep.languageAnchor === 'string' ? prep.languageAnchor : undefined
   }, formatRouteLine);
 
   const envObj = (envelope && typeof envelope === 'object') ? envelope as { agent?: unknown; skills?: unknown } : null;
@@ -578,6 +589,7 @@ function _finalizeSanninDispatch(prep: SanninPrepareResult, envelope: unknown): 
     client_todo_directive: { native_tool: syncBundle.client_todo_directive.native_tool, progress_summary: syncBundle.client_todo_directive.progress_summary },
     route: judgment ? { ...route, judgment } : route,
     delegation_envelope: envObj ? { agent: envObj.agent, skills: envObj.skills } : undefined,
+    language_contract: prep.languageContract, original_prompt_hash: prep.originalPromptHash,
     phase: 'delegation', execution_mode: route.mode, instructions: instruction, task_dir: resolvedTaskDir,
     session_id: resolvedSessionId, client: actClient, dor_result: { ready: dorResult.ready, score: dorResult.score }
   });
@@ -595,7 +607,7 @@ function runSannin(
 ): string {
   const prep = _prepareSanninDispatch(prompt, taskDir, projectPath, sessionId, options);
   if (typeof prep.earlyReturn === 'string') return prep.earlyReturn;
-  const envelope = buildDelegationEnvelope({ agentName: prep.selectedAgent, projectPath: prep.resolvedProjPath, prompt: prep.effPrompt, routedSkills: prep.routedSkills });
+  const envelope = buildDelegationEnvelope({ agentName: prep.selectedAgent, projectPath: prep.resolvedProjPath, prompt: prep.effPrompt, routedSkills: prep.routedSkills, languageContract: prep.languageContract });
   return _finalizeSanninDispatch(prep, envelope);
 }
 

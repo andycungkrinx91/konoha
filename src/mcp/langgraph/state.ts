@@ -1,4 +1,5 @@
 import { Annotation } from '@langchain/langgraph';
+import { assertValidTaskLanguageContract, type TaskLanguageContract } from '@konoha/kernel';
 
 /** Last-write-wins channel reducer that preserves explicit null resets. */
 function lastWrite<T>(curr: T, update: T | undefined): T {
@@ -19,11 +20,50 @@ function mergeRecord(
   return { ...curr, ...update };
 }
 
+function immutablePromptReducer(curr: string | null, update: string | null | undefined): string | null {
+  if (update === undefined || update === null) return curr;
+  if (curr !== null && curr !== update) {
+    throw new Error('originalPrompt channel is immutable once locked');
+  }
+  return update;
+}
+
+function immutableHashReducer(curr: string, update: string | null | undefined): string {
+  if (update === undefined || update === null || update === '') return curr || '';
+  if (curr && curr !== update) {
+    throw new Error('originalPromptHash channel is immutable once locked');
+  }
+  return update;
+}
+
+function immutableLanguageContractReducer(
+  curr: TaskLanguageContract | null,
+  update: unknown
+): TaskLanguageContract | null {
+  if (update === undefined || update === null) return curr;
+  const valid = assertValidTaskLanguageContract(update, undefined, 'langgraph:state');
+  if (curr !== null) {
+    if (
+      valid.contract_hash !== curr.contract_hash ||
+      valid.original_prompt_hash !== curr.original_prompt_hash ||
+      valid.response_language !== curr.response_language
+    ) {
+      throw new Error('languageContract channel drift/tamper rejected once locked');
+    }
+    return curr;
+  }
+  return valid;
+}
+
 export const KonohaWorkflowState = Annotation.Root({
   threadId: Annotation<string>({ reducer: lastWrite, default: () => '' }),
   taskDir: Annotation<string>({ reducer: lastWrite, default: () => '' }),
   projectPath: Annotation<string>({ reducer: lastWrite, default: () => '' }),
   prompt: Annotation<string>({ reducer: lastWrite, default: () => '' }),
+  originalPrompt: Annotation<string | null, string | null | undefined>({ reducer: immutablePromptReducer, default: () => null }),
+  originalPromptHash: Annotation<string, string | null | undefined>({ reducer: immutableHashReducer, default: () => '' }),
+  languageContract: Annotation<TaskLanguageContract | null, unknown>({ reducer: immutableLanguageContractReducer, default: () => null }),
+  explicitLanguage: Annotation<string | null>({ reducer: lastWrite, default: () => null }),
   intent: Annotation<string>({ reducer: lastWrite, default: () => '' }),
   sessionId: Annotation<string>({ reducer: lastWrite, default: () => '' }),
   client: Annotation<string>({ reducer: lastWrite, default: () => '' }),

@@ -140,7 +140,6 @@ Skill ini harus direferensikan oleh orchestrator berikut:
 - `zero-to-prod-orchestrator` — Fase 4 dan 8 (Kesiapan Produksi).
 - `production-ready-hardener` — Fase 2 (Audit Kompatibilitas Lintas Browser & PWA).
 
-
-## Orchestration & Integration
-- Integrates with: `hig`, `mobile-expo-expert`, `tailwind-expert`, `design-system-architect, senior-frontend`.
-- Orchestrated by: `brainstorming`, `zero-to-prod-orchestrator`, `production-ready-hardener`.
+### Integrasi Tambahan
+- Terintegrasi dengan: `hig`, `mobile-expo-expert`, `tailwind-expert`, `design-system-architect`, `senior-frontend`.
+- Diorkestrasi oleh: `brainstorming`, `zero-to-prod-orchestrator`, `production-ready-hardener`.
