@@ -2,13 +2,13 @@
   "schema_version": 1,
   "runtime": {
     "package": "web-tree-sitter",
-    "version": "0.27.2",
+    "version": "0.27.3",
     "file": "tree-sitter.wasm",
     "license": "MIT",
     "language_version": 15,
     "min_compatible_version": 13,
-    "bytes": 210688,
-    "sha256": "488beeff7adb7fd7e21e97cc29a43dc6d031977755eda892d6d96c7f456cfdec"
+    "bytes": 212756,
+    "sha256": "b64cf74c14a04c90fd4fc8a343632fd25a29ef9d91ae0ada0fe3eaf80cdcd658"
   },
   "grammars": [
     {
