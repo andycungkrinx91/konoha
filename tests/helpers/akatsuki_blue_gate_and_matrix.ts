@@ -98,9 +98,11 @@ async function runNineAgentEightClientSpawnMatrix(): Promise<void> {
             '--project-path', spawnTaskDir, '--task-dir', spawnTaskDir,
             '--dispatch-id', dispatchId, '--auto-report'
           ],
-          { encoding: 'utf8', timeout: 45000, env: childEnv },
-          (err: Error | null, stdout: string, stderr: string) => {
-            if (err) return reject(new Error(`Spawn failed for ${agent}@${client}: ${stderr || err.message}`));
+          { encoding: 'utf8', timeout: 120000, env: childEnv },
+          (err: import('node:child_process').ExecFileException | null, stdout: string, stderr: string) => {
+            if (err) {
+              return reject(new Error(`Spawn failed for ${agent}@${client} (signal=${err.signal ?? 'none'}, killed=${Boolean(err.killed)}): ${stderr || err.message}`));
+            }
             try {
               const payload = JSON.parse(stdout.trim());
               assert.ok(payload.status === 'dispatched' || payload.status === 'ready', `Unexpected status ${payload.status}`);

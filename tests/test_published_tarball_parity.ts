@@ -13,25 +13,30 @@ const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 
+function quoteShell(value: string): string {
+  if (/^[A-Za-z0-9_./:=\\-]+$/.test(value)) {
+    return value;
+  }
+  const escaped = value
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\0/g, '')
+    .replace(/(\\*)"/g, '$1$1""')
+    .replace(/(\\+)$/, '$1$1');
+  return `"${escaped}"`;
+}
+
 function runCmd(cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = process.env): string {
-  const isWin = process.platform === 'win32';
-  const resolvedCmd = isWin && (cmd === 'npm' || cmd === 'pnpm') ? `${cmd}.cmd` : cmd;
-  if (isWin && resolvedCmd.toLowerCase().endsWith('.cmd')) {
-    const { quoteCmdArg } = require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')) as {
-      quoteCmdArg: (value: string) => string;
-    };
-    const cmdLine = `"${[resolvedCmd, ...args].map(quoteCmdArg).join(' ')}"`;
-    return execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdLine], {
+  if (process.platform === 'win32') {
+    return execSync([quoteShell(cmd), ...args.map(quoteShell)].join(' '), {
       cwd,
       env,
       encoding: 'utf8',
       timeout: 600000,
       windowsHide: true,
-      windowsVerbatimArguments: true,
       maxBuffer: 64 * 1024 * 1024
     });
   }
-  return execFileSync(resolvedCmd, args, {
+  return execFileSync(cmd, args, {
     cwd,
     env,
     encoding: 'utf8',

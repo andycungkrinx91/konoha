@@ -48,7 +48,7 @@ runs:
           packages/*/dist
           apps/*/dist
           apps/web/build
-        key: konoha-build-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','tsconfig*.json','src/**','bin/**','scripts/**','packages/**','apps/**') }}
+        key: konoha-build-${{ runner.os }}-${{ github.sha }}
 
     - name: Build TypeScript
       if: steps.build-cache.outputs.cache-hit != 'true'
@@ -80,17 +80,19 @@ runs:
       run: pnpm --filter konoha-web build
 
     # The golden seed is a full `konoha init` HOME (~400 MB) that every suite
-    # is copied from. It is content-addressed by the same tree hash the
-    # harness validates (tests/run_all.ts sourceFingerprint over src, bin and
-    # scripts), so a hit is provably the seed this commit needs and a miss
-    # rebuilds it. Building it costs ~4 minutes on every OS and used to land
-    # inside whichever suite started first, blocking all workers.
+    # is copied from. It is keyed per commit (`github.sha`) so `seed` and every
+    # shard compute the identical key (avoiding `pnpm install` node_modules tree
+    # drift under `packages/**`/`apps/**`); the harness still validates
+    # `sourceFingerprint` over src, bin and scripts, so a hit is provably the
+    # seed this commit needs and a miss rebuilds it. Building it costs ~4 minutes
+    # on every OS and used to land inside whichever suite started first, blocking
+    # all workers.
     - name: Restore golden seed
       id: seed-cache
       uses: actions/cache/restore@v5
       with:
         path: ${{ runner.temp }}/konoha_golden_seed
-        key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}
+        key: konoha-seed-${{ runner.os }}-${{ github.sha }}
 
     - name: Build golden seed
       if: steps.seed-cache.outputs.cache-hit != 'true'
@@ -111,7 +113,7 @@ runs:
       uses: actions/cache/save@v5
       with:
         path: ${{ runner.temp }}/konoha_golden_seed
-        key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}
+        key: konoha-seed-${{ runner.os }}-${{ github.sha }}
 
     # Bare runners have no browser cache. The harness forwards
     # PLAYWRIGHT_BROWSERS_PATH (tests/run_all.ts), defaulting to

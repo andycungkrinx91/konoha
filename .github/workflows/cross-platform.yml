@@ -180,7 +180,7 @@ jobs:
             packages/*/dist
             apps/*/dist
             apps/web/build
-          key: konoha-build-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','tsconfig*.json','src/**','bin/**','scripts/**','packages/**','apps/**') }}
+          key: konoha-build-${{ runner.os }}-${{ github.sha }}
 
       - name: Build TypeScript
         if: steps.build-cache.outputs.cache-hit != 'true'
@@ -213,14 +213,14 @@ jobs:
             packages/*/dist
             apps/*/dist
             apps/web/build
-          key: konoha-build-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','tsconfig*.json','src/**','bin/**','scripts/**','packages/**','apps/**') }}
+          key: konoha-build-${{ runner.os }}-${{ github.sha }}
 
       - name: Restore golden seed
         id: seed-cache
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/konoha_golden_seed
-          key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}
+          key: konoha-seed-${{ runner.os }}-${{ github.sha }}
 
       - name: Build golden seed
         if: steps.seed-cache.outputs.cache-hit != 'true'
@@ -237,7 +237,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/konoha_golden_seed
-          key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}
+          key: konoha-seed-${{ runner.os }}-${{ github.sha }}
 
   # The three test jobs below are the same action with a different shard count
   # and `needs`. Everything they share — pnpm/Node, the golden seed, Playwright,
