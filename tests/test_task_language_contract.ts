@@ -620,19 +620,19 @@ async function testBilingualSkillsAndBenchmark(lifecycleBench: Awaited<ReturnTyp
       clearSkillQueryCache();
       getServedSkillsSet('mcp_find_id').clear();
       const asyncFindByLang = JSON.parse(await executeTool('find_skill', { keyword: 'bilingual-test-skill', language: 'id', task_id: 'mcp_find_id' }));
-      assert.ok(asyncFindByLang.results[0].snippet.includes('Pengaturan Keamanan'), `async find_skill(language='id') must return Indonesian snippet, got: ${asyncFindByLang.results[0].snippet}`);
+      assert.ok(asyncFindByLang.results[0].snippet.includes('Selalu validasi tanda tangan JWT'), `async find_skill(language='id') must return Indonesian snippet, got: ${asyncFindByLang.results[0].snippet}`);
       clearSkillQueryCache();
       getServedSkillsSet('mcp_find_taskdir').clear();
       const asyncFindByTaskDir = JSON.parse(await executeTool('find_skill', { keyword: 'bilingual-test-skill', task_dir: mcpTaskBase, task_id: 'mcp_find_taskdir' }));
-      assert.ok(asyncFindByTaskDir.results[0].snippet.includes('Pengaturan Keamanan'), `async find_skill(task_dir) must inherit Indonesian contract, got: ${asyncFindByTaskDir.results[0].snippet}`);
+      assert.ok(asyncFindByTaskDir.results[0].snippet.includes('Selalu validasi tanda tangan JWT'), `async find_skill(task_dir) must inherit Indonesian contract, got: ${asyncFindByTaskDir.results[0].snippet}`);
       clearSkillQueryCache();
       getServedSkillsSet('mcp_find_en').clear();
       const asyncFindEn = JSON.parse(await executeTool('find_skill', { keyword: 'bilingual-test-skill', language: 'en', task_id: 'mcp_find_en' }));
-      assert.ok(asyncFindEn.results[0].snippet.includes('Security Setup'), `async find_skill(language='en') must return English snippet, got: ${asyncFindEn.results[0].snippet}`);
+      assert.ok(asyncFindEn.results[0].snippet.includes('Always validate JWT signatures'), `async find_skill(language='en') must return English snippet, got: ${asyncFindEn.results[0].snippet}`);
       clearSkillQueryCache();
       getServedSkillsSet('mcp_sync_taskdir').clear();
       const syncFindByTaskDir = JSON.parse(executeToolSync('find_skill', { keyword: 'bilingual-test-skill', task_dir: mcpTaskBase, task_id: 'mcp_sync_taskdir' }));
-      assert.ok(syncFindByTaskDir.results[0].snippet.includes('Pengaturan Keamanan'), 'sync find_skill(task_dir) must inherit Indonesian contract');
+      assert.ok(syncFindByTaskDir.results[0].snippet.includes('Selalu validasi tanda tangan JWT'), 'sync find_skill(task_dir) must inherit Indonesian contract');
 
       const mcpGetByTaskDir = JSON.parse(await executeTool('get_skill', { name: 'bilingual-test-skill', task_dir: mcpTaskBase, session_id: 'mcp_get_taskdir', full: true }));
       assert.ok(mcpGetByTaskDir.content.includes('## Bahasa Indonesia') && !mcpGetByTaskDir.content.includes('## English'));
