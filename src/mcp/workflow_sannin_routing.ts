@@ -348,6 +348,10 @@ function cleanStaleTaskArtifactsIfChanged<T extends Record<string, unknown>>(
     delete status.plan;
     delete status.findings;
     delete status.exploration_evidence;
+    delete (status as Record<string, unknown>).original_prompt;
+    delete (status as Record<string, unknown>).original_prompt_hash;
+    delete (status as Record<string, unknown>).language_contract;
+    delete (status as Record<string, unknown>).brief;
     (status as Record<string, unknown>).tasks = [];
     (status as Record<string, unknown>).current_dispatch = null;
     (status as Record<string, unknown>).plan_approved = false;

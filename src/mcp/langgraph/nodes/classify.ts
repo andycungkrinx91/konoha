@@ -159,10 +159,88 @@ function _preserveStringArrayField(target: Record<string, unknown>, key: string,
   }
 }
 
+function _handleDirectSubagentClassify(params: {
+  state: ClassifyNodeState;
+  taskDir: string;
+  threadId: string;
+  prompt: string;
+  flowHash: string;
+  parsedCmd: ReturnType<typeof parseKonohaCommandInvocation>;
+  langCtx: ReturnType<typeof import('../../language_contract_boundary').enforceOrInitializeTaskLanguageContract>;
+  langFields: Record<string, unknown>;
+}): Record<string, unknown> {
+  const { state, taskDir, threadId, prompt, flowHash, parsedCmd, langCtx, langFields } = params;
+  fs.mkdirSync(taskDir, { recursive: true });
+  const status: Record<string, unknown> = workflowCommon.loadWorkflowStatus(taskDir) || state.status || {};
+  const directAgent = (parsedCmd.targetAgent as string).replace(/_/g, '-');
+  status.invocation_mode = 'direct_subagent';
+  status.direct_subagent = directAgent;
+  status.mandatory_kage_review = true;
+  status.plan_approved = true;
+  status.phase = 'execute';
+  status.assigned_agent = directAgent;
+  if (!Array.isArray(status.tasks) || status.tasks.length === 0) {
+    status.tasks = [{
+      id: 'direct-subagent-1',
+      agent: directAgent,
+      task: parsedCmd.cleanPrompt || prompt,
+      status: 'pending'
+    }];
+  }
+  const advisorSupervisor = advisorMonitor.initAdvisorSessionSupervisor({
+    client: state.client || (status.client as string), status, goal: prompt, todos: (status.tasks as AdvisorSteeringMod.TodoItemLike[])
+  });
+  if (langCtx) {
+    status.original_prompt = langCtx.originalPrompt;
+    status.original_prompt_hash = langCtx.originalPromptHash;
+    status.language_contract = langCtx.contract;
+  }
+  const advisorSpawnDirective = buildAdvisorStartupDirective({
+    client: state.client || status.client, projectPath: status.project_path || state.projectPath, prompt, taskDir
+  });
+  advisorMonitor.superviseLifecycleStage('classify', { status, taskDir, goal: prompt, todos: (status.tasks as AdvisorSteeringMod.TodoItemLike[]) });
+  workflowCommon.saveWorkflowStatus(taskDir, status);
+
+  const gate2Waiting = Boolean(
+    status.hitl_gate === 'pending_human_signoff' ||
+    status.hitl_gate === 'delivery_signoff' ||
+    status.hitl_gate === 'Gate 2 (Delivery Sign-Off)' ||
+    status.phase === 'delivery_signoff'
+  );
+  const payload = {
+    threadId,
+    status,
+    intent: 'direct_subagent',
+    invocationMode: 'direct_subagent',
+    directSubagent: directAgent,
+    mandatoryKageReview: true,
+    isFastTrack: false,
+    phase: 'execute',
+    flowHash,
+    ...langFields,
+    ...(gate2Waiting ? {} : { hitlChoice: null, hitlRefinement: null, hitlStage: null }),
+    advisor_supervisor: advisorSupervisor,
+    advisor_spawn_directive: advisorSpawnDirective,
+  };
+  return budget.finalizeNodeResult(state, payload, 'node_dispatch') as Record<string, unknown>;
+}
+
 export async function classifyNode(state: ClassifyNodeState, config?: ClassifyNodeConfig): Promise<Record<string, unknown>> {
   const taskDir = state.taskDir || '';
   const diskStatus: Record<string, unknown> = taskDir ? (workflowCommon.loadWorkflowStatus(taskDir) || {}) : {};
   const prompt = state.prompt || (typeof diskStatus.prompt === 'string' ? diskStatus.prompt : '') || '';
+  const {
+    buildLanguageStateFields,
+    enforceOrInitializeTaskLanguageContract
+  } = require('../../language_contract_boundary') as typeof import('../../language_contract_boundary');
+  const langCtx = enforceOrInitializeTaskLanguageContract({
+    status: diskStatus,
+    state,
+    incomingPrompt: prompt,
+    contextLabel: 'classifyNode',
+    allowAutoInit: true
+  })!;
+  const langFields = buildLanguageStateFields(langCtx);
   const threadId = state.threadId || config?.configurable?.thread_id || '';
   const parsedCmd = parseKonohaCommandInvocation(prompt);
   const isDirectSubagent = parsedCmd.invocationMode === 'direct_subagent' && Boolean(parsedCmd.targetAgent);
@@ -183,56 +261,15 @@ export async function classifyNode(state: ClassifyNodeState, config?: ClassifyNo
   const flowHash = state.flowHash || computeFlowHash(state.sessionId || threadId || 'default', taskId, prompt);
 
   if (isDirectSubagent && taskDir) {
-    fs.mkdirSync(taskDir, { recursive: true });
-    const status: Record<string, unknown> = workflowCommon.loadWorkflowStatus(taskDir) || state.status || {};
-    const directAgent = (parsedCmd.targetAgent as string).replace(/_/g, '-');
-    status.invocation_mode = 'direct_subagent';
-    status.direct_subagent = directAgent;
-    status.mandatory_kage_review = true;
-    status.plan_approved = true;
-    status.phase = 'execute';
-    status.assigned_agent = directAgent;
-    if (!Array.isArray(status.tasks) || status.tasks.length === 0) {
-      status.tasks = [{
-        id: 'direct-subagent-1',
-        agent: directAgent,
-        task: parsedCmd.cleanPrompt || prompt,
-        status: 'pending'
-      }];
-    }
-    const advisorSupervisor = advisorMonitor.initAdvisorSessionSupervisor({
-      client: state.client || (status.client as string), status, goal: prompt, todos: (status.tasks as AdvisorSteeringMod.TodoItemLike[])
-    });
-    const advisorSpawnDirective = buildAdvisorStartupDirective({
-      client: state.client || status.client, projectPath: status.project_path || state.projectPath, prompt, taskDir
-    });
-    advisorMonitor.superviseLifecycleStage('classify', { status, taskDir, goal: prompt, todos: (status.tasks as AdvisorSteeringMod.TodoItemLike[]) });
-    workflowCommon.saveWorkflowStatus(taskDir, status);
-
-    const gate2Waiting = Boolean(
-      status.hitl_gate === 'pending_human_signoff' ||
-      status.hitl_gate === 'delivery_signoff' ||
-      status.hitl_gate === 'Gate 2 (Delivery Sign-Off)' ||
-      status.phase === 'delivery_signoff'
-    );
-    const payload = {
-      threadId,
-      status,
-      intent: 'direct_subagent',
-      invocationMode: 'direct_subagent',
-      directSubagent: directAgent,
-      mandatoryKageReview: true,
-      isFastTrack: false,
-      phase: 'execute',
-      flowHash,
-      ...(gate2Waiting ? {} : { hitlChoice: null, hitlRefinement: null, hitlStage: null }),
-      advisor_supervisor: advisorSupervisor,
-      advisor_spawn_directive: advisorSpawnDirective,
-    };
-    return budget.finalizeNodeResult(state, payload, 'node_dispatch') as Record<string, unknown>;
+    return _handleDirectSubagentClassify({ state, taskDir, threadId, prompt, flowHash, parsedCmd, langCtx, langFields });
   }
 
   const advisorStatus: Record<string, unknown> = taskDir ? (workflowCommon.loadWorkflowStatus(taskDir) || state.status || {}) : (state.status || {});
+  if (langCtx) {
+    advisorStatus.original_prompt = langCtx.originalPrompt;
+    advisorStatus.original_prompt_hash = langCtx.originalPromptHash;
+    advisorStatus.language_contract = langCtx.contract;
+  }
   _preserveStringArrayField(advisorStatus, 'routed_skills', state.routedSkills ?? state.routed_skills);
   _preserveStringArrayField(advisorStatus, 'selected_skills', state.selectedSkills ?? state.selected_skills);
   _preserveStringArrayField(advisorStatus, 'active_skills', state.activeSkills ?? state.active_skills);
@@ -304,6 +341,7 @@ export async function classifyNode(state: ClassifyNodeState, config?: ClassifyNo
     isFastTrack,
     phase: isFastTrack ? 'fast_track' : 'plan',
     flowHash,
+    ...langFields,
     advisor_supervisor: advisorSupervisor,
     advisor_spawn_directive: advisorSpawnDirective,
   };

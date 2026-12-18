@@ -23,7 +23,8 @@ import {
 import type MigrateHelpersApi = require('@konoha/domain/migrate_helpers');
 import { loadWorkspacePackage } from '../workspace_pkg';
 const { shieldPromptInjection } = loadWorkspacePackage<typeof MigrateHelpersApi>('@konoha/domain/migrate_helpers', 'domain');
-import { swallow } from '@konoha/kernel';
+import { expandBilingualSkillQuery, selectBilingualSkillSection, swallow, type SupportedTaskLanguage } from '@konoha/kernel';
+import { resolveResponseLanguageFromContext } from './language_contract_boundary';
 import type KernelApi = require('@konoha/kernel');
 type Database = KernelApi.SqliteDatabase;
 
@@ -31,14 +32,9 @@ type YamlUtilsMod = typeof import('@konoha/primitives');
 type VectorSearchMod = typeof import('@konoha/kernel');
 
 export interface FindSkillOptions {
-  limit?: number;
-  agentName?: string;
-  agent_name?: string;
-  compact?: boolean;
-  taskId?: string | null;
-  task_id?: string | null;
-  flowHash?: string | null;
-  flow_hash?: string | null;
+  limit?: number; agentName?: string; agent_name?: string; compact?: boolean;
+  taskId?: string | null; task_id?: string | null; flowHash?: string | null; flow_hash?: string | null;
+  language?: string; lang?: string; languageContract?: unknown; taskDir?: string | null; task_dir?: string | null;
 }
 
 interface SkillRow {
@@ -128,25 +124,35 @@ function _hydrateMissingRowContent(conn: Database, rows: SkillRow[]): void {
   }
 }
 
-function _fetchCandidateSkillRows(conn: Database | null, normKeyword: string, limit: number): SkillRow[] {
+function _mergeDeduplicatedRows(primary: SkillRow[], secondary: SkillRow[]): SkillRow[] {
+  if (secondary.length === 0) return primary;
+  const seen = new Set(primary.map((r) => r.name));
+  const merged = [...primary];
+  for (const row of secondary) { if (!seen.has(row.name)) { seen.add(row.name); merged.push(row); } }
+  return merged;
+}
+
+function _fetchCandidateSkillRows(conn: Database | null, normKeyword: string, limit: number, altQuery = ''): SkillRow[] {
   if (!conn) return [];
-  const candidateTopK = Math.max(limit * 2, 10);
-  let rows: SkillRow[] = [];
-  try {
-    const vectorSearch = require('@konoha/kernel') as VectorSearchMod;
-    if (vectorSearch.isSemanticSearchEnabled()) {
-      const semanticResults = vectorSearch.findSkillSemantic(conn, normKeyword, candidateTopK, 25) as SkillRow[];
-      if (semanticResults && semanticResults.length > 0) rows = semanticResults;
-    }
-  } catch (e) {
-    process.stderr.write(`  [Warning] Semantic search failed: ${(e as Error).message}. Falling back to FTS5.\n`);
-  }
-  if (!rows || rows.length === 0) {
+  const querySingle = (q: string): SkillRow[] => {
+    const candidateTopK = Math.max(limit * 2, 10);
+    let rows: SkillRow[] = [];
     try {
-      rows = skillsSearchProject.querySkillsByKeyword(conn, normKeyword, 50).map(_toSkillRow);
-    } catch (err) { swallow(err, 'skills_search:fts_fallback'); rows = []; }
-  }
-  return rows || [];
+      const vectorSearch = require('@konoha/kernel') as VectorSearchMod;
+      if (vectorSearch.isSemanticSearchEnabled()) {
+        const semanticResults = vectorSearch.findSkillSemantic(conn, q, candidateTopK, 25) as SkillRow[];
+        if (semanticResults && semanticResults.length > 0) rows = semanticResults;
+      }
+    } catch (e) {
+      process.stderr.write(`  [Warning] Semantic search failed: ${(e as Error).message}. Falling back to FTS5.\n`);
+    }
+    if (!rows || rows.length === 0) {
+      try { rows = skillsSearchProject.querySkillsByKeyword(conn, q, 50).map(_toSkillRow); } catch (err) { swallow(err, 'skills_search:fts_fallback'); rows = []; }
+    }
+    return rows || [];
+  };
+  const primary = querySingle(normKeyword);
+  return altQuery && altQuery !== normKeyword ? _mergeDeduplicatedRows(primary, querySingle(altQuery)) : primary;
 }
 
 async function _runHybridSkillSearchWithTimeout(
@@ -181,7 +187,7 @@ async function _runHybridSkillSearchWithTimeout(
 
 async function _fetchCandidateSkillRowsAsync(
   conn: Database | null, normKeyword: string, limit: number,
-  onPendingHybrid?: (promise: Promise<unknown>, isSettled: () => boolean) => void
+  onPendingHybrid?: (promise: Promise<unknown>, isSettled: () => boolean) => void, altQuery = ''
 ): Promise<SkillRow[]> {
   if (!conn) return [];
   if (!normKeyword.trim()) return _fetchCandidateSkillRows(conn, normKeyword, limit);
@@ -189,7 +195,7 @@ async function _fetchCandidateSkillRowsAsync(
   const candidateTopK = Math.max(limit * 2, 10);
   const timeoutMs = Math.max(500, Number(process.env.KONOHA_FIND_SKILL_TIMEOUT_MS) || 5000);
   try {
-    const hybridResults = await _runHybridSkillSearchWithTimeout(conn, normKeyword, candidateTopK, timeoutMs, onPendingHybrid);
+    const hybridResults = await _runHybridSkillSearchWithTimeout(conn, altQuery || normKeyword, candidateTopK, timeoutMs, onPendingHybrid);
     if (hybridResults.length > 0) {
       const rows = hybridResults.map(_toSkillRow);
       _hydrateMissingRowContent(conn, rows);
@@ -198,7 +204,7 @@ async function _fetchCandidateSkillRowsAsync(
   } catch (e) {
     process.stderr.write(`  [Warning] Hybrid skill search degraded: ${(e as Error).message}. Falling back to FTS5/semantic.\n`);
   }
-  return _fetchCandidateSkillRows(conn, normKeyword, limit);
+  return _fetchCandidateSkillRows(conn, normKeyword, limit, altQuery);
 }
 
 function _rowMatchTier(row: SkillRow, kwLower: string): number {
@@ -330,7 +336,7 @@ function _appendMirrorFallbacks(normKeyword: string, limit: number, agentName: s
   }
 }
 
-function _buildFindSkillResults(visibleRows: SkillRow[], trackingKey: string, compact = false): Record<string, unknown>[] {
+function _buildFindSkillResults(visibleRows: SkillRow[], trackingKey: string, compact = false, targetLang: SupportedTaskLanguage = 'en'): Record<string, unknown>[] {
   const servedSet = getServedSkillsSet(trackingKey);
   const results: Record<string, unknown>[] = [];
   process.stderr.write(`  → Found ${visibleRows.length} matching skill/reference entries:\n`);
@@ -350,7 +356,7 @@ function _buildFindSkillResults(visibleRows: SkillRow[], trackingKey: string, co
           });
       continue;
     }
-    const shielded = shieldPromptInjection(row.content || '');
+    const shielded = selectBilingualSkillSection(shieldPromptInjection(row.content || ''), targetLang).content;
     const isAlreadyServed = servedSet.has(row.name);
     servedSet.add(row.name);
 
@@ -391,14 +397,8 @@ function _resolveActiveWorkspaceKey(): string {
 }
 
 interface ParsedFindSkillRequest {
-  limit: number;
-  agentName: string | null;
-  compact: boolean;
-  normKeyword: string;
-  trackingKey: string;
-  cacheKey: string;
-  deniedResponse: string | null;
-  cachedResponse: string | null;
+  limit: number; agentName: string | null; compact: boolean; normKeyword: string; searchQuery: string;
+  targetLang: SupportedTaskLanguage; trackingKey: string; cacheKey: string; deniedResponse: string | null; cachedResponse: string | null;
 }
 
 function _prepareFindSkillRequest(
@@ -413,12 +413,13 @@ function _prepareFindSkillRequest(
   let agentName = agentNameArg;
   let compact = compactArg;
   let [taskId = null, flowHash = null] = rest;
-  if (typeof limitArg === 'object' && limitArg !== null) {
-    agentName = limitArg.agentName || limitArg.agent_name || agentName;
-    compact = limitArg.compact !== undefined ? limitArg.compact : compact;
-    taskId = limitArg.taskId || limitArg.task_id || taskId;
-    flowHash = limitArg.flowHash || limitArg.flow_hash || flowHash;
-    rawLimit = limitArg.limit !== undefined ? limitArg.limit : 3;
+  const optObj = (typeof limitArg === 'object' && limitArg !== null) ? limitArg : null;
+  if (optObj) {
+    agentName = optObj.agentName || optObj.agent_name || agentName;
+    compact = optObj.compact !== undefined ? optObj.compact : compact;
+    taskId = optObj.taskId || optObj.task_id || taskId;
+    flowHash = optObj.flowHash || optObj.flow_hash || flowHash;
+    rawLimit = optObj.limit !== undefined ? optObj.limit : 3;
   } else {
     rawLimit = limitArg;
   }
@@ -431,34 +432,37 @@ function _prepareFindSkillRequest(
   } catch (err) { swallow(err, 'skills_search:auto_migrate_find'); }
 
   const normKeyword = normalizeLegacySkillName(keyword);
+  const bilingual = expandBilingualSkillQuery(normKeyword);
+  const searchQuery = bilingual.translated_only_query || normKeyword;
+  const targetLang = resolveResponseLanguageFromContext({ language: optObj?.language ?? optObj?.lang, languageContract: optObj?.languageContract, taskDir: optObj?.taskDir ?? optObj?.task_dir });
   const trackingKey = flowHash || taskId || 'default_session';
   const activeDbPath = String((db as { DB_PATH?: string }).DB_PATH || '');
   const wsKey = _resolveActiveWorkspaceKey();
-  const cacheKey = `${mode}:${activeDbPath}:${wsKey}:${normKeyword}:${limit}:${agentName || ''}`;
+  const cacheKey = `${mode}:${activeDbPath}:${wsKey}:${normKeyword}:${targetLang}:${limit}:${agentName || ''}`;
 
   const keywordDenied = denyIfUnauthorized(normKeyword, null, agentName);
   if (keywordDenied) {
     const deniedResponse = JSON.stringify(keywordDenied);
     logToolCall('find_skill', keyword, deniedResponse, agentName);
-    return { limit, agentName, compact, normKeyword, trackingKey, cacheKey, deniedResponse, cachedResponse: null };
+    return { limit, agentName, compact, normKeyword, searchQuery, targetLang, trackingKey, cacheKey, deniedResponse, cachedResponse: null };
   }
 
   const cached = _SKILL_QUERY_CACHE.get(cacheKey);
   if (cached !== undefined) {
-    const results = _buildFindSkillResults(cached.visibleRows, trackingKey, compact);
+    const results = _buildFindSkillResults(cached.visibleRows, trackingKey, compact, targetLang);
     const cachedResponse = JSON.stringify({ found: results.length, query: normKeyword, results });
     logToolCall('find_skill', normKeyword || keyword, cachedResponse, agentName, Math.max(Buffer.byteLength(cachedResponse, 'utf8'), cached.unsnippetedBaseline));
-    return { limit, agentName, compact, normKeyword, trackingKey, cacheKey, deniedResponse: null, cachedResponse };
+    return { limit, agentName, compact, normKeyword, searchQuery, targetLang, trackingKey, cacheKey, deniedResponse: null, cachedResponse };
   }
 
-  return { limit, agentName, compact, normKeyword, trackingKey, cacheKey, deniedResponse: null, cachedResponse: null };
+  return { limit, agentName, compact, normKeyword, searchQuery, targetLang, trackingKey, cacheKey, deniedResponse: null, cachedResponse: null };
 }
 
 function _finalizeFindSkillRows(rows: SkillRow[], req: ParsedFindSkillRequest): string {
   _sortSkillRows(rows, req.normKeyword);
   const visibleRows = _collectVisibleRows(rows, req.agentName, req.limit);
-  _appendProjectSkillFallbacks(req.normKeyword, req.limit, req.agentName, visibleRows);
-  _appendMirrorFallbacks(req.normKeyword, req.limit, req.agentName, visibleRows);
+  _appendProjectSkillFallbacks(req.searchQuery, req.limit, req.agentName, visibleRows);
+  _appendMirrorFallbacks(req.searchQuery, req.limit, req.agentName, visibleRows);
 
   if (visibleRows.length === 0) {
     process.stderr.write('  → 0 skills found\n');
@@ -474,7 +478,7 @@ function _finalizeFindSkillRows(rows: SkillRow[], req: ParsedFindSkillRequest): 
   }
   _SKILL_QUERY_CACHE.set(req.cacheKey, { visibleRows, unsnippetedBaseline });
 
-  const results = _buildFindSkillResults(visibleRows, req.trackingKey, req.compact);
+  const results = _buildFindSkillResults(visibleRows, req.trackingKey, req.compact, req.targetLang);
   const res = JSON.stringify({ found: results.length, query: req.normKeyword, results });
   logToolCall('find_skill', req.normKeyword, res, req.agentName, Math.max(Buffer.byteLength(res, 'utf8'), unsnippetedBaseline));
   return res;
@@ -494,7 +498,7 @@ export function findSkill(
   let conn: Database | null = null;
   try { conn = db.acquirePooledConnection(); } catch (err) { swallow(err, 'skills_search:acquire_conn_sync'); conn = null; }
   try {
-    const rows = _fetchCandidateSkillRows(conn, req.normKeyword, req.limit);
+    const rows = _fetchCandidateSkillRows(conn, req.normKeyword, req.limit, req.searchQuery);
     return _finalizeFindSkillRows(rows, req);
   } finally {
     if (conn) {
@@ -516,7 +520,7 @@ export async function findSkillAsync(
   let pendingHybrid: Promise<unknown> | null = null;
   let isHybridSettled: () => boolean = () => true;
   try {
-    const rows = await _fetchCandidateSkillRowsAsync(conn, req.normKeyword, req.limit, (p, s) => { pendingHybrid = p; isHybridSettled = s; });
+    const rows = await _fetchCandidateSkillRowsAsync(conn, req.normKeyword, req.limit, (p, s) => { pendingHybrid = p; isHybridSettled = s; }, req.searchQuery);
     return _finalizeFindSkillRows(rows, req);
   } finally {
     if (conn) {

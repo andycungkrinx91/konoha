@@ -109,6 +109,9 @@ interface InitOptions {
   client?: string;
   budget?: number;
   selectedAgent?: string;
+  language?: string;
+  explicitLanguage?: string;
+  lang?: string;
 }
 
 export async function sanninWorkflowInit(taskDir: string, options: InitOptions = {}): Promise<unknown> {
@@ -128,13 +131,18 @@ export async function sanninWorkflowInit(taskDir: string, options: InitOptions =
   const explicitClient = options.client !== undefined && options.client !== '' ? options.client : undefined;
   const normalizedProjectPath = explicitProjectPath !== undefined && explicitProjectPath !== '' ? explicitProjectPath : undefined;
   const normalizedSessionId = explicitSessionId !== undefined && explicitSessionId !== '' ? explicitSessionId : undefined;
-  if (safeTaskDir && options.selectedAgent) {
-    const st = workflowCommon.loadWorkflowStatus(safeTaskDir) as Record<string, unknown>;
-    if (!st.selected_agent || st.assigned_agent === 'sannin') {
-      st.selected_agent = options.selectedAgent;
-      st.assigned_agent = options.selectedAgent;
-      workflowCommon.saveWorkflowStatus(safeTaskDir, st);
-    }
+  const { extractExplicitLanguageOption, enforceOrInitializeTaskLanguageContract } = require('./language_contract_boundary') as typeof import('./language_contract_boundary');
+  const explicitLanguage = extractExplicitLanguageOption(options);
+  const loadedSt = safeTaskDir ? (workflowCommon.loadWorkflowStatus(safeTaskDir) as Record<string, unknown>) : null;
+  if (loadedSt && options.selectedAgent && (!loadedSt.selected_agent || loadedSt.assigned_agent === 'sannin')) {
+    loadedSt.selected_agent = options.selectedAgent;
+    loadedSt.assigned_agent = options.selectedAgent;
+  }
+  const langCtx = loadedSt
+    ? enforceOrInitializeTaskLanguageContract({ status: loadedSt, incomingPrompt: explicitPrompt, explicitLanguage, contextLabel: 'sanninWorkflowInit', allowAutoInit: Boolean(explicitPrompt || loadedSt.prompt || loadedSt.original_prompt) })
+    : null;
+  if (safeTaskDir && loadedSt && (options.selectedAgent || langCtx)) {
+    workflowCommon.saveWorkflowStatus(safeTaskDir, loadedSt);
   }
 
   const graphInput: Record<string, unknown> = {
@@ -146,6 +154,12 @@ export async function sanninWorkflowInit(taskDir: string, options: InitOptions =
     error: null,
   };
   if (explicitPrompt !== undefined) graphInput.prompt = explicitPrompt;
+  if (langCtx) {
+    graphInput.originalPrompt = langCtx.originalPrompt;
+    graphInput.originalPromptHash = langCtx.originalPromptHash;
+    graphInput.languageContract = langCtx.contract;
+  }
+  if (explicitLanguage) graphInput.explicitLanguage = explicitLanguage;
   if (normalizedProjectPath !== undefined) graphInput.projectPath = normalizedProjectPath;
   if (explicitTokenBudget !== undefined) graphInput.tokenBudget = explicitTokenBudget;
   if (explicitAutoSignoff !== undefined) graphInput.autoSignoff = explicitAutoSignoff;
@@ -168,11 +182,19 @@ export async function sanninWorkflowNext(taskDir: string, options: InitOptions =
   const tokenBudget = options.tokenBudget || options.token_budget || options.budget;
   const client = options.client || '';
   const sessionId = options.sessionId || options.session_id || '';
+  const { extractExplicitLanguageOption, enforceOrInitializeTaskLanguageContract } = require('./language_contract_boundary') as typeof import('./language_contract_boundary');
+  const explicitLanguage = extractExplicitLanguageOption(options);
+  const loadedSt = safeTaskDir ? (workflowCommon.loadWorkflowStatus(safeTaskDir) as Record<string, unknown>) : null;
+  const langCtx = loadedSt
+    ? enforceOrInitializeTaskLanguageContract({ status: loadedSt, explicitLanguage, contextLabel: 'sanninWorkflowNext', allowAutoInit: Boolean(loadedSt.prompt || loadedSt.original_prompt) })
+    : null;
   const input: Record<string, unknown> = {
     taskDir: safeTaskDir,
     threadId,
     hitlChoice,
     hitlRefinement,
+    ...(langCtx ? { originalPrompt: langCtx.originalPrompt, originalPromptHash: langCtx.originalPromptHash, languageContract: langCtx.contract } : {}),
+    ...(explicitLanguage ? { explicitLanguage } : {}),
     ...(client ? { client } : {}),
     ...(sessionId ? { sessionId } : {}),
     budgetExceeded: false,

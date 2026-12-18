@@ -1,6 +1,7 @@
 'use strict';
 
 import type { FrameworkSpec, HeroLayoutPatternSpec } from './build_spec_common';
+import { extractStatusLanguageMetadata } from '@konoha/kernel';
 
 export interface Gate1TriageMetadata {
   intent?: string;
@@ -30,6 +31,7 @@ export interface Gate1BriefMetadata {
     max_remediations?: number;
   };
   validation_criteria?: string;
+  language_contract?: unknown;
 }
 
 export function collectUniqueSkills(...sources: Array<unknown>): string[] {
@@ -103,9 +105,11 @@ export function appendPreGate1ProvenanceSections(
 
   if (brief) {
     const ab = brief.architecture_boundaries || {};
+    const langMeta = extractStatusLanguageMetadata(brief, 'gate1_plan_sections');
     const briefLines: string[] = [
       `## Brief & Architecture Boundaries`,
       `- **Objective:** ${brief.objective || 'Execute engineering workflow according to plan.'}`,
+      ...(langMeta ? [`- **Language Contract:** \`${langMeta.anchor}\``] : []),
       `- **Architecture Boundaries:** zero_slop=${ab.zero_slop !== false}, circuit_breaker_active=${ab.circuit_breaker_active !== false}, token_budget=${ab.token_budget || 8192}, max_remediations=${ab.max_remediations || 7}`,
       `- **Validation Criteria:** ${brief.validation_criteria || 'All tests pass with 0 errors and 0 warnings.'}`
     ];

@@ -134,7 +134,12 @@ function _prepareFindSkillArgs(args: AnyRec, agent: string): { deniedJson: strin
 function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): string | null {
   if (toolName === 'find_skill') {
     const p = _prepareFindSkillArgs(args, agent);
-    return 'deniedJson' in p ? p.deniedJson : findSkill(p.keyword, p.limit, agent, p.compact, p.taskId, p.flowHash);
+    if ('deniedJson' in p) return p.deniedJson;
+    const lang = _str(args.language || args.lang) || undefined;
+    const tDir = _str(args.task_dir || args.taskDir) || undefined;
+    return (lang || tDir)
+      ? findSkill(p.keyword, { limit: p.limit, agentName: agent, compact: p.compact, taskId: p.taskId, flowHash: p.flowHash, language: lang, taskDir: tDir })
+      : findSkill(p.keyword, p.limit, agent, p.compact, p.taskId, p.flowHash);
   }
   if (SKILL_READ_TOOLS.includes(toolName)) {
     const authz = require('@konoha/domain');
@@ -159,6 +164,8 @@ function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): str
       taskId: _str(args.task_id || args.taskId),
       sessionId: _str(args.session_id || args.sessionId) || clientDetection.getActiveSessionId(),
       flowHash: _str(args.flow_hash || args.flowHash),
+      language: _str(args.language || args.lang) || undefined,
+      taskDir: _str(args.task_dir || args.taskDir) || undefined,
       full: Boolean(args.full || args.forceFull)
     });
   }
@@ -170,7 +177,9 @@ function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): str
       full: Boolean(args.full || args.forceFull),
       taskId: _str(args.task_id || args.taskId),
       sessionId: _str(args.session_id || args.sessionId) || clientDetection.getActiveSessionId(),
-      flowHash: _str(args.flow_hash || args.flowHash)
+      flowHash: _str(args.flow_hash || args.flowHash),
+      language: _str(args.language || args.lang) || undefined,
+      taskDir: _str(args.task_dir || args.taskDir) || undefined
     });
   }
   if (toolName === 'optimize_report') {
@@ -277,7 +286,9 @@ function _dispatchAgentDelegation(
     flowHash: _resolveFlowHash(args, args.task_dir),
     taskId: args.task_id || args.taskId || null,
     client: args.client || null,
-    worktree: args.worktree || args.worktree_path || null
+    worktree: args.worktree || args.worktree_path || null,
+    ...(args.language ?? args.explicitLanguage ? { explicitLanguage: args.language ?? args.explicitLanguage } : {}),
+    ...(args.language_contract ? { languageContract: args.language_contract } : {})
   });
 }
 

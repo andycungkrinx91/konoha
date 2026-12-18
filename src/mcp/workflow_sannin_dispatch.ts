@@ -7,6 +7,7 @@
 import type SdlcManagerMod = require('../workflow/kage-reviewer/sdlc_manager');
 import type SanninRouterMod = require('./sannin_router');
 import { swallow } from '@konoha/kernel';
+import { enforceOrInitializeTaskLanguageContract } from './language_contract_boundary';
 
 export interface TodoItemShape {
   id: string;
@@ -98,6 +99,7 @@ export interface RunSanninHooks {
     projectPath?: string | null;
     prompt?: string | null;
     routedSkills?: string[];
+    languageContract?: unknown;
   }) => Promise<unknown>;
   finalize: (prep: SanninPrepareResult, envelope: unknown) => unknown;
 }
@@ -244,7 +246,8 @@ export async function runSanninAsync(
     agentName: prep.selectedAgent,
     projectPath: prep.resolvedProjPath,
     prompt: prep.effPrompt,
-    routedSkills: prep.routedSkills
+    routedSkills: prep.routedSkills,
+    languageContract: prep.languageContract
   });
   return hooks.finalize(prep, envelope);
 }
@@ -267,6 +270,7 @@ export interface InstructionContext {
   spawnDirective: string;
   parallelSpawnDirective: string;
   advisorStartup: { steer_protocol?: { tool?: string } } | null | undefined;
+  languageAnchor?: string;
 }
 
 export function buildSanninInstructionText(
@@ -316,10 +320,12 @@ export function buildSanninInstructionText(
   const spawnBlock = ctx.parallelSpawnDirective
     ? `\n\n${ctx.parallelSpawnDirective}`
     : (ctx.spawnDirective ? `\n\n${ctx.spawnDirective}` : '');
+  const langLine = ctx.languageAnchor ? `\n**Language Contract**: ${ctx.languageAnchor}` : '';
   return (
     `**Agent**: \`${ctx.selectedAgent}\`\n` +
     routeLine +
     `**Task**: ${ctx.effPrompt}` +
+    langLine +
     editDisciplineGuidance +
     advisorLine +
     spawnBlock +
@@ -347,6 +353,9 @@ export interface RecordTaskContext {
   directSubagent: string | null;
   selectedAgent?: string | null;
   parallelWorkstreams?: Array<{ agent: string; domain: string; ready_to_dispatch: boolean; task?: string }>;
+  originalPrompt?: string | null;
+  languageContract?: unknown;
+  explicitLanguage?: string | null;
   loadStatus: (dir: string) => Record<string, unknown>;
   saveStatus: (dir: string, st: Record<string, unknown>) => void;
   initAdvisor: (opts: { client?: string; status?: Record<string, unknown>; goal?: string; todos?: TodoItemShape[] }) => unknown;
@@ -356,8 +365,18 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
   const {
     sdlcManager, taskId, effPrompt, sdlcConfig, dorResult, executionTrack, editDiscipline, flowHash,
     routedSkills, resolvedProjPath, resolvedSessionId, actClient, resolvedTaskDir,
-    route, invocationMode, directSubagent, selectedAgent, parallelWorkstreams, loadStatus, saveStatus, initAdvisor
+    route, invocationMode, directSubagent, selectedAgent, parallelWorkstreams,
+    originalPrompt, languageContract, explicitLanguage, loadStatus, saveStatus, initAdvisor
   } = ctx;
+  const stForContract = loadStatus(resolvedTaskDir);
+  const langCtx = enforceOrInitializeTaskLanguageContract({
+    status: stForContract,
+    state: languageContract ? { originalPrompt: originalPrompt ?? stForContract.original_prompt, languageContract, explicitLanguage } : undefined,
+    incomingPrompt: originalPrompt ?? effPrompt,
+    explicitLanguage,
+    contextLabel: 'recordSanninTaskStatusAndFlow',
+    allowAutoInit: true
+  })!;
   try {
     const existingTask = sdlcManager.getTask(taskId);
     const normSelected = typeof selectedAgent === 'string' && selectedAgent.trim()
@@ -373,7 +392,9 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
       route_mode: route ? route.mode : undefined,
       invocation_mode: invocationMode,
       direct_subagent: directSubagent || undefined,
-      selected_agent: normSelected || undefined
+      selected_agent: normSelected || undefined,
+      original_prompt_hash: langCtx.originalPromptHash,
+      language_contract: langCtx.contract
     };
     const nextStatus = (sdlcConfig.dor_mode === 'enforced' && !dorResult.ready)
       ? 'blocked'
@@ -400,9 +421,12 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
         client: actClient
       });
     }
-    const st = loadStatus(resolvedTaskDir);
+    const st = stForContract;
     st.task_id = taskId;
-    st.prompt = effPrompt;
+    st.prompt = st.original_prompt || effPrompt;
+    st.original_prompt = langCtx.originalPrompt;
+    st.original_prompt_hash = langCtx.originalPromptHash;
+    st.language_contract = langCtx.contract;
     st.execution_track = executionTrack;
     st.edit_discipline = editDiscipline || 'standard';
     st.invocation_mode = invocationMode || 'konoha_orchestrator';

@@ -23,6 +23,7 @@ export interface WriteWorkspacePlanMeta {
   taskDir?: string | null;
   tasks?: WorkspaceTaskLike[];
   prompt?: string;
+  languageAnchor?: string | null;
 }
 
 function _safeRealpath(target: unknown): string | null {
@@ -180,6 +181,7 @@ function _formatManagedWorkspacePlan(planText: string, meta: WriteWorkspacePlanM
   if (meta.taskId) metaLines.push(`- **Task ID:** \`${meta.taskId}\``);
   const promptHash = computePromptHash(meta.prompt);
   if (promptHash) metaLines.push(`- **Prompt Hash:** \`${promptHash}\``);
+  if (meta.languageAnchor) metaLines.push(`- **Language Contract:** \`${meta.languageAnchor}\``);
   if (meta.planPath) metaLines.push(`- **Contract Artifact:** \`${meta.planPath}\``);
   const metaBlock = metaLines.length > 0 ? `${metaLines.join('\n')}\n\n` : '';
   const tasksSuffix = _buildTasksSection(planText, meta.tasks || []);

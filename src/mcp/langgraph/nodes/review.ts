@@ -12,14 +12,23 @@ const { finalizeNodeResult } = require('../budget') as { finalizeNodeResult: typ
 const { DEFAULT_LAB_NAME } = require('../../../workflow/akatsuki/lab') as typeof import('../../../workflow/akatsuki/lab');
 const { syncTodoAndWalkthrough } = require('../../todo_walkthrough_sync') as { syncTodoAndWalkthrough: typeof import('../../todo_walkthrough_sync').syncTodoAndWalkthrough };
 const { inspectStandaloneFrontendUiGate } = require('../../report_deliverable_gates') as typeof import('../../report_deliverable_gates');
+const { enforceOrInitializeTaskLanguageContract } = require('../../language_contract_boundary') as typeof import('../../language_contract_boundary');
 
 type AnyRec = Record<string, any>;
 
 function _attachTodoSync(status: AnyRec, state: AnyRec, taskDir: string, payload: AnyRec): AnyRec {
   const todoSync = syncTodoAndWalkthrough(status, { client: state.client || status.client || '', taskDir });
   if (taskDir) saveWorkflowStatus(taskDir, status);
+  const langFields = status.language_contract
+    ? {
+        ...(typeof status.original_prompt === 'string' ? { originalPrompt: status.original_prompt } : {}),
+        ...(typeof status.original_prompt_hash === 'string' ? { originalPromptHash: status.original_prompt_hash } : {}),
+        languageContract: status.language_contract
+      }
+    : {};
   return {
     ...payload,
+    ...langFields,
     todos: todoSync.todos,
     walkthrough_steps: todoSync.walkthrough_steps,
     client_todo_directive: todoSync.client_todo_directive,
@@ -405,6 +414,7 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
   const taskDir = state.taskDir || '';
   if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
   const status = (loadWorkflowStatus(taskDir) || state.status || {}) as AnyRec;
+  enforceOrInitializeTaskLanguageContract({ status, state, contextLabel: 'reviewNode', allowAutoInit: true });
   const rootId = (typeof status.task_id === 'string' && status.task_id) || path.basename(taskDir) || process.env.KONOHA_TASK_ID || state.threadId;
   const projectPath = state.projectPath || status.project_path || process.cwd();
 
