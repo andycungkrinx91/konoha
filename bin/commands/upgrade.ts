@@ -439,7 +439,8 @@ async function withUpgradeStep<T>(step: string, fn: () => Promise<T> | T): Promi
   }
 }
 
-async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globalPkgRoot: string | null, migrateClientPaths = true, deps: PostUpgradeDeps = {}, explicitRecovery = false): Promise<void> {
+async function runInitOrSyncStep(params: { pbar: UpgradeBar; injectConfigs: boolean; globalPkgRoot: string | null; migrateClientPaths?: boolean; deps?: PostUpgradeDeps; explicitRecovery?: boolean }): Promise<void> {
+  const { pbar, injectConfigs, globalPkgRoot, migrateClientPaths = true, deps = {}, explicitRecovery = false } = params;
   const { runForcedRuntimeSync = defaultRunForcedRuntimeSync, assertForcedRuntimeSync = defaultAssertForcedRuntimeSync, cmdInit = defaultCmdInit, syncMigratedClientPaths = defaultSyncMigratedClientPaths, assertClientPathMigration = defaultAssertClientPathMigration } = deps;
   if (!injectConfigs) {
     pbar.logStep('Syncing Konoha runtime and SQLite database (no client config injection; use "konoha init --client=<name>" to append client configs)');
@@ -479,7 +480,7 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
 
   pbar.update(2, `${C.cyan}[Stage 3/7]${C.reset} Verifying Node.js, uv, and runtime dependencies...`);
   try {
-    await runInitOrSyncStep(pbar, injectConfigs, globalPkgRoot, migrateClientPaths, deps, explicitRecovery);
+    await runInitOrSyncStep({ pbar, injectConfigs, globalPkgRoot, migrateClientPaths, deps, explicitRecovery });
     if (!globalPkgRoot && migrateClientPaths) {
       await withUpgradeStep('client-path migration', () => assertClientPathMigration(syncMigratedClientPaths((msg: string) => pbar.logStep(msg))));
     }
