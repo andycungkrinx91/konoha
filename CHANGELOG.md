@@ -1,3 +1,26 @@
+## [2.2.41] - 2026-12-19
+
+### Security
+
+- **Option A `globalthis@1.0.9` override & zero-hidden-errors hardening (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `bin/commands/upgrade.ts`, `src/mcp/three_asset/forma_engine.ts`, `docs/SECURITY.md`)**:
+  - Restored solely `"overrides": { "globalthis": "npm:@socketregistry/globalthis@1.0.9" }` in root `package.json` (aligned with `pnpm-workspace.yaml#overrides` and `pnpm-lock.yaml`) to address the 6 un-overridden `@socketregistry/*`-overridable packages (`globalthis@1.0.4`, `define-properties@1.2.1`, `es-define-property@1.0.1`, `gopd@1.2.0`, `has-property-descriptors@1.0.2`, `object-keys@1.1.1`) pulled by `@huggingface/transformers@4.3.2 -> onnxruntime-node@1.30.0 -> global-agent@4.1.11`. Kept `scripts.postinstall`, `bundleDependencies`, and `gpt-tokenizer` absent (zero lifecycle hooks, zero bundled deps).
+  - Replaced `swallow()` in `bin/commands/upgrade.ts` with unconditional `stderr` warning matching `bin/cli.ts` when `sanitizeInstalledDependencies()` fails.
+  - Hardened `src/mcp/three_asset/forma_engine.ts` Windows `cmd.exe` quoting (`assertSafeWinCmdToken`, backslash-safe `quoteWinCmdArg`, `/d /v:off /s /c`), surfaced `JSON.parse` failures in `parseWarnings`, and logged `stderr` warnings on preview render failures.
+  - Fixed stale `pnpm-workspace.yaml:88` line citation in `docs/SECURITY.md` (`L82`).
+
+### Fixed
+
+- **Remove retired Blender instructions from active Yamanaka agent definition (Fixes #88) (`src/templates/agents.yaml`, `src/templates/SOUL.md`, `.agents/SOUL.md`, `src/agent_storage.ts`, `src/mcp/three_asset/forma_engine.ts`, `apps/web/src/lib/features/docs/docsData.ts`, `README.md`, `docs/SETUP-WEB-UI.md`, `tests/test_agent_yamanaka_exposure.ts`)**:
+  - Removed active Blender / `dcc-mcp-blender` instructions across Yamanaka's `purpose`, `delegateWhen`, `workflow`, `description`, `delegationKeywords`, `SOUL.md`, Web UI docs, `README.md`, and `docs/SETUP-WEB-UI.md` while preserving historical retirement notes (`v2.2.31`, HTTP `410 Gone`, `blender_used: false`).
+  - Added legacy-Blender refresh in `src/agent_storage.ts` (`_upgradeSingleAgent`) with negated-phrase preservation (`zero`/`no`/`without blender`) and CI-active regression tests in `tests/test_agent_yamanaka_exposure.ts`.
+
+### Changed
+
+- **Post-install next steps & full asset/docs/skills synchronization (`scripts/install.{sh,ps1}`, `README.md`, `docs/`, `.agents/dev-skills/konoha-maintenance/`, `src/templates/skills/konoha/`, `assets/*.webp`, `docs/MANUAL.pdf`)**:
+  - Added sanitization confirmation and post-install `Next:` instructions to `scripts/install.sh` and `scripts/install.ps1` (zero npm lifecycle scripts), plus downstream root override guidance across `README.md`, `docs/SETUP-CLI.md`, `docs/SECURITY.md`, `docs/ARCHITECTURE.md`, `docs/TROUBLESHOOTING.md`, and `docs/SecurityCompliance/socket_remediation_2.2.40_2026-12-19.md`.
+  - Reconciled `.agents/dev-skills/konoha-maintenance/**`, `src/templates/skills/konoha/{SKILL.md,references/contract.md}` (and mirrors: `27` managed targets, `57` discovered claims, `5` `docs/SecurityCompliance/` files, `packages/kernel/src/config_merger.ts`), `README.md` diagram/WebP counts (`20`/`19` tabs, `15` Draw.io-projected WebPs), `docs/MANUAL.md` / `docs/MANUAL.pdf`, and all stale docs.
+  - Bumped all `27` managed targets, discovered `.md`/`.drawio` claims, `scripts/upstream_skills_manifest.json`, `docs/benchmarks/konoha-goals-benchmark.json`, `docs/BENCHMARK.md`, all `22` manifested workflow WebPs, **and** all `13` un-manifested demo/testing/client/web animated WebPs (`assets/demo*.webp`, `assets/testing.webp`) to `v2.2.41`.
+
 ## [2.2.40] - 2026-12-19
 
 ### Security

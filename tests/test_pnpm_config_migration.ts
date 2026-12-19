@@ -36,17 +36,34 @@ check('package.json has no legacy pnpm key', () => {
   assert.strictEqual('pnpm' in pkg, false);
 });
 
-check('package.json has zero overrides and pnpm-workspace.yaml pins globalthis', () => {
-  assert.strictEqual(
+check('package.json and pnpm-workspace.yaml pin only globalthis@1.0.9 with zero postinstall or bundleDependencies', () => {
+  assert.deepStrictEqual(
     pkg.overrides,
+    { globalthis: 'npm:@socketregistry/globalthis@1.0.9' },
+    'root package.json#overrides must contain only globalthis pinned to npm:@socketregistry/globalthis@1.0.9'
+  );
+  assert.strictEqual(
+    pkg.scripts && pkg.scripts.postinstall,
     undefined,
-    'root package.json must omit overrides to prevent Socket.dev manifest provenance warnings; pnpm-workspace.yaml#overrides is authoritative'
+    'root package.json must not declare scripts.postinstall'
+  );
+  assert.ok(
+    (!pkg.bundleDependencies || pkg.bundleDependencies.length === 0) &&
+      (!pkg.bundledDependencies || pkg.bundledDependencies.length === 0),
+    'root package.json must not declare bundleDependencies'
   );
   assert.match(
     workspace,
-    /^\s*"?globalthis"?:\s*"?npm:@socketregistry\/globalthis@1\.0\.7"?\s*$/m,
-    'pnpm-workspace.yaml#overrides must remain authoritative for workspace globalthis'
+    /^\s*"?globalthis"?:\s*"?npm:@socketregistry\/globalthis@1\.0\.9"?\s*$/m,
+    'pnpm-workspace.yaml#overrides must pin globalthis to npm:@socketregistry/globalthis@1.0.9'
   );
+  for (const unused of ['isarray', 'safe-buffer']) {
+    assert.strictEqual(
+      new RegExp(`^\\s*"?${unused}"?:`, 'm').test(workspace),
+      false,
+      `pnpm-workspace.yaml#overrides must not retain unused ${unused} override`
+    );
+  }
 });
 
 check('packageManager is pinned', () => {

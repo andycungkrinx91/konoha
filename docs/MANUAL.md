@@ -1,12 +1,12 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.40**
+**Version of record: 2.2.41**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.40 |
-| Code reference | `package.json` version `2.2.40` on branch `feat/v2.2.40` (local branch build) |
-| Release | **2.2.39** — 2026-12-19. Release record: [CHANGELOG.md](../CHANGELOG.md). Includes `v2.2.38`–`v2.2.39` capabilities (deterministic zero-LLM Task Language Contract and bilingual skill policy #78, custom-installer dependency sanitization #79, per-pipeline ONNX Execution Provider diagnostics #82, five specialist role skill-pack upgrades #83, repository-wide docs reconciliation #84) plus `feat/v2.2.40` Socket.dev remediation (zero `postinstall`/`bundleDependencies`/root `overrides`, `js-tiktoken@1.0.21` replacing `gpt-tokenizer`, Generative UI renderer hardening, Gate 1 `PLAN.md`/routing fixes, and CI workflow hardening) |
+| Manual version | 2.2.41 |
+| Code reference | `package.json` version `2.2.41` on branch `feat/v2.2.41` (local branch build, pending release) |
+| Release | **2.2.40** — 2026-12-19. Release record: [CHANGELOG.md](../CHANGELOG.md). Includes `v2.2.40` Socket.dev remediation (zero `postinstall`/`bundleDependencies`, `js-tiktoken@1.0.21` replacing `gpt-tokenizer`, Generative UI renderer hardening, Gate 1 `PLAN.md`/routing fixes, and CI workflow hardening) plus `feat/v2.2.41` local updates (Option A single `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` root override, post-install `Next:` guidance, `upgrade.ts` `stderr` sanitizer warning, and GitHub issue #88 zero-Blender Yamanaka cleanup) |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
@@ -19,7 +19,7 @@ bump. Whenever a statement rests on source
 inspection rather than live execution, or when a platform constraint prevented exercising a path directly, the text names
 the exact file, line, and substitute evidence.
 
-This manual documents release 2.2.39 (with `feat/v2.2.40` remediation updates). Until a newer build is published to npm, the source/branch install path is documented in Section 2.6.
+This manual documents release 2.2.40 (with local `feat/v2.2.41` branch updates, pending release). Until a newer build is published to npm, the source/branch install path is documented in Section 2.6.
 Section 2.6 gives the exact commands.
 
 ## Surfaces and their legend
@@ -140,7 +140,7 @@ All state stays on your machine. Outbound network traffic occurs only when you e
 
 - The Web UI `/3d` route. It exists in the router (`Tools3DSetup` uses headless Forma 3D with zero Blender dependency); see [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md).
 - Yamanaka 3D and 2D pure-script studio pipelines beyond the CLI surface (see the note below, [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md), and [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md)).
-- Anything released after 2.2.32.
+- Anything released after 2.2.40.
 - Fixes for defects found during verification. Chapter 13 records the defects; the manual documents behaviour as it
   is, not as it should be.
 
@@ -157,13 +157,13 @@ Yamanaka includes the **Pure-Script 2D & 3D Creative Studio** (`2d_image`, `2d_v
 | Node.js | **>= 24.0.0** (hard `engines` gate) | everything | `node -v` |
 | npm | any version bundled with Node 24 | installing the package, launching the `aislop` server via `npx` | `npm -v` |
 | `uv` / `uvx` | current | optional; the `aislop` server prefers `uvx` when present | `uvx --version` |
-| git | any | installing 2.2.32 from source | `git --version` |
+| git | any | installing 2.2.40 from source | `git --version` |
 | disk | ~600 MB free | 386 MB installed package + 193 MB `~/.konoha` after `init` | `df -h ~` |
 
 Measured on a clean 2.2.22 install: unpacked package **386 MB**, `~/.konoha` after `init` **193 MB** (16.3 MB of that
 is the SQLite database), packed tarball **114.3 MB**.
 
-Node 23 or older fails the engine gate at install time. There is no shim for older runtimes in 2.2.32.
+Node 23 or older fails the engine gate at install time. There is no shim for older runtimes in 2.2.40.
 
 ### 2.2 The install rule
 
@@ -182,7 +182,7 @@ npm i -g konoha-mcp@latest
 konoha init
 ```
 
-When testing a release branch before npm publication (such as `2.2.32` before publish), neither registry form resolves to the unreleased version — use Section 2.6.
+When testing a release branch before npm publication (such as `feat/v2.2.41` pending release), neither registry form resolves to the unreleased version — use Section 2.6.
 
 ### 2.3 Linux (non-root)
 
@@ -207,7 +207,7 @@ install with `sudo`. This manual's verification install used an isolated `HOME` 
 is the same mechanism without touching an existing npm setup:
 
 ```bash
-HOME=/tmp/knh/home npm i -g --prefix /tmp/knh/prefix konoha-mcp-2.2.32.tgz
+HOME=/tmp/knh/home npm i -g --prefix /tmp/knh/prefix konoha-mcp-2.2.40.tgz
 # added 39 packages in 12s
 # /tmp/knh/prefix/bin/konoha -> ../lib/node_modules/konoha-mcp/bin/cli.ts
 ```
@@ -234,7 +234,7 @@ npm i -g konoha-mcp@latest
 konoha version
 ```
 
-Verification scope, stated plainly: **this manual's 2.2.32 verification evidence comes from Linux x86_64 inside Docker (`konoha-sandbox:local`, including ONNX compute fallback, memory/retrieval hardening, docs, and manifest suites), alongside the prior Windows dockur/QEMU VM and `windows-latest` CI leg coverage.** The Windows commands above were executed there, not on
+Verification scope, stated plainly: **this manual's last full Linux Docker verification run was recorded at 2.2.32 inside Docker (`konoha-sandbox:local`, including ONNX compute fallback, memory/retrieval hardening, docs, and manifest suites), alongside the prior Windows dockur/QEMU VM and `windows-latest` CI leg coverage; it has not been re-executed as a new Docker run for 2.2.40.** The Windows commands above were executed there, not on
 physical Windows hardware and not on Docker Desktop for Windows, so confirm with `konoha status` after installing and
 report anything that differs.
 
@@ -242,19 +242,19 @@ What does back those platforms is the CI matrix, not this manual alone: `.github
 install, lint, sharded suite (`windows-latest`: 20 shards, `ubuntu-latest`: 10 shards, `macos-latest`: 5 shards), and fresh-install smoke step on `ubuntu-latest`, `windows-latest`, and `macos-latest` for every push, pull
 request, and manual dispatch (`workflow_dispatch`). Locally, all three environments have a verification path: Linux (`pnpm test:sandbox` / `pnpm ci:act`), Windows (`docker/windows-vm/oem/run-ci.cmd` via `scripts/windows-ci.ps1`), and macOS (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` for the clean-room container gate on Apple silicon, plus native replay on a Mac or the symlinked-`HOME` proxy on Linux; see `docs/CI.md`).
 
-### 2.6 Installing 2.2.39 from source
+### 2.6 Installing 2.2.40 from source
 
-Before the next release is published to npm, build and install release `2.2.39` locally from a clone:
+Before the next release is published to npm, build and install `2.2.40` (from local branch `feat/v2.2.41`, pending release) from a clone:
 
 ```bash
 git clone <repo> konoha && cd konoha
-git checkout feat/v2.2.40             # the tree this manual describes
-pnpm pack                             # produces konoha-mcp-2.2.39.tgz
-npm install -g ./konoha-mcp-2.2.39.tgz
-konoha version                        # Current Version: 2.2.39
+git checkout feat/v2.2.41             # local branch, pending release
+pnpm pack                             # produces konoha-mcp-2.2.40.tgz
+npm install -g ./konoha-mcp-2.2.40.tgz
+konoha version                        # Current Version: 2.2.40
 ```
 
-`pnpm pack` uses the package's own `files` list and bundles zero third-party packages (`bundleDependencies` is empty; token counting uses standard runtime dependency `js-tiktoken@1.0.21` replacing retired `gpt-tokenizer`). `package.json` declares zero install lifecycle scripts (`preinstall`/`install`/`postinstall`) and zero root `overrides`; Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core/bin/reinstall_msedge_*.ps1` cleanup) runs via custom installers (`scripts/install.sh`, `scripts/install.ps1`), `src/deploy_installer.ts`, idempotent lazy `bin/cli.ts` startup, and `bin/commands/upgrade.ts` across both `npm` and `pnpm` (`npm pack` fails on a pnpm-installed workspace).
+`pnpm pack` uses the package's own `files` list and bundles zero third-party packages (`bundleDependencies` is empty; token counting uses standard runtime dependency `js-tiktoken@1.0.21` replacing retired `gpt-tokenizer`). `package.json` declares zero install lifecycle scripts (`preinstall`/`install`/`postinstall`) and solely the Option A root override `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` (downstream `npm`/`pnpm` consumers ignore published `overrides`); Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core/bin/reinstall_msedge_*.ps1` cleanup) runs via custom installers (`scripts/install.sh`, `scripts/install.ps1`, printing post-install `Next:` steps), `src/deploy_installer.ts`, idempotent lazy `bin/cli.ts` startup, and `bin/commands/upgrade.ts` (unconditional `stderr` failure reporting in both) across both `npm` and `pnpm` (`npm pack` fails on a pnpm-installed workspace).
 
 When upgrading an already-published release in place, `konoha upgrade --yes` orders `npm`, `pnpm`, and `yarn` with the owning package manager first and isolates spawns in `os.tmpdir()` (`npm_config_min_release_age=0`). It tries `konoha-mcp@<version>` across candidate PMs first. If every candidate fails on the registry spec, it retries those PMs against the validated direct npm `.tgz` tarball, then falls back to `github:andycungkrinx91/konoha#<tag>` (for example, `#v2.2.30`). On an unpublished branch commit, `konoha upgrade` aborts cleanly without touching the existing install (12.1 shows the exact output).
 
@@ -322,11 +322,11 @@ konoha init --yes
 Measured on a clean install: **166.82 s** end to end. What it produced:
 
 - ten skill roots, seventeen skills each, plus `~/.agents/agents.yaml`
-- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 12` on the current v2.2.32 tree adds `vault_credentials`, `vault_policies`, and `vault_audit` alongside `memory_audit_events`, `memory_relations`, `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts` for `56` base tables: `40` declared + `16` FTS5 shadow tables, including native code intelligence)
+- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 12` on the current v2.2.40 tree includes `vault_credentials`, `vault_policies`, and `vault_audit` — introduced in v2.2.33 — alongside `memory_audit_events`, `memory_relations`, `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts` for `56` base tables: `40` declared + `16` FTS5 shadow tables, including native code intelligence)
 - harness configs for Antigravity, Cursor and OMP among others, each written with a SHA-256-verified backup of the
   previous file
 - the prebuilt Web UI extracted to `~/.konoha/apps/web`
-- a Web UI listener started at `http://127.0.0.1:1404/` (in that 2.2.20 run; in 2.2.32, `konoha ui start` is strictly manual per Section 5.6)
+- a Web UI listener started at `http://127.0.0.1:1404/` (in that 2.2.20 run; in 2.2.40, `konoha ui start` is strictly manual per Section 5.6)
 
 If you want a narrow install that touches only one harness:
 
@@ -1518,19 +1518,19 @@ Two behaviours to know before relying on it:
 `GET /api/v1/health` is public — the only data surface reachable before login.
 
 ```
-{"status":"healthy","version":"2.2.32","uptime":7703,"node":"v24.22.2","platform":"linux"}
+{"status":"healthy","version":"2.2.40","uptime":7703,"node":"v24.22.2","platform":"linux"}
 ```
 
 Authenticated callers get the same object plus skill and agent counts. Content served while the UI is still at the
 password gate therefore tells you the version and nothing else.
 
-One observation, not a defect you can trigger normally: the handler resolves the packaged version (`getCliVersion()`) from `package.json` (`2.2.32`) when
-the server version is unset. A correctly deployed 2.2.32 server reports `2.2.32`.
+One observation, not a defect you can trigger normally: the handler resolves the packaged version (`getCliVersion()`) from `package.json` (`2.2.40`) when
+the server version is unset. A correctly deployed 2.2.40 server reports `2.2.40`.
 
 ### 13.4 A diagnostic sequence that answers most questions
 
 ```bash
-konoha version              # 2.2.32 — trusts the local tree, not the registry
+konoha version              # 2.2.40 — trusts the local tree, not the registry
 konoha status               # per-client registration and skill counts
 konoha test                 # protocol + file tools + suites
 konoha doctor               # config and file repairs
@@ -1741,7 +1741,7 @@ session, and reproducing them here would mean reproducing your data. That is a d
 
 ### 15.7 Scope
 
-This is an operator's description of the mechanisms in 2.2.32, not a security audit. The audit artefact for the release
+This is an operator's description of the mechanisms in 2.2.40, not a security audit. The audit artefact for the release
 lives in `docs/SecurityCompliance/`, and the interesting findings there concern dependencies rather than this design.
 
 ## 16. Appendix
@@ -1853,7 +1853,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual documents release **2.2.39** (`package.json` version on `feat/v2.2.40`); prior release `konoha-mcp@2.2.38` (`v2.2.38` tag) precedes `2.2.39`. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
+This manual documents release **2.2.40** (`package.json` version on local branch `feat/v2.2.41`, pending release); prior release `konoha-mcp@2.2.38` (`v2.2.38` tag) precedes `2.2.39` and `2.2.40`. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 
