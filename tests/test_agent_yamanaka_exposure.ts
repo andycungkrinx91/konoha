@@ -211,20 +211,20 @@ async function run() {
       name: 'yamanaka',
       icon: '❖',
       title: '2D & 3D Generative Art & Spatial Specialist',
-      purpose: 'Custom 2D storyboard pipeline',
+      purpose: 'Blender-free pipeline for 2D storyboards',
       skills: ['yamanaka-skill'],
-      delegateWhen: 'Custom 2D anime framing',
-      workflow: 'Custom 2D flow',
-      description: 'Custom concise yamanaka description.',
+      delegateWhen: 'Custom 2D anime framing; avoid Blender',
+      workflow: 'Custom 2D flow (never invoke Blender)',
+      description: 'Custom concise zero Blender yamanaka description.',
       delegationKeywords: '2d, 3d, blender, manifold',
       instructions: yamanakaTpl.instructions
     }
   ]);
   const partialYamanaka = partialLegacyUpgrade.loaded.find((a) => a.name === 'yamanaka');
-  assert.strictEqual(partialYamanaka.purpose, 'Custom 2D storyboard pipeline', 'non-Blender yamanaka.purpose must be preserved');
-  assert.strictEqual(partialYamanaka.delegateWhen, 'Custom 2D anime framing', 'non-Blender yamanaka.delegateWhen must be preserved');
-  assert.strictEqual(partialYamanaka.workflow, 'Custom 2D flow', 'non-Blender yamanaka.workflow must be preserved');
-  assert.strictEqual(partialYamanaka.description, 'Custom concise yamanaka description.', 'non-Blender yamanaka.description must be preserved');
+  assert.strictEqual(partialYamanaka.purpose, 'Blender-free pipeline for 2D storyboards', 'custom negated Blender yamanaka.purpose must be preserved');
+  assert.strictEqual(partialYamanaka.delegateWhen, 'Custom 2D anime framing; avoid Blender', 'custom negated Blender yamanaka.delegateWhen must be preserved');
+  assert.strictEqual(partialYamanaka.workflow, 'Custom 2D flow (never invoke Blender)', 'custom negated Blender yamanaka.workflow must be preserved');
+  assert.strictEqual(partialYamanaka.description, 'Custom concise zero Blender yamanaka description.', 'custom negated Blender yamanaka.description must be preserved');
   assert.strictEqual(partialYamanaka.delegationKeywords, yamanakaTpl.delegationKeywords, 'legacy yamanaka.delegationKeywords must refresh');
 
   // Queue worker detection, /konoha command body, and global skill signature check

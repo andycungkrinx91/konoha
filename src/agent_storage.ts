@@ -272,8 +272,21 @@ function _upgradeAgentInstructions(a: AgentRecord, defAgent: AgentRecord, isAlre
   return false;
 }
 
-const LEGACY_YAMANAKA_BLENDER_RE = /\b(?:blender|dcc-mcp-blender)\b/i;
+const LEGACY_YAMANAKA_BLENDER_PHRASE_RE =
+  /\b(?:live\s+agentic\s+blender\s+editing|blender\s+automation|dcc-mcp-blender(?:\s+editing)?|6-step\s+agentic\s+blender\s+refinement|blender\s+stage-2)\b/i;
 const YAMANAKA_REFRESH_FIELDS = ['purpose', 'delegateWhen', 'workflow', 'description', 'delegationKeywords'] as const;
+
+function hasLegacyYamanakaBlenderValue(field: (typeof YAMANAKA_REFRESH_FIELDS)[number], value: string): boolean {
+  if (field === 'delegationKeywords') {
+    return value
+      .split(',')
+      .some((token) => {
+        const normalized = token.trim().toLowerCase();
+        return normalized === 'blender' || normalized === 'dcc-mcp-blender';
+      });
+  }
+  return LEGACY_YAMANAKA_BLENDER_PHRASE_RE.test(value);
+}
 
 function _upgradeSingleAgent(a: AgentRecord, defAgent: AgentRecord | undefined, isAlreadyUpgraded: boolean): boolean {
   let changed = false;
@@ -333,8 +346,7 @@ function _upgradeSingleAgent(a: AgentRecord, defAgent: AgentRecord | undefined, 
       const replacement = defAgent[field];
       if (
         typeof current === 'string' &&
-        LEGACY_YAMANAKA_BLENDER_RE.test(current) &&
-        !/\b(?:zero|no|without)\s+blender\b/i.test(current) &&
+        hasLegacyYamanakaBlenderValue(field, current) &&
         typeof replacement === 'string'
       ) {
         a[field] = replacement;

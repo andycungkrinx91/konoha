@@ -1,11 +1,11 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.40**
+**Version of record: 2.2.41**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.40 |
-| Code reference | `package.json` version `2.2.40` on branch `feat/v2.2.41` (local branch build, pending release) |
+| Manual version | 2.2.41 |
+| Code reference | `package.json` version `2.2.41` on branch `feat/v2.2.41` (local branch build, pending release) |
 | Release | **2.2.40** — 2026-12-19. Release record: [CHANGELOG.md](../CHANGELOG.md). Includes `v2.2.40` Socket.dev remediation (zero `postinstall`/`bundleDependencies`, `js-tiktoken@1.0.21` replacing `gpt-tokenizer`, Generative UI renderer hardening, Gate 1 `PLAN.md`/routing fixes, and CI workflow hardening) plus `feat/v2.2.41` local updates (Option A single `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` root override, post-install `Next:` guidance, `upgrade.ts` `stderr` sanitizer warning, and GitHub issue #88 zero-Blender Yamanaka cleanup) |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |

@@ -1,4 +1,4 @@
-# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.40)
+# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.41)
 
 Read this before "fixing" the install, migrate, or upgrade path. Each row already shipped as a bug once.
 
