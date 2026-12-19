@@ -103,7 +103,7 @@ function _hasBackendOnlyOverride(goal: string): boolean {
   return BACKEND_OVERRIDE_RE.test(goal) && !EXPLICIT_FRONTEND_TECH_RE.test(goal);
 }
 
-const MULTI_WORD_QUOTED_SNIPPET_RE = /"[^"\n]*\s[^"\n]*"|'[^'\n]*\s[^'\n]*'|`[^`\n]*\s[^`\n]*`/g;
+const MULTI_WORD_QUOTED_SNIPPET_RE = /"[^"\s]*[^\S\n][^"\n]*"|'[^'\s]*[^\S\n][^'\n]*'|`[^`\s]*[^\S\n][^`\n]*`/g;
 
 function _sanitizeForFrameworkDetection(goal: string): string {
   const withoutQuotedSnippets = String(goal || '').replace(MULTI_WORD_QUOTED_SNIPPET_RE, ' ');

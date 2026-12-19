@@ -403,8 +403,8 @@ function buildGate1Prompt(
   }
   const promptForPlan = typeof status.original_prompt === 'string' && status.original_prompt ? status.original_prompt : (typeof status.prompt === 'string' ? status.prompt : undefined);
   const wsPlanRes = writeWorkspacePlanFileDetailed(effProjectPath, planText, { taskId: rootTaskId, planPath, taskDir: resolvedTaskDir, tasks: Array.isArray(status.tasks) ? status.tasks : [], prompt: promptForPlan, languageAnchor: langMeta?.anchor || null });
-  const workspacePlanPath = wsPlanRes.path;
-  const wsPlanNote = workspacePlanPath ? '' : formatWorkspacePlanDiagnosticNote(wsPlanRes.reason, wsPlanRes.existingPath);
+  const wsPlanNote = wsPlanRes.path ? '' : formatWorkspacePlanDiagnosticNote(wsPlanRes.reason, wsPlanRes.existingPath);
+  const wsPlanDiag: Record<string, string> = { ...(wsPlanRes.reason && wsPlanRes.reason !== 'missing_project_path' ? { workspace_plan_reason: wsPlanRes.reason } : {}), ...(wsPlanRes.existingPath ? { workspace_plan_existing_path: wsPlanRes.existingPath } : {}) };
   const planSections = buildPlanSections(planText);
   const trimmedPlan = String(planText || '').trim();
   const shouldCompact = options.compact !== false && Boolean(planPath && trimmedPlan.length > GATE1_COMPACT_PLAN_THRESHOLD);
@@ -412,20 +412,19 @@ function buildGate1Prompt(
   const promptPayload = buildPromptPayload({
     gate: 'gate_1', gateName: 'Gate 1 (Plan Approval)', title: 'Gate 1: Action Plan Approval Required',
     question: 'Action plan compiled. Execution paused awaiting human plan approval (Gate 1). How would you like to proceed?',
-    choices, plan: planText, plan_path: planPath, workspace_plan_path: workspacePlanPath, workspace_plan_reason: wsPlanRes.reason, workspace_plan_existing_path: wsPlanRes.existingPath, plan_sections: planSections, plan_source: resolved.source,
+    choices, plan: planText, plan_path: planPath, workspace_plan_path: wsPlanRes.path, ...wsPlanDiag, plan_sections: planSections, plan_source: resolved.source,
     tasks: Array.isArray(status.tasks) ? status.tasks : [], options: getGate1PickerOptions(GATE1_CHOICES, CUSTOM_CHOICE_LABEL)
   });
   const message = 'Action plan compiled. Execution paused awaiting human plan approval (Gate 1).\n' +
-    buildGate1MessagePlanBody(trimmedPlan, planSections, planPath, workspacePlanPath, wsPlanNote) +
+    buildGate1MessagePlanBody(trimmedPlan, planSections, planPath, wsPlanRes.path, wsPlanNote) +
     '\nReply with the option label (or its number):\n' + renderChoiceList(choices) +
     `\n\nChoosing "${CUSTOM_CHOICE_LABEL}" lets you type any instruction, e.g.: ${CUSTOM_CHOICE_LABEL}: use Postgres instead of SQLite`;
   const baseEnvelope: Record<string, unknown> = {
     status: 'pending_plan_approval', phase: 'plan_approval', gate: 'gate_1',
     ...(shouldCompact ? {} : { plan: planText, plan_sections: planSections }),
-    plan_path: planPath, workspace_plan_path: workspacePlanPath, workspace_plan_reason: wsPlanRes.reason, workspace_plan_existing_path: wsPlanRes.existingPath, plan_source: resolved.source,
+    plan_path: planPath, workspace_plan_path: wsPlanRes.path, ...wsPlanDiag, plan_source: resolved.source,
     tasks: shouldCompact ? compactTasksForEnvelope(status.tasks) : (status.tasks || [])
   };
-
   return _serializeHitlPromptEnvelope(baseEnvelope, {
     stage: 'gate1', gateName: 'Gate 1 (Plan Approval)', choices, status, resolvedTaskDir,
     taskId: rootTaskId, message, promptPayload, client: options.client, compactInteractivePrompt: shouldCompact

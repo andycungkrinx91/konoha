@@ -576,13 +576,17 @@ assertCopyleftAllowlisted();
       assert.ok(fs.existsSync(path.join(cliPwBinDir, 'keep.js')), 'lazy CLI startup must preserve keep.js');
 
       if (process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() !== 0) {
-        fs.writeFileSync(path.join(cliPwBinDir, 'reinstall_msedge_beta_win.ps1'), 'ro-ps1');
-        fs.chmodSync(cliPwBinDir, 0o555);
+        const roPs1Path = path.join(cliPwBinDir, 'reinstall_msedge_beta_win.ps1');
+        fs.writeFileSync(roPs1Path, 'ro-ps1');
+        const dirReadOnlyMode = fs.constants.S_IRUSR | fs.constants.S_IXUSR;
+        const dirWritableMode = fs.constants.S_IRWXU;
+        fs.chmodSync(cliPwBinDir, dirReadOnlyMode);
         try {
           const roRun = spawnSync(process.execPath, [cliBinEntry, '--version'], { cwd: cliConsumerDir, env: cliEnv, encoding: 'utf8', timeout: 30000 });
           assert.strictEqual(roRun.status, 0, `CLI must stay resilient on read-only prefix (exit ${roRun.status}): ${roRun.stderr || ''}`);
+          assert.ok(fs.existsSync(roPs1Path), 'read-only directory must block unlink while CLI stays resilient');
         } finally {
-          fs.chmodSync(cliPwBinDir, 0o755);
+          fs.chmodSync(cliPwBinDir, dirWritableMode);
         }
       }
       console.log('  ok   lazy CLI startup sanitization verified (removes playwright-core ps1 on first run, resilient when read-only)');

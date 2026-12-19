@@ -244,7 +244,7 @@ function extractRenderedTemplatePortion(fw: string, code: string): string {
     return code.slice(tplStart, tplEnd + '</template>'.length);
   }
   const tplStart = code.indexOf('template: `');
-  const stylesStart = code.indexOf('styles: [`');
+  const stylesStart = code.indexOf('styles: ["');
   assert.ok(tplStart > 0 && stylesStart > tplStart, 'angular: missing template literal bounds');
   return code.slice(tplStart, stylesStart);
 }

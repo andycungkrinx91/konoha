@@ -27,6 +27,7 @@ const {
   validateKuiFrame,
   buildGenerativeUiThemeTokens,
   buildKuiTree,
+  escapeStyleTagContent,
   renderGenerativeUi,
   renderGenerativeUiForAllTargets,
   renderHtmlPreviewDocument,
@@ -513,11 +514,18 @@ function testRendererDefenseInDepthHardening(): void {
     { v: 1 as const, id: 'c_safe', type: 'card' as const, props: { title: 'Safe Card', href: 'https://konoha.local/ok' } }
   ];
 
+  const expectedEscapedCss = JSON.stringify(escapeStyleTagContent(hostileCss));
   const ngOut = renderGenerativeUi(minimalNodes, { target: 'angular', tokens: hostileTokens });
   assert.ok(!ngOut.code.includes('styles: [`'), 'angular must emit JSON-stringified styles, never a template literal');
   assert.ok(
-    ngOut.code.includes(`styles: [${JSON.stringify(hostileCss)}]`),
-    'angular styles array must JSON-escape backticks, backslashes, and ${...} interpolations'
+    ngOut.code.includes(`styles: [${expectedEscapedCss}]`),
+    'angular styles array must JSON-escape backticks, backslashes, ${...} interpolations, and </style'
+  );
+
+  const nextOut = renderGenerativeUi(minimalNodes, { target: 'nextjs', tokens: hostileTokens });
+  assert.ok(
+    nextOut.code.includes(`const KUI_CSS = ${expectedEscapedCss};`),
+    'nextjs KUI_CSS must JSON-escape backticks, backslashes, ${...} interpolations, and </style'
   );
 
   for (const fw of ['sveltekit', 'nuxt'] as const) {

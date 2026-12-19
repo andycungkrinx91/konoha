@@ -57,13 +57,10 @@ jobs:
         if: steps.registry.outputs.published != 'true'
         run: pnpm run build:web
 
-      # Ship the runtime dependency tree inside the tarball. npm ignores a
-      # dependency's own `overrides`, so the only way a global install resolves
-      # a patched transitive version is `bundleDependencies` + a real node_modules.
-      # `pnpm pack` (not `npm pack`) is required: on the default symlink linker
-      # npm packs a `.pnpm`-only tree that fails at runtime with
-      # `Cannot find module 'jszip'`.
-      - name: Pack tarball with bundled runtime dependencies
+      # Build and pack the release tarball with `pnpm pack` (not `npm pack`) so
+      # prepack workspace builds, runtime verification, and workspace protocol
+      # metadata resolve cleanly without bundling node_modules.
+      - name: Pack release tarball with pnpm
         if: steps.registry.outputs.published != 'true'
         run: pnpm pack
 

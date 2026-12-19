@@ -17,6 +17,10 @@ export function escapeStyleTagContent(css: string): string {
   return css.replace(/<\/style/gi, '<\\/style');
 }
 
+export function normalizeSafeTheme(theme: unknown): 'dark' | 'light' {
+  return theme === 'light' ? 'light' : 'dark';
+}
+
 export function sanitizeKuiUrl(rawUrl: string | undefined, kind: UrlKind): string | undefined {
   if (typeof rawUrl !== 'string') return undefined;
   const check = validateSafeUrl(rawUrl, kind);
@@ -185,12 +189,12 @@ function renderCardHtml(node: Extract<KuiComponentNode, { type: 'card' }>): stri
   const cta = safeHref
     ? `<a class="kui-nav-pill" href="${escapeHtml(safeHref)}">${escapeHtml(node.props.ctaLabel || 'Open')}</a>`
     : '';
-  return `<article class="kui-glass kui-card" data-kui-id="${escapeHtml(node.id)}" data-kui-component="card" data-accent="${node.props.accent || 1}">${renderPhosphorSvg(node.props.icon)}${badge}<h3>${escapeHtml(node.props.title)}</h3>${sub}${cta}</article>`;
+  return `<article class="kui-glass kui-card" data-kui-id="${escapeHtml(node.id)}" data-kui-component="card" data-accent="${escapeHtml(node.props.accent || 1)}">${renderPhosphorSvg(node.props.icon)}${badge}<h3>${escapeHtml(node.props.title)}</h3>${sub}${cta}</article>`;
 }
 
 function renderMetricHtml(node: Extract<KuiComponentNode, { type: 'metric' }>): string {
   const delta = node.props.delta ? `<span class="kui-delta" data-trend="${escapeHtml(node.props.trend || 'flat')}">${escapeHtml(node.props.delta)}</span>` : '';
-  return `<div class="kui-glass kui-metric" data-kui-id="${escapeHtml(node.id)}" data-kui-component="metric" data-accent="${node.props.accent || 2}">${renderPhosphorSvg(node.props.icon)}<span class="kui-label">${escapeHtml(node.props.label)}</span><strong>${escapeHtml(node.props.value)}</strong>${delta}</div>`;
+  return `<div class="kui-glass kui-metric" data-kui-id="${escapeHtml(node.id)}" data-kui-component="metric" data-accent="${escapeHtml(node.props.accent || 2)}">${renderPhosphorSvg(node.props.icon)}<span class="kui-label">${escapeHtml(node.props.label)}</span><strong>${escapeHtml(node.props.value)}</strong>${delta}</div>`;
 }
 
 function renderMediaHtml(node: Extract<KuiComponentNode, { type: 'media' }>): string {
@@ -240,7 +244,7 @@ export function renderNodeHtml(node: KuiComponentNode, children: readonly KuiCom
       const heading = node.props.title ? `<h2>${escapeHtml(node.props.title)}</h2>` : '';
       const sub = node.props.subtitle ? `<p>${escapeHtml(node.props.subtitle)}</p>` : '';
       const body = children.map((child) => renderNodeHtml(child)).join('');
-      return `<section class="kui-section" data-kui-id="${escapeHtml(node.id)}" data-kui-component="section" data-layout="${escapeHtml(node.props.layout || 'bento')}" data-columns="${node.props.columns || 3}">${heading}${sub}<div class="kui-section-grid">${body}</div></section>`;
+      return `<section class="kui-section" data-kui-id="${escapeHtml(node.id)}" data-kui-component="section" data-layout="${escapeHtml(node.props.layout || 'bento')}" data-columns="${escapeHtml(node.props.columns || 3)}">${heading}${sub}<div class="kui-section-grid">${body}</div></section>`;
     }
   }
 }
@@ -252,7 +256,7 @@ export function renderHtmlPreviewDocument(
 ): string {
   const body = tree.map((item) => renderNodeHtml(item.node, item.children)).join('\n');
   return [
-    `<div class="kui-root" data-theme="${tokens.theme}" data-kui-target="${escapeHtml(target)}">`,
+    `<div class="kui-root" data-theme="${normalizeSafeTheme(tokens.theme)}" data-kui-target="${escapeHtml(target)}">`,
     `<style>${escapeStyleTagContent(tokens.cssStylesheet)}</style>`,
     body,
     `</div>`

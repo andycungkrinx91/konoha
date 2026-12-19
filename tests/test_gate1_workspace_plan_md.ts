@@ -524,8 +524,8 @@ async function runTests(): Promise<void> {
     assert.ok(nextCompiled && !nextCompiled.includes('Old Invoice Plan'), 'ensureCompiledGate1Plan must ignore prior managed PLAN.md from another task');
     const g1Next = JSON.parse(buildGate1Prompt(nextStatus, taskNext, 'task_next', nextCompiled, { client: 'antigravity', projectPath: projManaged }));
     assert.strictEqual(g1Next.workspace_plan_path, path.join(fs.realpathSync(projManaged), 'PLAN.md'), 'Managed PLAN.md should be replaced with the new task plan');
-    assert.strictEqual(g1Next.workspace_plan_reason, null, 'Successful managed PLAN.md write must report null workspace_plan_reason');
-    assert.strictEqual(g1Next.workspace_plan_existing_path, null, 'Successful managed PLAN.md write must report null workspace_plan_existing_path');
+    assert.strictEqual(g1Next.workspace_plan_reason, undefined, 'Successful managed PLAN.md write must omit workspace_plan_reason to keep Gate 1 compact');
+    assert.strictEqual(g1Next.workspace_plan_existing_path, undefined, 'Successful managed PLAN.md write must omit workspace_plan_existing_path to keep Gate 1 compact');
     const managedNextContent = fs.readFileSync(path.join(projManaged, 'PLAN.md'), 'utf8');
     assert.ok(managedNextContent.includes('`task_next`') && managedNextContent.includes(computePromptHash(nextPrompt)), 'Managed PLAN.md must update Task ID and Prompt Hash for the active task');
     console.log('  ✓ Universal Gate 1 PLAN.md isolation verified across unmarked, non-English, prior-managed, and same-task flows');
