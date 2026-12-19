@@ -160,3 +160,14 @@ sanitize_installed_package "$PM"
 if [ "$SKIP_INIT" != "1" ] && command -v konoha >/dev/null 2>&1; then
   konoha init --yes
 fi
+
+echo ""
+echo "[konoha-install] Dependency sanitization finished (playwright-core Windows .ps1 scripts removed)."
+echo "Next:"
+if [ "$SKIP_INIT" = "1" ] || ! command -v konoha >/dev/null 2>&1; then
+  echo "  konoha init --yes            # initialize Konoha runtime and SQLite database"
+  echo "  konoha init --client=all     # optional: register MCP configs across supported clients"
+fi
+echo "  konoha doctor                # verify runtime health"
+echo "  konoha status                # inspect active runtime status"
+echo "  Note: standalone 'npm i -g konoha-mcp' or 'pnpm add -g konoha-mcp' runs the same cleanup automatically on the first 'konoha' command."

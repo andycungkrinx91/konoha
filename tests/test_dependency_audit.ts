@@ -304,15 +304,25 @@ function verifySocketConfigInvariants() {
 function verifyOverrideResolution() {
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
   const workspaceContent = fs.readFileSync(path.join(REPO_ROOT, 'pnpm-workspace.yaml'), 'utf8');
-  assert.strictEqual(
+  assert.deepStrictEqual(
     pkg.overrides,
+    { globalthis: 'npm:@socketregistry/globalthis@1.0.9' },
+    'root package.json#overrides must contain only globalthis pinned to npm:@socketregistry/globalthis@1.0.9'
+  );
+  assert.strictEqual(
+    pkg.scripts && pkg.scripts.postinstall,
     undefined,
-    'root package.json must have zero overrides to avoid Socket.dev manifest provenance warnings; pnpm-workspace.yaml#overrides is authoritative'
+    'root package.json must not declare scripts.postinstall'
+  );
+  assert.ok(
+    (!pkg.bundleDependencies || pkg.bundleDependencies.length === 0) &&
+      (!pkg.bundledDependencies || pkg.bundledDependencies.length === 0),
+    'root package.json must not declare bundleDependencies'
   );
   assert.match(
     workspaceContent,
-    /^\s*"?globalthis"?:\s*"?npm:@socketregistry\/globalthis@1\.0\.7"?\s*$/m,
-    'pnpm-workspace.yaml#overrides must pin globalthis to npm:@socketregistry/globalthis@1.0.7'
+    /^\s*"?globalthis"?:\s*"?npm:@socketregistry\/globalthis@1\.0\.9"?\s*$/m,
+    'pnpm-workspace.yaml#overrides must pin globalthis to npm:@socketregistry/globalthis@1.0.9'
   );
   for (const retired of ['image-size', 'isarray', 'readable-stream', 'safe-buffer', 'setimmediate']) {
     assert.strictEqual(
@@ -322,7 +332,20 @@ function verifyOverrideResolution() {
     );
   }
   const lockContent = fs.readFileSync(path.join(REPO_ROOT, 'pnpm-lock.yaml'), 'utf8');
-  assert.ok(lockContent.includes('@socketregistry/globalthis@1.0.7'), 'pnpm-lock.yaml must resolve @socketregistry/globalthis@1.0.7');
+  assert.match(
+    lockContent,
+    /^\s{2}'?@socketregistry\/globalthis@1\.0\.9'?:\s*\r?\n\s{4}resolution:/m,
+    'pnpm-lock.yaml must resolve @socketregistry/globalthis@1.0.9 as a package entry'
+  );
+  assert.match(
+    lockContent,
+    /^\s{6}globalthis:\s*'?@socketregistry\/globalthis@1\.0\.9'?\s*$/m,
+    'pnpm-lock.yaml must wire globalthis dependency resolution to @socketregistry/globalthis@1.0.9'
+  );
+  assert.ok(
+    !lockContent.includes('@socketregistry/globalthis@1.0.7'),
+    'pnpm-lock.yaml must not retain stale @socketregistry/globalthis@1.0.7'
+  );
   for (const unusedOverride of ['@socketregistry/isarray', '@socketregistry/safe-buffer']) {
     assert.ok(!lockContent.includes(unusedOverride), `pnpm-lock.yaml must not retain unused ${unusedOverride}`);
   }
@@ -342,7 +365,7 @@ function verifyOverrideResolution() {
     const legacyPattern = new RegExp(`^\\s{2}${legacyPkg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:`, 'm');
     assert.ok(!legacyPattern.test(lockContent), `pnpm-lock.yaml must not resolve ${legacyPkg}`);
   }
-  console.log('✓ override resolution: root package.json has zero overrides, pnpm-workspace.yaml pins globalthis, and retired overrides are removed');
+  console.log('✓ override resolution: root package.json and pnpm-workspace.yaml pin only globalthis@1.0.9, lockfile resolves it, and retired overrides are removed');
 }
 
 function main() {

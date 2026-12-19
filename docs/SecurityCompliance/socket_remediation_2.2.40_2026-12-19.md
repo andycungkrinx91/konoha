@@ -21,13 +21,13 @@ On `feat/v2.2.40`, Konoha resolves every actionable first-party and replaceable 
 ## 2. First-Party `konoha-mcp` Fixes
 
 ### 2.1 Generative UI Renderer Hardening (`src/mcp/generative_ui/`)
-- **Angular CSS literal escaping (`src/mcp/generative_ui/renderer.ts`):** `buildAngularComponent` now emits `styles: [${JSON.stringify(tokens.cssStylesheet)}]` instead of a template literal. Backticks, backslashes, and `${...}` sequences can no longer break out of the style string.
+- **Angular CSS literal escaping (`src/mcp/generative_ui/renderer.ts`):** `buildAngularComponent` now emits `styles: [${JSON.stringify(escapeStyleTagContent(tokens.cssStylesheet))}]` instead of a template literal. Backticks, backslashes, `${...}` sequences, and `</style` boundaries can no longer break out of the style string.
 - **HTML / SFC `<style>` boundary escaping (`src/mcp/generative_ui/renderer_html.ts`, `src/mcp/generative_ui/renderer.ts`):** `escapeStyleTagContent()` escapes `</style` tags (`css.replace(/<\/style/gi, '<\\/style')`) across SvelteKit, Nuxt, and HTML preview `<style>` blocks.
 - **Defense-in-depth URL allowlisting (`src/mcp/generative_ui/renderer_html.ts`, `src/mcp/generative_ui/renderer.ts`):** `sanitizeKuiUrl` and `sanitizeKuiNodeUrls` delegate to `validateSafeUrl` (`src/mcp/generative_ui/schema.ts`), scrubbing unsafe URL schemes from `hero.primaryAction.href`, `hero.slides[].imageUrl`, `card.href`, `media.src`, `button.href`, and `list.items[].href` inside both `renderGenerativeUi` and `renderHtmlPreviewDocument` (`tests/test_generative_ui_stream.ts`).
 
-### 2.2 Zero Lifecycle Scripts, Zero Root Overrides, Zero Bundled Dependencies (`package.json`)
+### 2.2 Zero Lifecycle Scripts, Zero Bundled Dependencies & Root Override Scope (`package.json`)
 - **Zero install hooks:** Removed `package.json#scripts.postinstall`. The published manifest declares zero `preinstall`, `install`, or `postinstall` scripts (`tests/test_dependency_posture.ts`).
-- **Zero root `package.json#overrides`:** Removed root `overrides` from `package.json` because npm ignores `overrides` declared in published dependency manifests for downstream consumers while triggering Socket manifest-provenance alerts. Workspace-scoped pins (including `@socketregistry/globalthis@1.0.7`) remain authoritative in `pnpm-workspace.yaml#overrides`.
+- **Zero root `package.json#overrides` (`feat/v2.2.40`; superseded for `globalthis` on `feat/v2.2.41`):** Removed root `overrides` from `package.json` in `v2.2.40` because npm ignores `overrides` declared in published dependency manifests for downstream consumers while triggering Socket manifest-provenance alerts. Note that `pnpm-workspace.yaml#overrides` (which pinned `@socketregistry/globalthis@1.0.7` in `v2.2.40`) only governs local workspace installs, not published `npm` scans or downstream consumers. See Section 6 for the `feat/v2.2.41` Option A restoration of `"globalthis": "npm:@socketregistry/globalthis@1.0.9"`.
 - **Zero `bundleDependencies`:** Removed `package.json#bundleDependencies` so zero third-party `node_modules/` directories are redistributed inside `konoha-mcp-*.tgz`. `NOTICE` documents the unbundled posture (`tests/test_package_tarball_files.ts`, `tests/test_tarball_copyleft_scan.ts`).
 
 ### 2.3 `gpt-tokenizer@4.1.0` Replaced by `js-tiktoken@1.0.21`
@@ -62,8 +62,8 @@ Packing `konoha-mcp` with `pnpm pack`, installing the `.tgz` into both an isolat
 | Socket.dev Alert | Package / Path | Classification | Disposition on `feat/v2.2.40` | Rationale & Guard |
 |---|---|---|---|---|
 | `Install scripts` (High) | `konoha-mcp@2.2.39` (`scripts.postinstall`) | Actionable first-party score regression | **Fixed** | Removed `package.json#scripts.postinstall`; sanitization preserved via `scripts/install.{sh,ps1}`, `src/deploy_installer.ts`, `bin/cli.ts`, and `bin/commands/upgrade.ts` (`tests/test_dependency_posture.ts`, `tests/test_published_tarball_parity.ts`, `tests/test_custom_installer_sanitization.ts`). |
-| `AI-detected code anomaly #2` (Medium) | `konoha-mcp@2.2.39` (`package.json` `postinstall` + `overrides`) | Actionable first-party manifest anomaly | **Fixed** | Removed `scripts.postinstall`, root `overrides`, and `bundleDependencies` from `package.json`; workspace pins stay in `pnpm-workspace.yaml` (`tests/test_dependency_posture.ts`). |
-| `AI-detected code anomaly #1` (Medium, 0.97 conf) | `konoha-mcp@2.2.39` (`dist/src/mcp/generative_ui/renderer.js`) | Actionable first-party escaping / URL defense gap | **Fixed** | Switched Angular CSS output to `JSON.stringify(tokens.cssStylesheet)`, added `escapeStyleTagContent` for `</style`, and enforced `sanitizeKuiNodeUrls` inside `renderGenerativeUi` and `renderHtmlPreviewDocument` (`tests/test_generative_ui_stream.ts`). |
+| `AI-detected code anomaly #2` (Medium) | `konoha-mcp@2.2.39` (`package.json` `postinstall` + `overrides`) | Actionable first-party manifest anomaly | **Fixed** | Removed `scripts.postinstall`, root `overrides`, and `bundleDependencies` from `package.json` in `v2.2.40`; workspace pins stayed in `pnpm-workspace.yaml` (superseded for `globalthis` only by Option A on `feat/v2.2.41`, see Section 6; `tests/test_dependency_posture.ts`). |
+| `AI-detected code anomaly #1` (Medium, 0.97 conf) | `konoha-mcp@2.2.39` (`dist/src/mcp/generative_ui/renderer.js`) | Actionable first-party escaping / URL defense gap | **Fixed** | Switched Angular CSS output to `JSON.stringify(escapeStyleTagContent(tokens.cssStylesheet))`, added `escapeStyleTagContent` for `</style`, and enforced `sanitizeKuiNodeUrls` inside `renderGenerativeUi` and `renderHtmlPreviewDocument` (`tests/test_generative_ui_stream.ts`). |
 | `AI-detected security risk` (High, 0.74 impact) | `gpt-tokenizer@4.1.0` (`gpt-tokenizer/src/scraper/modelScrape.node.ts`) | Replaceable upstream risk | **Replaced** | Replaced with `js-tiktoken@1.0.21` (`MIT`, pure JS, zero sinks, `0.00%` golden `cl100k_base` divergence); deleted `gpt-tokenizer` patch and lockfile entries (`tests/test_token_sampler.ts`, `tests/test_dependency_posture.ts`). |
 | `Shell access`, `Dynamic require` | `@napi-rs/canvas@1.2.1` | Confirmed benign false positive | **Preserved** | Standard NAPI-RS platform binary loader (`MIT`, `0` install scripts); alternatives (`@resvg/resvg-js`, `@resvg/resvg-wasm`, `skia-canvas`) introduce `MPL-2.0` copyleft or postinstall binary downloads. |
 | `URL strings` | `@cfworker/json-schema@4.1.9` | Confirmed benign false positive | **Preserved** | Static dummy base URL (`https://github.com/cfworker`) inside `@langchain/core` transitive dependency. |
@@ -83,3 +83,21 @@ rtk node tests/test_client_skills_sync.ts
 rtk node scripts/generate_benchmark.ts --check
 rtk pnpm lint
 ```
+
+---
+
+## 6. 2.2.41 Follow-Up (Option A)
+
+On `feat/v2.2.41`, removing all root `package.json#overrides` in `v2.2.40` was revisited after npm lockfile resolution exposed `@huggingface/transformers@4.3.2 -> onnxruntime-node@1.30.0 -> global-agent@4.1.11 -> globalthis@1.0.4`. That un-overridden chain pulled six packages that `@socketregistry/*` already covers: `globalthis@1.0.4`, `define-properties@1.2.1`, `es-define-property@1.0.1`, `gopd@1.2.0`, `has-property-descriptors@1.0.2`, and `object-keys@1.1.1`. (The workspace `pnpm-lock.yaml` had already masked this path via `pnpm-workspace.yaml#overrides`.)
+
+Option A restores a single root override in `package.json` aligned with `pnpm-workspace.yaml#overrides`:
+
+```json
+"overrides": {
+  "globalthis": "npm:@socketregistry/globalthis@1.0.9"
+}
+```
+
+- **Kept absent:** `scripts.postinstall` (plus `preinstall` and `install`) and `bundleDependencies` stay removed. Zero lifecycle scripts ship, and zero third-party `node_modules/` directories are bundled.
+- **Consumer scope limit:** Both `npm` and `pnpm` ignore `overrides` inside installed dependency manifests for downstream consumers. Option A governs `konoha-mcp`'s own root resolution only; downstream app authors scanning their own lockfile can optionally add `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` in their own root `package.json#overrides` or `pnpm-workspace.yaml#overrides`.
+- **Sanitizer failure visibility and installer guidance:** `bin/commands/upgrade.ts` and `bin/cli.ts` print `playwright-core` sanitizer failures unconditionally to `stderr`, and `scripts/install.sh` plus `scripts/install.ps1` print post-install `Next:` steps (`konoha init --yes` if skipped, `konoha doctor`, `konoha status`).

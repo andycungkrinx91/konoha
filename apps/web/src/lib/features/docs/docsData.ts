@@ -23,7 +23,7 @@ export const CANONICAL_AGENTS = [
   { name: 'Chunin', role: 'Research & evidence', detail: 'Web research, ecosystem documentation lookup, and factual evidence synthesis with citations.' },
   { name: 'Tokubetsu-Jonin', role: 'Technical writing & scribe', detail: 'Publication-grade documentation, API specifications, runbooks, and final handover reports.' },
   { name: 'Akatsuki', role: 'Red-team & blue-team', detail: 'Offensive penetration testing in sandboxes, defensive security auditing, and vulnerability review gates.' },
-  { name: 'Yamanaka', role: '2D anime & generative 3D', detail: '2D Storyboard & Anime Studio (/yamanaka, /api/v1/yamanaka/*) and separated Generative 3D Studio (/3d/maker, /3d/setup, /api/v1/3d/*) with Three.js/Manifold synthesis and live Blender refinement.' }
+  { name: 'Yamanaka', role: '2D anime & generative 3D', detail: '2D Storyboard & Anime Studio (/yamanaka, /api/v1/yamanaka/*) and separated Generative 3D Studio (/3d/maker, /3d/setup, /api/v1/3d/*) with headless Forma 3D synthesis and refinement (Three.js/Manifold fallback).' }
 ];
 
 export const MCP_SERVERS = [
@@ -100,7 +100,7 @@ export const API_ENDPOINTS = [
   { method: 'GET', path: '/api/v1/yamanaka/anime/jobs', desc: 'List active and persisted 2D anime render jobs' },
   { method: 'GET', path: '/api/v1/yamanaka/anime/:jobId/stream', desc: 'Stream live SSE progress events (job_started, render_progress, job_completed, job_failed) for a 2D anime job' },
   { method: 'GET', path: '/api/v1/yamanaka/anime/:jobId/video', desc: 'Stream rendered 2D anime episode.mp4 with HTTP byte-range (206) support' },
-  { method: 'POST', path: '/api/v1/3d/generate', desc: 'Start a 3D generation job (prompt, or image_path from a prior upload, with optional Blender refinement)' },
+  { method: 'POST', path: '/api/v1/3d/generate', desc: 'Start a 3D generation job (prompt, or image_path from a prior upload, with headless Forma 3D refinement (Three.js/Manifold fallback))' },
   { method: 'POST', path: '/api/v1/3d/upload-image', desc: 'Upload a reference image for image-to-3D (PNG/JPEG/WebP, 12 MB cap, magic-byte validated)' },
   { method: 'GET', path: '/api/v1/3d/jobs', desc: '3D generation jobs with status, compute mode, and mesh statistics' },
   { method: 'GET', path: '/api/v1/3d/assets', desc: 'Generated 3D assets with GLB and export downloads' },

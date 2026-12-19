@@ -11,11 +11,21 @@
  */
 
 const assert = require('assert');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
+const LEGACY_BLENDER_RE = /\b(?:blender|dcc-mcp-blender)\b/i;
+
+function extractSection(text, heading) {
+  const start = text.indexOf(heading);
+  assert.ok(start !== -1, `Missing section heading: ${heading}`);
+  const rest = text.slice(start + heading.length);
+  const nextRule = rest.search(/\r?\n---\r?\n|\r?\n## /);
+  return nextRule === -1 ? text.slice(start) : text.slice(start, start + heading.length + nextRule);
+}
 
 async function run() {
   console.log('Running test_agent_yamanaka_exposure...');
@@ -76,16 +86,146 @@ async function run() {
     claudeFiles._deployClaudeCodeAgents(agents, { home: tmpHome, silent: true });
     const claudeYamanakaMd = path.join(tmpHome, '.claude', 'agents', 'yamanaka.md');
     assert.ok(fs.existsSync(claudeYamanakaMd), 'yamanaka.md must be deployed to Claude agents');
+    const claudeYamanakaText = fs.readFileSync(claudeYamanakaMd, 'utf8');
+    assert.ok(!LEGACY_BLENDER_RE.test(claudeYamanakaText), 'Rendered Claude yamanaka.md must not contain Blender or dcc-mcp-blender');
 
     const antigravityMgr = require('../dist/src/antigravity_manager');
     antigravityMgr.ensureAntigravityMcpSchemas({ home: tmpHome });
-    assert.ok(
-      fs.existsSync(path.join(tmpHome, '.gemini', 'antigravity-cli', 'mcp', 'konoha', 'yamanaka.json')),
-      'Antigravity MCP schema for yamanaka must be generated'
-    );
+    const agYamanakaSchemaPath = path.join(tmpHome, '.gemini', 'antigravity-cli', 'mcp', 'konoha', 'yamanaka.json');
+    assert.ok(fs.existsSync(agYamanakaSchemaPath), 'Antigravity MCP schema for yamanaka must be generated');
+    const agYamanakaSchemaRaw = fs.readFileSync(agYamanakaSchemaPath, 'utf8');
+    assert.ok(!LEGACY_BLENDER_RE.test(agYamanakaSchemaRaw), 'Antigravity yamanaka.json schema must not contain Blender or dcc-mcp-blender');
   } finally {
     fs.rmSync(tmpHome, { recursive: true, force: true });
   }
+
+  // Retired Blender instructions regression checks across template, SOUL, docs, and legacy upgrade path
+  const yamlUtils = canonicalAgents.loadBinLib('yaml_utils');
+  const templateAgents = yamlUtils.parseYaml(fs.readFileSync(path.join(ROOT, 'src', 'templates', 'agents.yaml'), 'utf8'));
+  assert.ok(Array.isArray(templateAgents), 'src/templates/agents.yaml must parse as an array');
+  const yamanakaTpl = templateAgents.find((a) => a && a.name === 'yamanaka');
+  assert.ok(yamanakaTpl, 'src/templates/agents.yaml must define yamanaka');
+  const yamanakaFields = ['purpose', 'delegateWhen', 'workflow', 'description', 'instructions', 'delegationKeywords'];
+  for (const field of yamanakaFields) {
+    assert.strictEqual(typeof yamanakaTpl[field], 'string', `yamanaka.${field} must be a string`);
+    assert.ok(!LEGACY_BLENDER_RE.test(yamanakaTpl[field]), `yamanaka.${field} must not contain Blender or dcc-mcp-blender`);
+  }
+  const combinedYamanaka = yamanakaFields.map((f) => yamanakaTpl[f]).join(' ').toLowerCase();
+  assert.ok(combinedYamanaka.includes('forma'), 'yamanaka definition must retain forma');
+  assert.ok(combinedYamanaka.includes('three'), 'yamanaka definition must retain three');
+  assert.ok(combinedYamanaka.includes('manifold'), 'yamanaka definition must retain manifold');
+
+  for (const soulRel of [path.join('src', 'templates', 'SOUL.md'), path.join('.agents', 'SOUL.md')]) {
+    const soulSection = extractSection(fs.readFileSync(path.join(ROOT, soulRel), 'utf8'), '### ❖ Yamanaka');
+    assert.ok(!LEGACY_BLENDER_RE.test(soulSection), `${soulRel} Yamanaka section must not contain Blender or dcc-mcp-blender`);
+  }
+
+  const docsDataText = fs.readFileSync(path.join(ROOT, 'apps', 'web', 'src', 'lib', 'features', 'docs', 'docsData.ts'), 'utf8');
+  assert.ok(!LEGACY_BLENDER_RE.test(docsDataText), 'docsData.ts must not contain Blender or dcc-mcp-blender');
+
+  const readmeSection54 = extractSection(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), '### 5.4 Subagent routing');
+  const readmeYamanakaLine = readmeSection54.split(/\r?\n/).find((line) => line.includes('@yamanaka'));
+  assert.ok(readmeYamanakaLine, 'README.md Section 5.4 must include @yamanaka routing line');
+  const readmeYamanakaWithoutZero = readmeYamanakaLine.replace(/\bzero\s+blender\b/gi, '');
+  assert.ok(!LEGACY_BLENDER_RE.test(readmeYamanakaWithoutZero), 'README.md Section 5.4 @yamanaka line must not claim active Blender or dcc-mcp-blender');
+
+  const setupWebUiLines = fs.readFileSync(path.join(ROOT, 'docs', 'SETUP-WEB-UI.md'), 'utf8').split(/\r?\n/);
+  const installToolsLine = setupWebUiLines.find((line) => line.includes('/api/3d/install-tools'));
+  assert.ok(installToolsLine, 'docs/SETUP-WEB-UI.md must document /api/3d/install-tools');
+  assert.ok(
+    !/brew\s+install\s+--cask\s+blender|still\s+installs|manual\s+install\s+required/i.test(installToolsLine),
+    'docs/SETUP-WEB-UI.md /api/3d/install-tools line must not claim active Blender or dcc-mcp-blender install'
+  );
+  if (LEGACY_BLENDER_RE.test(installToolsLine)) {
+    const installLineWithoutRetirement = installToolsLine.replace(
+      /Blender and `dcc-mcp-blender` were retired\b[^;]*;\s*`POST \/api\/v1\/3d\/setup\/blender\/launch` and `POST \/api\/v1\/3d\/setup\/blender\/close` both return HTTP `410 Gone`\./i,
+      ''
+    );
+    assert.ok(
+      !LEGACY_BLENDER_RE.test(installLineWithoutRetirement),
+      'docs/SETUP-WEB-UI.md /api/3d/install-tools line may reference Blender/dcc-mcp-blender only in the explicit retirement notice'
+    );
+  }
+
+  const runIsolatedUpgrade = (seedAgents) => {
+    const legacyHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-yamanaka-upgrade-'));
+    try {
+      const agentsDir = path.join(legacyHome, '.agents');
+      fs.mkdirSync(agentsDir, { recursive: true });
+      const userYamlPath = path.join(agentsDir, 'agents.yaml');
+      fs.writeFileSync(userYamlPath, yamlUtils.stringifyYaml(seedAgents) + '\n', 'utf8');
+      const script = [
+        "const storage = require('./dist/src/agent_storage');",
+        'const upgraded = storage.loadAgents(true, true);',
+        'process.stdout.write(JSON.stringify(upgraded));'
+      ].join(' ');
+      const stdout = execFileSync(process.execPath, ['-e', script], {
+        cwd: ROOT,
+        env: { ...process.env, HOME: legacyHome, USERPROFILE: legacyHome },
+        encoding: 'utf8'
+      });
+      const persisted = yamlUtils.parseYaml(fs.readFileSync(userYamlPath, 'utf8'));
+      return { loaded: JSON.parse(stdout), persisted };
+    } finally {
+      fs.rmSync(legacyHome, { recursive: true, force: true });
+    }
+  };
+
+  const fullLegacyUpgrade = runIsolatedUpgrade([
+    {
+      name: 'yamanaka',
+      icon: '❖',
+      title: 'Custom Yamanaka Title',
+      purpose: 'Generative 3D synthesis and live agentic Blender editing',
+      skills: ['yamanaka-skill'],
+      delegateWhen: 'Blender automation, DCC-MCP-Blender editing',
+      workflow: 'Forma Stage-1 -> 6-Step Agentic Blender Refinement',
+      description: 'Specialist for live agentic Blender editing and spatial pipelines.',
+      delegationKeywords: '3d, blender, threejs, manifold',
+      instructions: yamanakaTpl.instructions
+    },
+    {
+      name: 'jonin',
+      icon: '◆',
+      title: 'Frontend Specialist',
+      purpose: 'UI development',
+      skills: ['jonin-skill'],
+      description: 'User custom blender shader note',
+      instructions: 'Custom jonin instructions'
+    }
+  ]);
+  for (const sourceAgents of [fullLegacyUpgrade.loaded, fullLegacyUpgrade.persisted]) {
+    const upYamanaka = sourceAgents.find((a) => a.name === 'yamanaka');
+    assert.ok(upYamanaka, 'upgraded agents must contain yamanaka');
+    assert.strictEqual(upYamanaka.title, 'Custom Yamanaka Title', 'non-legacy yamanaka.title must be preserved');
+    for (const field of ['purpose', 'delegateWhen', 'workflow', 'description', 'delegationKeywords']) {
+      assert.ok(!LEGACY_BLENDER_RE.test(upYamanaka[field]), `upgraded yamanaka.${field} must clear legacy Blender text`);
+      assert.strictEqual(upYamanaka[field], yamanakaTpl[field], `upgraded yamanaka.${field} must refresh to canonical default`);
+    }
+    const upJonin = sourceAgents.find((a) => a.name === 'jonin');
+    assert.strictEqual(upJonin.description, 'User custom blender shader note', 'other agents custom fields must not be overwritten');
+  }
+
+  const partialLegacyUpgrade = runIsolatedUpgrade([
+    {
+      name: 'yamanaka',
+      icon: '❖',
+      title: '2D & 3D Generative Art & Spatial Specialist',
+      purpose: 'Custom 2D storyboard pipeline',
+      skills: ['yamanaka-skill'],
+      delegateWhen: 'Custom 2D anime framing',
+      workflow: 'Custom 2D flow',
+      description: 'Custom concise yamanaka description.',
+      delegationKeywords: '2d, 3d, blender, manifold',
+      instructions: yamanakaTpl.instructions
+    }
+  ]);
+  const partialYamanaka = partialLegacyUpgrade.loaded.find((a) => a.name === 'yamanaka');
+  assert.strictEqual(partialYamanaka.purpose, 'Custom 2D storyboard pipeline', 'non-Blender yamanaka.purpose must be preserved');
+  assert.strictEqual(partialYamanaka.delegateWhen, 'Custom 2D anime framing', 'non-Blender yamanaka.delegateWhen must be preserved');
+  assert.strictEqual(partialYamanaka.workflow, 'Custom 2D flow', 'non-Blender yamanaka.workflow must be preserved');
+  assert.strictEqual(partialYamanaka.description, 'Custom concise yamanaka description.', 'non-Blender yamanaka.description must be preserved');
+  assert.strictEqual(partialYamanaka.delegationKeywords, yamanakaTpl.delegationKeywords, 'legacy yamanaka.delegationKeywords must refresh');
 
   // Queue worker detection, /konoha command body, and global skill signature check
   const worker = require('../dist/src/queue/worker');

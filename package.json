@@ -159,5 +159,8 @@
     "@types/node": "^24.19.4",
     "typescript": "^6.0.3"
   },
+  "overrides": {
+    "globalthis": "npm:@socketregistry/globalthis@1.0.9"
+  },
   "packageManager": "pnpm@12.16.1"
 }

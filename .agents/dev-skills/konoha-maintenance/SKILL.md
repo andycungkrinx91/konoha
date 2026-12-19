@@ -8,11 +8,11 @@ tags:
   - internal
 ---
 
-# Konoha Maintenance (Developer-Only, v2.2.39)
+# Konoha Maintenance (Developer-Only, v2.2.40)
 
 Maintainer guide for the Konoha MCP Tools Orchestrator and shipped `konoha` runtime skill. Stored in `.agents/dev-skills/`, so `sync_skills.ts` and global client installers exclude it from every client skill tree (`src/templates/skills/`, `.agents/skills/`, `packages/skills/`).
 
-## v2.2.39 Codebase Stack
+## v2.2.40 Codebase Stack
 
 - **Core, CLI, Scripts & Tests (`src/`, `bin/`, `scripts/`, `tests/`, `dist/`):** 100% Pure TypeScript across `src/`, `bin/`, `scripts/`, `tests/`, `packages/`, and `apps/` (`0` tracked `.js`/`.cjs`/`.mjs` files; live counts tracked in `docs/architecture/SCOPE.md`; Node.js `>=24` runs `.ts` scripts/tests natively via type stripping), compiling via `pnpm build:ts` to `dist/src/` and `dist/bin/` (`package.json#bin.konoha = "dist/bin/cli.js"`), backed by `node:sqlite` (`PRAGMA user_version = 12`, `56` raw / `40` declared tables including `vault_credentials`, `vault_policies`, `vault_audit`) and `@langchain/langgraph`.
 - **Workspace Monorepo & Layering (`packages/*`, `apps/*`):** ADR-0001/ADR-0002 pnpm workspace packages (`adapters`, `contracts`, `domain`, `kernel`, `motion`, `primitives`, plus `skills`) and app composition roots (`cli`, `mcp-server`, `web`) — `9` workspace packages / `19` workspace edges, `28` cross-domain edges, and `385` source files / `1,423` AST source edges (`171` cross-package, `35` exact-expression exceptions) via `scripts/check_workspace_source_boundaries.ts` + `scripts/workspace_source_exceptions.ts` (`pnpm check:layers --enforce`, `0` violations, Issue #67). Active HTTP/SSE/HITL implementation lives in `packages/adapters/src/http/` (`src/web_server.ts` is the entry/facade, `127.0.0.1:1404`), including live-session-only `/api/v1/vault/*` (`vault_controller.ts`, `vault_hitl_queue.ts`) and the domain Vault broker (`packages/domain/src/vault/`).
@@ -37,7 +37,7 @@ The shipped runtime skill lives in `src/templates/skills/konoha/` alongside `con
 |---|---|
 | 37 cardinal invariants + guard files | [invariants](references/invariants.md) |
 | Severity-based bug triage & scope control (Issue #66) | [triage](references/triage.md) |
-| Past shipped traps (v2.2.17 → v2.2.36) | [history](references/history.md) |
+| Past shipped traps (v2.2.17 → v2.2.40) | [history](references/history.md) |
 | LangGraph StateGraph / worktrees / HITL | [workflow](references/workflow.md) |
 | Architecture map (TS, contracts, Svelte) | [architecture](references/architecture.md) |
 | Benchmark evidence | [benchmark](references/benchmark.md) |

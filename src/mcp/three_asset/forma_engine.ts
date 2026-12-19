@@ -3,8 +3,8 @@
 /**
  * Stage-1 3D geometry and zero-GPU studio preview engine backed by wrong-nebula/forma
  * (`forma-3d` CLI / `forma-mcp` stdio server). Invoked as an external process so Konoha
- * stays MIT-clean while producing strict watertight GLB + studio PNG outputs that
- * feed directly into the Stage-2 Blender (`dcc-mcp-blender`) finisher.
+ * stays MIT-clean while producing strict watertight GLB + studio PNG outputs for
+ * Stage-2 headless Forma 3D PBR finishing (with Three.js/Manifold fallback).
  */
 
 import * as fs from 'fs';
@@ -276,9 +276,17 @@ function isWindowsBatchShim(cmd: string): boolean {
   return lower.endsWith('.cmd') || lower.endsWith('.bat') || !lower.endsWith('.exe');
 }
 
+function assertSafeWinCmdToken(value: string, label: string): void {
+  if (/[\r\n%!]/.test(value)) {
+    throw new Error(`Unsafe Windows cmd.exe character rejected in ${label}`);
+  }
+}
+
 function quoteWinCmdArg(arg: string): string {
+  assertSafeWinCmdToken(arg, 'forma-3d argument');
   if (!/[\s"&|<>^()]/.test(arg)) return arg;
-  return `"${arg.replace(/"/g, '""')}"`;
+  const escaped = arg.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, '$1$1');
+  return `"${escaped}"`;
 }
 
 function execFormaCommand(
@@ -287,10 +295,11 @@ function execFormaCommand(
   opts: { timeout: number; maxBuffer: number }
 ): Promise<{ stdout: string; stderr: string }> {
   if (isWindowsBatchShim(cmd)) {
+    assertSafeWinCmdToken(cmd, 'forma-3d command');
     const comspec = process.env.ComSpec || 'cmd.exe';
-    const quotedCmd = `"${cmd.replace(/"/g, '""')}"`;
+    const quotedCmd = quoteWinCmdArg(cmd);
     const inner = [quotedCmd, ...cliArgs.map(quoteWinCmdArg)].join(' ');
-    return execFileAsync(comspec, ['/d', '/s', '/c', `"${inner}"`], {
+    return execFileAsync(comspec, ['/d', '/v:off', '/s', '/c', `"${inner}"`], {
       timeout: opts.timeout,
       windowsHide: true,
       windowsVerbatimArguments: true,
@@ -361,10 +370,13 @@ export async function buildBaseMeshWithForma(
     validateGlbHeader(glbBuf);
 
     let parsed: FormaEvalObservation | null = null;
+    const parseWarnings: string[] = [];
     try {
       const trimmed = String(stdout || '').trim();
       if (trimmed) parsed = JSON.parse(trimmed) as FormaEvalObservation;
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      parseWarnings.push(`forma-3d --json stdout parse failed: ${msg}`);
       parsed = null;
     }
 
@@ -384,7 +396,7 @@ export async function buildBaseMeshWithForma(
       watertight: stats.watertight,
       nonManifoldEdges: stats.nonManifoldEdges,
       elapsedMs: stats.elapsedMs,
-      warnings: [...compiled.warnings, ...stats.warnings]
+      warnings: [...compiled.warnings, ...parseWarnings, ...stats.warnings]
     };
   } catch (err) {
     const execErr = err as Error & { stderr?: string; stdout?: string };
@@ -429,7 +441,9 @@ export async function renderPreviewWithForma(
       maxBuffer: 4 * 1024 * 1024
     });
     return isValidPngFile(targetPngPath) ? targetPngPath : null;
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`[forma_engine] preview render failed for ${scriptPath}: ${msg}\n`);
     return null;
   }
 }

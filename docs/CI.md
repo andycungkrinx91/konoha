@@ -815,7 +815,7 @@ there would need Docker-in-Docker.
 `container` boots a **Linux** guest on Apple silicon, so it reproduces this gate — the
 read-only bind mount, the container-local `HOME`, the arm64 image build, the `libwebp_anim`
 assertion — but it cannot reproduce macOS host behaviour. Path canonicalization
-(`/var` → `/private/var`), case-insensitive APFS, and the `.dmg` Blender branch only surface
+(`/var` → `/private/var`), case-insensitive APFS, and the historical `.dmg` Blender branch (retired in `v2.2.31`) only surface
 when the suite runs natively on macOS, which is what the `macos-latest` CI leg does.
 
 So the macOS host semantics come from the `macos-latest` leg, and the clean room comes from
@@ -872,7 +872,7 @@ node dist/bin/cli.js version
 ```
 
 The suite is the part that finds macOS host semantics — `/var/folders/...` resolving to
-`/private/var/...`, case-insensitive APFS, the `.dmg` Blender branch. Those only appear in the
+`/private/var/...`, case-insensitive APFS, and the historical `.dmg` Blender branch (retired in `v2.2.31`). Those only appear in the
 `macos-latest` leg, which runs with `CI=true` on an ephemeral runner; replay it with
 `CI=true` here, understanding that this bypasses the clean room rather than reproducing the
 gate. The [container sandbox](#on-macos-container-versus-the-native-run) is the clean room, and

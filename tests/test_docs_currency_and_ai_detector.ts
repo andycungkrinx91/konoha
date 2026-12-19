@@ -493,7 +493,11 @@ async function runDocsCurrencyChecks() {
   for (const hook of ['preinstall', 'install', 'postinstall']) {
     assert.strictEqual(pkgJson.scripts?.[hook], undefined, `package.json must not declare "${hook}" lifecycle script`);
   }
-  assert.ok(!pkgJson.overrides || Object.keys(pkgJson.overrides).length === 0, 'package.json must not declare root overrides');
+  assert.deepStrictEqual(
+    pkgJson.overrides,
+    { globalthis: 'npm:@socketregistry/globalthis@1.0.9' },
+    'package.json#overrides must declare solely globalthis -> npm:@socketregistry/globalthis@1.0.9 (Option A)'
+  );
   assert.ok(qaChecklistText.includes('postinstall_sanitize'), 'docs/QA-TEST-CHECKLIST.md must document Konoha postinstall_sanitize runtime/installer cleanup');
   assert.ok(!/package\.json#scripts\.postinstall`?\s+invokes/i.test(qaChecklistText), 'docs/QA-TEST-CHECKLIST.md must not claim package.json#scripts.postinstall invokes postinstall_sanitize');
   assert.ok(!/Only `gpt-tokenizer` bundles/i.test(qaChecklistText), 'docs/QA-TEST-CHECKLIST.md must not claim gpt-tokenizer is bundled');

@@ -272,6 +272,9 @@ function _upgradeAgentInstructions(a: AgentRecord, defAgent: AgentRecord, isAlre
   return false;
 }
 
+const LEGACY_YAMANAKA_BLENDER_RE = /\b(?:blender|dcc-mcp-blender)\b/i;
+const YAMANAKA_REFRESH_FIELDS = ['purpose', 'delegateWhen', 'workflow', 'description', 'delegationKeywords'] as const;
+
 function _upgradeSingleAgent(a: AgentRecord, defAgent: AgentRecord | undefined, isAlreadyUpgraded: boolean): boolean {
   let changed = false;
   if (!defAgent) return changed;
@@ -322,6 +325,22 @@ function _upgradeSingleAgent(a: AgentRecord, defAgent: AgentRecord | undefined, 
   if (typeof a.instructions === 'string' && a.instructions.includes('Before work: find_skill')) {
     a.instructions = a.instructions.replace(/\bBefore work:\s*find_skill\([^)]*\)(?:\.\s*find_skill\([^)]*\))*\.?\s*/gi, '');
     changed = true;
+  }
+
+  if (a.name === 'yamanaka') {
+    for (const field of YAMANAKA_REFRESH_FIELDS) {
+      const current = a[field];
+      const replacement = defAgent[field];
+      if (
+        typeof current === 'string' &&
+        LEGACY_YAMANAKA_BLENDER_RE.test(current) &&
+        !/\b(?:zero|no|without)\s+blender\b/i.test(current) &&
+        typeof replacement === 'string'
+      ) {
+        a[field] = replacement;
+        changed = true;
+      }
+    }
   }
   return changed;
 }

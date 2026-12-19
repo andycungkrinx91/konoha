@@ -22,7 +22,7 @@ overrides:
   "function.prototype.name": "npm:@socketregistry/function.prototype.name@1.0.7"
   "functions-have-names": "npm:@socketregistry/functions-have-names@1.0.7"
   "get-symbol-description": "npm:@socketregistry/get-symbol-description@1.0.7"
-  "globalthis": "npm:@socketregistry/globalthis@1.0.7"
+  "globalthis": "npm:@socketregistry/globalthis@1.0.9"
   "gopd": "npm:@socketregistry/gopd@1.0.7"
   "has-property-descriptors": "npm:@socketregistry/has-property-descriptors@1.0.7"
   "has-proto": "npm:@socketregistry/has-proto@1.0.7"
