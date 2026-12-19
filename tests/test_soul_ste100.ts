@@ -11,7 +11,10 @@ require('./helpers/isolate_db.ts');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { encode } = require('gpt-tokenizer');
+const { Tiktoken } = require('js-tiktoken/lite');
+const cl100kRanks = require('js-tiktoken/ranks/cl100k_base');
+const cl100kEncoder = new Tiktoken(cl100kRanks.default ?? cl100kRanks);
+const encode = (text: string): number[] => cl100kEncoder.encode(text, [], []);
 
 const ROOT = path.resolve(__dirname, '..');
 const {

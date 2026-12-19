@@ -8,17 +8,13 @@ Konoha is licensed under the MIT License. The full license text is in the LICENS
 Bundled third-party components
 --------------------------------------------------------------------------
 
-Konoha bundles exactly one third-party package in its published tarball via
-`bundleDependencies` in `package.json`:
+Konoha declares no `bundleDependencies` in `package.json` and bundles no
+third-party packages inside its published npm tarball.
 
-  gpt-tokenizer 4.1.0 (https://github.com/niieani/gpt-tokenizer)
-  License: MIT
-  Copyright (c) 2023-2024 Bazyli Brzoska
-
-`gpt-tokenizer` is bundled from the patched workspace dependency
-(`patches/gpt-tokenizer@4.1.0.patch`, which deletes `src/scraper/*`) so npm,
-pnpm, and npx/npm-exec consumers never pull the unpatched `src/scraper/` tree.
-No other third-party package is bundled or redistributed inside the tarball.
+Token counting uses `js-tiktoken` (`1.0.21`, MIT License,
+https://github.com/dqbd/tiktoken) installed as a standard runtime dependency
+from npm rather than a bundled package, replacing the previously bundled
+`gpt-tokenizer` package.
 
 Since v2.2.27 the document engines write OOXML natively (`node:zlib` + XML), so
 `pptxgenjs`, `xlsx-populate`, `jszip`, and their previously bundled Apache-2.0

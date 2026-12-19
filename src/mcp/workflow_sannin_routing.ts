@@ -151,7 +151,7 @@ function detectParallelWorkstreams(prompt = ''): WorkstreamEntry[] {
   if (!prompt || typeof prompt !== 'string') return [];
   const p = sanitizePromptForRouting(prompt);
   if (!p) return [];
-  const securityAudit = isSecurityAuditIntent(p);
+  const securityAudit = isSecurityAuditIntent(p) || isSecurityAuditIntent(stripExclusionClauses(prompt));
   const artifact = detectArtifactOutputIntent(stripExclusionClauses(prompt));
   const clauses = _splitPromptClauses(prompt);
   const cleanedFull = prompt
@@ -256,7 +256,9 @@ function resolveLeadAgentWithPrecedence(opts: {
     }
   }
 
-  const effectiveSignal = (enforceEngineeringPrecedence && _isNonEngineeringOverrideTarget(signalAgent)) ? null : signalAgent;
+  const effectiveSignal = (enforceEngineeringPrecedence && _isNonEngineeringOverrideTarget(signalAgent))
+    ? null
+    : (signalAgent || (securityAudit ? 'akatsuki' : null));
   const overridden = Boolean(effectiveSignal);
   if (effectiveSignal) bestAgent = effectiveSignal;
   if (!overridden && detectArtifactOutputIntent(effectiveText).wantsReport && !securityAudit && !mutatesCode) {

@@ -25,7 +25,7 @@ function packWithoutLeavingBridge(root, pack) {
 // also the only packer that reads a pnpm symlink tree once bundleDependencies is
 // set: `npm pack` aborts there with "Exit handler never called", which is an npm
 // defect, not a packaging failure. Assert against the tool that ships.
-test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, src/templates/skills, and bundles only gpt-tokenizer", () => {
+test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, src/templates/skills, and bundles zero third-party packages", () => {
   const root = path.resolve(__dirname, "..");
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 
@@ -89,12 +89,16 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
     assert.ok(paths.some((p) => p.startsWith(required)), `tarball must preserve ${required}`);
   }
 
-  // Issue #73: only the patched `gpt-tokenizer` package is bundled so consumers
-  // across npm/pnpm/npx receive it with `src/scraper` already removed.
-  assert.deepStrictEqual(
+  // Zero third-party packages are bundled into the tarball (gpt-tokenizer replaced by js-tiktoken@1.0.21).
+  assert.strictEqual(
     pkg.bundleDependencies,
-    ["gpt-tokenizer"],
-    "package.json must bundle only gpt-tokenizer"
+    undefined,
+    "package.json must not declare bundleDependencies"
+  );
+  assert.strictEqual(
+    pkg.bundledDependencies,
+    undefined,
+    "package.json must not declare bundledDependencies"
   );
   const bundledRootPkgs = [...new Set(
     paths
@@ -104,13 +108,13 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
   )];
   assert.deepStrictEqual(
     bundledRootPkgs,
-    ["gpt-tokenizer"],
-    `tarball must only bundle gpt-tokenizer under node_modules/, found: ${bundledRootPkgs.join(", ")}`
+    [],
+    `tarball must bundle zero third-party packages under node_modules/, found: ${bundledRootPkgs.join(", ")}`
   );
   assert.strictEqual(
-    paths.some((p) => p.startsWith("node_modules/gpt-tokenizer/src/scraper")),
+    paths.some((p) => p.includes("gpt-tokenizer")),
     false,
-    "tarball must not ship gpt-tokenizer/src/scraper"
+    "tarball must not ship any gpt-tokenizer files or patches"
   );
   assert.strictEqual(
     paths.some((p) => p.includes("Sh33tJ5")),
@@ -133,8 +137,8 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
     );
   }
 
-  // Only gpt-tokenizer is redistributed (patched via patches/gpt-tokenizer@4.1.0.patch),
-  // so NOTICE must attribute gpt-tokenizer accurately and must not name retired packages.
+  // No third-party packages are bundled into the tarball; NOTICE must state this
+  // accurately, reference js-tiktoken, and must not name retired packages or copyleft SPDX IDs.
   assert.ok(paths.includes("NOTICE"), "tarball must ship NOTICE");
   assert.ok(paths.includes("LICENSE"), "tarball must ship LICENSE");
   const notice = fs.readFileSync(path.join(root, "NOTICE"), "utf8");
@@ -145,9 +149,8 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
       `NOTICE must not attribute ${retired}: it is no longer redistributed`
     );
   }
-  assert.ok(notice.includes("gpt-tokenizer 4.1.0"), "NOTICE must attribute bundled gpt-tokenizer 4.1.0");
-  assert.ok(notice.includes("Bazyli Brzoska"), "NOTICE must preserve gpt-tokenizer copyright holder");
-  assert.ok(/No other third-party package is bundled/i.test(notice), "NOTICE must state no other third-party package is redistributed");
+  assert.ok(/bundles no[\s\S]*third-party packages/i.test(notice), "NOTICE must state no third-party packages are bundled");
+  assert.ok(notice.includes("js-tiktoken"), "NOTICE must mention js-tiktoken runtime dependency");
   assert.ok(notice.includes("MIT"), "NOTICE must name the MIT license Konoha itself ships under");
   assert.strictEqual(
     /\b(LGPL-3\.0-or-later|LGPL-2\.1|GPL-2\.0|GPL-3\.0|MPL-2\.0|AGPL-3\.0|SSPL-1\.0)\b/.test(notice),

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type * as CliAppApi from '@konoha/cli';
 
@@ -23,9 +24,28 @@ const { loadWorkspacePackage } = require('../src/workspace_pkg') as {
 };
 const cliApp = loadWorkspacePackage<typeof CliAppApi>('@konoha/cli', 'apps/cli');
 
+function sanitizeInstalledDependenciesBestEffort(): void {
+  const pkgRoot = path.resolve(__dirname, '..', '..');
+  if (fs.existsSync(path.join(pkgRoot, 'pnpm-workspace.yaml'))) return;
+  try {
+    const sanitizer = require('../src/postinstall_sanitize') as {
+      sanitizeInstalledDependencies?: (rootDir?: string) => { removed: string[] };
+    };
+    if (typeof sanitizer.sanitizeInstalledDependencies === 'function') {
+      sanitizer.sanitizeInstalledDependencies(pkgRoot);
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    process.stderr.write(
+      `[cli:sanitize] WARNING: dependency sanitization failed; flagged playwright-core scripts may remain: ${msg}\n`
+    );
+  }
+}
+
 const cliEntryFile = process.argv[1] ? path.resolve(process.argv[1]) : '';
 const invokedAsCli = /bin[\\/]cli\.js$/.test(cliEntryFile);
 if (require.main === module || invokedAsCli) {
+  sanitizeInstalledDependenciesBestEffort();
   void cliApp.runCliEntrypoint(process.argv.slice(2));
 }
 

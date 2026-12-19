@@ -104,6 +104,8 @@ runs:
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       env:
         KONOHA_SEED_DIR: ${{ runner.temp }}/konoha_golden_seed
+        KONOHA_SKIP_UV_INSTALL: '1'
+        KONOHA_SKIP_RTK_INSTALL: '1'
       run: node tests/run_all.ts --seed-only
 
     # Saved explicitly rather than through the action's post-step: the post

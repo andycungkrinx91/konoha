@@ -11,8 +11,8 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 | Shorter cyber-pack dir list | Hardcode client skill dirs | deduped union of `DEFAULT_SKILLS_DIRS` + `getGlobalHarnessSkillTargets()` |
 | Flat runtime mirror | `require('../bin/lib/...')` from a `src/` module | `packages/kernel/src/config_access.ts` |
 | Transitive `image-size` CVE | Trust a patch to hold forever | retired with `pptxgenjs`; the native OOXML writers use no image parser (`tests/test_native_ooxml_writers.ts`) |
-| Patched dependency, unpatched consumer | Assume `pnpm-workspace.yaml#patchedDependencies` reaches users | `bundleDependencies` is empty since `v2.2.27` (retired `cfb` consumer); `tests/test_package_tarball_files.ts` asserts `node_modules/` stays absent |
-| Install-script shim | Add `postinstall` back | no install scripts; `tests/test_global_install.ts` |
+| Patched dependency, unpatched consumer | Assume `pnpm-workspace.yaml#patchedDependencies` reaches users | `bundleDependencies` is empty (`gpt-tokenizer` replaced by `js-tiktoken@1.0.21`, `cfb` retired in `v2.2.27`); `playwright-core` `.ps1` sanitized via `scripts/install.{sh,ps1}`, `src/deploy_installer.ts`, `bin/cli.ts`, and `bin/commands/upgrade.ts` (`tests/test_package_tarball_files.ts`, `tests/test_published_tarball_parity.ts`) |
+| Install-script shim | Add `postinstall` back | zero install lifecycle scripts in `package.json`; `tests/test_dependency_posture.ts`, `tests/test_global_install.ts` |
 | PATH-blind upgrade report | Compare the package root with itself | `bin/lib/upgrade_verify.ts` |
 | Doc-level pins | Let docs drift from code | `PROMPT_CEILING_BYTES` (`src/mcp/memory_subagent_runner.ts`), `tests/test_workflow_advisor_loop.ts` |
 | Over-claiming the token ceiling | Quote 8192 as the harness budget | `token_guard.ts` bounds Konoha's internal LangGraph payload only |
@@ -35,7 +35,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 | Narrowing agent-file ownership to frontmatter | Detect Konoha-owned agents by `generated_by: konoha` alone | `packages/domain/src/agent_file_safety.ts`, `tests/test_deploy_safety.ts` |
 | Auto-detecting project from `cwd` under temp `HOME` | Let `ensureOmpSetup` write `cwd/.omp/mcp.json` | compare against `os.userInfo().homedir`, never `process.env.HOME` (`src/omp_manager.ts`) |
 | Prompting from inside a hook | Make `PreToolUse` wait for `/dev/tty` | hooks stay fail-closed; interactive `--hitl` runs in `scripts/konoha_project_mcp_guard.ts` |
-| Unmirrored Socket overrides | Rely on `pnpm-workspace.yaml#overrides` alone | mirror pins in `package.json#overrides` and patch `jszip`/`string_decoder` |
+| Root `package.json#overrides` in published manifest | Mirror pnpm workspace overrides into root `package.json#overrides` | npm ignores published `overrides` for downstream consumers and Socket flags manifest provenance; keep workspace pins exclusively in `pnpm-workspace.yaml#overrides` (`tests/test_dependency_posture.ts`, `tests/test_pnpm_config_migration.ts`) |
 
 ---
 

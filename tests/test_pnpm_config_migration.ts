@@ -36,12 +36,16 @@ check('package.json has no legacy pnpm key', () => {
   assert.strictEqual('pnpm' in pkg, false);
 });
 
-check('package.json overrides only duplicates documented yaml security pins', () => {
-  const keys = Object.keys(pkg.overrides || {}).sort();
-  assert.deepStrictEqual(
-    keys,
-    ['globalthis'],
-    'package.json#overrides must mirror only the remaining active npm/Socket pin (globalthis); pnpm-workspace.yaml is authoritative'
+check('package.json has zero overrides and pnpm-workspace.yaml pins globalthis', () => {
+  assert.strictEqual(
+    pkg.overrides,
+    undefined,
+    'root package.json must omit overrides to prevent Socket.dev manifest provenance warnings; pnpm-workspace.yaml#overrides is authoritative'
+  );
+  assert.match(
+    workspace,
+    /^\s*"?globalthis"?:\s*"?npm:@socketregistry\/globalthis@1\.0\.7"?\s*$/m,
+    'pnpm-workspace.yaml#overrides must remain authoritative for workspace globalthis'
   );
 });
 

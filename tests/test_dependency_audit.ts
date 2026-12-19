@@ -303,21 +303,22 @@ function verifySocketConfigInvariants() {
 
 function verifyOverrideResolution() {
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-  const expectedOverrides = {
-    globalthis: 'npm:@socketregistry/globalthis@1.0.7'
-  };
-  for (const [name, spec] of Object.entries(expectedOverrides)) {
-    assert.strictEqual(
-      pkg.overrides && pkg.overrides[name],
-      spec,
-      `package.json#overrides must pin ${name} to ${spec} for npm/Socket resolution`
-    );
-  }
+  const workspaceContent = fs.readFileSync(path.join(REPO_ROOT, 'pnpm-workspace.yaml'), 'utf8');
+  assert.strictEqual(
+    pkg.overrides,
+    undefined,
+    'root package.json must have zero overrides to avoid Socket.dev manifest provenance warnings; pnpm-workspace.yaml#overrides is authoritative'
+  );
+  assert.match(
+    workspaceContent,
+    /^\s*"?globalthis"?:\s*"?npm:@socketregistry\/globalthis@1\.0\.7"?\s*$/m,
+    'pnpm-workspace.yaml#overrides must pin globalthis to npm:@socketregistry/globalthis@1.0.7'
+  );
   for (const retired of ['image-size', 'isarray', 'readable-stream', 'safe-buffer', 'setimmediate']) {
     assert.strictEqual(
-      pkg.overrides && pkg.overrides[retired],
-      undefined,
-      `package.json#overrides must drop unused override ${retired}`
+      new RegExp(`^\\s*"?${retired}"?:`, 'm').test(workspaceContent),
+      false,
+      `pnpm-workspace.yaml#overrides must drop unused override ${retired}`
     );
   }
   const lockContent = fs.readFileSync(path.join(REPO_ROOT, 'pnpm-lock.yaml'), 'utf8');
@@ -341,7 +342,7 @@ function verifyOverrideResolution() {
     const legacyPattern = new RegExp(`^\\s{2}${legacyPkg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:`, 'm');
     assert.ok(!legacyPattern.test(lockContent), `pnpm-lock.yaml must not resolve ${legacyPkg}`);
   }
-  console.log('✓ override resolution: Socket registry globalthis override pinned and retired stream/isarray/safe-buffer overrides removed');
+  console.log('✓ override resolution: root package.json has zero overrides, pnpm-workspace.yaml pins globalthis, and retired overrides are removed');
 }
 
 function main() {

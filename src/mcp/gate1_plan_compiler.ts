@@ -16,12 +16,14 @@ import { workflowParseTasks } from './workflow_common';
 import {
   buildDomainSpecializedTasks,
   extractPromptRequirementClauses,
+  hasFrontendScaffoldIntent,
   hasNonScaffoldConstraint,
   hasReadOnlyReviewIntent,
   isSecurityAuditIntent,
   normalizeSpecialistId,
   resolveGate1RefinementRouting
 } from './gate1_refinement_router';
+import { sanitizePromptForRouting } from './sannin_keyword_scoring';
 import {
   appendArchitectureAndPhases,
   appendDeliverablesAndCriteria,
@@ -101,9 +103,17 @@ function _hasBackendOnlyOverride(goal: string): boolean {
   return BACKEND_OVERRIDE_RE.test(goal) && !EXPLICIT_FRONTEND_TECH_RE.test(goal);
 }
 
+const MULTI_WORD_QUOTED_SNIPPET_RE = /"[^"\s]*[^\S\n][^"\n]*"|'[^'\s]*[^\S\n][^'\n]*'|`[^`\s]*[^\S\n][^`\n]*`/g;
+
+function _sanitizeForFrameworkDetection(goal: string): string {
+  const withoutQuotedSnippets = String(goal || '').replace(MULTI_WORD_QUOTED_SNIPPET_RE, ' ');
+  return sanitizePromptForRouting(withoutQuotedSnippets);
+}
+
 export function detectFrameworkSpec(goal: string, agent: string): FrameworkSpec | null {
   if (isSecurityAuditIntent(goal) || hasNonScaffoldConstraint(goal)) return null;
-  const lower = goal.toLowerCase();
+  const lower = _sanitizeForFrameworkDetection(goal);
+  if (!lower || !hasFrontendScaffoldIntent(lower)) return null;
   if (/\b(?:next\.?js|nextjs)\b/.test(lower)) return BUILD_FRAMEWORKS.next;
   if (/\b(?:sveltekit|svelte\s*5|svelte)\b/.test(lower)) return BUILD_FRAMEWORKS.svelte;
   if (/\b(?:nuxt\.?js|nuxt|vue\s*3|vuejs)\b/.test(lower)) return BUILD_FRAMEWORKS.nuxt;

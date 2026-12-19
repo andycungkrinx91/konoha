@@ -23,17 +23,39 @@ const KNOWN_SPECIALIST_ALIASES: Record<string, string> = {
 };
 
 const EXPLICIT_SECURITY_INTENT_RE =
-  /\b(?:pentest|penetration\s+test(?:ing)?|security\s+(?:review|audit|scan|assessment|check|hole|analysis|testing|test)|vuln(?:erability)?\s*(?:scan|audit|assessment|review)|zero\s+cve|cve\s+(?:audit|mapping|check|scan)|owasp(?:\s+top[- ]?10)?|nikto|nmap|red[- ]?team|blue[- ]?team|exploit\s+verification|guardian\s+scan)\b/i;
+  /\b(?:pentest|penetration\s+test(?:ing)?|security\s+(?:review|audit|scan|assessment|check|hole|analysis|testing|test|alerts?)|vuln(?:erability)?\s*(?:scan|audit|assessment|review|remediation)|zero\s+cve|cve\s+(?:audit|mapping|check|scan)|owasp(?:\s+top[- ]?10)?|nikto|nmap|red[- ]?team|blue[- ]?team|exploit\s+verification|guardian\s+scan|socket\.dev|supply[- ]?chain|postinstall|code\s+anomal(?:y|ies)|dependency\s+remediation)\b/i;
 
 const SECURITY_CONCERN_RE =
-  /\b(?:cve|owasp|xss|sqli|ssrf|idor|clickjacking|security\s+headers?|tls\/cert|exposed\s+paths?|security\s+hole|zero\s+cve)\b/i;
+  /\b(?:cve|owasp|xss|sqli|ssrf|idor|clickjacking|security\s+headers?|tls\/cert|exposed\s+paths?|security\s+hole|zero\s+cve|socket\.dev|security\s+alerts?|supply[- ]?chain|postinstall|code\s+anomal(?:y|ies)|dependency\s+remediation)\b/i;
 
-const AUDIT_VERB_RE = /\b(?:review|audit|scan|check|inspect|assess|analyze|verify|test|ensure|pentest)\b/i;
+const AUDIT_VERB_RE = /\b(?:review|audit|scan|check|inspect|assess|analyze|verify|test|ensure|pentest|remediat\w*|triage|mitigat\w*)\b/i;
 const APP_BUILD_VERB_RE = /\b(?:build|create|scaffold|generate|develop|make|implement)\b/i;
 const EXPLICIT_FRAMEWORK_RE = /\b(?:next\.?js|nextjs|sveltekit|svelte\s*5?|nuxt\.?js|nuxt|vue\s*3?|vuejs|angular|react)\b/i;
 
+const NON_UI_BUILD_PHRASE_RE =
+  /\b(?:create\s+(?:a\s+)?(?:new\s+)?(?:git\s+)?branch|make\s+(?:it\s+)?better|pnpm\s+build(?::[a-z]+)?|npm\s+run\s+build(?::[a-z]+)?|build:(?:ts|web)|build\s+(?:cache|step|script|pipeline|error|failure|fix|log|warning|artifact|ts|web))\b/gi;
+const FRONTEND_APP_TARGET =
+  '(?:website|web\\s*app|app(?:lication)?|dashboard|portal|store(?:front)?|e-?commerce|shop|landing\\s*page|showcase|portfolio|frontend|ui|site|spa|saas|mvp|workspace|component|page)';
+const FRONTEND_FW_TOKEN =
+  '(?:next\\.?js|nextjs|sveltekit|svelte\\s*5?|nuxt\\.?js|nuxt|vue\\s*3?|vuejs|angular(?:\\s*\\d+\\+?)?|react)';
+const FRONTEND_BUILD_VERBS =
+  '(?:build|create|scaffold|generate|develop|implement|make|design|bootstrap|init(?:ialize)?|buat|bangun)';
+const DIRECT_FRONTEND_BUILD_RE = new RegExp(
+  `\\b${FRONTEND_BUILD_VERBS}\\s+(?:(?:me|us|a|an|the|new|modern|responsive|production(?:-grade)?|full-?stack|interactive|minimal|sleek|clean|custom|studio)\\s+){0,5}(?:${FRONTEND_FW_TOKEN}|${FRONTEND_APP_TARGET})\\b`,
+  'i'
+);
+const TARGET_WITH_FRAMEWORK_RE = new RegExp(
+  `\\b${FRONTEND_APP_TARGET}\\b[\\s\\S]{0,120}\\b(?:using|with|in|on)\\s+${FRONTEND_FW_TOKEN}\\b`,
+  'i'
+);
+const FRAMEWORK_APP_NOUN_RE = new RegExp(
+  `\\b${FRONTEND_FW_TOKEN}\\s+(?:[\\w-]+\\s+){0,3}${FRONTEND_APP_TARGET}\\b`,
+  'i'
+);
+const POSITIVE_BUILD_VERB_RE = new RegExp(`\\b${FRONTEND_BUILD_VERBS}\\b`, 'i');
+
 const NON_SCAFFOLD_RE =
-  /\b(?:not\s+(?:a|an)\s+(?:next\.?js|svelte|nuxt|angular|react)?\s*(?:build|scaffold|app)|do\s+not\s+create\s+any\s+app|no\s+(?:app|package\.json|worktree)|live\s+external\s+website|read-?only\s*(?:\/\s*non-?destructive)?|authorized\s+security\s+audit)\b/i;
+  /\b(?:not\s+(?:a|an)\s+(?:next\.?js|svelte|nuxt|angular|react)?\s*(?:build|scaffold|app)|do\s+not\s+create\s+any\s+app|no\s+(?:app|package\.json|worktree)|live\s+external\s+website|read-?only\s*(?:\/\s*non-?destructive)?|authorized\s+security\s+audit|socket\.dev|security\s+alerts?|supply[- ]?chain|postinstall|code\s+anomal(?:y|ies)|dependency\s+(?:remediation|replacement))\b/i;
 
 const CODE_MUTATION_OR_BUILD_RE =
   /\b(?:implement|fix(?:es|ed|ing)?|patch(?:es|ed|ing)?|refactor|migrate|scaffold|deploy|edit|modify|update|upgrade|downgrade|add\s+(?:a\s+)?(?:new\s+)?(?:feature|endpoint|api|route|button|page|component|test|migration)|write\s+(?:unit|integration|e2e)?\s*tests?)\b/i;
@@ -60,7 +82,7 @@ const SIGNAL_OVERRIDE_TABLE: ReadonlyArray<[readonly string[], string]> = [
   [['buffer overflow', 'memory allocator', 'memory leak', 'allocator', 'segfault', 'core dump', 'valgrind', 'clang', 'c++'], 'anbu'],
   [['prd', 'write a prd', 'technical doc', 'write the doc', 'draft the doc', 'write docs', 'write a spec'], 'tokubetsu_jonin'],
   [['text-to-3d', 'image-to-3d', 'forma-3d', 'forma 3d', 'manifold-3d', 'export glb', '3d model', '2d anime', 'cinematic 2d', 'pure script 3d', 'pure script 2d'], 'yamanaka'],
-  [['security audit', 'penetration test', 'pentest', 'red team', 'blue team', 'vulnerability scan', 'vuln scan', 'cve audit', 'owasp', 'security review', 'exploit verification', 'guardian scan', 'security assessment', 'cve', 'zero cve', 'security hole', 'vulnerability'], 'akatsuki']
+  [['security audit', 'penetration test', 'pentest', 'red team', 'blue team', 'vulnerability scan', 'vuln scan', 'cve audit', 'owasp', 'security review', 'exploit verification', 'guardian scan', 'security assessment', 'cve', 'zero cve', 'security hole', 'vulnerability', 'socket.dev', 'security alert', 'security alerts', 'supply-chain', 'supply chain', 'postinstall', 'code anomaly', 'dependency remediation'], 'akatsuki']
 ];
 
 export function resolveSignalOverrideAgent(
@@ -120,13 +142,21 @@ export function hasReadOnlyReviewIntent(text: string): boolean {
   return AUDIT_VERB_RE.test(src) && CODEBASE_REVIEW_TARGET_RE.test(src);
 }
 
+export function hasFrontendScaffoldIntent(text: string): boolean {
+  const src = String(text || '').trim();
+  if (!src || hasNonScaffoldConstraint(src)) return false;
+  const masked = src.replace(NON_UI_BUILD_PHRASE_RE, ' ');
+  if (DIRECT_FRONTEND_BUILD_RE.test(masked)) return true;
+  if (!POSITIVE_BUILD_VERB_RE.test(masked)) return false;
+  return TARGET_WITH_FRAMEWORK_RE.test(masked) || FRAMEWORK_APP_NOUN_RE.test(masked);
+}
+
 export function isSecurityAuditIntent(text: string): boolean {
   const src = String(text || '').trim();
   if (!src) return false;
   if (EXPLICIT_SECURITY_INTENT_RE.test(src)) return true;
   if (SECURITY_CONCERN_RE.test(src) && AUDIT_VERB_RE.test(src)) {
-    const buildsUi = APP_BUILD_VERB_RE.test(src) && EXPLICIT_FRAMEWORK_RE.test(src);
-    if (!buildsUi) return true;
+    if (!hasFrontendScaffoldIntent(src)) return true;
   }
   return false;
 }

@@ -2,7 +2,7 @@
 
 /**
  * src/token_sampler.ts
- * Deterministic cl100k_base token counting using pure-JS gpt-tokenizer with
+ * Deterministic cl100k_base token counting using pure-JS js-tiktoken with
  * explicit fallback chain (pure-JS -> python -> byte heuristic).
  */
 
@@ -12,6 +12,14 @@ import { spawnSync } from 'child_process';
 
 interface TokenizerLike {
   countTokens: (text: string) => number;
+}
+
+interface TiktokenEncoderLike {
+  encode: (text: string, allowedSpecial?: 'all' | string[], disallowedSpecial?: 'all' | string[]) => number[];
+}
+
+interface TiktokenLiteModule {
+  Tiktoken: new (ranks: Record<string, unknown>) => TiktokenEncoderLike;
 }
 
 export interface CountTiktokenOptions {
@@ -45,13 +53,20 @@ const CACHE_TTL_MS = 60 * 1000;
 function _getPureJsTokenizer(): TokenizerLike | null {
   if (_pureJsTokenizer === null) {
     try {
-      _pureJsTokenizer = require('gpt-tokenizer/cjs/encoding/cl100k_base') as TokenizerLike;
+      const { Tiktoken } = require('js-tiktoken/lite') as TiktokenLiteModule;
+      const rawRanks = require('js-tiktoken/ranks/cl100k_base') as
+        | { default?: Record<string, unknown> }
+        | Record<string, unknown>;
+      const cl100kBase =
+        rawRanks && typeof rawRanks === 'object' && 'default' in rawRanks && rawRanks.default
+          ? (rawRanks.default as Record<string, unknown>)
+          : (rawRanks as Record<string, unknown>);
+      const encoder = new Tiktoken(cl100kBase);
+      _pureJsTokenizer = {
+        countTokens: (text: string): number => encoder.encode(text, [], []).length
+      };
     } catch (_) {
-      try {
-        _pureJsTokenizer = require('gpt-tokenizer') as TokenizerLike;
-      } catch (_2) {
-        _pureJsTokenizer = false;
-      }
+      _pureJsTokenizer = false;
     }
   }
   return _pureJsTokenizer || null;
@@ -93,7 +108,7 @@ function _countPython(text: string): number | null {
 }
 
 /**
- * Counts exact cl100k_base tokens for a given string using pure-JS gpt-tokenizer,
+ * Counts exact cl100k_base tokens for a given string using pure-JS js-tiktoken,
  * with explicit fallback chain to python and byte heuristic.
  */
 function countTiktoken(text: unknown, options: CountTiktokenOptions = {}): number {

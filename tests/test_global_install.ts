@@ -4,25 +4,24 @@
 /**
  * End-to-end global install verification against the packed tarball.
  *
- *   - `package.json` keeps `preinstall`, `install`, and `bin/postinstall.js` absent,
- *     and wires `postinstall` solely to `dist/src/postinstall_sanitize.js` (exits 0
- *     even when `dist/` is absent);
- *   - `bundleDependencies` declares only `gpt-tokenizer`, so `pnpm pack` bundles no
- *     other root package under `node_modules/` and ships zero files under
- *     `gpt-tokenizer/src/scraper` or retired OOXML/`cfb` packages;
- *   - an isolated `npm install -g` runs the CLI, verifies the installed tree keeps
- *     `gpt-tokenizer/src/scraper` files and retired packages absent, writes PPTX and
+ *   - `package.json` declares zero install lifecycle hooks (`preinstall`, `install`,
+ *     `postinstall`), zero root `overrides`, zero `bundleDependencies`, and keeps
+ *     `bin/postinstall.js` absent;
+ *   - `pnpm pack` bundles zero third-party packages under `node_modules/` and ships
+ *     zero `gpt-tokenizer` or retired OOXML/`cfb` files;
+ *   - an isolated `npm install -g` runs the CLI, verifies lazy CLI startup sanitization
+ *     strips `playwright-core/bin/reinstall_msedge_*.ps1`, verifies `js-tiktoken`
+ *     works while `gpt-tokenizer` and retired packages remain absent, writes PPTX and
  *     XLSX documents from the installed tree, and remains idempotent on reinstall.
  *
  * Intentionally heavy (packs + installs); skipped unless KONOHA_RUN_INSTALL_TEST=1.
  */
 
 const assert = require('assert');
-import type * as fsTypes from 'node:fs';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync, spawnSync } = require('child_process');
+const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -30,62 +29,33 @@ function sh(cmd, args, opts = {}) {
   return execFileSync(cmd, args, { encoding: 'utf8', timeout: 900000, ...opts });
 }
 
-// Empty directories left by patches ship no code; recurse to check for actual entries.
-function shipsAnyFile(target: string): boolean {
-  let st: fsTypes.Stats;
-  try {
-    st = fs.lstatSync(target);
-  } catch {
-    return false;
-  }
-  if (!st.isDirectory()) return true;
-  return fs
-    .readdirSync(target, { withFileTypes: true })
-    .some((entry: fsTypes.Dirent) => shipsAnyFile(path.join(target, entry.name)));
-}
-
 function check() {
   console.log('Running test_global_install...');
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-  // Issue #73: preinstall/install remain absent; postinstall runs only the
-  // zero-network, zero-eval dependency sanitizer (`dist/src/postinstall_sanitize.js`).
-  for (const hook of ['preinstall', 'install']) {
+  // Zero install lifecycle hooks, zero root overrides, zero bundleDependencies.
+  for (const hook of ['preinstall', 'install', 'postinstall']) {
     assert.ok(!pkg.scripts || !pkg.scripts[hook], `package.json must not declare a "${hook}" script`);
-  }
-  assert.ok(
-    pkg.scripts && typeof pkg.scripts.postinstall === 'string' && pkg.scripts.postinstall.includes('dist/src/postinstall_sanitize.js'),
-    'package.json postinstall must wire dist/src/postinstall_sanitize.js'
-  );
-  {
-    const noDistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gpostinstall_nodist_'));
-    try {
-      const res = spawnSync(pkg.scripts.postinstall, { cwd: noDistDir, shell: true, encoding: 'utf8' });
-      assert.strictEqual(
-        res.status,
-        0,
-        `postinstall must exit 0 when dist/ does not exist (got ${res.status}): ${res.stderr || ''}`
-      );
-    } finally {
-      fs.rmSync(noDistDir, { recursive: true, force: true });
-    }
   }
   assert.ok(
     !fs.existsSync(path.join(ROOT, 'bin', 'postinstall.js')),
     'bin/postinstall.js must stay deleted'
   );
-  console.log('  ok   only postinstall_sanitize hook declared');
-
-  // Issue #73: only gpt-tokenizer is bundled so its patched tree ships to all consumers.
-  assert.deepStrictEqual(
-    pkg.bundleDependencies ?? pkg.bundledDependencies,
-    ['gpt-tokenizer'],
-    'package.json must bundle only gpt-tokenizer'
+  assert.ok(
+    !pkg.overrides || Object.keys(pkg.overrides).length === 0,
+    'package.json must not declare root overrides'
   );
-  console.log('  ok   only gpt-tokenizer bundleDependencies declared');
+  console.log('  ok   zero install lifecycle hooks and zero root overrides declared');
 
-  // Pack via pnpm so only the workspace-patched gpt-tokenizer bundles under node_modules/.
+  assert.strictEqual(
+    pkg.bundleDependencies ?? pkg.bundledDependencies,
+    undefined,
+    'package.json must not declare bundleDependencies'
+  );
+  console.log('  ok   zero bundleDependencies declared');
+
+  // Pack via pnpm so zero third-party packages bundle under node_modules/.
   const packDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_pack_'));
   const prefix = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gprefix_'));
   const npmCacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gcache_'));
@@ -127,24 +97,12 @@ function check() {
     ].sort();
     assert.deepStrictEqual(
       bundledRootPkgs,
-      ['gpt-tokenizer'],
-      `tarball must bundle only gpt-tokenizer under package/node_modules/, found: ${bundledRootPkgs.join(', ')}`
-    );
-
-    // Inspect tar -tvzf modes so an empty scraper/ directory entry is not mistaken for a shipped file.
-    const scraperTarFiles = sh('tar', ['-tvzf', tgzPath])
-      .split(/\r?\n/)
-      .map((line: string) => line.trim())
-      .filter(Boolean)
-      .filter((line: string) => {
-        if (line.startsWith('d')) return false;
-        const entryField = line.split(' -> ')[0];
-        return /(?:^|\s)\.?\/?package\/node_modules\/gpt-tokenizer\/src\/scraper(?:\/|$)/.test(entryField);
-      });
-    assert.deepStrictEqual(
-      scraperTarFiles,
       [],
-      `tarball must not ship files under package/node_modules/gpt-tokenizer/src/scraper (found: ${scraperTarFiles.join('; ')})`
+      `tarball must bundle zero third-party packages under package/node_modules/, found: ${bundledRootPkgs.join(', ')}`
+    );
+    assert.ok(
+      !entries.includes('gpt-tokenizer'),
+      'tarball must not ship any gpt-tokenizer files or patches'
     );
     for (const retired of ['pptxgenjs', 'xlsx-populate', 'cfb', 'jszip', 'image-size']) {
       assert.ok(
@@ -156,7 +114,7 @@ function check() {
       !entries.includes('package/bin/postinstall.js'),
       'tarball must not ship the deleted postinstall script'
     );
-    console.log(`  ok   packed ${tgz} (${(fs.statSync(tgzPath).size / 1048576).toFixed(1)}M, only gpt-tokenizer bundled)`);
+    console.log(`  ok   packed ${tgz} (${(fs.statSync(tgzPath).size / 1048576).toFixed(1)}M, 0 bundled third-party packages)`);
 
     // Global install into an isolated prefix without audit/funding prompts or NuGet ORT downloads.
     sh('npm', ['install', '-g', '--prefix', prefix, tgzPath, '--no-audit', '--no-fund', '--loglevel=error'], {
@@ -173,17 +131,24 @@ function check() {
     assert.match(version, /\d+\.\d+\.\d+/, `installed CLI must report a version, got "${version}"`);
     console.log(`  ok   installed CLI reports ${version}`);
 
-    // The installed tree bundles only gpt-tokenizer (zero src/scraper files) and no retired OOXML engine.
+    // The installed tree carries js-tiktoken (zero gpt-tokenizer, zero retired OOXML engines)
+    // and lazy CLI startup sanitization stripped playwright-core msedge ps1 scripts.
     const pkgPath = path.join(prefix, 'lib', 'node_modules', 'konoha-mcp');
-    const installedGptTokenizerDir = path.join(pkgPath, 'node_modules', 'gpt-tokenizer');
     assert.ok(
-      fs.existsSync(path.join(installedGptTokenizerDir, 'package.json')),
-      'installed tree must contain bundled gpt-tokenizer'
+      !fs.existsSync(path.join(pkgPath, 'node_modules', 'gpt-tokenizer')),
+      'installed tree must not contain gpt-tokenizer'
     );
-    assert.ok(
-      !shipsAnyFile(path.join(installedGptTokenizerDir, 'src', 'scraper')),
-      'installed konoha-mcp/node_modules/gpt-tokenizer/src/scraper must not ship any files'
-    );
+    const jsTiktokenLite = require.resolve('js-tiktoken/lite', { paths: [pkgPath] });
+    const jsTiktokenRanks = require.resolve('js-tiktoken/ranks/cl100k_base', { paths: [pkgPath] });
+    assert.ok(fs.existsSync(jsTiktokenLite) && fs.existsSync(jsTiktokenRanks), 'installed tree must resolve js-tiktoken');
+    const pwCorePkg = require.resolve('playwright-core/package.json', { paths: [pkgPath] });
+    const pwCoreBin = path.join(path.dirname(pwCorePkg), 'bin');
+    for (const ps1 of ['reinstall_msedge_beta_win.ps1', 'reinstall_msedge_dev_win.ps1', 'reinstall_msedge_stable_win.ps1']) {
+      assert.ok(
+        !fs.existsSync(path.join(pwCoreBin, ps1)),
+        `lazy CLI startup sanitization must remove playwright-core/bin/${ps1}`
+      );
+    }
     assert.ok(
       !fs.existsSync(path.join(pkgPath, 'node_modules', 'cfb')),
       'installed tree must not contain a bundled cfb'
@@ -194,7 +159,7 @@ function check() {
         `installed tree must not contain retired ${retired}`
       );
     }
-    console.log('  ok   installed tree bundles only clean gpt-tokenizer and carries no retired OOXML engine');
+    console.log('  ok   installed tree resolves js-tiktoken, strips playwright-core ps1 scripts, and carries no gpt-tokenizer or retired OOXML engine');
 
     // Native PPTX export works from the installed copy (the real user-visible path).
     const pptxOut = path.join(prefix, 'probe.pptx');

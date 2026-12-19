@@ -39,45 +39,14 @@ assert.ok(!fs.existsSync(path.join(ROOT, 'patches', 'jszip@3.10.2.patch')), 'jsz
 assert.ok(!fs.existsSync(path.join(ROOT, 'patches', 'string_decoder@1.3.0.patch')), 'string_decoder patch must be deleted with its consumers');
 console.log('  ok   pptxgenjs and xlsx-populate are gone with their patches and browser bundles');
 
-// The installed trees must match the patches. Three transitive or bundled packages ship
-//    browser builds whose `setImmediate` polyfill calls `new Function(""+e)`; Konoha only ever
-//    loads the Node entry points, so the patches delete those builds. A stale node_modules after
-//    a patch edit re-ships them, so assert the resolved trees, not just the patch files.
-// A path "ships" only if something regular lives at or under it. pnpm prunes
-// emptied directories on Linux but not on Windows, so an `existsSync` check on
-// a directory reports a false positive there.
-function shipsAnyFile(target) {
-  let st;
-  try {
-    st = fs.lstatSync(target);
-  } catch (_) {
-    return false;
-  }
-  if (!st.isDirectory()) return true;
-  return fs.readdirSync(target, { withFileTypes: true }).some((entry) => shipsAnyFile(path.join(target, entry.name)));
-}
+// gpt-tokenizer is retired in favor of pure-JS js-tiktoken@1.0.21 (zero scraper/vm sinks, no bundling needed).
+assert.ok(!(pkg.dependencies || {})['gpt-tokenizer'], 'gpt-tokenizer must not be a dependency');
+assert.ok(!/^\s{2}gpt-tokenizer@/m.test(lock) && !lock.includes('gpt-tokenizer@'), 'pnpm-lock.yaml must not reference gpt-tokenizer');
+assert.ok(!workspace.includes('gpt-tokenizer'), 'pnpm-workspace.yaml must not patch gpt-tokenizer');
+assert.ok(!fs.existsSync(path.join(ROOT, 'patches', 'gpt-tokenizer@4.1.0.patch')), 'patches/gpt-tokenizer@4.1.0.patch must be deleted');
+assert.ok(!fs.existsSync(path.join(ROOT, 'node_modules', 'gpt-tokenizer')), 'gpt-tokenizer must not be installed');
 
-const BUNDLED_SINKS = {
-  // Upstream ships a scraper that fetches remote code and runs it in node:vm (Socket finding,
-  // konoha-mcp@2.2.23). Konoha imports only cl100k_base encoding; the scraper is unreachable
-  // from our runtime graph and is removed from the installed/published tree.
-  'gpt-tokenizer': ['src/scraper']
-};
-for (const [pkg, entries] of Object.entries(BUNDLED_SINKS)) {
-  const link = path.join(ROOT, 'node_modules', pkg);
-  const root = fs.realpathSync(link);
-  assert.ok(fs.existsSync(path.join(root, 'package.json')), `${pkg} must be installed to validate its shipped tree`);
-  for (const entry of entries) {
-    // pnpm removes the deleted files but may leave the now-empty parent
-    // directory behind — on Windows it does, on Linux it prunes. An empty
-    // directory ships nothing, so the claim is "no file survives here".
-    assert.ok(!shipsAnyFile(path.join(root, entry)), `${pkg}/${entry} must not ship: it carries an eval sink or is dead weight`);
-  }
-}
-
-// The path list above only covers the bundles that were there when this test was written.
-// A new transitive dependency can ship a sink anywhere under node_modules and no fixed path
-// would notice, so walk what actually ships and match the patterns directly.
+// Walk js-tiktoken to verify zero dynamic-execution sinks in shipped tokenizer scripts.
 const SINK_PATTERN = /(^|[^A-Za-z0-9_.$])Function\s*\(|(^|[^A-Za-z0-9_.$])eval\s*\(|require\(\s*['"]vm['"]\s*\)|runIn(New)?Context\s*\(/;
 const SCRIPT_EXT = /\.(js|cjs|mjs)$/;
 function walkScripts(dir: string, out: string[] = []): string[] {
@@ -88,50 +57,37 @@ function walkScripts(dir: string, out: string[] = []): string[] {
   }
   return out;
 }
-for (const pkg of Object.keys(BUNDLED_SINKS)) {
-  const link = path.join(ROOT, 'node_modules', pkg);
-  if (!fs.existsSync(link)) continue;
-  for (const file of walkScripts(fs.realpathSync(link))) {
+{
+  const jsTiktokenLink = path.join(ROOT, 'node_modules', 'js-tiktoken');
+  assert.ok(fs.existsSync(jsTiktokenLink), 'js-tiktoken must be installed to validate its shipped tree');
+  const jsTiktokenReal = fs.realpathSync(jsTiktokenLink);
+  assert.ok(fs.existsSync(path.join(jsTiktokenReal, 'package.json')), 'js-tiktoken/package.json must exist');
+  const jsTiktokenScripts = walkScripts(jsTiktokenReal);
+  assert.ok(jsTiktokenScripts.length > 0, 'js-tiktoken must contain compiled JS scripts to inspect');
+  for (const file of jsTiktokenScripts) {
     const hit = SINK_PATTERN.exec(fs.readFileSync(file, 'utf8'));
     assert.ok(!hit, `${path.relative(ROOT, file)} must not ship a dynamic-execution sink (found ${hit && hit[0].trim()})`);
   }
 }
-for (const [pkg, patchFile] of [
-  ['gpt-tokenizer@4.1.0', 'patches/gpt-tokenizer@4.1.0.patch']
-]) {
-  assert.ok(workspace.includes(patchFile), `pnpm-workspace.yaml must register ${pkg} -> ${patchFile}`);
-  assert.ok(/^deleted file mode/m.test(read(patchFile)), `${patchFile} must delete the browser build`);
-}
-console.log('  ok   bundled packages ship no browser bundle or eval sink');
+console.log('  ok   gpt-tokenizer retired and js-tiktoken@1.0.21 ships zero dynamic-execution sinks');
 
-// Bundle gpt-tokenizer so the workspace-patched tree (without src/scraper) ships in the tarball,
-// and wire postinstall_sanitize so npm/pnpm consumers strip unpatched ps1/scraper artifacts.
-assert.deepStrictEqual(
-  pkg.bundleDependencies,
-  ['gpt-tokenizer'],
-  'package.json must bundle gpt-tokenizer so the patched tree ships in the tarball'
+// Zero install lifecycle scripts, zero root overrides, zero bundleDependencies in package.json.
+for (const hook of ['preinstall', 'install', 'postinstall']) {
+  assert.ok(!pkg.scripts || !pkg.scripts[hook], `package.json must not declare a "${hook}" lifecycle script`);
+}
+assert.ok(
+  (!pkg.bundleDependencies || pkg.bundleDependencies.length === 0) &&
+    (!pkg.bundledDependencies || pkg.bundledDependencies.length === 0),
+  'package.json must not declare bundleDependencies'
 );
 assert.ok(
-  pkg.scripts && typeof pkg.scripts.postinstall === 'string' && pkg.scripts.postinstall.includes('dist/src/postinstall_sanitize.js'),
-  'package.json must wire postinstall to dist/src/postinstall_sanitize.js'
+  !pkg.overrides || Object.keys(pkg.overrides).length === 0,
+  'package.json must not declare root overrides (keep workspace overrides in pnpm-workspace.yaml)'
 );
-{
-  const noDistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_postinstall_nodist_'));
-  try {
-    const res = spawnSync(pkg.scripts.postinstall, { cwd: noDistDir, shell: true, encoding: 'utf8' });
-    assert.strictEqual(
-      res.status,
-      0,
-      `postinstall must exit 0 when dist/ does not exist (got ${res.status}): ${res.stderr || ''}`
-    );
-  } finally {
-    fs.rmSync(noDistDir, { recursive: true, force: true });
-  }
-}
 const postinstallSrc = read('src/postinstall_sanitize.ts');
 assert.ok(!SINK_PATTERN.test(postinstallSrc), 'src/postinstall_sanitize.ts must not contain dynamic execution sinks');
 assert.ok(!/\bchild_process\b/.test(postinstallSrc), 'src/postinstall_sanitize.ts must not import child_process');
-console.log('  ok   bundleDependencies and postinstall_sanitize posture verified');
+console.log('  ok   zero install scripts, zero bundleDependencies, zero root overrides, and clean postinstall_sanitize posture verified');
 
 // The emitted hook payloads must not rebuild their guardrail checker with new Function().
 assert.ok(!/new Function\(/.test(read('src/mcp_clients/command_code.ts')), 'command_code hook must not use new Function');
@@ -144,8 +100,8 @@ assert.ok(/allowBuilds:/.test(workspace), 'pnpm-workspace.yaml must declare allo
 assert.ok(/onnxruntime-node:\s*false/.test(workspace), 'onnxruntime-node postinstall must stay denied');
 console.log('  ok   onnxruntime-node postinstall denied');
 
-// Exact pins for every bundled or patched dependency, so a publish cannot drift.
-for (const dep of ['docx', 'playwright', 'hash-wasm']) {
+// Exact pins for every patched or security-critical direct dependency, so a publish cannot drift.
+for (const dep of ['docx', 'js-tiktoken', 'playwright', 'hash-wasm']) {
   const range = (pkg.dependencies || {})[dep];
   assert.ok(range, `${dep} must be a declared dependency`);
   assert.ok(
@@ -419,11 +375,10 @@ assertCopyleftAllowlisted();
   const { sanitizeInstalledDependencies } = require('../dist/src/postinstall_sanitize');
   const tmpSanitize = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_sanitize_unit_'));
   try {
-    // (a) Cleans playwright-core (top-level + nested under playwright) and gpt-tokenizer inside rootDir/node_modules.
+    // (a) Cleans playwright-core (top-level + nested under playwright) inside rootDir/node_modules.
     const projectRoot = path.join(tmpSanitize, 'project');
     const pwCoreTop = path.join(projectRoot, 'node_modules', 'playwright-core');
     const pwCoreNested = path.join(projectRoot, 'node_modules', 'playwright', 'node_modules', 'playwright-core');
-    const gptTokDir = path.join(projectRoot, 'node_modules', 'gpt-tokenizer');
 
     fs.mkdirSync(path.join(pwCoreTop, 'bin'), { recursive: true });
     fs.writeFileSync(path.join(pwCoreTop, 'package.json'), '{"name":"playwright-core"}');
@@ -436,59 +391,38 @@ assertCopyleftAllowlisted();
     fs.writeFileSync(path.join(pwCoreNested, 'package.json'), '{"name":"playwright-core"}');
     fs.writeFileSync(path.join(pwCoreNested, 'bin', 'reinstall_msedge_stable_win.ps1'), 'ps1');
 
-    fs.mkdirSync(path.join(gptTokDir, 'src', 'scraper'), { recursive: true });
-    fs.writeFileSync(path.join(gptTokDir, 'package.json'), '{"name":"gpt-tokenizer"}');
-    fs.writeFileSync(path.join(gptTokDir, 'src', 'scraper', 'index.js'), 'vm');
-    fs.writeFileSync(path.join(gptTokDir, 'src', 'index.js'), '// keep');
-
     // (b) Ancestor node_modules and external symlink targets must NEVER be mutated.
     const ancestorPwCore = path.join(tmpSanitize, 'node_modules', 'playwright-core', 'bin');
-    const ancestorGptTok = path.join(tmpSanitize, 'node_modules', 'gpt-tokenizer', 'src', 'scraper');
     fs.mkdirSync(ancestorPwCore, { recursive: true });
     fs.writeFileSync(path.join(tmpSanitize, 'node_modules', 'playwright-core', 'package.json'), '{"name":"playwright-core"}');
     fs.writeFileSync(path.join(ancestorPwCore, 'reinstall_msedge_stable_win.ps1'), 'ancestor-ps1');
-    fs.mkdirSync(ancestorGptTok, { recursive: true });
-    fs.writeFileSync(path.join(tmpSanitize, 'node_modules', 'gpt-tokenizer', 'package.json'), '{"name":"gpt-tokenizer"}');
-    fs.writeFileSync(path.join(ancestorGptTok, 'index.js'), 'ancestor-vm');
 
     const externalStore = path.join(tmpSanitize, 'external_store');
     const externalPwCore = path.join(externalStore, 'playwright-core');
-    const externalGptTok = path.join(externalStore, 'gpt-tokenizer');
     fs.mkdirSync(path.join(externalPwCore, 'bin'), { recursive: true });
     fs.writeFileSync(path.join(externalPwCore, 'package.json'), '{"name":"playwright-core"}');
     fs.writeFileSync(path.join(externalPwCore, 'bin', 'reinstall_msedge_beta_win.ps1'), 'ext-ps1');
-    fs.mkdirSync(path.join(externalGptTok, 'src', 'scraper'), { recursive: true });
-    fs.writeFileSync(path.join(externalGptTok, 'package.json'), '{"name":"gpt-tokenizer"}');
-    fs.writeFileSync(path.join(externalGptTok, 'src', 'scraper', 'index.js'), 'ext-vm');
 
     const isolatedProject = path.join(tmpSanitize, 'isolated_project');
     fs.mkdirSync(path.join(isolatedProject, 'node_modules'), { recursive: true });
     const pwSymlink = path.join(isolatedProject, 'node_modules', 'playwright-core');
-    const gptSymlink = path.join(isolatedProject, 'node_modules', 'gpt-tokenizer');
     fs.symlinkSync(externalPwCore, pwSymlink, 'junction');
-    fs.symlinkSync(externalGptTok, gptSymlink, 'junction');
 
     try {
       const cleanRes = sanitizeInstalledDependencies(projectRoot);
-      assert.strictEqual(cleanRes.removed.length, 5, `expected 5 removed artifacts, got ${cleanRes.removed.length}`);
+      assert.strictEqual(cleanRes.removed.length, 4, `expected 4 removed artifacts, got ${cleanRes.removed.length}`);
       assert.ok(!fs.existsSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_beta_win.ps1')));
       assert.ok(!fs.existsSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_dev_win.ps1')));
       assert.ok(!fs.existsSync(path.join(pwCoreTop, 'bin', 'reinstall_msedge_stable_win.ps1')));
       assert.ok(fs.existsSync(path.join(pwCoreTop, 'bin', 'keep.js')));
       assert.ok(!fs.existsSync(path.join(pwCoreNested, 'bin', 'reinstall_msedge_stable_win.ps1')));
-      assert.ok(!fs.existsSync(path.join(gptTokDir, 'src', 'scraper')));
-      assert.ok(fs.existsSync(path.join(gptTokDir, 'src', 'index.js')));
 
       const isolatedRes = sanitizeInstalledDependencies(isolatedProject);
       assert.deepStrictEqual(isolatedRes.removed, [], 'must not remove artifacts outside rootDir');
       assert.ok(fs.existsSync(path.join(ancestorPwCore, 'reinstall_msedge_stable_win.ps1')), 'ancestor playwright-core must remain untouched');
-      assert.ok(fs.existsSync(path.join(ancestorGptTok, 'index.js')), 'ancestor gpt-tokenizer must remain untouched');
       assert.ok(fs.existsSync(path.join(externalPwCore, 'bin', 'reinstall_msedge_beta_win.ps1')), 'external symlink target playwright-core must remain untouched');
-      assert.ok(fs.existsSync(path.join(externalGptTok, 'src', 'scraper', 'index.js')), 'external symlink target gpt-tokenizer must remain untouched');
     } finally {
-      for (const link of [pwSymlink, gptSymlink]) {
-        if (fs.lstatSync(link, { throwIfNoEntry: false })) fs.rmSync(link, { force: true });
-      }
+      if (fs.lstatSync(pwSymlink, { throwIfNoEntry: false })) fs.rmSync(pwSymlink, { force: true });
     }
 
     // (c) Removal failures must surface as a thrown Error, never swallowed.
@@ -601,6 +535,74 @@ assertCopyleftAllowlisted();
     assert.ok(fs.existsSync(path.join(hostHoistedPwCoreBin, 'keep.js')));
 
     console.log('  ok   postinstall_sanitize unit tests (owned scope, hoisted npm scope, ancestor/symlink isolation, error reporting)');
+
+    // (e) Lazy CLI startup sanitization strips playwright-core ps1 scripts automatically on first run
+    //     without any package.json postinstall script, and never crashes if the prefix is read-only.
+    const cliConsumerDir = path.join(tmpSanitize, 'cli_consumer');
+    const cliKonohaDir = path.join(cliConsumerDir, 'node_modules', 'konoha-mcp');
+    const cliPwCoreDir = path.join(cliConsumerDir, 'node_modules', 'playwright-core');
+    const cliPwBinDir = path.join(cliPwCoreDir, 'bin');
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+    fs.mkdirSync(path.join(cliKonohaDir, 'dist', 'bin'), { recursive: true });
+    fs.mkdirSync(cliPwBinDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(cliConsumerDir, 'package.json'),
+      JSON.stringify({ name: 'cli-consumer', version: '1.0.0', dependencies: { 'konoha-mcp': pkg.version } })
+    );
+    fs.writeFileSync(path.join(cliKonohaDir, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: pkg.version }));
+    fs.copyFileSync(path.join(ROOT, 'dist', 'bin', 'cli.js'), path.join(cliKonohaDir, 'dist', 'bin', 'cli.js'));
+    fs.symlinkSync(path.join(ROOT, 'dist', 'bin', 'commands'), path.join(cliKonohaDir, 'dist', 'bin', 'commands'), linkType);
+    fs.symlinkSync(path.join(ROOT, 'dist', 'bin', 'lib'), path.join(cliKonohaDir, 'dist', 'bin', 'lib'), linkType);
+    fs.symlinkSync(path.join(ROOT, 'dist', 'src'), path.join(cliKonohaDir, 'dist', 'src'), linkType);
+    fs.symlinkSync(path.join(ROOT, 'apps'), path.join(cliKonohaDir, 'apps'), linkType);
+    fs.symlinkSync(path.join(ROOT, 'packages'), path.join(cliKonohaDir, 'packages'), linkType);
+    fs.writeFileSync(path.join(cliPwCoreDir, 'package.json'), '{"name":"playwright-core","version":"1.64.1"}');
+    for (const ps1 of ['reinstall_msedge_beta_win.ps1', 'reinstall_msedge_dev_win.ps1', 'reinstall_msedge_stable_win.ps1']) {
+      fs.writeFileSync(path.join(cliPwBinDir, ps1), 'ps1');
+    }
+    fs.writeFileSync(path.join(cliPwBinDir, 'keep.js'), '// keep');
+
+    const cliBinEntry = path.join(cliKonohaDir, 'dist', 'bin', 'cli.js');
+    const cliHome = path.join(tmpSanitize, 'cli_home');
+    fs.mkdirSync(cliHome, { recursive: true });
+    const cliEnv: NodeJS.ProcessEnv = { ...process.env, HOME: cliHome, USERPROFILE: cliHome, KONOHA_HOME: path.join(cliHome, '.konoha') };
+    delete cliEnv.KONOHA_DEBUG_ERRORS;
+    try {
+      const cliRun = spawnSync(process.execPath, [cliBinEntry, '--version'], { cwd: cliConsumerDir, env: cliEnv, encoding: 'utf8', timeout: 30000 });
+      assert.strictEqual(cliRun.status, 0, `lazy CLI startup failed (exit ${cliRun.status}): ${cliRun.stderr || ''}`);
+      assert.match((cliRun.stdout || '').trim(), /\d+\.\d+\.\d+/, 'lazy CLI startup must print version');
+      for (const ps1 of ['reinstall_msedge_beta_win.ps1', 'reinstall_msedge_dev_win.ps1', 'reinstall_msedge_stable_win.ps1']) {
+        assert.ok(!fs.existsSync(path.join(cliPwBinDir, ps1)), `lazy CLI startup must remove ${ps1}`);
+      }
+      assert.ok(fs.existsSync(path.join(cliPwBinDir, 'keep.js')), 'lazy CLI startup must preserve keep.js');
+
+      if (process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() !== 0) {
+        const roPs1Path = path.join(cliPwBinDir, 'reinstall_msedge_beta_win.ps1');
+        fs.writeFileSync(roPs1Path, 'ro-ps1');
+        const dirReadOnlyMode = fs.constants.S_IRUSR | fs.constants.S_IXUSR;
+        const dirWritableMode = fs.constants.S_IRWXU;
+        fs.chmodSync(cliPwBinDir, dirReadOnlyMode);
+        try {
+          const roRun = spawnSync(process.execPath, [cliBinEntry, '--version'], { cwd: cliConsumerDir, env: cliEnv, encoding: 'utf8', timeout: 30000 });
+          assert.strictEqual(roRun.status, 0, `CLI must stay resilient on read-only prefix (exit ${roRun.status}): ${roRun.stderr || ''}`);
+          assert.match(roRun.stderr || '', /\[cli:sanitize\] WARNING:.*dependency sanitization failed/i, 'CLI must surface sanitizer failure on stderr without KONOHA_DEBUG_ERRORS');
+          assert.ok(fs.existsSync(roPs1Path), 'read-only directory must block unlink while CLI stays resilient');
+        } finally {
+          fs.chmodSync(cliPwBinDir, dirWritableMode);
+        }
+      }
+      console.log('  ok   lazy CLI startup sanitization verified (removes playwright-core ps1 on first run, resilient when read-only)');
+    } finally {
+      for (const link of [
+        path.join(cliKonohaDir, 'dist', 'bin', 'commands'),
+        path.join(cliKonohaDir, 'dist', 'bin', 'lib'),
+        path.join(cliKonohaDir, 'dist', 'src'),
+        path.join(cliKonohaDir, 'apps'),
+        path.join(cliKonohaDir, 'packages')
+      ]) {
+        if (fs.lstatSync(link, { throwIfNoEntry: false })) fs.rmSync(link, { force: true });
+      }
+    }
   } finally {
     fs.rmSync(tmpSanitize, { recursive: true, force: true });
   }

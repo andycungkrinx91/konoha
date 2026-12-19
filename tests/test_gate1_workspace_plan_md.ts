@@ -13,6 +13,7 @@ const {
   computePromptHash,
   isWorkspacePlanOwnedByTask,
   writeWorkspacePlanFile,
+  writeWorkspacePlanFileDetailed,
   readWorkspacePlanFile
 } = require('../dist/src/mcp/workspace_plan');
 const {
@@ -474,6 +475,10 @@ async function runTests(): Promise<void> {
         { client: 'antigravity', projectPath: projStale }
       ));
       assert.strictEqual(g1.workspace_plan_path, null, 'buildGate1Prompt must NOT link an unmarked PLAN.md when prompt is present');
+      assert.strictEqual(g1.workspace_plan_reason, 'unmarked_user_plan_exists', 'buildGate1Prompt must expose workspace_plan_reason for unmarked PLAN.md');
+      assert.strictEqual(g1.workspace_plan_existing_path, path.join(fs.realpathSync(projStale), 'PLAN.md'), 'buildGate1Prompt must expose workspace_plan_existing_path');
+      assert.ok(g1.picker.preview.includes(WORKSPACE_PLAN_MARKER), 'Gate 1 picker.preview must explain how to let Gate 1 manage an unmarked PLAN.md');
+      assert.ok(g1.message.includes(WORKSPACE_PLAN_MARKER), 'Gate 1 message must explain how to let Gate 1 manage an unmarked PLAN.md');
       assert.strictEqual(fs.readFileSync(path.join(projStale, 'PLAN.md'), 'utf8'), oldUnmarkedPlan, 'Unmarked PLAN.md must stay untouched on disk');
       const todoOut = await todoNode({
         prompt: activePrompt,
@@ -519,9 +524,55 @@ async function runTests(): Promise<void> {
     assert.ok(nextCompiled && !nextCompiled.includes('Old Invoice Plan'), 'ensureCompiledGate1Plan must ignore prior managed PLAN.md from another task');
     const g1Next = JSON.parse(buildGate1Prompt(nextStatus, taskNext, 'task_next', nextCompiled, { client: 'antigravity', projectPath: projManaged }));
     assert.strictEqual(g1Next.workspace_plan_path, path.join(fs.realpathSync(projManaged), 'PLAN.md'), 'Managed PLAN.md should be replaced with the new task plan');
+    assert.strictEqual(g1Next.workspace_plan_reason, undefined, 'Successful managed PLAN.md write must omit workspace_plan_reason to keep Gate 1 compact');
+    assert.strictEqual(g1Next.workspace_plan_existing_path, undefined, 'Successful managed PLAN.md write must omit workspace_plan_existing_path to keep Gate 1 compact');
     const managedNextContent = fs.readFileSync(path.join(projManaged, 'PLAN.md'), 'utf8');
     assert.ok(managedNextContent.includes('`task_next`') && managedNextContent.includes(computePromptHash(nextPrompt)), 'Managed PLAN.md must update Task ID and Prompt Hash for the active task');
     console.log('  ✓ Universal Gate 1 PLAN.md isolation verified across unmarked, non-English, prior-managed, and same-task flows');
+
+    // writeWorkspacePlanFileDetailed returns structured status/reason/existingPath across absent, managed, unmarked, and symlink cases
+    const projDiag = path.join(tmpRoot, 'diag-plan-project');
+    const taskDiag = path.join(tmpRoot, 'tasks', 'task_diag_1');
+    fs.mkdirSync(projDiag, { recursive: true });
+    fs.mkdirSync(taskDiag, { recursive: true });
+    const diagAbsent = writeWorkspacePlanFileDetailed(projDiag, planV1, { taskId: 'task_diag_1', taskDir: taskDiag, prompt: 'fix ci' });
+    assert.strictEqual(diagAbsent.status, 'written');
+    assert.strictEqual(diagAbsent.reason, null);
+    assert.strictEqual(diagAbsent.existingPath, null);
+    assert.strictEqual(diagAbsent.path, path.join(fs.realpathSync(projDiag), 'PLAN.md'));
+    const diagManaged = writeWorkspacePlanFileDetailed(projDiag, planV2, { taskId: 'task_diag_2', taskDir: taskDiag, prompt: 'fix ci v2' });
+    assert.strictEqual(diagManaged.status, 'written');
+    assert.strictEqual(diagManaged.reason, null);
+    const diagUnmarked = writeWorkspacePlanFileDetailed(projStale, planV1, { taskId: 'task_diag_3', taskDir: taskDiag, prompt: 'new prompt' });
+    assert.strictEqual(diagUnmarked.path, null);
+    assert.strictEqual(diagUnmarked.status, 'skipped');
+    assert.strictEqual(diagUnmarked.reason, 'unmarked_user_plan_exists');
+    assert.strictEqual(diagUnmarked.existingPath, path.join(fs.realpathSync(projStale), 'PLAN.md'));
+    const diagSym = writeWorkspacePlanFileDetailed(projSymlink, planV1, { taskId: 'task_sym_1', taskDir: taskSymlink, prompt: 'fix sym' });
+    assert.strictEqual(diagSym.path, null);
+    assert.strictEqual(diagSym.status, 'skipped');
+    assert.strictEqual(diagSym.reason, 'unsafe_target:symlink');
+    console.log('  ✓ writeWorkspacePlanFileDetailed diagnostics verified');
+
+    // Socket.dev security alert mentioning Angular template literal escaping + Gate 1 refinement must NEVER hijack to jonin or Angular scaffold
+    const socketAlertPrompt =
+      '/konoha triage Socket.dev security alerts: dist/src/mcp/generative_ui/renderer.js flagged for "Angular template literal escaping" code anomaly, postinstall script, supply-chain dependency remediation. Create branch feat/v2.2.40 and make better fixes.';
+    const socketRefinement = 'please add this bug PLAN.md not write in workspace too';
+    const socketCompiled = compileGate1ActionPlan({ prompt: socketAlertPrompt, refinement: socketRefinement });
+    assert.strictEqual(socketCompiled.framework, null, 'Socket.dev alert mentioning Angular must NOT trigger framework detection');
+    assert.notStrictEqual(socketCompiled.leadAgent, 'jonin', 'Socket.dev alert + refinement must NOT hijack leadAgent to jonin');
+    assert.strictEqual(socketCompiled.planMarkdown.includes('Scaffold Angular 20+ Signals workspace'), false, 'Socket.dev alert must NOT emit Angular scaffold tasks');
+    const realAngularCompiled = compileGate1ActionPlan({ prompt: 'Build an Angular 20 dashboard with live telemetry charts' });
+    assert.strictEqual(realAngularCompiled.framework, 'angular', 'Real Angular scaffold request must still detect angular');
+    assert.strictEqual(realAngularCompiled.leadAgent, 'jonin', 'Real Angular scaffold request must still route to jonin');
+    assert.ok(realAngularCompiled.planMarkdown.includes('Scaffold Angular 20+ Signals workspace'), 'Real Angular scaffold request must emit Angular workspace scaffold');
+    const implementAngularCompiled = compileGate1ActionPlan({ prompt: 'implement an Angular dashboard' });
+    assert.strictEqual(implementAngularCompiled.framework, 'angular', 'implement an Angular dashboard must detect angular');
+    assert.strictEqual(implementAngularCompiled.leadAgent, 'jonin', 'implement an Angular dashboard must route to jonin');
+    assert.ok(implementAngularCompiled.planMarkdown.includes('Scaffold Angular 20+ Signals workspace'), 'implement an Angular dashboard must emit Angular workspace scaffold');
+    const implementAngularFix = compileGate1ActionPlan({ prompt: 'implement a fix for Socket.dev Angular template literal escaping security alert' });
+    assert.strictEqual(implementAngularFix.framework, null, 'implement a fix for Socket.dev Angular alert must NOT trigger framework scaffold');
+    console.log('  ✓ Socket.dev Angular alert non-hijack and real/implement Angular dashboard scaffolds verified');
 
     console.log('\nAll test_gate1_workspace_plan_md tests passed successfully!');
   } finally {

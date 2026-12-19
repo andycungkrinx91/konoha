@@ -256,21 +256,13 @@ export interface GoalsPillarsSnapshot {
   };
 }
 
-function compareSemver(a: string, b: string): number {
-  const pa = a.split('.').map((n) => Number.parseInt(n, 10));
-  const pb = b.split('.').map((n) => Number.parseInt(n, 10));
-  for (let i = 0; i < 3; i += 1) {
-    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
-  }
-  return 0;
-}
-
 function resolveReleaseVersion(rootDir: string = DEFAULT_ROOT): string {
   const envVer = String(process.env.KONOHA_RELEASE_VERSION || '').trim();
   if (SEMVER_RE.test(envVer)) return envVer;
 
   const pkgPath = path.join(rootDir, 'package.json');
   const pkgVer = String((JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: string }).version || '0.0.0').trim();
+  if (SEMVER_RE.test(pkgVer)) return pkgVer;
 
   const branchRes = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
     cwd: rootDir,
@@ -279,7 +271,7 @@ function resolveReleaseVersion(rootDir: string = DEFAULT_ROOT): string {
   });
   if (branchRes.status === 0) {
     const m = BRANCH_SEMVER_RE.exec(String(branchRes.stdout || '').trim());
-    if (m && SEMVER_RE.test(m[1]) && (!SEMVER_RE.test(pkgVer) || compareSemver(m[1], pkgVer) > 0)) {
+    if (m && SEMVER_RE.test(m[1])) {
       return m[1];
     }
   }
@@ -289,7 +281,7 @@ function resolveReleaseVersion(rootDir: string = DEFAULT_ROOT): string {
     try {
       const saved = JSON.parse(fs.readFileSync(goalsPath, 'utf8')) as { release_version?: unknown };
       const relVer = typeof saved.release_version === 'string' ? saved.release_version.trim() : '';
-      if (SEMVER_RE.test(relVer) && (!SEMVER_RE.test(pkgVer) || compareSemver(relVer, pkgVer) > 0)) {
+      if (SEMVER_RE.test(relVer)) {
         return relVer;
       }
     } catch (err) {

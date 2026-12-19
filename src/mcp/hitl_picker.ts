@@ -15,6 +15,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { mapClientName } from '@konoha/kernel';
 import type PickerServerMod = require('./hitl_picker_server');
+import { formatWorkspacePlanDiagnosticNote } from './workspace_plan';
 import {
   GATE1_COMPACT_PLAN_THRESHOLD,
   buildAskQuestionPreview,
@@ -252,8 +253,14 @@ function buildPickerBinding(
   const isCompactNativePlan = Boolean(
     binding.transport === 'native_tool' && prompt.gate !== 'gate_2' && typeof prompt.plan === 'string' && prompt.plan.length > GATE1_COMPACT_PLAN_THRESHOLD && prompt.plan_path
   );
+  const compactWsLine = prompt.workspace_plan_path
+    ? `\n- **Workspace Plan:** \`${prompt.workspace_plan_path}\``
+    : (() => {
+        const note = formatWorkspacePlanDiagnosticNote(prompt.workspace_plan_reason, prompt.workspace_plan_existing_path);
+        return note ? `\n- **Workspace Plan:** ${note}` : '';
+      })();
   const preview = isCompactNativePlan
-    ? `### Gate 1 · Plan Review — Plan Approval Required\n- **Plan Artifact:** \`${prompt.plan_path}\`${pickerUrl ? `\n- **Web picker:** ${pickerUrl}` : ''}`
+    ? `### Gate 1 · Plan Review — Plan Approval Required\n- **Plan Artifact:** \`${prompt.plan_path}\`${compactWsLine}${pickerUrl ? `\n- **Web picker:** ${pickerUrl}` : ''}`
     : buildGatePreviewMarkdown(prompt, {
       webPickerUrl: pickerUrl,
       summaryOnly: binding.transport === 'native_tool'

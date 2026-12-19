@@ -16,7 +16,10 @@ import {
 import {
   buildKuiTree,
   collectUsedIcons,
+  escapeStyleTagContent,
+  normalizeSafeTheme,
   renderHtmlPreviewDocument,
+  sanitizeKuiNodeUrls,
   type KuiTreeItem
 } from './renderer_html';
 
@@ -59,6 +62,7 @@ export interface RenderGenerativeUiOptions {
   seed?: string;
   theme?: 'dark' | 'light';
   componentName?: string;
+  tokens?: GenerativeUiThemeTokens;
 }
 
 export interface RenderedGenerativeUi {
@@ -138,7 +142,7 @@ function buildNextJsComponent(componentName: string, tree: readonly KuiTreeItem[
     mapEntries,
     `};`,
     `const KUI_TREE: ReadonlyArray<{ node: KuiNodeEntry; children: KuiNodeEntry[] }> = ${dataJson};`,
-    `const KUI_CSS = ${JSON.stringify(tokens.cssStylesheet)};`,
+    `const KUI_CSS = ${JSON.stringify(escapeStyleTagContent(tokens.cssStylesheet))};`,
     ``,
     `function renderNodeBody(node: KuiNodeEntry, headingTag: 'h3' | 'h4' = 'h3', slideIdx = 0, onSlide: (idx: number) => void = () => {}, reduceMotion = false) {`,
     `  const p = node.props;`,
@@ -194,7 +198,7 @@ function buildNextJsComponent(componentName: string, tree: readonly KuiTreeItem[
     `  }, [reduceMotion]);`,
     `  return (`,
     `    <LayoutGroup>`,
-    `      <div className="kui-root" data-theme="${tokens.theme}" data-kui-target="nextjs">`,
+    `      <div className="kui-root" data-theme="${normalizeSafeTheme(tokens.theme)}" data-kui-target="nextjs">`,
     `        <style>{KUI_CSS}</style>`,
     `        <motion.div className="kui-scroll-progress" style={{ scaleX: reduceMotion ? scrollYProgress : scaleX }} aria-hidden="true" />`,
     `        {KUI_TREE.map((item, idx) => (`,
@@ -328,7 +332,7 @@ function buildSvelteKitComponent(tree: readonly KuiTreeItem[], tokens: Generativ
     `  {/if}`,
     `{/snippet}`,
     ``,
-    `<div bind:this={rootEl} class="kui-root" data-theme="${tokens.theme}" data-kui-target="sveltekit">`,
+    `<div bind:this={rootEl} class="kui-root" data-theme="${normalizeSafeTheme(tokens.theme)}" data-kui-target="sveltekit">`,
     `  <div bind:this={progressEl} class="kui-scroll-progress" aria-hidden="true"></div>`,
     `  {#each kuiTree as item (item.node.id)}`,
     `    <div`,
@@ -356,7 +360,7 @@ function buildSvelteKitComponent(tree: readonly KuiTreeItem[], tokens: Generativ
     `</div>`,
     ``,
     `<style>`,
-    tokens.cssStylesheet,
+    escapeStyleTagContent(tokens.cssStylesheet),
     `</style>`
   ].join('\n');
 }
@@ -416,7 +420,7 @@ function buildNuxtComponent(tree: readonly KuiTreeItem[], tokens: GenerativeUiTh
     `</script>`,
     ``,
     `<template>`,
-    `  <div class="kui-root" data-theme="${tokens.theme}" data-kui-target="nuxt">`,
+    `  <div class="kui-root" data-theme="${normalizeSafeTheme(tokens.theme)}" data-kui-target="nuxt">`,
     `    <Motion as="div" class="kui-scroll-progress" :style="{ scaleX: reducedMotion ? scrollYProgress : scaleX }" aria-hidden="true" />`,
     `    <Motion`,
     `      v-for="(item, idx) in kuiTree"`,
@@ -455,7 +459,7 @@ function buildNuxtComponent(tree: readonly KuiTreeItem[], tokens: GenerativeUiTh
     `</template>`,
     ``,
     `<style scoped>`,
-    tokens.cssStylesheet,
+    escapeStyleTagContent(tokens.cssStylesheet),
     `</style>`
   ].join('\n');
 }
@@ -507,7 +511,7 @@ function buildAngularComponent(
     `  standalone: true,`,
     `  changeDetection: ChangeDetectionStrategy.OnPush,`,
     `  template: \``,
-    `    <div #kuiRoot class="kui-root" data-theme="${tokens.theme}" data-kui-target="angular">`,
+    `    <div #kuiRoot class="kui-root" data-theme="${normalizeSafeTheme(tokens.theme)}" data-kui-target="angular">`,
     `      <div #progressBar class="kui-scroll-progress" aria-hidden="true"></div>`,
     `      @for (item of tree(); track item.node.id) {`,
     `        <div [class]="item.node.type === 'hero' ? 'kui-glass kui-hero-stage' : 'kui-glass'" (pointerenter)="onCardHover($event, true)" (pointerleave)="onCardHover($event, false)" [attr.data-kui-component]="item.node.type" [attr.data-tone]="${buildToneExpr('item.node.type', 'item.node.props', true)}" [attr.data-layout]="${buildSectionExpr('item.node.type', 'item.node.props', 'layout', "'bento'", true)}" [attr.data-columns]="${buildSectionExpr('item.node.type', 'item.node.props', 'columns', '3', true)}">`,
@@ -521,7 +525,7 @@ function buildAngularComponent(
     `      }`,
     `    </div>`,
     `  \`,`,
-    `  styles: [\`${tokens.cssStylesheet.replace(/`/g, '\\`')}\`]`,
+    `  styles: [${JSON.stringify(escapeStyleTagContent(tokens.cssStylesheet))}]`,
     `})`,
     `export class ${componentName}Component {`,
     `  readonly iconClassMap: Record<string, string> = {`,
@@ -581,9 +585,10 @@ export function renderGenerativeUi(
 ): RenderedGenerativeUi {
   const target = normalizeGenerativeUiTarget(options.target);
   const cleanComponentName = resolveSafeComponentName(options.componentName);
-  const tokens = buildGenerativeUiThemeTokens(options.seed || 'konoha-runtime-ui', options.theme || 'dark');
-  const tree = buildKuiTree(nodes);
-  const usedIcons = collectUsedIcons(nodes);
+  const tokens = options.tokens ?? buildGenerativeUiThemeTokens(options.seed || 'konoha-runtime-ui', options.theme || 'dark');
+  const sanitizedNodes = nodes.map(sanitizeKuiNodeUrls);
+  const tree = buildKuiTree(sanitizedNodes);
+  const usedIcons = collectUsedIcons(sanitizedNodes);
   const htmlPreview = renderHtmlPreviewDocument(tree, tokens, target);
 
   let code: string;
@@ -608,7 +613,7 @@ export function renderGenerativeUi(
     iconPackage: PHOSPHOR_PACKAGES[target],
     usedIcons,
     tokens,
-    nodes: [...nodes],
+    nodes: sanitizedNodes,
     tree,
     css: tokens.cssStylesheet,
     code,

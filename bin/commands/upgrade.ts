@@ -419,6 +419,12 @@ function prepareUpgradeSourceRoot(globalPkgRoot: string | null): void {
   if (!globalPkgRoot) return;
   process.env.KONOHA_UPGRADE_SOURCE_ROOT = globalPkgRoot;
   try {
+    const { sanitizeInstalledDependencies } = require('../../src/postinstall_sanitize') as {
+      sanitizeInstalledDependencies?: (rootDir?: string) => { removed: string[] };
+    };
+    if (typeof sanitizeInstalledDependencies === 'function') sanitizeInstalledDependencies(globalPkgRoot);
+  } catch (err) { swallow(err, 'upgrade:sanitize_installed_dependencies'); }
+  try {
     const { installCliRuntime } = require('../lib/runtime');
     installCliRuntime({ sourceRoot: globalPkgRoot });
   } catch (err) { swallow(err, 'upgrade:prepare_source_root'); }
