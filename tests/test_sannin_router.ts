@@ -312,6 +312,17 @@ async function runRoutingRegressionChecks() {
       assert.strictEqual(docMatchedLine.includes('i-have-adhd'), false, 'doc lead Matched Skills must exclude i-have-adhd');
       assert.strictEqual(docMatchedLine.includes('antislop'), false, 'doc lead Matched Skills must exclude antislop*');
       assert.ok(docMatchedLine.includes('tokubetsu-jonin-skill'), 'doc lead Matched Skills must include tokubetsu-jonin-skill');
+
+      const socketPrompt = '/konoha fix Socket.dev security alerts: dist/src/mcp/generative_ui/renderer.js "Angular template literal escaping" code anomaly, postinstall, supply-chain dependency remediation. Create branch and make better fixes.';
+      assert.notStrictEqual(routeByKeywordsWithPrompt(tmpTaskDir, socketPrompt), 'jonin', 'Socket.dev Angular alert must not route to jonin');
+      assert.strictEqual(detectParallelWorkstreams(socketPrompt).some((w) => w.agent === 'jonin'), false, 'Socket.dev alert workstreams must exclude jonin');
+      const socketPlan = compileGate1ActionPlan({ prompt: socketPrompt, refinement: 'please add this bug PLAN.md not write in workspace too' });
+      assert.strictEqual(socketPlan.framework, null, 'Socket.dev alert + refinement must keep framework=null');
+      assert.notStrictEqual(socketPlan.leadAgent, 'jonin', 'Socket.dev alert + refinement must not hijack to jonin');
+      assert.strictEqual(socketPlan.planMarkdown.includes('Scaffold Angular 20+ Signals workspace'), false, 'must not emit Angular scaffold');
+      const angularDash = compileGate1ActionPlan({ prompt: 'Build an Angular 20 dashboard' });
+      assert.strictEqual(angularDash.framework, 'angular');
+      assert.strictEqual(angularDash.leadAgent, 'jonin');
     });
 
     const tieConn = getDb();

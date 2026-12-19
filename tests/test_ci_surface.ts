@@ -78,6 +78,28 @@ function testCiScriptEntrypoints(): void {
     entrypointSrc.includes('git config --system --add safe.directory /work'),
     'docker/entrypoint.sh must extract with --no-same-owner, symlink /src/.git into /work, and mark /work as system safe.directory'
   );
+
+  const publishYml = fs.readFileSync(path.join(ROOT, '.github/workflows/publish.yml'), 'utf8');
+  assert.ok(publishYml.includes('pnpm/action-setup@v6.1.1'), '.github/workflows/publish.yml must use pnpm/action-setup@v6.1.1');
+  assert.doesNotMatch(publishYml, /pnpm\/action-setup@v4\b/, '.github/workflows/publish.yml must not pin pnpm/action-setup@v4');
+
+  const crossPlatformYml = fs.readFileSync(path.join(ROOT, '.github/workflows/cross-platform.yml'), 'utf8');
+  const seedJobSection = crossPlatformYml.slice(crossPlatformYml.indexOf('\n  seed:'), crossPlatformYml.indexOf('\n  test-ubuntu:'));
+  assert.ok(
+    seedJobSection.includes('node scripts/build_workspaces.ts --link-only'),
+    '.github/workflows/cross-platform.yml seed job must link workspace packages on build-cache hit'
+  );
+
+  const shardActionYml = fs.readFileSync(path.join(ROOT, '.github/actions/konoha-test-shard/action.yml'), 'utf8');
+  const shardSeedStep = shardActionYml.slice(shardActionYml.indexOf('name: Build golden seed'), shardActionYml.indexOf('name: Save golden seed'));
+  assert.ok(
+    shardSeedStep.includes("KONOHA_SKIP_UV_INSTALL: '1'") && shardSeedStep.includes("KONOHA_SKIP_RTK_INSTALL: '1'"),
+    '.github/actions/konoha-test-shard/action.yml fallback --seed-only step must skip uv and rtk installs'
+  );
+
+  const lintSrc = fs.readFileSync(path.join(ROOT, 'scripts/lint.ts'), 'utf8');
+  assert.ok(lintSrc.includes('LINE_BASELINE.get(normalizedRel)'), 'scripts/lint.ts must query LINE_BASELINE with normalizedRel');
+  assert.doesNotMatch(lintSrc, /LINE_BASELINE\.get\(relativePath\)/, 'scripts/lint.ts must not query LINE_BASELINE with raw OS relativePath');
   console.log('  [PASS] CI script entrypoints verified');
 }
 

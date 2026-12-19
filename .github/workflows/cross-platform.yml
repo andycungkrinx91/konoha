@@ -84,8 +84,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      # Setup mirrors .github/workflows/publish.yml except pnpm/action-setup is
-      # v6.1.1 here (verified tag) for non-interactive pnpm 12 handling.
+      # Setup mirrors .github/workflows/publish.yml using pnpm/action-setup@v6.1.1
+      # (verified tag) for non-interactive pnpm 12 handling.
       - name: Install pnpm
         uses: pnpm/action-setup@v6.1.1
         with:
@@ -181,6 +181,10 @@ jobs:
             apps/*/dist
             apps/web/build
           key: konoha-build-${{ runner.os }}-${{ github.sha }}
+
+      - name: Link workspace packages
+        if: steps.build-cache.outputs.cache-hit == 'true'
+        run: node scripts/build_workspaces.ts --link-only
 
       - name: Build TypeScript
         if: steps.build-cache.outputs.cache-hit != 'true'

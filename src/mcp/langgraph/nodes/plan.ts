@@ -41,6 +41,7 @@ function _pauseAtGate1(
   const langFields = options.langFields || {};
   const projectPath = String(status.project_path || state.projectPath || '');
   const rawPrompt = String(status.original_prompt || status.prompt || state.prompt || '');
+  if (rawPrompt && !status.prompt) status.prompt = rawPrompt;
   if (!status.brief || clearChoice) {
     status.brief = buildBriefObject({
       prompt: rawPrompt,

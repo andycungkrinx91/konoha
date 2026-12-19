@@ -26,6 +26,31 @@ export interface WriteWorkspacePlanMeta {
   languageAnchor?: string | null;
 }
 
+export type WorkspacePlanWriteStatus = 'written' | 'reused_user_plan' | 'skipped';
+
+export interface WriteWorkspacePlanResult {
+  path: string | null;
+  status: WorkspacePlanWriteStatus;
+  reason: string | null;
+  existingPath: string | null;
+}
+
+export function formatWorkspacePlanDiagnosticNote(
+  reason: string | null | undefined,
+  existingPath: string | null | undefined
+): string {
+  if (!reason) return '';
+  if (reason === 'unmarked_user_plan_exists') {
+    const loc = existingPath ? ` at ${existingPath}` : '';
+    return `Workspace PLAN.md was not overwritten because an unmarked user-authored PLAN.md already exists${loc}. Add \`${WORKSPACE_PLAN_MARKER}\` on line 1 or remove/archive it to let Gate 1 manage PLAN.md.`;
+  }
+  if (reason.startsWith('unsafe_target:') || reason === 'unsafe_project_dir') {
+    const loc = existingPath ? ` (${existingPath})` : '';
+    return `Workspace PLAN.md skipped (${reason})${loc}: target path failed safety checks.`;
+  }
+  return '';
+}
+
 function _safeRealpath(target: unknown): string | null {
   if (typeof target !== 'string' || !target.trim()) return null;
   try {
@@ -40,41 +65,50 @@ function _isPathInside(candidatePath: string, rootPath: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
-function _resolveSafeProjectDir(projectPath: unknown, taskDir?: string | null): string | null {
-  if (typeof projectPath !== 'string' || !projectPath.trim()) return null;
+function _resolveSafeProjectDirDetailed(
+  projectPath: unknown,
+  taskDir?: string | null
+): { dir: string | null; reason: string | null } {
+  if (typeof projectPath !== 'string' || !projectPath.trim()) {
+    return { dir: null, reason: 'missing_project_path' };
+  }
   let stat: fs.Stats;
   try {
     stat = fs.lstatSync(projectPath.trim());
   } catch {
-    return null;
+    return { dir: null, reason: 'invalid_project_dir' };
   }
   const realDir = _safeRealpath(projectPath);
-  if (!realDir) return null;
+  if (!realDir) return { dir: null, reason: 'invalid_project_dir' };
   if (!stat.isDirectory()) {
     try {
-      if (!fs.statSync(realDir).isDirectory()) return null;
+      if (!fs.statSync(realDir).isDirectory()) return { dir: null, reason: 'invalid_project_dir' };
     } catch {
-      return null;
+      return { dir: null, reason: 'invalid_project_dir' };
     }
   }
-  if (path.parse(realDir).root === realDir) return null;
+  if (path.parse(realDir).root === realDir) return { dir: null, reason: 'unsafe_project_dir' };
 
   const homeDir = _safeRealpath(os.homedir());
-  if (homeDir && realDir === homeDir) return null;
+  if (homeDir && realDir === homeDir) return { dir: null, reason: 'unsafe_project_dir' };
   if (homeDir) {
     const konohaDir = _safeRealpath(path.join(homeDir, '.konoha')) || path.join(homeDir, '.konoha');
-    if (realDir === konohaDir) return null;
+    if (realDir === konohaDir) return { dir: null, reason: 'unsafe_project_dir' };
     const konohaTmpDir = _safeRealpath(path.join(homeDir, '.konoha', 'tmp')) || path.join(homeDir, '.konoha', 'tmp');
-    if (_isPathInside(realDir, konohaTmpDir)) return null;
+    if (_isPathInside(realDir, konohaTmpDir)) return { dir: null, reason: 'unsafe_project_dir' };
   }
 
   const sysTmpDir = _safeRealpath(os.tmpdir());
-  if (sysTmpDir && realDir === sysTmpDir) return null;
+  if (sysTmpDir && realDir === sysTmpDir) return { dir: null, reason: 'unsafe_project_dir' };
 
   const realTaskDir = _safeRealpath(taskDir);
-  if (realTaskDir && _isPathInside(realDir, realTaskDir)) return null;
+  if (realTaskDir && _isPathInside(realDir, realTaskDir)) return { dir: null, reason: 'unsafe_project_dir' };
 
-  return realDir;
+  return { dir: realDir, reason: null };
+}
+
+function _resolveSafeProjectDir(projectPath: unknown, taskDir?: string | null): string | null {
+  return _resolveSafeProjectDirDetailed(projectPath, taskDir).dir;
 }
 
 type PlanTargetInspection =
@@ -208,27 +242,72 @@ function _writeAtomicFile(realDir: string, targetPath: string, content: string):
   }
 }
 
+export function writeWorkspacePlanFileDetailed(
+  projectPath: unknown,
+  planText: unknown,
+  meta: WriteWorkspacePlanMeta = {}
+): WriteWorkspacePlanResult {
+  const resolved = _resolveSafeProjectDirDetailed(projectPath, meta.taskDir);
+  if (!resolved.dir) {
+    return { path: null, status: 'skipped', reason: resolved.reason, existingPath: null };
+  }
+  const realDir = resolved.dir;
+
+  const inspection = _inspectWorkspacePlanTarget(realDir);
+  if (inspection.state === 'unsafe') {
+    return {
+      path: null,
+      status: 'skipped',
+      reason: `unsafe_target:${inspection.reason}`,
+      existingPath: path.join(realDir, WORKSPACE_PLAN_FILENAME)
+    };
+  }
+  if (inspection.state === 'user_authored') {
+    const prompt = typeof meta.prompt === 'string' ? meta.prompt.trim() : '';
+    if (prompt) {
+      return {
+        path: null,
+        status: 'skipped',
+        reason: 'unmarked_user_plan_exists',
+        existingPath: inspection.candidate
+      };
+    }
+    return {
+      path: inspection.candidate,
+      status: 'reused_user_plan',
+      reason: 'reused_unmarked_user_plan',
+      existingPath: inspection.candidate
+    };
+  }
+
+  const trimmed = String(planText ?? '').trim();
+  if (!trimmed || trimmed === PLAN_UNRECORDED_NOTICE) {
+    return {
+      path: null,
+      status: 'skipped',
+      reason: 'empty_or_unrecorded_plan',
+      existingPath: inspection.state === 'managed' ? inspection.candidate : null
+    };
+  }
+
+  const formatted = _formatManagedWorkspacePlan(trimmed, meta);
+  if (_writeAtomicFile(realDir, inspection.candidate, formatted)) {
+    return { path: inspection.candidate, status: 'written', reason: null, existingPath: null };
+  }
+  return {
+    path: null,
+    status: 'skipped',
+    reason: 'write_failed',
+    existingPath: inspection.state === 'managed' ? inspection.candidate : null
+  };
+}
+
 export function writeWorkspacePlanFile(
   projectPath: unknown,
   planText: unknown,
   meta: WriteWorkspacePlanMeta = {}
 ): string | null {
-  const realDir = _resolveSafeProjectDir(projectPath, meta.taskDir);
-  if (!realDir) return null;
-
-  const inspection = _inspectWorkspacePlanTarget(realDir);
-  if (inspection.state === 'unsafe') return null;
-  if (inspection.state === 'user_authored') {
-    const prompt = typeof meta.prompt === 'string' ? meta.prompt.trim() : '';
-    if (prompt) return null;
-    return inspection.candidate;
-  }
-
-  const trimmed = String(planText ?? '').trim();
-  if (!trimmed || trimmed === PLAN_UNRECORDED_NOTICE) return null;
-
-  const formatted = _formatManagedWorkspacePlan(trimmed, meta);
-  return _writeAtomicFile(realDir, inspection.candidate, formatted) ? inspection.candidate : null;
+  return writeWorkspacePlanFileDetailed(projectPath, planText, meta).path;
 }
 
 export function readWorkspacePlanFile(projectPath: unknown, taskDir?: string | null): string {

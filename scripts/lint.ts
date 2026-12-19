@@ -126,7 +126,7 @@ function lintFile(filePath: string): LintResult {
     const lines = content.split('\n');
     const normalizedRel = relativePath.replace(/\\/g, '/');
     if (!YAMANAKA_ART_PATH_RE.test(normalizedRel) && lines.length > MAX_FILE_LINES) {
-      const baselineSize = LINE_BASELINE.get(relativePath);
+      const baselineSize = LINE_BASELINE.get(normalizedRel);
       if (baselineSize === undefined) {
         errors.push(`File exceeds ${MAX_FILE_LINES} lines (${lines.length} lines)`);
       } else if (lines.length > baselineSize) {

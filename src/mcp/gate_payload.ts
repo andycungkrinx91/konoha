@@ -11,7 +11,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { swallow } from '@konoha/kernel';
 
-import { isWorkspacePlanOwnedByTask, readWorkspacePlanFile } from './workspace_plan';
+import { formatWorkspacePlanDiagnosticNote, isWorkspacePlanOwnedByTask, readWorkspacePlanFile } from './workspace_plan';
 
 export const CONTRACT_JSONL_NAME = 'contract.jsonl';
 export const PLAN_ARTIFACT_NAME = 'contract.jsonl';
@@ -22,15 +22,8 @@ export const PLAN_MISSING_NOTICE = 'Plan text was not recorded for this task. Re
 
 export type PlanSourceKind = 'dispatch_result' | 'status' | 'contract.jsonl' | 'plan.md' | 'workspace_plan.md' | 'recorded_tasks' | 'not_recorded';
 
-export interface PlanSection {
-  title: string;
-  content: string;
-}
-
-export interface ResolvedPlan {
-  content: string;
-  source: PlanSourceKind;
-}
+export interface PlanSection { title: string; content: string; }
+export interface ResolvedPlan { content: string; source: PlanSourceKind; }
 
 export interface DeliveryTaskLike {
   id?: unknown;
@@ -79,7 +72,7 @@ export interface HitlGatePromptLike {
   options?: HitlPickerOptionLike[];
   plan?: string;
   plan_path?: string | null;
-  workspace_plan_path?: string | null;
+  workspace_plan_path?: string | null; workspace_plan_reason?: string | null; workspace_plan_existing_path?: string | null;
   plan_sections?: PlanSection[];
   plan_source?: string;
   tasks?: DeliveryTaskLike[];
@@ -98,7 +91,7 @@ interface NormalizedGatePreview {
   questionLine: string;
   planText: string;
   planPath: string | null;
-  workspacePlanPath: string | null;
+  workspacePlanPath: string | null; workspacePlanReason: string | null; workspacePlanExistingPath: string | null;
   planSource: string;
   sections: PlanSection[];
   tasks: Array<{ id: string; agent: string; task: string; status: string }>;
@@ -142,6 +135,8 @@ function _normalizeGatePreview(prompt: HitlGatePromptLike): NormalizedGatePrevie
     planText,
     planPath: typeof prompt.plan_path === 'string' && prompt.plan_path ? prompt.plan_path : null,
     workspacePlanPath: typeof prompt.workspace_plan_path === 'string' && prompt.workspace_plan_path ? prompt.workspace_plan_path : null,
+    workspacePlanReason: typeof prompt.workspace_plan_reason === 'string' && prompt.workspace_plan_reason ? prompt.workspace_plan_reason : null,
+    workspacePlanExistingPath: typeof prompt.workspace_plan_existing_path === 'string' && prompt.workspace_plan_existing_path ? prompt.workspace_plan_existing_path : null,
     planSource: String(prompt.plan_source || (planText ? 'status' : 'not_recorded')),
     sections,
     tasks,
@@ -213,12 +208,15 @@ export function buildGate1MessagePlanBody(
   planText: string,
   planSections: PlanSection[],
   planPath: string | null,
-  workspacePlanPath: string | null = null
+  workspacePlanPath: string | null = null,
+  workspacePlanNote = ''
 ): string {
   const trimmedPlan = String(planText || '').trim();
   const hasArtifact = _artifactFileExists(planPath);
   const compact = hasArtifact && trimmedPlan.length > GATE1_COMPACT_PLAN_THRESHOLD;
-  const wsLine = workspacePlanPath ? `Workspace plan written to ${workspacePlanPath}\n` : '';
+  const wsLine = workspacePlanPath
+    ? `Workspace plan written to ${workspacePlanPath}\n`
+    : (workspacePlanNote ? `${workspacePlanNote}\n` : '');
   if (compact) {
     return `\nFull plan written to ${planPath}\n${wsLine}\n${buildPlanOutlineSummary(planSections, trimmedPlan, planPath)}\n`;
   }
@@ -228,14 +226,14 @@ export function buildGate1MessagePlanBody(
 export function compactInteractivePromptPayload<T extends object>(promptPayload: T, planPath: string | null): T {
   const rec = promptPayload as T & {
     gate?: unknown; plan_sections?: unknown; tasks?: unknown; plan?: unknown;
-    plan_path?: unknown; workspace_plan_path?: unknown; plan_source?: unknown;
+    plan_path?: unknown; workspace_plan_path?: unknown; workspace_plan_reason?: unknown; workspace_plan_existing_path?: unknown; plan_source?: unknown;
     options?: Array<{ id?: unknown; label?: unknown; action?: unknown; accepts_text?: unknown }>;
     implemented?: unknown; modified_files?: unknown; completed_work?: unknown; validation_evidence?: unknown; risks?: unknown;
   };
   const isGate2 = rec.gate === 'gate_2';
   const hasArtifact = _artifactFileExists(planPath);
   if (!hasArtifact && !isGate2) return promptPayload;
-  const { plan_sections: _s, tasks: _t, plan, plan_path: _pp, workspace_plan_path: _wpp, plan_source: _ps, options, implemented, modified_files, completed_work, validation_evidence, risks, ...rest } = rec;
+  const { plan_sections: _s, tasks: _t, plan, plan_path: _pp, workspace_plan_path: _wpp, workspace_plan_reason: _wpr, workspace_plan_existing_path: _wpe, plan_source: _ps, options, implemented, modified_files, completed_work, validation_evidence, risks, ...rest } = rec;
   const compactOpts = Array.isArray(options)
     ? options.map((o) => ({ id: o.id, label: o.label, action: o.action, ...(o.accepts_text ? { accepts_text: true } : {}) }))
     : options;
@@ -504,6 +502,7 @@ function _buildGate1MarkdownLines(
     `- **Plan Artifact:** ${data.planPath ? `\`${data.planPath}\`` : '`plan_path: null (not persisted)`'}`
   ];
   if (data.workspacePlanPath) lines.push(`- **Workspace Plan:** \`${data.workspacePlanPath}\``);
+  else if (data.workspacePlanReason) { const note = formatWorkspacePlanDiagnosticNote(data.workspacePlanReason, data.workspacePlanExistingPath); if (note) lines.push(`- **Workspace Plan:** ${note}`); }
   const compact = _isCompactGate1Preview(data);
   if (compact && options.summaryOnly) {
     lines.push('', `#### Plan Summary (${data.sections.length || 1} section(s), ${data.planText.length} chars)`);
