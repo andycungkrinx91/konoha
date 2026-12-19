@@ -1,6 +1,6 @@
-# 🍃 Konoha QA Testing & Verification SOPs (v2.2.36)
+# 🍃 Konoha QA Testing & Verification SOPs (v2.2.41)
 
-Operational runbook and testing matrix for verifying Konoha `v2.2.36` TypeScript core & CLI (`src/`, `bin/`), `@konoha/contracts` port compliance, Svelte 5 / SvelteKit 3 Web Console (`apps/web/`), LangGraph/HITL pickers, code intelligence, hybrid memory/retrieval, ONNX compute fallback, Draw.io diagrams, and animated WebP assets.
+Operational runbook and testing matrix for verifying Konoha `v2.2.41` TypeScript core & CLI (`src/`, `bin/`), `@konoha/contracts` port compliance, Svelte 5 / SvelteKit 3 Web Console (`apps/web/`), LangGraph/HITL pickers, code intelligence, hybrid memory/retrieval, ONNX compute fallback, Draw.io diagrams, and animated WebP assets.
 
 ---
 
@@ -14,7 +14,7 @@ Operational runbook and testing matrix for verifying Konoha `v2.2.36` TypeScript
 | **Web UI Check** | `rtk pnpm --dir apps/web run check` | SvelteKit sync plus `svelte-check --threshold error`. |
 | **Static Lint** | `rtk node scripts/lint.ts` | Checks `.ts`/`.js`/`.py`/`.svelte` line limits (700 max). |
 | **Aislop** | `AISLOP_NO_HISTORY=1 rtk npx aislop scan --changes` | Target score 100/100 Healthy with 0 issues across changed files. |
-| **Version Sync** | `rtk node scripts/bump_version.ts --check` | Matches all 25 managed files and 49 discovered claims against `package.json`. |
+| **Version Sync** | `rtk node scripts/bump_version.ts --check` | Matches all 27 managed files and 57 discovered claims against `package.json`. |
 
 ---
 
@@ -30,11 +30,11 @@ Operational runbook and testing matrix for verifying Konoha `v2.2.36` TypeScript
 
 ---
 
-## 🧪 Core QA Verification Matrix (`v2.2.36`)
+## 🧪 Core QA Verification Matrix (`v2.2.41`)
 
 | Verification Target | Command | Expected Pass Criteria |
 |---|---|---|
-| **Version Consistency** | `rtk node tests/test_version_consistency.ts` | 25/25 managed repository targets + discovered active claims verified at `v2.2.36`. |
+| **Version Consistency** | `rtk node tests/test_version_consistency.ts` | 27/27 managed repository targets + 57 discovered active claims synchronized at `v2.2.41`. |
 | **Contracts & Layer Rules** | `rtk node tests/test_contracts_ports.ts` & `test_check_layers.ts` | Zero-runtime `@konoha/contracts` ports satisfied; 0 ADR-0001 layer violations. |
 | **Pure TS Guard & Tarball CLI** | `rtk node tests/test_zero_legacy_js_guard.ts` & `test_tarball_package_cli.ts` | Zero legacy `.js` shims in `src/`/`bin/`/`scripts/`/`tests/`; unpacked tarball runs from unified `dist/bin/cli.js` + `dist/src/`; `pnpm` v11+ root discovery & stale manifest cleanup pass. |
 | **HITL Picker & Compaction** | `rtk node tests/test_hitl_picker_binding.ts`, `test_hitl_compaction_and_todos.ts`, `test_mcp_sannin_transport.ts` | OMP-style Antigravity `ask_question` preview, byte-exact `plan.md` preservation, signed Web Picker `:1405`, and strict byte-shrinking compaction pass. |

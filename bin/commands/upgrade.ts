@@ -423,7 +423,12 @@ function prepareUpgradeSourceRoot(globalPkgRoot: string | null): void {
       sanitizeInstalledDependencies?: (rootDir?: string) => { removed: string[] };
     };
     if (typeof sanitizeInstalledDependencies === 'function') sanitizeInstalledDependencies(globalPkgRoot);
-  } catch (err) { swallow(err, 'upgrade:sanitize_installed_dependencies'); }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    process.stderr.write(
+      `[upgrade:sanitize] WARNING: dependency sanitization failed; flagged playwright-core scripts may remain: ${msg}\n`
+    );
+  }
   try {
     const { installCliRuntime } = require('../lib/runtime');
     installCliRuntime({ sourceRoot: globalPkgRoot });

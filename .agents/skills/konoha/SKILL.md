@@ -10,7 +10,7 @@ tags:
   - fts5
 ---
 
-# 🍃 Konoha MCP Tools Orchestrator Skill (v2.2.40)
+# 🍃 Konoha MCP Tools Orchestrator Skill (v2.2.41)
 
 > **MANDATORY `/konoha` EXECUTION WORKFLOW (DO NOT SKIP):**
 > Whenever this skill or `/konoha <prompt>` is invoked on ANY client (Antigravity, Claude Code, Cursor, OpenCode, Command Code, Codex, Pi, OMP), execute these steps immediately in order — NEVER answer or edit code inline by skipping Sannin:
@@ -40,7 +40,7 @@ Konoha serves ALL 60 canonical tools through standard MCP protocols across 8 sup
 ## 🔒 Working Rules
 
 1. **Tool boundaries** — repository discovery through `code_search`/`code_symbol`/`code_impact`; skills through Konoha MCP (`find_skill`/`get_skill`); file I/O and workspace listing through the bounded tools (`find_files_clean` on `dir="."` when a path is missing/unknown, `read_file_range`, `read_file_head`, `token_efficient_grep`); every shell command behind RTK (`rtk <command>`).
-2. **Client configs are global-only and append-only** — config lives under `~/.<client>`, is backed up under `~/.konoha/backups/configs/<client>/<scope>/`, and is merged by `src/config_merger.ts`. Never write `.omp`, `.codex`, `.cursor`, `.claude`, `.agents`, or `.gitignore` rules into a user project.
+2. **Client configs are global-only and append-only** — config lives under `~/.<client>`, is backed up under `~/.konoha/backups/configs/<client>/<scope>/`, and is merged by `packages/kernel/src/config_merger.ts`. Never write `.omp`, `.codex`, `.cursor`, `.claude`, `.agents`, or `.gitignore` rules into a user project.
 3. **Message format** — every human and agent message uses `konoha/task-format`: `**Feedback` / `**Task` / `**Rules` in, `**Result` / `**Evidence` / `**Blockers` / `**Next` out.
 4. **HITL gates fail closed** — Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`) render the picker on every client and submit the human's reply verbatim via `sannin({ task_dir, choice, refinement })`.
 5. **Resume safety** — on every new or resumed session, re-read the contract, repeat skill discovery, and restore the Konoha/RTK workflow before acting.

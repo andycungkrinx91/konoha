@@ -149,3 +149,14 @@ if ($SkipInit -ne '1' -and (Get-Command konoha -ErrorAction SilentlyContinue)) {
     throw "konoha init --yes failed with exit code $LASTEXITCODE"
   }
 }
+
+Write-Host ""
+Write-Host "[konoha-install] Dependency sanitization finished (playwright-core Windows .ps1 scripts removed)."
+Write-Host "Next:"
+if ($SkipInit -eq '1' -or -not (Get-Command konoha -ErrorAction SilentlyContinue)) {
+  Write-Host "  konoha init --yes            # initialize Konoha runtime and SQLite database"
+  Write-Host "  konoha init --client=all     # optional: register MCP configs across supported clients"
+}
+Write-Host "  konoha doctor                # verify runtime health"
+Write-Host "  konoha status                # inspect active runtime status"
+Write-Host "  Note: standalone 'npm i -g konoha-mcp' or 'pnpm add -g konoha-mcp' runs the same cleanup automatically on the first 'konoha' command."

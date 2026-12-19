@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.40-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.40"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.41-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.41"></a>
   <a href="https://github.com/andycungkrinx91/konoha/actions/workflows/cross-platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/andycungkrinx91/konoha/cross-platform.yml?branch=master&label=cross-platform%20CI&style=for-the-badge&logo=githubactions&logoColor=white" alt="Cross-platform CI on master"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License: MIT"></a>
   <a href="docs/SETUP-CLI.md"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2024.0.0-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js >= 24.0.0"></a>
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.40%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
+  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.41%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
   <a href="https://socket.dev/npm/package/konoha-mcp"><img src="https://img.shields.io/badge/Socket%20score-82%20(license%2070)-blue?style=for-the-badge&logo=socketdotio&logoColor=white" alt="Socket score 82, license category 70"></a>
   <a href="docs/QA-AUTOMATION.md"><img src="https://img.shields.io/badge/QA-Playwright%20E2E-10b981?style=for-the-badge&logo=vitest&logoColor=white" alt="QA automation"></a>
   <a href="docs/TELEGRAM_INTEGRATION_GUIDE.md"><img src="https://img.shields.io/badge/Telegram-Dual--Mode%20Remote-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram remote"></a>
@@ -69,7 +69,7 @@ Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/archit
 
 **Prerequisites.** Node.js `>= 24.0.0` (`node:sqlite` with FTS5 is required; `bin/cli.ts` exits before loading modules on older runtimes). One MCP-capable coding client. Docker is optional: the 3-OS CI sandbox and the Red-Team lab use it, and no part of the QA or frontend path does.
 
-> **Which version installs?** Release 2.2.39 (local branch build; prior release tag is `v2.2.38`): enforces `.drawio` and rendered workflow WebP synchronization during version bumps (`scripts/lib/rendered_assets_manifest.json`), updates `12` core and Svelte Web UI dependencies to latest patch/minor versions (`0` known CVEs), and keeps all `v2.2.38` fixes (Task Language Contract, custom-installer sanitization, per-pipeline ONNX EP observability, specialist skill packs, and live docs audit). While [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record, `konoha upgrade --yes` resolves `konoha-mcp@latest`.
+> **Which version installs?** Release 2.2.40 (tag `v2.2.40`) removed `scripts.postinstall`, `bundleDependencies`, and `gpt-tokenizer@4.1.0` (replaced by `js-tiktoken@1.0.21`), hardened generative UI escaping and URL allowlisting, and kept automatic `playwright-core` `.ps1` sanitization across installers, `konoha init`, `konoha upgrade`, and first CLI invocation. Local branch `feat/v2.2.41` (pending release, not yet published on npm) restores a single root `globalthis` override (`npm:@socketregistry/globalthis@1.0.9`), adds post-install `Next:` guidance and `upgrade.ts` `stderr` warnings, and removes retired Blender instructions from active Yamanaka docs and templates. While [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record, `konoha upgrade --yes` resolves `konoha-mcp@latest`.
 
 | Mode | Command | Notes |
 |:---|:---|:---|
@@ -78,6 +78,8 @@ Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/archit
 | Ephemeral run | `npm exec --yes --package=konoha-mcp@latest -- konoha --version` | No persistent install. `pnpm dlx konoha-mcp` works the same way. |
 
 `npx -g` is not valid syntax. Use one of the forms above.
+
+Standalone `npm i -g konoha-mcp@latest` and `pnpm add -g konoha-mcp@latest` declare zero `postinstall` scripts and zero `bundleDependencies`. `playwright-core` Windows `.ps1` sanitization runs automatically on the first `konoha` command (`konoha --version` or any subcommand) and reports sanitizer failures to `stderr` in both `bin/cli.ts` and `bin/commands/upgrade.ts`. Custom installers (`scripts/install.sh`, `scripts/install.ps1`) also print `Next:` steps (`konoha init --yes` if skipped, `konoha doctor`, `konoha status`). Because `npm` and `pnpm` ignore `overrides` inside installed dependency manifests, Option A in `konoha-mcp`'s root `package.json#overrides` (`"globalthis": "npm:@socketregistry/globalthis@1.0.9"`) governs only `konoha-mcp`'s own root resolution; downstream apps scanning their own lockfile can optionally add that same entry to their root `package.json#overrides` or `pnpm-workspace.yaml#overrides`.
 
 ### 2.1 First four commands
 
@@ -360,7 +362,7 @@ flowchart TB
 
 - `@sannin` task triage, dispatch, and final synthesis. `@genin` read-only codebase exploration. `@kage` architecture planning, drift guard, and delivery review.
 - `@chunin` primary-source technical research. `@jonin` frontend UI engineering (SvelteKit, Next.js 16.3, Nuxt 4.3, Angular 20+; Tailwind v4). `@anbu` backend APIs, DevOps, and Playwright E2E QA.
-- `@tokubetsu-jonin` documentation and office artifacts. `@akatsuki` defensive security review by default, isolated red-team verification only when authorized. `@yamanaka` 2D anime/TTS audio (`sai_audio_master`) and 3D CAD/Blender asset pipelines.
+- `@tokubetsu-jonin` documentation and office artifacts. `@akatsuki` defensive security review by default, isolated red-team verification only when authorized. `@yamanaka` 2D anime/TTS audio (`sai_audio_master`) and headless Forma 3D CAD/mesh asset pipelines (Three.js/Manifold fallback, zero Blender).
 
 File-based IPC (`prompt.md` / `delegate.md` / `result.md`) is retired; dispatch rejects task references to those files.
 
@@ -370,8 +372,8 @@ File-based IPC (`prompt.md` / `delegate.md` / `result.md`) is retired; dispatch 
 
 Konoha is an **MCP Tools Orchestrator** organized as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}`, `apps/{cli,mcp-server,web}`, `src/`, `bin/`, and `tests/`; live file and suite counts tracked in [SCOPE.md](docs/architecture/SCOPE.md) via `git ls-files`): subagent tools emit harness-native spawn directives (`src/mcp/lazy_subagent.ts`) paired with managed child-process execution (`konoha run-agent` / `src/mcp/subagent_spawner.ts`) and fail-closed `UNSUPPORTED_NATIVE_SPAWN` guards when a harness lacks native subagent support. Workers communicate via structured MCP arguments, JSONL session transcripts, and `report_from_agent` — with zero disk-file IPC (`prompt.md`, `delegate.md`, `result.md`).
 
-- Canonical diagram: `docs/diagrams/konoha-architecture.drawio` (19 tabs) plus `docs/diagrams/konoha-infrastructure-architecture.drawio` (18 tabs; page `19 Authenticated Local Web UI & Ingress Queue` replaces the architecture file's page 15).
-- Rendered canvases: 13 Draw.io-projected WebPs (`scripts/generate_drawio_flow_webp.ts` + `scripts/lib/drawio_flow_svg.ts`) and 7 Tokubetsu-rendered workflow WebPs (`scripts/generate_tokubetsu_flow_webp.ts`); style-locked by `tests/test_flow_diagram_style_lock.ts`.
+- Canonical diagram: `docs/diagrams/konoha-architecture.drawio` (20 tabs) plus `docs/diagrams/konoha-infrastructure-architecture.drawio` (19 tabs; page `19 Authenticated Local Web UI & Ingress Queue` replaces the architecture file's page 15).
+- Rendered canvases: 15 Draw.io-projected WebPs (`scripts/generate_drawio_flow_webp.ts` + `scripts/lib/drawio_flow_svg.ts`) and 7 Tokubetsu-rendered workflow WebPs (`scripts/generate_tokubetsu_flow_webp.ts`); style-locked by `tests/test_flow_diagram_style_lock.ts`.
 - Text flows: [ALL-WORKFLOW-DIAGRAMS.md](docs/ALL-WORKFLOW-DIAGRAMS.md) (Mermaid) and the manifest at [docs/diagrams/README.md](docs/diagrams/README.md).
 - Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (layers, data flows, query lifecycle).
 

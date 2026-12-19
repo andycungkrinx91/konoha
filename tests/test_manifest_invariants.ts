@@ -62,22 +62,23 @@ for (const dep of actualRootDeps) {
 }
 console.log('✓ Root package.json dependencies verified (only protected Bridge Gateway protobuf present)');
 
-// Verify zero gpt-tokenizer, exact js-tiktoken pin, zero lifecycle install hooks, zero root overrides, zero bundleDependencies
+// Verify zero gpt-tokenizer, exact js-tiktoken pin, zero lifecycle install hooks, Option A single globalthis override, zero bundleDependencies
 assert.ok(!('gpt-tokenizer' in rootDeps), 'gpt-tokenizer must not be declared in root package.json dependencies');
 assert.strictEqual(rootDeps['js-tiktoken'], '1.0.21', 'js-tiktoken must be pinned to exact version 1.0.21');
 for (const hook of ['preinstall', 'install', 'postinstall']) {
   assert.ok(!rootPkg.scripts || !rootPkg.scripts[hook], `root package.json must not declare a "${hook}" lifecycle script`);
 }
-assert.ok(
-  !rootPkg.overrides || Object.keys(rootPkg.overrides).length === 0,
-  'root package.json must not declare overrides (keep workspace overrides in pnpm-workspace.yaml)'
+assert.deepStrictEqual(
+  rootPkg.overrides,
+  { globalthis: 'npm:@socketregistry/globalthis@1.0.9' },
+  'root package.json#overrides must declare solely globalthis -> npm:@socketregistry/globalthis@1.0.9 (Option A)'
 );
 assert.ok(
   (!rootPkg.bundleDependencies || rootPkg.bundleDependencies.length === 0) &&
     (!rootPkg.bundledDependencies || rootPkg.bundledDependencies.length === 0),
   'root package.json must not declare bundleDependencies'
 );
-console.log('✓ Zero install lifecycle hooks, zero root overrides, zero bundleDependencies, and js-tiktoken@1.0.21 pin verified');
+console.log('✓ Zero install lifecycle hooks, Option A globalthis@1.0.9 root override, zero bundleDependencies, and js-tiktoken@1.0.21 pin verified');
 
 // Apps/web package.json zero runtime dependency invariant
 const webDeps = webPkg.dependencies || {};

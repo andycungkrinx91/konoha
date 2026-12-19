@@ -180,7 +180,7 @@ overrides:
   function.prototype.name: npm:@socketregistry/function.prototype.name@1.0.7
   functions-have-names: npm:@socketregistry/functions-have-names@1.0.7
   get-symbol-description: npm:@socketregistry/get-symbol-description@1.0.7
-  globalthis: npm:@socketregistry/globalthis@1.0.7
+  globalthis: npm:@socketregistry/globalthis@1.0.9
   gopd: npm:@socketregistry/gopd@1.0.7
   has-property-descriptors: npm:@socketregistry/has-property-descriptors@1.0.7
   has-proto: npm:@socketregistry/has-proto@1.0.7
@@ -878,8 +878,8 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@socketregistry/globalthis@1.0.7':
-    resolution: {integrity: sha512-8BwRKuNSMZYoR8B+ohBdO0vFARSo7wPyeczNTHMalwS7Cfql7duQybAYvlBw1K1rrEwcEg21U/UBbOeHapEI1A==}
+  '@socketregistry/globalthis@1.0.9':
+    resolution: {integrity: sha512-FvNpINh6E4q5WYF4nwMi638z1NM0elBtLJm/qqRO4Id8YzwRGU0O8DWM1ZMAjQC1nopcKlPt1FwCxY8pwaE5xA==}
     engines: {node: '>=18'}
 
   '@standard-schema/spec@1.1.0':
@@ -1919,7 +1919,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@socketregistry/globalthis@1.0.7': {}
+  '@socketregistry/globalthis@1.0.9': {}
 
   '@standard-schema/spec@1.1.0': {}
 
@@ -2154,7 +2154,7 @@ snapshots:
 
   global-agent@4.1.7:
     dependencies:
-      globalthis: '@socketregistry/globalthis@1.0.7'
+      globalthis: '@socketregistry/globalthis@1.0.9'
       matcher: 4.0.0
       semver: 7.8.6
       serialize-error: 8.1.0

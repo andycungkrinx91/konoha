@@ -67,12 +67,14 @@ Konoha has three distinct modes. They are not interchangeable, and no mode perfo
 
 | Mode | Command | Behavior |
 |:---|:---|:---|
-| **Persistent global install** | `npm i -g konoha-mcp@latest` (or `ONNXRUNTIME_NODE_INSTALL=skip npm i -g konoha-mcp@latest`; `pnpm add -g konoha-mcp@latest`) | Installs `konoha` globally with zero install-time GPU provider downloads (`onnxruntime-node` ships prebuilt CPU binaries) and zero `konoha-mcp` install lifecycle scripts (`preinstall`/`install`/`postinstall`). `ONNXRUNTIME_NODE_INSTALL=skip` only suppresses install-time CUDA NuGet downloads and does not disable runtime ONNX Execution Provider discovery + CPU fallback. Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core` Windows `.ps1` cleanup) runs automatically via custom installers (`scripts/install.sh`, `scripts/install.ps1`), `src/deploy_installer.ts`, idempotent lazy `bin/cli.ts` startup, and `bin/commands/upgrade.ts`. Runtime setup stays explicit (`konoha init --yes`). |
+| **Persistent global install** | `npm i -g konoha-mcp@latest` (or `ONNXRUNTIME_NODE_INSTALL=skip npm i -g konoha-mcp@latest`; `pnpm add -g konoha-mcp@latest`) | Installs `konoha` globally with zero install-time GPU provider downloads (`onnxruntime-node` ships prebuilt CPU binaries) and zero `konoha-mcp` install lifecycle scripts (`preinstall`/`install`/`postinstall`). `ONNXRUNTIME_NODE_INSTALL=skip` only suppresses install-time CUDA NuGet downloads and does not disable runtime ONNX Execution Provider discovery + CPU fallback. Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core` Windows `.ps1` cleanup) runs automatically via custom installers (`scripts/install.sh`, `scripts/install.ps1`), `src/deploy_installer.ts`, idempotent lazy `bin/cli.ts` startup (first `konoha --version` or any subcommand), and `bin/commands/upgrade.ts`; both CLI paths print sanitizer failures unconditionally to `stderr`. Custom installers also print `Next:` steps (`konoha init --yes` if skipped, `konoha doctor`, `konoha status`). Runtime setup stays explicit (`konoha init --yes`). |
 | **Local project install** | `npm install konoha-mcp@latest` (or `pnpm add konoha-mcp@latest`) | Installs into the current workspace `node_modules/.bin/konoha` with identical dependency parity (`js-tiktoken@1.0.21` standard dependency, zero `gpt-tokenizer`, zero `bundleDependencies`, `playwright-core` Windows `.ps1` sanitized automatically on first CLI run or runtime deploy). |
 | **In-place upgrade** | `konoha upgrade` | Enforces `ONNXRUNTIME_NODE_INSTALL=skip` (no install-time GPU provider downloads), reinstalls via the owning package manager (`npm`/`pnpm`/`yarn`) with 1800 s fetch timeout and single-stream concurrency, then runs the runtime lifecycle with runtime-only ONNX EP auto-selection and CPU fallback. |
 | **Ephemeral execution** | `npm exec --yes --package=konoha-mcp@latest -- konoha --version` (or `pnpm dlx konoha-mcp`) | Runs one command from the registry. No persistent global install, no install-script side effects. |
 
 `npx i -g konoha-mcp` is **not valid syntax** — `i` is not an `npx` flag. Use one of the forms above.
+
+> **Downstream lockfile override note (Option A, `feat/v2.2.41`):** `konoha-mcp`'s root `package.json#overrides` holds a single entry (`"globalthis": "npm:@socketregistry/globalthis@1.0.9"`, matching `pnpm-workspace.yaml#overrides`). Both `npm` and `pnpm` ignore `overrides` inside installed dependency manifests for downstream consumers, so Option A applies only to `konoha-mcp`'s own root resolution. Downstream app authors scanning their own lockfile can optionally add `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` to their root `package.json#overrides` or `pnpm-workspace.yaml#overrides`.
 
 ### Global Installation (Permanent 'konoha' terminal command)
 ```bash
@@ -464,7 +466,7 @@ To verify all components and configurations are operating correctly, you can run
 To keep Konoha updated with the latest optimizations and features, you can check your installed version and perform in-place upgrades:
 
 * **Check Current Version**:
-  Displays the installed local version (`2.2.40`) and queries the official npm registry to check if a newer version is available:
+  Displays the installed local version (`2.2.41`) and queries the official npm registry to check if a newer version is available:
   ```bash
   konoha version
   ```
@@ -486,6 +488,8 @@ To keep Konoha updated with the latest optimizations and features, you can check
   ```
 
   **Failure semantics (`2.2.19`, hardened `2.2.30`):** if candidate package managers (`npm`, `pnpm`, `yarn` ordered with the owning PM first under neutral `tmpdir` `cwd`, `min-release-age=0`, `--ignore-scripts`, and `PNPM_HOME` retries) fail across registry specs, the validated direct npm registry `.tgz` tarball fallback, and the `github:` tag fallback, the command prints `Upgrade aborted: no package manager could install konoha-mcp@<v>.`, states that your existing installation and configuration were not modified, prints the recovery commands, and **exits 1**. It never continues into the post-upgrade lifecycle against an un-upgraded package.
+
+  **Dependency sanitization (`feat/v2.2.41`):** `bin/commands/upgrade.ts` runs `playwright-core` `.ps1` cleanup (`dist/src/postinstall_sanitize.js`) before syncing the upgraded runtime and writes any sanitizer failure unconditionally to `stderr` (matching `bin/cli.ts`).
 
   **Windows file locking:** Windows cannot replace a global package while a process from it is running. Konoha writes `~/.konoha/.upgrade_pending.json` before the install stage, verifies and deletes it afterwards, and on the next `konoha` startup reads a leftover marker and prints `Upgrade to <target> was interrupted. Re-run "konoha upgrade --yes".` — startup continues normally either way.
 

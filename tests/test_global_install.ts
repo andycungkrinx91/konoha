@@ -5,8 +5,8 @@
  * End-to-end global install verification against the packed tarball.
  *
  *   - `package.json` declares zero install lifecycle hooks (`preinstall`, `install`,
- *     `postinstall`), zero root `overrides`, zero `bundleDependencies`, and keeps
- *     `bin/postinstall.js` absent;
+ *     `postinstall`), solely the Option A `globalthis@1.0.9` root override, zero
+ *     `bundleDependencies`, and keeps `bin/postinstall.js` absent;
  *   - `pnpm pack` bundles zero third-party packages under `node_modules/` and ships
  *     zero `gpt-tokenizer` or retired OOXML/`cfb` files;
  *   - an isolated `npm install -g` runs the CLI, verifies lazy CLI startup sanitization
@@ -34,7 +34,7 @@ function check() {
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-  // Zero install lifecycle hooks, zero root overrides, zero bundleDependencies.
+  // Zero install lifecycle hooks, Option A single globalthis override, zero bundleDependencies.
   for (const hook of ['preinstall', 'install', 'postinstall']) {
     assert.ok(!pkg.scripts || !pkg.scripts[hook], `package.json must not declare a "${hook}" script`);
   }
@@ -42,11 +42,12 @@ function check() {
     !fs.existsSync(path.join(ROOT, 'bin', 'postinstall.js')),
     'bin/postinstall.js must stay deleted'
   );
-  assert.ok(
-    !pkg.overrides || Object.keys(pkg.overrides).length === 0,
-    'package.json must not declare root overrides'
+  assert.deepStrictEqual(
+    pkg.overrides,
+    { globalthis: 'npm:@socketregistry/globalthis@1.0.9' },
+    'package.json#overrides must declare solely globalthis -> npm:@socketregistry/globalthis@1.0.9 (Option A)'
   );
-  console.log('  ok   zero install lifecycle hooks and zero root overrides declared');
+  console.log('  ok   zero install lifecycle hooks and Option A globalthis@1.0.9 root override declared');
 
   assert.strictEqual(
     pkg.bundleDependencies ?? pkg.bundledDependencies,

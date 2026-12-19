@@ -2,113 +2,113 @@
   "schema_version": 1,
   "assets": {
     "assets/konoha-akatsuki-flow.webp": {
-      "version": "2.2.40",
-      "sha256": "0aa495cc0732b441bc02d77ccf2c9a2c31618fd77e2c032bb522f945721489bd",
+      "version": "2.2.41",
+      "sha256": "032e25c7118e42a29bfef602c95fe88cd2d460a94ffda5dc992aac89e8aa986e",
       "generator": "scripts/generate_tokubetsu_flow_webp.ts"
     },
     "assets/konoha-anbu-flow.webp": {
-      "version": "2.2.40",
-      "sha256": "ab503cc262eb4b17093466824043d5ed64254c56f88713fc841470db1dbb0c0b",
+      "version": "2.2.41",
+      "sha256": "e2246731ab3ad3b734a3aac42ac65f4dd91be31f2d3a5a51627b0173dd9ad71b",
       "generator": "scripts/generate_tokubetsu_flow_webp.ts"
     },
     "assets/konoha-flow-01-system-architecture.webp": {
-      "version": "2.2.40",
-      "sha256": "58b0c7de43f5598a65ce0fd8a58e55383eb6c4e82e97c651f2a1263fb1ff1b35",
+      "version": "2.2.41",
+      "sha256": "a0b064a5cb9ae16bdf628a821de7ed1d59fef026f13ad131679b261ccb846c56",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-flow-02-runtime-query-lifecycle.webp": {
-      "version": "2.2.40",
-      "sha256": "137667d25803780cf23cbc8561fe542a8eebf18c0fab27c87db1830146535a12",
+      "version": "2.2.41",
+      "sha256": "28c26ace3ed34aa7a1a812a75248f2e22d220c37c9255cc83ff886ae854a4602",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-flow-03-mcp-tool-and-skill-routing.webp": {
-      "version": "2.2.40",
-      "sha256": "44066d65620dd846d5b5e0371688daa3631ebf26a4a2fe2e18af7acef9e34488",
+      "version": "2.2.41",
+      "sha256": "eff382625f2449301321df3339ee13ee88ea38b5988f1e57ea82f592cb352a3a",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-flow-04-llm-bridge-gateway.webp": {
-      "version": "2.2.40",
-      "sha256": "2dd0ab9df2dba27038dbc5046b3d5d3e007e22182e0004cf3448fa769f24074d",
+      "version": "2.2.41",
+      "sha256": "868bf90d2c542245ab6f588dc93f5e859d1a17b31e2abba65de4a9463d1006c8",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-flow-05-search-fallback-chain.webp": {
-      "version": "2.2.40",
-      "sha256": "a6148a9a4bb612ed896e8940b8ca42130619d366301b4efc701de62d4d33cd1b",
+      "version": "2.2.41",
+      "sha256": "95baeeca6faab8b5411c5d1deb743ccac85c079be1ed1976410f9cb33b298f9f",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-flow-06-skill-registry-installation.webp": {
-      "version": "2.2.40",
-      "sha256": "7a721626bff92b1153124dfbfde65bbc22987054358eeae96c3a4b94f4323b2e",
+      "version": "2.2.41",
+      "sha256": "509222486fb124450e8325d4cf2f74595280dd833f6091fffba8e3f186d9274d",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-flow-07-token-footprint-comparison.webp": {
-      "version": "2.2.40",
-      "sha256": "9285e15a4c9b0ee4b680a68b0b5af3b2e730dcae8b3eadd44bb4177380b9ba76",
+      "version": "2.2.41",
+      "sha256": "f749fe3e2a0c550765fc3b998940def392fee161cd710097192219c5bdf93f27",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-flow-10-persistent-project-context-auto-compaction.webp": {
-      "version": "2.2.40",
-      "sha256": "dc6927a4a86ee21ff341a484b802b2149f0c8f78d1303f3776964e8c09738418",
+      "version": "2.2.41",
+      "sha256": "be2ebd75928741fc35dffff43cdcee1559aec1abdc9688ec4bd617c1995811a6",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-flow-12-cli-upgrade-progress-engine.webp": {
-      "version": "2.2.40",
-      "sha256": "5cf26508d97119a2dfb54877095d70462c40cc8a42138bdb6ed803771d9b210f",
+      "version": "2.2.41",
+      "sha256": "cdd7d5a82696b427040b91378942503eb310e7948bd9ebffee72238405d60564",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-flow-15-inbound-prompt-queue-worker-pipeline.webp": {
-      "version": "2.2.40",
-      "sha256": "4ff299a7d3cddb404b5c28523b73815dfb303e3d23eb985d19cad2fdf6d4c8d2",
+      "version": "2.2.41",
+      "sha256": "8aa6aa3e86bed94f1b79aeb755ff4c46ac00d735e16a2453c950d7ee00f03b1e",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-flow-19-guardrail-denial-human-in-the-loop-resolution.webp": {
-      "version": "2.2.40",
-      "sha256": "73821f6ba8e30a0d44f470e80250e9b11b3e0c223beae5d6e9864e12f16242bf",
+      "version": "2.2.41",
+      "sha256": "76bfb1ab7f7f412316639165907ea80290a3b16ef5c6b1e16b05bc69a63d8563",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-flow-20-credential-vault.webp": {
-      "version": "2.2.40",
-      "sha256": "47e9ef4aa775d9b82dbbd78f1229c0d97cb7ae5680374ee1b1098f8fccd79fc5",
+      "version": "2.2.41",
+      "sha256": "eed38621fcaee5db1311ad8544c351eef7d7d64b2f33fe620b87896f3ee984f0",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-jonin-flow.webp": {
-      "version": "2.2.40",
-      "sha256": "564c9c2a55cd72231362f73b8e33ce3fd69a30957dfb85d037b0288728a0f782",
+      "version": "2.2.41",
+      "sha256": "8c90ce65d758db8b67b43ce7998df23d55f10d3568dd113b96e209c2aeef139d",
       "generator": "scripts/generate_tokubetsu_flow_webp.ts"
     },
     "assets/konoha-kage-gate.webp": {
-      "version": "2.2.40",
-      "sha256": "fa6df30cdb9b709485e34a2aa9560acd1defeb2eb6d334da5c63bac1f2bd59c8",
+      "version": "2.2.41",
+      "sha256": "9ffd70acacea8bde4ab13afc63ae2b764eefcfd60bd2fc011286c5d341a541e8",
       "generator": "scripts/generate_tokubetsu_flow_webp.ts"
     },
     "assets/konoha-langgraph-flow.webp": {
-      "version": "2.2.40",
-      "sha256": "b0aabcd1c733a480f23cedc367f0819a3ab371304966773bd26efe6f576594d1",
+      "version": "2.2.41",
+      "sha256": "66e7cca8f0733bc61ad493a843e1b16cdbfe31298410714e0c08a9e4140404d1",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-orchestration-flow.webp": {
-      "version": "2.2.40",
-      "sha256": "cb953df46cfd70118697a8fc1a27ef21bf04fdf2eef54de5b18a46e6ea8cbaa5",
+      "version": "2.2.41",
+      "sha256": "1e8d161b26d223a93835ce16a1c5b658e615e2ea1a8f0f95735f0c134ab681d9",
       "generator": "scripts/generate_tokubetsu_flow_webp.ts"
     },
     "assets/konoha-qa-flow.webp": {
-      "version": "2.2.40",
-      "sha256": "3d6647cf5cf763a14fe211929f81f9530e0e3a8222aadd34f3e11025b8786620",
+      "version": "2.2.41",
+      "sha256": "0474a016d83b0b09acd3ad11b4478cd1c5d828e0d0ceba0864b7c470b8632ed8",
       "generator": "scripts/generate_tokubetsu_flow_webp.ts"
     },
     "assets/konoha-telegram-flow.webp": {
-      "version": "2.2.40",
-      "sha256": "3d1b16b7eeaa39aebb3be29e38d7e06207c6c07e1b999ce2c5d19645633fecdf",
+      "version": "2.2.41",
+      "sha256": "245cec67039d65ceff296f64c766e9905c422a477d081a4e5642b37458269678",
       "generator": "scripts/generate_tokubetsu_flow_webp.ts"
     },
     "assets/konoha-web-ingress-flow.webp": {
-      "version": "2.2.40",
-      "sha256": "454f38b320cddbc5f394332a977b569ba1e41607d5a0f9f64a61c1c1a2c938cd",
+      "version": "2.2.41",
+      "sha256": "ac2756c88d2518e7347a6a0d9bb7cc554e82bc79fb9188a96efe9d95d8439b1c",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
     "assets/konoha-yamanaka-3d-flow.webp": {
-      "version": "2.2.40",
-      "sha256": "868711b32665cca3c77549c53c483d27554a6c9460357f944f09d6d30d70bfb7",
+      "version": "2.2.41",
+      "sha256": "874d4d6dfb7b4ef9fbe9c5baa965f7eaa15d3802efa6abb9950c378eefe7dc42",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     }
   }

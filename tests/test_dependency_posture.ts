@@ -71,7 +71,7 @@ function walkScripts(dir: string, out: string[] = []): string[] {
 }
 console.log('  ok   gpt-tokenizer retired and js-tiktoken@1.0.21 ships zero dynamic-execution sinks');
 
-// Zero install lifecycle scripts, zero root overrides, zero bundleDependencies in package.json.
+// Zero install lifecycle scripts, zero bundleDependencies, and single globalthis override in package.json.
 for (const hook of ['preinstall', 'install', 'postinstall']) {
   assert.ok(!pkg.scripts || !pkg.scripts[hook], `package.json must not declare a "${hook}" lifecycle script`);
 }
@@ -80,14 +80,15 @@ assert.ok(
     (!pkg.bundledDependencies || pkg.bundledDependencies.length === 0),
   'package.json must not declare bundleDependencies'
 );
-assert.ok(
-  !pkg.overrides || Object.keys(pkg.overrides).length === 0,
-  'package.json must not declare root overrides (keep workspace overrides in pnpm-workspace.yaml)'
+assert.deepStrictEqual(
+  pkg.overrides,
+  { globalthis: 'npm:@socketregistry/globalthis@1.0.9' },
+  'package.json#overrides must declare only globalthis pinned to npm:@socketregistry/globalthis@1.0.9'
 );
 const postinstallSrc = read('src/postinstall_sanitize.ts');
 assert.ok(!SINK_PATTERN.test(postinstallSrc), 'src/postinstall_sanitize.ts must not contain dynamic execution sinks');
 assert.ok(!/\bchild_process\b/.test(postinstallSrc), 'src/postinstall_sanitize.ts must not import child_process');
-console.log('  ok   zero install scripts, zero bundleDependencies, zero root overrides, and clean postinstall_sanitize posture verified');
+console.log('  ok   zero install scripts, zero bundleDependencies, single globalthis@1.0.9 root override, and clean postinstall_sanitize posture verified');
 
 // The emitted hook payloads must not rebuild their guardrail checker with new Function().
 assert.ok(!/new Function\(/.test(read('src/mcp_clients/command_code.ts')), 'command_code hook must not use new Function');
@@ -128,8 +129,8 @@ console.log('  ok   publish installs from the frozen lockfile');
 
 // Active Socket override must stay aligned while unused stream/array overrides are gone.
 assert.ok(
-  /"?globalthis"?:\s*"?npm:@socketregistry\/globalthis@1\.0\.7"?/.test(workspace),
-  'globalthis override must resolve to @socketregistry/globalthis@1.0.7'
+  /^\s*"?globalthis"?:\s*"?npm:@socketregistry\/globalthis@1\.0\.9"?\s*$/m.test(workspace),
+  'globalthis override must resolve to @socketregistry/globalthis@1.0.9'
 );
 for (const unused of ['isarray', 'safe-buffer']) {
   assert.ok(!new RegExp(`"?${unused}"?:`).test(workspace), `pnpm-workspace.yaml must not retain unused ${unused} override`);
@@ -138,7 +139,7 @@ for (const unused of ['isarray', 'safe-buffer']) {
 for (const legacy of ['jszip', 'string_decoder', 'readable-stream', 'pako', 'image-size', 'isarray', 'safe-buffer']) {
   assert.ok(!fs.existsSync(path.join(ROOT, 'node_modules', legacy)), `${legacy} must leave the installed tree with its consumers`);
 }
-console.log('  ok   globalthis override holds and the retired stream/archive/isarray/safe-buffer packages and overrides are gone');
+console.log('  ok   globalthis@1.0.9 override holds and the retired stream/archive/isarray/safe-buffer packages and overrides are gone');
 
 // Copyleft packages may exist in the resolved tree only when this allowlist names
 //    them and docs/SECURITY.md explains them. Nothing here is bundled into the
