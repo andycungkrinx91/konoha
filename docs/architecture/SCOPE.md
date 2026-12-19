@@ -1,4 +1,4 @@
-# Subsystem Scope and Support Matrix (v2.2.39)
+# Subsystem Scope and Support Matrix (v2.2.40)
 
 Not every module in this repository carries the same release guarantee. Some capabilities run on every install and block CI merges; others wait on opt-in config or external binaries; one stays behind a `Beta` UI badge and `2.2.*` suite skips. This document records the active tier, default gating, exact verifying commands, and real CI coverage for all eight subsystems.
 
@@ -54,7 +54,7 @@ Runner numbers come directly from inspecting `tests/run_all.ts` rather than coun
 
 ### Experimental subsystems (`experimental`)
 
-8. **3D & 2D Studio (Yamanaka)** — Experimental in `v2.2.39`. The UI displays **Yamanaka Studio** under `Beta` badges (`apps/web/src/lib/shared/ui/navConfig.ts`, `apps/web/src/components/BottomDock.svelte`, `SHOW_YAMANAKA_AGENT = true` in `apps/web/src/lib/features/agents/Agents.svelte`) across `/yamanaka`, `/3d/maker`, and `/3d/setup` (refined with `src/mcp/three_asset/asset_handoff.ts` `manifest.json` emission and `studio3d/` viewport/shader updates), yet `tests/run_all.ts` withholds all `17` `tests/test_yamanaka_*.ts` suites (including `tests/test_yamanaka_asset_handoff.ts` and `tests/test_yamanaka_forma_pipeline.ts`) under `UNRELEASED_PREFIXES = ['test_yamanaka_']` on `/^2\.2\./`, and `tests/e2e/yamanaka_3d_studio.spec.ts` skips on `IS_V22_SERIES`. CI checks baseline exposure only: `tests/test_agent_yamanaka_exposure.ts`, `tests/test_doctor_surface.ts`, and `2` offline `tests/test_three_asset_*.ts` suites (`tests/test_three_asset_core.ts`, `tests/test_three_asset_parts.ts`) run while headless Forma 3D (`refine_forma`, zero Blender) and pure-script 4-mode synthesis run without external installs and Yamanaka stays excluded from automated QA.
+8. **3D & 2D Studio (Yamanaka)** — Experimental in `v2.2.40`. The UI displays **Yamanaka Studio** under `Beta` badges (`apps/web/src/lib/shared/ui/navConfig.ts`, `apps/web/src/components/BottomDock.svelte`, `SHOW_YAMANAKA_AGENT = true` in `apps/web/src/lib/features/agents/Agents.svelte`) across `/yamanaka`, `/3d/maker`, and `/3d/setup` (refined with `src/mcp/three_asset/asset_handoff.ts` `manifest.json` emission and `studio3d/` viewport/shader updates), yet `tests/run_all.ts` withholds all `17` `tests/test_yamanaka_*.ts` suites (including `tests/test_yamanaka_asset_handoff.ts` and `tests/test_yamanaka_forma_pipeline.ts`) under `UNRELEASED_PREFIXES = ['test_yamanaka_']` on `/^2\.2\./`, and `tests/e2e/yamanaka_3d_studio.spec.ts` skips on `IS_V22_SERIES`. CI checks baseline exposure only: `tests/test_agent_yamanaka_exposure.ts`, `tests/test_doctor_surface.ts`, and `2` offline `tests/test_three_asset_*.ts` suites (`tests/test_three_asset_core.ts`, `tests/test_three_asset_parts.ts`) run while headless Forma 3D (`refine_forma`, zero Blender) and pure-script 4-mode synthesis run without external installs and Yamanaka stays excluded from automated QA.
 
 ## Promotion criteria
 

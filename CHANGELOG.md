@@ -1,3 +1,26 @@
+## [2.2.40] - 2026-12-19
+
+### Security
+
+- **Socket.dev supply-chain remediation & zero-`postinstall` posture (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `NOTICE`, `src/token_sampler.ts`, `src/postinstall_sanitize.ts`, `bin/cli.ts`, `bin/commands/upgrade.ts`, `docs/SecurityCompliance/socket_remediation_2.2.40_2026-12-19.md`)**:
+  - Replaced `gpt-tokenizer@4.1.0` (which shipped `src/scraper/modelScrape.node.ts`) with `js-tiktoken@1.0.21` (`MIT`, pure JS, zero eval/vm/network/scraper sinks, `0.00%` golden `cl100k_base` divergence); removed `bundleDependencies` and deleted `patches/gpt-tokenizer@4.1.0.patch`.
+  - Removed `package.json#scripts.postinstall` and root `package.json#overrides` (keeping `@socketregistry/globalthis@1.0.7` in `pnpm-workspace.yaml#overrides`) while preserving `playwright-core/bin/reinstall_msedge_*.ps1` cleanup across `npm` and `pnpm` via `scripts/install.{sh,ps1}`, `src/deploy_installer.ts`, idempotent startup sanitization in `bin/cli.ts` (always reporting failures to stderr), and `bin/commands/upgrade.ts`.
+  - Hardened `src/mcp/generative_ui/renderer.ts` and `renderer_html.ts` with `JSON.stringify(escapeStyleTagContent(...))` for Angular/Next.js CSS embedding, `</style` escaping for SvelteKit/Nuxt/HTML style blocks, `normalizeSafeTheme`, `escapeHtml` on `accent`/`columns`, and defense-in-depth `sanitizeKuiNodeUrls` URL scheme allowlisting.
+
+### Fixed
+
+- **Gate 1 `PLAN.md` diagnostics & Angular misclassification guard (`src/mcp/workspace_plan.ts`, `src/mcp/workflow_gates.ts`, `src/mcp/gate_payload.ts`, `src/mcp/hitl_picker.ts`, `src/mcp/gate1_plan_compiler.ts`, `src/mcp/gate1_refinement_router.ts`, `src/mcp/workflow_sannin_routing.ts`)**:
+  - Added `writeWorkspacePlanFileDetailed()` and `formatWorkspacePlanDiagnosticNote()` to surface `workspace_plan_reason` and `workspace_plan_existing_path` when an unmarked user-authored `PLAN.md` or unsafe path prevents writing (omitted when written cleanly so the compacted Gate 1 envelope stays `<= 5000 B`).
+  - Linearized `MULTI_WORD_QUOTED_SNIPPET_RE`, sanitized framework-detection input via `sanitizePromptForRouting`, recognized `socket.dev`/`security alert`/`supply-chain`/`postinstall`/`code anomaly` prompts as security intent, and shared `FRONTEND_BUILD_VERBS` (including `implement`) across both frontend scaffold intent regexes.
+- **GitHub CI workflows, lint lookup & benchmark version resolution (`.github/workflows/publish.yml`, `.github/workflows/cross-platform.yml`, `.github/actions/konoha-test-shard/action.yml`, `scripts/lint.ts`, `scripts/bench_goals_ledger.ts`)**:
+  - Upgraded `publish.yml` to `pnpm/action-setup@v6.1.1` (and updated stale `bundleDependencies`/`jszip` comments), added `build_workspaces.ts --link-only` on build-cache hit in `cross-platform.yml`'s `seed` job, added `KONOHA_SKIP_UV_INSTALL`/`KONOHA_SKIP_RTK_INSTALL` to `action.yml`'s fallback `--seed-only` step, fixed `LINE_BASELINE.get(normalizedRel)` in `scripts/lint.ts`, and checked `package.json` version before branch name in `resolveReleaseVersion()`.
+  - Fixed `tests/test_dependency_posture.ts` (`cliEnv: NodeJS.ProcessEnv`) and aligned `test_build_spec_framework_parity.ts`, `test_dependency_audit.ts`, `test_pnpm_config_migration.ts`, `test_soul_ste100.ts`, `test_token_budget_gate.ts`, `test_docs_currency_and_ai_detector.ts`, and installer/tarball parity suites.
+
+### Changed
+
+- **Version bump (`2.2.39` -> `2.2.40`)**:
+  - Updated all `27` managed targets, discovered `.md`/`.drawio` claims, `scripts/upstream_skills_manifest.json` (`reviewed_for_version: "2.2.40"`), `docs/MANUAL.pdf`, `docs/benchmarks/konoha-goals-benchmark.json`, `docs/BENCHMARK.md`, and all `22` committed workflow WebPs.
+
 ## [2.2.39] - 2026-12-18
 
 ### Fixed

@@ -1,11 +1,11 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.39**
+**Version of record: 2.2.40**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.39 |
-| Code reference | `package.json` version `2.2.39` on branch `feat/v2.2.40` (local branch build) |
+| Manual version | 2.2.40 |
+| Code reference | `package.json` version `2.2.40` on branch `feat/v2.2.40` (local branch build) |
 | Release | **2.2.39** — 2026-12-19. Release record: [CHANGELOG.md](../CHANGELOG.md). Includes `v2.2.38`–`v2.2.39` capabilities (deterministic zero-LLM Task Language Contract and bilingual skill policy #78, custom-installer dependency sanitization #79, per-pipeline ONNX Execution Provider diagnostics #82, five specialist role skill-pack upgrades #83, repository-wide docs reconciliation #84) plus `feat/v2.2.40` Socket.dev remediation (zero `postinstall`/`bundleDependencies`/root `overrides`, `js-tiktoken@1.0.21` replacing `gpt-tokenizer`, Generative UI renderer hardening, Gate 1 `PLAN.md`/routing fixes, and CI workflow hardening) |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
