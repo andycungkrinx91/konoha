@@ -40,14 +40,6 @@ function createPlaywrightCoreFixture(pwCoreDir: string): void {
   fs.writeFileSync(path.join(binDir, 'keep.js'), 'module.exports = {};\n');
 }
 
-function createGptTokenizerFixture(gptDir: string): void {
-  fs.mkdirSync(path.join(gptDir, 'src', 'scraper'), { recursive: true });
-  fs.mkdirSync(path.join(gptDir, 'cjs'), { recursive: true });
-  fs.writeFileSync(path.join(gptDir, 'package.json'), JSON.stringify({ name: 'gpt-tokenizer', version: '4.1.0' }));
-  fs.writeFileSync(path.join(gptDir, 'src', 'scraper', 'index.js'), '// vm scraper\n');
-  fs.writeFileSync(path.join(gptDir, 'cjs', 'main.js'), 'module.exports = {};\n');
-}
-
 function assertPlaywrightCoreSanitized(pwCoreDir: string, label: string): void {
   assert.ok(fs.existsSync(path.join(pwCoreDir, 'package.json')), `${label}: playwright-core/package.json must stay intact`);
   for (const name of MSEDGE_PS1_FILES) {
@@ -61,23 +53,6 @@ function assertPlaywrightCoreUntouched(pwCoreDir: string, label: string): void {
   for (const name of MSEDGE_PS1_FILES) {
     assert.ok(fs.existsSync(path.join(pwCoreDir, 'bin', name)), `${label}: ${name} must remain untouched`);
   }
-}
-
-function assertGptTokenizerSanitized(gptDir: string, label: string): void {
-  assert.ok(fs.existsSync(path.join(gptDir, 'package.json')), `${label}: gpt-tokenizer/package.json must stay intact`);
-  assert.strictEqual(shipsAnyFile(path.join(gptDir, 'src', 'scraper')), false, `${label}: gpt-tokenizer/src/scraper must contain no files`);
-  assert.ok(fs.existsSync(path.join(gptDir, 'cjs', 'main.js')), `${label}: gpt-tokenizer/cjs/main.js must stay intact`);
-}
-
-function assertGptTokenizerUntouched(gptDir: string, label: string): void {
-  assert.ok(fs.existsSync(path.join(gptDir, 'src', 'scraper', 'index.js')), `${label}: gpt-tokenizer/src/scraper/index.js must remain untouched`);
-}
-
-function shipsAnyFile(target: string): boolean {
-  const st = fs.lstatSync(target, { throwIfNoEntry: false });
-  if (!st) return false;
-  if (!st.isDirectory()) return true;
-  return fs.readdirSync(target, { withFileTypes: true }).some((entry: fsTypes.Dirent) => shipsAnyFile(path.join(target, entry.name)));
 }
 
 function findMatchingPaths(rootDir: string, predicate: (relPath: string, fullPath: string) => boolean): string[] {
@@ -101,7 +76,6 @@ function createPnpmVirtualStoreFixture(storeBase: string, hostPkgJson?: Record<s
   konohaSymlink: string;
   konohaResolved: string;
   pwCoreReal: string;
-  gptTokReal: string;
 } {
   const pnpmDir = path.join(storeBase, 'node_modules', '.pnpm');
   const konohaEntryNm = path.join(pnpmDir, 'konoha-mcp@2.2.37', 'node_modules');
@@ -109,17 +83,14 @@ function createPnpmVirtualStoreFixture(storeBase: string, hostPkgJson?: Record<s
   const pwEntryNm = path.join(pnpmDir, 'playwright@1.64.1', 'node_modules');
   const pwReal = path.join(pwEntryNm, 'playwright');
   const pwCoreReal = path.join(pnpmDir, 'playwright-core@1.64.1', 'node_modules', 'playwright-core');
-  const gptTokReal = path.join(pnpmDir, 'gpt-tokenizer@4.1.0', 'node_modules', 'gpt-tokenizer');
 
   fs.mkdirSync(konohaResolved, { recursive: true });
   fs.writeFileSync(path.join(konohaResolved, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.37' }));
   fs.mkdirSync(pwReal, { recursive: true });
   fs.writeFileSync(path.join(pwReal, 'package.json'), JSON.stringify({ name: 'playwright', version: '1.64.1' }));
   createPlaywrightCoreFixture(pwCoreReal);
-  createGptTokenizerFixture(gptTokReal);
 
   makeDirLink(pwReal, path.join(konohaEntryNm, 'playwright'));
-  makeDirLink(gptTokReal, path.join(konohaEntryNm, 'gpt-tokenizer'));
   makeDirLink(pwCoreReal, path.join(pwEntryNm, 'playwright-core'));
 
   const konohaSymlink = path.join(storeBase, 'node_modules', 'konoha-mcp');
@@ -129,7 +100,7 @@ function createPnpmVirtualStoreFixture(storeBase: string, hostPkgJson?: Record<s
     fs.writeFileSync(path.join(storeBase, 'package.json'), JSON.stringify(hostPkgJson, null, 2));
   }
 
-  return { konohaSymlink, konohaResolved, pwCoreReal, gptTokReal };
+  return { konohaSymlink, konohaResolved, pwCoreReal };
 }
 
 function runSanitizerCli(targetArg?: string): { status: number | null; stdout: string; stderr: string } {
@@ -147,17 +118,14 @@ function runUnitAndStoreFixtureChecks(): void {
     // npm hoisted + nested fixture invoked via CLI process.argv[2]
     const npmPrefix = path.join(tmp, 'npm_prefix');
     const npmKonoha = path.join(npmPrefix, 'lib', 'node_modules', 'konoha-mcp');
-    const npmNestedGpt = path.join(npmKonoha, 'node_modules', 'gpt-tokenizer');
     const npmHoistedPwCore = path.join(npmPrefix, 'lib', 'node_modules', 'playwright', 'node_modules', 'playwright-core');
     fs.mkdirSync(npmKonoha, { recursive: true });
     fs.writeFileSync(path.join(npmKonoha, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.37' }));
-    createGptTokenizerFixture(npmNestedGpt);
     createPlaywrightCoreFixture(npmHoistedPwCore);
 
     const npmCliRes = runSanitizerCli(npmKonoha);
     assert.strictEqual(npmCliRes.status, 0, `CLI sanitization failed for npm fixture: ${npmCliRes.stderr}`);
     assertPlaywrightCoreSanitized(npmHoistedPwCore, 'npm hoisted playwright-core');
-    assertGptTokenizerSanitized(npmNestedGpt, 'npm nested gpt-tokenizer');
 
     // pnpm <baseRoot>/node_modules/.pnpm
     const pnpmBaseRoot = path.join(tmp, 'pnpm_base_root');
@@ -167,9 +135,8 @@ function runUnitAndStoreFixtureChecks(): void {
       dependencies: { 'konoha-mcp': '2.2.37' }
     });
     const baseRes = sanitizeInstalledDependencies(pnpmBaseRoot);
-    assert.strictEqual(baseRes.removed.length, 4, `expected 4 removed items in baseRoot .pnpm, got ${baseRes.removed.length}`);
+    assert.strictEqual(baseRes.removed.length, 3, `expected 3 removed items in baseRoot .pnpm, got ${baseRes.removed.length}`);
     assertPlaywrightCoreSanitized(baseFixture.pwCoreReal, 'pnpm baseRoot .pnpm');
-    assertGptTokenizerSanitized(baseFixture.gptTokReal, 'pnpm baseRoot .pnpm');
 
     // Symlinked <prefix>/node_modules/konoha-mcp with sibling <prefix>/node_modules/.pnpm
     const pnpmSymlinkPrefix = path.join(tmp, 'pnpm_symlink_prefix');
@@ -177,9 +144,8 @@ function runUnitAndStoreFixtureChecks(): void {
       dependencies: { 'konoha-mcp': '2.2.37' }
     });
     const symRes = sanitizeInstalledDependencies(symFixture.konohaSymlink);
-    assert.strictEqual(symRes.removed.length, 4, `expected 4 removed items via symlinked konoha-mcp, got ${symRes.removed.length}`);
+    assert.strictEqual(symRes.removed.length, 3, `expected 3 removed items via symlinked konoha-mcp, got ${symRes.removed.length}`);
     assertPlaywrightCoreSanitized(symFixture.pwCoreReal, 'pnpm symlinked prefix');
-    assertGptTokenizerSanitized(symFixture.gptTokReal, 'pnpm symlinked prefix');
 
     // Resolved <prefix>/node_modules/.pnpm/<entry>/node_modules/konoha-mcp via CLI arg
     const pnpmResolvedPrefix = path.join(tmp, 'pnpm_resolved_prefix');
@@ -187,7 +153,6 @@ function runUnitAndStoreFixtureChecks(): void {
     const resolvedCli = runSanitizerCli(resolvedFixture.konohaResolved);
     assert.strictEqual(resolvedCli.status, 0, `CLI sanitization failed for resolved .pnpm path: ${resolvedCli.stderr}`);
     assertPlaywrightCoreSanitized(resolvedFixture.pwCoreReal, 'pnpm resolved .pnpm entry');
-    assertGptTokenizerSanitized(resolvedFixture.gptTokReal, 'pnpm resolved .pnpm entry');
 
     // pnpm v11+ global links virtual store (.modules.yaml virtualStoreDir)
     const pnpmV11Home = path.join(tmp, 'pnpm_v11_home');
@@ -198,15 +163,12 @@ function runUnitAndStoreFixtureChecks(): void {
     const linksPwNm = path.join(linksRoot, '@', 'playwright', '1.64.1', 'hashp', 'node_modules');
     const linksPw = path.join(linksPwNm, 'playwright');
     const linksPwCore = path.join(linksRoot, '@', 'playwright-core', '1.64.1', 'hashc', 'node_modules', 'playwright-core');
-    const linksGpt = path.join(linksRoot, '@', 'gpt-tokenizer', '4.1.0', 'hashg', 'node_modules', 'gpt-tokenizer');
     fs.mkdirSync(linksKonoha, { recursive: true });
     fs.writeFileSync(path.join(linksKonoha, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.37' }));
     fs.mkdirSync(linksPw, { recursive: true });
     fs.writeFileSync(path.join(linksPw, 'package.json'), JSON.stringify({ name: 'playwright', version: '1.64.1' }));
     createPlaywrightCoreFixture(linksPwCore);
-    createGptTokenizerFixture(linksGpt);
     makeDirLink(linksPw, path.join(linksKonohaNm, 'playwright'));
-    makeDirLink(linksGpt, path.join(linksKonohaNm, 'gpt-tokenizer'));
     makeDirLink(linksPwCore, path.join(linksPwNm, 'playwright-core'));
 
     const hashedGlobalPrefix = path.join(pnpmV11Home, 'global', 'v11', 'abc123-hash');
@@ -221,42 +183,35 @@ function runUnitAndStoreFixtureChecks(): void {
       JSON.stringify({ virtualStoreDir: '../../../../store/v11/links' })
     );
     const v11Res = sanitizeInstalledDependencies(hashedKonohaLink);
-    assert.strictEqual(v11Res.removed.length, 4, `expected 4 removed items in pnpm v11+ links store, got ${v11Res.removed.length}`);
+    assert.strictEqual(v11Res.removed.length, 3, `expected 3 removed items in pnpm v11+ links store, got ${v11Res.removed.length}`);
     assertPlaywrightCoreSanitized(linksPwCore, 'pnpm v11+ links store');
-    assertGptTokenizerSanitized(linksGpt, 'pnpm v11+ links store');
 
     // Negative: external symlink store must never be mutated
     const extStore = path.join(tmp, 'external_store');
     const extKonoha = path.join(extStore, 'konoha-mcp');
     const extPwCore = path.join(extStore, 'playwright-core');
-    const extGptTok = path.join(extStore, 'gpt-tokenizer');
     const extPnpm = path.join(extStore, '.pnpm');
     const extPnpmPwCore = path.join(extPnpm, 'playwright-core@1.64.1', 'node_modules', 'playwright-core');
     fs.mkdirSync(extKonoha, { recursive: true });
     fs.writeFileSync(path.join(extKonoha, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.37' }));
     createPlaywrightCoreFixture(extPwCore);
-    createGptTokenizerFixture(extGptTok);
     createPlaywrightCoreFixture(extPnpmPwCore);
 
     const extPrefix = path.join(tmp, 'ext_symlink_prefix');
     const extPrefixKonoha = path.join(extPrefix, 'node_modules', 'konoha-mcp');
     makeDirLink(extKonoha, extPrefixKonoha);
     makeDirLink(extPwCore, path.join(extPrefix, 'node_modules', 'playwright-core'));
-    makeDirLink(extGptTok, path.join(extPrefix, 'node_modules', 'gpt-tokenizer'));
     makeDirLink(extPnpm, path.join(extPrefix, 'node_modules', '.pnpm'));
 
     const extRes = sanitizeInstalledDependencies(extPrefixKonoha);
     assert.deepStrictEqual(extRes.removed, [], 'external symlink store targets must never be removed');
     assertPlaywrightCoreUntouched(extPwCore, 'external symlink playwright-core');
     assertPlaywrightCoreUntouched(extPnpmPwCore, 'external symlink .pnpm playwright-core');
-    assertGptTokenizerUntouched(extGptTok, 'external symlink gpt-tokenizer');
 
     // Negative: ancestor node_modules must never be mutated
     const ancestorRoot = path.join(tmp, 'ancestor_scope');
     const ancestorPwCore = path.join(ancestorRoot, 'node_modules', 'playwright-core');
-    const ancestorGptTok = path.join(ancestorRoot, 'node_modules', 'gpt-tokenizer');
     createPlaywrightCoreFixture(ancestorPwCore);
-    createGptTokenizerFixture(ancestorGptTok);
     const nestedKonoha = path.join(ancestorRoot, 'nested_pkg', 'node_modules', 'konoha-mcp');
     fs.mkdirSync(nestedKonoha, { recursive: true });
     fs.writeFileSync(path.join(nestedKonoha, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.37' }));
@@ -264,17 +219,15 @@ function runUnitAndStoreFixtureChecks(): void {
     const ancestorRes = sanitizeInstalledDependencies(nestedKonoha);
     assert.deepStrictEqual(ancestorRes.removed, [], 'ancestor node_modules must never be touched');
     assertPlaywrightCoreUntouched(ancestorPwCore, 'ancestor playwright-core');
-    assertGptTokenizerUntouched(ancestorGptTok, 'ancestor gpt-tokenizer');
 
-    // Negative: host project declaring playwright & gpt-tokenizer must stay untouched across all entrypoints
+    // Negative: host project declaring playwright must stay untouched across all entrypoints
     const hostDeclared = path.join(tmp, 'host_declares_playwright');
     const hostFixture = createPnpmVirtualStoreFixture(hostDeclared, {
       name: 'host-app',
       version: '1.0.0',
       dependencies: {
         'konoha-mcp': '2.2.37',
-        playwright: '^1.64.1',
-        'gpt-tokenizer': '^4.1.0'
+        playwright: '^1.64.1'
       }
     });
     for (const entry of [hostDeclared, hostFixture.konohaSymlink, hostFixture.konohaResolved]) {
@@ -282,7 +235,6 @@ function runUnitAndStoreFixtureChecks(): void {
       assert.deepStrictEqual(hostRes.removed, [], `host-declared project must not mutate .pnpm via ${entry}`);
     }
     assertPlaywrightCoreUntouched(hostFixture.pwCoreReal, 'host-declared playwright .pnpm');
-    assertGptTokenizerUntouched(hostFixture.gptTokReal, 'host-declared gpt-tokenizer .pnpm');
 
     const { runSanitizerBoundaryRegressionChecks } = require('./helpers/custom_installer_security_checks.ts');
     runSanitizerBoundaryRegressionChecks({ tmp, sanitizeInstalledDependencies, createPlaywrightCoreFixture, assertPlaywrightCoreUntouched, makeDirLink });
@@ -389,8 +341,9 @@ function verifySanitizedInstalledTree(
     paths: [pwReal, pwDir, pkgReal, pkgRoot, treeRoot]
   });
   const pwCoreDir = path.dirname(pwCorePkgJson);
-  const gptTokPkgJson = require.resolve('gpt-tokenizer/package.json', { paths: [pkgReal, pkgRoot, treeRoot] });
-  const gptTokDir = path.dirname(gptTokPkgJson);
+  const jsTiktokenLite = require.resolve('js-tiktoken/lite', { paths: [pkgReal, pkgRoot, treeRoot] });
+  const jsTiktokenRanks = require.resolve('js-tiktoken/ranks/cl100k_base', { paths: [pkgReal, pkgRoot, treeRoot] });
+  assert.ok(fs.existsSync(jsTiktokenLite) && fs.existsSync(jsTiktokenRanks), `${label}: js-tiktoken must resolve in installed tree`);
 
   for (const name of MSEDGE_PS1_FILES) {
     assert.strictEqual(
@@ -402,15 +355,6 @@ function verifySanitizedInstalledTree(
   assert.ok(
     fs.existsSync(path.join(pwCoreDir, 'bin', 'reinstall_chrome_stable_win.ps1')),
     `${label}: unrelated playwright-core/bin/reinstall_chrome_stable_win.ps1 must stay intact`
-  );
-  assert.strictEqual(
-    shipsAnyFile(path.join(gptTokDir, 'src', 'scraper')),
-    false,
-    `${label}: gpt-tokenizer/src/scraper must be absent in ${gptTokDir}`
-  );
-  assert.ok(
-    fs.existsSync(path.join(gptTokDir, 'cjs', 'main.js')),
-    `${label}: unrelated gpt-tokenizer/cjs/main.js must stay intact`
   );
 
   for (const walkRoot of [treeRoot, ...extraWalkRoots]) {
@@ -425,14 +369,14 @@ function verifySanitizedInstalledTree(
       `${label}: tree (${walkRoot}) must not retain any playwright-core msedge ps1 scripts (found: ${msedgeHits.join(', ')})`
     );
 
-    const scraperHits = findMatchingPaths(
+    const gptTokenizerHits = findMatchingPaths(
       walkRoot,
-      (rel, full) => rel.endsWith('gpt-tokenizer/src/scraper') && shipsAnyFile(full)
+      (rel) => /(?:^|\/)node_modules\/gpt-tokenizer$/.test(`/${rel}`) || rel === 'gpt-tokenizer'
     );
     assert.deepStrictEqual(
-      scraperHits,
+      gptTokenizerHits,
       [],
-      `${label}: tree (${walkRoot}) must not retain gpt-tokenizer/src/scraper files (found: ${scraperHits.join(', ')})`
+      `${label}: tree (${walkRoot}) must not contain gpt-tokenizer (found: ${gptTokenizerHits.join(', ')})`
     );
   }
 }
@@ -592,7 +536,6 @@ function verifyInstallPs1Parity(): void {
     const pnpmCli = runSanitizerCli(winPnpmFixture.konohaSymlink);
     assert.strictEqual(pnpmCli.status, 0, `Windows pnpm hashed layout sanitization failed: ${pnpmCli.stderr}`);
     assertPlaywrightCoreSanitized(winPnpmFixture.pwCoreReal, 'Windows pnpm hashed layout fixture');
-    assertGptTokenizerSanitized(winPnpmFixture.gptTokReal, 'Windows pnpm hashed layout fixture');
 
     const pwshCheck = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', '$PSVersionTable.PSVersion.ToString()'], {
       encoding: 'utf8',

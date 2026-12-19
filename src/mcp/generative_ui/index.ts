@@ -40,6 +40,15 @@ export {
 } from './dsl';
 
 export {
+  buildKuiTree,
+  escapeStyleTagContent,
+  renderHtmlPreviewDocument,
+  sanitizeKuiUrl,
+  sanitizeKuiNodeUrls,
+  type KuiTreeItem
+} from './renderer_html';
+
+export {
   GENERATIVE_UI_TARGETS,
   normalizeGenerativeUiTarget,
   renderGenerativeUi,

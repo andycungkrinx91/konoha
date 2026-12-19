@@ -25,7 +25,11 @@ const {
   GENERATIVE_UI_TARGETS,
   KuiStreamDecoder,
   validateKuiFrame,
+  buildGenerativeUiThemeTokens,
+  buildKuiTree,
+  renderGenerativeUi,
   renderGenerativeUiForAllTargets,
+  renderHtmlPreviewDocument,
   iterateGenerativeUiChunks,
   consumeGenerativeUiChunks,
   streamGenerativeUi
@@ -496,6 +500,90 @@ function testBuildSpecsUnchanged(): void {
   }
 }
 
+function testRendererDefenseInDepthHardening(): void {
+  const baseTokens = buildGenerativeUiThemeTokens('hardening-seed', 'dark');
+  const hostileCss = [
+    baseTokens.cssStylesheet,
+    '/* backtick ` backslash \\ interp ${process.exit(1)} */',
+    '.breakout { content: "</style><script>alert(1)</script></STYLE>"; }'
+  ].join('\n');
+  const hostileTokens = { ...baseTokens, cssStylesheet: hostileCss };
+
+  const minimalNodes = [
+    { v: 1 as const, id: 'c_safe', type: 'card' as const, props: { title: 'Safe Card', href: 'https://konoha.local/ok' } }
+  ];
+
+  const ngOut = renderGenerativeUi(minimalNodes, { target: 'angular', tokens: hostileTokens });
+  assert.ok(!ngOut.code.includes('styles: [`'), 'angular must emit JSON-stringified styles, never a template literal');
+  assert.ok(
+    ngOut.code.includes(`styles: [${JSON.stringify(hostileCss)}]`),
+    'angular styles array must JSON-escape backticks, backslashes, and ${...} interpolations'
+  );
+
+  for (const fw of ['sveltekit', 'nuxt'] as const) {
+    const out = renderGenerativeUi(minimalNodes, { target: fw, tokens: hostileTokens });
+    const styleBlocks = out.code.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi) || [];
+    assert.strictEqual(styleBlocks.length, 1, `${fw}: hostile </style> payload must not break out of single <style> block`);
+    assert.ok(!/<\/style>/i.test(styleBlocks[0].slice(styleBlocks[0].indexOf('>') + 1, -'</style>'.length)), `${fw}: inner style body must not contain raw </style>`);
+    assert.ok(!out.code.replace(styleBlocks[0], '').includes('<script>alert(1)</script>'), `${fw}: breakout script must remain neutralized inside <style>`);
+    assert.ok(out.code.includes('<\\/style'), `${fw}: must escape </style inside stylesheet`);
+  }
+
+  const unvalidatedNodes = [
+    {
+      v: 1 as const,
+      id: 'hero_bad',
+      type: 'hero' as const,
+      props: {
+        title: 'Direct Renderer Test',
+        summary: 'Bypassing Zod to verify renderer URL sanitization.',
+        slides: [
+          { title: 'Bad Slide', imageUrl: 'javascript:alert("img")' },
+          { title: 'Good Slide', imageUrl: '/safe-slide.webp' }
+        ],
+        primaryAction: { label: 'Bad CTA', href: 'vbscript:msgbox(1)' }
+      }
+    },
+    { v: 1 as const, id: 'card_bad', type: 'card' as const, props: { title: 'Card Bad', href: 'javascript:alert("card")' } },
+    { v: 1 as const, id: 'media_bad', type: 'media' as const, props: { src: 'data:text/html,<script>alert(1)</script>', alt: 'Evil media' } },
+    { v: 1 as const, id: 'btn_bad', type: 'button' as const, props: { label: 'Click', href: 'file:///etc/passwd', action: 'safe_fallback' } },
+    {
+      v: 1 as const,
+      id: 'list_bad',
+      type: 'list' as const,
+      props: {
+        items: [
+          { title: 'Evil Item', href: '//evil.example/phish' },
+          { title: 'Good Item', href: '#section-ok' }
+        ]
+      }
+    }
+  ];
+
+  const disallowedTokens = ['javascript:', 'vbscript:', 'data:text/html', 'file:///etc/passwd', '//evil.example/phish'];
+  for (const fw of GENERATIVE_UI_TARGETS) {
+    const out = renderGenerativeUi(unvalidatedNodes, { target: fw, tokens: hostileTokens });
+    for (const bad of disallowedTokens) {
+      assert.ok(!out.code.toLowerCase().includes(bad), `${fw}: renderGenerativeUi code must strip disallowed URL "${bad}"`);
+      assert.ok(!out.htmlPreview.toLowerCase().includes(bad), `${fw}: renderGenerativeUi htmlPreview must strip disallowed URL "${bad}"`);
+    }
+    assert.ok(out.code.includes('/safe-slide.webp') && out.code.includes('#section-ok'), `${fw}: safe URLs must be preserved`);
+    assert.ok(out.htmlPreview.includes('/safe-slide.webp') && out.htmlPreview.includes('#section-ok'), `${fw}: safe URLs in htmlPreview must be preserved`);
+    assert.ok(!out.htmlPreview.includes('data-kui-id="media_bad"'), `${fw}: media node with disallowed src must not emit broken/unsafe img`);
+  }
+
+  // Direct renderHtmlPreviewDocument call bypassing renderGenerativeUi entirely.
+  const rawTree = buildKuiTree(unvalidatedNodes);
+  const directHtml = renderHtmlPreviewDocument(rawTree, hostileTokens, 'nextjs');
+  for (const bad of disallowedTokens) {
+    assert.ok(!directHtml.toLowerCase().includes(bad), `renderHtmlPreviewDocument must strip disallowed URL "${bad}"`);
+  }
+  const htmlStyleBlocks = directHtml.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi) || [];
+  assert.strictEqual(htmlStyleBlocks.length, 1, 'renderHtmlPreviewDocument must neutralize hostile </style> breakout');
+  assert.ok(directHtml.includes('<\\/style'), 'renderHtmlPreviewDocument must escape </style inside <style>');
+  assert.ok(directHtml.includes('/safe-slide.webp') && directHtml.includes('#section-ok'), 'renderHtmlPreviewDocument must preserve safe URLs');
+}
+
 async function main(): Promise<void> {
   console.log('Running test_generative_ui_stream...');
   await testChunkedHappyPathAndFourFrameworkParity();
@@ -504,6 +592,8 @@ async function main(): Promise<void> {
   console.log('  ok   reserved-word componentName guard + case-sensitive legal names');
   await testNegativeValidationAndSecurityRejection();
   console.log('  ok   Zod rejection + XSS/URL guards verified across unknown, malformed, XSS, and javascript:/data: payloads');
+  testRendererDefenseInDepthHardening();
+  console.log('  ok   renderer defense-in-depth CSS escaping (Angular/SvelteKit/Nuxt/HTML) + direct URL scheme sanitization verified');
   await testRouterOnlyInferenceAndNoExternalGateways();
   console.log('  ok   Konoha model-router-only inference, failover + progressive contentDelta streaming verified');
   await testReconciliationEdgeCases();

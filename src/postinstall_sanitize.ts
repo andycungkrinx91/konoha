@@ -7,10 +7,6 @@ const PLAYWRIGHT_CORE_REMOVALS = [
   ['bin', 'reinstall_msedge_stable_win.ps1']
 ] as const;
 
-const GPT_TOKENIZER_REMOVALS = [
-  ['src', 'scraper']
-] as const;
-
 function resolveDefaultPackageRoot(): string {
   let cur = __dirname;
   for (let i = 0; i < 5; i += 1) {
@@ -427,13 +423,6 @@ export function sanitizeInstalledDependencies(rootDir?: string): { removed: stri
     const pwReal = fs.realpathSync(pwCoreDir);
     for (const relSegments of PLAYWRIGHT_CORE_REMOVALS) {
       removeIfPresent(pwReal, relSegments, removed, failures);
-    }
-  }
-
-  for (const gptTokDir of collectPackageDirs(baseRoot, 'gpt-tokenizer')) {
-    const gptReal = fs.realpathSync(gptTokDir);
-    for (const relSegments of GPT_TOKENIZER_REMOVALS) {
-      removeIfPresent(gptReal, relSegments, removed, failures);
     }
   }
 

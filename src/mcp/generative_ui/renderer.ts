@@ -16,7 +16,9 @@ import {
 import {
   buildKuiTree,
   collectUsedIcons,
+  escapeStyleTagContent,
   renderHtmlPreviewDocument,
+  sanitizeKuiNodeUrls,
   type KuiTreeItem
 } from './renderer_html';
 
@@ -59,6 +61,7 @@ export interface RenderGenerativeUiOptions {
   seed?: string;
   theme?: 'dark' | 'light';
   componentName?: string;
+  tokens?: GenerativeUiThemeTokens;
 }
 
 export interface RenderedGenerativeUi {
@@ -356,7 +359,7 @@ function buildSvelteKitComponent(tree: readonly KuiTreeItem[], tokens: Generativ
     `</div>`,
     ``,
     `<style>`,
-    tokens.cssStylesheet,
+    escapeStyleTagContent(tokens.cssStylesheet),
     `</style>`
   ].join('\n');
 }
@@ -455,7 +458,7 @@ function buildNuxtComponent(tree: readonly KuiTreeItem[], tokens: GenerativeUiTh
     `</template>`,
     ``,
     `<style scoped>`,
-    tokens.cssStylesheet,
+    escapeStyleTagContent(tokens.cssStylesheet),
     `</style>`
   ].join('\n');
 }
@@ -521,7 +524,7 @@ function buildAngularComponent(
     `      }`,
     `    </div>`,
     `  \`,`,
-    `  styles: [\`${tokens.cssStylesheet.replace(/`/g, '\\`')}\`]`,
+    `  styles: [${JSON.stringify(tokens.cssStylesheet)}]`,
     `})`,
     `export class ${componentName}Component {`,
     `  readonly iconClassMap: Record<string, string> = {`,
@@ -581,9 +584,10 @@ export function renderGenerativeUi(
 ): RenderedGenerativeUi {
   const target = normalizeGenerativeUiTarget(options.target);
   const cleanComponentName = resolveSafeComponentName(options.componentName);
-  const tokens = buildGenerativeUiThemeTokens(options.seed || 'konoha-runtime-ui', options.theme || 'dark');
-  const tree = buildKuiTree(nodes);
-  const usedIcons = collectUsedIcons(nodes);
+  const tokens = options.tokens ?? buildGenerativeUiThemeTokens(options.seed || 'konoha-runtime-ui', options.theme || 'dark');
+  const sanitizedNodes = nodes.map(sanitizeKuiNodeUrls);
+  const tree = buildKuiTree(sanitizedNodes);
+  const usedIcons = collectUsedIcons(sanitizedNodes);
   const htmlPreview = renderHtmlPreviewDocument(tree, tokens, target);
 
   let code: string;
@@ -608,7 +612,7 @@ export function renderGenerativeUi(
     iconPackage: PHOSPHOR_PACKAGES[target],
     usedIcons,
     tokens,
-    nodes: [...nodes],
+    nodes: sanitizedNodes,
     tree,
     css: tokens.cssStylesheet,
     code,

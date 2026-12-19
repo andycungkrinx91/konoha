@@ -5,12 +5,90 @@
  * Never renders unvalidated nodes or raw HTML.
  */
 
-import type { KuiComponentNode } from './schema';
+import { validateSafeUrl, type KuiComponentNode, type UrlKind } from './schema';
 import { PHOSPHOR_ICON_SPECS, type KuiIconName, type GenerativeUiThemeTokens } from './tokens';
 
 export interface KuiTreeItem {
   node: KuiComponentNode;
   children: KuiComponentNode[];
+}
+
+export function escapeStyleTagContent(css: string): string {
+  return css.replace(/<\/style/gi, '<\\/style');
+}
+
+export function sanitizeKuiUrl(rawUrl: string | undefined, kind: UrlKind): string | undefined {
+  if (typeof rawUrl !== 'string') return undefined;
+  const check = validateSafeUrl(rawUrl, kind);
+  return check.ok ? check.url : undefined;
+}
+
+export function sanitizeKuiNodeUrls(node: KuiComponentNode): KuiComponentNode {
+  switch (node.type) {
+    case 'hero': {
+      const { primaryAction, slides, ...rest } = node.props;
+      const safePrimaryHref = primaryAction ? sanitizeKuiUrl(primaryAction.href, 'link') : undefined;
+      const safeSlides = Array.isArray(slides)
+        ? slides.map((slide) => {
+            const { imageUrl, ...slideRest } = slide;
+            const safeImg = sanitizeKuiUrl(imageUrl, 'media');
+            return safeImg ? { ...slideRest, imageUrl: safeImg } : slideRest;
+          })
+        : undefined;
+      return {
+        ...node,
+        props: {
+          ...rest,
+          ...(safeSlides ? { slides: safeSlides } : {}),
+          ...(primaryAction && safePrimaryHref
+            ? { primaryAction: { ...primaryAction, href: safePrimaryHref } }
+            : {})
+        }
+      };
+    }
+    case 'card': {
+      const { href, ...rest } = node.props;
+      const safeHref = sanitizeKuiUrl(href, 'link');
+      return {
+        ...node,
+        props: safeHref ? { ...rest, href: safeHref } : rest
+      };
+    }
+    case 'media': {
+      const safeSrc = sanitizeKuiUrl(node.props.src, 'media');
+      return {
+        ...node,
+        props: {
+          ...node.props,
+          src: safeSrc ?? ''
+        }
+      };
+    }
+    case 'button': {
+      const { href, ...rest } = node.props;
+      const safeHref = sanitizeKuiUrl(href, 'link');
+      return {
+        ...node,
+        props: safeHref ? { ...rest, href: safeHref } : rest
+      };
+    }
+    case 'list': {
+      const safeItems = node.props.items.map((item) => {
+        const { href, ...itemRest } = item;
+        const safeHref = sanitizeKuiUrl(href, 'link');
+        return safeHref ? { ...itemRest, href: safeHref } : itemRest;
+      });
+      return {
+        ...node,
+        props: {
+          ...node.props,
+          items: safeItems
+        }
+      };
+    }
+    default:
+      return node;
+  }
 }
 
 export function escapeHtml(input: unknown): string {
@@ -73,10 +151,11 @@ function renderButtonHtml(node: Extract<KuiComponentNode, { type: 'button' }>): 
   const variant = escapeHtml(node.props.variant || 'glass');
   const iconHtml = renderPhosphorSvg(node.props.icon);
   const labelHtml = `<span>${escapeHtml(node.props.label)}</span>`;
-  if (node.props.href) {
-    const isExternal = /^https?:/i.test(node.props.href);
+  const safeHref = sanitizeKuiUrl(node.props.href, 'link');
+  if (safeHref) {
+    const isExternal = /^https?:/i.test(safeHref);
     const rel = isExternal ? ' rel="noopener noreferrer"' : '';
-    return `<a class="kui-glass kui-nav-pill kui-btn" data-kui-id="${escapeHtml(node.id)}" data-kui-component="button" data-variant="${variant}" href="${escapeHtml(node.props.href)}"${rel}>${iconHtml}${labelHtml}</a>`;
+    return `<a class="kui-glass kui-nav-pill kui-btn" data-kui-id="${escapeHtml(node.id)}" data-kui-component="button" data-variant="${variant}" href="${escapeHtml(safeHref)}"${rel}>${iconHtml}${labelHtml}</a>`;
   }
   return `<button type="button" class="kui-glass kui-nav-pill kui-btn" data-kui-id="${escapeHtml(node.id)}" data-kui-component="button" data-variant="${variant}" data-action="${escapeHtml(node.props.action || '')}">${iconHtml}${labelHtml}</button>`;
 }
@@ -86,13 +165,15 @@ function renderHeroHtml(node: Extract<KuiComponentNode, { type: 'hero' }>): stri
   const slides = Array.isArray(node.props.slides) && node.props.slides.length > 0
     ? `<div class="kui-slides" aria-roledescription="carousel" aria-label="${escapeHtml(node.props.title)}">${node.props.slides.map((s, idx) => {
         const badge = s.badge ? `<span class="kui-badge">${escapeHtml(s.badge)}</span>` : '';
-        const img = s.imageUrl ? `<img src="${escapeHtml(s.imageUrl)}" alt="${escapeHtml(s.title)}" loading="lazy" />` : '';
+        const safeImg = sanitizeKuiUrl(s.imageUrl, 'media');
+        const img = safeImg ? `<img src="${escapeHtml(safeImg)}" alt="${escapeHtml(s.title)}" loading="lazy" />` : '';
         const sub = s.subtitle ? `<p>${escapeHtml(s.subtitle)}</p>` : '';
         return `<div class="kui-glass kui-slide" data-slide-index="${idx}">${badge}${img}<h3>${escapeHtml(s.title)}</h3>${sub}</div>`;
       }).join('')}</div>`
     : '';
-  const cta = node.props.primaryAction
-    ? `<a class="kui-glass kui-nav-pill" href="${escapeHtml(node.props.primaryAction.href)}">${escapeHtml(node.props.primaryAction.label)}</a>`
+  const safePrimaryHref = node.props.primaryAction ? sanitizeKuiUrl(node.props.primaryAction.href, 'link') : undefined;
+  const cta = node.props.primaryAction && safePrimaryHref
+    ? `<a class="kui-glass kui-nav-pill" href="${escapeHtml(safePrimaryHref)}">${escapeHtml(node.props.primaryAction.label)}</a>`
     : '';
   return `<header class="kui-glass kui-hero-stage" data-kui-id="${escapeHtml(node.id)}" data-kui-component="hero">${eyebrow}<h1>${escapeHtml(node.props.title)}</h1><p>${escapeHtml(node.props.summary)}</p>${cta}${slides}</header>`;
 }
@@ -100,8 +181,9 @@ function renderHeroHtml(node: Extract<KuiComponentNode, { type: 'hero' }>): stri
 function renderCardHtml(node: Extract<KuiComponentNode, { type: 'card' }>): string {
   const badge = node.props.badge ? `<span class="kui-badge">${escapeHtml(node.props.badge)}</span>` : '';
   const sub = node.props.subtitle ? `<p>${escapeHtml(node.props.subtitle)}</p>` : '';
-  const cta = node.props.href
-    ? `<a class="kui-nav-pill" href="${escapeHtml(node.props.href)}">${escapeHtml(node.props.ctaLabel || 'Open')}</a>`
+  const safeHref = sanitizeKuiUrl(node.props.href, 'link');
+  const cta = safeHref
+    ? `<a class="kui-nav-pill" href="${escapeHtml(safeHref)}">${escapeHtml(node.props.ctaLabel || 'Open')}</a>`
     : '';
   return `<article class="kui-glass kui-card" data-kui-id="${escapeHtml(node.id)}" data-kui-component="card" data-accent="${node.props.accent || 1}">${renderPhosphorSvg(node.props.icon)}${badge}<h3>${escapeHtml(node.props.title)}</h3>${sub}${cta}</article>`;
 }
@@ -112,15 +194,18 @@ function renderMetricHtml(node: Extract<KuiComponentNode, { type: 'metric' }>): 
 }
 
 function renderMediaHtml(node: Extract<KuiComponentNode, { type: 'media' }>): string {
+  const safeSrc = sanitizeKuiUrl(node.props.src, 'media');
+  if (!safeSrc) return '';
   const caption = node.props.caption ? `<figcaption>${escapeHtml(node.props.caption)}</figcaption>` : '';
-  return `<figure class="kui-glass kui-media" data-kui-id="${escapeHtml(node.id)}" data-kui-component="media" data-aspect="${escapeHtml(node.props.aspect || '16/9')}"><img src="${escapeHtml(node.props.src)}" alt="${escapeHtml(node.props.alt)}" loading="lazy" />${caption}</figure>`;
+  return `<figure class="kui-glass kui-media" data-kui-id="${escapeHtml(node.id)}" data-kui-component="media" data-aspect="${escapeHtml(node.props.aspect || '16/9')}"><img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(node.props.alt)}" loading="lazy" />${caption}</figure>`;
 }
 
 function renderListHtml(node: Extract<KuiComponentNode, { type: 'list' }>): string {
   const tag = node.props.ordered ? 'ol' : 'ul';
   const items = node.props.items.map((item) => {
-    const title = item.href
-      ? `<a href="${escapeHtml(item.href)}">${escapeHtml(item.title)}</a>`
+    const safeHref = sanitizeKuiUrl(item.href, 'link');
+    const title = safeHref
+      ? `<a href="${escapeHtml(safeHref)}">${escapeHtml(item.title)}</a>`
       : `<span>${escapeHtml(item.title)}</span>`;
     const detail = item.detail ? `<small>${escapeHtml(item.detail)}</small>` : '';
     return `<li>${renderPhosphorSvg(item.icon)}${title}${detail}</li>`;
@@ -168,7 +253,7 @@ export function renderHtmlPreviewDocument(
   const body = tree.map((item) => renderNodeHtml(item.node, item.children)).join('\n');
   return [
     `<div class="kui-root" data-theme="${tokens.theme}" data-kui-target="${escapeHtml(target)}">`,
-    `<style>${tokens.cssStylesheet}</style>`,
+    `<style>${escapeStyleTagContent(tokens.cssStylesheet)}</style>`,
     body,
     `</div>`
   ].join('\n');

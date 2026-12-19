@@ -132,7 +132,7 @@ function run(): void {
       pnpm_config_cache_dir: pnpmCache
     };
 
-    // Install into isolated npm consumer project (postinstall runs)
+    // Install into isolated npm consumer project (zero install lifecycle hooks in konoha-mcp)
     fs.writeFileSync(
       path.join(npmConsumer, 'package.json'),
       JSON.stringify({ name: 'npm-consumer', version: '1.0.0', private: true }, null, 2) + '\n'
@@ -148,45 +148,8 @@ function run(): void {
     runCmd('pnpm', ['add', '--ignore-scripts', tgzPath], pnpmConsumer, installEnv);
     console.log('  ok   installed tarball into isolated pnpm consumer');
 
-    // Assertions across both consumer trees
-    for (const [label, consumerDir] of [
-      ['npm', npmConsumer],
-      ['pnpm', pnpmConsumer]
-    ] as const) {
-      const nmDir = path.join(consumerDir, 'node_modules');
-      const picomatchHits = findMatchingPathsInNodeModules(
-        nmDir,
-        (rel) => /(?:^|\/)node_modules\/picomatch$/.test(`/${rel}`) || rel === 'picomatch'
-      );
-      assert.deepStrictEqual(
-        picomatchHits,
-        [],
-        `${label} consumer node_modules must not contain picomatch (found: ${picomatchHits.join(', ')})`
-      );
-
-      const scraperHits = findMatchingPathsInNodeModules(
-        nmDir,
-        (rel) => rel.endsWith('gpt-tokenizer/src/scraper')
-      );
-      assert.deepStrictEqual(
-        scraperHits,
-        [],
-        `${label} consumer node_modules must not contain gpt-tokenizer/src/scraper (found: ${scraperHits.join(', ')})`
-      );
-    }
-
-    const npmPwScripts = findMatchingPathsInNodeModules(
-      path.join(npmConsumer, 'node_modules'),
-      (rel) => /playwright-core\/bin\/reinstall_msedge_(?:beta|dev|stable)_win\.ps1$/.test(rel)
-    );
-    assert.deepStrictEqual(
-      npmPwScripts,
-      [],
-      `npm consumer node_modules must not contain playwright-core msedge ps1 scripts (found: ${npmPwScripts.join(', ')})`
-    );
-    console.log('  ok   picomatch, gpt-tokenizer/src/scraper, and playwright-core ps1 assertions passed');
-
-    // Execute konoha --version in both installed consumer projects
+    // Execute konoha --version in both installed consumer projects first so lazy CLI
+    // startup sanitization strips playwright-core msedge ps1 scripts automatically.
     for (const [label, consumerDir] of [
       ['npm', npmConsumer],
       ['pnpm', pnpmConsumer]
@@ -202,6 +165,44 @@ function run(): void {
       assert.ok(out.length > 0, `${label} consumer konoha --version must print version`);
     }
     console.log('  ok   konoha --version exited 0 in both npm and pnpm consumers');
+
+    // Assertions across both consumer trees (picomatch, gpt-tokenizer, and playwright-core ps1)
+    for (const [label, consumerDir] of [
+      ['npm', npmConsumer],
+      ['pnpm', pnpmConsumer]
+    ] as const) {
+      const nmDir = path.join(consumerDir, 'node_modules');
+      const picomatchHits = findMatchingPathsInNodeModules(
+        nmDir,
+        (rel) => /(?:^|\/)node_modules\/picomatch$/.test(`/${rel}`) || rel === 'picomatch'
+      );
+      assert.deepStrictEqual(
+        picomatchHits,
+        [],
+        `${label} consumer node_modules must not contain picomatch (found: ${picomatchHits.join(', ')})`
+      );
+
+      const gptTokenizerHits = findMatchingPathsInNodeModules(
+        nmDir,
+        (rel) => /(?:^|\/)node_modules\/gpt-tokenizer$/.test(`/${rel}`) || rel === 'gpt-tokenizer'
+      );
+      assert.deepStrictEqual(
+        gptTokenizerHits,
+        [],
+        `${label} consumer node_modules must not contain gpt-tokenizer (found: ${gptTokenizerHits.join(', ')})`
+      );
+
+      const pwScripts = findMatchingPathsInNodeModules(
+        nmDir,
+        (rel) => /playwright-core\/bin\/reinstall_msedge_(?:beta|dev|stable)_win\.ps1$/.test(rel)
+      );
+      assert.deepStrictEqual(
+        pwScripts,
+        [],
+        `${label} consumer node_modules must not contain playwright-core msedge ps1 scripts after CLI run (found: ${pwScripts.join(', ')})`
+      );
+    }
+    console.log('  ok   picomatch, gpt-tokenizer, and playwright-core ps1 assertions passed across npm and pnpm');
 
     // Doc-drift regression protection: active docs must not advertise stale install-time CUDA/ignore-scripts branches
     const activeDocPaths = [
