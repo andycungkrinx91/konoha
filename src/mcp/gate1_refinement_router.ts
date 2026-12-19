@@ -38,8 +38,10 @@ const FRONTEND_APP_TARGET =
   '(?:website|web\\s*app|app(?:lication)?|dashboard|portal|store(?:front)?|e-?commerce|shop|landing\\s*page|showcase|portfolio|frontend|ui|site|spa|saas|mvp|workspace|component|page)';
 const FRONTEND_FW_TOKEN =
   '(?:next\\.?js|nextjs|sveltekit|svelte\\s*5?|nuxt\\.?js|nuxt|vue\\s*3?|vuejs|angular(?:\\s*\\d+\\+?)?|react)';
+const FRONTEND_BUILD_VERBS =
+  '(?:build|create|scaffold|generate|develop|implement|make|design|bootstrap|init(?:ialize)?|buat|bangun)';
 const DIRECT_FRONTEND_BUILD_RE = new RegExp(
-  `\\b(?:build|create|scaffold|generate|develop|make|design|bootstrap|init(?:ialize)?|buat|bangun)\\s+(?:(?:me|us|a|an|the|new|modern|responsive|production(?:-grade)?|full-?stack|interactive|minimal|sleek|clean|custom|studio)\\s+){0,5}(?:${FRONTEND_FW_TOKEN}|${FRONTEND_APP_TARGET})\\b`,
+  `\\b${FRONTEND_BUILD_VERBS}\\s+(?:(?:me|us|a|an|the|new|modern|responsive|production(?:-grade)?|full-?stack|interactive|minimal|sleek|clean|custom|studio)\\s+){0,5}(?:${FRONTEND_FW_TOKEN}|${FRONTEND_APP_TARGET})\\b`,
   'i'
 );
 const TARGET_WITH_FRAMEWORK_RE = new RegExp(
@@ -50,7 +52,7 @@ const FRAMEWORK_APP_NOUN_RE = new RegExp(
   `\\b${FRONTEND_FW_TOKEN}\\s+(?:[\\w-]+\\s+){0,3}${FRONTEND_APP_TARGET}\\b`,
   'i'
 );
-const POSITIVE_BUILD_VERB_RE = /\b(?:build|create|scaffold|generate|develop|make|design|bootstrap|init(?:ialize)?|buat|bangun)\b/i;
+const POSITIVE_BUILD_VERB_RE = new RegExp(`\\b${FRONTEND_BUILD_VERBS}\\b`, 'i');
 
 const NON_SCAFFOLD_RE =
   /\b(?:not\s+(?:a|an)\s+(?:next\.?js|svelte|nuxt|angular|react)?\s*(?:build|scaffold|app)|do\s+not\s+create\s+any\s+app|no\s+(?:app|package\.json|worktree)|live\s+external\s+website|read-?only\s*(?:\/\s*non-?destructive)?|authorized\s+security\s+audit|socket\.dev|security\s+alerts?|supply[- ]?chain|postinstall|code\s+anomal(?:y|ies)|dependency\s+(?:remediation|replacement))\b/i;

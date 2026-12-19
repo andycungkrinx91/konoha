@@ -35,10 +35,10 @@ function sanitizeInstalledDependenciesBestEffort(): void {
       sanitizer.sanitizeInstalledDependencies(pkgRoot);
     }
   } catch (err) {
-    if (process.env.KONOHA_DEBUG_ERRORS) {
-      const msg = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`[cli:sanitize] ${msg}\n`);
-    }
+    const msg = err instanceof Error ? err.message : String(err);
+    process.stderr.write(
+      `[cli:sanitize] WARNING: dependency sanitization failed; flagged playwright-core scripts may remain: ${msg}\n`
+    );
   }
 }
 

@@ -566,6 +566,7 @@ assertCopyleftAllowlisted();
     const cliHome = path.join(tmpSanitize, 'cli_home');
     fs.mkdirSync(cliHome, { recursive: true });
     const cliEnv = { ...process.env, HOME: cliHome, USERPROFILE: cliHome, KONOHA_HOME: path.join(cliHome, '.konoha') };
+    delete cliEnv.KONOHA_DEBUG_ERRORS;
     try {
       const cliRun = spawnSync(process.execPath, [cliBinEntry, '--version'], { cwd: cliConsumerDir, env: cliEnv, encoding: 'utf8', timeout: 30000 });
       assert.strictEqual(cliRun.status, 0, `lazy CLI startup failed (exit ${cliRun.status}): ${cliRun.stderr || ''}`);
@@ -584,6 +585,7 @@ assertCopyleftAllowlisted();
         try {
           const roRun = spawnSync(process.execPath, [cliBinEntry, '--version'], { cwd: cliConsumerDir, env: cliEnv, encoding: 'utf8', timeout: 30000 });
           assert.strictEqual(roRun.status, 0, `CLI must stay resilient on read-only prefix (exit ${roRun.status}): ${roRun.stderr || ''}`);
+          assert.match(roRun.stderr || '', /\[cli:sanitize\] WARNING:.*dependency sanitization failed/i, 'CLI must surface sanitizer failure on stderr without KONOHA_DEBUG_ERRORS');
           assert.ok(fs.existsSync(roPs1Path), 'read-only directory must block unlink while CLI stays resilient');
         } finally {
           fs.chmodSync(cliPwBinDir, dirWritableMode);

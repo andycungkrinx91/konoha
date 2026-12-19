@@ -566,7 +566,13 @@ async function runTests(): Promise<void> {
     assert.strictEqual(realAngularCompiled.framework, 'angular', 'Real Angular scaffold request must still detect angular');
     assert.strictEqual(realAngularCompiled.leadAgent, 'jonin', 'Real Angular scaffold request must still route to jonin');
     assert.ok(realAngularCompiled.planMarkdown.includes('Scaffold Angular 20+ Signals workspace'), 'Real Angular scaffold request must emit Angular workspace scaffold');
-    console.log('  ✓ Socket.dev Angular alert non-hijack and real Angular 20 dashboard scaffold verified');
+    const implementAngularCompiled = compileGate1ActionPlan({ prompt: 'implement an Angular dashboard' });
+    assert.strictEqual(implementAngularCompiled.framework, 'angular', 'implement an Angular dashboard must detect angular');
+    assert.strictEqual(implementAngularCompiled.leadAgent, 'jonin', 'implement an Angular dashboard must route to jonin');
+    assert.ok(implementAngularCompiled.planMarkdown.includes('Scaffold Angular 20+ Signals workspace'), 'implement an Angular dashboard must emit Angular workspace scaffold');
+    const implementAngularFix = compileGate1ActionPlan({ prompt: 'implement a fix for Socket.dev Angular template literal escaping security alert' });
+    assert.strictEqual(implementAngularFix.framework, null, 'implement a fix for Socket.dev Angular alert must NOT trigger framework scaffold');
+    console.log('  ✓ Socket.dev Angular alert non-hijack and real/implement Angular dashboard scaffolds verified');
 
     console.log('\nAll test_gate1_workspace_plan_md tests passed successfully!');
   } finally {
