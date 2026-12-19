@@ -485,13 +485,18 @@ async function runDocsCurrencyChecks() {
   assert.ok(capMapText.includes('engines.node >= 24.0.0'), 'docs/architecture/CAPABILITY-MAP.md must document engines.node >= 24.0.0');
 
   const bundledDeps: string[] = Array.isArray(pkgJson.bundleDependencies) ? pkgJson.bundleDependencies : [];
-  assert.deepStrictEqual(bundledDeps, ['gpt-tokenizer'], 'package.json bundleDependencies contract drifted');
-  for (const dep of bundledDeps) {
-    assert.ok(noticeText.includes(dep), `NOTICE must attribute bundled dependency "${dep}"`);
+  assert.deepStrictEqual(bundledDeps, [], 'package.json bundleDependencies must remain empty');
+  assert.strictEqual(pkgJson.dependencies?.['gpt-tokenizer'], undefined, 'package.json must not depend on retired gpt-tokenizer');
+  assert.strictEqual(pkgJson.dependencies?.['js-tiktoken'], '1.0.21', 'package.json must pin js-tiktoken@1.0.21');
+  assert.ok(noticeText.includes('no `bundleDependencies`'), 'NOTICE must declare zero bundleDependencies');
+  assert.ok(noticeText.includes('js-tiktoken'), 'NOTICE must document js-tiktoken runtime dependency');
+  for (const hook of ['preinstall', 'install', 'postinstall']) {
+    assert.strictEqual(pkgJson.scripts?.[hook], undefined, `package.json must not declare "${hook}" lifecycle script`);
   }
-  assert.ok(pkgJson.scripts?.postinstall?.includes('postinstall_sanitize'), 'package.json postinstall must invoke postinstall_sanitize');
-  assert.ok(qaChecklistText.includes('postinstall_sanitize'), 'docs/QA-TEST-CHECKLIST.md must document Konoha postinstall_sanitize');
-  assert.ok(!/konoha-mcp`? ships no install-time lifecycle script/i.test(qaChecklistText), 'docs/QA-TEST-CHECKLIST.md must not deny scripts.postinstall');
+  assert.ok(!pkgJson.overrides || Object.keys(pkgJson.overrides).length === 0, 'package.json must not declare root overrides');
+  assert.ok(qaChecklistText.includes('postinstall_sanitize'), 'docs/QA-TEST-CHECKLIST.md must document Konoha postinstall_sanitize runtime/installer cleanup');
+  assert.ok(!/package\.json#scripts\.postinstall`?\s+invokes/i.test(qaChecklistText), 'docs/QA-TEST-CHECKLIST.md must not claim package.json#scripts.postinstall invokes postinstall_sanitize');
+  assert.ok(!/Only `gpt-tokenizer` bundles/i.test(qaChecklistText), 'docs/QA-TEST-CHECKLIST.md must not claim gpt-tokenizer is bundled');
   assert.strictEqual(Array.isArray(toolManifest.tools) ? toolManifest.tools.length : 0, 60, 'Expected 60 canonical MCP tools in src/mcp_tool_manifest.json');
   assert.strictEqual(agentRoster.length, 9, `Expected 9 agents in src/templates/agents.yaml, got ${agentRoster.length}`);
   for (const agentName of agentRoster) {

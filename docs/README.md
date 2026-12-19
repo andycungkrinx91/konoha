@@ -41,6 +41,7 @@ Single entry point for every live document. One topic, one source of truth. `doc
 | `security/socket-v2.2.35-investigation` | [SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md](SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md) | Issue #70 (open, inconclusive): published npm tarball diff (`2.2.34` vs `2.2.35`), pnpm-vs-npm patch gap, and Socket.dev Quality 96 investigation (HTTP 403) |
 | `security/supply-chain-parity-2.2.37` | [SecurityCompliance/supply_chain_parity_2.2.37_2026-12-16.md](SecurityCompliance/supply_chain_parity_2.2.37_2026-12-16.md) | Issues #73 & #74: published-consumer tarball parity (`npm`, `pnpm`, `npx`) and `ONNXRUNTIME_NODE_INSTALL=skip` runtime EP probing |
 | `docs/audit-2.2.38` | [SecurityCompliance/docs_audit_2.2.38_2026-12-18.md](SecurityCompliance/docs_audit_2.2.38_2026-12-18.md) | Issue #84: repository-wide live documentation audit against shipped source (`NOTICE`, `MANUAL.md`, `QA-TEST-CHECKLIST.md`, lifecycle and bundle parity) |
+| `security/socket-remediation-2.2.40` | [SecurityCompliance/socket_remediation_2.2.40_2026-12-19.md](SecurityCompliance/socket_remediation_2.2.40_2026-12-19.md) | `feat/v2.2.40` Socket.dev remediation: zero `postinstall`/`overrides`/`bundleDependencies`, `js-tiktoken@1.0.21`, Generative UI renderer hardening, and alert disposition matrix |
 
 ## Setup per client
 

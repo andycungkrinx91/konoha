@@ -5,8 +5,8 @@
 | Field | Value |
 |---|---|
 | Manual version | 2.2.39 |
-| Code reference | `package.json` version `2.2.39` on branch `feat/v2.2.38` (local branch build) |
-| Release | **2.2.38** — 2026-12-18. Release record: [CHANGELOG.md](../CHANGELOG.md). Adds deterministic zero-LLM Task Language Contract and bilingual skill policy (#78), custom-installer dependency sanitization (#79), bundled `gpt-tokenizer` global-install regression coverage (#80), independent per-pipeline ONNX Execution Provider diagnostics (#82), five specialist role skill-pack upgrades with pinned upstream provenance (#83), and repository-wide live documentation audit and reconciliation (#84) |
+| Code reference | `package.json` version `2.2.39` on branch `feat/v2.2.40` (local branch build) |
+| Release | **2.2.39** — 2026-12-19. Release record: [CHANGELOG.md](../CHANGELOG.md). Includes `v2.2.38`–`v2.2.39` capabilities (deterministic zero-LLM Task Language Contract and bilingual skill policy #78, custom-installer dependency sanitization #79, per-pipeline ONNX Execution Provider diagnostics #82, five specialist role skill-pack upgrades #83, repository-wide docs reconciliation #84) plus `feat/v2.2.40` Socket.dev remediation (zero `postinstall`/`bundleDependencies`/root `overrides`, `js-tiktoken@1.0.21` replacing `gpt-tokenizer`, Generative UI renderer hardening, Gate 1 `PLAN.md`/routing fixes, and CI workflow hardening) |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
@@ -19,7 +19,7 @@ bump. Whenever a statement rests on source
 inspection rather than live execution, or when a platform constraint prevented exercising a path directly, the text names
 the exact file, line, and substitute evidence.
 
-This manual documents release 2.2.38. Until `konoha-mcp@2.2.38` is published to npm, the source/branch install path is documented in Section 2.6.
+This manual documents release 2.2.39 (with `feat/v2.2.40` remediation updates). Until a newer build is published to npm, the source/branch install path is documented in Section 2.6.
 Section 2.6 gives the exact commands.
 
 ## Surfaces and their legend
@@ -242,19 +242,19 @@ What does back those platforms is the CI matrix, not this manual alone: `.github
 install, lint, sharded suite (`windows-latest`: 20 shards, `ubuntu-latest`: 10 shards, `macos-latest`: 5 shards), and fresh-install smoke step on `ubuntu-latest`, `windows-latest`, and `macos-latest` for every push, pull
 request, and manual dispatch (`workflow_dispatch`). Locally, all three environments have a verification path: Linux (`pnpm test:sandbox` / `pnpm ci:act`), Windows (`docker/windows-vm/oem/run-ci.cmd` via `scripts/windows-ci.ps1`), and macOS (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` for the clean-room container gate on Apple silicon, plus native replay on a Mac or the symlinked-`HOME` proxy on Linux; see `docs/CI.md`).
 
-### 2.6 Installing 2.2.38 from source
+### 2.6 Installing 2.2.39 from source
 
-Before `2.2.38` is published to npm, build and install release `2.2.38` locally from a clone:
+Before the next release is published to npm, build and install release `2.2.39` locally from a clone:
 
 ```bash
 git clone <repo> konoha && cd konoha
-git checkout feat/v2.2.38             # the tree this manual describes
-pnpm pack                             # produces konoha-mcp-2.2.38.tgz
-npm install -g ./konoha-mcp-2.2.38.tgz
-konoha version                        # Current Version: 2.2.38
+git checkout feat/v2.2.40             # the tree this manual describes
+pnpm pack                             # produces konoha-mcp-2.2.39.tgz
+npm install -g ./konoha-mcp-2.2.39.tgz
+konoha version                        # Current Version: 2.2.39
 ```
 
-`pnpm pack` uses the package's own `files` list and bundles only `node_modules/gpt-tokenizer/` (`bundleDependencies: ["gpt-tokenizer"]`, patched via `patches/gpt-tokenizer@4.1.0.patch` to strip `src/scraper/`), while `package.json#scripts.postinstall` invokes Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core/bin/reinstall_msedge_*.ps1` cleanup) and custom installers (`scripts/install.sh`, `scripts/install.ps1`) invoke it directly when lifecycle scripts are skipped (#79). Offline `npm install -g` works without fetching unpatched `gpt-tokenizer` copies (`npm pack` fails on a pnpm-installed workspace).
+`pnpm pack` uses the package's own `files` list and bundles zero third-party packages (`bundleDependencies` is empty; token counting uses standard runtime dependency `js-tiktoken@1.0.21` replacing retired `gpt-tokenizer`). `package.json` declares zero install lifecycle scripts (`preinstall`/`install`/`postinstall`) and zero root `overrides`; Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core/bin/reinstall_msedge_*.ps1` cleanup) runs via custom installers (`scripts/install.sh`, `scripts/install.ps1`), `src/deploy_installer.ts`, idempotent lazy `bin/cli.ts` startup, and `bin/commands/upgrade.ts` across both `npm` and `pnpm` (`npm pack` fails on a pnpm-installed workspace).
 
 When upgrading an already-published release in place, `konoha upgrade --yes` orders `npm`, `pnpm`, and `yarn` with the owning package manager first and isolates spawns in `os.tmpdir()` (`npm_config_min_release_age=0`). It tries `konoha-mcp@<version>` across candidate PMs first. If every candidate fails on the registry spec, it retries those PMs against the validated direct npm `.tgz` tarball, then falls back to `github:andycungkrinx91/konoha#<tag>` (for example, `#v2.2.30`). On an unpublished branch commit, `konoha upgrade` aborts cleanly without touching the existing install (12.1 shows the exact output).
 
@@ -1853,7 +1853,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual documents release **2.2.39** (`package.json` version on `fix/bump-version`); prior release `konoha-mcp@2.2.38` (`v2.2.38` tag) precedes `2.2.39`. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
+This manual documents release **2.2.39** (`package.json` version on `feat/v2.2.40`); prior release `konoha-mcp@2.2.38` (`v2.2.38` tag) precedes `2.2.39`. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

@@ -15,7 +15,7 @@ matrix does not run on tags so tagging never waits behind a
 (`cross-platform.yml?branch=master`), which is the run that actually exists. Fast tags.
 
 There are three jobs per OS — `checks`, `seed`, and one `test-<os>` job — on the runtime
-pinned by `.nvmrc`, reusing pnpm 12.16.1 setup from `publish.yml`. Every workflow reads `.nvmrc` via
+pinned by `.nvmrc`, aligned with `pnpm/action-setup@v6.1.1` (`pnpm@12.16.1`) across `cross-platform.yml`, `publish.yml`, and `.github/actions/konoha-test-shard/action.yml`. Every workflow reads `.nvmrc` via
 `node-version-file` so runtime bumps stay aligned. One source.
 
 `checks` — cheap, once per OS, no seed and no Playwright browsers:
@@ -33,7 +33,7 @@ pinned by `.nvmrc`, reusing pnpm 12.16.1 setup from `publish.yml`. Every workflo
    by the suite job, and an unbounded Hugging Face download here would turn a
    network hiccup into a fake cross-platform failure.
 
-`seed` — once per OS (`ubuntu-latest`, `macos-latest`, `windows-latest`), restoring Hugging Face model caches and building the golden seed (`node tests/run_all.ts --seed-only`) only when `konoha-seed` misses, avoiding redundant seed builds across all 35 test shards.
+`seed` — once per OS (`ubuntu-latest`, `macos-latest`, `windows-latest`), restoring the `konoha-build` cache (running `node scripts/build_workspaces.ts --link-only` on build-cache hit so `node_modules/@konoha/*` links stay populated on same-SHA re-runs) and Hugging Face model caches, and building the golden seed (`node tests/run_all.ts --seed-only`) only when `konoha-seed` misses, avoiding redundant seed builds across all 35 test shards.
 
 `test-ubuntu`, `test-macos`, `test-windows` — one job per OS rather than one mixed
 matrix, so each OS owns its shard count and its `needs`. The setup is written once in
