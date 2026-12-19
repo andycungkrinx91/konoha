@@ -565,7 +565,7 @@ assertCopyleftAllowlisted();
     const cliBinEntry = path.join(cliKonohaDir, 'dist', 'bin', 'cli.js');
     const cliHome = path.join(tmpSanitize, 'cli_home');
     fs.mkdirSync(cliHome, { recursive: true });
-    const cliEnv = { ...process.env, HOME: cliHome, USERPROFILE: cliHome, KONOHA_HOME: path.join(cliHome, '.konoha') };
+    const cliEnv: NodeJS.ProcessEnv = { ...process.env, HOME: cliHome, USERPROFILE: cliHome, KONOHA_HOME: path.join(cliHome, '.konoha') };
     delete cliEnv.KONOHA_DEBUG_ERRORS;
     try {
       const cliRun = spawnSync(process.execPath, [cliBinEntry, '--version'], { cwd: cliConsumerDir, env: cliEnv, encoding: 'utf8', timeout: 30000 });
