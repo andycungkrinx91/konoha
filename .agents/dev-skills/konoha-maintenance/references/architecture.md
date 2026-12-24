@@ -1,4 +1,4 @@
-# 🍃 Konoha System Architecture & MCP Server Specifications (v2.2.41)
+# 🍃 Konoha System Architecture & MCP Server Specifications (v2.2.42)
 
 Technical specification of the Konoha MCP Server architecture, 60 canonical tools, TypeScript runtime + `@konoha/contracts` layer model, Zero-Leakage Credential Vault, Svelte 5 / SvelteKit 3 Web Console (`apps/web/`), parallel worktree isolation, Real-Time Idle `@advisor`, and dynamic website builder invariants.
 
@@ -66,7 +66,7 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 
 ---
 
-## 🧱 TypeScript, `@konoha/contracts`, Backend Controllers & SvelteKit Web Console (`v2.2.41`)
+## 🧱 TypeScript, `@konoha/contracts`, Backend Controllers & SvelteKit Web Console (`v2.2.42`)
 
 1. **100% Pure TypeScript Core, CLI, Scripts & Tests (`src/`, `bin/`, `scripts/`, `tests/`, `packages/`, `apps/`, `dist/`):**
    - All authored source under `src/`, `bin/`, `scripts/`, `tests/`, `packages/`, and `apps/` is pure TypeScript (`.ts`, plus `.svelte` in `apps/web/`), with zero authored legacy `.js` files; Node.js `>=24` executes scripts and tests natively via type stripping, and `pnpm build:ts` emits runtime JS into `dist/src/` and `dist/bin/` (`package.json#bin.konoha = "dist/bin/cli.js"`, verified by `tests/test_tarball_package_cli.ts` and `tests/test_zero_legacy_js_guard.ts`).
@@ -74,7 +74,7 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 2. **Workspace Packages & ADR-0001/ADR-0002 Layering:**
    - Workspace packages under `packages/` are `adapters`, `contracts`, `domain`, `kernel`, `motion`, `primitives` (6 code libraries), and `skills`; app composition roots under `apps/` are `cli`, `mcp-server`, and `web`.
    - `packages/contracts/` (`@konoha/contracts`) defines pure TypeScript port interfaces (`DbPort`, `SkillIndexPort`, `TaskStorePort`, `GatePort`, `ToolRegistryPort`) with zero runtime imports (`tests/test_contracts_ports.ts`).
-   - `scripts/check_layers.ts --enforce` (`pnpm check:layers`) validates layer dependencies across `contracts`, `primitives`, `kernel`, `domain`, `adapters`, and `apps` over `.ts` sources (ignoring `import type`/`export type`; `28` cross-domain edges, `9` workspace packages / `19` workspace edges, `0` violating).
+   - `scripts/check_layers.ts --enforce` (`pnpm check:layers`) validates layer dependencies across `contracts`, `primitives`, `kernel`, `domain`, `adapters`, and `apps` over `.ts` and `.svelte` sources (ignoring `import type`/`export type`; `28` cross-domain edges, `9` workspace packages / `19` workspace edges, `533` files / `1,907` AST edges, `172` cross-package, `35` exempted, `0` violating).
    - **Active Backend HTTP Architecture:** Active HTTP/SSE/HITL implementation lives in `packages/adapters/src/http/`, with `src/web_server.ts` as the application entry/facade and controllers under `packages/adapters/src/http/web/controllers/`, bound to `127.0.0.1:1404` via `konoha ui start` or OS daemon `konoha service install` (`bin/lib/ui_service.ts`).
 3. **Svelte 5 / SvelteKit 3 Frontend (`apps/web/`):**
    - Powered by **Svelte 5** (`^5.59.2`), **SvelteKit 3** (`@sveltejs/kit` `^3.4.1`, `@sveltejs/adapter-node`), **Tailwind CSS v4**, **Vite 8**, and **Three.js** (`0.187.0`).
@@ -86,7 +86,7 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 ## 📡 Transports & Runtime Layout Rules (`~/.konoha/`)
 
 - **stdio**: Primary low-latency JSON-RPC transport (`src/file_tools_launcher.ts`, `src/file_tools_mcp.ts`) serializing only `WORKFLOW_GRAPH_TOOLS` (`['sannin']`) via `src/mcp/request_scheduler.ts`, with orphan exit via `packages/kernel/src/mcp_orphan_guard.ts`.
-- **HTTP / SSE (`127.0.0.1:1404`)**: Active HTTP/SSE/HITL implementation in `packages/adapters/src/http/` (`src/web_server.ts` facade), CSRF/Argon2id session security (`packages/kernel/src/auth.ts`), SSE `/api/v1/events`, and SvelteKit adapter-node build (`apps/web/build/`).
+- **HTTP / SSE (`127.0.0.1:1404`) & Outbound PQ TLS**: Active HTTP/SSE/HITL implementation in `packages/adapters/src/http/` (`src/web_server.ts` facade), CSRF/Argon2id + 256-bit hex session security (`packages/kernel/src/auth.ts`, `packages/kernel/src/session_token.ts` with 128-bit persisted compatibility), TLS 1.3 `X25519MLKEM768` preference across 6 outbound HTTPS/HTTP2 paths (`packages/kernel/src/tls_post_quantum.ts`, `hybrid_pq` vs `classical_fallback`), SSE `/api/v1/events`, and SvelteKit adapter-node build (`apps/web/build/`).
 - **HITL Web Picker (`127.0.0.1:1405`)**: Capability-signed Gate 1/2 HTML picker (`src/mcp/hitl_picker_server.ts`) hosted by the MCP process on `ui_port + 1` so it never squats `1404`.
 - **Database (`~/.konoha/konoha.db`)**: Built-in `node:sqlite` (`packages/kernel/src/sqlite_driver.ts`, `packages/kernel/src/db.ts`) with WAL mode, `PRAGMA user_version = 12` (`packages/kernel/src/db_schema.ts`, **56 raw / 40 declared tables**, including `vault_credentials`, `vault_policies`, `vault_audit`), and separate `~/.konoha/akatsuki-lab/lab.db` (`packages/domain/src/workflow/akatsuki/lab_db.ts`). Root `src/` paths are compatibility re-exports where retained.
 - **Runtime Mirror (`~/.konoha/`)**: `src/` is mirrored with nested directories (`mcp/`, `workflow/`, `web/`, `bridge/`, `code_intel/`). `bin/commands/doctor_runtime.ts` purges flattened invalid directories, and `bin/lib/upgrade_verify.ts` (`pruneStaleDistArtifacts`, `pruneRemovedMirrorFiles`) strips stale `dist/package.json`, `dist/mcp_tool_manifest.json`, and deleted mirror files.
@@ -95,7 +95,7 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 
 ---
 
-## 🎨 Dynamic Konoha Website Builder & Opt-In Runtime UI (`v2.2.41`)
+## 🎨 Dynamic Konoha Website Builder & Opt-In Runtime UI (`v2.2.42`)
 
 When scaffolding websites (`konoha.build_from_text` or `konoha.build_from_source`), `@jonin` composes domain-authentic layouts across **Next.js, SvelteKit, Nuxt, Angular**:
 - **Brief-Derived Design**: 9-field `design_brief` + 16 inferred domain hints; semantic CSS custom properties with WCAG AA contrast; zero hardcoded template archetypes or emojis.

@@ -11,7 +11,7 @@
       "pinned_date": "2026-11-30T04:30:50Z",
       "license": "CC-BY-4.0 (content) / MIT (code)",
       "copyright": "Copyright (c) 2026 Sachin Sharma",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "CC BY 4.0",
@@ -68,7 +68,7 @@
       "pinned_date": "2026-11-29T20:19:58Z",
       "license": "MIT",
       "copyright": "miqdadbadjuber",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "antislop",
       "required_attribution_terms": [],
       "target_paths": [
@@ -94,7 +94,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 j4flmao",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "j4flmao/agent-skills",
@@ -117,7 +117,7 @@
       "license": "CC0-1.0",
       "copyright": "frankxai",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "yamanaka-skill",
       "required_attribution_terms": [
         "frankxai/awesome-motion-design-agent-skills",
@@ -140,7 +140,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 iart.ai",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "yamanaka-skill",
       "required_attribution_terms": [
         "iart-ai/motion-design-skills",
@@ -163,7 +163,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 Szilárd Hajba",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "jonin-skill",
       "required_attribution_terms": [
         "szilu/ux-designer-skill",
@@ -186,7 +186,7 @@
       "license": "Apache-2.0 (per-skill skills/frontend-design/LICENSE.txt; repo has no root LICENSE)",
       "copyright": "Anthropic",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "jonin-skill",
       "required_attribution_terms": [
         "anthropics/skills",
@@ -212,7 +212,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 Magnus Hedemark",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "kage-skill",
       "required_attribution_terms": [
         "Magnus Hedemark",
@@ -235,7 +235,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 riekelt",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "tokubetsu-jonin-skill",
       "required_attribution_terms": [
         "riekelt/technical-writer",
@@ -258,7 +258,7 @@
       "license": "Apache-2.0 (per-skill skills/internal-comms/LICENSE.txt; repo has no root LICENSE)",
       "copyright": "Anthropic",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "tokubetsu-jonin-skill",
       "required_attribution_terms": [
         "anthropics/skills",
@@ -283,7 +283,7 @@
       "license": "MIT (declared in README.md and SKILL.md frontmatter; no root LICENSE file in repo — no further copying pending explicit LICENSE)",
       "copyright": "Vercel Engineering",
       "adoption_mode": "existing-adaptation-license-note",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "jonin-skill",
       "required_attribution_terms": [
         "vercel-labs/agent-skills",
@@ -305,7 +305,7 @@
       "license": "Apache-2.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "usestrix contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "usestrix/strix",
@@ -331,7 +331,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "BaaRai / ARTEX contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "BaaRai/ARTEX",
@@ -357,7 +357,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "KeygraphHQ / Shannon contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "KeygraphHQ/shannon",
@@ -383,7 +383,7 @@
       "license": "MIT (reference-only; zero code, prompts, or text copied)",
       "copyright": "GreyDGL / PentestGPT contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "GreyDGL/PentestGPT",
@@ -409,7 +409,7 @@
       "license": "MIT (also ships EULA.md and NOTICE; reference-only; zero code, prompts, or text copied)",
       "copyright": "vxcontrol / PentAGI contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.41",
+      "reviewed_for_version": "2.2.42",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "vxcontrol/pentagi",

@@ -1,12 +1,12 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.41**
+**Version of record: 2.2.42**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.41 |
-| Code reference | `package.json` version `2.2.41` on branch `feat/v2.2.41` (local branch build, pending release) |
-| Release | **2.2.40** — 2026-12-19. Release record: [CHANGELOG.md](../CHANGELOG.md). Includes `v2.2.40` Socket.dev remediation (zero `postinstall`/`bundleDependencies`, `js-tiktoken@1.0.21` replacing `gpt-tokenizer`, Generative UI renderer hardening, Gate 1 `PLAN.md`/routing fixes, and CI workflow hardening) plus `feat/v2.2.41` local updates (Option A single `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` root override, post-install `Next:` guidance, `upgrade.ts` `stderr` sanitizer warning, and GitHub issue #88 zero-Blender Yamanaka cleanup) |
+| Manual version | 2.2.42 |
+| Code reference | `package.json` version `2.2.42` on branch `feat/v2.2.42` (local branch build, pending release) |
+| Release | **2.2.42** — 2026-12-24. Release record: [CHANGELOG.md](../CHANGELOG.md). Includes `v2.2.42` Post-Quantum Cryptography readiness (Issue #90: TLS 1.3 `X25519MLKEM768` preference across 6 outbound HTTPS/HTTP2 paths with `hybrid_pq`/`classical_fallback` classification, 256-bit session tokens with 128-bit persisted compatibility, Vault v3 AES-256-GCM + HKDF-SHA256 verification) and autonomous pentesting Blue-Team defensive readiness skills (Issue #91: `autonomous-pentester-defense.md`, `agent-execution-surface-defense.md`, 5 full-SHA-pinned reference-only research entries, 700 verified skill files), building on `v2.2.40`–`v2.2.41` supply-chain hardening and zero-Blender Yamanaka cleanup |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
@@ -19,7 +19,7 @@ bump. Whenever a statement rests on source
 inspection rather than live execution, or when a platform constraint prevented exercising a path directly, the text names
 the exact file, line, and substitute evidence.
 
-This manual documents release 2.2.40 (with local `feat/v2.2.41` branch updates, pending release). Until a newer build is published to npm, the source/branch install path is documented in Section 2.6.
+This manual documents release 2.2.42 (local `feat/v2.2.42` branch build, pending release). Until a newer build is published to npm, the source/branch install path is documented in Section 2.6.
 Section 2.6 gives the exact commands.
 
 ## Surfaces and their legend
@@ -182,7 +182,7 @@ npm i -g konoha-mcp@latest
 konoha init
 ```
 
-When testing a release branch before npm publication (such as `feat/v2.2.41` pending release), neither registry form resolves to the unreleased version — use Section 2.6.
+When testing a release branch before npm publication (such as `feat/v2.2.42` pending release), neither registry form resolves to the unreleased version — use Section 2.6.
 
 ### 2.3 Linux (non-root)
 
@@ -242,16 +242,16 @@ What does back those platforms is the CI matrix, not this manual alone: `.github
 install, lint, sharded suite (`windows-latest`: 20 shards, `ubuntu-latest`: 10 shards, `macos-latest`: 5 shards), and fresh-install smoke step on `ubuntu-latest`, `windows-latest`, and `macos-latest` for every push, pull
 request, and manual dispatch (`workflow_dispatch`). Locally, all three environments have a verification path: Linux (`pnpm test:sandbox` / `pnpm ci:act`), Windows (`docker/windows-vm/oem/run-ci.cmd` via `scripts/windows-ci.ps1`), and macOS (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` for the clean-room container gate on Apple silicon, plus native replay on a Mac or the symlinked-`HOME` proxy on Linux; see `docs/CI.md`).
 
-### 2.6 Installing 2.2.40 from source
+### 2.6 Installing 2.2.42 from source
 
-Before the next release is published to npm, build and install `2.2.40` (from local branch `feat/v2.2.41`, pending release) from a clone:
+Before the next release is published to npm, build and install `2.2.42` (from local branch `feat/v2.2.42`, pending release) from a clone:
 
 ```bash
 git clone <repo> konoha && cd konoha
-git checkout feat/v2.2.41             # local branch, pending release
-pnpm pack                             # produces konoha-mcp-2.2.40.tgz
-npm install -g ./konoha-mcp-2.2.40.tgz
-konoha version                        # Current Version: 2.2.40
+git checkout feat/v2.2.42             # local branch, pending release
+pnpm pack                             # produces konoha-mcp-2.2.42.tgz
+npm install -g ./konoha-mcp-2.2.42.tgz
+konoha version                        # Current Version: 2.2.42
 ```
 
 `pnpm pack` uses the package's own `files` list and bundles zero third-party packages (`bundleDependencies` is empty; token counting uses standard runtime dependency `js-tiktoken@1.0.21` replacing retired `gpt-tokenizer`). `package.json` declares zero install lifecycle scripts (`preinstall`/`install`/`postinstall`) and solely the Option A root override `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` (downstream `npm`/`pnpm` consumers ignore published `overrides`); Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core/bin/reinstall_msedge_*.ps1` cleanup) runs via custom installers (`scripts/install.sh`, `scripts/install.ps1`, printing post-install `Next:` steps), `src/deploy_installer.ts`, idempotent lazy `bin/cli.ts` startup, and `bin/commands/upgrade.ts` (unconditional `stderr` failure reporting in both) across both `npm` and `pnpm` (`npm pack` fails on a pnpm-installed workspace).
@@ -1853,7 +1853,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual documents release **2.2.40** (`package.json` version on local branch `feat/v2.2.41`, pending release); prior release `konoha-mcp@2.2.38` (`v2.2.38` tag) precedes `2.2.39` and `2.2.40`. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
+This manual documents release **2.2.42** (`package.json` version on local branch `feat/v2.2.42`, pending release); prior releases `konoha-mcp@2.2.38` (`v2.2.38` tag) through `2.2.41` precede `2.2.42`. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

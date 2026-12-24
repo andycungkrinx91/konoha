@@ -10,7 +10,7 @@ tags:
   - fts5
 ---
 
-# 🍃 Konoha MCP Tools Orchestrator Skill (v2.2.41)
+# 🍃 Konoha MCP Tools Orchestrator Skill (v2.2.42)
 
 > **MANDATORY `/konoha` EXECUTION WORKFLOW (DO NOT SKIP):**
 > Whenever this skill or `/konoha <prompt>` is invoked on ANY client (Antigravity, Claude Code, Cursor, OpenCode, Command Code, Codex, Pi, OMP), execute these steps immediately in order — NEVER answer or edit code inline by skipping Sannin:

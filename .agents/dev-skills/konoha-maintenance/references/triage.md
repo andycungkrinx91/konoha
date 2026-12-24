@@ -1,4 +1,4 @@
-# Konoha Severity-Based Bug Triage Standard (v2.2.35, Issue #66)
+# Konoha Severity-Based Bug Triage Standard (v2.2.42; introduced v2.2.35, Issue #66)
 
 Every confirmed defect discovered during implementation, code review, manual QA, full regression (`tests/run_all.ts`), or cross-platform CI enters severity triage before remediation or deferral. Unclassified bug notes do not ship.
 

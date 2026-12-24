@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.41-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.41"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.42-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.42"></a>
   <a href="https://github.com/andycungkrinx91/konoha/actions/workflows/cross-platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/andycungkrinx91/konoha/cross-platform.yml?branch=master&label=cross-platform%20CI&style=for-the-badge&logo=githubactions&logoColor=white" alt="Cross-platform CI on master"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License: MIT"></a>
   <a href="docs/SETUP-CLI.md"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2024.0.0-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js >= 24.0.0"></a>
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.41%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
+  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.42%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
   <a href="https://socket.dev/npm/package/konoha-mcp"><img src="https://img.shields.io/badge/Socket%20score-82%20(license%2070)-blue?style=for-the-badge&logo=socketdotio&logoColor=white" alt="Socket score 82, license category 70"></a>
   <a href="docs/QA-AUTOMATION.md"><img src="https://img.shields.io/badge/QA-Playwright%20E2E-10b981?style=for-the-badge&logo=vitest&logoColor=white" alt="QA automation"></a>
   <a href="docs/TELEGRAM_INTEGRATION_GUIDE.md"><img src="https://img.shields.io/badge/Telegram-Dual--Mode%20Remote-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram remote"></a>
@@ -69,7 +69,7 @@ Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/archit
 
 **Prerequisites.** Node.js `>= 24.0.0` (`node:sqlite` with FTS5 is required; `bin/cli.ts` exits before loading modules on older runtimes). One MCP-capable coding client. Docker is optional: the 3-OS CI sandbox and the Red-Team lab use it, and no part of the QA or frontend path does.
 
-> **Which version installs?** Release 2.2.40 (tag `v2.2.40`) removed `scripts.postinstall`, `bundleDependencies`, and `gpt-tokenizer@4.1.0` (replaced by `js-tiktoken@1.0.21`), hardened generative UI escaping and URL allowlisting, and kept automatic `playwright-core` `.ps1` sanitization across installers, `konoha init`, `konoha upgrade`, and first CLI invocation. Local branch `feat/v2.2.41` (pending release, not yet published on npm) restores a single root `globalthis` override (`npm:@socketregistry/globalthis@1.0.9`), adds post-install `Next:` guidance and `upgrade.ts` `stderr` warnings, and removes retired Blender instructions from active Yamanaka docs and templates. While [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record, `konoha upgrade --yes` resolves `konoha-mcp@latest`.
+> **Which version installs?** Release 2.2.40 (tag `v2.2.40`) removed `scripts.postinstall`, `bundleDependencies`, and `gpt-tokenizer@4.1.0` (replaced by `js-tiktoken@1.0.21`), hardened generative UI escaping and URL allowlisting, and kept automatic `playwright-core` `.ps1` sanitization across installers, `konoha init`, `konoha upgrade`, and first CLI invocation; `v2.2.41` restored a single root `globalthis` override (`npm:@socketregistry/globalthis@1.0.9`), added post-install `Next:` guidance and `upgrade.ts` `stderr` warnings, and removed retired Blender instructions from active Yamanaka docs and templates. Local branch `feat/v2.2.42` (pending release, not yet published on npm) adds Post-Quantum Cryptography readiness (Issue #90: TLS 1.3 `X25519MLKEM768` preference across 6 outbound HTTPS/HTTP2 paths, 256-bit session tokens with 128-bit persisted compatibility, Vault v3 verification) and defensive-only Blue Team skills against autonomous pentesting frameworks (Issue #91: 700 verified skill files, 16 tracked upstream manifest entries). While [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record, `konoha upgrade --yes` resolves `konoha-mcp@latest`.
 
 | Mode | Command | Notes |
 |:---|:---|:---|

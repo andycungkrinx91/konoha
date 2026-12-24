@@ -1,3 +1,22 @@
+## [2.2.42] - 2026-12-24
+
+### Security
+
+- **Post-Quantum Cryptography readiness for TLS, session tokens, and Credential Vault (Fixes #90) (`packages/kernel/src/tls_post_quantum.ts`, `packages/kernel/src/session_token.ts`, `packages/kernel/src/network_guard.ts`, `packages/kernel/src/webhook_manager.ts`, `packages/kernel/src/index.ts`, `packages/kernel/src/kernel_modules.ts`, `packages/domain/src/vault/http_injector.ts`, `packages/adapters/src/bridge/request_retry.ts`, `packages/adapters/src/bridge/sidecar/rpc.ts`, `packages/adapters/src/http/web/controllers/common.ts`, `src/skill_manager.ts`, `tests/test_post_quantum_readiness.ts`, `docs/SECURITY.md`, `docs/VAULT-GUIDE.md`)**:
+  - Added `packages/kernel/src/tls_post_quantum.ts` preferring TLS 1.3 hybrid post-quantum key exchange (`X25519MLKEM768` with classical fallback `X25519:P-256:P-384`) across 6 Konoha-managed outbound HTTPS/HTTP2 paths (`network_guard.ts`, `webhook_manager.ts`, `vault/http_injector.ts`, `bridge/request_retry.ts`, `bridge/sidecar/rpc.ts`, `skill_manager.ts`), with explicit runtime probing and honest `hybrid_pq` vs `classical_fallback` classification (never misreporting classical fallback as hybrid PQ).
+  - Upgraded Web UI session token generation in `packages/kernel/src/session_token.ts` and `controllers/common.ts` from 128-bit (`16` bytes / `32` hex chars) to 256-bit (`32` bytes / `64` hex chars) entropy while preserving backward compatibility for persisted 128-bit hex tokens.
+  - Verified Credential Vault v3 (`AES-256-GCM` + `HKDF-SHA256`, symmetric 256-bit Grover margin) stability with zero schema/wire breakage and documented FIPS 203/204/205 posture in `docs/SECURITY.md` and `docs/VAULT-GUIDE.md`.
+  - Added `tests/test_post_quantum_readiness.ts` covering TLS curve selection, fallback classification, 256-bit session token generation + 128-bit persisted compatibility, and Vault v3 round-trip integrity.
+
+- **Defensive readiness against autonomous pentesting frameworks (Fixes #91) (`src/templates/skills/akatsuki-skill/`, `scripts/upstream_skills_manifest.json`, `docs/SKILL-LANGUAGE-POLICY.md`, `README.md`, `tests/test_skill_language_policy.ts`)**:
+  - Added defensive-only Blue Team references under `src/templates/skills/akatsuki-skill/references/blue-team/`: `autonomous-pentester-defense.md` (controls, detection, and hardening against autonomous agentic pentesting attack chains) and `agent-execution-surface-defense.md` (defending MCP/agentic execution surfaces, tool boundaries, and runtime sandboxes), and extended `config-hardening.md` and `blue-team-operations.md`.
+  - Recorded 5 full-SHA-pinned `reference-only` research entries in `scripts/upstream_skills_manifest.json` (`usestrix/strix`, `BaaRai/ARTEX`, `KeygraphHQ/shannon`, `GreyDGL/PentestGPT`, `vxcontrol/pentagi`; zero upstream code, prompts, or text copied; AGPL-3.0 repositories strictly unbundled/unadapted), bringing the verified skill corpus to `700` files (`16` tracked upstream manifest entries).
+
+### Changed
+
+- **Version bump (`2.2.41` -> `2.2.42`) & full docs/assets/skills synchronization**:
+  - Updated all `27` managed targets, discovered `.md`/`.drawio` claims, `scripts/upstream_skills_manifest.json` (`16` entries at `reviewed_for_version: "2.2.42"`), `docs/MANUAL.md`, `docs/MANUAL.pdf`, `docs/benchmarks/konoha-goals-benchmark.json`, `docs/BENCHMARK.md`, `.agents/dev-skills/konoha-maintenance/**`, synced shipped skills, and version-stamped WebP assets to `v2.2.42`.
+
 ## [2.2.41] - 2026-12-19
 
 ### Security
