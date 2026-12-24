@@ -7,6 +7,7 @@ import * as dns from 'node:dns';
 import * as http from 'node:http';
 import * as https from 'node:https';
 import * as net from 'node:net';
+import { getPreferredTlsEcdhCurve } from './tls_post_quantum.js';
 
 export const MAX_HTTP_RESPONSE_BYTES = 2 * 1024 * 1024;
 export const MAX_SSRF_REDIRECT_HOPS = 3;
@@ -305,17 +306,17 @@ function _singleSafeRequest(
       reject(err);
     };
 
-    const req = transport.request(
-      {
-        hostname: normalizeHostname(urlObj.hostname),
-        port: urlObj.port || (isHttps ? 443 : 80),
-        path: `${urlObj.pathname || '/'}${urlObj.search || ''}`,
-        method: 'GET',
-        headers: opts.headers,
-        timeout: opts.timeoutMs,
-        lookup: safeLookup as http.RequestOptions['lookup']
-      },
-      (res) => {
+    const reqOpts: https.RequestOptions = {
+      hostname: normalizeHostname(urlObj.hostname),
+      port: urlObj.port || (isHttps ? 443 : 80),
+      path: `${urlObj.pathname || '/'}${urlObj.search || ''}`,
+      method: 'GET',
+      headers: opts.headers,
+      timeout: opts.timeoutMs,
+      lookup: safeLookup as http.RequestOptions['lookup'],
+      ...(isHttps ? { ecdhCurve: getPreferredTlsEcdhCurve() } : {})
+    };
+    const req = transport.request(reqOpts, (res) => {
         const status = res.statusCode ?? 0;
         if (status >= 300 && status < 400) {
           res.resume();

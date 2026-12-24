@@ -6,6 +6,7 @@ import * as auth from './auth.js';
 import * as authRateLimit from './auth_rate_limit.js';
 import * as sessionToken from './session_token.js';
 import * as networkGuard from './network_guard.js';
+import * as tlsPostQuantum from './tls_post_quantum.js';
 import * as mcpOrphanGuard from './mcp_orphan_guard.js';
 import * as dbAgents from './db_agents.js';
 import * as dbRecoverySalvage from './db_recovery_salvage.js';
@@ -48,6 +49,7 @@ export {
   authRateLimit,
   sessionToken,
   networkGuard,
+  tlsPostQuantum,
   mcpOrphanGuard,
   dbAgents,
   dbBridges,
@@ -95,6 +97,14 @@ export type {
 } from './auth.js';
 export type { RateLimitVerdict } from './auth_rate_limit.js';
 export type { IpClassification, SafeUrlValidation, ValidateUrlOptions } from './network_guard.js';
+export type {
+  TlsKeyExchangeClass,
+  EphemeralKeyInfoLike,
+  TlsKeyExchangeClassification,
+  TlsSocketLike,
+  TlsSocketKeyExchangeInspection,
+  RuntimeTlsPqCapabilities
+} from './tls_post_quantum.js';
 export type { StdioGuardOptions, DaemonGuardOptions } from './mcp_orphan_guard.js';
 export type { AgentDbRecord } from './db_agents.js';
 export type {

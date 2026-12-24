@@ -382,3 +382,48 @@ Konoha isolates operational credentials from AI coding agents, chat transcripts,
 
 See [VAULT-GUIDE.md](VAULT-GUIDE.md) for operator setup, CLI flags, MCP parameters, and external DevOps tool recipes (`terraform`, `kubectl`, `helm`, `aws`, `ssh`, `gh`, `docker`, `curl`).
 
+---
+
+## 17. Post-Quantum Cryptography Readiness (Issue #90)
+
+Konoha targets pragmatic harvest-now-decrypt-later (HNDL) mitigation across existing transport, session-token, and at-rest vault primitives on Node.js `>=24.0.0` without introducing breaking storage migrations or speculative asymmetric subsystems.
+
+### 17.1 TLS/HTTPS Inventory & Termination Boundaries
+
+| Surface | Modules | TLS / PQ Behavior |
+|---|---|---|
+| **Konoha-managed outbound `node:https` & `node:http2`** | `packages/kernel/src/network_guard.ts`, `packages/kernel/src/webhook_manager.ts`, `packages/adapters/src/bridge/request_retry.ts`, `packages/adapters/src/bridge/sidecar/rpc.ts`, `packages/domain/src/vault/http_injector.ts`, `src/skill_manager.ts` | Explicitly sets `ecdhCurve` via `getPreferredTlsEcdhCurve()` (`packages/kernel/src/tls_post_quantum.ts`): prefers `X25519MLKEM768:X25519:prime256v1:secp384r1` when supported by OpenSSL, falling back cleanly to `X25519:prime256v1:secp384r1` on runtimes without `X25519MLKEM768`. |
+| **Outbound Node.js built-in `fetch` (Undici)** | `packages/adapters/src/telegram/{notifier,poller}.ts`, `packages/adapters/src/bridge/handlers/models.ts`, `packages/adapters/src/bridge/sidecar/raw.ts`, `packages/domain/src/cyber_pack.ts`, `src/image_search.ts`, `src/mcp/web_search_engines.ts`, `src/mcp/three_asset/model_router_chat.ts`, `bin/lib/upgrade_registry.ts`, `bin/commands/bridge.ts` | Uses Node.js default `node:tls` (`tls.DEFAULT_ECDH_CURVE = "auto"`), which prefers `X25519MLKEM768` on Node.js 24.x / OpenSSL 3.5+ and falls back to classical ECDHE when the remote server does not advertise hybrid PQ groups. |
+| **Local loopback HTTP listeners (external TLS termination)** | Web UI (`packages/adapters/src/http/web_server.ts`, `127.0.0.1:1404`), HITL picker (`src/mcp/hitl_picker_server.ts`), local LLM proxy gateway & bridges (`packages/adapters/src/bridge/{gateway,server,manager}.ts`, `127.0.0.1:19999`), Threlte video server (`src/mcp/three_asset/threlte_video_server.ts`) | Bind strictly to loopback HTTP (`127.0.0.1`) and do not terminate TLS directly. Operators placing a reverse proxy in front of local listeners rely on that external proxy for TLS 1.3 hybrid PQ termination. |
+| **External brokered subprocesses** | Vault subprocess injectors (`ssh`, `curl`, `kubectl`, `helm`, `aws`, `gh`, `docker`, `psql`, `mysql`) | Transport security is governed by the host binary's own TLS/OpenSSH build rather than Node.js. |
+
+### 17.2 Verified Runtime Negotiation & Fallback Classification
+
+`packages/kernel/src/tls_post_quantum.ts` provides `probeRuntimeTlsPqCapabilities()`, `buildPostQuantumTlsClientOptions()`, `classifyTlsKeyExchange()`, and `inspectTlsSocketKeyExchange()`.
+
+- **Verified runtime result (`tests/test_post_quantum_readiness.ts`)**:
+  - Runtime: **Node.js `v24.22.2`** with bundled **OpenSSL `3.5.9`** (`tls.DEFAULT_ECDH_CURVE = "auto"`, `tls.DEFAULT_MIN_VERSION = "TLSv1.2"`, `tls.DEFAULT_MAX_VERSION = "TLSv1.3"`).
+  - Controlled local TLS 1.3 `https` and `http2` servers supporting `X25519MLKEM768`: negotiated `TLSv1.3`, cipher `TLS_AES_256_GCM_SHA384`, `ephemeralKeyInfo = { type: "TLSGroup", name: "X25519MLKEM768" }`, classified as `hybrid_pq` (`isPostQuantumProtected: true`).
+  - Controlled local classical-only TLS 1.3 servers (`X25519` and `prime256v1`) and TLS 1.2 server (`prime256v1`): negotiated cleanly without breaking fallback, classified as `classical_fallback` (`isPostQuantumProtected: false`).
+- **No false PQ claims**: `classifyTlsKeyExchange()` and `inspectTlsSocketKeyExchange()` classify classical groups (`X25519`, `prime256v1`, `secp384r1`, `X448`, `DH`) as `classical_fallback` and non-TLS 1.3 connections as non-PQ (`isPostQuantumProtected: false`).
+
+### 17.3 Session Token Entropy Upgrade (`packages/kernel/src/session_token.ts`)
+
+- `generateSessionToken()` generates **32 random bytes (256-bit, 64 lowercase hex characters)** (`SESSION_TOKEN_BYTES = 32`), upgraded from 16 bytes (128-bit, 32 hex chars) to preserve a 128-bit security margin against Grover's search.
+- **Backward compatibility**: Already-persisted 128-bit (32-char) tokens stored in `~/.konoha/web_token` continue to be accepted by `readSessionToken()`, `readPersistedTokenAgeMs()`, `packages/adapters/src/http/web/api_auth.ts`, and `packages/adapters/src/http/web/controllers/common.ts` (all using length-checked `crypto.timingSafeEqual`) until normal rotation issues a 256-bit token.
+
+### 17.4 Vault v3 Symmetric Cryptography (`packages/kernel/src/crypto_vault_v3.ts`)
+
+- Vault v3 retains the `enc:v3:<16B-salt-hex>:<12B-iv-hex>:<16B-tag-hex>:<ciphertext-hex>` envelope with 100% backward compatibility and zero data migration.
+- Secrets use 256-bit master keys (`KEY_LENGTH = 32`), per-secret HKDF-SHA256 subkey derivation, AES-256-GCM authenticated encryption, and canonical AAD binding (`konoha-vault-v3|cred=<name>|kind=<kind>|ver=<ver>`), providing ~128-bit post-quantum symmetric security margin under Grover's algorithm.
+
+### 17.5 Application-Level PQ Algorithms (FIPS 203 / 204 / 205) & Remaining Limitations
+
+- **Application-level audit**: A full repository audit across `packages/`, `src/`, `apps/`, and `bin/` confirmed that Konoha has no existing application-level asymmetric key-exchange or digital signature features (`createSign`, `createVerify`, `generateKeyPair`, `publicEncrypt`, `privateDecrypt`, `diffieHellman`, or asymmetric JWTs are absent from runtime code; capabilities and verifiers use symmetric HMAC-SHA256, AES-256-GCM, scrypt, and Argon2id). Adopting ML-KEM (FIPS 203), ML-DSA (FIPS 204), or SLH-DSA (FIPS 205) at the application layer is therefore deferred until a concrete feature requires asymmetric cryptography (such as signed artifact/skill verification). Node.js `v24.22.2` / OpenSSL `3.5.9` natively exposes `ml-kem-768`, `ml-dsa-65`, and `slh-dsa-sha2-128s` via `node:crypto` when future features require them.
+- **Remaining limitations**:
+  1. Remote peer support is required for hybrid-PQ key exchange; servers advertising only classical curves fall back to `classical_fallback`.
+  2. Public-web TLS server authentication continues to rely on classical X.509 certificate chains (RSA/ECDSA) until CA ecosystems deploy post-quantum certificates; hybrid key exchange specifically protects confidentiality against HNDL interception.
+  3. Brokered external CLI binaries (`ssh`, `curl`, `kubectl`, `psql`, `mysql`, `gh`, `docker`) rely on host-installed cryptographic libraries.
+- **Related work**: Defensive autonomous-pentester readiness is tracked separately in GitHub Issue #91 and is outside the scope of this cryptographic readiness baseline.
+
+

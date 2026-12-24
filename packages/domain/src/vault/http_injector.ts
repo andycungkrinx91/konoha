@@ -15,7 +15,7 @@ import type {
   VaultTokenPayload,
   VaultUsernamePasswordPayload
 } from '@konoha/contracts';
-import { swallow } from '@konoha/kernel';
+import { getPreferredTlsEcdhCurve, swallow } from '@konoha/kernel';
 import { validateHttpTargetUrl } from './ssrf.js';
 import type { DnsLookupFn } from './ssrf.js';
 
@@ -261,7 +261,12 @@ function executePinnedNodeRequest(
         lookup,
         agent: false,
         signal,
-        ...(targetUrl.protocol === 'https:' ? { servername: targetUrl.hostname.replace(/^\[|\]$/g, '') } : {})
+        ...(targetUrl.protocol === 'https:'
+          ? {
+              servername: targetUrl.hostname.replace(/^\[|\]$/g, ''),
+              ecdhCurve: getPreferredTlsEcdhCurve()
+            }
+          : {})
       },
       (res) => {
         const status = res.statusCode ?? 0;

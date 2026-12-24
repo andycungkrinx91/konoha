@@ -15,6 +15,7 @@
 import * as http from 'node:http';
 import * as https from 'node:https';
 import type { Readable } from 'node:stream';
+import { getPreferredTlsEcdhCurve } from '@konoha/kernel';
 import { httpAgent } from './gateway_router';
 
 const MAX_ATTEMPTS = 3;
@@ -327,7 +328,7 @@ function buildRequestOptions(
   url: string,
   headers: http.OutgoingHttpHeaders,
   agent?: http.Agent
-): { secure: boolean; options: http.RequestOptions } {
+): { secure: boolean; options: https.RequestOptions } {
   const parsed = new URL(url);
   const secure = parsed.protocol === 'https:';
   return {
@@ -338,7 +339,8 @@ function buildRequestOptions(
       path: `${parsed.pathname}${parsed.search}`,
       method: 'POST',
       headers,
-      agent: agent || (secure ? undefined : httpAgent)
+      agent: agent || (secure ? undefined : httpAgent),
+      ...(secure ? { ecdhCurve: getPreferredTlsEcdhCurve() } : {})
     }
   };
 }

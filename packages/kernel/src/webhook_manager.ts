@@ -15,6 +15,7 @@ import { URL } from 'url';
 import dbModule = require('./db.js');
 import vault = require('./crypto_vault.js');
 import networkGuard = require('./network_guard.js');
+import tlsPostQuantum = require('./tls_post_quantum.js');
 import type Database = require('./sqlite_driver.js');
 import { resolveKernelRepoRoot } from './host_module_loader.js';
 
@@ -404,7 +405,8 @@ function sendWebhookPayload(webhook: WebhookRecord, payload: unknown): Promise<W
         lookup: networkGuard.createSsrfSafeLookup({
           allowPrivate: process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS === '1',
           errorPrefix: 'Blocked webhook target: '
-        }) as http.RequestOptions['lookup']
+        }) as http.RequestOptions['lookup'],
+        ...(isHttps ? { ecdhCurve: tlsPostQuantum.getPreferredTlsEcdhCurve() } : {})
       };
 
       const req = transport.request(reqOpts, (res) => _handleWebhookResponse(res, webhook.id, resolve));
