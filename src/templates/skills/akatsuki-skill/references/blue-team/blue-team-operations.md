@@ -12,7 +12,7 @@ Use this reference for non-invasive defensive assessments, security architecture
 1. **Read-first, non-destructive default**: Inspect source code, manifests, lockfiles, IaC templates, logs, and exported configs without mutating targets or transmitting data to external endpoints.
 2. **No embedded collector scripts**: Gather telemetry only through approved local tools, repository reads, or operator-provided exports. Never embed external download-and-execute commands or unapproved network collectors.
 3. **Escalation boundary**: If validation requires active probing or exploit reproduction, stop Blue Mode and escalate to authorized Red Mode inside isolated `akatsuki-lab` with explicit written RoE.
-4. **Epistemic discipline**: Every finding must keep four evidence classes strictly separated (see Section 9).
+4. **Epistemic discipline**: Every finding must keep five evidence classes strictly separated (see Section 10). For autonomous-pentester readiness, multi-signal burst detections, and 8-boundary agent containment, pair this guide with `akatsuki-skill/blue-team/autonomous-pentester-defense` and `akatsuki-skill/blue-team/agent-execution-surface-defense`.
 
 ## 2. Defensive Posture & Attack-Surface Inventory
 
@@ -147,14 +147,15 @@ Review CI/CD and AI-agent automation pipelines as privileged execution boundarie
 
 ## 10. Evidence Classification & Reporting Template
 
-Never blur facts, assumptions, and automated hits. Place every statement in one explicit bucket:
+Never blur facts, assumptions, automated scanner hits, and autonomous-agent PoCs. Place every statement in one explicit bucket (aligned with `akatsuki-skill/blue-team/autonomous-pentester-defense`):
 
 | Evidence Class | Definition | Allowed Claim Strength |
 |---|---|---|
-| **Observed Evidence** | Directly verified in code, config, lockfile, log, or reproducible command output with file/line/timestamp | Fact ("verified present/absent in X at Y") |
-| **Scanner Output** | Raw finding emitted by SAST/SCA/container/IaC/SIEM tool prior to manual reachability verification | Candidate ("flagged by tool vX; triage status: ...") |
-| **Inferred Risk** | Analytical judgment linking observed evidence to a realistic failure path or threat scenario | Conditional ("if condition A holds, impact B follows") |
-| **Unknowns / Coverage Limits** | Uninspected services, missing logs, truncated results, unavailable feeds, or unverified runtime state | Explicit gap ("not assessed; cannot claim clean") |
+| **Tool-Generated Claim / PoC** | Raw finding emitted by SAST/SCA/container/IaC/SIEM tools or an autonomous pentesting agent's narrative/PoC script prior to independent verification | Candidate only ("flagged/claimed by tool vX; unverified") |
+| **Observed Telemetry** | Directly verified in code, config, lockfile, UTC log, or reproducible command output with file/line/correlation ID | Fact ("verified present/absent in X at UTC T") |
+| **Verified Application Defect** | Independently reproduced root-cause flaw in source code, authorization, or deployment config backed by observed evidence | Confirmed defect ("reproduced flaw Z in file:line") |
+| **Confirmed Exploitation** | Corroborated unauthorized state change, privilege escalation, or data access in target telemetry (or primary CISA KEV active-exploitation proof) | Confirmed incident ("verified unauthorized impact via E-*") |
+| **Unknowns / Coverage Limits** | Uninspected services, missing log layers, truncated results, unavailable feeds, or unverified runtime state | Explicit gap ("not assessed; cannot claim clean") |
 
 ### Report Format
 ```markdown
@@ -163,14 +164,17 @@ Never blur facts, assumptions, and automated hits. Place every statement in one 
 - Assessment Mode: Blue Mode (non-invasive, read-first)
 - Tools & Feed Timestamps: <tool name, version, ruleset date, exit code>
 
-### Observed Evidence
-- [E-1] <file:line or log ref> — <exact verified fact>
+### Tool-Generated Claims / PoCs (Pre-Triage / Triaged)
+- [C-1] <tool/agent/rule/CVE> — disposition: `true_positive` | `false_positive` | `needs_verification` — <rationale>
 
-### Scanner Output (Pre-Triage / Triaged)
-- [S-1] <tool/rule/CVE> — disposition: `true_positive` | `false_positive` | `needs_verification` — <rationale>
+### Observed Telemetry
+- [E-1] <file:line or UTC log + correlation ID> — <exact verified fact>
 
-### Inferred Risk & ATT&CK Mapping
-- [R-1] Severity: <Critical|High|Medium|Low> | Confidence: <high|medium|low> | ATT&CK: <ID or unmapped> — <linked E-*/S-*> — <impact + prerequisites>
+### Verified Application Defects & ATT&CK Mapping
+- [D-1] Severity: <Critical|High|Medium|Low> | Confidence: <high|medium|low> | ATT&CK: <ID or unmapped> — <linked E-*/C-*> — <root cause + prerequisites>
+
+### Confirmed Exploitation (If Any)
+- [X-1] <corroborated unauthorized impact + telemetry refs, or "None observed">
 
 ### Unknowns & Coverage Limits
 - [U-1] <component/feed/log/path not covered and exact reason>
@@ -183,4 +187,4 @@ Never blur facts, assumptions, and automated hits. Place every statement in one 
 
 ## Attribution & Provenance
 
-This document is an original Konoha-authored defensive operations synthesis. Structural and operational coverage concepts were referenced from `j4flmao/agent-skills` at commit `bee4cfce58544ee4cb602cd12a4be61ee8956886` (MIT License, Copyright (c) 2026 j4flmao). Zero upstream network collector scripts or executable payloads were imported.
+This document is an original Konoha-authored defensive operations synthesis. Structural and operational coverage concepts were referenced from `j4flmao/agent-skills` at commit `bee4cfce58544ee4cb602cd12a4be61ee8956886` (MIT License, Copyright (c) 2026 j4flmao). Zero upstream network collector scripts or executable payloads were imported. Related defensive references: `akatsuki-skill/blue-team/autonomous-pentester-defense`, `akatsuki-skill/blue-team/agent-execution-surface-defense`, and `akatsuki-skill/blue-team/config-hardening`.
