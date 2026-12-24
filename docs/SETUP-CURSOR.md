@@ -1,8 +1,8 @@
 # Cursor IDE & Cursor CLI Setup Guide
 
-Konoha **v2.2.41** supports **Cursor IDE** and **Cursor CLI** alongside Antigravity, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP. The same `konoha` + `aislop` MCP stack and nine ninja subagents work across all environments.
+Konoha **v2.2.42** supports **Cursor IDE** and **Cursor CLI** alongside Antigravity, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP. The same `konoha` + `aislop` MCP stack and nine ninja subagents work across all environments.
 
-## RTK (Rust Token Killer) — Token-Optimized Shell
+## RTK (Rust Token Killer): Token-Optimized Shell
 
 If you have [`rtk`](https://github.com/rtk-ai/rtk) installed on your system (`cargo install --git https://github.com/rtk-ai/rtk`), Konoha will automatically deploy an RTK rule to `~/.cursor/rules/rtk.mdc` on `konoha init`. This rule instructs the agent to prefix all shell commands with `rtk` to minimize token consumption:
 
@@ -19,7 +19,7 @@ Meta commands like `rtk gain` show token savings, and `rtk discover` finds misse
 
 - **Cursor IDE** or **Cursor CLI** installed
 - **Node.js** ≥ 24.0.0 (via nvm, Homebrew, or system package; uses built-in `node:sqlite` with FTS5, zero external native compilation)
-- Agent skills in `~/.agents/skills/` (with `SKILL.md` files) — `~/.agents/skills/` is the canonical local skill source indexed in SQLite; `konoha init` also synchronizes Konoha-owned skill files across global client skill directories including `~/.cursor/skills/`.
+- Agent skills in `~/.agents/skills/` (with `SKILL.md` files). This directory is the canonical local skill source indexed in SQLite; `konoha init` also synchronizes Konoha-owned skill files across global client skill directories including `~/.cursor/skills/`.
 
 ### Cross-Platform Notes
 
@@ -34,7 +34,7 @@ Status: **Linux x64 and Windows 11 x64 (`docker/windows-vm`) verified at 2.2.32*
 
 ## Step 1: Install Konoha (Auto-Setup)
 
-Three modes — pick one:
+Three modes (pick one):
 
 ```bash
 # Persistent global install (allowlist transitive embedding scripts for npm 11+), then wire Cursor:
@@ -59,7 +59,7 @@ Konoha will auto-configure Cursor if it is detected (`~/.cursor/` or `cursor` bi
 | `~/.agents/skills/` | Canonical agent skill source indexed and served through Konoha FTS5 (`~/.cursor/skills/` receives ownership-aware Konoha skill sync via `packages/domain/src/global_skill_sync.ts`) |
 | `~/.cursor/hooks.json` | `sessionStart` → `cursor_bootstrap.js` (fail-open) |
 | `~/.cursor/cli-config.json` | MCP allowlist for Cursor CLI |
-| `~/.cursor/rules/rtk.mdc` | **RTK (Rust Token Killer) rule** — deployed automatically when `rtk` binary is on PATH |
+| `~/.cursor/rules/rtk.mdc` | **RTK (Rust Token Killer) rule**: deployed automatically when `rtk` binary is on PATH |
 | `~/.cursor/rules/konoha.mdc` | Global main-agent Konoha + RTK contract and delegation rules |
 | `~/.cursor/agents/` | Global subagent definitions managed safely with ownership checks |
 | `~/.cursor/aislop/` | Per-harness global `config.yml` and `.aislopignore` loaded by `aislop` without modifying project trees |
@@ -86,7 +86,7 @@ Close and reopen Cursor (or start a new agent session) so MCP servers reload.
 
 1. **Orchestrator** (main agent) reads `~/.cursor/rules/konoha.mdc`.
 2. **Skills first**: Call `konoha.find_skill`.
-3. **Code context**: Call `konoha.code_search` / `code_symbol` / `code_impact` for project code — **not** Cursor `Grep`, `Glob`, or `SemanticSearch`.
+3. **Code context**: Call `konoha.code_search` / `code_symbol` / `code_impact` for project code, **not** Cursor `Grep`, `Glob`, or `SemanticSearch`.
 4. **Delegate** via structured MCP tools served by `konoha` (for example, `jonin` or `anbu`) with task context and Taste-Skill dials. Use `task_dir` only for legacy fallback hosts.
 5. **Skills from MCP**: Konoha keeps `~/.agents/skills/` as the canonical source, indexes it in SQLite, and synchronizes Konoha-owned skill files into global harness directories including `~/.cursor/skills/`. Cursor agents still load skill **content** on demand via `konoha` MCP (`find_skill` / `get_skill`) rather than dumping whole files into prompts.
 
@@ -100,7 +100,7 @@ When Konoha is installed, the in-process **SQLite FTS5 code index is the default
 | Shell `grep`, `rg`, `find` | `konoha.code_search` with `root` = absolute project path |
 | Antigravity built-in grep/glob | `konoha.code_search` |
 
-`konoha` remains for skill lookup and file reads — never use `code_search` for the wrong purpose. When the index reports `degraded: true`, `rg` is allowed once. Fallback only.
+`konoha` remains for skill lookup and file reads; never use `code_search` for the wrong purpose. When the index reports `degraded: true`, `rg` is allowed once. Fallback only.
 
 ### Token-efficient file reads (`konoha`)
 
@@ -117,14 +117,14 @@ After `code_search` locates targets, use **konoha** MCP for precise, capped file
 
 ### Subagent models
 
-All subagents run on `Claude Sonnet 4.6 (Thinking)`. Cursor Free users are unaffected — no manual model selection is required.
+All subagents run on `Claude Sonnet 4.6 (Thinking)`. Cursor Free users are unaffected, and no manual model selection is required.
 
 ## Agent Call Statistics (`konoha agent status`)
 
 When MCP tools omit the `agent` parameter, `detect_active_agent()` resolves identity from:
 
-- **Cursor**: `~/.cursor/projects/*/agent-transcripts/*/*.jsonl` — `Task` `subagent_type`, subagent `[Agent] active` text logs, or `[Konoha] orchestrator active`.
-- **Antigravity**: `~/.gemini/antigravity-ide/brain` and `antigravity-cli/brain` — recent `PLANNER_RESPONSE` transcripts (session `prompt.md` belongs to the IDE, never Konoha IPC). With `ANTIGRAVITY_CONVERSATION_ID` set, scans stay scoped to the active session folder (Cursor projects excluded), avoiding cross-session telemetry leaks. Isolation holds.
+- **Cursor**: `~/.cursor/projects/*/agent-transcripts/*/*.jsonl` (`Task` `subagent_type`, subagent `[Agent] active` text logs, or `[Konoha] orchestrator active`).
+- **Antigravity**: `~/.gemini/antigravity-ide/brain` and `antigravity-cli/brain` (recent `PLANNER_RESPONSE` transcripts; session `prompt.md` belongs to the IDE, never Konoha IPC). With `ANTIGRAVITY_CONVERSATION_ID` set, scans stay scoped to the active session folder (Cursor projects excluded), avoiding cross-session telemetry leaks. Isolation holds.
 
 Recent Cursor sessions are preferred over stale Antigravity brain folders so counters stay accurate in multi-client setups.
 
@@ -180,7 +180,7 @@ Run `konoha doctor --yes` to repair missing permissions.
 
 ### Dual-platform / multi-client (Antigravity + Cursor + others)
 
-Konoha supports all configured stacks simultaneously. Agent detection uses transcript activity time — never session-file touch time — so active Cursor sessions are not masked by Antigravity orchestrator updates.
+Konoha supports all configured stacks simultaneously. Agent detection uses transcript activity time rather than session-file touch time, so active Cursor sessions are not masked by Antigravity orchestrator updates.
 
 See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for shared issues (database, FTS5, MCP).
 

@@ -2,7 +2,7 @@
 
 The **Konoha Web Configuration UI** is a local browser-based management dashboard for Konoha, powered by **SvelteKit 3** (`@sveltejs/kit` `^3.4.1` + `@sveltejs/adapter-node` `^6.0.6`), **Svelte 5** (`^5.59.2`), **Vite 8/Rolldown** (`^8.4.0`), and **Tailwind CSS v4** (`^4.3.5`), served directly by an embedded lightweight Node.js API server.
 
-It provides a modern visual interface for configuration and monitoring tasks that otherwise require interactive terminal wizards (`konoha bridge create`, `konoha agent skill`, `konoha savings`, `konoha doctor`, etc.), **without adding any new business logic** — the UI is a thin visual layer over the exact same functions the CLI and SQLite database already use.
+It provides a modern visual interface for configuration and monitoring tasks that otherwise require interactive terminal wizards (`konoha bridge create`, `konoha agent skill`, `konoha savings`, `konoha doctor`, etc.), **without adding any new business logic**: the UI is a thin visual layer over the exact same functions the CLI and SQLite database already use.
 
 <p align="center">
   <img src="../assets/demo-web.webp" alt="Konoha SvelteKit 3 Web Configuration UI Demo" width="100%">
@@ -78,7 +78,7 @@ konoha ui start
 ### Security & Authentication Hardening
 - **Localhost Bound**: The server binds strictly to `127.0.0.1` by default.
 - **Argon2id Password Encryption**: Passwords are encrypted server-side using Argon2id (`$argon2id$v=19$m=65536,p=4,t=3$...`) for maximum resistance to offline cracking, with timing-safe comparison and backward compatibility for existing salted scrypt hashes. Plaintext passwords are never stored or logged, and password arguments are passed via stdin rather than argv to prevent process inspection leaks.
-- **Bootstrap Password Gating**: On first run `packages/kernel/src/auth.ts` provisions the bootstrap credential `konohagakure` (provisioning input only — never compared in the browser or echoed by the API) and persists only its encrypted verifier to `~/.konoha/web_auth.json` (mode `0600`). While `GET /api/v1/auth/status` reports `is_bootstrap: true` the login page renders only the two-field set-new-password form — the sign-in form is not shown and the default value is never displayed. `POST /api/v1/auth/setup-password` is reachable from the browser only with the required `X-Konoha-Web-Token` CSRF header and returns `403` once `is_bootstrap` is false. Sessions created from the bootstrap credential are gated (`403 requires_password_change`) until the password change is persisted; `/api/v1/auth/change-password` requires the current password and clears the flag only after the new verifier is durably written (in place + `fsync`, mode `0600`). Failed changes never clear the flag.
+- **Bootstrap Password Gating**: On first run `packages/kernel/src/auth.ts` provisions the bootstrap credential `konohagakure` (provisioning input only; never compared in the browser or echoed by the API) and persists only its encrypted verifier to `~/.konoha/web_auth.json` (mode `0600`). While `GET /api/v1/auth/status` reports `is_bootstrap: true` the login page renders only the two-field set-new-password form; the sign-in form is not shown and the default value is never displayed. `POST /api/v1/auth/setup-password` is reachable from the browser only with the required `X-Konoha-Web-Token` CSRF header and returns `403` once `is_bootstrap` is false. Sessions created from the bootstrap credential are gated (`403 requires_password_change`) until the password change is persisted; `/api/v1/auth/change-password` requires the current password and clears the flag only after the new verifier is durably written (in place + `fsync`, mode `0600`). Failed changes never clear the flag.
 - **Credential Store Fail-Closed**: A present-but-unreadable or malformed `web_auth.json` never silently reinstalls the bootstrap credential; login returns `401`/`500`-class failures without leaking internals.
 - **Authorized Password Reset & Session Invalidation**: Changing passwords or resetting to default from `/settings` requires valid current password authentication. Upon password update or reset, all active sessions are immediately invalidated (`destroyAllSessions()`) and the user is securely returned to the login screen.
 - **Emergency CLI Password Reset**: If locked out, `konoha auth reset` atomically restores `web_auth.json` to the default bootstrap credential (`konohagakure`) with `is_bootstrap: true` and purges existing sessions without requiring an active web session.
@@ -99,7 +99,7 @@ konoha ui start
   - Powered by `GET /api/v1/activity/live` (`packages/adapters/src/http/web/controllers/activity_controller.ts`) and real-time Server-Sent Events (`/api/v1/events`).
   - Interactive neural spider topology mapping connected client harnesses (8), active ninja agents, SDLC task boundaries, and MCP tool invocations.
   - **180-Degree Chakra Inversion Flip**: Clicking the kinetic spider core or the `Flip Spider` toolbar control triggers a smooth 180-degree spring flip animation while preserving all graph state and resuming autonomous patrol afterward.
-  - **Viewport & Inspection Controls**: Smooth zoom (`50%`–`260%`), drag pan, `Reset View`, node inspection drawer with live token savings and query telemetry, and an **Accessible Table** view for `prefers-reduced-motion` and screen readers.
+  - **Viewport & Inspection Controls**: Smooth zoom (`50%` to `260%`), drag pan, `Reset View`, node inspection drawer with live token savings and query telemetry, and an **Accessible Table** view for `prefers-reduced-motion` and screen readers.
 - **Interactive Command Bottom Dock (`BottomDock.svelte`)**:
   - Floating bottom dock with Gaussian spring magnification, active route pill transitions, and one-tap navigation across `Dashboard`, `Agent Activity`, `Ninja Agents`, `Skills & Vectors`, `SDLC Tasks`, `Token Savings`, and `Client IDEs`.
 - **Yamanaka Creative Studio Navigation & `2.2.*` Test Gating (`navConfig.ts`, `BottomDock.svelte`, `Agents.svelte`)**:
@@ -125,7 +125,7 @@ konoha ui start
   - `♦ Jonin` (Elite UI/Frontend Builder)
   - `♠ Anbu` (Backend, DevOps & Bug Fixing)
   - `⬡ Tokubetsu-jonin` (Technical Writing & Scribe)
-  - `🛡️ Akatsuki` (Red-Team Pentest & Blue-Team Security Gate — BlackOps Security Successor)
+  - `🛡️ Akatsuki` (Red-Team Pentest & Blue-Team Security Gate, BlackOps Security Successor)
   - `❖ Yamanaka` (Generative 3D & Spatial Subsystem)
 - Interactive embedded skill checkboxes: toggling instantly syncs `~/.agents/agents.yaml` and `konoha.db`. Primary dedicated skills (`kage-skill`, `jonin-skill`, etc.) are strictly preserved at priority index 0.
 - **Official & Embedded Skills Visibility**: Cards accurately render all active embedded and official ninja subagent skills (`sannin-skill`, `genin-skill`, `kage-skill`, `chunin-skill`, `jonin-skill`, `anbu-skill`, `tokubetsu-jonin-skill`, `akatsuki-skill`, `yamanaka-skill`, `konoha`) with active status badges and smooth inside-card scrolling (`max-h-56 overflow-y-auto`).
@@ -154,7 +154,7 @@ konoha ui start
 - Real-time token reduction telemetry:
   - Today Bytes Saved
   - Last 7 Days Bytes Saved
-  - All-Time Bytes & Quota Saved (relative to measured corpus baseline; 60–90% reference benchmark, or no-data when unrecorded)
+  - All-Time Bytes & Quota Saved (relative to measured corpus baseline; 60 to 90% reference benchmark, or no-data when unrecorded)
 - Visual breakdown by MCP tool with interactive progress bars.
 - **Interactive Savings by Tool Operation Dropdown**: Expandable accordion detailing exact byte reductions and invocation counts per tool operation matching `konoha savings` TUI.
 
@@ -162,7 +162,7 @@ konoha ui start
 
 - Visual management of episodic persona memories (`/persona`):
   - Filter and search memories across all 9 ninja agents.
-  - Add new episodic memories with importance ratings (1–10).
+  - Add new episodic memories with importance ratings (1 to 10).
   - Edit or delete memories with real-time SQLite persistence.
   - 100% parity with `konoha data memory` CLI.
 
@@ -198,7 +198,7 @@ konoha ui start
   - *Hacker*: Sharingan Royal Indigo, Hokage Crimson Flame, Anbu Abyssal Emerald, Sage Mode Nebula Orchid
   - *General UI*: Sound Imperial Bronze, Akatsuki Jade Matrix
 - **Canonical 4-Gradient Theme System**: Every theme defines a calibrated 4-color gradient array (`--gradient-1` through `4`, `--gradient`, `--theme-grad-1` through `4`, `--theme-gradient`, `--theme-4gradient`, `--theme-4gradient-bar`, `--theme-4gradient-subtle`, `--theme-glow`), displayed with visual 4-stop swatch previews in `ThemeSwitcher.svelte` and a top accent bar.
-- **Semantic Theme Contract**: `themeState.applyTheme()` writes the full contract for the active palette *and* appearance mode — `--theme-bg`, `--theme-surface`, `--theme-surface-raised`, `--theme-surface-hover`, `--theme-surface-active`, `--theme-overlay`, `--theme-text`, `--theme-text-secondary`, `--theme-muted`, `--theme-text-disabled`, `--theme-text-inverse`, `--theme-border`, `--theme-border-strong`, `--theme-border-subtle`, `--theme-border-hover`, `--theme-text-muted`, `--theme-focus`, `--theme-link`, `--theme-selection`, `--theme-success`, `--theme-warning`, `--theme-danger`, `--theme-info` (accent choices are luminance-checked against the surface) plus mode-aware `--shadow-3d`, `--shadow-3d-hover`, `--glass-edge`, and `--glass-highlight`.  Form controls, placeholders, and `:focus-visible` outlines in `app.css` read these tokens instead of browser defaults; status helpers (`badge-status-*`, `bg-status-*-soft`, `text-status-*`, `bg-status-*`, `bg-action-primary`) and the `/settings` password card also use them, so no fixed Tailwind status hue or `dark:` override remains in components.
+- **Semantic Theme Contract**: `themeState.applyTheme()` writes the full contract for the active palette *and* appearance mode: `--theme-bg`, `--theme-surface`, `--theme-surface-raised`, `--theme-surface-hover`, `--theme-surface-active`, `--theme-overlay`, `--theme-text`, `--theme-text-secondary`, `--theme-muted`, `--theme-text-disabled`, `--theme-text-inverse`, `--theme-border`, `--theme-border-strong`, `--theme-border-subtle`, `--theme-border-hover`, `--theme-text-muted`, `--theme-focus`, `--theme-link`, `--theme-selection`, `--theme-success`, `--theme-warning`, `--theme-danger`, `--theme-info` (accent choices are luminance-checked against the surface) plus mode-aware `--shadow-3d`, `--shadow-3d-hover`, `--glass-edge`, and `--glass-highlight`.  Form controls, placeholders, and `:focus-visible` outlines in `app.css` read these tokens instead of browser defaults; status helpers (`badge-status-*`, `bg-status-*-soft`, `text-status-*`, `bg-status-*`, `bg-action-primary`) and the `/settings` password card also use them, so no fixed Tailwind status hue or `dark:` override remains in components.
 - **Collapsible Submenu Accordion**: Sidebar navigation sections (`Overview`, `Clients & Finance`, `Tools & Integrations`, `Configuration`, `Operations`, `Resources`) feature interactive collapsible accordions that reveal sub-menus on click with smooth transitions and animated chevron indicators.
 - **Collapsible Sidebar (Open/Close Toggle)**: Dedicated desktop sidebar toggle button (`[ ⇤ ]` / `[ ◨ ]`) in both sidebar brand header and top main header, allowing the central content stage to expand to 100% full screen width for maximum center workspace.
 - **Mobile Bottom Dock & `More` Navigation Popover**: In mobile view (`< lg`), the top header omits any duplicate hamburger toggle while `BottomDock.svelte` anchors primary tabs at the bottom (`data-testid="konoha-bottom-dock"`) and a `More` button (`data-testid="dock-item-more"`) opens an accessible `role="dialog"` popover (`data-testid="konoha-dock-more-menu"`) providing access across all remaining routes and lock controls.
@@ -232,7 +232,7 @@ konoha ui start
 - One-click Setup and Disconnect buttons.
 - This screen reports MCP registration only. Slash-command deployment (`/konoha` prompt files) and parked agent-profile
   conflicts are surfaced by `konoha doctor` under *Slash Command (/konoha)*, *Slash Command Coverage*, and *Agent
-  Profile Conflicts* — not here.
+  Profile Conflicts*, not here.
 
 ### 13. 📋 SDLC Tasks & Governance Screen (`Tasks.svelte`)
 
@@ -248,7 +248,7 @@ konoha ui start
 
 ### 14. 🧭 Code Intelligence Screen (`CodeIntel.svelte`)
 
-- Native code search over a repository path (`/code`), served by the in-process engine in `src/code_intel/` — no external MCP server, no Python, no network call.
+- Native code search over a repository path (`/code`), served by the in-process engine in `src/code_intel/` with no external MCP server, no Python, and no network call.
 - `GET /api/v1/code/status` lists every indexed root with its file, symbol, and chunk counts plus `fts_available`; `POST /api/v1/code/search` runs one query and returns ranked snippets carrying `path`, `lines`, `language`, and `score`.
 - Results come from the FTS5 index in `~/.konoha/konoha.db`, so a repository must be indexed once (`code_index`) before it is searchable; the page surfaces `degraded` when the runtime's SQLite lacks FTS5.
 - 100% parity with the `code_status` and `code_search` MCP tools.
@@ -270,23 +270,23 @@ pnpm run build:web
 
 `pnpm --dir apps/web run build` runs `vite build && node write-build-meta.ts` (executing `apps/web/scripts/write-build-meta.ts`), which stamps `apps/web/build/build-meta.json` with `{ "version": "<apps/web/package.json version>", "builtAt": "<ISO>" }`.
 
-A build directory counts as a source only when it holds **all three** of `handler.js`, `build-meta.json`, and a `version` string inside that metadata equal to the CLI version. `apps/web/package.json` is copied into the build by `vite`, so its `version` field proves nothing — it is the manifest of the *source*, not a record of the build. `readBuildMeta(dir)` is the single reader for this rule:
+A build directory counts as a source only when it holds **all three** of `handler.js`, `build-meta.json`, and a `version` string inside that metadata equal to the CLI version. `apps/web/package.json` is copied into the build by `vite`, so its `version` field proves nothing: it is the manifest of the *source*, not a record of the build. `readBuildMeta(dir)` is the single reader for this rule:
 
 | State | `resolveWebBuildSource` result | `shouldBuildWebUiOnDemand` reason |
 |---|---|---|
-| `handler.js` + metadata, version matches | accepted, `Web UI build accepted: … (v<x>)` | `verified` — no rebuild |
-| `handler.js` + metadata, version differs | `Skipping stale Web UI build <v> at <dir>` | `stale` — rebuild |
-| `handler.js`, no metadata | `Skipping unverified Web UI build at <dir>: missing build-meta.json` | `provenance-missing` — rebuild |
-| `handler.js`, metadata without `version` | rejected: `build-meta.json has no version` | `provenance-no-version` — rebuild |
-| metadata unparseable | rejected: `build-meta.json is not valid JSON` | `provenance-invalid` — rebuild |
-| no `handler.js` | rejected: `missing handler.js` | `no-handler` — rebuild |
+| `handler.js` + metadata, version matches | accepted, `Web UI build accepted: … (v<x>)` | `verified` (no rebuild) |
+| `handler.js` + metadata, version differs | `Skipping stale Web UI build <v> at <dir>` | `stale` (rebuild) |
+| `handler.js`, no metadata | `Skipping unverified Web UI build at <dir>: missing build-meta.json` | `provenance-missing` (rebuild) |
+| `handler.js`, metadata without `version` | rejected: `build-meta.json has no version` | `provenance-no-version` (rebuild) |
+| metadata unparseable | rejected: `build-meta.json is not valid JSON` | `provenance-invalid` (rebuild) |
+| no `handler.js` | rejected: `missing handler.js` | `no-handler` (rebuild) |
 
 When every candidate is rejected, `resolveWebBuildSource` returns `null` and `installWebUiRuntime` builds on demand instead of copying an unverified tree. The install then reports one of two lines and nothing in between:
 
 - `Web UI v<version> verified at <dest>`
 - `ERROR: Web UI at <dest> is unverified (<reason>); reported version <version> is not claimed. Run \`pnpm run build:web\` and re-run \`konoha init\`.`
 
-`_syncWebBuildOutput` validates the source metadata *before* touching the destination, stamps the destination `package.json` from that metadata, re-reads `dest/build-meta.json` after copying, and removes the destination build directory if the verification fails — so a failed sync leaves no build rather than a lying one.
+`_syncWebBuildOutput` validates the source metadata *before* touching the destination, stamps the destination `package.json` from that metadata, re-reads `dest/build-meta.json` after copying, and removes the destination build directory if the verification fails, so a failed sync leaves no build rather than a lying one.
 
 ### 15. 🖥️ Headed QA & Provenance-Aware Memory Behavior
 

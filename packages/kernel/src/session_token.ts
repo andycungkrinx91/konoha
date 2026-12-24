@@ -12,15 +12,16 @@ interface PathsLib {
 const { SKILLS_DB_DIR } = configAccess.loadBinLib<PathsLib>('paths');
 
 export const TOKEN_FILE_NAME = 'web_token';
+export const SESSION_TOKEN_BYTES = 32;
 
 /** Return the on-disk path storing the local Konoha web/HITL session token. */
 export function getTokenFilePath(): string {
   return path.join(SKILLS_DB_DIR, TOKEN_FILE_NAME);
 }
 
-/** Generate a fresh 128-bit hex session token. */
+/** Generate a fresh 256-bit lowercase hex session token (64 hex characters). */
 export function generateSessionToken(): string {
-  return crypto.randomBytes(16).toString('hex');
+  return crypto.randomBytes(SESSION_TOKEN_BYTES).toString('hex');
 }
 
 /** Persist the session token with restrictive mode 0600 permissions. */
@@ -52,7 +53,7 @@ export function readPersistedTokenAgeMs(): { token: string; ageMs: number } | nu
     if (!fs.existsSync(tokenFile)) return null;
     const cached = fs.readFileSync(tokenFile, 'utf8').trim();
     if (!cached || cached.length < 16) return null;
-    return { token: cached, ageMs: Date.now() - fs.statSync(tokenFile).mtimeMs };
+    return { token: cached, ageMs: Math.max(0, Date.now() - fs.statSync(tokenFile).mtimeMs) };
   } catch {
     return null;
   }

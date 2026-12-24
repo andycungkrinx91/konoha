@@ -1,4 +1,4 @@
-# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.41)
+# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.42)
 
 Read this before "fixing" the install, migrate, or upgrade path. Each row already shipped as a bug once.
 
@@ -39,7 +39,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.25 — Installer Mirror, Supply Chain & Release Bump
+## v2.2.25: Installer Mirror, Supply Chain & Release Bump
 
 - `src/deploy_installer.ts` walks `src/` with a denylist instead of a 7-entry allowlist (`tests/test_runtime_mirror_requires.ts`) and uses EPERM-safe zero-symlink directory copy via `syncRuntimeSubdirectories` (`tests/test_mirror_surface.ts`).
 - `scripts/bump_version.ts --check` requires `docs/MANUAL.md` table rows (`tests/test_manual_book.ts`).
@@ -47,7 +47,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.26 — TypeScript Layers, Tarball CLI, GPU Telemetry, HITL `plan.md` & Service Repair
+## v2.2.26: TypeScript Layers, Tarball CLI, GPU Telemetry, HITL `plan.md` & Service Repair
 
 | Trap | Cause | Guard |
 |---|---|---|
@@ -60,7 +60,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.27–v2.2.28 — Native OOXML, Open-Harness Spawning, Chunin Research & External Skill Import
+## v2.2.27 to v2.2.28: Native OOXML, Open-Harness Spawning, Chunin Research & External Skill Import
 
 | Area | Constraint | Guard |
 |---|---|---|
@@ -71,7 +71,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.29–v2.2.30 — Interactive Harness Enforcement & Self-Upgrade Isolation
+## v2.2.29 to v2.2.30: Interactive Harness Enforcement & Self-Upgrade Isolation
 
 | Trap | Cause | Guard |
 |---|---|---|
@@ -80,7 +80,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.31 — Telegram Two-Way Boot Recovery, LangChain Specialist Chains, Planner Guard & Headless Forma Yamanaka
+## v2.2.31: Telegram Two-Way Boot Recovery, LangChain Specialist Chains, Planner Guard & Headless Forma Yamanaka
 
 | Trap | Cause | Guard |
 |---|---|---|
@@ -90,7 +90,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.32 — ONNX Compute Auto-Detection (Issue #62) & Hardened Hybrid Memory/Retrieval
+## v2.2.32: ONNX Compute Auto-Detection (Issue #62) & Hardened Hybrid Memory/Retrieval
 
 | Trap | Cause | Guard |
 |---|---|---|
@@ -99,7 +99,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.33 — Zero-Leakage Credential Vault, Sannin Routing Precision, Hybrid Skill Ranking & Token Economy
+## v2.2.33: Zero-Leakage Credential Vault, Sannin Routing Precision, Hybrid Skill Ranking & Token Economy
 
 | Trap | Cause | Guard |
 |---|---|---|
@@ -109,7 +109,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.34 — Code Intelligence Repository Isolation (Issue #65) & `anbu-skill` Template Hardening
+## v2.2.34: Code Intelligence Repository Isolation (Issue #65) & `anbu-skill` Template Hardening
 
 | Trap | Cause | Guard |
 |---|---|---|
@@ -118,18 +118,28 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.35 — Mandatory Severity-Based Bug Triage in Konoha Maintenance (Issue #66)
+## v2.2.35: Mandatory Severity-Based Bug Triage in Konoha Maintenance (Issue #66)
 
 | Trap | Cause | Guard |
 |---|---|---|
-| Unclassified, speculative, or scope-creeping bug fixes during QA/CI | Defect notes lacked uniform `P0`–`P3` / `Needs Investigation` labels, omitted reproduction/log evidence, or triggered opportunistic refactors and gate weakening | `.agents/dev-skills/konoha-maintenance/SKILL.md` + `references/triage.md` enforce mandatory `P0`–`P3` / `Needs Investigation` triage, 7 required evidence fields, surgical scope control, active `P0`/`P1` blocking, out-of-band escalation for unrelated `P0`/`P1`, backlog tracking for `P2`/`P3`, and post-fix regression reruns (`tests/test_maintenance_skill_contract.ts`) |
+| Unclassified, speculative, or scope-creeping bug fixes during QA/CI | Defect notes lacked uniform `P0` to `P3` / `Needs Investigation` labels, omitted reproduction/log evidence, or triggered opportunistic refactors and gate weakening | `.agents/dev-skills/konoha-maintenance/SKILL.md` + `references/triage.md` enforce mandatory `P0` to `P3` / `Needs Investigation` triage, 7 required evidence fields, surgical scope control, active `P0`/`P1` blocking, out-of-band escalation for unrelated `P0`/`P1`, backlog tracking for `P2`/`P3`, and post-fix regression reruns (`tests/test_maintenance_skill_contract.ts`) |
 
 ---
 
-## v2.2.36 — Deterministic Gate 1 `PLAN.md` Ownership, AST Source Boundaries & Socket Audit (Issues #67 & #70)
+## v2.2.36: Deterministic Gate 1 `PLAN.md` Ownership, AST Source Boundaries & Socket Audit (Issues #67 & #70)
 
 | Trap | Cause | Guard |
 |---|---|---|
 | Stale `PLAN.md` from a prior task or session hijacked a new Gate 1 prompt (any repo or language) | `ensureCompiledGate1Plan` used lexical overlap heuristics on unmarked `PLAN.md`; `resolveGate1Plan` and `todoNode` fell back to any workspace `PLAN.md`; managed headers omitted a prompt hash; `buildGate1Prompt` linked unmarked `PLAN.md` as `workspace_plan_path` | Deterministic ownership via `computePromptHash` + `isWorkspacePlanOwnedByTask` (`Task ID` + `Prompt Hash` SHA-256) in `src/mcp/workspace_plan.ts`, enforced in `gate1_plan_compiler.ts`, `gate_payload.ts`, `workflow_gates.ts`, and `langgraph/nodes/todo.ts` (`tests/test_gate1_workspace_plan_md.ts`) |
 | Workspace manifest-only `check_layers` missed relative cross-package imports bypassing `package.json` | `scripts/check_layers.ts` checked legacy `src/` + declared manifest deps only, never walking `packages/*/src/**` or `apps/*/src/**` source ASTs; full `--json` edge dumps also risked pipe truncation | `scripts/check_workspace_source_boundaries.ts` (TypeScript compiler API) + `scripts/workspace_source_exceptions.ts` (35 exact-expression exceptions, zero wildcards) + compact CLI `--json` (`tests/test_workspace_source_boundaries.ts`, `tests/test_check_layers.ts`) |
 | Unverified attribution of Socket score deltas and silent pnpm-vs-npm patch gap | `pnpm-workspace.yaml` holds `72` overrides, `allowBuilds`, and `3` `patchedDependencies` (`gpt-tokenizer`, `picomatch` CVE-2026-112366, `playwright-core`) that `npm install -g` ignores (superseded in `v2.2.40`: `gpt-tokenizer` was retired in favor of `js-tiktoken@1.0.21`, leaving `2` `patchedDependencies`: `picomatch@4.0.7` and `playwright-core@1.64.1`); unauthenticated `socket.dev` queries return Cloudflare HTTP 403 | `docs/SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md` records byte-level tarball parity, pnpm-vs-npm exposure, and HTTP 403 limits without speculative policy edits |
+
+---
+
+## v2.2.42: Post-Quantum Cryptography Readiness (Issue #90) & Autonomous Pentester Blue-Team Defense (Issue #91)
+
+| Trap | Cause | Guard |
+|---|---|---|
+| Claiming hybrid post-quantum TLS when OpenSSL/peer falls back to classical ECDHE | Reporting `hybrid_pq` solely from requested `ecdhCurve` without inspecting negotiated socket / runtime capability | `packages/kernel/src/tls_post_quantum.ts` prefers TLS 1.3 `X25519MLKEM768` across 6 outbound HTTPS/HTTP2 paths (`network_guard.ts`, `webhook_manager.ts`, `vault/http_injector.ts`, `bridge/request_retry.ts`, `bridge/sidecar/rpc.ts`, `skill_manager.ts`) and classifies `hybrid_pq` vs `classical_fallback` honestly (`tests/test_post_quantum_readiness.ts`) |
+| Breaking existing persisted 128-bit `~/.konoha/web_token` files during 256-bit token upgrade | Rejecting `32`-char hex tokens when upgrading token generation to `32` bytes (`64` hex chars) | `packages/kernel/src/session_token.ts` (`TOKEN_FILE_NAME = 'web_token'`) mints 256-bit hex tokens while `packages/adapters/src/http/web/api_auth.ts` and `packages/adapters/src/http/web/controllers/common.ts` validate both persisted 128-bit and new 256-bit hex tokens via length-checked `crypto.timingSafeEqual` (`tests/test_post_quantum_readiness.ts`) |
+| Importing or copying AGPL-3.0 / offensive autonomous pentester code into Konoha skills | Pulling prompts, scripts, or attack templates from Strix, ARTEX, Shannon, PentestGPT, or PentAGI into `akatsuki-skill` | All 5 projects stay strictly `reference-only` (`scripts/upstream_skills_manifest.json`, `16` tracked entries, full commit SHAs, zero copied code/prompts/text; AGPL-3.0 unbundled/unadapted), backing defensive-only Blue Team references (`autonomous-pentester-defense.md`, `agent-execution-surface-defense.md`) in the `700`-file verified skill corpus (`tests/test_upstream_skills_manifest.ts`, `tests/test_skill_language_policy.ts`) |

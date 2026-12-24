@@ -319,7 +319,7 @@ function buildGoalsLedger(p: GoalsPillarsSnapshot): GoalLedgerEntry[] {
   return [
     {
       id: 'G01_token_saving',
-      goal: 'Token Saving (60%–90% Context Reduction)',
+      goal: 'Token Saving (60% to 90% Context Reduction)',
       evidence_tier: 'measured_deterministic',
       measured_result: `${p.token_saving.combined_returned_bytes}/${p.token_saving.combined_raw_bytes} B (-${p.token_saving.combined_byte_reduction_pct}%); ${p.token_saving.combined_returned_tokens}/${p.token_saving.combined_raw_tokens} cl100k (-${p.token_saving.combined_token_reduction_pct}%)`,
       reproduce_cmd: 'rtk node scripts/bench_goals.ts --check',

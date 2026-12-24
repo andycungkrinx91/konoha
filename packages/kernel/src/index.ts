@@ -617,13 +617,26 @@ export { SEMANTIC_SEARCH_ENV, configureHfEnv, dirHasModelArtifacts, hasCachedRep
 export { DISK_WRITE_COALESCE_MS, HANDOFF_RETENTION_MS, LIVE_ACTIVE_TTL_MS, LIVE_EXECUTING_TTL_MS, LIVE_WAITING_TTL_MS, SELF_LOGGING_TOOLS, SESSION_LIVE_WINDOW_MS, TOOL_CALL_LIVE_BURST_MS, TOOL_DEFAULT_AGENTS, UNATTRIBUTED_AGENTS, beginLiveToolExecution, clearLiveAgentHandoffs, clearLiveAgentPid, clearSessionAgentOverride, endLiveToolExecution, flushPendingDiskWrites, getLiveAgentsDir, getSessionAgentOverride, inferAgentFromTool, inferSessionOwnerHint, isSelfLoggingTool, isUnattributedAgent, liveActivityEvents, normalizeHarnessState, readLiveAgentHandoffs, readLiveAgentStates, recordLiveAgentHandoff, recordLiveAgentState, resetLiveActivityMemory, resolveAttributedAgent, setSessionAgentOverride } from './live_activity_state.js';
 export { pidAlive, readPidFile, startDaemonOrphanGuard, startStdioOrphanGuard } from './mcp_orphan_guard.js';
 export { MAX_HTTP_RESPONSE_BYTES, MAX_SSRF_REDIRECT_HOPS, classifyIpAddress, createSsrfSafeLookup, httpGetWithSsrfProtection, isLoopbackHost, normalizeHostname, validateSafeHttpUrl } from './network_guard.js';
+export {
+  POST_QUANTUM_TLS_GROUPS,
+  CLASSICAL_TLS_GROUPS,
+  PREFERRED_HYBRID_PQ_ECDH_CURVE,
+  CLASSICAL_FALLBACK_ECDH_CURVE,
+  isTlsGroupSupported,
+  probeRuntimeTlsPqCapabilities,
+  getPreferredTlsEcdhCurve,
+  buildPostQuantumTlsClientOptions,
+  classifyTlsKeyExchange,
+  inspectTlsSocketKeyExchange,
+  resetTlsPqCapabilityCache
+} from './tls_post_quantum.js';
 export { PROBE_TIMEOUT_MS, findCredentialLeaks, parseModelsPayload, probeOpenAiCompatibleEndpoint } from './provider_sources.js';
 export { PROVIDER_USAGE_SOURCES, recordProviderUsage } from './provider_usage_logger.js';
 export { checkNodeCandidate, isNodeVersionCompatible, parseNodeVersion, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from './runtime_resolver.js';
 export { AGENTS_DIR, CLAUDE_DIR, CURSOR_DIR, GEMINI_DIR, HOME, KONOHA_DIR, getActiveClient, getActiveSessionId, getMcpContext, getWorkspaceRoot, isIdeInstallationDir, isPathVisible, konohaTmp, normCase, runWithMcpContext, setActiveClient, setActiveSessionId, setWorkspaceRoot } from './runtime_state.js';
 export type { McpRequestContext } from './runtime_state.js';
 export { CANONICAL_MCP_CLIENTS, detectClientFromEnv, envPointsAtOmpStateDir, mapClientName, resolveClientIdentity, resolveSessionIdForClientEnv } from './client_identity.js';
-export { TOKEN_FILE_NAME, getTokenFilePath, readPersistedTokenAgeMs, readSessionToken } from './session_token.js';
+export { SESSION_TOKEN_BYTES, TOKEN_FILE_NAME, generateSessionToken, getTokenFilePath, persistSessionToken, readPersistedTokenAgeMs, readSessionToken } from './session_token.js';
 export { AISLOP_PACKAGE, resolveUvxExecutablePath } from './uvx_runtime.js';
 export { backfillAllEmbeddings, indexSingleSkillChunks } from './vector_backfill.js';
 export { DEFAULT_EMBED_BATCH_SIZE, DEFAULT_EMBED_CHUNK_TIMEOUT_MS, DEFAULT_EMBED_MAX_LENGTH, DEFAULT_RERANK_BATCH_SIZE, DEFAULT_RERANK_MAX_LENGTH, EMBED_DIM, EMBED_MODEL_REPO, EmbedBudgetExceededError, EmbeddingRuntimeUnavailableError, RERANK_MODEL_REPO, _EMBED_CACHE, _MAX_EMBED_CACHE, cosineSimilarity, disposePipelines, embedBatch, embedText, formatCodeForRerank, getBundledModelsDir, getEmbedPipeline, getRerankPipeline, getRuntimeStatus, hasLoadedPipelines, isSemanticCapable, rerank, resetExecutionProviderStateForTests, resetPipelinesForTest, setEmbedPipelineForTest, setTransformersModuleForTest } from './vector_pipeline.js';
@@ -656,6 +669,14 @@ export type { GuardrailExceptionEntry, RecordGuardrailExceptionOptions } from '.
 export type { LiveExecutionState, HarnessAgentState, LiveAgentRecord, LiveExecutionToken, RecordLiveAgentMeta, RecordLiveAgentOptions, LiveAgentHandoffRecord, LiveActivityBusEvent } from './live_activity_state.js';
 export type { StdioGuardOptions, DaemonGuardOptions } from './mcp_orphan_guard.js';
 export type { IpClassification, SafeUrlValidation, ValidateUrlOptions } from './network_guard.js';
+export type {
+  TlsKeyExchangeClass,
+  EphemeralKeyInfoLike,
+  TlsKeyExchangeClassification,
+  TlsSocketLike,
+  TlsSocketKeyExchangeInspection,
+  RuntimeTlsPqCapabilities
+} from './tls_post_quantum.js';
 export type { DiscoveredModelEntry, ParsedModelsPayload, ProbeEndpointOptions } from './provider_sources.js';
 export type { ProviderUsageEvent, RecordProviderUsageResult } from './provider_usage_logger.js';
 export type { ParsedNodeVersion, NodeCandidateInfo, ResolveNodeOptions } from './runtime_resolver.js';

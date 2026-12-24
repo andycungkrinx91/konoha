@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.41-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.41"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.42-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.42"></a>
   <a href="https://github.com/andycungkrinx91/konoha/actions/workflows/cross-platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/andycungkrinx91/konoha/cross-platform.yml?branch=master&label=cross-platform%20CI&style=for-the-badge&logo=githubactions&logoColor=white" alt="Cross-platform CI on master"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License: MIT"></a>
   <a href="docs/SETUP-CLI.md"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2024.0.0-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js >= 24.0.0"></a>
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.41%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
+  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.42%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
   <a href="https://socket.dev/npm/package/konoha-mcp"><img src="https://img.shields.io/badge/Socket%20score-82%20(license%2070)-blue?style=for-the-badge&logo=socketdotio&logoColor=white" alt="Socket score 82, license category 70"></a>
   <a href="docs/QA-AUTOMATION.md"><img src="https://img.shields.io/badge/QA-Playwright%20E2E-10b981?style=for-the-badge&logo=vitest&logoColor=white" alt="QA automation"></a>
   <a href="docs/TELEGRAM_INTEGRATION_GUIDE.md"><img src="https://img.shields.io/badge/Telegram-Dual--Mode%20Remote-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram remote"></a>
@@ -61,7 +61,7 @@ Konoha is a local MCP server that replaces that guessing with bounded tools. Ins
 
 That design brings two direct consequences. The client spends its context on the task instead of on discovery, and every claim it makes about your code has a file behind it.
 
-Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/architecture/TOKEN-BASELINE.md](docs/architecture/TOKEN-BASELINE.md); the honest summary is in [Section 4.1](#41-token-savings-what-the-6090-range-actually-covers).
+Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/architecture/TOKEN-BASELINE.md](docs/architecture/TOKEN-BASELINE.md); the honest summary is in [Section 4.1](#41-token-savings-what-the-60-to-90-range-actually-covers).
 
 ---
 
@@ -69,7 +69,7 @@ Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/archit
 
 **Prerequisites.** Node.js `>= 24.0.0` (`node:sqlite` with FTS5 is required; `bin/cli.ts` exits before loading modules on older runtimes). One MCP-capable coding client. Docker is optional: the 3-OS CI sandbox and the Red-Team lab use it, and no part of the QA or frontend path does.
 
-> **Which version installs?** Release 2.2.40 (tag `v2.2.40`) removed `scripts.postinstall`, `bundleDependencies`, and `gpt-tokenizer@4.1.0` (replaced by `js-tiktoken@1.0.21`), hardened generative UI escaping and URL allowlisting, and kept automatic `playwright-core` `.ps1` sanitization across installers, `konoha init`, `konoha upgrade`, and first CLI invocation. Local branch `feat/v2.2.41` (pending release, not yet published on npm) restores a single root `globalthis` override (`npm:@socketregistry/globalthis@1.0.9`), adds post-install `Next:` guidance and `upgrade.ts` `stderr` warnings, and removes retired Blender instructions from active Yamanaka docs and templates. While [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record, `konoha upgrade --yes` resolves `konoha-mcp@latest`.
+> **Which version installs?** Release 2.2.40 (tag `v2.2.40`) removed `scripts.postinstall`, `bundleDependencies`, and `gpt-tokenizer@4.1.0` (replaced by `js-tiktoken@1.0.21`), hardened generative UI escaping and URL allowlisting, and kept automatic `playwright-core` `.ps1` sanitization across installers, `konoha init`, `konoha upgrade`, and first CLI invocation; `v2.2.41` restored a single root `globalthis` override (`npm:@socketregistry/globalthis@1.0.9`), added post-install `Next:` guidance and `upgrade.ts` `stderr` warnings, and removed retired Blender instructions from active Yamanaka docs and templates. Local branch `feat/v2.2.42` (pending release, not yet published on npm) adds Post-Quantum Cryptography readiness (Issue #90: TLS 1.3 `X25519MLKEM768` preference across 6 outbound HTTPS/HTTP2 paths, 256-bit session tokens with 128-bit persisted compatibility, Vault v3 verification) and defensive-only Blue Team skills against autonomous pentesting frameworks (Issue #91: 700 verified skill files, 16 tracked upstream manifest entries). While [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record, `konoha upgrade --yes` resolves `konoha-mcp@latest`.
 
 | Mode | Command | Notes |
 |:---|:---|:---|
@@ -121,9 +121,9 @@ node bin/cli.ts init --client=all
 
 Three failures cover most first installs:
 
-- **`konoha` not found** — nvm/volta shim not on the PATH your client spawns from. See [TROUBLESHOOTING: `konoha` Command Not Found](docs/TROUBLESHOOTING.md#-konoha-command-not-found-nvm-path-issue).
-- **MCP server not detected in your client** — check the config path for your client in [Section 7](#7-configuration), then run `konoha doctor`.
-- **Node too old** — `konoha` prints the version it needs and exits 1. Install Node 24 and re-run.
+- **`konoha` not found**: nvm/volta shim not on the PATH your client spawns from. See [TROUBLESHOOTING: `konoha` Command Not Found](docs/TROUBLESHOOTING.md#-konoha-command-not-found-nvm-path-issue).
+- **MCP server not detected in your client**: check the config path for your client in [Section 7](#7-configuration), then run `konoha doctor`.
+- **Node too old**: `konoha` prints the version it needs and exits 1. Install Node 24 and re-run.
 
 Full per-OS detail: [docs/SETUP-CLI.md](docs/SETUP-CLI.md), [docs/VPS-INSTALL.md](docs/VPS-INSTALL.md) for headless servers (`konoha doctor --vps` first), [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) for everything else.
 
@@ -143,7 +143,7 @@ What happens next, in order:
 | Step | Who | What you see |
 |:---:|:---|:---|
 | 1 | `@sannin` | Registers the task, checks it is answerable, picks the specialists |
-| 2 | `@genin` | Read-only exploration into `contract.jsonl` — no edits |
+| 2 | `@genin` | Read-only exploration into `contract.jsonl` (no edits) |
 | 3 | `@kage` | A plan: files to touch, test to add, risks (persisted to `contract.jsonl` & SQLite) |
 | 4 | **Gate 1** | The plan is put to you. Approve, or reject with feedback and it regenerates |
 | 5 | `@jonin` | Implements, then runs the framework's own build, lint, and Playwright |
@@ -211,24 +211,24 @@ Every row names the subsystem so you can verify it in source.
 | Remote | Telegram dual-mode bot + prompt queue | `src/telegram/`, `src/queue/` | Numeric `chat_id` whitelist; atomic SQLite state machine |
 | Secrets & Vault | Zero-Leakage Credential Vault (`enc:v3:` AAD), Argon2id auth, 3-tier key provider | `packages/kernel/src/{crypto_vault_v3.ts,vault_store.ts,vault_key_provider.ts}`, `packages/domain/src/vault/` | `konoha vault` CLI/TUI (`konoha vault run`) + `/vault` Web UI; agents call `vault_list` / `vault_run` only with pre-decryption policy, two-way scrubbing, and [Vault Guide](docs/VAULT-GUIDE.md) |
 
-### 4.1 Token savings: what the 60–90% range actually covers
+### 4.1 Token savings: what the 60 to 90% range actually covers
 
 The headline range is **bounded-retrieval only**, not whole-system. Evidence: reproducible benchmark reports and local `--measure` commands in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/architecture/TOKEN-BASELINE.md](docs/architecture/TOKEN-BASELINE.md) Section 11.4.
 
-- Core bounded retrieval typically lands in or above 60–90%: `find_skill` ~98%, `read_file_range` ~82–94% depending on snapshot, `read_file_head` varies by file shape.
+- Core bounded retrieval typically lands in or above 60 to 90%: `find_skill` ~98%, `read_file_range` ~82 to 94% depending on snapshot, `read_file_head` varies by file shape.
 - Structural pruning tools exceed it (`token_efficient_grep`, `file_info`, `find_files_clean` each 90%+ on the current snapshot).
 - Operational routers report 0% by design (`sannin`, `anbu`, `use_skills` preserve directives as-is) so they never inflate the metric.
-- Retrieval, RTK, latency, and cost are tracked separately in `docs/BENCHMARK.md` (bounded retrieval 60–90% in `docs/architecture/TOKEN-BASELINE.md`; host-specific FTS5 query throughput and `rtk gain` percentages are omitted from committed docs and measured locally via `node scripts/generate_benchmark.ts --measure` and `rtk gain --project --format json`). Fresh installs show `—`/`no_data` until their own calls are recorded.
+- Retrieval, RTK, latency, and cost are tracked separately in `docs/BENCHMARK.md` (bounded retrieval 60 to 90% in `docs/architecture/TOKEN-BASELINE.md`; host-specific FTS5 query throughput and `rtk gain` percentages are omitted from committed docs and measured locally via `node scripts/generate_benchmark.ts --measure` and `rtk gain --project --format json`). Fresh installs show `—`/`no_data` until their own calls are recorded.
 
-Do not quote 60–90% as whole-session or cost savings.
+Do not quote 60 to 90% as whole-session or cost savings.
 
 ### 4.2 Scope and support tiers
 
 Konoha ships eight subsystems across three explicit support tiers so operators and contributors know what runs on every install versus what stays gated:
 
-- **`core`** — Core MCP tools (`60` tools, bounded file/skill/memory operations, plus `vault_list` and `vault_run`), workflow orchestration (`@sannin` + HITL gates), code intelligence (`8` `code_*` tools with lexical FTS5 fallback), and the manual-start Web UI (`127.0.0.1:1404`, including `/vault`). Covered on all three OSes by `cross-platform.yml` (Playwright E2E `pnpm test:e2e` and `svelte-check` run on demand).
-- **`optional`** — Telegram bot & LLM bridge gateway (`telegram_config.enabled = 0` and empty `bridges` by default), office document/WebP export (falls back to static PNG when `libwebp_anim` is absent), and Akatsuki Red-Team lab (`mode: 'blue'` default, isolated `lab.db`, `--confirm` cyber pack).
-- **`experimental`** — Yamanaka 2D & 3D Studio (`/yamanaka`, `/3d/maker`, `src/mcp/three_asset/asset_handoff.ts`): exposed in the Web UI with `Beta` badges (including 2D anime storyboards and video generation with `edge-tts`/`piper` multi-speaker TTS and dubbing, see [docs/YAMANAKA-2D-WORKFLOW.md](docs/YAMANAKA-2D-WORKFLOW.md)), while all `17` `tests/test_yamanaka_*.ts` suites and heavy 3D E2E specs skip automatically under `/^2\.2\./`.
+- **`core`**: Core MCP tools (`60` tools, bounded file/skill/memory operations, plus `vault_list` and `vault_run`), workflow orchestration (`@sannin` + HITL gates), code intelligence (`8` `code_*` tools with lexical FTS5 fallback), and the manual-start Web UI (`127.0.0.1:1404`, including `/vault`). Covered on all three OSes by `cross-platform.yml` (Playwright E2E `pnpm test:e2e` and `svelte-check` run on demand).
+- **`optional`**: Telegram bot & LLM bridge gateway (`telegram_config.enabled = 0` and empty `bridges` by default), office document/WebP export (falls back to static PNG when `libwebp_anim` is absent), and Akatsuki Red-Team lab (`mode: 'blue'` default, isolated `lab.db`, `--confirm` cyber pack).
+- **`experimental`**: Yamanaka 2D & 3D Studio (`/yamanaka`, `/3d/maker`, `src/mcp/three_asset/asset_handoff.ts`): exposed in the Web UI with `Beta` badges (including 2D anime storyboards and video generation with `edge-tts`/`piper` multi-speaker TTS and dubbing, see [docs/YAMANAKA-2D-WORKFLOW.md](docs/YAMANAKA-2D-WORKFLOW.md)), while all `17` `tests/test_yamanaka_*.ts` suites and heavy 3D E2E specs skip automatically under `/^2\.2\./`.
 
 Full gating and CI boundary ledger: [docs/architecture/SCOPE.md](docs/architecture/SCOPE.md).
 
@@ -370,7 +370,7 @@ File-based IPC (`prompt.md` / `delegate.md` / `result.md`) is retired; dispatch 
 
 ## 6. Tools and agents
 
-Konoha is an **MCP Tools Orchestrator** organized as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}`, `apps/{cli,mcp-server,web}`, `src/`, `bin/`, and `tests/`; live file and suite counts tracked in [SCOPE.md](docs/architecture/SCOPE.md) via `git ls-files`): subagent tools emit harness-native spawn directives (`src/mcp/lazy_subagent.ts`) paired with managed child-process execution (`konoha run-agent` / `src/mcp/subagent_spawner.ts`) and fail-closed `UNSUPPORTED_NATIVE_SPAWN` guards when a harness lacks native subagent support. Workers communicate via structured MCP arguments, JSONL session transcripts, and `report_from_agent` — with zero disk-file IPC (`prompt.md`, `delegate.md`, `result.md`).
+Konoha is an **MCP Tools Orchestrator** organized as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}`, `apps/{cli,mcp-server,web}`, `src/`, `bin/`, and `tests/`; live file and suite counts tracked in [SCOPE.md](docs/architecture/SCOPE.md) via `git ls-files`): subagent tools emit harness-native spawn directives (`src/mcp/lazy_subagent.ts`) paired with managed child-process execution (`konoha run-agent` / `src/mcp/subagent_spawner.ts`) and fail-closed `UNSUPPORTED_NATIVE_SPAWN` guards when a harness lacks native subagent support. Workers communicate via structured MCP arguments, JSONL session transcripts, and `report_from_agent`, with zero disk-file IPC (`prompt.md`, `delegate.md`, `result.md`).
 
 - Canonical diagram: `docs/diagrams/konoha-architecture.drawio` (20 tabs) plus `docs/diagrams/konoha-infrastructure-architecture.drawio` (19 tabs; page `19 Authenticated Local Web UI & Ingress Queue` replaces the architecture file's page 15).
 - Rendered canvases: 15 Draw.io-projected WebPs (`scripts/generate_drawio_flow_webp.ts` + `scripts/lib/drawio_flow_svg.ts`) and 7 Tokubetsu-rendered workflow WebPs (`scripts/generate_tokubetsu_flow_webp.ts`); style-locked by `tests/test_flow_diagram_style_lock.ts`.
@@ -392,7 +392,7 @@ Build specs and runtime UI: side-effect-free `build_from_source` / `build_from_t
 
 QA tools (Anbu-exclusive): `qa_codify` (flow JSON to Playwright spec), `qa_e2e_run` (capped runner, unique `run_id`).
 
-Detectors and documents: `website_ai_detector` (also `konoha detect-ai`; 0–20 = Human-Built), `docs_ai_detector` (also `konoha detect-docs`), `document_create`, `spreadsheet_create`, `presentation_create`, `diagram_create`, `animation_export`, `get_resolved_task_dir`, `get_soul`, `web_search`.
+Detectors and documents: `website_ai_detector` (also `konoha detect-ai`; 0 to 20 = Human-Built), `docs_ai_detector` (also `konoha detect-docs`), `document_create`, `spreadsheet_create`, `presentation_create`, `diagram_create`, `animation_export`, `get_resolved_task_dir`, `get_soul`, `web_search`.
 
 aislop adds `aislop_scan`, `aislop_fix`, `aislop_why`. Search needs no second server: `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, and `code_remove` ship inside `konoha`.
 
@@ -433,7 +433,7 @@ Paths below were exercised on Linux x64. The same registration and MCP handshake
 | Pi (pi.dev) | `~/.pi/agent/mcp.json` | `konoha-blocker.ts` extension |
 | OMP | `~/.omp/agent/mcp.json` | Runtime workflow contract with `auto_approve` |
 
-RTK rules deploy alongside (`~/.cursor/rules/rtk.mdc`, `~/.claude/rules/rtk.md`, `~/.config/opencode/rules/rtk.md`, `~/.commandcode/rules/rtk.md`, `~/.codex/rules/rtk.md`, `~/.pi/agent/extensions/rtk.ts`, `~/.gemini/.../rules/rtk.md`, `~/.omp/agent/AGENTS.md`). If RTK cannot install on an offline host, init warns and continues. Konoha resolves the official [rtk-ai/rtk](https://github.com/rtk-ai/rtk) binary only — never the unrelated `rtk` crates.io package. No block.
+RTK rules deploy alongside (`~/.cursor/rules/rtk.mdc`, `~/.claude/rules/rtk.md`, `~/.config/opencode/rules/rtk.md`, `~/.commandcode/rules/rtk.md`, `~/.codex/rules/rtk.md`, `~/.pi/agent/extensions/rtk.ts`, `~/.gemini/.../rules/rtk.md`, `~/.omp/agent/AGENTS.md`). If RTK cannot install on an offline host, init warns and continues. Konoha resolves the official [rtk-ai/rtk](https://github.com/rtk-ai/rtk) binary only, never the unrelated `rtk` crates.io package. No block.
 
 ### 7.1 What gets installed
 
@@ -443,7 +443,7 @@ Read-only inspection (`konoha status`, `konoha doctor`, `konoha test`) tells you
 
 ### 7.2 Bridge router and Web UI
 
-- Bridge router on port `19999` (`127.0.0.1:19999`): one enabled bridge per request, `model` prefix `<bridge>-<model>`, no gateway-level retry — it does not perform gateway-level round-robin. The optional `antigravity-extension` record targets `127.0.0.1:1313` and stays disabled until `konoha bridge enable`; automated VSIX installation and directory sync into `~/.antigravity-ide/extensions/andycungkrinx91.konoha-bridge-master-universal/` were retired in `v2.2.1` (Konoha only prunes stale legacy registry entries). Bridges start empty; add with `konoha bridge create`. Reference: [docs/LLM-BRIDGE-GATEWAY.md](docs/LLM-BRIDGE-GATEWAY.md).
+- Bridge router on port `19999` (`127.0.0.1:19999`): one enabled bridge per request, `model` prefix `<bridge>-<model>`, no gateway-level retry and no gateway-level round-robin. The optional `antigravity-extension` record targets `127.0.0.1:1313` and stays disabled until `konoha bridge enable`; automated VSIX installation and directory sync into `~/.antigravity-ide/extensions/andycungkrinx91.konoha-bridge-master-universal/` were retired in `v2.2.1` (Konoha only prunes stale legacy registry entries). Bridges start empty; add with `konoha bridge create`. Reference: [docs/LLM-BRIDGE-GATEWAY.md](docs/LLM-BRIDGE-GATEWAY.md).
 - Web UI on port `1404` (`konoha ui start`): dashboard, `/vault` (Zero-Leakage Credentials Vault with passphrase lock, policy rules, redacted audit log, and global SSE HITL approval banner), tasks, persona, savings (`—` until measured), skills registry with vector-chunk inspector, detector page, docs with drift banner, doctor with 3D-toolchain readiness, and live browser sessions. Guide: [docs/SETUP-WEB-UI.md](docs/SETUP-WEB-UI.md).
 - Telegram: one-way completion notifications plus two-way remote prompting (`/run`, `/session`, `/status`, `/savings`, per-agent dispatch). Setup: [docs/TELEGRAM_INTEGRATION_GUIDE.md](docs/TELEGRAM_INTEGRATION_GUIDE.md).
 - SearXNG zero-API-key search for Chunin: [docs/SETUP-SEARXNG.md](docs/SETUP-SEARXNG.md).
@@ -502,9 +502,9 @@ Issues and pull requests are welcome at [github.com/andycungkrinx91/konoha](http
 
 Run the narrowest check that exercises your change, then the three local cross-platform environments before handing over:
 
-1. **Linux** — `pnpm test:sandbox [-- --shard=I/N]` (Debian clean-room container) plus `pnpm ci:act` / `pnpm ci:act:shard` (Ubuntu `act` workflow).
-2. **Windows** — `docker/windows-vm/oem/run-ci.cmd [-Shard I/N]` / `retest.cmd` inside `dockur/windows`.
-3. **macOS** — `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox [-- --shard=I/N]` via [Apple's `container`](https://github.com/apple/container), plus `macos-latest` or the native replay in [docs/CI.md](docs/CI.md).
+1. **Linux**: `pnpm test:sandbox [-- --shard=I/N]` (Debian clean-room container) plus `pnpm ci:act` / `pnpm ci:act:shard` (Ubuntu `act` workflow).
+2. **Windows**: `docker/windows-vm/oem/run-ci.cmd [-Shard I/N]` / `retest.cmd` inside `dockur/windows`.
+3. **macOS**: `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox [-- --shard=I/N]` via [Apple's `container`](https://github.com/apple/container), plus `macos-latest` or the native replay in [docs/CI.md](docs/CI.md).
 
 Per-change checks are `rtk node tests/<suite>.ts` for one suite and `pnpm test` for the whole set; the harness and its sharding rules are documented in [docs/CI.md](docs/CI.md).
 
@@ -526,46 +526,52 @@ Konoha separates built-in skill packs authored for this repository from upstream
 
 - **Konoha-authored skill packs (`MIT`, Andy Setiyawan):** the shipped `konoha` runtime skill (`src/templates/skills/konoha/`), maintainer-only `konoha-maintenance` (`.agents/dev-skills/konoha-maintenance/`), the 9 specialist role packs (`sannin-skill`, `genin-skill`, `kage-skill`, `chunin-skill`, `jonin-skill`, `anbu-skill`, `tokubetsu-jonin-skill`, `akatsuki-skill`, `yamanaka-skill` under `src/templates/skills/`), and the 7 Svelte 5 / Threlte v8 skills (`.agents/skills/threlte-*`).
 - **CLI, quality gate, and headless 3D tooling:**
-  - [RTK](https://github.com/rtk-ai/rtk) (`Apache-2.0`) — CLI output compaction proxy.
-  - [aislop](https://github.com/scanaislop/aislop) (`MIT`) by Kenny Olawuwo (`heavykenny`) — static code-quality and AI-slop scanner used in the delivery pre-gate.
-  - [forma (`forma-3d`)](https://github.com/wrong-nebula/forma) (external copyleft engine; exact upstream license recorded in [docs/SECURITY.md](docs/SECURITY.md#126-release-time-dependency-audit)) by `wrong-nebula` — pure-Rust headless 3D B-rep/polyhedral modeling CLI and MCP server invoked out-of-process as Yamanaka's Stage-1 geometry engine (not bundled in `konoha-mcp`, zero Blender dependency).
+  - [RTK](https://github.com/rtk-ai/rtk) (`Apache-2.0`): CLI output compaction proxy.
+  - [aislop](https://github.com/scanaislop/aislop) (`MIT`) by Kenny Olawuwo (`heavykenny`): static code-quality and AI-slop scanner used in the delivery pre-gate.
+  - [forma (`forma-3d`)](https://github.com/wrong-nebula/forma) (external copyleft engine; exact upstream license recorded in [docs/SECURITY.md](docs/SECURITY.md#126-release-time-dependency-audit)) by `wrong-nebula`: pure-Rust headless 3D B-rep/polyhedral modeling CLI and MCP server invoked out-of-process as Yamanaka's Stage-1 geometry engine (not bundled in `konoha-mcp`, zero Blender dependency).
 - **Design inspiration (no code reused):**
-  - [dzhng/deep-research](https://github.com/dzhng/deep-research) (`MIT`) by David Zhang (`dzhng`) — breadth/depth deep-research loop behind `src/mcp/chunin_research_loop.ts` (re-implemented in TypeScript with gap steering, URL canonicalization, and cited reports; no upstream code copied).
-  - [OpenUI (`thesysdev/openui`)](https://github.com/thesysdev/openui) (`MIT`) by Thesys Inc. — streaming generative-UI concept behind opt-in `kui-1` in `src/mcp/generative_ui/` (Konoha NDJSON/Zod DSL and 4-framework renderers; no OpenUI package, code, or gateway used).
+  - [dzhng/deep-research](https://github.com/dzhng/deep-research) (`MIT`) by David Zhang (`dzhng`): breadth/depth deep-research loop behind `src/mcp/chunin_research_loop.ts` (re-implemented in TypeScript with gap steering, URL canonicalization, and cited reports; no upstream code copied).
+  - [OpenUI (`thesysdev/openui`)](https://github.com/thesysdev/openui) (`MIT`) by Thesys Inc.: streaming generative-UI concept behind opt-in `kui-1` in `src/mcp/generative_ui/` (Konoha NDJSON/Zod DSL and 4-framework renderers; no OpenUI package, code, or gateway used).
 - **Bundled & adapted community skill packs:**
-  - [miqdadbadjuber/anti-slop](https://github.com/miqdadbadjuber/anti-slop) (`MIT`, bundled header `v3.2.24` / `3005235`, manifest pin `6437589dbe16b664f2f4e09ec93d66ab3452b3b5`) by Miqdad Badjuber — 6 filter skills (`antislop`, `antislop-code`, `antislop-copywriting`, `antislop-human`, `antislop-layoutmobile`, `antislop-ui`) bundled across template and `@kage` review trees.
-  - [taste-skill](https://github.com/Leonxlnx/taste-skill) (`MIT`, pinned `v2.1.5` / `12af471`) by Leon Lin — visual design directives for `@jonin` builds (`jonin-skill/references/taste-skill-frontend-expert.md`).
-  - [i-have-adhd](https://github.com/ayghri/i-have-adhd) (`MIT`, pinned `1ecea19`) by Ayoub Ghriss (`ayghri`) — action-first output shaping embedded across `@genin`, `@chunin`, `@jonin`, `@anbu`, `@tokubetsu-jonin`, and `@akatsuki`.
-  - [vibes-plug](https://github.com/roedyrustam/vibes-plug) (`MIT`) by Roedy Rustam (`vibes-plug-swarm`) — developer, cloud, orchestration, research, and security skill references across 7 specialist trees.
-  - [Claude Skills (`Jeffallan/claude-skills`)](https://github.com/Jeffallan/claude-skills) (`MIT`) by `Jeffallan` — DevOps, Laravel, and WordPress guides (`devops-engineer`, `laravel-specialist`, `wordpress-pro` in `anbu-skill`).
-  - [OrchestKit](https://github.com/yonatangross/orchestkit) (`MIT`) by Yonatan (`yonatangross`) — distributed systems patterns (`distributed-systems` in `anbu-skill`).
-  - [vibeship-spawner-skills](https://github.com/vibeforge1111/vibeship-spawner-skills) (`Apache-2.0`) by `vibeforge1111` — LLM prompt engineering reference (`prompt-engineer` in `anbu-skill`).
-  - [DevOps-Security-Agent-Skills](https://github.com/BagelHole/DevOps-Security-Agent-Skills) (`MIT`) by `BagelHole` (`devops-skills`) — Prometheus & Grafana observability guide (`prometheus-grafana` in `anbu-skill`).
-  - [wshobson/agents](https://github.com/wshobson/agents) (`MIT`) by Seth Hobson (`wshobson`) — Helm chart scaffolding reference and validation assets (`helm-chart-scaffolding` in `anbu-skill`).
-  - [magento2-agent-skills](https://github.com/maxnorm/magento2-agent-skills) (`MIT`) by `maxnorm` — Magento 2 module guide (`magento-module-developer` in `anbu-skill`).
-  - [Everything Claude Code (`ECC`)](https://github.com/affaan-m/ECC) (`MIT`) by Affaan Mustafa (`affaan-m`) — React patterns and testing references (`react-patterns`, `react-testing` in `jonin-skill`).
-  - [vercel-labs/agent-skills (`react-best-practices`)](https://github.com/vercel-labs/agent-skills) (`MIT` declared in `README.md` and `SKILL.md` frontmatter; no root `LICENSE` file in repo — no further copying pending explicit `LICENSE`, pinned `18e8440f8e9eebe072fe1617bf19af957e942a97`, `2026-12-11T12:33:57Z`) by Vercel Engineering — existing adapted React 18/19 and Next.js performance rules (`react-performance` in `jonin-skill`).
-  - [szilu/ux-designer-skill](https://github.com/szilu/ux-designer-skill) (`MIT`, pinned `342ccb82d01fed36905f8083e97d1f690188acdc`, `2026-11-15T19:35:24Z`) by `Copyright (c) 2026 Szilárd Hajba` — selectively adapted UX workflow reference (`ux-designer-workflow` in `jonin-skill`).
-  - [antfu/skills](https://github.com/antfu/skills) (`MIT`) by Anthony Fu — generated Nuxt (`nuxt/nuxt`) and Vite (`vitejs/vite`) guides (`nuxt`, `vite` in `jonin-skill`).
-  - [Angular Developer Skill (`angular/angular`)](https://github.com/angular/angular) (`MIT`) by Google LLC — Angular component, signal, and routing guidelines (`angular-developer` in `jonin-skill`).
-  - [ejirocodes/agent-skills](https://github.com/ejirocodes/agent-skills) (`MIT`) by Ejiro Asiuwhu (`ejirocodes`) — Svelte 5 runes and SvelteKit practices (`svelte5-best-practices` in `jonin-skill`).
-  - [jezweb/claude-skills](https://github.com/jezweb/claude-skills) (`MIT`) by Jeremy Dawes (`jezweb`) — Tailwind CSS v4 theming patterns (`tailwind-v4-shadcn` in `jonin-skill`).
-  - [frankxai/awesome-motion-design-agent-skills (`motion-director`)](https://github.com/frankxai/awesome-motion-design-agent-skills) (`CC0-1.0`, pinned `f34fb2581199634686df6df53e3093fc92f53b95`, `2026-12-07T19:31:10Z`) by `frankxai` — selectively adapted motion direction and storyboarding guidance (`motion-direction-and-storyboarding` in `yamanaka-skill`).
-  - [iart-ai/motion-design-skills](https://github.com/iart-ai/motion-design-skills) (`MIT`, pinned `1af52293e16d104cf95e2f56f8b13b73a1e5d476`, `2026-12-08T16:11:09Z`) by `Copyright (c) 2026 iart.ai` — selectively adapted motion design timing, color, and composition guidance (`motion-direction-and-storyboarding` in `yamanaka-skill`).
-  - [cc-skills](https://github.com/samber/cc-skills) (`MIT`) by Samuel Berthe (`samber`) — technical article authoring SOP (`technical-article-writer` in `tokubetsu-jonin-skill`).
-  - [riekelt/technical-writer](https://github.com/riekelt/technical-writer) (`MIT`, pinned `d6c17be81adad54ee9b0fc90af54e3817846011d`, `2026-12-01T06:15:49Z`) by `Copyright (c) 2026 riekelt` — selectively adapted engineering writing, editing, runbook, and postmortem guidance (`professional-writing-and-editing` in `tokubetsu-jonin-skill`).
-  - [anthropics/skills](https://github.com/anthropics/skills) (`Apache-2.0` per-skill `LICENSE.txt`; repo has no root `LICENSE`, pinned `c82f95bc9d46711013adb11f692bcd915f559ce0`, `2026-12-04T17:28:56Z`) by Anthropic — `docx`, `pdf`, `pptx`, and `xlsx` reference guides and helper scripts (`tokubetsu-jonin-skill`), selectively adapted `skills/frontend-design` (`ux-designer-workflow` in `jonin-skill`), and selectively adapted `skills/internal-comms` (`professional-writing-and-editing` in `tokubetsu-jonin-skill`). `skills/doc-coauthoring` is NOT adapted because its per-skill `LICENSE.txt` returned HTTP 404.
-  - [willem4130/claude-code-skills](https://github.com/willem4130/claude-code-skills) (`MIT`) by `willem4130` — presentation brand design templates (`elite-powerpoint-designer` in `tokubetsu-jonin-skill`).
-  - [magnus919/agent-skills](https://github.com/magnus919/agent-skills) (`MIT`, pinned `61f5575c8b8b5958ea8347d93887aee7125a292b`, `2026-12-17T13:14:23Z`) by `Copyright (c) 2026 Magnus Hedemark` — selectively adapted `software-architecture`, `software-architecture-analysis`, and `adr-authoring` practices (`architecture-analysis-and-adr` in `kage-skill`).
-  - [drawio-skill](https://github.com/Agents365-ai/drawio-skill) (`MIT`) by `Agents365-ai`, [drawio-mcp](https://github.com/jgraph/drawio-mcp) (`Apache-2.0`) by `jgraph`, and [lobe-icons](https://github.com/lobehub/lobe-icons) (`MIT`) by `lobehub` — Draw.io authoring, official shape search index, and icon sets (`drawio-skill` in `kage-skill`).
-  - [mattpocock/skills](https://github.com/mattpocock/skills) (`MIT`) by Matt Pocock — module-deepening architecture review (`improve-codebase-architecture` in `kage-skill`).
-  - [Diátaxis](https://diataxis.fr/) — technical documentation structure framework guiding `documentation-writer` (`tokubetsu-jonin-skill`).
+  - [miqdadbadjuber/anti-slop](https://github.com/miqdadbadjuber/anti-slop) (`MIT`, bundled header `v3.2.24` / `3005235`, manifest pin `6437589dbe16b664f2f4e09ec93d66ab3452b3b5`) by Miqdad Badjuber: 6 filter skills (`antislop`, `antislop-code`, `antislop-copywriting`, `antislop-human`, `antislop-layoutmobile`, `antislop-ui`) bundled across template and `@kage` review trees.
+  - [taste-skill](https://github.com/Leonxlnx/taste-skill) (`MIT`, pinned `v2.1.5` / `12af471`) by Leon Lin: visual design directives for `@jonin` builds (`jonin-skill/references/taste-skill-frontend-expert.md`).
+  - [i-have-adhd](https://github.com/ayghri/i-have-adhd) (`MIT`, pinned `1ecea19`) by Ayoub Ghriss (`ayghri`): action-first output shaping embedded across `@genin`, `@chunin`, `@jonin`, `@anbu`, `@tokubetsu-jonin`, and `@akatsuki`.
+  - [vibes-plug](https://github.com/roedyrustam/vibes-plug) (`MIT`) by Roedy Rustam (`vibes-plug-swarm`): developer, cloud, orchestration, research, and security skill references across 7 specialist trees.
+  - [Claude Skills (`Jeffallan/claude-skills`)](https://github.com/Jeffallan/claude-skills) (`MIT`) by `Jeffallan`: DevOps, Laravel, and WordPress guides (`devops-engineer`, `laravel-specialist`, `wordpress-pro` in `anbu-skill`).
+  - [OrchestKit](https://github.com/yonatangross/orchestkit) (`MIT`) by Yonatan (`yonatangross`): distributed systems patterns (`distributed-systems` in `anbu-skill`).
+  - [vibeship-spawner-skills](https://github.com/vibeforge1111/vibeship-spawner-skills) (`Apache-2.0`) by `vibeforge1111`: LLM prompt engineering reference (`prompt-engineer` in `anbu-skill`).
+  - [DevOps-Security-Agent-Skills](https://github.com/BagelHole/DevOps-Security-Agent-Skills) (`MIT`) by `BagelHole` (`devops-skills`): Prometheus & Grafana observability guide (`prometheus-grafana` in `anbu-skill`).
+  - [wshobson/agents](https://github.com/wshobson/agents) (`MIT`) by Seth Hobson (`wshobson`): Helm chart scaffolding reference and validation assets (`helm-chart-scaffolding` in `anbu-skill`).
+  - [magento2-agent-skills](https://github.com/maxnorm/magento2-agent-skills) (`MIT`) by `maxnorm`: Magento 2 module guide (`magento-module-developer` in `anbu-skill`).
+  - [Everything Claude Code (`ECC`)](https://github.com/affaan-m/ECC) (`MIT`) by Affaan Mustafa (`affaan-m`): React patterns and testing references (`react-patterns`, `react-testing` in `jonin-skill`).
+  - [vercel-labs/agent-skills (`react-best-practices`)](https://github.com/vercel-labs/agent-skills) (`MIT` declared in `README.md` and `SKILL.md` frontmatter; no root `LICENSE` file in repo, so no further copying pending explicit `LICENSE`, pinned `18e8440f8e9eebe072fe1617bf19af957e942a97`, `2026-12-11T12:33:57Z`) by Vercel Engineering: existing adapted React 18/19 and Next.js performance rules (`react-performance` in `jonin-skill`).
+  - [szilu/ux-designer-skill](https://github.com/szilu/ux-designer-skill) (`MIT`, pinned `342ccb82d01fed36905f8083e97d1f690188acdc`, `2026-11-15T19:35:24Z`) by `Copyright (c) 2026 Szilárd Hajba`: selectively adapted UX workflow reference (`ux-designer-workflow` in `jonin-skill`).
+  - [antfu/skills](https://github.com/antfu/skills) (`MIT`) by Anthony Fu: generated Nuxt (`nuxt/nuxt`) and Vite (`vitejs/vite`) guides (`nuxt`, `vite` in `jonin-skill`).
+  - [Angular Developer Skill (`angular/angular`)](https://github.com/angular/angular) (`MIT`) by Google LLC: Angular component, signal, and routing guidelines (`angular-developer` in `jonin-skill`).
+  - [ejirocodes/agent-skills](https://github.com/ejirocodes/agent-skills) (`MIT`) by Ejiro Asiuwhu (`ejirocodes`): Svelte 5 runes and SvelteKit practices (`svelte5-best-practices` in `jonin-skill`).
+  - [jezweb/claude-skills](https://github.com/jezweb/claude-skills) (`MIT`) by Jeremy Dawes (`jezweb`): Tailwind CSS v4 theming patterns (`tailwind-v4-shadcn` in `jonin-skill`).
+  - [frankxai/awesome-motion-design-agent-skills (`motion-director`)](https://github.com/frankxai/awesome-motion-design-agent-skills) (`CC0-1.0`, pinned `f34fb2581199634686df6df53e3093fc92f53b95`, `2026-12-07T19:31:10Z`) by `frankxai`: selectively adapted motion direction and storyboarding guidance (`motion-direction-and-storyboarding` in `yamanaka-skill`).
+  - [iart-ai/motion-design-skills](https://github.com/iart-ai/motion-design-skills) (`MIT`, pinned `1af52293e16d104cf95e2f56f8b13b73a1e5d476`, `2026-12-08T16:11:09Z`) by `Copyright (c) 2026 iart.ai`: selectively adapted motion design timing, color, and composition guidance (`motion-direction-and-storyboarding` in `yamanaka-skill`).
+  - [cc-skills](https://github.com/samber/cc-skills) (`MIT`) by Samuel Berthe (`samber`): technical article authoring SOP (`technical-article-writer` in `tokubetsu-jonin-skill`).
+  - [riekelt/technical-writer](https://github.com/riekelt/technical-writer) (`MIT`, pinned `d6c17be81adad54ee9b0fc90af54e3817846011d`, `2026-12-01T06:15:49Z`) by `Copyright (c) 2026 riekelt`: selectively adapted engineering writing, editing, runbook, and postmortem guidance (`professional-writing-and-editing` in `tokubetsu-jonin-skill`).
+  - [anthropics/skills](https://github.com/anthropics/skills) (`Apache-2.0` per-skill `LICENSE.txt`; repo has no root `LICENSE`, pinned `c82f95bc9d46711013adb11f692bcd915f559ce0`, `2026-12-04T17:28:56Z`) by Anthropic: `docx`, `pdf`, `pptx`, and `xlsx` reference guides and helper scripts (`tokubetsu-jonin-skill`), selectively adapted `skills/frontend-design` (`ux-designer-workflow` in `jonin-skill`), and selectively adapted `skills/internal-comms` (`professional-writing-and-editing` in `tokubetsu-jonin-skill`). `skills/doc-coauthoring` is NOT adapted because its per-skill `LICENSE.txt` returned HTTP 404.
+  - [willem4130/claude-code-skills](https://github.com/willem4130/claude-code-skills) (`MIT`) by `willem4130`: presentation brand design templates (`elite-powerpoint-designer` in `tokubetsu-jonin-skill`).
+  - [magnus919/agent-skills](https://github.com/magnus919/agent-skills) (`MIT`, pinned `61f5575c8b8b5958ea8347d93887aee7125a292b`, `2026-12-17T13:14:23Z`) by `Copyright (c) 2026 Magnus Hedemark`: selectively adapted `software-architecture`, `software-architecture-analysis`, and `adr-authoring` practices (`architecture-analysis-and-adr` in `kage-skill`).
+  - [drawio-skill](https://github.com/Agents365-ai/drawio-skill) (`MIT`) by `Agents365-ai`, [drawio-mcp](https://github.com/jgraph/drawio-mcp) (`Apache-2.0`) by `jgraph`, and [lobe-icons](https://github.com/lobehub/lobe-icons) (`MIT`) by `lobehub`: Draw.io authoring, official shape search index, and icon sets (`drawio-skill` in `kage-skill`).
+  - [mattpocock/skills](https://github.com/mattpocock/skills) (`MIT`) by Matt Pocock: module-deepening architecture review (`improve-codebase-architecture` in `kage-skill`).
+  - [Diátaxis](https://diataxis.fr/): technical documentation structure framework guiding `documentation-writer` (`tokubetsu-jonin-skill`).
 - **Security & `skills.sh` methodology packs (`@akatsuki`):**
-  - [elementalsouls/Claude-BugHunter](https://github.com/elementalsouls/Claude-BugHunter) (`CC-BY-4.0` content / `MIT` code, pinned `08e7a233aef636d778555076f339270dd8f86928`) by Sachin Sharma (`elementalsouls`) — 14 curated red-team audit domains adapted for isolated `akatsuki-lab` local/dev/staging scope (external targeting, OSINT, CAPTCHA-bypass, and installer scripts excluded).
-  - [j4flmao/agent-skills](https://github.com/j4flmao/agent-skills) (`MIT`, pinned `bee4cfce58544ee4cb602cd12a4be61ee8956886`, `2026-11-17`) by `Copyright (c) 2026 j4flmao` — selectively adapted defensive threat-intelligence workflow (`blue-team-operations` in `akatsuki-skill`).
-  - [Anthropic-Cybersecurity-Skills](https://github.com/mukul975/Anthropic-Cybersecurity-Skills) (`Apache-2.0`) by Mahipal (`mukul975`) — MITRE ATT&CK / NIST CSF / ATLAS / D3FEND reference catalog (`anthropic-cybersecurity-skills` and opt-in `akatsuki-cyber-pack`, excluded from the npm tarball).
+  - [elementalsouls/Claude-BugHunter](https://github.com/elementalsouls/Claude-BugHunter) (`CC-BY-4.0` content / `MIT` code, pinned `08e7a233aef636d778555076f339270dd8f86928`) by Sachin Sharma (`elementalsouls`): 14 curated red-team audit domains adapted for isolated `akatsuki-lab` local/dev/staging scope (external targeting, OSINT, CAPTCHA-bypass, and installer scripts excluded).
+  - [j4flmao/agent-skills](https://github.com/j4flmao/agent-skills) (`MIT`, pinned `bee4cfce58544ee4cb602cd12a4be61ee8956886`, `2026-11-17`) by `Copyright (c) 2026 j4flmao`: selectively adapted defensive threat-intelligence workflow (`blue-team-operations` in `akatsuki-skill`).
+  - [Anthropic-Cybersecurity-Skills](https://github.com/mukul975/Anthropic-Cybersecurity-Skills) (`Apache-2.0`) by Mahipal (`mukul975`): MITRE ATT&CK / NIST CSF / ATLAS / D3FEND reference catalog (`anthropic-cybersecurity-skills` and opt-in `akatsuki-cyber-pack`, excluded from the npm tarball).
   - Referenced `skills.sh` security methodology sources (`akatsuki-skill` blue-team/tool citations, unbundled outside `konoha-mcp`; exact upstream license expressions recorded in [docs/SECURITY.md](docs/SECURITY.md#126-release-time-dependency-audit)): [SecOpsAgentKit](https://github.com/AgentSecOps/SecOpsAgentKit), [TerminalSkills](https://github.com/TerminalSkills/skills) (`Apache-2.0`), [trailofbits/skills-curated](https://github.com/trailofbits/skills-curated), [Threatswarm](https://github.com/mukul975/Threatswarm) (`MIT`, Mahipal `mukul975`), [agent-skills-hub](https://github.com/agent-skills-hub/agent-skills-hub) (`MIT`), plus [crtvrffnrt/skills](https://github.com/crtvrffnrt/skills) and [vchirrav-eng/product-security-ai-skills](https://github.com/vchirrav-eng/product-security-ai-skills) (methodology references without a declared upstream license file).
-- **Reviewed & explicitly NOT bundled / NOT adapted:** `anthropics/skills` (`skills/doc-coauthoring` — per-skill `LICENSE.txt` returned HTTP 404), `remotion-dev/skills`, `aeondave/malskill`, `unitoneai/securityskills`, `hardw00t/ai-security-arsenal`, `C-Jeril/framer-motion-skills`, `borghei/claude-skills`, and `trailofbits/skills`.
+- **Reviewed & explicitly NOT bundled / NOT adapted:** `anthropics/skills` (`skills/doc-coauthoring`, because per-skill `LICENSE.txt` returned HTTP 404), `remotion-dev/skills`, `aeondave/malskill`, `unitoneai/securityskills`, `hardw00t/ai-security-arsenal`, `C-Jeril/framer-motion-skills`, `borghei/claude-skills`, and `trailofbits/skills`.
+- **Research subjects (reference-only; NOT bundled, NOT adapted, NOT integrated; Issue #91 Blue-Team defensive readiness):**
+  - [usestrix/strix](https://github.com/usestrix/strix) (`Apache-2.0`, pinned `cd443cebc7be1518a30fdc8e0c7b17bbc0528449`, `2026-12-22T22:26:26Z`): statically audited reference-only research subject for `akatsuki-skill/blue-team/autonomous-pentester-defense`.
+  - [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX) (strictly reference-only, pinned `68bb4260047a254107ac48aa652176ebcefa32a9`, `2026-12-24T01:05:21Z`; exact upstream copyleft license recorded in `scripts/upstream_skills_manifest.json`): statically audited reference-only research subject for `akatsuki-skill/blue-team/autonomous-pentester-defense` (zero code, prompts, or text copied).
+  - [KeygraphHQ/shannon](https://github.com/KeygraphHQ/shannon) (strictly reference-only, pinned `3bee258345c4cb22fab4f74dab96a68a84b04847`, `2026-12-21T06:46:00Z`; exact upstream copyleft license recorded in `scripts/upstream_skills_manifest.json`): statically audited reference-only research subject for `akatsuki-skill/blue-team/autonomous-pentester-defense` (zero code, prompts, or text copied).
+  - [GreyDGL/PentestGPT](https://github.com/GreyDGL/PentestGPT) (`MIT`, pinned `e8b1bb77d1ac00329675cec3b060aba971ec1ac8`, `2026-07-14T12:58:30Z`; newer HEAD `d3174834b526c8a94d1bf8517380cc3daa9a45bf`, `2026-12-24T04:14:24Z`, recorded separately): statically audited reference-only research subject for `akatsuki-skill/blue-team/autonomous-pentester-defense`.
+  - [vxcontrol/pentagi](https://github.com/vxcontrol/pentagi) (`MIT`, also ships `EULA.md` and `NOTICE`, pinned `bfe9bf15a5748c71d265cad6c1ef8eab293ce98b`, `2026-12-05T15:16:54Z`): statically audited reference-only research subject for `akatsuki-skill/blue-team/autonomous-pentester-defense`.
 
 **License**
 

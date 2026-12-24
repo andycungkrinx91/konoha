@@ -1,6 +1,6 @@
 # Yamanaka 2D Cinematic Art, Anime & Motion Production Workflow
 
-**Konoha MCP Version:** v2.2.41  
+**Konoha MCP Version:** v2.2.42  
 **Scope:** Unlocked pure-script 2D/3D cinematic image & video generation (`2d_image`, `2d_video`, `3d_image`, `3d_video`), 2D story-driven anime production, motion primitives, multi-stem audio mastering, and Threlte 2D studio rendering  
 **Editable Diagram Source:** [yamanaka-2d-workflow.drawio](diagrams/yamanaka-2d-workflow.drawio)  
 **Primary Modules:** `src/workflow/yamanaka/creative_studio.ts`, `src/workflow/yamanaka/anime_story/`, `src/workflow/yamanaka/five_role_film/`, `src/workflow/yamanaka/arena_combat/`, `src/workflow/yamanaka/stem_audio_master.ts`, `src/mcp/three_asset/threlte_video_renderer.ts`, `packages/motion/`  
@@ -8,7 +8,7 @@
 **Web Studio API:** `/api/v1/yamanaka/*` (`packages/adapters/src/http/web/controllers/yamanaka_studio_controller.ts` & `yamanaka_creative_routes.ts`)
 
 > [!NOTE]
-> Scope boundary: Pure-script 2D/3D creative studio, 2D anime, and motion workflows. See [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) for headless Forma 3D mesh synthesis and watertight Manifold-3D construction (zero Blender).
+> Scope: 2D studio, anime reels, and motion. Headless Forma 3D mesh synthesis and watertight Manifold-3D builds (zero Blender dependency) are documented in [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md).
 
 ---
 
@@ -165,7 +165,7 @@ flowchart LR
 - **Deterministic motion rules**: `@konoha/motion` enforces `MOTION_LIMITS.maxStaticHoldFrames = 4`, `maxCueLeadFrames = 3`, and `defaultFps = 24` with zero non-deterministic timing sources.
 
 ### Scene Controls, `stage: 'art' | 'sprite'`, and Layered Character Motion
-- **`2/4/6 Scenes` & extended limits (`apps/web/src/lib/features/yamanaka/YamanakaPresetDeck.svelte`)**: The preset-first composer defaults `selectedShotCount` to `4` scenes (`2`, `4`, or `6` quick buttons via `yamanaka-scenes-2`, `yamanaka-scenes-4`, and `yamanaka-scenes-6`), and supports up to `40` uploaded source images (uploaded sequentially, one per `POST /api/v1/yamanaka/source-images` request — `max 5 MB per image` under a `10 MiB` JSON body cap). Advanced Storyboard and Anime controls accept `2–40` shots (`validateSpecCompileOptions` in `yamanaka_studio_helpers.ts` accepts integers `1–60`) and `4–180 s` duration (`YAMANAKA_MAX_STUDIO_DURATION_SECONDS = 180` across UI, controller, and `prompt_to_spec.ts`).
+- **`2/4/6 Scenes` & extended limits (`apps/web/src/lib/features/yamanaka/YamanakaPresetDeck.svelte`)**: The preset-first composer defaults `selectedShotCount` to `4` scenes (`2`, `4`, or `6` quick buttons via `yamanaka-scenes-2`, `yamanaka-scenes-4`, and `yamanaka-scenes-6`), and supports up to `40` uploaded source images (uploaded sequentially, one per `POST /api/v1/yamanaka/source-images` request, `max 5 MB per image` under a `10 MiB` JSON body cap). Advanced Storyboard and Anime controls accept `2` to `40` shots (`validateSpecCompileOptions` in `yamanaka_studio_helpers.ts` accepts integers `1` to `60`) and `4` to `180 s` duration (`YAMANAKA_MAX_STUDIO_DURATION_SECONDS = 180` across UI, controller, and `prompt_to_spec.ts`).
 - **`stage: 'art' | 'sprite'` routing (`src/workflow/yamanaka/anime_story/prompt_to_spec.ts`)**: `AnimeStorySpec.stage` (`StoryStageKind = 'sprite' | 'art'`) is resolved by `resolveStageKind` and echoed by `shouldUseNinjaSpriteStage` (`apps/web/src/lib/features/studio3d/promptArtAnalyzer.ts`). Art-focused presets (`product_shot`, `room`, `logo_3d`) and general prompts default to `'art'`; `'sprite'` activates only when `stage: 'sprite'` is explicitly requested or explicit ninja/shinobi terms match `SPRITE_EXPLICIT_RE`.
 - **`animeCharacterArtRenderer` and 4-plane parallax (`apps/web/src/lib/features/studio3d/`)**: In `'art'` mode, `Canvas2DArtStage.svelte` and `AnimeCanvasFallbackStage.svelte` dispatch through `renderPromptArtToCanvas` (`promptArtRenderer.ts`) and `animeLayeredMotion.ts` (`extractSvgDepthLayers` for `bg`/`mid`/`hero`/`fg` overscanned planes, `computeAnimeCameraMotionPlan` for camera push, Dutch tilt, whip-pans, and trauma shake, plus `isLowDetailPrimitiveSvg` guardrails). Character prompts without uploaded photos or multi-layer SVGs render articulated cel-shaded anime characters across parallax backgrounds via `renderAnimeCharacterScene` (`animeCharacterArtRenderer.ts`) rather than static sprite fallbacks.
 
@@ -173,7 +173,7 @@ flowchart LR
 
 ## 4. How to Use (Step-by-Step)
 
-### Option A: Web UI (`/yamanaka` — Pure-Script 2D & 3D Creative Studio + 2D Anime)
+### Option A: Web UI (`/yamanaka`: Pure-Script 2D & 3D Creative Studio + 2D Anime)
 1. Start the local Web Console in the foreground and sign in at `http://127.0.0.1:1404`:
    ```bash
    konoha ui start
@@ -230,11 +230,11 @@ Mutating `POST` requests require an authenticated Web UI session cookie plus the
 - `packages/motion/` (documented in [MOTION-PIPELINE.md](architecture/MOTION-PIPELINE.md))
 
 ### Automated Test Suites
-- `tests/test_yamanaka_anime_story.ts` — Anime Story graph intake, prompt compilation, license gating, parallel fan-out, and selective remediation
-- `tests/test_yamanaka_audio_master.ts` — Multi-speaker `edge-tts` / `piper` synthesis, LLM cue translation, and FFmpeg `adelay` / `amix` / `loudnorm` mastering
-- `tests/test_yamanaka_five_role_film.ts` — Legacy 5-role film StateGraph transitions and checkpoints
-- `tests/test_studio_anime_graph_streaming_and_soul.ts` — Anime Story studio SSE streaming and soul handoff contracts
-- `tests/test_yamanaka_threlte_video_renderer.ts` — Compute mode config, Playwright stage harness, PNG header validation, and FFmpeg mux options
-- `tests/test_yamanaka_arena_combat.ts` — Arena combat spec validation, SVG frames, contact sheet, and 4-stem WAV synthesis
-- `tests/test_yamanaka_asset_cache_and_audio.ts` — Asset cache behavior and 4-stem FFmpeg mastering filtergraphs
-- `tests/test_motion_package.ts` — Pure `@konoha/motion` glide, cue lead, viseme, and contact-sheet invariants
+- `tests/test_yamanaka_anime_story.ts`: Anime Story graph intake, prompt compilation, license gating, parallel fan-out, and selective remediation
+- `tests/test_yamanaka_audio_master.ts`: Multi-speaker `edge-tts` / `piper` synthesis, LLM cue translation, and FFmpeg `adelay` / `amix` / `loudnorm` mastering
+- `tests/test_yamanaka_five_role_film.ts`: Legacy 5-role film StateGraph transitions and checkpoints
+- `tests/test_studio_anime_graph_streaming_and_soul.ts`: Anime Story studio SSE streaming and soul handoff contracts
+- `tests/test_yamanaka_threlte_video_renderer.ts`: Compute mode config, Playwright stage harness, PNG header validation, and FFmpeg mux options
+- `tests/test_yamanaka_arena_combat.ts`: Arena combat spec validation, SVG frames, contact sheet, and 4-stem WAV synthesis
+- `tests/test_yamanaka_asset_cache_and_audio.ts`: Asset cache behavior and 4-stem FFmpeg mastering filtergraphs
+- `tests/test_motion_package.ts`: Pure `@konoha/motion` glide, cue lead, viseme, and contact-sheet invariants

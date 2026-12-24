@@ -1,6 +1,6 @@
 # Telegram Bot Integration Guide: Remote Notifications & Inbound Prompting
 
-**Konoha MCP Version:** v2.2.41  
+**Konoha MCP Version:** v2.2.42  
 **Module:** `packages/adapters/src/telegram/` (re-exported via `src/telegram/`)  
 **CLI Interface:** `konoha telegram <command>` (`bin/commands/telegram.ts`)  
 **Web UI Route:** `/remote` (`http://127.0.0.1:1404/remote`)
@@ -163,7 +163,7 @@ Remote Dashboard: https://konoha.yourdomain.com
 
 ## 7. Poller & Queue Worker Lifecycle (v2.2.31 Verified Behavior)
 
-All inbound two-way commands — including `/run`, `/status`, `/approve`, `/reject`, custom HITL text refinements, and `/yamanaka <prompt>` (`packages/adapters/src/telegram/poller.ts`) — depend on an active `getUpdates` long-polling loop paired with the prompt queue worker (`packages/domain/src/queue/worker.ts`).
+All inbound two-way commands (including `/run`, `/status`, `/approve`, `/reject`, custom HITL text refinements, and `/yamanaka <prompt>` in `packages/adapters/src/telegram/poller.ts`) depend on an active `getUpdates` long-polling loop paired with the prompt queue worker (`packages/domain/src/queue/worker.ts`).
 
 ### How Polling & Queue Dispatch Run in v2.2.31
 - **Automatic boot recovery inside `konoha ui start`**: `packages/adapters/src/http/web_server.ts` (`startTelegramBackgroundRuntime()`) loads `packages/adapters/src/telegram/config.ts` on server startup. When `enabled === 1` and `bot_token` is configured, it registers `packages/adapters/src/telegram/notifier.ts` on `taskNotificationBus` (restoring outbound Kage gate alerts) and, in `two_way` mode, starts both `poller.startPoller()` and `queueWorker.startWorker({ unref: true })`. On shutdown (`instance.stop()`), it stops the queue worker and awaits `poller.stopPoller()` cleanly. Set `KONOHA_DISABLE_TELEGRAM_POLLER=1` in tests to opt out.
@@ -192,6 +192,6 @@ All inbound two-way commands — including `/run`, `/status`, `/approve`, `/reje
 
 ## 9. Automated Verification Coverage
 
-- `tests/test_telegram_integration.ts` — Config upsert on empty table, masked token preservation, `hitl:custom:<taskId>` custom refinement flow, Blender-free `/help`, whitelist enforcement, and polling loop behavior.
-- `tests/test_telegram_surface.ts`, `tests/test_telegram_approval.ts`, `tests/test_telegram_session_manager.ts` — Approval inline keyboards, multi-session switching, and CLI/HTTP surface checks.
-- `tests/test_queue_worker.ts`, `tests/test_prompt_queue.ts`, `tests/test_queue_guardrails.ts` — Client-aware dispatch, queue persistence, and destructive-command guardrails.
+- `tests/test_telegram_integration.ts`: Config upsert on empty table, masked token preservation, `hitl:custom:<taskId>` custom refinement flow, Blender-free `/help`, whitelist enforcement, and polling loop behavior.
+- `tests/test_telegram_surface.ts`, `tests/test_telegram_approval.ts`, `tests/test_telegram_session_manager.ts`: Approval inline keyboards, multi-session switching, and CLI/HTTP surface checks.
+- `tests/test_queue_worker.ts`, `tests/test_prompt_queue.ts`, `tests/test_queue_guardrails.ts`: Client-aware dispatch, queue persistence, and destructive-command guardrails.

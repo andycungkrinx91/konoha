@@ -27,7 +27,7 @@ When the `rtk` binary is available on PATH, Konoha also deploys RTK rule files t
 | **Pi (pi.dev)** | `~/.pi/agent/extensions/rtk.ts` (official RTK TypeScript extension) |
 | **OMP** | `~/.omp/agent/AGENTS.md` (contract deployed with RTK mandate) |
 
-RTK is **installed automatically** by `konoha init` when missing — from the official [rtk-ai/rtk](https://github.com/rtk-ai/rtk) repository (cargo `--git`, the official `install.sh` script, or the prebuilt Windows release). The plain crates.io `rtk` crate is an unrelated project and is never used.
+RTK is **installed automatically** by `konoha init` when missing, fetched from the official [rtk-ai/rtk](https://github.com/rtk-ai/rtk) repository (cargo `--git`, the official `install.sh` script, or the prebuilt Windows release). The plain crates.io `rtk` crate is an unrelated project and is never used.
 
 These rules instruct the agent to prefix all shell commands with `rtk` to minimize token consumption. If RTK cannot be installed (no network, no package manager), Konoha warns and continues without it. Check status with `konoha status`.
 
@@ -94,7 +94,7 @@ konoha config restore --client=cursor --scope=all
 ---
 
 
-Clients that are not detected are **skipped without failing installation** — `konoha init` never treats a missing optional client as an error. After installing a client CLI, wire it up with:
+Clients that are not detected are **skipped without failing installation**; `konoha init` never treats a missing optional client as an error. After installing a client CLI, wire it up with:
 
 ```bash
 konoha doctor --yes
@@ -116,7 +116,7 @@ konoha test
 konoha doctor --yes
 ```
 
-> **Runtime layout (`src/deploy_runtime_prune.ts`)**: Active compiled entrypoints and modules live under `~/.konoha/dist/src/` (alongside `~/.konoha/dist/bin/`, `packages/*`, and `apps/*`). Legacy flat runtime directories listed in `LEGACY_FLAT_RUNTIME_DIRS` — including `src`, `bin`, `bridge`, `code_intel`, `file_tools`, `mcp`, `mcp_clients`, `workflow`, `web`, `telegram`, `templates`, `prompts`, `document_engine`, `diagram_engine`, and `animation_engine` — plus root-level shims (`file_tools_launcher.sh`, `mcp_tool_manifest.json`, and root `.js` mirrors/symlinks) are automatically pruned once `~/.konoha/dist/src/` is present. `src/` and `bin/` and pure legacy mirrors are deleted, whereas any legacy directory holding unexpected non-mirror user files is quarantined intact to `~/.konoha/backups/legacy-runtime-<timestamp>/` (directories with escaping symlinks are skipped safely). Client MCP configurations point to `~/.konoha/dist/src/file_tools_launcher.js`.
+> **Runtime layout (`src/deploy_runtime_prune.ts`)**: Active compiled entrypoints and modules live under `~/.konoha/dist/src/` (alongside `~/.konoha/dist/bin/`, `packages/*`, and `apps/*`). Legacy flat runtime directories listed in `LEGACY_FLAT_RUNTIME_DIRS` (including `src`, `bin`, `bridge`, `code_intel`, `file_tools`, `mcp`, `mcp_clients`, `workflow`, `web`, `telegram`, `templates`, `prompts`, `document_engine`, `diagram_engine`, and `animation_engine`) plus root-level shims (`file_tools_launcher.sh`, `mcp_tool_manifest.json`, and root `.js` mirrors/symlinks) are automatically pruned once `~/.konoha/dist/src/` is present. `src/` and `bin/` and pure legacy mirrors are deleted, whereas any legacy directory holding unexpected non-mirror user files is quarantined intact to `~/.konoha/backups/legacy-runtime-<timestamp>/` (directories with escaping symlinks are skipped safely). Client MCP configurations point to `~/.konoha/dist/src/file_tools_launcher.js`.
 
 ---
 
@@ -137,7 +137,7 @@ konoha doctor --yes
 - `~/.claude/agents/` → Nine official ninja subagents; the host client controls model selection.
 - `~/.claude/rules/rtk.md` → RTK rule (if `rtk` binary detected).
 
-**Verify:** `/mcp` in Claude Code session — should show `konoha` and `aislop`.
+**Verify:** `/mcp` in Claude Code session; it should show `konoha` and `aislop`.
 
 **Model Selection:** The host client selects the active model. Konoha does not inject model fields into client configuration.
 
@@ -152,7 +152,7 @@ konoha doctor --yes
 - `~/.commandcode/rules/konoha.md` → main-agent Konoha + RTK contract.
 - `~/.commandcode/rules/rtk.md` when RTK is installed.
 
-**Verify:** Run `cmd mcp list` or type `/mcp` in Command Code session — should show `konoha` and `aislop`.
+**Verify:** Run `cmd mcp list` or type `/mcp` in Command Code session; it should show `konoha` and `aislop`.
 
 ---
 
@@ -166,7 +166,7 @@ konoha doctor --yes
 - `~/.config/opencode/rules/rtk.md` when RTK is installed; OpenCode has no supported RTK hook.
 - `~/.config/opencode/opencode.json` → per-agent tool gating: `build` and `plan` set `tools: { "konoha_*": false, "aislop_*": false }`, while the primary agent `konoha-workflow` keeps those tools and the `/konoha` command binds it through frontmatter `agent: konoha-workflow`. Ordinary turns therefore advertise no MCP tool schemas; only a `/konoha` run loads them.
 
-**Verify:** Open OpenCode IDE or run `opencode run` — should start cleanly with zero schema validation warnings and show `konoha` and `aislop` active.
+**Verify:** Open OpenCode IDE or run `opencode run`; it should start cleanly with zero schema validation warnings and show `konoha` and `aislop` active.
 
 > **Configuration Preservation & Backup**:
 > When configuring `~/.config/opencode/opencode.json`, Konoha creates a backup at `~/.config/opencode/opencode.json.bak` first, but only if one does not already exist so your original config stays intact. Safe by default.
@@ -208,7 +208,7 @@ approval_mode = "auto"
 approval_mode = "auto"
 ```
 
-**Verify:** Run `codex mcp list` or inspect `~/.codex/config.toml` — should show `konoha` and `aislop`.
+**Verify:** Run `codex mcp list` or inspect `~/.codex/config.toml`; it should show `konoha` and `aislop`.
 
 > **Configuration Preservation & Backup**:
 > When configuring `~/.codex/config.toml`, Konoha creates `~/.codex/config.toml.bak` before writing (if absent) so your original setup stays intact across runs. Any `[agents.<custom>]` tables and top-level user settings remain byte-identical, while custom subagents from `~/.agents/agents.yaml` are written without duplicating tables. Safe by default.
@@ -248,7 +248,7 @@ approval_mode = "auto"
 - Konoha writes only the Pi-owned global override layer, never touching shared configs (`~/.config/mcp/mcp.json`, `~/.agents/mcp.json`) or project files (`.mcp.json`, `.pi/mcp.json`).
 - `konoha uninstall` removes only Konoha-owned server entries and leaves the adapter and user servers intact. Clean removal.
 
-**Verify:** Run `pi list` (should show `pi-mcp-adapter`), inspect `~/.pi/agent/mcp.json`, then run `/mcp` inside a Pi session — should show `konoha` and `aislop`.
+**Verify:** Run `pi list` (should show `pi-mcp-adapter`), inspect `~/.pi/agent/mcp.json`, then run `/mcp` inside a Pi session; it should show `konoha` and `aislop`.
 
 ---
 

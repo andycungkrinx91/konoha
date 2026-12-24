@@ -1,4 +1,4 @@
-# Motion pipeline — `@konoha/motion`
+# Motion pipeline (`@konoha/motion`)
 
 Status: Active runtime primitives integrated into `src/mcp/three_asset/threlte_video_renderer.ts`. Pure deterministic time functions are extracted into the workspace package while browser rendering and FFmpeg execution stay in the adapter/renderer layer.
 
@@ -18,7 +18,7 @@ These are the prototype's rules, taken from `MOTION_PRIMITIVES.json`,
 
 | Rule | Constant | What it rejects |
 |---|---|---|
-| Continuous camera glide | `MOTION_LIMITS.maxStaticHoldFrames = 4` | a run of 4+ consecutive frames where the pose does not move — a dead frame |
+| Continuous camera glide | `MOTION_LIMITS.maxStaticHoldFrames = 4` | a run of 4+ consecutive frames where the pose does not move (a dead frame) |
 | Word-timed cues | `MOTION_LIMITS.maxCueLeadFrames = 3` | a visual trigger more than 3 frames ahead of the spoken line; a lead is clamped, never honoured beyond 3 |
 | Frame rate | `MOTION_LIMITS.defaultFps = 24` | every scene in the beat map and every viseme table is 24 fps |
 

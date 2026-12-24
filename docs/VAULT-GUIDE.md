@@ -8,7 +8,7 @@ Operator and agent guide for storing, scoping, and running encrypted credentials
 
 Konoha keeps plaintext secrets out of agent context windows, tool arguments, logs, and shell histories by isolating secret storage from brokered execution:
 
-1. **Authenticated AES-256-GCM Storage (`vault_credentials`)**: Every secret payload is encrypted at rest in SQLite with a unique 96-bit IV, 128-bit auth tag, and Additional Authenticated Data (AAD) bound to `{ name, kind, keyVersion }`. Ciphertext rows cannot be transplanted across credential aliases.
+1. **Authenticated AES-256-GCM Storage (`vault_credentials`)**: Every secret payload is encrypted at rest in SQLite with a 256-bit master key, per-secret HKDF-SHA256 subkey, unique 96-bit IV, 128-bit auth tag, and Additional Authenticated Data (AAD) bound to `{ name, kind, keyVersion }`. Ciphertext rows cannot be transplanted across credential aliases, and the 256-bit symmetric key + HKDF-SHA256 design preserves ~128-bit post-quantum symmetric margin without changing the `enc:v3:` envelope (see `docs/SECURITY.md` §17).
 2. **Master Key Modes (`sidecar` / `os_keychain` / `passphrase`)**:
    - **`os_keychain` mode**: Stores the 256-bit random master key in the native OS secret store (macOS Keychain, Linux Secret Service, or Windows DPAPI-sealed `~/.konoha/.vault_key.dpapi`) and fails closed if the keychain is unavailable or already holds a conflicting secret.
    - **`sidecar` mode (headless default fallback)**: Stores the 256-bit master key and salt in `~/.konoha/.vault_key` and `~/.konoha/.vault_salt` (`0600`), with mode state pinned in `~/.konoha/.vault_key_mode.json`.
@@ -187,7 +187,7 @@ Blocked SSH flags: `-o ProxyCommand`, `-o LocalCommand`, `-o RemoteCommand`, `-i
 
 ### HTTP APIs & `curl` (`http`, `curl`)
 
-- **`http` tool (preferred for agents)**: Built-in Node `fetch` validates target origin, blocks private/loopback/metadata IPs, prevents redirect-host changes, redacts auth headers in responses, and injects the configured Bearer/API-Key/Basic header:
+- **`http` tool (preferred for agents)**: Built-in IP-pinned Node HTTP/HTTPS client (`http_injector.ts`) validates target origin, blocks private/loopback/metadata IPs, prevents redirect-host changes, redacts auth headers in responses, prefers TLS 1.3 hybrid post-quantum key exchange (`X25519MLKEM768` on Node.js 24.x / OpenSSL 3.5+ with classical fallback), and injects the configured Bearer/API-Key/Basic header:
   ```bash
   rtk konoha vault run prod-api --tool http --target api.example.com --method POST \
     --path /v1/deploys --header "Content-Type: application/json" --body '{"env":"staging"}'

@@ -1,14 +1,14 @@
 # Yamanaka 3D Generative Asset & Headless Forma 3D Workflow
 
-**Konoha MCP Version:** v2.2.41  
-**Scope:** Generative 3D asset synthesis (`text_to_3d`, `image_to_3d`, `dsl_direct`, `refine_mode`), Stage-1 & Stage-2 headless Forma 3D (`forma-3d` / `forma-mcp`, `wrong-nebula/forma`) watertight geometry and zero-GPU studio preview construction (with Three.js + Manifold-3D fallback), pure-script `3d_image` / `3d_video` turntable rendering (`src/workflow/yamanaka/creative_studio.ts`), and 3D storage promotion — **zero Blender dependency**  
+**Konoha MCP Version:** v2.2.42  
+**Scope:** Generative 3D asset synthesis (`text_to_3d`, `image_to_3d`, `dsl_direct`, `refine_mode`), Stage-1 & Stage-2 headless Forma 3D (`forma-3d` / `forma-mcp`, `wrong-nebula/forma`) watertight geometry and zero-GPU studio preview construction (with Three.js + Manifold-3D fallback), pure-script `3d_image` / `3d_video` turntable rendering (`src/workflow/yamanaka/creative_studio.ts`), and 3D storage promotion with **zero Blender dependency**  
 **Editable Diagram Source:** [yamanaka-3d-workflow.drawio](diagrams/yamanaka-3d-workflow.drawio)  
 **Primary Modules:** `src/workflow/yamanaka/graph.ts`, `src/workflow/yamanaka/creative_studio.ts`, `src/workflow/yamanaka/*_stage.ts`, `src/mcp/three_asset/*`  
 **Web UI Routes:** `/3d/maker` (3D Studio Maker), `/3d/setup` (Headless Forma 3D Setup), and `/yamanaka` (Pure-Script 2D/3D Creative Studio + 2D Anime Studio)  
 **Web Studio API:** `/api/v1/3d/*` (`packages/adapters/src/http/web/controllers/model_3d_controller.ts`, `model3d_refine_controller.ts`, `model3d_image_intake.ts`, `model3d_assets.ts`) and `/api/v1/yamanaka/creative/*` (`yamanaka_creative_routes.ts`)
 
 > [!NOTE]
-> Scope boundary: Headless Forma 3D mesh synthesis, refinement, and pure-script 3D image/video rendering (Blender and `dcc-mcp-blender` are retired in v2.2.31). See [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) for 2D cinematic pure-script image/video studio, 2D anime production, motion primitives, multi-stem audio mastering, and Threlte studio rendering.
+> This guide covers 3D only: headless Forma 3D mesh synthesis, refinement, and pure-script 3D renders (Blender and `dcc-mcp-blender` were retired in v2.2.31). For 2D cinematic art, anime reels, motion primitives, stem audio, or Threlte studio rendering, open [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md).
 
 ---
 
@@ -156,7 +156,7 @@ flowchart LR
 | `GET` | `/api/v1/3d/setup/status` | Reports headless Forma 3D readiness (`blender_removed: true`), compute backend, and local 3D status |
 | `POST` | `/api/v1/3d/setup/install` | Provisions headless Forma 3D (`ensureFormaInstalled`) |
 | `GET` | `/api/v1/3d/setup/models` | Lists dynamically discovered 3D-capable models via `model_router.ts` |
-| `POST` | `/api/v1/3d/setup/blender/{launch,close}` | Retired in v2.2.31 — returns HTTP `410 Gone` directing callers to headless Forma 3D |
+| `POST` | `/api/v1/3d/setup/blender/{launch,close}` | Retired in v2.2.31; returns HTTP `410 Gone` directing callers to headless Forma 3D |
 | `GET` | `/api/v1/yamanaka/creative/styles` | Lists all 7 cinematic art styles and 4 pure-script output modes (`2d_image`, `2d_video`, `3d_image`, `3d_video`) |
 | `POST` | `/api/v1/yamanaka/creative/generate` | Runs pure-script 2D/3D image or cinematic video synthesis (`blender_used: false`) |
 | `GET` | `/api/v1/yamanaka/creative/:jobId/:kind` | Serves generated pure-script artifacts (`image`, `svg`, `video`, `script`) |
@@ -182,16 +182,16 @@ flowchart LR
 
 ## 4. How to Use (Step-by-Step)
 
-### Option A: Web UI (`/3d/setup` and `/3d/maker` — 3D-Only Studio)
+### Option A: Web UI (`/3d/setup` and `/3d/maker`: 3D-Only Studio)
 1. Start the local Web Console and sign in at `http://127.0.0.1:1404`:
    ```bash
    konoha ui start
    ```
 2. **Prepare the headless Forma 3D toolchain at `/3d/setup`**:
    - Inspect headless Forma 3D (`forma-3d` / `forma-mcp`), GPU/CPU compute hardware, and dynamically discovered 3D-capable models (`GET /api/v1/3d/setup/status`, `GET /api/v1/3d/setup/models`).
-   - Run headless Forma 3D installation (`POST /api/v1/3d/setup/install`) — no external Blender GUI installation required.
+   - Run headless Forma 3D installation (`POST /api/v1/3d/setup/install`), with no external Blender GUI installation required.
 3. **Generate or refine assets at `/3d/maker`**:
-   - **Text-to-3D**: Enter a prompt, pick archetype (default `game-prop`), profile (`production_pbr`), quality preset, texture resolution (`512`–`4096`), and compute mode (`auto`, `gpu`, `igpu`, or `cpu`), then start generation (`POST /api/v1/3d/generate`).
+   - **Text-to-3D**: Enter a prompt, pick archetype (default `game-prop`), profile (`production_pbr`), quality preset, texture resolution (`512` to `4096`), and compute mode (`auto`, `gpu`, `igpu`, or `cpu`), then start generation (`POST /api/v1/3d/generate`).
    - **Image-to-3D**: Upload a PNG/JPEG/WebP reference (up to 12 MB) via `POST /api/v1/3d/upload-image` and generate with `source_mode: "image_to_3d"`.
    - **Live preview & fork refinement**: Monitor SSE stages (`GET /api/v1/3d/generate/:jobId/stream`) and live staging previews (`/api/v1/3d/staging/:jobId/live.glb` and `live.png`). Fork any promoted asset via `POST /api/v1/3d/assets/:assetId/refine` and download `.glb`, `.usdz`, `.obj`, `.stl`, or `.ply` from `~/.konoha/3d-output/`.
 
@@ -241,11 +241,11 @@ Every `POST` call requires an authenticated Web UI session cookie plus `X-Konoha
 - `packages/adapters/src/http/web/controllers/`: `model_3d_controller.ts`, `model3d_refine_controller.ts`, `model3d_image_intake.ts`, `model3d_assets.ts`
 
 ### Automated Test Suites
-- `tests/test_yamanaka_langgraph_pipeline.ts` — Full 3D LangGraph execution, repair gates, and promotion
-- `tests/test_yamanaka_refine_fork.ts` — Refine-fork branch (`refine_request`, `settle_refine_failure`, parent-child lineage)
-- `tests/test_yamanaka_web_api.ts` — `/api/v1/3d/*` HTTP endpoints, upload validation, SSE streams, and asset downloads
-- `tests/test_yamanaka_compute_and_installer.ts` — GPU/CPU compute selector and headless Forma 3D installer handling
-- `tests/test_yamanaka_image_search.ts` & `tests/test_yamanaka_asset_references.ts` — Reference image search and visual cue stages
-- `tests/test_yamanaka_asset_handoff.ts` & `tests/test_yamanaka_forma_pipeline.ts` — Canonical `manifest.json` handoff extraction, geometry validation, and headless Forma 3D watertight pipeline (`test_yamanaka_*.ts` withheld from `tests/run_all.ts` via `UNRELEASED_PREFIXES`)
-- `tests/test_yamanaka_db_check_before_apply.ts` & `tests/test_agent_yamanaka_exposure.ts` — DB safety checks and agent exposure
-- `tests/e2e/yamanaka_3d_studio.spec.ts` — Playwright 3D Studio end-to-end suite (note: per Konoha Maintenance Rule 6 and [CI.md](CI.md), Yamanaka suites are held out of standard automated QA gates)
+- `tests/test_yamanaka_langgraph_pipeline.ts`: Full 3D LangGraph execution, repair gates, and promotion
+- `tests/test_yamanaka_refine_fork.ts`: Refine-fork branch (`refine_request`, `settle_refine_failure`, parent-child lineage)
+- `tests/test_yamanaka_web_api.ts`: `/api/v1/3d/*` HTTP endpoints, upload validation, SSE streams, and asset downloads
+- `tests/test_yamanaka_compute_and_installer.ts`: GPU/CPU compute selector and headless Forma 3D installer handling
+- `tests/test_yamanaka_image_search.ts` & `tests/test_yamanaka_asset_references.ts`: Reference image search and visual cue stages
+- `tests/test_yamanaka_asset_handoff.ts` & `tests/test_yamanaka_forma_pipeline.ts`: Canonical `manifest.json` handoff extraction, geometry validation, and headless Forma 3D watertight pipeline (`test_yamanaka_*.ts` withheld from `tests/run_all.ts` via `UNRELEASED_PREFIXES`)
+- `tests/test_yamanaka_db_check_before_apply.ts` & `tests/test_agent_yamanaka_exposure.ts`: DB safety checks and agent exposure
+- `tests/e2e/yamanaka_3d_studio.spec.ts`: Playwright 3D Studio end-to-end suite (note: per Konoha Maintenance Rule 6 and [CI.md](CI.md), Yamanaka suites are held out of standard automated QA gates)

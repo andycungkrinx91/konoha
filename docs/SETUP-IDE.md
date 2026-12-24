@@ -19,7 +19,7 @@ Status: **Linux x64 and Windows 11 x64 (`docker/windows-vm`) verified at 2.2.32*
 
 Node.js < 24 cannot run Konoha: `bin/cli.ts` prints `Konoha requires Node.js >= 24.0.0 (found <v>).` and exits `1`, because `packages/kernel/src/sqlite_driver.ts` requires the built-in `node:sqlite`.
 
-### RTK (Rust Token Killer) — Token-Optimized Shell
+### RTK (Rust Token Killer): Token-Optimized Shell
 
 If `rtk` is installed (`cargo install --git https://github.com/rtk-ai/rtk`), Konoha auto-deploys RTK rules to `~/.gemini/antigravity-cli/rules/rtk.md` and `~/.gemini/antigravity-ide/rules/rtk.md` during init, instructing agents to run `rtk <command>` for shell work. Token usage drops up to 90%.
 
@@ -107,7 +107,7 @@ Do NOT load SKILL.md files directly — always use find_skill.
 
 If Antigravity IDE User Rules must be set manually, copy `~/.gemini/GEMINI.md` after running `konoha migrate`.
 
-### Orchestration Model — Structured MCP Subagent Invocation
+### Orchestration Model: Structured MCP Subagent Invocation
 
 Konoha implements a pure MCP-based subagent delegation model. The main agent no longer needs to use `invoke_subagent` or rely on pre-tool hooks to translate custom ninja TypeNames. Instead, all delegation goes through the `sannin` (Village Elder) MCP tool, which intelligently routes tasks to specialized backend MCP agents via direct structured tool arguments (`task`, `context`, `constraints`, `skills`).
 
@@ -155,13 +155,13 @@ To maintain stability and enforce security, the Antigravity system implements th
 > [!IMPORTANT]
 > **Tool Usage & Operational Guardrails:**
 >
-> * **konoha MCP**: Use `find_skill(keyword)` to search for relevant skill content on-demand. Use `get_skill(name)` for full content when previews are truncated. Use `list_skills()` to see all available skills. **NEVER load SKILL.md files directly from disk** — always use the `konoha` MCP tools.
-> * **Native Code Intelligence (default)**: Konoha replaces grep/glob/find with `code_search` / `code_symbol` / `code_impact` over the in-process SQLite FTS5 index for codebase discovery. Do not use built-in grep/glob tools or shell `grep`/`rg`/`find` — use `code_search` first (`rg` only if the index reports `degraded: true`).
+> * **konoha MCP**: Use `find_skill(keyword)` to search for relevant skill content on-demand. Use `get_skill(name)` for full content when previews are truncated. Use `list_skills()` to see all available skills. **NEVER load SKILL.md files directly from disk**; always use the `konoha` MCP tools.
+> * **Native Code Intelligence (default)**: Konoha replaces grep/glob/find with `code_search` / `code_symbol` / `code_impact` over the in-process SQLite FTS5 index for codebase discovery. Do not use built-in grep/glob tools or shell `grep`/`rg`/`find`. Use `code_search` first (`rg` only if the index reports `degraded: true`).
 > * **konoha MCP (token-efficient reads)**: After `code_search` locates targets, use `read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, and `find_files_clean` from the **konoha** MCP server instead of loading entire files or using built-in Read/Grep/Glob.
-> * **Playwright (QA only)**: Drive live web pages with a throwaway Playwright script (scoped `locator().ariaSnapshot()`, console/network error capture) for exploration, then codify flows through `qa_codify` and run them through `qa_e2e_run`. Playwright is a **hard requirement for QA only**, resolved from the target project via `pnpm exec playwright` — when it is missing, `qa_codify` returns `{ error: 'qa_blocked', reason: 'playwright-not-installed' }` with the fix command. Every non-QA feature works without it.
+> * **Playwright (QA only)**: Drive live web pages with a throwaway Playwright script (scoped `locator().ariaSnapshot()`, console/network error capture) for exploration, then codify flows through `qa_codify` and run them through `qa_e2e_run`. Playwright is a **hard requirement for QA only**, resolved from the target project via `pnpm exec playwright`. When it is missing, `qa_codify` returns `{ error: 'qa_blocked', reason: 'playwright-not-installed' }` with the fix command. Every non-QA feature works without it.
 > * **Transparency & Logging**: At the very start of every response, you MUST output a log line announcing your rank/role, which MCP servers you are invoking, and which skill references you are calling. Example:
 >   `[🍃 Genin] scout active. Calling konoha.find_skill('keyword') and/or konoha.code_search(...)`
-> * **Hard Guardrail Enforcement (v2.0.2)**: The destructive-command, git-safety, secret-protection, and MCP read-bypass rules are enforced by blocking hooks, not just prompts — Claude Code (`konoha-bash-guard.js` on `^Bash$`), Command Code (`konoha-native-blocker-cc.js` on `read_file` + `shell_command`), Antigravity (`antigravity_tool_sanitize_hook.js` on `run_command`), and Pi (`konoha-blocker.ts` on reads + `bash`). Blocked shell commands can be retried with an `rtk` prefix (read-bypass only) or via the konoha MCP tools.
+> * **Hard Guardrail Enforcement (v2.0.2)**: The destructive-command, git-safety, secret-protection, and MCP read-bypass rules are enforced by blocking hooks, not just prompts: Claude Code (`konoha-bash-guard.js` on `^Bash$`), Command Code (`konoha-native-blocker-cc.js` on `read_file` + `shell_command`), Antigravity (`antigravity_tool_sanitize_hook.js` on `run_command`), and Pi (`konoha-blocker.ts` on reads + `bash`). Blocked shell commands can be retried with an `rtk` prefix (read-bypass only) or via the konoha MCP tools.
 > * **Protected Configuration & Secrets**: All `terraform.tfvars`, `.env` configurations, and `secrets.yaml` files are strictly **read-only** by default. AI agents must **ALWAYS ask for user permission** before attempting to read or write them.
 > * **Subagent Delegation Model**: Custom `TypeName` values and `invoke_subagent` calls have been fully replaced by the MCP-only delegation model. All subagent delegation goes through the `sannin` tool, which routes to backend tools like `jonin`, `kage`, etc.
 > * **No Auto-Creation of Subagents**: The AI agent is **NEVER** allowed to automatically define, create, or delete subagents.

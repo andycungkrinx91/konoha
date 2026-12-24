@@ -85,7 +85,7 @@ Process memory and host CPU belong to `--measure`, never committed snapshots.
 
 | Architecture | Process model | Inter-agent communication |
 |:---|:---|:---|
-| **Konoha MCP Village (v2.2.41)** | One in-process daemon hosting every specialist | In-process calls, no IPC serialization |
+| **Konoha MCP Village (v2.2.42)** | One in-process daemon hosting every specialist | In-process calls, no IPC serialization |
 | Multi-process microservices | One runtime per agent | HTTP or gRPC over loopback |
 | Containerized agent swarms | One container per agent | Bridge network and overlay filesystem |
 
@@ -97,7 +97,7 @@ Retrieval byte savings come from `tool_calls`, isolated checks run via `scripts/
 
 ---
 
-## 6. 🔁 TypeScript Migration — Before vs After
+## 6. 🔁 TypeScript Migration: Before vs After
 
 Recorded with `scripts/bench_migration.ts` on one Node build and machine (current TS entrypoint: `scripts/bench_migration.ts`).
 
@@ -235,7 +235,7 @@ Two repeats over six tasks comparing clean baseline (`436,770`) against `lazy_op
 | Reasoning | 536 | 446 | -90 |
 | Total | 436770 | 462671 | +25901 (+5.93%) |
 | Turns | 33 | 34 | +1 |
-| Exact hits | 12/12 | 12/12 | - |
+| Exact hits | 12/12 | 12/12 | n/a |
 
 Repeats split (-4.86% / +18.12%); uncached input dropped while an extra turn raised cache reads inside baseline noise, proving schema removal but not net savings.
 
@@ -258,19 +258,19 @@ Scope limits: one machine, one alias, two repeats, short queries; field equality
 
 ---
 
-## 6D. 🎯 Konoha Goals & Problems Solved — Deterministic Benchmark & Honesty Ledger
+## 6D. 🎯 Konoha Goals & Problems Solved: Deterministic Benchmark & Honesty Ledger
 
-Measured inside `os.tmpdir()` via `scripts/bench_goals.ts` (`v2.2.41`, `90c8cd6c`, Node v24.22.2, linux-x64). Full `cl100k_base`, Hybrid RAG, Memory, Skills, and Genin AST records live in `docs/benchmarks/konoha-goals-benchmark.json`.
+Measured inside `os.tmpdir()` via `scripts/bench_goals.ts` (`v2.2.42`, `abebe405`, Node v24.22.2, linux-x64). Full `cl100k_base`, Hybrid RAG, Memory, Skills, and Genin AST records live in `docs/benchmarks/konoha-goals-benchmark.json`.
 
 | ID | Goal | Tier | Measured Result | Unproven / Limits |
 |:---|:---|:---|:---|:---|
-| `G01` | Token Saving (60%–90% Context Reduction) | `det` | 15522/519386 B (-97.01%); 4809/128956 cl100k (-96.27%) | Measures bounded context/payload shrinkage, not end-to-end provider billing on short prompts |
+| `G01` | Token Saving (60% to 90% Context Reduction) | `det` | 15522/521722 B (-97.02%); 4809/129672 cl100k (-96.29%) | Measures bounded context/payload shrinkage, not end-to-end provider billing on short prompts |
 | `G02` | Accuracy (Task, RAG, Skills, Memory, AST) | `det` | Tasks 100%/100% (combo 11/12 vs 12/12); RAG MRR@5=1; Skills=100%; Memory=100%; AST=100% | Short read-only lookups hit a ceiling; general multi-file refactor accuracy stays unmeasured |
 | `G03` | Zero Lost-in-the-Middle (Head/Middle/Tail Anchors) | `det` | Naive=1/3 (33.33%) vs Konoha=3/3 (100%); U-curve=true; tail=true | Verifies anchor survival in compacted prompts rather than LLM attention weights |
 | `G04` | ASD-STE100 & ADHD Pacing (i-have-adhd) | `guard` | Discipline=1316/2400 B (STE100=true, Step=true, <=5=true); 6 agents | Static contract check only; stochastic model sentence length during generation stays probabilistic |
 | `G05` | Hybrid RAG (AST + FTS5 + Granite 97M + MiniLM Rerank) | `hybrid` | semantic=true; lex MRR@5=0 vs hybrid=1 (NDCG=1); -49.57% bytes | 45-file semantic fixture; large multi-thousand-file ONNX indexing speed depends on host CPU/GPU |
 | `G06` | Project / Long-Term / Episodic Memory | `det` | Reopen=true; recall=2/2 (100%); CRUD=true; -96.79% vs transcript | Verifies SQLite persistence, scoping, and zero-miss recall on synthetic project facts |
-| `G07` | Skills Retrieval (Progressive Disclosure & Section Slicing) | `det` | 13 entries; Top-1=100% / Top-3=100%; slice=239/115063 B (-99.79%, -99.81% tok) | Tests shipped skill queries in isolated SQLite; custom external skill ranking varies by tags |
+| `G07` | Skills Retrieval (Progressive Disclosure & Section Slicing) | `det` | 13 entries; Top-1=100% / Top-3=100%; slice=239/115181 B (-99.79%, -99.81% tok) | Tests shipped skill queries in isolated SQLite; custom external skill ranking varies by tags |
 | `G08` | AST in Genin Ability (Symbols, Impact Graph & Read-Only Guard) | `det` | AST=100%; ctx -80.97%; blocked=14/14, allowed_ast=6/6 | Covers Tree-sitter WASM static AST edges; runtime LSP enrichment depends on external language servers |
 | `G09` | MCP Schema Overhead & Lazy Tool Surface | `det` | 60 defs=31958/32000 B; 4-entry core=2753 B | Provider ablations span N=6 OpenCode pairs; billing across 7 sibling harnesses stays untested |
 | `G10` | RTK Shell Output Filtering | `det` | 29513 -> 353 B (-98.8%, -98.82% tok); exit_preserved=true | Ratio shifts by command family; local machine `rtk gain` excluded |
@@ -278,7 +278,7 @@ Measured inside `os.tmpdir()` via `scripts/bench_goals.ts` (`v2.2.41`, `90c8cd6c
 | `G12` | Subagent Orchestration, Prefix Cache & @advisor (<= 8,192) | `live-dated` | 8 delegates (eb185475); @advisor<=8192 tok/turn | Dated eb185475 OpenCode counts; multi-file refactors and experimental Yamanaka (2.2.* withheld) absent |
 | `G13` | HITL/YOLO Governance & Q3 Gate 1 Compaction | `det` | >=300c compacted; max=3971/4500 B | Headless CLI skips browser clicks; workflow ablation parked 1/12 at Gate 1 |
 | `G14` | Zero-AI-Slop, docs_ai_detector, Zero Hidden Errors & Kage Gate | `det` | BENCHMARK score=0, risk=0, flagged=0; catches=0 | Statistical scoring and >=98% gates complement human inspection |
-| `G15` | Router Cold-Start Latency & Module Isolation | `det` | Cold=28.98 ms (7x); dispatch=1.1 ms; isolated=true | Measured on one Linux x64 Node build; Windows/macOS need native runs |
+| `G15` | Router Cold-Start Latency & Module Isolation | `det` | Cold=17.65 ms (7x); dispatch=1.02 ms; isolated=true | Measured on one Linux x64 Node build; Windows/macOS need native runs |
 | `G16` | Zero-Leakage Credential Vault, Tier A Perimeter & Layer Rules | `guard` | 9 pkgs, 19/28 edges, 0 violations; 15 Vault blocks | Policy allowlists do not replace live red-team testing on new adapters |
 | `G17` | 8-Client, 3-OS, 3-PM, Fixed Timeouts (1800s/3600s) & DB Recovery | `guard` | 8 clients; 1800/1800/3600s; SQLITE_NOTADB safe=true | Linux local; Windows VM and macOS container paths run on CI |
 
@@ -293,7 +293,7 @@ rtk node scripts/bench_goals.ts --check
 
 | Check | Command | Expected Result |
 |---|---|---|
-| Full Test Suite | `rtk node tests/run_all.ts` | 421 executed suites pass (17 experimental Yamanaka suites withheld on 2.2.*, out of 438 discovered) |
+| Full Test Suite | `rtk node tests/run_all.ts` | 422 executed suites pass (17 experimental Yamanaka suites withheld on 2.2.*, out of 439 discovered) |
 | Zero-AI-Slop Gate | `rtk npx aislop scan --changes` | 100/100 Healthy, 0 errors, 0 warnings |
 | Canonical API Sync | `rtk node scripts/sync_canonical_api.ts --check` | Exit 0 (all 60 canonical tools in sync) |
 | Benchmark Sync | `rtk node scripts/generate_benchmark.ts --check` | Exit 0 (managed region in sync, no host telemetry) |
@@ -302,7 +302,7 @@ rtk node scripts/bench_goals.ts --check
 
 ---
 
-## Appendix — Superseded Historical Snapshot (v2.0.0 — 2026-08-04)
+## Appendix: Superseded Historical Snapshot (v2.0.0, 2026-08-04)
 
 > *Historical Note*: the figures below are the original manual snapshot captured on 2026-08-04, before live measurement replaced it. These 99% / 98% ratios were byte-weighted retrieval corpus ratios (`bytes_saved / total_library_bytes`) from an older host snapshot, **not** provider-billed end-to-end token savings. They are kept as release history and are not regenerated.
 
@@ -319,11 +319,11 @@ rtk node scripts/bench_goals.ts --check
 
 Three modes compared against repository invariants and versioned JSON (`ts-migration.json`, `konoha-goals-benchmark.json`, `trust-benchmark.json`, `ADR-0001-v3-layer-rules.md`, `packages/domain/src/code_intel/config.ts`, `TOKEN-BASELINE.md`). Host telemetry stays absent; run `--measure`, `bench_goals.ts`, `bench_code_intel.ts`, or `bench_migration.ts .` locally.
 
-### 7.1 Capability Matrix (`G01`–`G17`)
+### 7.1 Capability Matrix (`G01` to `G17`)
 
-| Pillar | Raw Harness | Legacy JS (`08a40c23`) | Canonical TypeScript (`v2.2.41`) |
+| Pillar | Raw Harness | Legacy JS (`08a40c23`) | Canonical TypeScript (`v2.2.42`) |
 |---|---|---|---|
-| **Token Saving (`G01`)** | Full dumps, raw logs | Ad-hoc slices | 60%–90%+ bounded context shrinkage across 8 surfaces (`cl100k_base`); honest short-prompt billing caveats |
+| **Token Saving (`G01`)** | Full dumps, raw logs | Ad-hoc slices | 60% to 90%+ bounded context shrinkage across 8 surfaces (`cl100k_base`); honest short-prompt billing caveats |
 | **Accuracy (`G02`)** | Unchecked guesses | Ad-hoc spot checks | Exact answers verified across paired tasks, Hybrid RAG, Skills Top-1/Top-3, Memory, and Genin AST |
 | **Zero Lost-in-the-Middle (`G03`)** | Head-only chop | Plain slicing | `slicePreservingHeadMiddleTail`, U-curve `orderForZeroLostInTheMiddle` (`[1,3,5,4,2]`), tail-constraint survival |
 | **ASD-STE100 & ADHD (`G04`)** | Verbose walls of text | Unstructured prose | `buildDisciplineContract()` (`ASD-STE100`, `Step X of Y`, list cap `5`, lead with next runnable action, Surgical Bugfix Rule), `task-format.md`, `6` agents in `agents.yaml` |
@@ -331,29 +331,29 @@ Three modes compared against repository invariants and versioned JSON (`ts-migra
 | **Memory Tiers (`G06`)** | Ephemeral chat | Static notes | Cross-session SQLite Project / Long-Term / Episodic tiers: reopen persistence, zero cross-project leak, full CRUD |
 | **Skills Retrieval (`G07`)** | Monolithic rules upfront | Flat markdown | Isolated SQLite FTS5 catalog, progressive disclosure, targeted section slicing (`find_skill`/`get_skill`) |
 | **AST in Genin (`G08`)** | Grep, no call graph | Unenforced norm | `code_symbol`, `code_impact`, `code_related`, `code_context` + hard `genin_guard` blocking mutations |
-| **Schema, RTK, Quota & Gates (`G09`–`G14`)** | Unbounded prompts, slop passes | 57 endpoints + 2 retired aliases | `60` canonical tools (`src/mcp_tool_manifest.json`), lazy core subset, mandatory `rtk`, Q1 mirror dedupe, Q2 `< 8 KB`, Q3 Gate 1 compaction, `@advisor <= 8,192`, `aislop` `100/100`, zero hidden catches, `docs_ai_detector` `0`, Kage `>= 98%` |
-| **Topology, Vault & Parity (`G15`–`G17`)** | Host shell, plaintext `.env` | 355 JS / 0 TS, 10 bad edges | Strict TS (`tsc --noEmit`), 9 workspaces (`packages/{contracts,primitives,kernel,domain,adapters,motion}`, `apps/{cli,mcp-server,web}`), `pnpm check:layers`, Vault (`enc:v3:` AAD, `vault_list`/`vault_run`, `15` blocked actions), Tier A, 8 clients / 3 OSes / 3 PMs (`npm`/`pnpm`/`yarn`), `1800s`/`3600s` timeouts, `SQLITE_NOTADB` recovery, SvelteKit 3 / Svelte 5 / Vite 8 / Tailwind v4 |
+| **Schema, RTK, Quota & Gates (`G09` to `G14`)** | Unbounded prompts, slop passes | 57 endpoints + 2 retired aliases | `60` canonical tools (`src/mcp_tool_manifest.json`), lazy core subset, mandatory `rtk`, Q1 mirror dedupe, Q2 `< 8 KB`, Q3 Gate 1 compaction, `@advisor <= 8,192`, `aislop` `100/100`, zero hidden catches, `docs_ai_detector` `0`, Kage `>= 98%` |
+| **Topology, Vault & Parity (`G15` to `G17`)** | Host shell, plaintext `.env` | 355 JS / 0 TS, 10 bad edges | Strict TS (`tsc --noEmit`), 9 workspaces (`packages/{contracts,primitives,kernel,domain,adapters,motion}`, `apps/{cli,mcp-server,web}`), `pnpm check:layers`, Vault (`enc:v3:` AAD, `vault_list`/`vault_run`, `15` blocked actions), Tier A, 8 clients / 3 OSes / 3 PMs (`npm`/`pnpm`/`yarn`), `1800s`/`3600s` timeouts, `SQLITE_NOTADB` recovery, SvelteKit 3 / Svelte 5 / Vite 8 / Tailwind v4 |
 
-### 7.2 Measured Goal Proof (`v2.2.41` / `bbf4a6c9`)
+### 7.2 Measured Goal Proof (`v2.2.42` / `bbf4a6c9`)
 
-| Goal | Raw | Legacy (`08a40c23`) | Canonical TS (`v2.2.41` / `bbf4a6c9`) | Proof |
+| Goal | Raw | Legacy (`08a40c23`) | Canonical TS (`v2.2.42` / `bbf4a6c9`) | Proof |
 |---|---|---|---|---|
-| **`G01` Token Saving (60%–90%+)** | 0% | Partial | `-96.91%` B (`15,522/503,063`), `-96.14%` `cl100k_base` (`4,809/124,492 tok`) across 8 surfaces; short 2–4 turn OpenCode runs billed `+17.35%` to `+107.1%` (6B/6B.1) | `konoha-goals-benchmark.json` |
+| **`G01` Token Saving (60% to 90%+)** | 0% | Partial | `-96.91%` B (`15,522/503,063`), `-96.14%` `cl100k_base` (`4,809/124,492 tok`) across 8 surfaces; short 2 to 4 turn OpenCode runs billed `+17.35%` to `+107.1%` (6B/6B.1) | `konoha-goals-benchmark.json` |
 | **`G02` Accuracy** | Unverified | Unmeasured | Paired `6/6` (`100%`), dual-server `12/12` (`100%`), `combined_tracks_1_2_3` `11/12`, RAG `MRR@5=1` / `NDCG@5=1`, Skills `5/5`, Memory `2/2`, Genin AST `4/4` (`100%`) | `trust-benchmark.json` |
 | **`G03` Zero Lost-in-the-Middle** | `1/3` (`33.33%`) | Plain | `9,080`-char (`>8,200`) 3-needle -> `600`-char cap: Konoha `3/3` (`100%`), U-curve `[1,3,5,4,2]`, tail survival | `test_memory_retrieval_hardening.ts` |
-| **`G04` ASD-STE100 & ADHD** | — | — | `1,316/2,400 B` (STE100, `Step X of Y`, cap `5`, next action, surgical rule), `task-format.md`, `6` agents | `test_konoha_goals_guardrails.ts` |
+| **`G04` ASD-STE100 & ADHD** | None | None | `1,316/2,400 B` (STE100, `Step X of Y`, cap `5`, next action, surgical rule), `task-format.md`, `6` agents | `test_konoha_goals_guardrails.ts` |
 | **`G05` Hybrid RAG** | Lexical | Early FTS | `semantic_active=true` (`45` files, `48` symbols, `83` embedded chunks); lex `MRR@5=0` -> hybrid `MRR@5=1` / `NDCG@5=1`; `-49.57%` B / `-50%` tok; `CHUNK_MAX_CHARS = 1,800`, `40`L, `2,000`c snippet, `20` hits, `1 MiB`, `20,000` files/root | `code_intel/config.ts`, `bench_code_intel.ts` |
-| **`G06` Project / Episodic Memory** | — | Static | SQLite reopen=`true`, recall `2/2` (`100%`), zero leak, CRUD=`true`, tail survival, `-96.79%` (`391 B` vs `12,180 B` transcript) | `test_memory_retrieval_hardening.ts` |
+| **`G06` Project / Episodic Memory** | None | Static | SQLite reopen=`true`, recall `2/2` (`100%`), zero leak, CRUD=`true`, tail survival, `-96.79%` (`391 B` vs `12,180 B` transcript) | `test_memory_retrieval_hardening.ts` |
 | **`G07` Skills Retrieval** | Monolithic | Flat | `13` shipped entries, `5/5` (`100%`) Top-1 & Top-3, slice `239/113,507 B` (`-99.79%`) & `56/28,475` tok (`-99.8%`) | `test_skill_retrieval.ts` |
 | **`G08` AST in Genin** | Grep | Unenforced | `5` TS/Py files, `code_symbol` `2/2`, `code_impact` `1/1`, `code_related` `1/1` (`100%`), `code_context` `-80.97%` (`188/988 B`), blocked `14/14` mutating / allowed `6/6` read-only AST/file calls | `test_konoha_goals_guardrails.ts` |
-| **`G09`–`G13` Schema, RTK & Quota** | 45 KB+ / raw | 57 endpoints | `60` canonical tools (`31,928 B`; `4`-tool core `2,753 B`; `eb185475` core `+907 tok/turn` vs full 58-tool `+104.65%`); RTK `-98.8%` (`353/29,513 B`, `-98.82%` tok); `< 1.8 KB` (`1,535–1,785 B`), head `994/1,200 B`; Q3 Gate 1 `<= 3,971/4,500 B`; `@advisor <= 8,192` | `test_lightweight_contracts.ts`, `measure_context_budget.ts` |
-| **`G14`–`G15` Quality & Latency** | — | `29.7 ms` / `0.40 ms` | `aislop` `100/100`, `0` hidden catches, `docs_ai_detector` `0`; cold `19.49 ms` (`bbf4a6c9`) & warm `0.77 ms` (`200` runs; `bench_goals.ts`: `19.83 ms` / `0.83 ms`); shim `19.93 ms` (`./dist/src/file_tools/read_file_head.js`) vs `17.72 ms` (`./packages/domain/dist/file_tools/read_file_head.js`) | `ts-migration.json` |
-| **`G16`–`G17` DB, Layers & Suites** | — | v8/v9; 10 bad; 89–90 | Schema `v12` (`56` base, `40` declared, WAL, `vault_*`, separate `lab.db`), `9` pkgs, `28` cross-domain / `19` workspace / `0` violations, `15` Vault blocks, `413` executed (`17` withheld Yamanaka, `430` discovered) | `pnpm check:layers`, `run_all.ts`, `SCOPE.md` |
+| **`G09` to `G13` Schema, RTK & Quota** | 45 KB+ / raw | 57 endpoints | `60` canonical tools (`31,928 B`; `4`-tool core `2,753 B`; `eb185475` core `+907 tok/turn` vs full 58-tool `+104.65%`); RTK `-98.8%` (`353/29,513 B`, `-98.82%` tok); `< 1.8 KB` (`1,535 to 1,785 B`), head `994/1,200 B`; Q3 Gate 1 `<= 3,971/4,500 B`; `@advisor <= 8,192` | `test_lightweight_contracts.ts`, `measure_context_budget.ts` |
+| **`G14` to `G15` Quality & Latency** | None | `29.7 ms` / `0.40 ms` | `aislop` `100/100`, `0` hidden catches, `docs_ai_detector` `0`; cold `19.49 ms` (`bbf4a6c9`) & warm `0.77 ms` (`200` runs; `bench_goals.ts`: `19.83 ms` / `0.83 ms`); shim `19.93 ms` (`./dist/src/file_tools/read_file_head.js`) vs `17.72 ms` (`./packages/domain/dist/file_tools/read_file_head.js`) | `ts-migration.json` |
+| **`G16` to `G17` DB, Layers & Suites** | None | v8/v9; 10 bad; 89 to 90 | Schema `v12` (`56` base, `40` declared, WAL, `vault_*`, separate `lab.db`), `9` pkgs, `28` cross-domain / `19` workspace / `0` violations, `15` Vault blocks, `422` executed (`17` withheld Yamanaka, `439` discovered) | `pnpm check:layers`, `run_all.ts`, `SCOPE.md` |
 
 ### 7.3 Key Trade-Offs and Honest Limits
 
 1. **Latency recovery:** Phase P7 dropped cold require below pre-migration JS (`29.7 ms` -> `19.49 ms` at `bbf4a6c9`). Subpath imports, cached manifests, and lazy kernel init drove that gain, leaving warm dispatch at `0.77 ms` / call (`200` runs) and shim indirection near `2.2 ms` (`19.93 ms` vs `17.72 ms`).
-2. **Billing vs local shrinkage:** Short 2–4 turn OpenCode runs paid `+17.35%` to `+107.1%` net token penalties when schema weight dwarfed tiny file savings. Deterministic local drops (`-96.91%` B / `-96.14%` `cl100k_base` across 8 surfaces, `-98.8%` RTK, `<= 3,971 B` Q3 Gate 1 across 8 clients) hold reproducibly.
+2. **Billing vs local shrinkage:** Short 2 to 4 turn OpenCode runs paid `+17.35%` to `+107.1%` net token penalties when schema weight dwarfed tiny file savings. Deterministic local drops (`-96.91%` B / `-96.14%` `cl100k_base` across 8 surfaces, `-98.8%` RTK, `<= 3,971 B` Q3 Gate 1 across 8 clients) hold reproducibly.
 3. **Unproven boundaries:** Four gaps stay open. Long-horizon multi-file billing across all 8 clients and frontier models remains untested; builder assertions cannot guarantee stochastic host-LLM runtime compliance with ASD-STE100/ADHD cadence; macOS and Windows need native live timings; and interactive picker clicks sit outside headless CLI harnesses.
 
 

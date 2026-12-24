@@ -59,7 +59,7 @@ assert.ok(originalContent.includes('Combined Optimization Impact'), 'Must contai
 assert.ok(originalContent.includes('Wire-Level Verification & Tiktoken Tokenization Accuracy'), 'Must contain Wire-Level and Tiktoken section');
 assert.ok(originalContent.includes('RTK (Rust Token Killer) Empirical Savings'), 'Must contain RTK Empirical Savings section');
 assert.ok(originalContent.includes('Real CPU & Memory Usage Telemetry'), 'Must contain Real CPU & Memory Usage Telemetry section');
-assert.ok(originalContent.includes('Appendix — Superseded Historical Snapshot'), 'Must contain Appendix');
+assert.ok(originalContent.includes('Appendix: Superseded Historical Snapshot'), 'Must contain Appendix');
 assert.ok(originalContent.includes('read_file_range'), 'Must list read_file_range in call-type table');
 assert.ok(originalContent.includes('find_skill'), 'Must list find_skill in call-type table');
 assert.ok(originalContent.includes('list_skills'), 'Must list list_skills in call-type table');

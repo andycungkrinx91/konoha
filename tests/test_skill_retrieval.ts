@@ -62,7 +62,7 @@ async function runSkillTopK(): Promise<void> {
   }
 }
 
-const EXPECTED_INVARIANT_COUNT = 37;
+const EXPECTED_INVARIANT_COUNT = 39;
 const ENTRY_BUDGET_BYTES = 10000;
 
 function extractPointers(text: string): string[] {

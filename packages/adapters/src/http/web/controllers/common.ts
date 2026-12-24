@@ -1,5 +1,6 @@
 'use strict';
 
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
@@ -265,7 +266,12 @@ function validateBridgeTargetUrl(urlString: unknown): BridgeUrlValidation {
 
 function resolveTokenValidator(sessionToken: string | ((candidate: string) => boolean)): (candidate: string) => boolean {
   if (typeof sessionToken === 'function') return sessionToken;
-  return (candidate) => Boolean(candidate) && candidate === sessionToken;
+  const expectedBuf = typeof sessionToken === 'string' && sessionToken ? Buffer.from(sessionToken, 'utf8') : null;
+  return (candidate) => {
+    if (!expectedBuf || typeof candidate !== 'string' || !candidate) return false;
+    const candidateBuf = Buffer.from(candidate, 'utf8');
+    return candidateBuf.length === expectedBuf.length && crypto.timingSafeEqual(candidateBuf, expectedBuf);
+  };
 }
 
 function extractRequestTokens(req: IncomingMessage): string[] {

@@ -225,7 +225,14 @@ function searchRegistry(query: string): Promise<RegistrySkillItem[]> {
   return new Promise((resolve, reject) => {
     const registryBase = process.env.KONOHA_SKILLS_REGISTRY_URL || String(configAccess.getConfigValue('skills_registry_url'));
     const url = `${registryBase}?q=${encodeURIComponent(query)}`;
-    const req = https.get(url, { headers: { 'User-Agent': 'konoha-cli' }, timeout: 8000 }, (res) => {
+    const req = https.get(
+      url,
+      {
+        headers: { 'User-Agent': 'konoha-cli' },
+        timeout: 8000,
+        ecdhCurve: configAccess.getPreferredTlsEcdhCurve()
+      },
+      (res) => {
       _handleRegistryResponse(res, resolve, reject);
     });
     req.on('timeout', () => {

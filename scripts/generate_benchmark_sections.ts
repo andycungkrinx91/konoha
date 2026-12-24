@@ -70,7 +70,7 @@ function buildMigrationSection() {
   const data = loadMigrationBenchmark();
   if (!data) {
     return [
-      '## 6. 🔁 TypeScript Migration — Before vs After',
+      '## 6. 🔁 TypeScript Migration: Before vs After',
       '',
       'No measurement file is present at `docs/benchmarks/ts-migration.json`, so this section reports no figures.',
       'Run `node scripts/bench_migration.ts <pre-migration-checkout>` and `node scripts/bench_migration.ts .`, then record both results in that file.'
@@ -84,7 +84,7 @@ function buildMigrationSection() {
   const recordedScript = data.script || 'scripts/bench_migration.ts';
   const currentScript = recordedScript.endsWith('.js') ? recordedScript.replace(/\.js$/, '.ts') : recordedScript;
   return [
-    '## 6. 🔁 TypeScript Migration — Before vs After',
+    '## 6. 🔁 TypeScript Migration: Before vs After',
     '',
     `Recorded with \`${recordedScript}\` on one Node build and machine (current TS entrypoint: \`${currentScript}\`).`,
     '',
@@ -269,7 +269,7 @@ function buildLazySurfaceSection(listToolSchemas: () => Array<{ name?: string }>
       `| Reasoning | ${n.reasoning_tokens ?? 'n/a'} | ${w.reasoning_tokens ?? 'n/a'} | ${fmtSigned(d.reasoning_tokens)} |`,
       `| Total | ${n.total_tokens ?? 'n/a'} | ${w.total_tokens ?? 'n/a'} | ${fmtSigned(d.total_tokens)} (${pctText(v.totals?.delta_pct)}) |`,
       `| Turns | ${n.turns ?? 'n/a'} | ${w.turns ?? 'n/a'} | ${fmtSigned((w.turns ?? 0) - (n.turns ?? 0))} |`,
-      `| Exact hits | ${v.accuracy?.no_konoha ?? 'n/a'} | ${v.accuracy?.with_konoha ?? 'n/a'} | - |`,
+      `| Exact hits | ${v.accuracy?.no_konoha ?? 'n/a'} | ${v.accuracy?.with_konoha ?? 'n/a'} | n/a |`,
       '',
       `Repeats split (${per}); uncached input dropped while an extra turn raised cache reads inside baseline noise, proving schema removal but not net savings.`
     );
@@ -310,7 +310,7 @@ function buildLazySurfaceSection(listToolSchemas: () => Array<{ name?: string }>
 
 function buildGoalsLedgerSection() {
   const data = loadGoalsBenchmark();
-  const intro = '## 6D. 🎯 Konoha Goals & Problems Solved — Deterministic Benchmark & Honesty Ledger';
+  const intro = '## 6D. 🎯 Konoha Goals & Problems Solved: Deterministic Benchmark & Honesty Ledger';
   if (!data) {
     return [
       intro,

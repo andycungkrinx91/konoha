@@ -1,6 +1,6 @@
 ---
 name: konoha
-description: Runtime guide for the Konoha MCP Tools Orchestrator across 8 coding clients (Antigravity IDE/CLI, Cursor, Claude, OpenCode, Command Code, Codex, Pi/pi.dev, OMP) — contract, task format, tool block, and per-agent usage.
+description: Runtime guide for the Konoha MCP Tools Orchestrator across 8 coding clients (Antigravity IDE/CLI, Cursor, Claude, OpenCode, Command Code, Codex, Pi/pi.dev, OMP), covering the contract, task format, tool block, and per-agent usage.
 tags:
   - konoha
   - orchestrator
@@ -10,7 +10,7 @@ tags:
   - fts5
 ---
 
-# 🍃 Konoha MCP Tools Orchestrator Skill (v2.2.41)
+# 🍃 Konoha MCP Tools Orchestrator Skill (v2.2.42)
 
 > **MANDATORY `/konoha` EXECUTION WORKFLOW (DO NOT SKIP):**
 > Whenever this skill or `/konoha <prompt>` is invoked on ANY client (Antigravity, Claude Code, Cursor, OpenCode, Command Code, Codex, Pi, OMP), execute these steps immediately in order — NEVER answer or edit code inline by skipping Sannin:

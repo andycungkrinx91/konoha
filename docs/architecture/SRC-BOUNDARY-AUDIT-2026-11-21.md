@@ -2,7 +2,7 @@
 
 > **Historical snapshot, paths reflect the tree at that date.**
 
-**Issue:** [#25](https://github.com/andycungkrinx91/konoha/issues/25) — audit and proposal only. No file has been moved by this document.
+**Issue:** [#25](https://github.com/andycungkrinx91/konoha/issues/25): audit and proposal only. No file has been moved by this document.
 **Measured at:** `2.2.25`, branch `fix/bug-sanin-lisence`.
 **Tooling:** `node scripts/audit_src_boundaries.js` (source-derived graph, read-only). Every number below comes from that run, not from an earlier snapshot.
 
@@ -100,7 +100,7 @@ Five strongly-connected components. They are **not** equally serious, and the di
 | `workflow/akatsuki/lab.js <-> lab_db.js` | 2 | Small. |
 | `workflow/akatsuki/init.js <-> tool_registry.js` | 2 | Small. |
 
-**Honest caveat:** a static graph cannot distinguish a top-level require from one inside a function, and CommonJS commonly uses the latter *to break* load-order cycles deliberately. The 32-node cluster is largely this pattern and should not be "fixed" — it works. The 86-node cluster contains real top-level edges and is the one worth breaking.
+**Honest caveat:** a static graph cannot distinguish a top-level require from one inside a function, and CommonJS commonly uses the latter *to break* load-order cycles deliberately. The 32-node cluster is largely this pattern and should not be "fixed" because it works. The 86-node cluster contains real top-level edges and is the one worth breaking.
 
 The 2 unresolved relative requires are `src/mcp/langgraph/index.ts -> ./nodes/Plan` (a comment, not code) and `src/mcp/skills_search.ts -> ./yaml_utils` (a `try/catch` chain that falls back to `../yaml_utils` then `$HOME/.konoha/yaml_utils`). Both are pre-existing false positives, already documented, and must not be "fixed".
 
@@ -133,9 +133,9 @@ Stated explicitly so the plan does not "fix" working composition roots:
 
 ## 5. Proposed target structure and migration
 
-**Principle:** name the shared layer first, break the one real cycle second, and only then consider moving files. No phase below requires moving a file to be useful, which is deliberate — the audit found that the coupling is in *what depends on what*, not in *which folder a file sits in*.
+**Principle:** name the shared layer first, break the one real cycle second, and only then consider moving files. No phase below requires moving a file to be useful, which is deliberate: the audit found that the coupling is in *what depends on what*, not in *which folder a file sits in*.
 
-### Phase 0 — name the shared infrastructure layer (no moves)
+### Phase 0: name the shared infrastructure layer (no moves)
 
 Document the root as an explicit layer with four parts, and enforce the rule that domain code may depend on it but infrastructure may not depend on domains:
 
@@ -148,18 +148,18 @@ Document the root as an explicit layer with four parts, and enforce the rule tha
 
 **Validation:** an import-direction test over `scripts/audit_src_boundaries.js --json` that fails when an `infra` file requires a `domain` or `entry` file. No file moves, so zero runtime risk.
 
-### Phase 1 — break the 86-node MCP/workflow cluster
+### Phase 1: break the 86-node MCP/workflow cluster
 
 Start from the smallest cycles, which are cheap and prove the approach:
 
-1. `mcp/hitl_picker.js <-> hitl_picker_server.js` — extract the shared type/constant into a third module.
-2. `workflow/akatsuki/lab.js <-> lab_db.js`, `init.js <-> tool_registry.js` — same shape.
+1. `mcp/hitl_picker.js <-> hitl_picker_server.js`: extract the shared type/constant into a third module.
+2. `workflow/akatsuki/lab.js <-> lab_db.js`, `init.js <-> tool_registry.js`: same shape.
 
 Then attack the bidirectional `mcp <-> workflow` pair by defining the boundary explicitly: `workflow/` owns orchestration and may call `mcp/` tool implementations; `mcp/` must not import `workflow/` directly and instead receives orchestration through an injected interface. The 39 `workflow -> mcp` edges are the ones to invert.
 
 **Validation:** the audit script's cycle count must drop; `tests/test_workflow_*.js`, `tests/test_subagent_tool_contract.js`, and `tests/test_mcp_protocol.js` must stay green.
 
-### Phase 2 — relocate the three clear misplacements (with adapters)
+### Phase 2: relocate the three clear misplacements (with adapters)
 
 | File | To | Adapter |
 |---|---|---|
@@ -171,7 +171,7 @@ Each move keeps a compatibility shim at the original path, because `bin/lib/runt
 
 **Validation:** `tests/test_runtime_mirror_requires.js` and `tests/test_install_lifecycle_and_db_preservation.js` are the gate; they fail if the installed mirror resolves worse than the repo.
 
-### Phase 3 — split the oversized root modules (optional, by value)
+### Phase 3: split the oversized root modules (optional, by value)
 
 Only where a module mixes two responsibilities that have independent consumers. This phase is explicitly not a prerequisite for anything above.
 
@@ -183,7 +183,7 @@ Only where a module mixes two responsibilities that have independent consumers. 
 
 ## 6. Recommended first step
 
-Phase 0 requires no file moves, no adapter, and no runtime risk, converting the audit's central finding — that `(root)` is an unnamed shared layer — into an enforceable rule. Everything in Phase 1 becomes safer once "infra may not depend on domain" is a test rather than a convention.
+Phase 0 requires no file moves, no adapter, and no runtime risk, converting the audit's central finding (that `(root)` is an unnamed shared layer) into an enforceable rule. Everything in Phase 1 becomes safer once "infra may not depend on domain" is a test rather than a convention.
 
 ---
 

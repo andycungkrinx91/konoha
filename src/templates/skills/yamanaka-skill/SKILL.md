@@ -1,6 +1,6 @@
 ---
 name: yamanaka-skill
-description: Standard Operating Procedures for Yamanaka 2D & 3D Generative Art — headless Forma 3D (forma-3d / forma-mcp) watertight synthesis with zero Blender dependency, and unlocked pure-script 2D/3D cinematic image & video generation across Web UI and all 8 harness clients.
+description: Standard Operating Procedures for Yamanaka 2D and 3D Generative Art, covering headless Forma 3D (forma-3d / forma-mcp) watertight synthesis with zero Blender dependency, plus pure-script 2D and 3D image and video generation across Web UI and all 8 harness clients.
 tags:
   - yamanaka
   - 2d

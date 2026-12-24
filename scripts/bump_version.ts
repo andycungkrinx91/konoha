@@ -294,6 +294,43 @@ function getManagedFileList(version) {
   ];
 }
 
+const COMPLIANCE_DIR_REL = 'docs/SecurityCompliance';
+
+function verifySecurityComplianceReport(
+  version: string,
+  options: { rootDir?: string } = {}
+): { ok: boolean; matches: string[]; errors: string[] } {
+  const rootDir = options.rootDir || ROOT_DIR;
+  const complianceDir = path.join(rootDir, COMPLIANCE_DIR_REL);
+  const errors: string[] = [];
+  if (!fs.existsSync(complianceDir)) {
+    return {
+      ok: false,
+      matches: [],
+      errors: [`Missing ${COMPLIANCE_DIR_REL}/ directory; every release must include a security compliance report for v${version}`]
+    };
+  }
+  const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const filePattern = new RegExp(`_${escaped}(?:_|\\.md$)`, 'i');
+  const entries = fs.readdirSync(complianceDir).filter((name: string) => name.endsWith('.md') && filePattern.test(name));
+  const matches: string[] = [];
+  for (const name of entries) {
+    const abs = path.join(complianceDir, name);
+    const content = fs.readFileSync(abs, 'utf8').trim();
+    if (content.length >= 200) {
+      matches.push(`${COMPLIANCE_DIR_REL}/${name}`);
+    } else {
+      errors.push(`${COMPLIANCE_DIR_REL}/${name} is empty or too short (${content.length} chars)`);
+    }
+  }
+  if (matches.length === 0) {
+    errors.push(
+      `Missing required security compliance report for v${version} under ${COMPLIANCE_DIR_REL}/ (expected e.g. ${COMPLIANCE_DIR_REL}/security_compliance_report_${version}_YYYY-MM-DD.md)`
+    );
+  }
+  return { ok: matches.length > 0 && errors.length === 0, matches, errors };
+}
+
 function runCheck() {
   const pkg = readJson('package.json');
   const currentVersion = pkg.version;
@@ -361,6 +398,19 @@ function runCheck() {
       process.exit(1);
     }
     console.log(`  ✓ Rendered assets manifest verified (${assetCheck.checked} assets match v${currentVersion} SHA-256)`);
+  }
+
+  const complianceDirPath = path.join(ROOT_DIR, COMPLIANCE_DIR_REL);
+  if (fs.existsSync(complianceDirPath) || ROOT_DIR === path.resolve(__dirname, '..')) {
+    const complianceCheck = verifySecurityComplianceReport(currentVersion, { rootDir: ROOT_DIR });
+    if (!complianceCheck.ok) {
+      console.error('\nSecurityCompliance report check FAILED:');
+      for (const err of complianceCheck.errors) {
+        console.error(`  ✗ ${err}`);
+      }
+      process.exit(1);
+    }
+    console.log(`  ✓ SecurityCompliance report verified (${complianceCheck.matches.join(', ')})`);
   }
 
   console.log(`\nVersion consistency check PASSED (all ${manifest.length} files synchronized at v${currentVersion}).`);
@@ -450,6 +500,7 @@ function runBump(newVersion) {
   console.log(`\n✨ Successfully bumped all ${manifest.length} files to v${newVersion}.`);
   console.log('ℹ Note: if CLI/Web UI demo frames changed, also re-run `node scripts/generate_real_demo_gifs.ts` / `node scripts/generate_web_demo_gif.ts` and `node scripts/convert_all_gifs_to_webp.ts`.');
   console.log('ℹ Next required step before release: run `node scripts/check_upstream_skills.ts --fetch`, review upstream skill updates safely, update `scripts/upstream_skills_manifest.json` (`reviewed_for_version`), and run `pnpm sync:skills`.');
+  console.log(`ℹ Required compliance report: generate \`docs/SecurityCompliance/security_compliance_report_${newVersion}_YYYY-MM-DD.md\`, index it in \`docs/README.md\`, verify \`HUMAN_WRITTEN\` via \`docs_ai_detector\`, and pass \`node scripts/bump_version.ts --check\`.`);
 }
 
 function main() {
@@ -474,6 +525,7 @@ if (require.main === module) {
 
 module.exports = {
   getManagedFileList,
+  verifySecurityComplianceReport,
   runCheck,
   runBump,
   ROOT_DIR

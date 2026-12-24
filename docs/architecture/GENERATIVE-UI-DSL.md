@@ -22,7 +22,7 @@ Opt-in runtime UI streaming specification for `@jonin` (Issue #40 item 1). Build
 | Type | Required Props | Optional Props | Notes |
 |---|---|---|---|
 | `hero` | `title`, `summary` | `eyebrow`, `slides` (array of `{title,subtitle?,badge?,imageUrl?}`), `primaryAction` (`{label,href}`) | 3D perspective glassmorphic hero (`>= 3` slides renders interactive stage metadata) |
-| `section` | — | `title`, `subtitle`, `layout` (`"stack" \| "bento" \| "split"`), `columns` (`1 \| 2 \| 3`) | Groups child nodes referencing `parent` |
+| `section` | None | `title`, `subtitle`, `layout` (`"stack" \| "bento" \| "split"`), `columns` (`1 \| 2 \| 3`) | Groups child nodes referencing `parent` |
 | `card` | `title` | `subtitle`, `badge`, `icon`, `href`, `ctaLabel`, `accent` (`1 \| 2 \| 3 \| 4`) | Frosted glassmorphic card (`kui-glass`) |
 | `metric` | `label`, `value` | `delta`, `trend` (`"up" \| "down" \| "flat"`), `icon`, `accent` (`1 \| 2 \| 3 \| 4`) | Numeric KPI card |
 | `media` | `src`, `alt` | `caption`, `aspect` (`"16/9" \| "4/3" \| "1/1"`) | Enforces media URL scheme allowlist |

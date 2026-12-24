@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as https from 'node:https';
 import * as http2 from 'node:http2';
-import { swallow } from '@konoha/kernel';
+import { getPreferredTlsEcdhCurve, swallow } from '@konoha/kernel';
 
 interface ErrorWithCode {
   code?: string;
@@ -143,6 +143,7 @@ function _buildHttpsOptions(
       'Content-Length': Buffer.byteLength(payload),
     },
     rejectUnauthorized: true,
+    ecdhCurve: getPreferredTlsEcdhCurve(),
   };
 
   if (certPath) {
@@ -217,6 +218,7 @@ function _connectSidecar(port: number, certPath?: string | null): SidecarConnect
   const client = http2.connect(`https://localhost:${port}`, {
     ca,
     rejectUnauthorized: rejectCert,
+    ecdhCurve: getPreferredTlsEcdhCurve(),
   });
   let fellBack = false;
   let fallbackClient: http2.ClientHttp2Session | null = null;
