@@ -19,6 +19,7 @@ const https = require('node:https') as typeof import('node:https');
 const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
 const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 import type * as http from 'node:http';
 import type { SecureServerOptions as Http2SecureServerOptions } from 'node:http2';
 import type { RequestOptions as HttpsRequestOptions, ServerOptions as HttpsServerOptions } from 'node:https';
@@ -383,7 +384,7 @@ function testSessionTokenUpgradeAndCompat(): void {
       `Isolated token persistence check failed: ${child.stderr || child.stdout}`
     );
   } finally {
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    rmSyncWithRetry(tmpHome, { recursive: true, force: true });
   }
 }
 

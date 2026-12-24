@@ -53,7 +53,7 @@ export function readPersistedTokenAgeMs(): { token: string; ageMs: number } | nu
     if (!fs.existsSync(tokenFile)) return null;
     const cached = fs.readFileSync(tokenFile, 'utf8').trim();
     if (!cached || cached.length < 16) return null;
-    return { token: cached, ageMs: Date.now() - fs.statSync(tokenFile).mtimeMs };
+    return { token: cached, ageMs: Math.max(0, Date.now() - fs.statSync(tokenFile).mtimeMs) };
   } catch {
     return null;
   }
