@@ -8,7 +8,7 @@
 **Web Studio API:** `/api/v1/yamanaka/*` (`packages/adapters/src/http/web/controllers/yamanaka_studio_controller.ts` & `yamanaka_creative_routes.ts`)
 
 > [!NOTE]
-> Scope boundary: Pure-script 2D/3D creative studio, 2D anime, and motion workflows. See [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) for headless Forma 3D mesh synthesis and watertight Manifold-3D construction (zero Blender).
+> Scope: 2D studio, anime reels, and motion. Headless Forma 3D mesh synthesis and watertight Manifold-3D builds (zero Blender dependency) are documented in [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md).
 
 ---
 

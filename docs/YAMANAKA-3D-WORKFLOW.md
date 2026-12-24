@@ -8,7 +8,7 @@
 **Web Studio API:** `/api/v1/3d/*` (`packages/adapters/src/http/web/controllers/model_3d_controller.ts`, `model3d_refine_controller.ts`, `model3d_image_intake.ts`, `model3d_assets.ts`) and `/api/v1/yamanaka/creative/*` (`yamanaka_creative_routes.ts`)
 
 > [!NOTE]
-> Scope boundary: Headless Forma 3D mesh synthesis, refinement, and pure-script 3D image/video rendering (Blender and `dcc-mcp-blender` are retired in v2.2.31). See [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) for 2D cinematic pure-script image/video studio, 2D anime production, motion primitives, multi-stem audio mastering, and Threlte studio rendering.
+> This guide covers 3D only: headless Forma 3D mesh synthesis, refinement, and pure-script 3D renders (Blender and `dcc-mcp-blender` were retired in v2.2.31). For 2D cinematic art, anime reels, motion primitives, stem audio, or Threlte studio rendering, open [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md).
 
 ---
 
