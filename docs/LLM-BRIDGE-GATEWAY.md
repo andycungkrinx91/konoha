@@ -1,6 +1,6 @@
 # Konoha Bridge Gateway
 
-> **v2.2.18 Architecture** — The Konoha Bridge Gateway is now part of the broader **Konoha Bridge Router** stack, which multiplexes requests across user-configured LLM bridges. The outer Proxy Gateway listens on **port 19999** and forwards to inner bridges on user-defined ports.
+> **v2.2.18 Architecture**: The Konoha Bridge Gateway is now part of the broader **Konoha Bridge Router** stack, which multiplexes requests across user-configured LLM bridges. The outer Proxy Gateway listens on **port 19999** and forwards to inner bridges on user-defined ports.
 
 The **Konoha Bridge Gateway** provides a unified local API server on `127.0.0.1:19999` to route, multiplex, and stream LLM requests across multiple explicitly configured bridges from a single entry point. The embedded Konoha bridge remains available on machines without Antigravity IDE.
 
@@ -80,7 +80,7 @@ gateway asks the upstream for them: `stream_options: {include_usage: true}` is
 added to a streamed `/v1/chat/completions` request. That field belongs to the
 [OI] Chat Completions contract, and a server that validates unknown parameters
 rejects the whole request over it, so it is sent **only** to a provider on the
-allowlist — `openai`, `openai-compatible`, `9router` by default. Any other
+allowlist: `openai`, `openai-compatible`, `9router` by default. Any other
 provider (including `antigravity-extension`) never receives it, and a caller's
 `stream_options` is dropped before forwarding rather than passed through.
 
@@ -91,7 +91,7 @@ provider (including `antigravity-extension`) never receives it, and a caller's
 
 When the upstream reports no usage, the Anthropic response fails with an
 Anthropic `error` event (stream) or error body (non-stream) instead of emitting
-`usage: {}` or a fabricated zero. A provider-measured `0` is passed through —
+`usage: {}` or a fabricated zero. A provider-measured `0` is passed through, so
 "unknown" and "measured zero" stay distinguishable.
 
 ## API Endpoints
@@ -105,7 +105,7 @@ Anthropic `error` event (stream) or error body (non-stream) instead of emitting
 | `POST` | `/v1/messages.beta` | None | Anthropic Messages beta format |
 | `POST` | `/v1/gemini/*` | None | Google Gemini API format |
 | `GET` | `/v1/bridge-list` | None | List all configured bridges |
-| `POST` | `/v1/messages/count_tokens` | None | Anthropic preflight mock (returns `{"input_tokens": 0}`) — used by Claude CLI / Cherry Studio as a budget-warning preflight |
+| `POST` | `/v1/messages/count_tokens` | None | Anthropic preflight mock (returns `{"input_tokens": 0}`), used by Claude CLI / Cherry Studio as a budget-warning preflight |
 
 ## Model Naming Rules
 
@@ -126,7 +126,7 @@ gpt-api-gpt-4o              # OpenAI API key bridge
 2. Split by first hyphen: bridge = `gpt-api`, model = `gpt-4o`
 3. Query SQLite `bridges` table for `name = 'gpt-api'`
 4. If bridge provider is `antigravity`, verify Antigravity sidecar session is alive via `isAntigravitySessionLive()`
-5. Check bridge `enabled` flag — exclude disabled bridges
+5. Check bridge `enabled` flag to exclude disabled bridges
 6. Resolve to an inner bridge, cache the lookup for 30 seconds
 7. Forward request with mapped model name
 
@@ -189,7 +189,7 @@ The gateway supports automatic sidecar discovery for detecting local LLM instanc
 
 ### Streaming Timeout Protection
 
-- Gateway never times out during streaming — upstream timeout is extended automatically
+- Gateway never times out during streaming; upstream timeout is extended automatically
 - SSE error frames are HTML-entity escaped to prevent framing corruption
 - Null bytes and non-printable characters are stripped from error messages
 - Response body size is capped at 200MB per request
@@ -216,7 +216,7 @@ The gateway itself does **not** rotate across bridges mid-request. Per request:
 
 **Where retries actually happen:**
 
-- **Sidecar raw inference path** (`src/bridge/sidecar/raw.ts:268-275`): `callRawInference` runs its own retry loop — up to 4 attempts with a 2-second backoff between each — for transient gRPC / connection / sidecar-discoverable / `RESOURCE_EXHAUSTED` errors. This happens inside the sidecar bridge process before the gateway ever sees the response.
+- **Sidecar raw inference path** (`src/bridge/sidecar/raw.ts:268-275`): `callRawInference` runs its own retry loop (up to 4 attempts with a 2-second backoff between each) for transient gRPC / connection / sidecar-discoverable / `RESOURCE_EXHAUSTED` errors. This happens inside the sidecar bridge process before the gateway ever sees the response.
 - **Cascade path** (`src/bridge/sidecar/cascade.ts:75-82`): up to 3 retries with 10s backoff, restarting the cascade on each attempt.
 - **RPC path** (`src/bridge/sidecar/rpc.ts:277-292`): `_withRetry` wraps transient H2 connect/timeout errors (2 retries).
 - **Per-handler error translation**: format adapters such as `src/bridge/handlers/gemini.ts:259-304` detect rate-limit-style errors (`429`, `RESOURCE_EXHAUSTED`, `capacity`, `H2 timeout`, `Sidecar not discovered`, etc.) and translate them into a proper 429 response with a `Retry-After` header for the client. They do not retry.
@@ -227,8 +227,8 @@ The gateway itself does **not** rotate across bridges mid-request. Per request:
 
 The gateway strips the following inbound headers before forwarding to inner bridges:
 
-- `Authorization`, `x-api-key` — API keys are only injected by the bridge (not proxied).
-- `x-forwarded-*`, `x-request-id`, `x-client-*`, `x-konoha-gateway-*` — metadata headers.
+- `Authorization`, `x-api-key`: API keys are only injected by the bridge (not proxied).
+- `x-forwarded-*`, `x-request-id`, `x-client-*`, `x-konoha-gateway-*`: metadata headers.
 
 This ensures local clients never need to send API keys to the gateway, and upstream bridges receive only clean requests.
 
@@ -296,7 +296,7 @@ A custom endpoint that silently ignores cache hints can bill the same prefix on 
 
 ### Prefix stability (`src/bridge/prefix_stability.ts`)
 
-- Prefix caches key on an exact byte match of the leading messages. Volatile values — ISO timestamps, UUIDs, epoch-millisecond stamps, crypto job ids — invalidate that prefix and re-bill it in full.
+- Prefix caches key on an exact byte match of the leading messages. Volatile values (ISO timestamps, UUIDs, epoch-millisecond stamps, crypto job ids) invalidate that prefix and re-bill it in full.
 - The detector scans leading messages for those patterns and stable-stringifies tool schemas (sorted keys) so identical requests stay byte-identical across turns.
 - Cache misses report the exact changed value. Debugging stays concrete.
 
@@ -347,7 +347,7 @@ Streaming and non-streaming Anthropic responses both derive usage from `buildAnt
 
 ---
 
-## Konoha Bridge Extension — Optional Antigravity Integration
+## Konoha Bridge Extension: Optional Antigravity Integration
 
 The external `konoha-bridge` repository is an Antigravity/VS Code extension. It runs **inside Antigravity IDE**, discovers the active sidecar, and exposes an OpenAI-compatible API on `http://127.0.0.1:1313`. Konoha’s own aggregate gateway remains separate on `http://127.0.0.1:19999`.
 

@@ -2,7 +2,7 @@
   "benchmark": "konoha-goals-benchmark",
   "script": "scripts/bench_goals.ts",
   "release_version": "2.2.42",
-  "git_head": "049d239d",
+  "git_head": "abebe405",
   "telemetry_scope": "isolated_deterministic_in_process",
   "environment": {
     "node": "v24.22.2",
@@ -14,12 +14,12 @@
       "surfaces": [
         {
           "surface": "read_file_head (README.md)",
-          "raw_bytes": 58984,
+          "raw_bytes": 59130,
           "returned_bytes": 4681,
-          "byte_reduction_pct": 92.06,
-          "raw_tokens": 17199,
+          "byte_reduction_pct": 92.08,
+          "raw_tokens": 17217,
           "returned_tokens": 1632,
-          "token_reduction_pct": 90.51
+          "token_reduction_pct": 90.52
         },
         {
           "surface": "read_file_range (ARCHITECTURE.md)",
@@ -85,10 +85,10 @@
           "token_reduction_pct": 50
         }
       ],
-      "combined_raw_bytes": 521576,
+      "combined_raw_bytes": 521722,
       "combined_returned_bytes": 15522,
       "combined_byte_reduction_pct": 97.02,
-      "combined_raw_tokens": 129654,
+      "combined_raw_tokens": 129672,
       "combined_returned_tokens": 4809,
       "combined_token_reduction_pct": 96.29
     },
@@ -194,19 +194,19 @@
     "router_latency": {
       "runs": 7,
       "canonical_tools": 60,
-      "cold_require_ms_median": 20.6,
+      "cold_require_ms_median": 17.65,
       "cold_require_ms_samples": [
-        20.6,
-        21.41,
-        22.03,
-        22,
-        18.91,
-        19.59,
-        18.61
+        17.45,
+        20.9,
+        17.17,
+        21.27,
+        17.65,
+        17.98,
+        17.23
       ],
       "dispatch_iterations": 200,
-      "dispatch_total_ms": 191.64,
-      "dispatch_per_call_ms": 0.96,
+      "dispatch_total_ms": 204.77,
+      "dispatch_per_call_ms": 1.02,
       "dispatch_ok": 200,
       "isolation": {
         "domain_barrel_loaded_on_require": false,
@@ -311,9 +311,9 @@
   "goals_ledger": [
     {
       "id": "G01_token_saving",
-      "goal": "Token Saving (60%–90% Context Reduction)",
+      "goal": "Token Saving (60% to 90% Context Reduction)",
       "evidence_tier": "measured_deterministic",
-      "measured_result": "15522/521576 B (-97.02%); 4809/129654 cl100k (-96.29%)",
+      "measured_result": "15522/521722 B (-97.02%); 4809/129672 cl100k (-96.29%)",
       "reproduce_cmd": "rtk node scripts/bench_goals.ts --check",
       "unproven_or_limits": "Measures bounded context/payload shrinkage, not end-to-end provider billing on short prompts"
     },
@@ -425,7 +425,7 @@
       "id": "G15_router_latency_isolation",
       "goal": "Router Cold-Start Latency & Module Isolation",
       "evidence_tier": "measured_deterministic",
-      "measured_result": "Cold=20.6 ms (7x); dispatch=0.96 ms; isolated=true",
+      "measured_result": "Cold=17.65 ms (7x); dispatch=1.02 ms; isolated=true",
       "reproduce_cmd": "rtk node scripts/bench_migration.ts .",
       "unproven_or_limits": "Measured on one Linux x64 Node build; Windows/macOS need native runs"
     },

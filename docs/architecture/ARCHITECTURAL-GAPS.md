@@ -28,7 +28,7 @@ Every gap below states the code that exists today. Where a gap has since been cl
 
 ## 3. Targeted Improvement Plans
 
-### Gap 1: Physical Realpath Workspace Boundary Protection — CLOSED
+### Gap 1: Physical Realpath Workspace Boundary Protection (CLOSED)
 
 * **Does this capability already exist?** Yes, in `src/file_tools/common.ts` (`isPathAllowed`, `isIdeInstallationDirectory`).
 * **Where does it live?** `src/file_tools/common.ts`.
@@ -38,7 +38,7 @@ Every gap below states the code that exists today. Where a gap has since been cl
 
 ---
 
-### Gap 2: SDLC Remediation Loop Termination Bound — CLOSED
+### Gap 2: SDLC Remediation Loop Termination Bound (CLOSED)
 
 * **Does this capability already exist?** Yes, in `src/mcp/langgraph/nodes/remediate.ts`, `src/mcp/langgraph/nodes/review.ts`, `src/mcp/langgraph/edges/router.ts`, and `packages/domain/src/workflow/kage-reviewer/sdlc_manager.ts` (`packages/domain/src/workflow/kage-reviewer/sdlc_task_helpers.ts`).
 * **Where does it live?** Schema column `remediation_count INTEGER DEFAULT 0` on `sdlc_tasks` in `packages/kernel/src/schema_ddl.ts` and `packages/kernel/src/db_schema.ts`; CRUD and migrations in `sdlc_manager.ts`; cycle persistence in `remediate.ts` and `review.ts`.
@@ -48,7 +48,7 @@ Every gap below states the code that exists today. Where a gap has since been cl
 
 ---
 
-### Gap 3: FTS5 Exact-Keyword Reranking Fallback — CLOSED
+### Gap 3: FTS5 Exact-Keyword Reranking Fallback (CLOSED)
 
 * **Does this capability already exist?** Yes, in `packages/kernel/src/db.ts` (`sanitizeFts5Query`) and `packages/domain/src/project_skill_indexer.ts` (`querySkillsByKeyword`, `_scoreKeywordRows`), invoked through `src/mcp/skills_search.ts`.
 * **Where does it live?** `sanitizeFts5Query` in `packages/kernel/src/db.ts`; `querySkillsByKeyword` and `_scoreKeywordRows` in `packages/domain/src/project_skill_indexer.ts` (`bm25(skills_fts, 10.0, 5.0, 8.0, 1.0)`).

@@ -82,8 +82,8 @@ anatomy and palette only; they are never embedded in a frame.
 
 `storyboard[]` is the scene authority. The shipped config carries the ten panels of the
 supplied storyboard: arena establish, monarch enters, shinobi enters, face-off, shadow dash,
-counter exchange, energy clash, big impact, finisher, aftermath — nine seconds each, covering
-0–90 s. Each panel names its scene, its drawn action and its Japanese line, and the manifest
+counter exchange, energy clash, big impact, finisher, aftermath: nine seconds each, covering
+0 to 90 s. Each panel names its scene, its drawn action and its Japanese line, and the manifest
 repeats that list with the frame range each panel occupies, so a reviewer can check the render
 against the board panel by panel.
 
@@ -141,7 +141,7 @@ re-renders, that every camera move actually moves, the licence fallbacks, the fo
 their exact film length, that the stems are distinct and genuinely stereo, that a strike lands
 on `combat_sfx` while a dash lands on `energy_sfx` and an idle beat lands on neither, that a
 supplied take is audible inside its cue window and silent outside it, that the storyboard is
-ten contiguous panels covering 0–90 s, and the written artefacts in a scratch directory.
+ten contiguous panels covering 0 to 90 s, and the written artefacts in a scratch directory.
 
 ## Not done here
 

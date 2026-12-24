@@ -75,13 +75,13 @@ node --version  # Must be >= 24.0.0
 ### ❌ `Runtime not initialized. Run "konoha init --yes" first.`
 
 - **Cause**: the package is installed but `~/.konoha` has no runtime yet. `bin/cli.ts` detects `Cannot find module '…/.konoha/…'` and replaces the raw stack with this message.
-- **Fix**: `konoha init --yes`. Install mode notes: `npm i -g konoha-mcp@latest` (preceded by `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user` if npm 11+ prompts for transitive scripts, or `npm install -g ./konoha-mcp-<version>.tgz` from a packed tarball) runs zero Konoha install lifecycle scripts — `playwright-core/bin/reinstall_msedge_*.ps1` cleanup runs automatically via custom installers (`scripts/install.sh`, `scripts/install.ps1`), `src/deploy_installer.ts`, lazy `bin/cli.ts` startup, and `bin/commands/upgrade.ts`, while `konoha init --yes` initializes `~/.konoha`.
+- **Fix**: `konoha init --yes`. Install mode notes: `npm i -g konoha-mcp@latest` (preceded by `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user` if npm 11+ prompts for transitive scripts, or `npm install -g ./konoha-mcp-<version>.tgz` from a packed tarball) runs zero Konoha install lifecycle scripts:`playwright-core/bin/reinstall_msedge_*.ps1` cleanup runs automatically via custom installers (`scripts/install.sh`, `scripts/install.ps1`), `src/deploy_installer.ts`, lazy `bin/cli.ts` startup, and `bin/commands/upgrade.ts`, while `konoha init --yes` initializes `~/.konoha`.
 
 ---
 
 ### ❌ `npm error code EALLOWSCRIPTS` or npm 11+ `install-scripts` warning during a global install
 
-- **Cause**: 2.2.19 and earlier declared a guidance-only `konoha-mcp` lifecycle script that caused stock npm to abort before linking the CLI; 2.2.20–2.2.36 shipped no lifecycle script, `v2.2.37`–`v2.2.39` temporarily invoked `postinstall_sanitize` via `scripts.postinstall`, and `feat/v2.2.40` removed `package.json#scripts.postinstall` again so `konoha-mcp` itself declares zero install lifecycle scripts. Transitive dependencies (`onnxruntime-node`, `protobufjs`) still carry separate postinstall scripts that npm 11+ flags (`allowScripts`) unless permitted.
+- **Cause**: 2.2.19 and earlier declared a guidance-only `konoha-mcp` lifecycle script that caused stock npm to abort before linking the CLI; 2.2.20 to 2.2.36 shipped no lifecycle script, `v2.2.37` to `v2.2.39` temporarily invoked `postinstall_sanitize` via `scripts.postinstall`, and `feat/v2.2.40` removed `package.json#scripts.postinstall` again so `konoha-mcp` itself declares zero install lifecycle scripts. Transitive dependencies (`onnxruntime-node`, `protobufjs`) still carry separate postinstall scripts that npm 11+ flags (`allowScripts`) unless permitted.
 - **Fix**: permit `onnxruntime-node,protobufjs` in user npm config (or pass `--allow-scripts=onnxruntime-node,protobufjs` one-shot) and install `konoha-mcp@latest`. Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core` Windows `.ps1` cleanup) runs without any npm lifecycle hook via custom installers (`scripts/install.sh`, `scripts/install.ps1`), `src/deploy_installer.ts`, idempotent lazy `bin/cli.ts` startup, and `bin/commands/upgrade.ts`:
   ```bash
   npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
@@ -96,7 +96,7 @@ node --version  # Must be >= 24.0.0
 
 ### ❌ `Upgrade aborted: no package manager could install konoha-mcp@<version>.`
 
-- **Cause**: candidate package managers (`npm`, `pnpm`, `yarn` ordered with the owning PM first under neutral `tmpdir` `cwd` isolation, `min-release-age=0`, and `--ignore-scripts` / `PNPM_HOME` retries), the validated direct npm registry `.tgz` URL fallback, and the `github:` fallback all failed to install the target — usually a missing/blocked package manager, unreachable registry, or non-writable global prefix.
+- **Cause**: candidate package managers (`npm`, `pnpm`, `yarn` ordered with the owning PM first under neutral `tmpdir` `cwd` isolation, `min-release-age=0`, and `--ignore-scripts` / `PNPM_HOME` retries), the validated direct npm registry `.tgz` URL fallback, and the `github:` fallback all failed to install the target; usually a missing/blocked package manager, unreachable registry, or non-writable global prefix.
 - **Behavior**: the command exits `1`, leaves the existing installation and configuration modified by nothing, and does not continue into the runtime lifecycle. An `unverified` version read (`konoha --version` failing) also aborts the run rather than reporting a version it never confirmed.
 - **Fix**: install directly, then re-run:
   ```bash
@@ -110,7 +110,7 @@ node --version  # Must be >= 24.0.0
 
 ### ❌ `Upgrade verification failed: PATH 'konoha' reports v<old> but the installed package is v<new>.`
 
-- **Cause**: the package install succeeded, but the `konoha` a shell would run is a different copy — a `~/.local/bin/konoha` shim, a pnpm or nvm shim, or another `bin` dir earlier on `PATH`. 2.2.19 printed "successfully upgraded" in this state while `konoha version` still reported the old version.
+- **Cause**: the package install succeeded, but the `konoha` a shell would run is a different copy; a `~/.local/bin/konoha` shim, a pnpm or nvm shim, or another `bin` dir earlier on `PATH`. 2.2.19 printed "successfully upgraded" in this state while `konoha version` still reported the old version.
 - **Behavior**: 2.2.20 and later exit `1` and name the winning path under `PATH resolves 'konoha' to:` instead of reporting a version it never confirmed. The same failure fires when nothing named `konoha` is on `PATH` after the install, or when the resolved binary prints no `Current Version:` line.
 - **Fix**: find the shadowing copy and remove or update it, then re-run:
   ```bash
@@ -119,7 +119,7 @@ node --version  # Must be >= 24.0.0
   npm i -g konoha-mcp@latest
   konoha upgrade --yes
   ```
-  If the first entry is a shim you maintain, repoint it at the npm-installed CLI. Do not "fix" this by reordering `PATH` permanently — the next shell will just shadow it again.
+  If the first entry is a shim you maintain, repoint it at the npm-installed CLI. Do not "fix" this by reordering `PATH` permanently; the next shell will just shadow it again.
 
 ---
 
@@ -134,7 +134,7 @@ node --version  # Must be >= 24.0.0
 ### ❌ `File not found: <skill>/<reference>` from a `skill://` URI
 
 - **Cause**: clients may request `<skill>/<file>` as well as `<skill>/references/<file>`; a tree installed only under `references/` fails the bare form.
-- **Fix**: run `konoha migrate` (or `konoha doctor --yes`). Entry-point `.md` files are mirrored next to `SKILL.md` as well as under `references/`, and both URI forms resolve through the same lookup. Do not hand-create alias files — `src/templates/skills` and the installed tree must stay in exact parity.
+- **Fix**: run `konoha migrate` (or `konoha doctor --yes`). Entry-point `.md` files are mirrored next to `SKILL.md` as well as under `references/`, and both URI forms resolve through the same lookup. Do not hand-create alias files:`src/templates/skills` and the installed tree must stay in exact parity.
 - Path traversal requests (`../x`, `C:\x`, `..%2F`) are rejected with `invalid_skill_path` and never throw across the MCP boundary.
 
 ---
@@ -142,18 +142,18 @@ node --version  # Must be >= 24.0.0
 ### ⚠️ `pnpm test:sandbox` refuses to run or fails immediately
 
 - **Cause**: the gate needs a reachable Docker daemon; it builds `konoha-sandbox:local` from `docker/sandbox.Dockerfile` and runs the suite with the repository bind-mounted read-only at `/src`.
-- **`Docker daemon is not reachable. Start Docker Desktop or the docker service.`**: Docker is not running or the CLI cannot talk to it. Start it, then re-run. The script never falls back to running the suite on the host — a host run would pass while the container path stays broken.
+- **`Docker daemon is not reachable. Start Docker Desktop or the docker service.`**: Docker is not running or the CLI cannot talk to it. Start it, then re-run. The script never falls back to running the suite on the host; a host run would pass while the container path stays broken.
 - **`Sandbox failed. Host working tree untouched; volumes kept for the next run.`**: a suite inside the container failed. Read the suite output above that line. The host `HOME`, `/tmp`, and working tree are unchanged, so nothing leaked out of the sandbox.
 - **A stale pnpm store or Playwright browser set**: the two named volumes outlive the container. Reset them with `docker volume rm konoha-sandbox-pnpm-store konoha-sandbox-ms-playwright`; the next run repopulates them. Do not prune every volume on the machine.
 - **Fast path**: `pnpm test:sandbox -- --lint` skips the suite, and `--no-build` reuses the existing image when only test files changed.
-- **On Apple-silicon macOS without Docker Desktop**: `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` runs the same image through [Apple's `container`](https://github.com/apple/container). `The container CLI is not installed` means the signed package is missing; `The container runtime is not reachable` means `container system start` has not run since boot. Its volumes are named identically and are reset with `container volume delete <name>`; the run gets `--memory 4g` (`KONOHA_SANDBOX_MEMORY` overrides) because each `container` instance is a VM capped at 1 GiB. It is still a Linux guest — macOS host semantics only surface in a native `pnpm test`.
+- **On Apple-silicon macOS without Docker Desktop**: `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` runs the same image through [Apple's `container`](https://github.com/apple/container). `The container CLI is not installed` means the signed package is missing; `The container runtime is not reachable` means `container system start` has not run since boot. Its volumes are named identically and are reset with `container volume delete <name>`; the run gets `--memory 4g` (`KONOHA_SANDBOX_MEMORY` overrides) because each `container` instance is a VM capped at 1 GiB. It is still a Linux guest; macOS host semantics only surface in a native `pnpm test`.
 
 ---
 
 ### ⚠️ `qa_blocked` / `playwright-not-installed` during QA
 
 - **Cause**: Playwright is a **hard requirement for QA only**, and Konoha does not ship its own copy for QA. `qa_codify` and `qa_e2e_run` both shell out to the target project's runner (`pnpm exec playwright`), so the project must resolve Playwright and have its browser binary installed.
-- **Effect**: `qa_codify` returns `{ ok: false, error: 'qa_blocked', reason: 'playwright-not-installed', fix: 'pnpm exec playwright install chromium' }` and emits no spec. `qa_e2e_run` returns the same reason before running any test. Every non-QA feature keeps working — this never blocks `konoha init`, `upgrade`, or `doctor`.
+- **Effect**: `qa_codify` returns `{ ok: false, error: 'qa_blocked', reason: 'playwright-not-installed', fix: 'pnpm exec playwright install chromium' }` and emits no spec. `qa_e2e_run` returns the same reason before running any test. Every non-QA feature keeps working; this never blocks `konoha init`, `upgrade`, or `doctor`.
 - **Fix**: in the target project, run `pnpm add -D @playwright/test` (if absent) then `pnpm exec playwright install chromium`. On Linux CI images add `--with-deps` for the shared libraries.
 - **Do not** install Playwright globally or via `npx`: a second copy diverges from the project's pinned browser build and fails with version-skew errors that look like product bugs.
 
@@ -161,19 +161,19 @@ node --version  # Must be >= 24.0.0
 
 ### 🖥️ Headed QA shows no window, or `qa_e2e_run` reports `qa_blocked`
 
-- **`qa_blocked` / `playwright-not-installed`** — the target project has no working `@playwright/test`. Konoha runs the project's own Playwright on the host; the fix is the install, not a shorter path. In the target project: `pnpm add -D @playwright/test`, then `pnpm exec playwright install chromium`.
-- **No window appears** — `CI` is set (headed is dropped on purpose) or the run is headless. Unset `CI` and pass `headed: true`. Under `KONOHA_HEADLESS_TEST=1` the Jonin preview also skips opening the system browser.
-- **WebGL looks blank** — local Chromium renders WebGL with the host GPU, and falls back to its own software rasterizer where no driver is available. A blank canvas on a headless server is a driver problem, not a Konoha one.
-- **`last_failed` finds nothing** — Playwright records `.last-run.json` in its output dir, which lives under `~/.konoha/tmp/qa/<run_id>/` per run. Pass `grep` to select tests, or point the project's output dir at a persistent path.
-- **Artifacts location** — report, traces, and screenshots are host paths under `~/.konoha/tmp/qa/<run_id>/` and the project's `test-results/`. Nothing is remapped, because nothing ran outside the host.
+- **`qa_blocked` / `playwright-not-installed`**: the target project has no working `@playwright/test`. Konoha runs the project's own Playwright on the host; the fix is the install, not a shorter path. In the target project: `pnpm add -D @playwright/test`, then `pnpm exec playwright install chromium`.
+- **No window appears**: `CI` is set (headed is dropped on purpose) or the run is headless. Unset `CI` and pass `headed: true`. Under `KONOHA_HEADLESS_TEST=1` the Jonin preview also skips opening the system browser.
+- **WebGL looks blank**: local Chromium renders WebGL with the host GPU, and falls back to its own software rasterizer where no driver is available. A blank canvas on a headless server is a driver problem, not a Konoha one.
+- **`last_failed` finds nothing**: Playwright records `.last-run.json` in its output dir, which lives under `~/.konoha/tmp/qa/<run_id>/` per run. Pass `grep` to select tests, or point the project's output dir at a persistent path.
+- **Artifacts location**: report, traces, and screenshots are host paths under `~/.konoha/tmp/qa/<run_id>/` and the project's `test-results/`. Nothing is remapped, because nothing ran outside the host.
 
 ---
 
 ### ⚠️ `The "pnpm" field in package.json is no longer read` / `ignored: "pnpm.auditConfig"`
 
 - **Cause**: pnpm 12 no longer reads the `package.json#pnpm` block, and the `package.json#overrides` copy that duplicated the YAML was dead config (pnpm reads `pnpm-workspace.yaml#overrides`). Both were removed in 2.2.19.
-- **Current state**: `pnpm-workspace.yaml` carries `overrides` and **no `audit:` key at all** — no ignore list, no suppressions. CVE-2026-93753 is not suppressed (pnpm 12 has no CVE-level suppression), `GHSA-gcqx-w48m-w2h4` (`deepmerge`) was withdrawn upstream on 2026-11-16 and resolves to 4.1.2 anyway, and `GHSA-fc5q-39xc-vjpf` is fixed in the tree by a patch rather than waived.
-- **`GHSA-fc5q-39xc-vjpf` is patched, not ignored**: a repeated extglob whose body holds a bare wildcard compiled to nested unbounded quantifiers (`+(*a)` became `(?:[^/]*?a)+`) and backtracked exponentially on a short crafted string — 779 ms at 26 characters. `patches/picomatch@4.0.7.patch` makes `analyzeRepeatedExtglob` treat such a body as risky, so the extglob is emitted as literal text, and `tests/test_picomatch_redos_patch.ts` pins both the timings and the unchanged semantics of 20 realistic globs. Upstream published nothing past 4.0.7 and **withdrew the advisory on 2026-11-18**, so `pnpm audit --json` now reports no advisories at all while the resolved version string stays 4.0.7. The patch stays as defence in depth, and `tests/test_dependency_audit.ts` gates on *unapproved* advisories instead of pinning an exact set. Vendoring the package or overriding it to a git URL was rejected: `pnpm audit` does not evaluate `file:` dependencies at all, so a vendored copy at the vulnerable 4.0.7 still audits clean, which hides the package from the gate instead of fixing it.
+- **Current state**: `pnpm-workspace.yaml` carries `overrides` and **no `audit:` key at all**, no ignore list, no suppressions. CVE-2026-93753 is not suppressed (pnpm 12 has no CVE-level suppression), `GHSA-gcqx-w48m-w2h4` (`deepmerge`) was withdrawn upstream on 2026-11-16 and resolves to 4.1.2 anyway, and `GHSA-fc5q-39xc-vjpf` is fixed in the tree by a patch rather than waived.
+- **`GHSA-fc5q-39xc-vjpf` is patched, not ignored**: a repeated extglob whose body holds a bare wildcard compiled to nested unbounded quantifiers (`+(*a)` became `(?:[^/]*?a)+`) and backtracked exponentially on a short crafted string; 779 ms at 26 characters. `patches/picomatch@4.0.7.patch` makes `analyzeRepeatedExtglob` treat such a body as risky, so the extglob is emitted as literal text, and `tests/test_picomatch_redos_patch.ts` pins both the timings and the unchanged semantics of 20 realistic globs. Upstream published nothing past 4.0.7 and **withdrew the advisory on 2026-11-18**, so `pnpm audit --json` now reports no advisories at all while the resolved version string stays 4.0.7. The patch stays as defence in depth, and `tests/test_dependency_audit.ts` gates on *unapproved* advisories instead of pinning an exact set. Vendoring the package or overriding it to a git URL was rejected: `pnpm audit` does not evaluate `file:` dependencies at all, so a vendored copy at the vulnerable 4.0.7 still audits clean, which hides the package from the gate instead of fixing it.
 - **Single root `package.json#overrides` entry (Option A, `feat/v2.2.41`)**: after `feat/v2.2.40` removed all root overrides, `feat/v2.2.41` restored solely `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` in `package.json#overrides` (matching `pnpm-workspace.yaml#overrides`) to eliminate the 6 un-overridden `@socketregistry/*`-overridable packages pulled via `@huggingface/transformers@4.3.2 -> onnxruntime-node@1.30.0 -> global-agent@4.1.11` in `konoha-mcp`'s own root resolution (`tests/test_dependency_posture.ts`, `tests/test_pnpm_config_migration.ts`). `pnpm-workspace.yaml` holds all other workspace overrides. Because `npm` and `pnpm` ignore `overrides` inside installed dependency manifests for downstream consumers, downstream apps scanning their own lockfile can optionally add `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` to their own root `package.json#overrides` or `pnpm-workspace.yaml#overrides`. Do not re-add `package.json#pnpm` or unrelated root overrides.
 - **Fix**: if you see the warning, you are on an old checkout. Pull 2.2.19+, run `pnpm install --frozen-lockfile`, and verify with `pnpm config get audit` → `undefined` (no `audit` key) plus `pnpm audit --json` → no advisories. That clean result is a withdrawn advisory, not a removed patch: `GHSA-fc5q-39xc-vjpf` was withdrawn upstream on 2026-11-18, and `patches/picomatch@4.0.7.patch` stays as defence in depth. See `docs/SECURITY.md` §9.1.
 
@@ -247,7 +247,7 @@ konoha init --yes
    echo $?   # should print 0
    ```
 
-4. **Restart Cursor** — open a new agent session after MCP config changes.
+4. **Restart Cursor**: open a new agent session after MCP config changes.
 
 5. Run `konoha doctor --yes` to auto-repair Cursor MCP, subagents, hooks, and CLI permissions. See [SETUP-CURSOR.md](SETUP-CURSOR.md) for full Cursor setup.
 
@@ -300,7 +300,7 @@ Full walkthrough: [SETUP-MCP-CLIENTS.md](SETUP-MCP-CLIENTS.md).
 
 ---
 
-### 📂 Working in the Konoha repo — skill not found
+### 📂 Working in the Konoha repo: skill not found
 
 Project-local skills live in `.agents/skills/` (including `konoha`). Lookup reads that tree directly, so a fresh clone resolves project skills before any migration. After `git pull`:
 
@@ -344,11 +344,11 @@ Run it to pick up ranked FTS5 search and reranking; it is not required for the s
 
 5. **Restart Cursor** after repair.
 
-6. Run `konoha test` — expects all MCP integration tests to pass, plus `tests/test_*.ts` standalone suites.
+6. Run `konoha test`: expects all MCP integration tests to pass, plus `tests/test_*.ts` standalone suites.
 
 **Common errors:**
-- `Refused: requested span is N lines (max 500)` — narrow `read_file_range` window.
-- `Showing 20 of 137 matches. Refine: add a term or path filter.` — expected; the footer always reports `showing X of Y`, and `token_efficient_grep` caps at 20 matches (hard cap 50). Narrow the pattern, add a `path` filter, or raise the limit.
+- `Refused: requested span is N lines (max 500)`: narrow `read_file_range` window.
+- `Showing 20 of 137 matches. Refine: add a term or path filter.`: expected; the footer always reports `showing X of Y`, and `token_efficient_grep` caps at 20 matches (hard cap 50). Narrow the pattern, add a `path` filter, or raise the limit.
 
 ---
 
@@ -405,7 +405,7 @@ Agent attribution when the `agent` MCP parameter is omitted is resolved by `dete
    node tests/test_claude_attribution.ts
    ```
 
-Unregistered names (`orchestrator`, `null`, tests) appear under **Direct Tool Calls** — this is expected.
+Unregistered names (`orchestrator`, `null`, tests) appear under **Direct Tool Calls**; this is expected.
 
 ---
 
@@ -442,9 +442,9 @@ Unregistered names (`orchestrator`, `null`, tests) appear under **Direct Tool Ca
    code_index({ root: "/absolute/path/to/repo" })
    ```
 
-3. A response carrying `degraded: true` means either SQLite FTS5 is unavailable/missing or semantic search is enabled (`KONOHA_SEMANTIC_SEARCH != 0`) while the embedding/rerank runtime is unavailable (for example offline mode without cached ONNX models, reporting `semantic_status: 'degraded'`). Intentional opt-out (`KONOHA_SEMANTIC_SEARCH=0`) runs lexical FTS5 retrieval with `semantic_status: 'disabled'` and `degraded: false`. When FTS5 is absent, search falls back to an unranked `LIKE` scan — slower and unordered, everything else unchanged. `code_status` reports `fts_available` and `semantic.available`; Node.js 24 bundles FTS5 on all supported platforms.
+3. A response carrying `degraded: true` means either SQLite FTS5 is unavailable/missing or semantic search is enabled (`KONOHA_SEMANTIC_SEARCH != 0`) while the embedding/rerank runtime is unavailable (for example offline mode without cached ONNX models, reporting `semantic_status: 'degraded'`). Intentional opt-out (`KONOHA_SEMANTIC_SEARCH=0`) runs lexical FTS5 retrieval with `semantic_status: 'disabled'` and `degraded: false`. When FTS5 is absent, search falls back to an unranked `LIKE` scan; slower and unordered, everything else unchanged. `code_status` reports `fts_available` and `semantic.available`; Node.js 24 bundles FTS5 on all supported platforms.
 
-4. A file that clearly defines a symbol but returns no `code_symbol` hit is either outside the 16 supported code languages (JavaScript, TypeScript, Python, Go, Rust, C, C++, shell, SQL, PHP, Ruby, Kotlin, Swift, Dart, Elixir, Zig — note that `java`, `csharp`, and `lua` are intentionally excluded, while Markdown/JSON/YAML/TOML are indexed only as structured docs/config chunks without code symbol extraction) or was skipped by the filters — `node_modules`, `.git`, `dist`, `build`, `vendor`, binaries, `.min.js`, and any file over 1 MiB are never indexed.
+4. A file that clearly defines a symbol but returns no `code_symbol` hit is either outside the 16 supported code languages (JavaScript, TypeScript, Python, Go, Rust, C, C++, shell, SQL, PHP, Ruby, Kotlin, Swift, Dart, Elixir, Zig; note that `java`, `csharp`, and `lua` are intentionally excluded, while Markdown/JSON/YAML/TOML are indexed only as structured docs/config chunks without code symbol extraction) or was skipped by the filters:`node_modules`, `.git`, `dist`, `build`, `vendor`, binaries, `.min.js`, and any file over 1 MiB are never indexed.
 
 ---
 
@@ -457,7 +457,7 @@ The line goes to stderr and repeats the client plus the underlying message:
 [konoha deploy] 1 client deployment(s) incomplete: codex: EACCES: permission denied, open '/home/<you>/.codex/config.toml'
 ```
 
-Inspect the reported client name first. Each one is independent — the rest of the deploy already succeeded, so fix only that
+Inspect the reported client name first. Each one is independent; the rest of the deploy already succeeded, so fix only that
 target and re-run `konoha init --client=<client>`. For a permission error, inspect ownership and mode before
 changing anything (`rtk ls -l <path>`), back the file up, and fix the owner or mode only if it is a file you
 created. Do not re-run the full install for a single client.
@@ -475,7 +475,7 @@ and leaves the existing file in place. The live file therefore keeps winning, an
 | Verdict | Meaning | Action |
 |---|---|---|
 | `identical` | parked copy matches the live file | none |
-| `stale` | the live file is Konoha's own and differs from the parked copy — the parked copy is leftover | none — the residue is safe to remove |
+| `stale` | the live file is Konoha's own and differs from the parked copy; the parked copy is leftover | none; the residue is safe to remove |
 | `foreign` | the live file was written by something else, or could not be read | decide: keep it, or delete it and re-run `konoha init` |
 
 Compare the two files before deciding: `rtk diff <name>.md <name>.md.konoha-proposed`.
@@ -491,11 +491,11 @@ a Konoha-owned profile carries the marker on line 1.
 **Slash Command Coverage** with the ones that do not. Doctor only reads: it reports what is on disk and never
 writes a command file, so a WARNING there is fixed by `konoha init`. A missing entry means one of three things:
 
-1. **The client's config root does not exist** — the deployer writes nothing into a home config directory it cannot confirm.
+1. **The client's config root does not exist**: the deployer writes nothing into a home config directory it cannot confirm.
    Start the client once so it creates its global config directory under `$HOME`, then re-run `konoha init`.
-2. **The client is unsupported** — Pi and Antigravity have no prompt directory Konoha can write to. Pi loads
+2. **The client is unsupported**: Pi and Antigravity have no prompt directory Konoha can write to. Pi loads
    commands only through its extension packaging.
-3. **You own the file** — a `konoha.md` without Konoha's marker is left untouched and reported as user-owned.
+3. **You own the file**: a `konoha.md` without Konoha's marker is left untouched and reported as user-owned.
    Delete it or merge your content, then re-run `konoha init`.
 
 Codex and OMP share `~/.codex/prompts/konoha.md`; that single file is expected, not a missing OMP entry.
@@ -506,8 +506,8 @@ Codex and OMP share `~/.codex/prompts/konoha.md`; that single file is expected, 
 
 The agent's instructions must be updated. Check the following:
 
-1. `~/.gemini/GEMINI.md` — should contain `konoha` reference rules rather than "Load and follow".
-2. IDE User Rules — should match `GEMINI.md`.
+1. `~/.gemini/GEMINI.md`: should contain `konoha` reference rules rather than "Load and follow".
+2. IDE User Rules: should match `GEMINI.md`.
 3. If needed, re-run `konoha init --client=all` to regenerate both files cleanly. Done.
 
 ---
@@ -537,7 +537,7 @@ chmod 644 ~/.konoha/konoha.db
 - **Cause**: Konoha seeds packaged skills into the global `~/.agents/skills/` and indexes them into `~/.konoha/konoha.db`.
 - **Behavior**: Pi automatically resolves the active skill set without duplicating context.
 - **Action**: None. The warnings are informational.
-- **Workflow note**: if Pi "executes tasks by itself" instead of using the Konoha workflow, ensure the runtime contract is deployed — `konoha doctor --yes` should show `✔ Pi (pi.dev)`, and `~/.pi/agent/AGENTS.md` must contain the `Konoha Workflow Mandate (Pi)` section (re-run `konoha init --client=pi` to deploy it). The mandate instructs Pi to route through `sannin` with structured task arguments and use Konoha MCP skill tools instead of the native `/skill:` mirrors.
+- **Workflow note**: if Pi "executes tasks by itself" instead of using the Konoha workflow, ensure the runtime contract is deployed:`konoha doctor --yes` should show `✔ Pi (pi.dev)`, and `~/.pi/agent/AGENTS.md` must contain the `Konoha Workflow Mandate (Pi)` section (re-run `konoha init --client=pi` to deploy it). The mandate instructs Pi to route through `sannin` with structured task arguments and use Konoha MCP skill tools instead of the native `/skill:` mirrors.
 
 ---
 
@@ -578,7 +578,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
   cache key derived from the string misses.
   - **Symptom**: `build_from_source` returns `Source directory outside workspace: <path>`, or a sandbox test reports two
     identical project hashes for different projects.
-  - **Fix**: resolve real paths before comparing — `src/mcp/build_spec_common.ts` applies `fs.realpathSync` to both the
+  - **Fix**: resolve real paths before comparing:`src/mcp/build_spec_common.ts` applies `fs.realpathSync` to both the
     workspace and `~/.konoha` before building `allowedRoots`. Anything comparing `HOME`-derived paths must do the same.
 * **Headless Forma 3D 3D Toolchain & Pure-Script Studio (Zero Blender)**: Legacy Blender LTS / `dcc-mcp-blender` installation is retired. `konoha init`, `/3d/setup`, and `/yamanaka` run **headless Forma 3D** (`forma-3d` / `forma-mcp`) and **Pure-Script 2D/3D Studio** (`Three.js` + `Manifold-3D`) with zero manual `.dmg` mounts or Blender binary dependencies. Check toolchain health via `/3d/setup` or `konoha doctor`.
 * **`EACCES` on `~/.konoha` after a GUI install**: a daemon started from a terminal inherits that shell's TCC grants, so
@@ -631,7 +631,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
   - **Fix**: Resolved in `v2.0.0-beta.5` by introducing `stripWinExtendedPrefix` and `_strip_win_prefix` across Node and Python runtimes, adding an `os.path.relpath` fallback, transporting JSON payloads safely via child process `stdin` with `PYTHONIOENCODING=utf-8`, and adding `'references'` and build caches to `SKIP_DIR_NAMES`.
 * **`Failed to initialize skills database: spawnSync python3 ETIMEDOUT` during `konoha upgrade --force` (`v2.0.0-beta.5`)**:
   - **Symptom**: At Stage 5 (Seeding Default Subagent Skills to SQLite FTS5), the upgrade aborts with `✗ Failed to initialize skills database: spawnSync python3 ETIMEDOUT` and exits 1.
-  - **Reason**: The Stage 5 retry only re-ran the migration with `--skip-embeddings` when that flag was *not already present* — but `konoha upgrade` always passes `--skip-embeddings` internally, so a timeout (typically from re-indexing hundreds of reference `.md` files in large skill trees on a slow or loaded machine) had no fallback and hard-exited.
+  - **Reason**: The Stage 5 retry only re-ran the migration with `--skip-embeddings` when that flag was *not already present*; but `konoha upgrade` always passes `--skip-embeddings` internally, so a timeout (typically from re-indexing hundreds of reference `.md` files in large skill trees on a slow or loaded machine) had no fallback and hard-exited.
   - **Fix**: Resolved in `v2.0.0-beta.5` with a three-attempt progressive fallback chain: (1) full migration, (2) unconditional retry with `--skip-embeddings`, (3) `--skills-only --skip-embeddings` which seeds only `SKILL.md` entries and defers reference indexing to a later `konoha migrate`. The SQLite schema verification is now the sole completion gate, so upgrade/init succeed with a `Reference indexing deferred` warning instead of failing. Additionally, `migrate.py` enforces a `KONOHA_MIGRATE_TIME_BUDGET` (default 150s) that defers remaining non-required skills gracefully and always exits 0.
 * **`Error auto-migrating project skills ... FOREIGN KEY constraint failed` in server logs**:
   - **Symptom**: The MCP server logs `[mcp konoha] Error auto-migrating project skills from <dir>: FOREIGN KEY constraint failed` during initialization, and project-scoped skills are never ingested into `skills.db`.
@@ -642,7 +642,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
   - **Reason**: `MIGRATION_TIMEOUT_MS` was omitted from the exports of `bin/lib/paths.ts`, evaluating to `undefined` in `bin/commands/migrate.ts`. The expression `Math.max(MIGRATION_TIMEOUT_MS, 300000)` produced `NaN`, causing Node.js `child_process.spawnSync` to throw `ERR_OUT_OF_RANGE`.
   - **Fix**: Resolved in `v2.2.3` by exporting `MIGRATION_TIMEOUT_MS = 180000` from `bin/lib/paths.ts` and adding defensive normalization (`Number.isFinite(raw) && raw > 0 ? raw : 180000`) across `migrate.js`, `init.js`, `doctor.js`, and `runtime.js`, allocating 600s for dense vector embedding generation. The hardcoded 180000 literal is superseded in 2.2.32: `MIGRATION_TIMEOUT_MS` and `DEFAULT_MIGRATION_TIMEOUT_MS` now resolve from `install_build_migrate_timeout_ms` (`1800000` ms / `1800 s` default) through `bin/lib/config_defaults.ts`.
 * **`↯ Migration timed out; run "konoha migrate" again to finish remaining references` on a large skill tree**:
-  - **Symptom**: `konoha migrate`, `konoha embed`, or the migrate stage of `konoha upgrade` stops partway and asks to be re-run, even though the surrounding step waited 15–30 minutes.
+  - **Symptom**: `konoha migrate`, `konoha embed`, or the migrate stage of `konoha upgrade` stops partway and asks to be re-run, even though the surrounding step waited 15 to 30 minutes.
   - **Reason**: earlier releases capped the embedding pass below `INSTALL_BUILD_MIGRATE_TIMEOUT_MS` (`1800000` ms), or stalled inside long ONNX inference passes without batched progress yielding.
   - **Fix**: in 2.2.32+ the default migration/upgrade timeout budget is `1800 s` (`1800000` ms) and `konoha embed` enforces a bounded ONNX worker timeout (`EmbedOptions.chunkTimeoutMs`). On an especially slow or large tree, override with `KONOHA_MIGRATE_TIME_BUDGET=1800 konoha migrate`; `konoha migrate` is resumable and indexes only missing chunks.
 
@@ -656,7 +656,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
   - **Reason**: The lightweight YAML parser in `bin/lib/yaml_utils.js` and `src/db_agents.ts` treated unindented following keys (e.g. `instructions:\ntools:`) as empty object dictionaries `{}` or arrays `[]` rather than empty strings `""` when evaluating empty scalar YAML fields.
   - **Fix**: Resolved in `v2.0.0-beta.6` by fixing empty scalar termination logic in `bin/lib/yaml_utils.js` and `src/db_agents.ts`, and adding defensive type guards `(typeof a.instructions === 'string' ? a.instructions : '')` in `src/agent_manager.ts`.
 * **High CLI Latency & Slow Execution on Every `konoha <command>` (`v2.0.0-beta.6`)**:
-  - **Symptom**: Commands like `konoha status`, `konoha list`, or `konoha test` take 7–10 seconds to respond even when idle.
+  - **Symptom**: Commands like `konoha status`, `konoha list`, or `konoha test` take 7 to 10 seconds to respond even when idle.
   - **Reason**: `needsReferenceLoadingUpgrade()` checked if instructions were non-empty but lacked the check for `'exact reference names'`, causing `sannin` to continuously detect an upgrade needed on every single CLI run. This triggered full multi-client re-deploy loops, repeated SQLite queries, and expensive child-process spawning on every invocation.
   - **Fix**: Resolved in `v2.0.0-beta.6` by adding strict check for `'exact reference names'` in `needsReferenceLoadingUpgrade()`, replacing `konoha agent list-compact` child processes with direct YAML parsing (<0.5ms), adding an in-memory mtime cache to `_getDbSkills()`, and caching auto-setup state in `.auto_setup_state.json`. CLI response time dropped from 7.7s to 0.28s (a 27x speedup).
 * **Missing Global Binary after `konoha upgrade` on Linux / Mac (`v2.0.0-beta.6`)**:
@@ -725,7 +725,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
   ERROR: Web UI provenance unknown at /home/user/.konoha/apps/web/build (no build-meta.json);
   reported version 2.2.23 is unverified.
   ```
-- **Reason**: two fail-open paths, both reading the wrong file for provenance. `resolveWebBuildSource()` accepted any candidate that had `handler.js` because the version check was written as `declared && currentVersion && declared !== currentVersion`, so a build with **no** `build-meta.json` skipped the comparison entirely and was installed. Then `installWebUiRuntime()` compared versions using the **destination** `apps/web/package.json`, which `copyTree` copies verbatim from the source manifest — it always carries the release version, so the install looked up to date and the on-demand build never fired.
+- **Reason**: two fail-open paths, both reading the wrong file for provenance. `resolveWebBuildSource()` accepted any candidate that had `handler.js` because the version check was written as `declared && currentVersion && declared !== currentVersion`, so a build with **no** `build-meta.json` skipped the comparison entirely and was installed. Then `installWebUiRuntime()` compared versions using the **destination** `apps/web/package.json`, which `copyTree` copies verbatim from the source manifest; it always carries the release version, so the install looked up to date and the on-demand build never fired.
 - **Fix**: a build is a source only when its own `build-meta.json` declares a string `version` that matches the release; `handler.js` proves the tree was compiled, not which source produced it, and the copied manifest proves nothing. When no candidate qualifies, `konoha init` builds the Web UI on demand with `pnpm run build:web`, which writes the metadata, and only prints `v<version>` after re-reading it at both source and destination. A rejected sync removes the unverified destination so an absent build is served instead of a mislabelled one.
 - **Verify**:
   ```bash
@@ -735,7 +735,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
   ```bash
   cd <konoha-checkout>/apps/web && pnpm run build:web
   ```
-- **Do not** hand-write `build-meta.json` — the installer trusts it, so a fabricated file defeats the check it exists to make.
+- **Do not** hand-write `build-meta.json`: the installer trusts it, so a fabricated file defeats the check it exists to make.
 
 ---
 
@@ -743,17 +743,17 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
 
 - **Symptom**: `pnpm audit:socket` prints `SKIPPED: SOCKET_CLI_API_TOKEN is not set …` or `RESULT: UNVERIFIED` with a reason.
 - **Meaning**: the optional Socket.dev integration did not verify anything. It is not part of mandatory CI, which runs `pnpm audit --json` over the root and `apps/web` workspaces (`tests/test_dependency_audit.ts`).
-- **Resolution**: export `SOCKET_CLI_API_TOKEN` (with `full-scans:create` and `packages:list`) and re-run, or ignore it — the local gate already covers the pnpm-resolved tree.
+- **Resolution**: export `SOCKET_CLI_API_TOKEN` (with `full-scans:create` and `packages:list`) and re-run, or ignore it; the local gate already covers the pnpm-resolved tree.
 
 ---
 
 ### 📉 Socket license score dropped from 100 to 90
 
-- **Symptom**: `npx socket package score npm konoha-mcp@2.2.23 --json` reports `data.self.score.license === 90` and the deep score reports `70`; `konoha-mcp@2.2.19` reported `100`. Overall and vulnerability scores are unaffected. The number is sometimes reported as "92" — that figure does not reproduce against the published package; the measured values are 90 shallow and 70 deep.
-- **Cause**: `@huggingface/transformers@4.3.2` (added in `2.2.22`) hard-depends on `sharp`, which pulls the platform-specific prebuilt libvips packages `@img/sharp-libvips-*@1.3.4` under `LGPL-3.0-or-later`. Socket flags them `copyleftLicense` and `nonpermissiveLicense` (severity `low`). `sharp` itself is Apache-2.0; the deep score drops further because its tree carries the LGPL binaries. `pnpm.overrides` cannot change this — every `sharp` release depends on the same libvips family.
-- **Not the cause**: bundled document engines. Since `v2.2.27`, native OOXML writers replaced `pptxgenjs` and `xlsx-populate`, so `bundleDependencies` is empty and the tarball redistributes no packages (`cfb` and its `adler-32` / `crc-32` closure had no runtime `require` left — see `docs/SECURITY.md` Section 12.6; previously in `v2.2.23`, the 19-package closure was also permissive throughout). `marked` and `playwright` score `license: 80` in isolation with no license-category alert at all, so their contribution is not a licence defect.
+- **Symptom**: `npx socket package score npm konoha-mcp@2.2.23 --json` reports `data.self.score.license === 90` and the deep score reports `70`; `konoha-mcp@2.2.19` reported `100`. Overall and vulnerability scores are unaffected. The number is sometimes reported as "92"; that figure does not reproduce against the published package; the measured values are 90 shallow and 70 deep.
+- **Cause**: `@huggingface/transformers@4.3.2` (added in `2.2.22`) hard-depends on `sharp`, which pulls the platform-specific prebuilt libvips packages `@img/sharp-libvips-*@1.3.4` under `LGPL-3.0-or-later`. Socket flags them `copyleftLicense` and `nonpermissiveLicense` (severity `low`). `sharp` itself is Apache-2.0; the deep score drops further because its tree carries the LGPL binaries. `pnpm.overrides` cannot change this; every `sharp` release depends on the same libvips family.
+- **Not the cause**: bundled document engines. Since `v2.2.27`, native OOXML writers replaced `pptxgenjs` and `xlsx-populate`, so `bundleDependencies` is empty and the tarball redistributes no packages (`cfb` and its `adler-32` / `crc-32` closure had no runtime `require` left; see `docs/SECURITY.md` Section 12.6; previously in `v2.2.23`, the 19-package closure was also permissive throughout). `marked` and `playwright` score `license: 80` in isolation with no license-category alert at all, so their contribution is not a licence defect.
 - **Compliance position**: no LGPL code is redistributed. The `@img/*` packages are installed by the consumer's package manager from their own tarballs, one per platform (`optional: true` in `pnpm-lock.yaml`), and are not in `bundleDependencies`. `docs/SECURITY.md` Section 12.6 records this alongside the `MPL-2.0` `lightningcss` build tooling; `NOTICE` stays limited to redistributed components because `NOTICE` ships in the npm tarball and listing non-redistributed `LGPL-3.0-or-later` / `MPL-2.0` identifiers there causes SPDX/Socket scanners to flag `konoha-mcp` itself (dropping the Socket license score from 90 to 70 in 2.2.24). `sharp` is imported unconditionally by `@huggingface/transformers`, so `--omit=optional` is not a workaround: it removes the embedding backend.
-- **Guard**: `tests/test_dependency_posture.ts` fails when a copyleft-licensed package outside `COPYLEFT_ALLOWLIST` appears in `node_modules/.pnpm`, when an allowlist entry matches nothing, when `docs/SECURITY.md` stops explaining one, or when a non-redistributed copyleft SPDX identifier appears in `NOTICE`. The allowlist names the whole `@img/sharp-` family, because the publisher declares the licence per platform: `@img/sharp-win32-x64@0.35.5` states `Apache-2.0 AND LGPL-3.0-or-later` while `@img/sharp-linux-x64@0.35.5` states `Apache-2.0` for the same libvips payload, so a `libvips`-only entry passes on Linux and fails the Windows runner. Each family pins the exact expressions reviewed for it, so a new package arriving under an allowlisted prefix with an unreviewed licence still fails. Packages are identified by realpath, so the `@img` link pnpm creates inside `sharp`'s store entry is inspected once instead of being counted as a second package. It deliberately does not assert the Socket license number — that score is computed server-side from a mutable alert set and would make CI flaky.
+- **Guard**: `tests/test_dependency_posture.ts` fails when a copyleft-licensed package outside `COPYLEFT_ALLOWLIST` appears in `node_modules/.pnpm`, when an allowlist entry matches nothing, when `docs/SECURITY.md` stops explaining one, or when a non-redistributed copyleft SPDX identifier appears in `NOTICE`. The allowlist names the whole `@img/sharp-` family, because the publisher declares the licence per platform: `@img/sharp-win32-x64@0.35.5` states `Apache-2.0 AND LGPL-3.0-or-later` while `@img/sharp-linux-x64@0.35.5` states `Apache-2.0` for the same libvips payload, so a `libvips`-only entry passes on Linux and fails the Windows runner. Each family pins the exact expressions reviewed for it, so a new package arriving under an allowlisted prefix with an unreviewed licence still fails. Packages are identified by realpath, so the `@img` link pnpm creates inside `sharp`'s store entry is inspected once instead of being counted as a second package. It deliberately does not assert the Socket license number; that score is computed server-side from a mutable alert set and would make CI flaky.
 - **The only way back to 100**: drop the `@huggingface/transformers` embedding backend, which is the sole reason `sharp` is in the tree.
 
 ---
@@ -763,7 +763,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
 - **Symptom**: The login card shows two tabs ("Passphrase Sign-In" selected by default, plus "First-Run Setup"), a `default passphrase (konohagakure)` badge, and a hint line naming the default value. Clicking "First-Run Setup" and submitting it in 2.2.19 or earlier returns `401 Unauthorized` from a real browser.
 - **Reason**: `apps/web/src/components/Login.svelte` defaulted `isSetupMode` to `false` and rendered the provisioning constant, so the sign-in form was the landing view and the default value was displayed. `POST /api/v1/auth/setup-password` was also not reachable by an unauthenticated browser request (the API auth middleware rejected it before the controller).
 - **Fix**: The landing view is now chosen from `GET /api/v1/auth/status` (`is_bootstrap: true` ⇒ two-field set-new-password form only) and the default value is no longer rendered anywhere; `setup-password` is reachable from the browser with the required `X-Konoha-Web-Token` CSRF header while bootstrap is active. The bootstrap session gate and the default credential itself are unchanged.
-- **Recovery**: On 2.2.20+ set the new password on the login page and sign in with it. If the account is locked out, run `konoha auth reset` to restore the bootstrap credential (`is_bootstrap: true`) and reload the page — the setup form returns.
+- **Recovery**: On 2.2.20+ set the new password on the login page and sign in with it. If the account is locked out, run `konoha auth reset` to restore the bootstrap credential (`is_bootstrap: true`) and reload the page; the setup form returns.
 
 ---
 
@@ -807,7 +807,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | node ~/.kono
 
 ## API Rate Limits and Errors
 
-If a task execution encounters rate limits or API errors, the coordinator will fall back to Direct Tool Calls (executing edits, reads, and commands directly) to complete the task. All subagents use `Claude Sonnet 4.6 (Thinking)` since v2.0.0 — there is no separate fallback tier.
+If a task execution encounters rate limits or API errors, the coordinator will fall back to Direct Tool Calls (executing edits, reads, and commands directly) to complete the task. All subagents use `Claude Sonnet 4.6 (Thinking)` since v2.0.0; there is no separate fallback tier.
 
 ## Bridge Gateway Troubleshooting
 
@@ -864,7 +864,7 @@ Get-NetTCPConnection -LocalPort 19999 -ErrorAction SilentlyContinue | ForEach-Ob
 
 - Ensure your client sends a properly formatted JSON body
 - Messages should be an array of objects with `role` and `content`
-- If you see `"[object Object]"` in the request, your serialization is incorrect — this is a client error
+- If you see `"[object Object]"` in the request, your serialization is incorrect; this is a client error
 
 ---
 
@@ -888,7 +888,7 @@ If requests still fail after the gateway conversion:
 
 If Antigravity IDE was shut down but its bridge remains registered as `AVAILABLE`:
 
-1. Run `konoha bridge status` — sidecar-gated bridges show `AWAITING SIDECAR` when the IDE is closed.
+1. Run `konoha bridge status`: sidecar-gated bridges show `AWAITING SIDECAR` when the IDE is closed.
 2. If you still see `AVAILABLE` on a dead session, run `konoha bridge delete antigravity` and recreate via `konoha bridge create` after restarting Antigravity.
 3. Alternatively, disable temporarily: `konoha bridge disable antigravity`
 
@@ -986,7 +986,7 @@ If running `get_file_structure` with `{"dir_path": "."}` on Windows outputs IDE 
 
 ### 🧠 ONNX Runtime Execution Provider (EP) Diagnostics (`v2.2.37+`, Issue #74)
 
-1. **`ONNXRUNTIME_NODE_INSTALL=skip` is set — does that disable GPU/accelerator Execution Providers at runtime?**
+1. **`ONNXRUNTIME_NODE_INSTALL=skip` is set; does that disable GPU/accelerator Execution Providers at runtime?**
    - **No.** `ONNXRUNTIME_NODE_INSTALL=skip` only suppresses install-time CUDA NuGet downloads in `onnxruntime-node` so installs remain deterministic and offline-safe.
    - At runtime, `packages/kernel/src/vector_pipeline.ts` queries the installed Transformers.js / ONNX Runtime backend for supported devices (`_discoverSupportedDevices`), probes candidate Execution Providers with session initialization and representative inference, caches the verified provider, and falls back deterministically to `cpu` for both embedding and reranking.
    - **Verify active EP & fallback diagnostics**: Run `konoha doctor` (which checks `getRuntimeStatus()` via `checkOnnxComputeMode`) or inspect `executionProvider` / `executionProviderFallbacks` returned by `getRuntimeStatus()` in `packages/kernel/src/vector_pipeline.ts`.

@@ -39,7 +39,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.25 — Installer Mirror, Supply Chain & Release Bump
+## v2.2.25: Installer Mirror, Supply Chain & Release Bump
 
 - `src/deploy_installer.ts` walks `src/` with a denylist instead of a 7-entry allowlist (`tests/test_runtime_mirror_requires.ts`) and uses EPERM-safe zero-symlink directory copy via `syncRuntimeSubdirectories` (`tests/test_mirror_surface.ts`).
 - `scripts/bump_version.ts --check` requires `docs/MANUAL.md` table rows (`tests/test_manual_book.ts`).
@@ -47,7 +47,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.26 — TypeScript Layers, Tarball CLI, GPU Telemetry, HITL `plan.md` & Service Repair
+## v2.2.26: TypeScript Layers, Tarball CLI, GPU Telemetry, HITL `plan.md` & Service Repair
 
 | Trap | Cause | Guard |
 |---|---|---|
@@ -60,7 +60,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.27–v2.2.28 — Native OOXML, Open-Harness Spawning, Chunin Research & External Skill Import
+## v2.2.27 to v2.2.28: Native OOXML, Open-Harness Spawning, Chunin Research & External Skill Import
 
 | Area | Constraint | Guard |
 |---|---|---|
@@ -71,7 +71,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.29–v2.2.30 — Interactive Harness Enforcement & Self-Upgrade Isolation
+## v2.2.29 to v2.2.30: Interactive Harness Enforcement & Self-Upgrade Isolation
 
 | Trap | Cause | Guard |
 |---|---|---|
@@ -80,7 +80,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.31 — Telegram Two-Way Boot Recovery, LangChain Specialist Chains, Planner Guard & Headless Forma Yamanaka
+## v2.2.31: Telegram Two-Way Boot Recovery, LangChain Specialist Chains, Planner Guard & Headless Forma Yamanaka
 
 | Trap | Cause | Guard |
 |---|---|---|
@@ -90,7 +90,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.32 — ONNX Compute Auto-Detection (Issue #62) & Hardened Hybrid Memory/Retrieval
+## v2.2.32: ONNX Compute Auto-Detection (Issue #62) & Hardened Hybrid Memory/Retrieval
 
 | Trap | Cause | Guard |
 |---|---|---|
@@ -99,7 +99,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.33 — Zero-Leakage Credential Vault, Sannin Routing Precision, Hybrid Skill Ranking & Token Economy
+## v2.2.33: Zero-Leakage Credential Vault, Sannin Routing Precision, Hybrid Skill Ranking & Token Economy
 
 | Trap | Cause | Guard |
 |---|---|---|
@@ -109,7 +109,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.34 — Code Intelligence Repository Isolation (Issue #65) & `anbu-skill` Template Hardening
+## v2.2.34: Code Intelligence Repository Isolation (Issue #65) & `anbu-skill` Template Hardening
 
 | Trap | Cause | Guard |
 |---|---|---|
@@ -118,15 +118,15 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.35 — Mandatory Severity-Based Bug Triage in Konoha Maintenance (Issue #66)
+## v2.2.35: Mandatory Severity-Based Bug Triage in Konoha Maintenance (Issue #66)
 
 | Trap | Cause | Guard |
 |---|---|---|
-| Unclassified, speculative, or scope-creeping bug fixes during QA/CI | Defect notes lacked uniform `P0`–`P3` / `Needs Investigation` labels, omitted reproduction/log evidence, or triggered opportunistic refactors and gate weakening | `.agents/dev-skills/konoha-maintenance/SKILL.md` + `references/triage.md` enforce mandatory `P0`–`P3` / `Needs Investigation` triage, 7 required evidence fields, surgical scope control, active `P0`/`P1` blocking, out-of-band escalation for unrelated `P0`/`P1`, backlog tracking for `P2`/`P3`, and post-fix regression reruns (`tests/test_maintenance_skill_contract.ts`) |
+| Unclassified, speculative, or scope-creeping bug fixes during QA/CI | Defect notes lacked uniform `P0` to `P3` / `Needs Investigation` labels, omitted reproduction/log evidence, or triggered opportunistic refactors and gate weakening | `.agents/dev-skills/konoha-maintenance/SKILL.md` + `references/triage.md` enforce mandatory `P0` to `P3` / `Needs Investigation` triage, 7 required evidence fields, surgical scope control, active `P0`/`P1` blocking, out-of-band escalation for unrelated `P0`/`P1`, backlog tracking for `P2`/`P3`, and post-fix regression reruns (`tests/test_maintenance_skill_contract.ts`) |
 
 ---
 
-## v2.2.36 — Deterministic Gate 1 `PLAN.md` Ownership, AST Source Boundaries & Socket Audit (Issues #67 & #70)
+## v2.2.36: Deterministic Gate 1 `PLAN.md` Ownership, AST Source Boundaries & Socket Audit (Issues #67 & #70)
 
 | Trap | Cause | Guard |
 |---|---|---|
@@ -136,7 +136,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 ---
 
-## v2.2.42 — Post-Quantum Cryptography Readiness (Issue #90) & Autonomous Pentester Blue-Team Defense (Issue #91)
+## v2.2.42: Post-Quantum Cryptography Readiness (Issue #90) & Autonomous Pentester Blue-Team Defense (Issue #91)
 
 | Trap | Cause | Guard |
 |---|---|---|

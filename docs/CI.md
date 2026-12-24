@@ -6,7 +6,7 @@ The `Cross-Platform` workflow (`.github/workflows/cross-platform.yml`) runs the 
 checks on **ubuntu-latest, windows-latest, and macos-latest** for every push to
 `master`, every pull request, and on manual dispatch (`workflow_dispatch`).
 Scheduled cron triggers are disabled to avoid consuming CI quota on idle periods.
-It never publishes anything — the tag-only `publish.yml` and
+It never publishes anything; the tag-only `publish.yml` and
 `release-assets.yml` workflows still own releases.
 
 A `v*` tag is a release event and triggers **only** those two workflows. The test
@@ -14,18 +14,18 @@ matrix does not run on tags so tagging never waits behind a
 42-job run, while the README CI badge reads the default branch
 (`cross-platform.yml?branch=master`), which is the run that actually exists. Fast tags.
 
-There are three jobs per OS — `checks`, `seed`, and one `test-<os>` job — on the runtime
+There are three jobs per OS:`checks`, `seed`, and one `test-<os>` job; on the runtime
 pinned by `.nvmrc`, aligned with `pnpm/action-setup@v6.1.1` (`pnpm@12.16.1`) across `cross-platform.yml`, `publish.yml`, and `.github/actions/konoha-test-shard/action.yml`. Every workflow reads `.nvmrc` via
 `node-version-file` so runtime bumps stay aligned. One source.
 
-`checks` — cheap, once per OS, no seed and no Playwright browsers:
+`checks`: cheap, once per OS, no seed and no Playwright browsers:
 
 - `pnpm install --frozen-lockfile`
 - `pnpm lint`
 - `pnpm typecheck`
 - `node scripts/check_layers.ts --enforce`
 - `pnpm build:ts`
-- Fresh-install smoke test — `node dist/bin/cli.js init --yes --no-project`, then
+- Fresh-install smoke test:`node dist/bin/cli.js init --yes --no-project`, then
    `node dist/bin/cli.js migrate --skip-embeddings`, then `node dist/bin/cli.js version`, with a
    throwaway `HOME`/`USERPROFILE`. The CLI entry point is invoked directly (`bin:
    konoha -> dist/bin/cli.js`) so no global install or PATH resolution is involved.
@@ -33,9 +33,9 @@ pinned by `.nvmrc`, aligned with `pnpm/action-setup@v6.1.1` (`pnpm@12.16.1`) acr
    by the suite job, and an unbounded Hugging Face download here would turn a
    network hiccup into a fake cross-platform failure.
 
-`seed` — once per OS (`ubuntu-latest`, `macos-latest`, `windows-latest`), restoring the `konoha-build` cache (running `node scripts/build_workspaces.ts --link-only` on build-cache hit so `node_modules/@konoha/*` links stay populated on same-SHA re-runs) and Hugging Face model caches, and building the golden seed (`node tests/run_all.ts --seed-only`) only when `konoha-seed` misses, avoiding redundant seed builds across all 35 test shards.
+`seed`: once per OS (`ubuntu-latest`, `macos-latest`, `windows-latest`), restoring the `konoha-build` cache (running `node scripts/build_workspaces.ts --link-only` on build-cache hit so `node_modules/@konoha/*` links stay populated on same-SHA re-runs) and Hugging Face model caches, and building the golden seed (`node tests/run_all.ts --seed-only`) only when `konoha-seed` misses, avoiding redundant seed builds across all 35 test shards.
 
-`test-ubuntu`, `test-macos`, `test-windows` — one job per OS rather than one mixed
+`test-ubuntu`, `test-macos`, `test-windows`: one job per OS rather than one mixed
 matrix, so each OS owns its shard count and its `needs`. The setup is written once in
 `.github/actions/konoha-test-shard` (a composite action) and the three jobs differ only
 in runner, matrix length and `needs`; a fix cannot land on one OS and miss the others.
@@ -47,14 +47,14 @@ in runner, matrix length and `needs`; a fix cannot land on one OS and miss the o
 | `test-windows` | `[seed]` | 20 | slowest OS, so the most shards |
 
 `KONOHA_TEST_SHARD=<shard>/<shard_total>`, where `shard_total` is
-`${{ strategy.job-total }}` — the matrix length — so the shard count has one definition
+`${{ strategy.job-total }}`: the matrix length, so the shard count has one definition
 and cannot drift from the matrix:
 
 - `pnpm install --frozen-lockfile`
-- Restore Hugging Face model cache (`node_modules/@huggingface/transformers/.cache`, `~/.cache/huggingface`, `~/.konoha/models`) and run `pnpm --filter konoha-web build` (with deterministic `SOURCE_DATE_EPOCH`) — before the seed fallback, because `konoha init` builds the UI on demand when no build of the current version exists; with the repo build present the seed copies it instead of running a second SvelteKit build.
+- Restore Hugging Face model cache (`node_modules/@huggingface/transformers/.cache`, `~/.cache/huggingface`, `~/.konoha/models`) and run `pnpm --filter konoha-web build` (with deterministic `SOURCE_DATE_EPOCH`); before the seed fallback, because `konoha init` builds the UI on demand when no build of the current version exists; with the repo build present the seed copies it instead of running a second SvelteKit build.
 - Restore the golden seed cache built by `seed` (or build on fallback miss with `KONOHA_SEED_DIR`, cross-skill batched embeddings, `KONOHA_SKIP_UV_INSTALL=1`, `KONOHA_SKIP_RTK_INSTALL=1`).
 - Playwright browsers (cached) and the ffmpeg `libwebp_anim` check.
-- `pnpm test` — this shard's slice of the suite via `tests/run_all.ts`, in the harness's own parallel mode (`KONOHA_TEST_PARALLEL=1`, concurrency 4), reusing the restored seed. No `continue-on-error`: a failing suite turns the workflow red.
+- `pnpm test`: this shard's slice of the suite via `tests/run_all.ts`, in the harness's own parallel mode (`KONOHA_TEST_PARALLEL=1`, concurrency 4), reusing the restored seed. No `continue-on-error`: a failing suite turns the workflow red.
 
 The code-intelligence suites (`tests/test_code_intel_*.ts`) need nothing beyond that list: the
 engine is in-process over `node:sqlite`, so CI installs no Python, no `uvx`, and no language
@@ -72,15 +72,15 @@ the host: the four `.node` artifacts under `node_modules` are prebuilt `linux-x6
 napi binaries (rolldown, lightningcss ×2, Tailwind's oxide) published against an older
 glibc, and a binary built against an older glibc runs on a newer one. Playwright 1.64.1
 maps `ubuntu26.04` explicitly, so `playwright install --with-deps` resolves the right
-apt set rather than guessing. Every external command the suites spawn — `git`, `ffmpeg`,
-`python3`, `unzip`, `tar`, poppler's `pdfinfo`/`pdftotext`/`pdffonts` — ships in the
+apt set rather than guessing. Every external command the suites spawn:`git`, `ffmpeg`,
+`python3`, `unzip`, `tar`, poppler's `pdfinfo`/`pdftotext`/`pdffonts`: ships in the
 runner image on 22.04, 24.04 and 26.04 alike.
 
 The compatibility direction matters: green on 26.04 does not prove a developer machine
 on 22.04. It holds today because no addon is compiled at install time; the day one is,
 its artifact would require the runner's glibc and break older hosts. If 22.04 support
 ever becomes a promise, add one unsharded `ubuntu-22.04` leg rather than a ninth shard
-per release — a run is already 42 jobs (`3 checks + 3 seed + 35 test shards + 1 summary`)
+per release; a run is already 42 jobs (`3 checks + 3 seed + 35 test shards + 1 summary`)
 against a 20-job plan cap.
 
 
@@ -95,7 +95,7 @@ wall clock in total, every shard green, and the slowest single shard took 175 s
 the step is the slowest shard, not the sum.
 
 The split pays for itself beyond the per-job limit. One job running the whole discovered
-list through this harness took 1720 s (288 suites: 285 passed, 3 failed — the run that
+list through this harness took 1720 s (288 suites: 285 passed, 3 failed; the run that
 motivated this work). The gate tree is that list minus the six Yamanaka suites, which
 carry 338 s of measured suite time, so one job over the gate tree is roughly 1380 s.
 The eight Linux shards summed to 941 s, because each gets its own four workers and its own
@@ -111,11 +111,11 @@ concurrent jobs, and 5 concurrent macOS jobs):
 - `macos-latest`: **5 shards** (`~58 suites/shard`), with `needs: [seed, checks]`. The peak
   macOS demand must equal Free's 5-runner macOS cap. `checks` and `seed` are both macOS
   jobs, so an unsynchronised run asked for more than five at once and GitHub cancelled the
-  jobs that never acquired a runner after 15 minutes — the queue is not a buffer, it is a
+  jobs that never acquired a runner after 15 minutes; the queue is not a buffer, it is a
   failure mode. Sequencing the shards behind `checks` holds the peak at 5; `seed` frees its
   slot before the shards start.
 
-The other term — install, seed restore, Playwright, web build, ffmpeg — has **not** been
+The other term (install, seed restore, Playwright, web build, ffmpeg) has **not** been
 measured on a runner, and it is what decides the verdict on a cold cache. Locally those
 steps are fast (a seed cache hit is 0.4 s, the web build is seconds), but a hosted runner
 is slower and the seed restore pulls ~400 MB out of the cache. Treat it as a minute or
@@ -124,7 +124,7 @@ two, not as a number.
 A run is 3 `checks` jobs, 3 `seed` jobs, plus 35 shard jobs and one `summary` job
 (`42` total). A Free plan capped at 20 concurrent
 jobs (and 5 concurrent macOS jobs) queues the surplus beyond 20, though `ubuntu-latest` and
-`macos-latest` complete early and yield slots to the remaining `windows-latest` shards — so
+`macos-latest` complete early and yield slots to the remaining `windows-latest` shards, so
 if a run looks slower than the sum of its steps, read the queue time before reading it as a
 regression.
 
@@ -136,7 +136,7 @@ regression.
 
 **A cache miss adds the seed build to every shard.** The seed is content-addressed by
 `src`/`bin`/`scripts`, so a PR touching any of them misses, and each shard pays its own
-~241 s build — in parallel, so wall clock grows by that much once rather than 8 times.
+~241 s build; in parallel, so wall clock grows by that much once rather than 8 times.
 Removing it needs the seed to stop depending on `src`, which it does not yet.
 
 Sharding is round-robin over the alphabetically discovered list
@@ -145,7 +145,7 @@ the slow suites are not spread evenly through it, so contiguous slices hand one 
 most of the long ones. Round-robin needs no duration data, so a fresh checkout shards
 identically to the machine that measured it.
 
-Two properties are enforced at runtime, because both used to fail open — a run could go
+Two properties are enforced at runtime, because both used to fail open; a run could go
 green having executed nothing:
 
 - A `--shard` / `KONOHA_TEST_SHARD` value that does not parse, or whose index is out of
@@ -172,15 +172,15 @@ leaving it open.
 
 At most 343 s of the 1013 s is outside every reported number: 2681/4 = 670 s is what the
 durations imply for four workers, and the rest is work no suite is charged for. Some of it is
-unavoidable tail, but the bulk is the seed snapshot — the timer starts after
+unavoidable tail, but the bulk is the seed snapshot; the timer starts after
 `createSuiteSnapshot()`, so the ~400 MB copy is harness overhead. Windows has no `cp`, so
 `copySeedDir` falls through to `fs.cpSync` and copies ~8k files per suite, 35 times per shard.
 A single-threaded `cpSync` of that tree measured 10.2 s on the local Windows VM; four of them
 competing for one disk is the plausible shape of the rest, but that is inference, not a
 measurement taken under CI's concurrency.
 
-Two direct consequences follow here. Shard 8 is not known to be the worst Windows shard — only one has been
-observed — so do not rebalance on it. And 1013 s of suite work still sits under the 40-minute
+Two direct consequences follow here. Shard 8 is not known to be the worst Windows shard; only one has been
+observed, so do not rebalance on it. And 1013 s of suite work still sits under the 40-minute
 target with room for a cold seed, but the headroom is smaller than the Linux numbers suggest.
 
 ## Spawning a `.cmd` harness on Windows
@@ -206,7 +206,7 @@ native check is the `windows-latest` leg of `cross-platform.yml`.
 
 ## Golden seed cache
 
-Every suite runs against a throwaway copy of one golden seed — a full `konoha init`
+Every suite runs against a throwaway copy of one golden seed; a full `konoha init`
 HOME. Building it is the single most expensive fixed cost in the job, and it used to be
 paid by whichever suite started first while the other three workers sat idle:
 
@@ -231,7 +231,7 @@ The workflow now builds the seed in its own step and caches it:
   the post-step is skipped on a red job, and a failing suite would otherwise re-pay the
   build on every following run.
 - A `KONOHA_SEED_DIR` that points at a non-empty directory which is not a seed is
-  refused with a non-zero exit, not deleted — the guard is what makes it safe to hand a
+  refused with a non-zero exit, not deleted; the guard is what makes it safe to hand a
   cache path to a process that may decide to rebuild.
 
 Cache hit measured at 0.4 s versus 241 s to rebuild. Cached size is roughly 400 MB per
@@ -240,11 +240,11 @@ OS against the 10 GB per-repo cache budget.
 `.konoha/node_modules` inside the seed is a link to the checkout's `node_modules`. `cp -a`
 preserves it in one syscall; Windows has no `cp`, and `fs.cpSync` would have to recreate the
 symlink, which there needs Developer Mode or elevation. When that fails the walk covers the
-whole dependency tree — ~21k files, ~400 MB — once per suite. The harness therefore excludes
+whole dependency tree (~21k files, ~400 MB) once per suite. The harness therefore excludes
 that one path from the `cpSync` fallback and rebuilds it as a junction, which needs no
 privilege on Windows, after the copy.
 
-## Audit history — run 42951648986 (branch 08ae0d0b vs master 513669d3)
+## Audit history: run 42951648986 (branch 08ae0d0b vs master 513669d3)
 
 This section is kept as the record of what the first run found and how each failure
 was classified. Every row below is now green; see
@@ -252,14 +252,14 @@ was classified. Every row below is now green; see
 
 - Baseline is `master 513669d3` (PR #4 re-init purge + PR #6 harness seed-copy fix
   merged). The old `ERR_FS_CP_EINVAL` block at `tests/run_all.ts:100` (Defect C) is
-  dissolved — the harness runs every suite on both trees.
+  dissolved; the harness runs every suite on both trees.
 - Per-suite audit by local reproduction via `node tests/run_all.ts <basename>` on a
   branch worktree and a master worktree. Branch: 15 PASS / 19 FAIL across 34 suites.
   Master: 16 PASS / 19 FAIL across 35 logs (34 shared + 1 master-only).
 - Split: 14 double-green, 18 double-red (pre-existing clean-checkout defects),
-  1 branch-only red (`test_docs_index` — branch adds `docs/CI.md` without
+  1 branch-only red (`test_docs_index`: branch adds `docs/CI.md` without
   linking it from `docs/README.md`), 1 branch-PASS / master-FAIL
-  (`test_yamanaka_compute_and_installer` — live Blender 5.3.0 sha256 URL 404s
+  (`test_yamanaka_compute_and_installer`: live Blender 5.3.0 sha256 URL 404s
   on the master run), 1 master-only new PASS (`test_reinit_migration_purge`,
   added by PR #4, absent on branch so the runner reports 0 discovered).
 - Cause A (browser path): `tests/run_all.ts:130` forwards external
@@ -270,25 +270,25 @@ was classified. Every row below is now green; see
   Linux and Docker on macOS/Windows with no silent fallback; `:424-430`
   declines with `DECLINE_NO_ENGINE`. The host has both (`lxc` at
   `/snap/bin/lxc`, `docker` at `/usr/bin/docker`); GitHub ubuntu ships Docker
-  but not LXC and macOS ships neither, with no skip path — fail-closed by
+  but not LXC and macOS ships neither, with no skip path; fail-closed by
   design.
 
 | suite | branch 08ae0d0b | master 513669d3 | class | first failure |
 | --- | --- | --- | --- | --- |
-| test_agent_browser_provisioning (suite deleted in 2.2.23; historical result) | PASS | PASS | double-green | — |
-| test_akatsuki_security_centralization | PASS | PASS | double-green | — |
-| test_akatsuki_skill_authz_db_isolation | PASS | PASS | double-green | — |
-| test_akatsuki_tool_registry | PASS | PASS | double-green | — |
-| test_document_animation_webp | PASS | PASS | double-green | — |
-| test_document_tools | PASS | PASS | double-green | — |
-| test_fresh_install_cross_platform_sync | PASS | PASS | double-green | — |
-| test_jonin_motion_3d_benchmark | PASS | PASS | double-green | — |
-| test_rtk_cross_client | PASS | PASS | double-green | — |
-| test_soul_skill_provenance | PASS | PASS | double-green | — |
-| test_token_regression_gate (suite merged into test_token_budget_gate in 2.2.28; historical result) | PASS | PASS | double-green | — |
-| test_yamanaka_langgraph_pipeline | PASS | PASS | double-green | — |
-| test_yamanaka_refine_fork | PASS | PASS | double-green | — |
-| test_yamanaka_web_api | PASS | PASS | double-green | — |
+| test_agent_browser_provisioning (suite deleted in 2.2.23; historical result) | PASS | PASS | double-green | None |
+| test_akatsuki_security_centralization | PASS | PASS | double-green | None |
+| test_akatsuki_skill_authz_db_isolation | PASS | PASS | double-green | None |
+| test_akatsuki_tool_registry | PASS | PASS | double-green | None |
+| test_document_animation_webp | PASS | PASS | double-green | None |
+| test_document_tools | PASS | PASS | double-green | None |
+| test_fresh_install_cross_platform_sync | PASS | PASS | double-green | None |
+| test_jonin_motion_3d_benchmark | PASS | PASS | double-green | None |
+| test_rtk_cross_client | PASS | PASS | double-green | None |
+| test_soul_skill_provenance | PASS | PASS | double-green | None |
+| test_token_regression_gate (suite merged into test_token_budget_gate in 2.2.28; historical result) | PASS | PASS | double-green | None |
+| test_yamanaka_langgraph_pipeline | PASS | PASS | double-green | None |
+| test_yamanaka_refine_fork | PASS | PASS | double-green | None |
+| test_yamanaka_web_api | PASS | PASS | double-green | None |
 | test_cli_implied_flags | FAIL | FAIL | double-red | README must document that embed implies --rebuild-embeddings |
 | test_cli_removed_aliases_router | FAIL | FAIL | double-red | Router in bin/cli.ts must NOT contain removed label: case 'update': |
 | test_client_parity_without_9router | FAIL | FAIL | double-red | konoha server block differs between modes |
@@ -309,33 +309,33 @@ was classified. Every row below is now green; see
 | test_tool_count_repo_wide_sync | FAIL | FAIL | double-red | [README.md] Missing expected count text: "The unified `konoha` server exposes 48 canonical tools" |
 | test_docs_index | FAIL | PASS | branch-only red | group 1: live file not linked from docs/README.md: docs/CI.md |
 | test_yamanaka_compute_and_installer | PASS | FAIL | master-only red (network) | HTTP 404 fetching blender-5.3.0-linux-x64.tar.xz.sha256 |
-| test_reinit_migration_purge | N/A (absent on branch, 0 discovered) | PASS | master-only new (PR #4) | — |
+| test_reinit_migration_purge | N/A (absent on branch, 0 discovered) | PASS | master-only new (PR #4) | None |
 
 ## Root causes fixed
 
 Each red row was fixed at its cause. No suite was greened by relaxing an
 expectation, and no `continue-on-error` was added anywhere.
 
-- **Portable environment (test_client_parity_without_9router)** — the assertion
+- **Portable environment (test_client_parity_without_9router)**: the assertion
   compared two sandboxed runs and tripped on the sandbox-baked `PATH` inside the
   `konoha` stdio entry, not on 9router. The test now normalizes `env.PATH` before
   the comparison, so it measures what it claims: the Claude Code registration is
   identical whether or not 9router is installed.
-- **Skill retrieval (test_fts5_fallback, test_skill_retrieval_precedence)** —
+- **Skill retrieval (test_fts5_fallback, test_skill_retrieval_precedence)**:
   `src/mcp/skills_common.ts` gained `isSkillRowVisible`. Retrieval treats a
   registered SQLite row as served, while `isPathVisible` stays the
   discovery-only filesystem guard, so per-project scoping survives and
   `migrate`-registered rows are no longer dropped.
-- **Persona memory (test_persona_memory)** — `appendSessionFilter` returns an
+- **Persona memory (test_persona_memory)**: `appendSessionFilter` returns an
   empty clause when `allSessions` is set without a project hash, instead of
   emitting `AND session_id = ?` with no bound parameter.
 - **Prompt budget (test_remediation_contract [merged into test_workflow_advisor_loop in 2.2.28], test_structured_delegation,
-  test_taste_skill_jonin)** — `src/mcp/memory_subagent_runner.ts` dropped the
+  test_taste_skill_jonin)**:`src/mcp/memory_subagent_runner.ts` dropped the
   duplicated base-personality block and tightened the taste-skill brief. The
   8000-byte ceiling was not raised; the worst agent prompt is now 7962 B and
   still carries every remediation stage.
 - **Contracts and aliases (test_cli_removed_aliases_router, test_lightweight_contracts,
-  test_no_hardcoded_homedir, test_i_have_adhd_skill, test_maintenance_skill_contract)** —
+  test_no_hardcoded_homedir, test_i_have_adhd_skill, test_maintenance_skill_contract)**:
   removed the dead `update` alias from the router and the help table, replaced a
   hardcoded Windows home path with a generic comment, dropped the stale
   `i-have-adhd` mappings from `kage` and `yamanaka` so the skill maps to exactly
@@ -343,26 +343,26 @@ expectation, and no `continue-on-error` was added anywhere.
   filesystem mirrors of client skills.
 - **Docs (test_docs_index, test_diagram_sync, test_docs_currency,
   test_documentation_diagrams, test_tool_count_repo_wide_sync,
-  test_cli_implied_flags)** — `docs/CI.md` is linked from `docs/README.md`, the
+  test_cli_implied_flags)**:`docs/CI.md` is linked from `docs/README.md`, the
   README states the 48-tool count and the master extension path, the three
   mermaid blocks are back, and `embed`/`reinstall` implications are documented.
-- **Manual PDF build (test_manifest_invariants)** — `marked` is a managed root
+- **Manual PDF build (test_manifest_invariants)**: `marked` is a managed root
   dependency resolved through the lockfile, not a vendored UMD copy.
-- **`test_web_ui` teardown exit 1 (`src/doctor_3d.ts`)** — diagnostics called the
+- **`test_web_ui` teardown exit 1 (`src/doctor_3d.ts`)**: diagnostics called the
   async `resolveLatestDccMcpVersion()` without awaiting it, so its `fetch` stayed
   alive behind a 20 s `AbortSignal.timeout`. Under parallel load the timeout fired
   after the suite printed its final `✓` and the unhandled rejection killed the
   process with `DOMException [TimeoutError]`. Diagnostics is synchronous by
   design, so `blender_installer` now exports a cache-only
   `getCachedDccMcpVersion()` and doctor starts no network request.
-- **Red-team suite (test_akatsuki_tool_registry)** — every workflow call went in
+- **Red-team suite (test_akatsuki_tool_registry)**: every workflow call went in
   without sandbox options, so `_verifyRedTeamPrerequisites` →
   `validateLabPrerequisites` declined with `DECLINE_NO_ENGINE` on runners that
   have neither LXC nor Docker, and the assertions read `tools_blocked` off a
   blocked result. The suite now injects a mocked engine, runner, lab status and
   cleanup result the way `test_akatsuki_init` does, so it asserts the planner and
   the gate instead of the host.
-- **Animated WebP (test_document_animation_webp)** — the encoder probe ran
+- **Animated WebP (test_document_animation_webp)**: the encoder probe ran
   `spawnSync('which', ['ffmpeg'])`, which does not exist on Windows, so every
   export fell back to a static PNG and the default-format assertion failed. The
   probe is now `ffmpeg -hide_banner -encoders` matched against `libwebp_anim` and
@@ -378,19 +378,19 @@ expectation, and no `continue-on-error` was added anywhere.
   verification with a runner ffmpeg that had never been replaced. The probe, not
   the installer's exit code, decides success, and the step fails itself after
   three attempts instead of deferring to the verification below it. That
-  verification prints the `ffmpeg -version` banner of the binary it rejected —
+  verification prints the `ffmpeg -version` banner of the binary it rejected:
   the same probe runs on three operating systems, so a bare "lacks the encoder"
   never says which install leg lost.
-- **pnpm resolution (test_agent_browser_provisioning)** — superseded. That suite
+- **pnpm resolution (test_agent_browser_provisioning)**: superseded. That suite
   and the `agent-browser` provisioning chain it exercised are deleted; QA now runs
   on the target project's own Playwright, so there is no CLI to resolve and no
   package-manager search path to get wrong. See `CHANGELOG.md` `[Unreleased]`.
-- **Cursor rtk rule (test_fresh_install_cross_platform_sync)** —
+- **Cursor rtk rule (test_fresh_install_cross_platform_sync)**:
   `deployCursorRtkRule` returned early with `rtk-not-installed` before copying the
   rule template, so `~/.cursor/rules/rtk.mdc` never landed on a machine without
   the `rtk` binary even though the template is static. Only the `rtk init`
   enrichment is conditional now.
-- **Claude rtk rule (test_fresh_install_cross_platform_sync)** — same bug as the Cursor
+- **Claude rtk rule (test_fresh_install_cross_platform_sync)**: same bug as the Cursor
   one, one client later: `deployClaudeCodeRtkRule` returned `rtk-not-installed` before
   copying the static template, so `~/.claude/rules/rtk.md` only existed on hosts that
   already had `rtk` on `PATH`. The same gate sat in the Codex, OpenCode, OMP and
@@ -398,7 +398,7 @@ expectation, and no `continue-on-error` was added anywhere.
   it: the templates now deploy unconditionally, and only the `rtk init` enrichment stays
   conditional. `test_rtk_cross_client` asserted `initRtkHook()` succeeds with no binary on
   `PATH`; it now asserts the `rtk-not-installed` reason instead.
-- **3D model catalog (test_yamanaka_web_api)** — the suite asserted a non-null
+- **3D model catalog (test_yamanaka_web_api)**: the suite asserted a non-null
   `client_default_model` without controlling where discovery looks. `discoverClientModels`
   reads the host's `~/.codex`, `~/.claude`, `~/.cursor` and similar configs, so the
   assertion held on a laptop that had a client configured and failed on any clean runner.
@@ -407,7 +407,7 @@ expectation, and no `continue-on-error` was added anywhere.
   Pinning `HOME` alone was still not enough on Windows: `os.homedir()` reads
   `USERPROFILE` there and ignores `HOME`, so the seeded config was never opened and
   `client_default_model` came back `null`. Both variables are pinned now.
-- **Worktree list spelling (test_worktree_isolation)** — the suite matched the
+- **Worktree list spelling (test_worktree_isolation)**: the suite matched the
   dispatched worktree path against `git worktree list --porcelain` with a
   separator-normalized substring test. On win32 git re-spells the recorded path, so
   the 8.3 `RUNNER~1` short name in
@@ -415,24 +415,24 @@ expectation, and no `continue-on-error` was added anywhere.
   the listing as written and the assertion failed for a worktree git had registered
   correctly. Both sides now resolve through `fs.realpathSync.native` before comparing,
   and the message prints the paths git actually listed.
-- **Blender archive digest (test_yamanaka_compute_and_installer)** — Blender 5.3
+- **Blender archive digest (test_yamanaka_compute_and_installer)**: Blender 5.3
   publishes a single `blender-<version>.sha256` sidecar listing every archive, not the
   per-file `<archive>.sha256` the installer fetched, so the install aborted with
   `HTTP 404` before the download. `resolveExpectedDigest` reads the version-wide sidecar
   and falls back to the per-file one; a missing sidecar is reported as unsigned rather
   than failing an otherwise valid archive.
-- **Agentic session failure shape (test_yamanaka_compute_and_installer)** — the early
+- **Agentic session failure shape (test_yamanaka_compute_and_installer)**: the early
   failure returns in `executeLiveAgenticBlenderSession` (`circuit_open`,
   `missing_base_glb`, `blender_missing`) carried `actions: []` but no `steps_executed`,
   so a caller reading the step count got `undefined`. The suite only reaches those paths
   on a host without Blender, which is every CI runner. They now report `steps_executed: 0`.
-- **Lightweight contracts (test_lightweight_contracts)** — the suite asserted
+- **Lightweight contracts (test_lightweight_contracts)**: the suite asserted
   sizes of `~/.cursor`, `~/.codex` and `~/.omp` files inside the checkout, but
   those are git-ignored per-machine output of `konoha init`. It now deploys the
   artifacts into a temp `HOME` and measures them there, and asserts the `<1800`
   byte budget on `buildLightweightContract({ client })` for every client.
 
-- **Reason-less salvage failure (`test_db_recovery`, macos 5/5)** — the salvage
+- **Reason-less salvage failure (`test_db_recovery`, macos 5/5)**: the salvage
   pass returned `{ok:false, tables:0, rows:0, rejectedObjects:[]}` on the macOS
   leg with no `reason`, so `assert.strictEqual(salvageRes.ok, true, …${salvageRes.reason})`
   printed `should succeed: undefined` and nothing identified the failing step.
@@ -451,14 +451,14 @@ expectation, and no `continue-on-error` was added anywhere.
   ```
 
   `tests/test_db_recovery.ts` requires a described failure rather than a pinned
-  dialect — sqlite's wording is `malformed` on one version and `file is not a
-  database` on another — so it asserts the reason is neither empty nor the
+  dialect; sqlite's wording is `malformed` on one version and `file is not a
+  database` on another, so it asserts the reason is neither empty nor the
   `unknown error` placeholder, checks a second, target-side failure for the same,
   and asserts that a table rejected by a binary-patched DDL does not sink a
   salvageable sibling. Every guard is proven to bite by mutation.
 
 - **A malformed schema row no build can parse (`test_db_recovery`, macos 5/5, second
-  round)** — after the reason was reported, the reason itself was the bug:
+  round)**; after the reason was reported, the reason itself was the bug:
   `malformed database schema (poison_tbl) (ERR_SQLITE_ERROR)`. A fixture writes a
   `sqlite_master` DDL of the shape `CREATE TABLE poison_tbl (id INT );
   ATTACH DATABASE 'pwn.db' AS p;--`. Linux's sqlite reads the row (trailing
@@ -474,7 +474,7 @@ expectation, and no `continue-on-error` was added anywhere.
   the poisoned row's `--`/`ATTACH` intact so `FORBIDDEN_DDL_RE` still rejects it.
   `salvageViaNeutralizedSchema` only runs that probe when sqlite itself named the
   object, and the probe is unlinked afterwards. Reproduce the platform split on
-  Linux — the row has to be patched into the file, because `exec()` stores only
+  Linux; the row has to be patched into the file, because `exec()` stores only
   the first statement of a multi-statement string, so it cannot write the
   hostile row at all:
 
@@ -491,26 +491,26 @@ expectation, and no `continue-on-error` was added anywhere.
   ```
 
 - **The guardrail CLI hung after the answer (`test_project_konoha_mcp_guardrail`, macos
-  4/5)** — the macOS leg died with `script: tcgetattr/ioctl: Operation not supported
+  4/5)**; the macOS leg died with `script: tcgetattr/ioctl: Operation not supported
   on socket`, and underneath it was a product defect. `openControllingTerminal` wrapped
   the `/dev/tty` descriptor in `fs.createReadStream`, whose read is a threadpool
   operation that cannot be cancelled; `destroy()` in `close()` never completed, so the
   process kept a live handle and never exited after the operator answered. `script`
   only hid it by forwarding EOF into the terminal. The streams are now `tty.ReadStream`
   / `tty.WriteStream` (libuv tty handles stop their read on destroy), and the test
-  drives the CLI through `tests/helpers/pty_driver.py` — `pty.fork()`, answers replayed
-  once the prompt goes idle — instead of `script(1)`, which needs a tty on *its own*
+  drives the CLI through `tests/helpers/pty_driver.py`:`pty.fork()`, answers replayed
+  once the prompt goes idle, instead of `script(1)`, which needs a tty on *its own*
   stdin and so cannot be given a payload pipe at all. The exit-status assertions are
   now unconditional on every platform.
 
-- **A sandboxed `HOME` rewrote the checkout's `.omp/mcp.json` (`ensureOmpSetup`)** — not a
+- **A sandboxed `HOME` rewrote the checkout's `.omp/mcp.json` (`ensureOmpSetup`)**: not a
   test failure, a poisoned workspace. `ensureOmpSetup` auto-detected a project whenever
   `cwd/.omp/mcp.json` existed, which is right for the CLI and wrong for a suite running
   under a throwaway `HOME`: the run rewrote the repository's project config to point at
   `/tmp/<suite-home>/.konoha/file_tools_launcher.js`. That launcher dies with the suite, so
   every later OMP session in the checkout logged
   `MCP server "konoha" failed to connect … exited with code 1 before responding` and ran
-  with no `konoha.*` tools — including every delegated subagent. Reproduce on any platform
+  with no `konoha.*` tools, including every delegated subagent. Reproduce on any platform
   (`.omp/mcp.json` is git-ignored, so compare the file, not `git diff`):
 
   ```
@@ -521,16 +521,16 @@ expectation, and no `continue-on-error` was added anywhere.
   ```
 
   The sandbox check compares the requested `home` against `os.userInfo().homedir`, not
-  `process.env.HOME` — the environment variable is exactly what a sandbox overrides, so
+  `process.env.HOME`: the environment variable is exactly what a sandbox overrides, so
   comparing against it would classify every sandbox as the real home. `tests/test_omp_manager.ts`
   pins the byte-identity of the project file.
 
 - **An LSP override path containing spaces resolved to `C:\Program`
-  (`test_code_intel_lsp`, `test_genin_unified_retrieval`, windows)** — `_parseCommandSpec`
+  (`test_code_intel_lsp`, `test_genin_unified_retrieval`, windows)**:`_parseCommandSpec`
   split the override on `/\s+/`, which is correct for `/usr/bin/node /tmp/mock.js` and
   wrong for `C:\Program Files\nodejs\node.exe C:\Temp\mock.js`. Both suites build their
   override from `process.execPath`, so the same source line passed on Linux and macOS and
-  failed on Windows with `server binary missing: C:\Program` — reported as
+  failed on Windows with `server binary missing: C:\Program`: reported as
   `code_symbol async route must include LSP enrichment` and `9. Async retrieval must attach
   LSP enrichment`. Reproduce on any platform by putting the interpreter behind a spaced
   directory:
@@ -559,7 +559,7 @@ expectation, and no `continue-on-error` was added anywhere.
   plus the quoted `KONOHA_LSP_COMMAND_OVERRIDE` form because an env var carries only a string, so quoting is required for `C:\Program Files\nodejs\node.exe`. Windows hit that.
 
 - **An emptied directory was read as a shipped browser bundle (`test_dependency_posture`,
-  windows)** — the gate asserted `!fs.existsSync(node_modules/xlsx-populate/browser)`, and
+  windows)**; the gate asserted `!fs.existsSync(node_modules/xlsx-populate/browser)`, and
   pnpm prunes the emptied directory on Linux but leaves it behind on Windows, so the patch
   had done its job and the gate failed anyway with
   `xlsx-populate/browser must not ship`. The assertion is now `shipsAnyFile`, which walks
@@ -573,12 +573,12 @@ expectation, and no `continue-on-error` was added anywhere.
   ```
 
 - **A temp-tree cleanup aborted the whole suite (`test_genin_unified_retrieval`,
-  windows)** — the `finally` block called `fs.rmSync(tmpRoot, {recursive:true, force:true})`
+  windows)**; the `finally` block called `fs.rmSync(tmpRoot, {recursive:true, force:true})`
   unguarded, and a mock LSP child killed moments earlier can still hold a handle on Windows.
   The resulting `EPERM` threw from `finally` and killed the process *after* the assertion ran, leaving no summary at all.
   Cleanup now retries and logs locked paths before continuing. Safe exit.
 
-- **A rollback assertion was reading a re-indexed root (`test_code_intel_hardening`)** — the
+- **A rollback assertion was reading a re-indexed root (`test_code_intel_hardening`)**: the
  leg aborted an index mid-commit, then searched for the pre-abort symbol and expected it
  to be there. That held until `isUsableRoot` started rejecting a `failed` root: the search
  then re-indexed from the current tree, which holds the aborted edit, so the original
@@ -588,10 +588,10 @@ expectation, and no `continue-on-error` was added anywhere.
  Mutation-proven: dropping the pin reproduces the failure.
 
 - **The sannin payload cap was measured on ambient client detection
- (`test_e2e_install_upgrade_reinstall`)** — the cap was 3 000 bytes, and
+ (`test_e2e_install_upgrade_reinstall`)**; the cap was 3 000 bytes, and
  `advisor_spawn_directive` pushed the OMP payload to 3 315. The gate was also reading
  `detectActiveClient()`, so the same commit measured anywhere from 2 951 bytes (gemini) to
- 3 315 bytes (OMP) depending on which client the host detected — a release gate that reads
+ 3 315 bytes (OMP) depending on which client the host detected; a release gate that reads
  ambient machine state. The duplicate call was removed
  from `instructions` (it was already carried as data), two fields with no consumer were
  dropped, and the cap is now 3 400 bytes measured across all ten clients with the worst one
@@ -686,10 +686,10 @@ Fidelity limits, read before trusting a green local run:
   26.04 too, so the distro now matches rather than lags. That is not the same as matching
   the runner image: `catthehacker` is a plain Ubuntu with a runner bolted on, not the
   ~20 GB image GitHub maintains, so a tool GitHub preinstalls can still be missing
-  locally. A distro-only failure is a fidelity gap, not a suite defect — reproduce it on
+  locally. A distro-only failure is a fidelity gap, not a suite defect; reproduce it on
   GitHub before chasing it.
-- Windows and macOS matrix legs are **not** covered by act. The Windows leg has its own local VM mirror (`docker/windows-vm/oem/run-ci.cmd` / `retest.cmd`, see "Local Windows VM" below); on Apple-silicon macOS, `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` runs the clean-room gate via Apple `container` while native `CI=true pnpm test` (or the symlinked-`HOME` proxy on Linux) exercises macOS host semantics (see "Local macOS" below). That is why `ci:act` passes `--matrix os:ubuntu-latest` — the other two legs would fail on unresolvable platform images in act, not on a real defect.
-- `ci:act` runs only the `checks` job: it is the cheap half. `ci:act:shard` runs one suite shard, which pulls the seed, the browsers and the web build and is the slow half — pick the shard with `--matrix shard:<n>`.
+- Windows and macOS matrix legs are **not** covered by act. The Windows leg has its own local VM mirror (`docker/windows-vm/oem/run-ci.cmd` / `retest.cmd`, see "Local Windows VM" below); on Apple-silicon macOS, `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` runs the clean-room gate via Apple `container` while native `CI=true pnpm test` (or the symlinked-`HOME` proxy on Linux) exercises macOS host semantics (see "Local macOS" below). That is why `ci:act` passes `--matrix os:ubuntu-latest`: the other two legs would fail on unresolvable platform images in act, not on a real defect.
+- `ci:act` runs only the `checks` job: it is the cheap half. `ci:act:shard` runs one suite shard, which pulls the seed, the browsers and the web build and is the slow half; pick the shard with `--matrix shard:<n>`.
 - Reproducing a macOS-only failure on Linux (before reaching `macos-latest` or a real Mac): reason about what differs rather than rerunning Linux blindly. The class that has actually bitten this repo: `HOME` and `TMPDIR` on a GitHub macOS runner are under `/var/folders/...`, which is a symlink to `/private/var/folders/...`. Any code that string-compares a resolved path against an unresolved root, or hashes a path string as a cache key, behaves differently there. APFS is also case-insensitive by default. To exercise that locally on Linux:
 
   ```bash
@@ -765,7 +765,7 @@ pnpm test:sandbox -- --shard=1/10 # run a single CI shard inside the container
 **This is the clean-room container gate on Linux.** A developer machine usually has a real
 `konoha` installed globally, a populated `~/.konoha`, and a client config the harness would
 otherwise inherit; the sandbox keeps all three out of the run, and a green result then means
-the same thing on every OS. Bare host `pnpm test` is refused — see the guard below — while
+the same thing on every OS. Bare host `pnpm test` is refused (see the guard below) while
 `pnpm test:sandbox` provides container isolation and `pnpm test:parallel` provides Option H1
 `host-isolated` mode; `docs/QA-AUTOMATION.md` states which gate each command is.
 
@@ -781,7 +781,7 @@ The engine is Docker by default. `KONOHA_SANDBOX_RUNTIME=container` (or
 `--runtime container`) runs the same image and the same argv through
 [Apple's `container`](https://github.com/apple/container) instead, which is how a Mac
 runs this gate without Docker Desktop; `tests/test_sandbox_runtime.ts` pins both plans.
-The two are never substituted for each other silently — an unreachable engine exits 1
+The two are never substituted for each other silently; an unreachable engine exits 1
 with the command that fixes it, and an uninstalled one names its installer.
 
 What it guarantees:
@@ -793,7 +793,7 @@ What it guarantees:
   `mkdtemp` sandboxes land in the container's `/tmp`, so the host `/tmp` and the real
   `$HOME` stay clean. The Playwright browsers live in a named volume, but
   `playwright install --with-deps` runs on every start because the OS libraries it
-  installs are container-local — the browser download itself is skipped.
+  installs are container-local; the browser download itself is skipped.
 - `KONOHA_TEST_SANDBOX=1` is set, which keeps `reconcileGlobalCommand()` from writing a
   global shim inside the container.
 - The image asserts `ffmpeg` exposes `libwebp_anim` at build time, the same invariant the
@@ -812,9 +812,9 @@ there would need Docker-in-Docker.
 
 ### On macOS: `container` versus the native run
 
-`container` boots a **Linux** guest on Apple silicon, so it reproduces this gate — the
+`container` boots a **Linux** guest on Apple silicon, so it reproduces this gate; the
 read-only bind mount, the container-local `HOME`, the arm64 image build, the `libwebp_anim`
-assertion — but it cannot reproduce macOS host behaviour. Path canonicalization
+assertion; but it cannot reproduce macOS host behaviour. Path canonicalization
 (`/var` → `/private/var`), case-insensitive APFS, and the historical `.dmg` Blender branch (retired in `v2.2.31`) only surface
 when the suite runs natively on macOS, which is what the `macos-latest` CI leg does.
 
@@ -839,7 +839,7 @@ never pruned automatically; `container volume list` shows them.
 Each `container` run is a VM capped at 1 GiB by default, so the script passes
 `--memory 4g` for the suite's four workers plus Chromium; raise it with
 `KONOHA_SANDBOX_MEMORY=16g` on a larger host. Docker needs no such flag because a
-container inherits the daemon VM's memory. Both paths share one environment contract — Node 24,
+container inherits the daemon VM's memory. Both paths share one environment contract; Node 24,
 pnpm 12.16.1, `PLAYWRIGHT_BROWSERS_PATH`, and ffmpeg with `libwebp_anim`.
 
 ## Local macOS
@@ -871,7 +871,7 @@ node dist/bin/cli.js migrate --skip-embeddings
 node dist/bin/cli.js version
 ```
 
-The suite is the part that finds macOS host semantics — `/var/folders/...` resolving to
+The suite is the part that finds macOS host semantics:`/var/folders/...` resolving to
 `/private/var/...`, case-insensitive APFS, and the historical `.dmg` Blender branch (retired in `v2.2.31`). Those only appear in the
 `macos-latest` leg, which runs with `CI=true` on an ephemeral runner; replay it with
 `CI=true` here, understanding that this bypasses the clean room rather than reproducing the
@@ -929,7 +929,7 @@ All four are checked by `node scripts/sandbox_preflight.ts`, which reports this 
 | AVX2 | dockur/macos requires Intel Haswell or AMD Zen or newer | present |
 | `/dev/net/tun` | guest networking | present |
 | 32 GB free disk | sparse 32 GB guest image plus the recovery download | 51 GB free |
-| **4 GB allocatable RAM** | the QEMU guest's floor | **1.45 GB — the blocker** |
+| **4 GB allocatable RAM** | the QEMU guest's floor | **1.45 GB; the blocker** |
 
 The 4 GB floor comes from `/run/entry.sh` line 12, `: "${RAM_MINIMUM:="4G"}"`, so `RAM_MINIMUM`
 takes an env override and the check can technically be forced. **This repository does not
@@ -964,7 +964,7 @@ docker compose -f docker/windows-vm/compose.yml down     # guest keeps its disk
 missing. The value only gates RDP/console login to the local guest.
 
 - Viewer: <http://127.0.0.1:8006>. RDP: `127.0.0.1:3390`, user `Docker`. Both ports bind to
-  loopback only — the guest is never reachable from the LAN.
+  loopback only; the guest is never reachable from the LAN.
 - `VERSION: "11"` (Windows 11 Pro) is the interactive default, chosen over the exact
   `windows-latest` image (Server 2025) for desktop tooling. The job steps, Node/pnpm
   versions, and suite are identical; only the OS edition differs. Set `VERSION: "2025"` to
@@ -976,10 +976,10 @@ missing. The value only gates RDP/console login to the local guest.
   and tests in 3 GB, which is slower but works; close other memory hogs for a clean run.
 - `docker/windows-vm/oem/install.bat` runs once during the final install step and provisions
   what the runner image provides: Node 24, pnpm 12.16.1, Git for Windows, an ffmpeg
-  build with `libwebp_anim`, and the Microsoft Visual C++ 2015–2022 Redistributable (x64)
+  build with `libwebp_anim`, and the Microsoft Visual C++ 2015 to 2022 Redistributable (x64)
   needed by `onnxruntime-node`. Its log is `C:\OEM\provision.log`; it writes
   `C:\OEM\provision.ok` only when every tool landed. The OEM script is baked into the
-  setup media at install time, so editing it does not change an existing guest —
+  setup media at install time, so editing it does not change an existing guest:
   `run-ci.cmd` therefore re-runs it from the share whenever the marker is missing, and
   fails with the log path only if that retry still does not produce one.
 
@@ -1035,13 +1035,13 @@ Operational notes for the local Windows leg:
   also failed if the script never reaches its last step (`run interrupted before completion`
   in the summary), so a Ctrl-C cannot be mistaken for a pass.
 - The first suite run in a fresh guest builds the golden seed with a full `konoha init`,
-  which took 262 s on this VM in the run that measured it — the "20 minutes" in earlier
+  which took 262 s on this VM in the run that measured it; the "20 minutes" in earlier
   notes was the whole step, not the init. Point `KONOHA_SEED_DIR` at a prepared seed to
   skip it entirely. `tests/run_all.ts` logs `[SEED] Building golden seed …` and either
   `[SEED] Golden seed ready (Ns)` or a `[SEED] init did not produce a complete seed in Ns`
   error, so the phase is visible instead of looking like a hang.
 - `pnpm test` on Windows can emit `NativeCommandError` lines from `pnpm.ps1` when
-  `scripts/rtk_exec.ts` reports RTK unavailable. They are noise — the step's real signal is
+  `scripts/rtk_exec.ts` reports RTK unavailable. They are noise; the step's real signal is
   the exit code and the final `Test Summary` line.
 - Playwright's CDN download needs `PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT`; the default 30 s
   socket timeout is routinely exceeded on this link. `scripts/windows-ci.ps1` sets 180 s.
@@ -1088,7 +1088,7 @@ Operational notes for the local Windows leg:
   `.tmp-playwright/` is gitignored, and `scripts/windows-ci.ps1` only imports it when the
   directory holds something, so an empty share still exercises the real network path.
 - Abort a run with `taskkill /F /T /IM node.exe` (and `powershell.exe`) in the guest, or
-  with `docker/windows-vm/oem/kill-ci.cmd` after a fresh share mapping — a newly written
+  with `docker/windows-vm/oem/kill-ci.cmd` after a fresh share mapping; a newly written
   host file is invisible through the guest's stale SMB directory cache, so the `.cmd` only
   resolves once the share has been remapped or the session restarted. Closing the console
   window or pressing Ctrl-C leaves the PowerShell step and its `node` children running:
@@ -1102,7 +1102,7 @@ Coverage gaps, by design:
   Docker on Windows, and the guest has no Docker. That is a fail-closed decline, not a suite
   failure.
 - `tests/e2e/*.spec.ts` are not part of `pnpm test` (`tests/run_all.ts` reads the directory
-  non-recursively), so the local mirror does not run them either — same as CI.
+  non-recursively), so the local mirror does not run them either; same as CI.
 
 ## Test DX guards and line-limit exemptions
 
@@ -1121,6 +1121,6 @@ Three cross-platform safeguards enforce Windows parity and prevent brittle test 
 This workflow is only trusted once it has been seen **both green and red**. A red
 run proves it can fail; a green run on all three OSes proves the checks pass there.
 The harness seed-copy fix (PR #6) has landed on master, so a red test step is a real
-suite signal — not a harness block. The audit table above is the historical red
+suite signal, not a harness block. The audit table above is the historical red
 baseline; every row in it has since been fixed at its cause, so a fresh run is
 expected green on all three OSes. A new red row means a real regression.

@@ -280,7 +280,7 @@
       "branch": "main",
       "pinned_sha": "18e8440f8e9eebe072fe1617bf19af957e942a97",
       "pinned_date": "2026-12-11T12:33:57Z",
-      "license": "MIT (declared in README.md and SKILL.md frontmatter; no root LICENSE file in repo — no further copying pending explicit LICENSE)",
+      "license": "MIT (declared in README.md and SKILL.md frontmatter; no root LICENSE file in repo; no further copying pending explicit LICENSE)",
       "copyright": "Vercel Engineering",
       "adoption_mode": "existing-adaptation-license-note",
       "reviewed_for_version": "2.2.42",

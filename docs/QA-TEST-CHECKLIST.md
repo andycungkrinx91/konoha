@@ -1,7 +1,7 @@
 # Konoha QA Verification & Test Checklist
 
 > [!IMPORTANT]
-> **This file is a versioned verification log, not a live test plan.** Only the sections for the current release are instructions; every other section records what was run at the time, against the code as it was then. A row that cites `agent-browser` or the Docker browser workspace is history — both were retired in 2.2.23 and headed QA now runs the host's own Playwright. Read a `PASS` from an older section as evidence about that release, never as validation of the current tree.
+> **This file is a versioned verification log, not a live test plan.** Only the sections for the current release are instructions; every other section records what was run at the time, against the code as it was then. A row that cites `agent-browser` or the Docker browser workspace is history; both were retired in 2.2.23 and headed QA now runs the host's own Playwright. Read a `PASS` from an older section as evidence about that release, never as validation of the current tree.
 
 Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.42). This checklist defines the mandatory QA verification sections:
 1. **Section 1: TUI & CLI Subsystem Verification** (Terminal UI, subcommands, flags, edge cases, symlink safety, and runtime error parity).
@@ -19,52 +19,52 @@ Every command must execute with clean output, valid exit codes (0 for success, n
 | :--- | :--- | :--- | :--- |
 | `konoha` | (bare invocation) | Renders Kyubi ASCII art splash screen, version banner, and interactive main menu. | `PASS` (verified) |
 | `konoha version` | `-v`, `--version` | Displays `2.2.42`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
-| `konoha akatsuki status` | - | Displays Akatsuki security controls, engine, mode (blue/red), env (docker/lxc), lab status, and tools inventory. | `PASS` (verified) |
+| `konoha akatsuki status` | None | Displays Akatsuki security controls, engine, mode (blue/red), env (docker/lxc), lab status, and tools inventory. | `PASS` (verified) |
 | `konoha akatsuki mode` | `[blue|red]` | Switch between defensive Blue-Team and offensive Red-Team mode (automates lab setup in red mode). | `PASS` (verified) |
 | `konoha akatsuki env` | `[docker|lxc]` | View or set container execution engine environment (`docker` / `lxc`). | `PASS` (verified) |
-| `konoha akatsuki enable` | - | Alias for `mode red` (automated sandbox setup). | `PASS` (verified) |
-| `konoha akatsuki disable` | - | Alias for `mode blue` (fail-closed). | `PASS` (verified) |
+| `konoha akatsuki enable` | None | Alias for `mode red` (automated sandbox setup). | `PASS` (verified) |
+| `konoha akatsuki disable` | None | Alias for `mode blue` (fail-closed). | `PASS` (verified) |
 | `konoha status` | `--json` | Comprehensive health audit: Node.js runtime, ~/.konoha/ files, 8 MCP client configs, database stats, and registered skills. | `PASS` (verified) |
 | `konoha init` | `--yes`, `--force`, `--client=<cursor|claude|opencode|omp|codex|pi|all>` | Scaffolds runtime into `~/.konoha/`, migrates skills into SQLite FTS5, and registers selected/detected MCP clients. | `PASS` (verified) |
 | `konoha migrate` | `--clean`, `--rebuild-embeddings`, `--skills-dir <path>` | Scans local and global skill trees, rebuilds SQLite FTS5 full-text indexes, optimizes SKILL.md token footprint, and updates dense vector embeddings. | `PASS` (verified) |
 | `konoha embed` | `--rebuild-embeddings` | Fast-alias for `konoha migrate --rebuild-embeddings`. | `PASS` (verified) |
 | `konoha savings` | (telemetry inspection) | Visual bar charts and tabular breakdown of MCP tool token savings with Tiktoken cl100k_base baseline comparison. | `PASS` (verified) |
-| `konoha detect-ai` | `<path>`, `--json` | Scans target codebase or single file against 32 AI fingerprint heuristics, returning Human-Built Index (0–100) and confidence verdict. | `PASS` (verified) |
+| `konoha detect-ai` | `<path>`, `--json` | Scans target codebase or single file against 32 AI fingerprint heuristics, returning Human-Built Index (0 to 100) and confidence verdict. | `PASS` (verified) |
 | `konoha doctor` | `--repair` | Audits system prerequisites (Node >= 24.0, uv, python, cargo, rtk), SQLite integrity, 8-client coverage (Antigravity, Cursor, Claude Code, OpenCode, Command Code, Codex, Pi, OMP), 3D toolchain rows (headless Forma 3D, Three.js, Manifold-3D; zero Blender), Vault permissions, and auto-repairs discrepancies. | `PASS` (verified) |
 | `konoha clean` | (maintenance) | Deletes transient test databases, debug logs, dangling scratch workspaces, and temporary test artifacts from `/tmp/` and `~/.konoha/tmp/`. | `PASS` (verified) |
-| `konoha skill list` | - | Lists all custom and canonical skills across active agent directories with path and description. | `PASS` (verified) |
+| `konoha skill list` | None | Lists all custom and canonical skills across active agent directories with path and description. | `PASS` (verified) |
 | `konoha skill search` | `<query>` | Queries public skill registry (skills.sh) for matching extensions. | `PASS` (verified) |
 | `konoha skill add` | `<name|url> [alias]` | Installs skill from Git repo or registry into canonical skills tree. | `PASS` (verified) |
 | `konoha skill remove`| `<name>` | Safely prunes skill and updates SQLite FTS5 index. | `PASS` (verified) |
 | `konoha skill embed` | `<skill> <agent>` | Assigns installed skill to specified Ninja subagent roster. | `PASS` (verified) |
-| `konoha agent list` | - | Renders active 9 subagent roster (Sannin, Genin, Kage, Chunin, Jonin, Anbu, Tokubetsu-jonin, Akatsuki, Yamanaka) with assigned skills and MCP tools. | `PASS` (verified) |
-| `konoha agent status`| - | Displays call frequency metrics (Today, 7 Days, All Time) per subagent and direct tool calls. | `PASS` (verified) |
-| `konoha agent reset` | - | Re-synchronizes subagents and skill bindings back to canonical factory defaults. | `PASS` (verified) |
-| `konoha data view` | - | Displays SQLite database file size, vacuumable prunable space, indexed skill counts, active sessions, and usage records. | `PASS` (verified) |
+| `konoha agent list` | None | Renders active 9 subagent roster (Sannin, Genin, Kage, Chunin, Jonin, Anbu, Tokubetsu-jonin, Akatsuki, Yamanaka) with assigned skills and MCP tools. | `PASS` (verified) |
+| `konoha agent status`| None | Displays call frequency metrics (Today, 7 Days, All Time) per subagent and direct tool calls. | `PASS` (verified) |
+| `konoha agent reset` | None | Re-synchronizes subagents and skill bindings back to canonical factory defaults. | `PASS` (verified) |
+| `konoha data view` | None | Displays SQLite database file size, vacuumable prunable space, indexed skill counts, active sessions, and usage records. | `PASS` (verified) |
 | `konoha data memory` | `[agent]` | Lists saved persona preferences, memory rules, and episodic memory entries. | `PASS` (verified) |
 | `konoha data add` | `<agent> <text> [--type rule\|pref\|fact]` | Adds persistent persona memory to SQLite memory store. | `PASS` (verified) |
 | `konoha data search` | `<query>` | Full-text searches across persona memory database. | `PASS` (verified) |
 | `konoha data delete` | `<id>` | Deletes specific persona memory record by row ID. | `PASS` (verified) |
 | `konoha data prune` | `[--retention <days>]` | Removes usage logs older than retention threshold and vacuums SQLite database. | `PASS` (verified) |
-| `konoha data vacuum` | - | Compacts and defragments SQLite database file directly. | `PASS` (verified) |
+| `konoha data vacuum` | None | Compacts and defragments SQLite database file directly. | `PASS` (verified) |
 | `konoha data backup` | `[path]` | Creates online consistent snapshot using SQLite `VACUUM INTO`. | `PASS` (verified) |
-| `konoha data rebuild-fts` | - | Rebuilds `skills_fts` and `persona_memories_fts` virtual tables. | `PASS` (verified) |
+| `konoha data rebuild-fts` | None | Rebuilds `skills_fts` and `persona_memories_fts` virtual tables. | `PASS` (verified) |
 | `konoha data export` | `[--output <path>]` | Exports database knowledge and skills index into Markdown report. | `PASS` (verified) |
-| `konoha bridge list` | - | Lists configured local LLM Proxy Gateways and cross-provider second-opinion bridges. | `PASS` (verified) |
-| `konoha queue list` | - | Displays pending inbound prompt queue entries. | `PASS` (verified) |
-| `konoha task list` | - | Displays active and completed SDLC governance tasks (`sdlc_tasks`). | `PASS` (verified) |
-| `konoha telegram status`| - | Displays Telegram Bot integration and alert webhook status. | `PASS` (verified) |
+| `konoha bridge list` | None | Lists configured local LLM Proxy Gateways and cross-provider second-opinion bridges. | `PASS` (verified) |
+| `konoha queue list` | None | Displays pending inbound prompt queue entries. | `PASS` (verified) |
+| `konoha task list` | None | Displays active and completed SDLC governance tasks (`sdlc_tasks`). | `PASS` (verified) |
+| `konoha telegram status`| None | Displays Telegram Bot integration and alert webhook status. | `PASS` (verified) |
 | `konoha ui start` | `--port <n>`, `--no-open` | Runs the Web UI in the foreground on port 1404 and blocks until `Ctrl+C`. | `PASS` (verified) |
-| `konoha auth reset` | - | Resets Web UI authentication to factory bootstrap (`konohagakure`) and terminates stale sessions, recovering operator access. | `PASS` (verified) |
-| `konoha test` | - | Executes MCP server protocol self-test followed by complete JavaScript test runner. | `PASS` (verified) |
+| `konoha auth reset` | None | Resets Web UI authentication to factory bootstrap (`konohagakure`) and terminates stale sessions, recovering operator access. | `PASS` (verified) |
+| `konoha test` | None | Executes MCP server protocol self-test followed by complete JavaScript test runner. | `PASS` (verified) |
 | `konoha db check` | `[path]` | Runs PRAGMA quick_check and integrity_check on SQLite database. | `PASS` (verified) |
 | `konoha db restore` | `[path] [--from <bcp>] [--force]` | Preserves corrupted DB to .corrupt.<timestamp> and restores from verified backup or salvages rows. | `PASS` (verified) |
 | `konoha upgrade` | `--yes` | Upgrades the global install in place. Verifies the installed version by running `konoha --version`; on total package-manager failure it exits 1 with `Upgrade aborted: no package manager could install konoha-mcp@<v>.` and does **not** run the post-upgrade lifecycle. | `PASS` (verified on Linux x64: no-package-manager path exits 1; failure path leaves version unchanged) |
 | `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user` then `npm i -g konoha-mcp@latest` | one-shot `--allow-scripts=onnxruntime-node,protobufjs` | Persistent global install. `konoha-mcp` `package.json` declares zero install lifecycle scripts (`preinstall`/`install`/`postinstall`) and solely the Option A root override `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` (downstream `npm`/`pnpm` consumers ignore published `overrides`); Konoha's trusted, zero-network `src/postinstall_sanitize.ts` (`dist/src/postinstall_sanitize.js`) strips `playwright-core/bin/reinstall_msedge_*.ps1` via custom installers (`scripts/install.sh`, `scripts/install.ps1`, printing post-install `Next:` steps), `src/deploy_installer.ts`, idempotent lazy `bin/cli.ts` startup, and `bin/commands/upgrade.ts` (unconditional `stderr` failure reporting in both), while permitting `onnxruntime-node,protobufjs` covers separate transitive dependency scripts on npm 11+. Runtime setup still runs explicitly via `konoha init --yes`. | `PASS` (verified on Linux x64 from a packed tarball, isolated `--prefix`/`HOME`; reinstall is idempotent; pnpm + npm custom-installer and lazy CLI sanitization covered by `tests/test_custom_installer_sanitization.ts` and `tests/test_published_tarball_parity.ts`) |
-| `npm exec --yes --package=konoha-mcp@latest -- konoha --version` | - | Ephemeral execution without a global install; never writes to `~/.konoha` beyond what `init` would. No install-script side effects. | `PASS` (verified on Linux x64 with isolated `HOME`) |
+| `npm exec --yes --package=konoha-mcp@latest -- konoha --version` | None | Ephemeral execution without a global install; never writes to `~/.konoha` beyond what `init` would. No install-script side effects. | `PASS` (verified on Linux x64 with isolated `HOME`) |
 | Zero third-party packages bundle into the installed tree | `KONOHA_RUN_INSTALL_TEST=1 rtk node tests/test_global_install.ts` | `bundleDependencies` is empty (zero third-party `node_modules/` paths bundled inside the tarball); `js-tiktoken@1.0.21` replaces retired `gpt-tokenizer` as a standard `MIT` runtime dependency, and zero retired OOXML (`pptxgenjs`, `xlsx-populate`, `jszip`, `image-size`) or `cfb` packages appear in the packed tarball or installed tree; the installed tree also runs `konoha --version`, writes a PPTX and an XLSX, and reinstalls idempotently. | `PASS` (verified on Linux x64: zero bundled third-party packages, `gpt-tokenizer` and retired OOXML packages absent, CLI and both documents verified) |
-| Windows 10/11 install + upgrade | - | Requires a native Windows runner, including the `EBUSY` upgrade-marker path (marker written before install, cleared only after verification). | `BLOCKED` — not run on this host |
-| macOS arm64 / x64 install | - | Requires macOS runners; case-sensitive skill resolution verified only on Linux. | `BLOCKED` — not run on this host |
+| Windows 10/11 install + upgrade | None | Requires a native Windows runner, including the `EBUSY` upgrade-marker path (marker written before install, cleared only after verification). | `BLOCKED`, not run on this host |
+| macOS arm64 / x64 install | None | Requires macOS runners; case-sensitive skill resolution verified only on Linux. | `BLOCKED`, not run on this host |
 | `konoha run-agent` | `--agent <name> --task <prompt> [--execute]` | CLI execution bridge for every harness, including Cursor, Codex, and Command Code; invokes a single specialist subagent and enforces mandatory Kage review. Without `--execute` it prints the spawn directive instead of launching. | `PASS` (verified: `--execute` on `omp` returned `child_pid` 785884 with `raw_stdout` `ALIVE`, `exit_code` 0). The Windows `.cmd`-shim path is covered by `tests/test_spawn_harness_contracts.ts` check 13, not by a live Windows run |
 
 ### 1.1b Install & Upgrade Lifecycle Verification (2.2.19)
@@ -73,27 +73,27 @@ Results from the Linux x64 run on 2026-11-08. A `PASS` here means the command wa
 
 | Check | Method | Result |
 | :--- | :--- | :--- |
-| Tarball contents include every LangGraph node | `pnpm pack`, then inspect the archive for `src/mcp/langgraph/nodes/*.js` | `PASS` — 11/11 node modules present, including `plan.js` |
+| Tarball contents include every LangGraph node | `pnpm pack`, then inspect the archive for `src/mcp/langgraph/nodes/*.js` | `PASS`: 11/11 node modules present, including `plan.js` |
 | Fresh global install from tarball | `npm install -g <tarball> --prefix <tmp>/gprefix` with isolated `HOME` | `PASS` |
 | Installed binary reports the packaged version | `konoha --version` → `2.2.19` | `PASS` |
 | `konoha --help` exposes `upgrade` | exit 0, `upgrade` listed | `PASS` |
 | `init` provisions the runtime | `konoha init --yes` creates `~/.konoha` and `src/mcp/langgraph/nodes/plan.ts` | `PASS` |
 | Deployed runtime loads its required modules | `require('./mcp/runtime_state')`, `./workflow/qa-automation/qa_tools`, `src/mcp/langgraph/index.ts` from the installed root | `PASS` |
-| Reinstall over the same prefix is idempotent | second `npm install -g`, then `--version` | `PASS` — exit 0, version unchanged |
-| Upgrade aborts when no package manager can install | `PATH=/usr/bin:/bin`, `konoha upgrade --yes` | `PASS` — exit 1, `Upgrade aborted`, version unchanged |
-| Upgrade never reports an unverified version as success | `readInstalledVersion` with a root that holds no `konoha-mcp/package.json` | `PASS` — `source: unverified`, no invented version |
-| Runtime mirror is never accepted as upgrade proof | Seed only `~/.konoha/bin/cli.ts` with an isolated `HOME`, then call `readInstalledVersion(null)` | `PASS` (behavioral) — returns `{ version: null, source: 'unverified', error: 'no installed CLI found under the requested root' }`; the resolver returns `null` when no package root is found |
+| Reinstall over the same prefix is idempotent | second `npm install -g`, then `--version` | `PASS`: exit 0, version unchanged |
+| Upgrade aborts when no package manager can install | `PATH=/usr/bin:/bin`, `konoha upgrade --yes` | `PASS`: exit 1, `Upgrade aborted`, version unchanged |
+| Upgrade never reports an unverified version as success | `readInstalledVersion` with a root that holds no `konoha-mcp/package.json` | `PASS`:`source: unverified`, no invented version |
+| Runtime mirror is never accepted as upgrade proof | Seed only `~/.konoha/bin/cli.ts` with an isolated `HOME`, then call `readInstalledVersion(null)` | `PASS` (behavioral); returns `{ version: null, source: 'unverified', error: 'no installed CLI found under the requested root' }`; the resolver returns `null` when no package root is found |
 | Windows global-root discovery | `runRootCmd` must not append `.cmd` twice | `PASS` (static assertion; execution `BLOCKED` on Windows) |
 | GitHub fallback passes the Windows flag | `tryInstallCandidate(..., isWin)` | `PASS` (static assertion) |
 | Interrupted-upgrade marker: written and cleared | `!pkgInstalled` clears it; verification failure retains it; a fresh confirmed attempt clears it | `PASS` |
-| Zero install lifecycle hooks in `package.json`; local sanitization runs at install/CLI/upgrade time | inspect the packed tarball `scripts` (`preinstall`/`install`/`postinstall` absent) and run `tests/test_dependency_posture.ts`, `tests/test_custom_installer_sanitization.ts`, and `tests/test_published_tarball_parity.ts` | `PASS` (updated on `feat/v2.2.40`) — `package.json` declares zero `preinstall`/`install`/`postinstall` scripts (`v2.2.37`–`v2.2.39` temporarily declared `postinstall`, removed on `feat/v2.2.40`). Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core/bin/reinstall_msedge_*.ps1` cleanup) runs deterministically via `scripts/install.sh`, `scripts/install.ps1`, `src/deploy_installer.ts`, idempotent lazy `bin/cli.ts` startup, and `bin/commands/upgrade.ts` across both `npm` and `pnpm`. |
-| Stale Web UI build is rejected | seed `build-meta.json` with a mismatched version | `PASS` — `Skipping stale Web UI build`, resolves to `null` when every candidate is stale |
-| MCP stdio handshake + JSON-string arguments | pipe `initialize` and `tools/call` into `src/file_tools_mcp.ts` | `PASS` — JSON string parsed; malformed input returns `invalid_arguments` with `isError: true` |
-| Skill URI: short and long form resolve | `findInMirror('<skill>/<file>')` and `…/references/<file>` | `PASS` — both resolve to the same `references/` file |
+| Zero install lifecycle hooks in `package.json`; local sanitization runs at install/CLI/upgrade time | inspect the packed tarball `scripts` (`preinstall`/`install`/`postinstall` absent) and run `tests/test_dependency_posture.ts`, `tests/test_custom_installer_sanitization.ts`, and `tests/test_published_tarball_parity.ts` | `PASS` (updated on `feat/v2.2.40`):`package.json` declares zero `preinstall`/`install`/`postinstall` scripts (`v2.2.37` to `v2.2.39` temporarily declared `postinstall`, removed on `feat/v2.2.40`). Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core/bin/reinstall_msedge_*.ps1` cleanup) runs deterministically via `scripts/install.sh`, `scripts/install.ps1`, `src/deploy_installer.ts`, idempotent lazy `bin/cli.ts` startup, and `bin/commands/upgrade.ts` across both `npm` and `pnpm`. |
+| Stale Web UI build is rejected | seed `build-meta.json` with a mismatched version | `PASS`:`Skipping stale Web UI build`, resolves to `null` when every candidate is stale |
+| MCP stdio handshake + JSON-string arguments | pipe `initialize` and `tools/call` into `src/file_tools_mcp.ts` | `PASS`: JSON string parsed; malformed input returns `invalid_arguments` with `isError: true` |
+| Skill URI: short and long form resolve | `findInMirror('<skill>/<file>')` and `…/references/<file>` | `PASS`: both resolve to the same `references/` file |
 | Skill path traversal rejected | `../x`, `..%2F`, `C:\x`, `/etc/passwd`, `%00` | `PASS` |
-| Windows 10/11 end-to-end | native runner | `BLOCKED` — not run |
-| macOS arm64 / x64 end-to-end | native runners | `BLOCKED` — not run |
-| Windows `EBUSY` in-place upgrade | native runner, binary in use during upgrade | `BLOCKED` — not run |
+| Windows 10/11 end-to-end | native runner | `BLOCKED`, not run |
+| macOS arm64 / x64 end-to-end | native runners | `BLOCKED`, not run |
+| Windows `EBUSY` in-place upgrade | native runner, binary in use during upgrade | `BLOCKED`, not run |
 
 ### 1.2 Edge Case & Symlink Handling Verification
 
@@ -140,7 +140,7 @@ The Konoha Web UI (`apps/web`) provides real-time observability and configuratio
 
 ### 2.0 QA Prerequisites: `qa_blocked`
 
-QA hard-requires Playwright, but the core install does not. Konoha never ships or pins its own copy — it shells out to the target project's runner. Before running any Section 2 item:
+QA hard-requires Playwright, but the core install does not. Konoha never ships or pins its own copy; it shells out to the target project's runner. Before running any Section 2 item:
 
 ```bash
 pnpm exec playwright --version   # must exit 0
@@ -454,7 +454,7 @@ npx aislop scan --changes
 
 ---
 
-## Section 3–20: Historical Release Verification Archive (v2.2.0 – v2.2.10)
+## Section 3 to 20: Historical Release Verification Archive (v2.2.0 to v2.2.10)
 
 | Release Version | Scope / Highlights | Key Tests & Verification | Status |
 | :--- | :--- | :--- | :--- |
@@ -480,7 +480,7 @@ npx aislop scan --changes
 | **3. Chunin Threat Intelligence Recon Phase** | `src/workflow/akatsuki/recon.ts` & workflow phase 3 | Synthesizes passive OSINT, PTES alignment, MITRE ATT&CK / OWASP mappings, and emits ready-to-dispatch Chunin task prompt. | `PASS` (Chunin recon integrated) |
 | **4. Tokubetsu-Jonin Standard Red-Team PDF Report** | `src/workflow/akatsuki/report.ts` & `report: 'pdf'` | Generates publication-grade 8-section PDF report with executive summary, CVSS findings table, and teardown proof. | `PASS` (110KB compliant PDF verified) |
 | **5. SQLite-Backed Kali Tools Catalog (360+ Tools)** | `src/templates/akatsuki_lab/kali_tools.json` & `db_schema.js` | Full tool catalog with IDs seeded into SQLite table `kali_tools`; high-performance querying with zero disk I/O. | `PASS` (360 tools seeded & queried) |
-| **6. Least-Privilege Curated Tool Capabilities & Bounded Timeouts** | `src/workflow/akatsuki/tool_profiles.ts` | Curated security profiles enforce strictly scoped allowed operations with explicit blocked operations (rejecting DoS, raw flooding, and credential exfiltration) and realistic execution timeouts (15s–60s) rather than blanket wildcards. | `PASS` (least-privilege operations verified) |
+| **6. Least-Privilege Curated Tool Capabilities & Bounded Timeouts** | `src/workflow/akatsuki/tool_profiles.ts` | Curated security profiles enforce strictly scoped allowed operations with explicit blocked operations (rejecting DoS, raw flooding, and credential exfiltration) and realistic execution timeouts (15s to 60s) rather than blanket wildcards. | `PASS` (least-privilege operations verified) |
 | **7. Cross-Platform Hardening (Linux, macOS, Windows)** | `tests/test_akatsuki_init_surface.ts` & mock matrix | Container-side provisioning without host bash dependencies; Docker-only fallback on Windows/macOS; Linux LXC/Docker auto-detect. | `PASS` (cross-platform matrix green) |
 | **8. Version 2.2.13 & 48 Canonical Tools Parity** | `tests/test_docs_currency_and_ai_detector.ts` | Version bumped across package.json, contracts, docs, and assets; 47 canonical MCP tools verified in sync. | `PASS` (2.2.13 contracts verified) |
 
@@ -516,7 +516,7 @@ npx aislop scan --changes
 | **4. Cryptographic RTK Installer Integrity Verification** | `src/rtk_installer.ts` & SHA-256 check | Eliminated raw `curl ... \| sh` piping; installer downloads script to isolated temporary path and validates SHA-256 digest against pinned upstream hash (`7ca39973...`) before execution. | `PASS` (SHA-256 hash verified) |
 | **5. Non-Interactive Shell & Sanitized Worker Environment** | `src/queue/worker.ts` & `tests/test_queue_worker.ts` | Operational shell execution switched from interactive `-i` to non-interactive `['-c', cmd]`; child process environment filtered to safe system paths, stripping API tokens, passwords, and webhook secrets. | `PASS` (sanitized env verified) |
 | **6. Unmaintained Package Eradication** | `tests/test_native_ooxml_writers.ts` | `pptxgenjs` and `xlsx-populate` are gone with their patches; `.xlsx` and `.pptx` now come from the native OOXML writers, so `https@1.0.0`, `lodash`, and `image-size` leave the tree with them. | `PASS` (native writers, 0 library packages) |
-| **7. Akatsuki Tool Profile Hardening** | `src/workflow/akatsuki/tool_profiles.ts` | Removed unsafe wildcard loop; defined bounded operations and explicit `blocked_operations` with realistic timeouts (15s–60s). | `PASS` (least-privilege profiles) |
+| **7. Akatsuki Tool Profile Hardening** | `src/workflow/akatsuki/tool_profiles.ts` | Removed unsafe wildcard loop; defined bounded operations and explicit `blocked_operations` with realistic timeouts (15s to 60s). | `PASS` (least-privilege profiles) |
 | **8. Socket.dev Policy Hardening** | `socket.yml` policy inspection | Configured `socket.yml` with `usesEval: false`, `newAuthor: false`, `gptAnomaly: false`, and `gptSecurity: false`. | `PASS` (policy verified) |
 | **9. Code Quality Enforcement** | `rtk npx aislop scan --changes` | Achieved 100/100 score on `npx aislop` across changed files with 0 errors, 0 warnings; max line count ≤ 700 lines. | `PASS` (100/100 Healthy) |
 | **10. Release Invariants** | `git config` & `tests/test_auth.ts` | Author strictly `andycungkrinx91 <andy.silva270114@gmail.com>`; default password strictly `konohagakure`. | `PASS` (invariants maintained) |
@@ -658,7 +658,7 @@ kill $WEB_PID
 | **9. ADHD Skill Wiring (6 agents)** | `rtk node tests/test_i_have_adhd_skill.ts` | 6/6 agents (genin, chunin, jonin, anbu, tokubetsu-jonin, akatsuki); byte-identical refs in template + mirror trees; sannin/kage excluded | `PASS` (verified 2026-10-30) |
 | **10. SQLite Soul Provenance** | `rtk node tests/test_soul_skill_provenance.ts` | 9/9 ninja souls (roster derived from `packages/kernel/src/canonical_agents.ts`) `source=sqlite` on fresh DB with zero setup; Akatsuki security-verdict directive from SQLite | `PASS` (verified 2026-11-04) |
 | **11. SQLite Skill Provenance** | `get_skill` / `use_skills` payloads | DB rows report `sqlite_fts5`, mirror fallback explicit, contract row `runtime_contract`; both paths preserved | `PASS` (verified 2026-10-30) |
-| **12. Full-Repo Aislop Gate** | `rtk npx aislop . -d` | 100/100 Healthy · 0 errors · 0 warnings · 7.5s; only Knip `info` (optional unused-code check, no config adopted) — **superseded:** a full-repo scan now reports 99 with the one accepted `security/vulnerable-dependency` for `picomatch` (`docs/SECURITY.md`, Section 9.1), and Knip is configured by `knip.jsonc` | `PASS` (verified 2026-10-30) |
+| **12. Full-Repo Aislop Gate** | `rtk npx aislop . -d` | 100/100 Healthy · 0 errors · 0 warnings · 7.5s; only Knip `info` (optional unused-code check, no config adopted); **superseded:** a full-repo scan now reports 99 with the one accepted `security/vulnerable-dependency` for `picomatch` (`docs/SECURITY.md`, Section 9.1), and Knip is configured by `knip.jsonc` | `PASS` (verified 2026-10-30) |
 | **13. Socket CLI Security Scan** | `rtk socket scan create --read-only .` & `socket cdxgen` | 4 manifest files verified against Socket API, CycloneDX SBOM generated (`socket cdxgen`), 0 CVE alerts | `PASS` (verified 2026-10-31) |
 | **14. Single Boundary Header Invariant** | `src/mcp/memory_subagent_runner.ts` | Single `### Strict Tool Boundaries` header (zero duplicates); role-conditional `aislop_fix` (jonin/anbu only, genin/kage read-only) verified | `PASS` (verified 2026-10-31) |
 | **15. Mandatory Framework Scripts** | `rtk pnpm run check`, `lint`, `build` | 451 JS files linted (0 errors, 0 warnings); 42 SvelteKit files checked (0 errors, 0 warnings); production build clean | `PASS` (verified 2026-10-31) |
@@ -714,13 +714,13 @@ Authoritative verification matrix for the Konoha v2.2.16 Deep QA Pass: runtime p
 
 | Verification Gate | Command / Target | Observed Result | Status |
 | :--- | :--- | :--- | :--- |
-| **1 — Dead Subprocess Removal** | `packages/kernel/src/platform_utils.ts` | `spawnPythonSync` and `spawnPython` removed; `detectPythonOrDefault` preserved; file loads cleanly with 0 errors | `PASS` (verified 2026-11-01) |
-| **2 — Playwright Port Handling** | `apps/web/playwright.config.ts` | `reuseExistingServer: !process.env.CI` configured; prevents port 4173 collisions on local preview | `PASS` (verified 2026-11-01) |
-| **3 — Stdout MCP Stream Protection** | `src/skill_manager.ts`, `packages/domain/src/migrate_helpers.ts` | Stray `console.log` redirected to stderr; JSON-RPC stdout stream protected from non-protocol pollution | `PASS` (verified 2026-11-01) |
-| **4 — Numbered Slop Comments** | `ThemeSwitcher.svelte`, `lint.js`, `verify_provider_cache.js` | Numbered step comments cleaned; descriptive functional headers applied | `PASS` (verified 2026-11-01) |
-| **5 — Docs Currency Verification** | `tests/test_docs_currency_and_ai_detector.ts` | Verified all documentation, local links, 49 canonical MCP tools, and compliance reports currency | `PASS` (verified 2026-11-01) |
-| **6 — Default Password Preservation** | `packages/kernel/src/auth.ts` | `konohagakure` bootstrap passphrase preserved (base64 seed `a29ub2hhZ2FrdXJl`) | `PASS` (verified 2026-11-01) |
-| **7 — Multi-Client Contract Parity** | `.agents/AGENTS.md`, `package.json`, `src/agent_contract.ts` | Synchronized to v2.2.15 across all configuration files and client templates | `PASS` (verified 2026-11-01) |
+| **1; Dead Subprocess Removal** | `packages/kernel/src/platform_utils.ts` | `spawnPythonSync` and `spawnPython` removed; `detectPythonOrDefault` preserved; file loads cleanly with 0 errors | `PASS` (verified 2026-11-01) |
+| **2; Playwright Port Handling** | `apps/web/playwright.config.ts` | `reuseExistingServer: !process.env.CI` configured; prevents port 4173 collisions on local preview | `PASS` (verified 2026-11-01) |
+| **3; Stdout MCP Stream Protection** | `src/skill_manager.ts`, `packages/domain/src/migrate_helpers.ts` | Stray `console.log` redirected to stderr; JSON-RPC stdout stream protected from non-protocol pollution | `PASS` (verified 2026-11-01) |
+| **4; Numbered Slop Comments** | `ThemeSwitcher.svelte`, `lint.js`, `verify_provider_cache.js` | Numbered step comments cleaned; descriptive functional headers applied | `PASS` (verified 2026-11-01) |
+| **5; Docs Currency Verification** | `tests/test_docs_currency_and_ai_detector.ts` | Verified all documentation, local links, 49 canonical MCP tools, and compliance reports currency | `PASS` (verified 2026-11-01) |
+| **6; Default Password Preservation** | `packages/kernel/src/auth.ts` | `konohagakure` bootstrap passphrase preserved (base64 seed `a29ub2hhZ2FrdXJl`) | `PASS` (verified 2026-11-01) |
+| **7; Multi-Client Contract Parity** | `.agents/AGENTS.md`, `package.json`, `src/agent_contract.ts` | Synchronized to v2.2.15 across all configuration files and client templates | `PASS` (verified 2026-11-01) |
 
 
 ---
@@ -730,7 +730,7 @@ Authoritative verification matrix for the Konoha v2.2.16 Deep QA Pass: runtime p
 Authoritative verification matrix for the Konoha v2.2.18 LangGraph.js production activation, per-turn token budget governor, fault isolation with error edge routing, and multi-workflow state-machine guarantees.
 
 ### 30.1 Production Orchestration Architecture & Safety Invariants
-- **LangGraph.js Production Activation**: Bypassed legacy procedural execution on the asynchronous MCP route `sannin` via `_dispatchWorkflowGraphAsync()`. Gate choices and halted-turn resumptions arrive through `sannin` itself — the manifest exposes no separate gate tool.
+- **LangGraph.js Production Activation**: Bypassed legacy procedural execution on the asynchronous MCP route `sannin` via `_dispatchWorkflowGraphAsync()`. Gate choices and halted-turn resumptions arrive through `sannin` itself; the manifest exposes no separate gate tool.
 - **Fail-Closed Fallback Guard**: Uncaught exceptions or schema mismatches in LangGraph execution automatically log diagnostic errors and fallback to legacy procedural execution without crashing host MCP servers.
 - **Node-Level Fault Isolation**: Every node is guarded by `wrapGuardedNode()` connecting to the global `workflow` circuit breaker (`packages/kernel/src/circuit_breaker.ts`). Unhandled exceptions trip the breaker and route conditionally via `node_error` to `__end__`.
 - **Per-Turn Token Budget Governor**: Implemented strict per-turn execution semantics (`turnTokensUsed` resets to 0 at each agent turn; cumulative `tokensUsed` preserved for telemetry). Enforces allowed ceilings `{8192, 16384, 32768, 65536}` with upward clamping.
@@ -743,14 +743,14 @@ Authoritative verification matrix for the Konoha v2.2.18 LangGraph.js production
 
 | Verification Gate | Command / Target | Observed Result | Status |
 | :--- | :--- | :--- | :--- |
-| **1 — LangGraph Production Activation** | `tests/test_langgraph_v2217.ts` (Test 6) | `executeTool('sannin')` successfully runs LangGraph state machine with valid JSON output | `PASS` (verified 2026-11-01) |
-| **2 — Per-Turn Budget Normalization** | `tests/test_langgraph_v2217.ts` (Test 1) | Allowed ceilings `{8192, 16384, 32768, 65536}` enforced with upward clamping | `PASS` (verified 2026-11-01) |
-| **3 — Error Edge & Circuit Breaker Fault Isolation** | `tests/test_langgraph_v2217.ts` (Test 2) | Unhandled node failure caught by `node_guard`, routes to `node_error`, breaker trips | `PASS` (verified 2026-11-01) |
-| **4 — Document Phase Restoration** | `tests/test_langgraph_v2217.ts` (Test 3) | Tasks completion transitions to `document` phase, dispatches `@tokubetsu-jonin`, advances to review | `PASS` (verified 2026-11-01) |
-| **5 — Optional Gate 2 Auto-Signoff** | `tests/test_langgraph_v2217.ts` (Test 4) | `autoSignoff: true` bypasses interactive Gate 2 when confidence >= 98% and findings == 0 | `PASS` (verified 2026-11-01) |
-| **6 — Pentest Routing to Akatsuki** | `tests/test_langgraph_v2217.ts` (Test 5) | Security/pentest prompt classified as `intent: 'pentest'` and assigned to `@akatsuki` | `PASS` (verified 2026-11-01) |
-| **7 — Core LangGraph Suite** | `tests/test_langgraph_workflow.ts` | 8/8 tests passed (Checkpointer CRUD, Fast-Track, PLAN->BRIEF->TODO, Budget halt/resume, CB 7-cycle cap, HITL Gate 1, Zero-overlap threads, Sannin facade) | `PASS` (verified 2026-11-01) |
-| **8 — Procedural Workflow Regression** | `tests/test_workflow_gates.ts`, `test_workflow_loop.js` | All 21 gate and loop tests passed cleanly (100% backward compatibility) | `PASS` (verified 2026-11-01) |
+| **1; LangGraph Production Activation** | `tests/test_langgraph_v2217.ts` (Test 6) | `executeTool('sannin')` successfully runs LangGraph state machine with valid JSON output | `PASS` (verified 2026-11-01) |
+| **2; Per-Turn Budget Normalization** | `tests/test_langgraph_v2217.ts` (Test 1) | Allowed ceilings `{8192, 16384, 32768, 65536}` enforced with upward clamping | `PASS` (verified 2026-11-01) |
+| **3; Error Edge & Circuit Breaker Fault Isolation** | `tests/test_langgraph_v2217.ts` (Test 2) | Unhandled node failure caught by `node_guard`, routes to `node_error`, breaker trips | `PASS` (verified 2026-11-01) |
+| **4; Document Phase Restoration** | `tests/test_langgraph_v2217.ts` (Test 3) | Tasks completion transitions to `document` phase, dispatches `@tokubetsu-jonin`, advances to review | `PASS` (verified 2026-11-01) |
+| **5; Optional Gate 2 Auto-Signoff** | `tests/test_langgraph_v2217.ts` (Test 4) | `autoSignoff: true` bypasses interactive Gate 2 when confidence >= 98% and findings == 0 | `PASS` (verified 2026-11-01) |
+| **6; Pentest Routing to Akatsuki** | `tests/test_langgraph_v2217.ts` (Test 5) | Security/pentest prompt classified as `intent: 'pentest'` and assigned to `@akatsuki` | `PASS` (verified 2026-11-01) |
+| **7; Core LangGraph Suite** | `tests/test_langgraph_workflow.ts` | 8/8 tests passed (Checkpointer CRUD, Fast-Track, PLAN->BRIEF->TODO, Budget halt/resume, CB 7-cycle cap, HITL Gate 1, Zero-overlap threads, Sannin facade) | `PASS` (verified 2026-11-01) |
+| **8; Procedural Workflow Regression** | `tests/test_workflow_gates.ts`, `test_workflow_loop.js` | All 21 gate and loop tests passed cleanly (100% backward compatibility) | `PASS` (verified 2026-11-01) |
 
 
 ---
@@ -792,7 +792,7 @@ Authoritative verification matrix for the Konoha v2.2.18 turn-scoped token budge
 
 ## Section 32: Yamanaka 3D Runtime Dependency Linking, Live Staging Hot-Reload & 12-Hour Token Rotation (v2.2.23)
 
-> **Historical verification archive (recorded 2026-11-03 to 2026-11-09 across v2.2.18–v2.2.19 and carried into the v2.2.23 log).** Every row below is release-point evidence against those prior builds, not a live v2.2.28 check; see Section 46 and Section 43 row 13 for current v2.2.28 verification.
+> **Historical verification archive (recorded 2026-11-03 to 2026-11-09 across v2.2.18 to v2.2.19 and carried into the v2.2.23 log).** Every row below is release-point evidence against those prior builds, not a live v2.2.28 check; see Section 46 and Section 43 row 13 for current v2.2.28 verification.
 
 | # | Test Case / Feature | Verification Method | Expected Result | Status |
 |---|---|---|---|---|
@@ -820,19 +820,19 @@ Authoritative verification matrix for the Konoha v2.2.18 turn-scoped token budge
 | **22. Four-Level Quality Ladder** | `src/mcp/three_asset/quality_levels.ts` + `tests/test_quality_levels.ts` | `low` / `normal` / `high` / `ultra` (3,000 / 12,000 / 35,000 / 85,000 poly budgets) drive `scene_builder.resolveSegments` directly; deterministic fixture measures 7,448 → 29,150 → 85,690 → 155,904 triangles (20.9× low → ultra, strictly monotonic), and `generate3DAsset` exports 17,232 → 66,368 → 191,148 → 348,204 triangles (20.2× low → ultra) through the full GLB export path; legacy `draft` / `standard` / `medium` / `max` / `maximum` still resolve | `PASS` (16/16 assertions, verified 2026-11-04) |
 | **23. Quality Preset Validation** | `POST /api/v1/3d/generate` with `quality_preset` | A canonical level or legacy alias returns `202` with the resolved `quality_preset` + `target_polycount` forwarded into the Yamanaka graph; an unknown value returns `400` with `allowed_quality_levels` **before** any job id is issued | `PASS` (verified 2026-11-04) |
 | **24. Recent 3D Pagination & Lazy Load** | `GET /api/v1/3d/assets?limit=6&offset=…` + `apps/web/src/lib/features/studio3d/RecentAssetsCard.svelte` | Server-side `limit` / `offset` returns `{ assets, total, limit, offset }`; card renders at most 6 assets, exposes `Page n / N` computed from `total`, Prev/Next fetch a single page on demand, previews use `loading="lazy"`, and the card equalises height with the Generative Parameters card via `h-full` on both grid columns | `PASS` (build + unit verified 2026-11-04) |
-| **25. Quality Ladder Migration** | `src/mcp/three_asset/db_3d_schema.ts` → `applyQualityLadderMigration` (id `20261104_001_quality_level_ladder`) | The shipped `20261103_001_yamanaka_3d_canonical` DDL stays untouched (checksum guard); a legacy DB staged from the narrow `quality_preset` CHECK upgrades in place — `generation_jobs` / `assets` accept `low` / `normal` / `high` / `ultra` plus every legacy alias, existing `draft` rows survive, custom indexes and autoindexes are identical before and after, `PRAGMA foreign_key_check` returns 0 violations, `PRAGMA integrity_check` returns `ok`, a second boot is a no-op, and no staging tables are left behind | `PASS` (upgrade probe, verified 2026-11-04) |
+| **25. Quality Ladder Migration** | `src/mcp/three_asset/db_3d_schema.ts` → `applyQualityLadderMigration` (id `20261104_001_quality_level_ladder`) | The shipped `20261103_001_yamanaka_3d_canonical` DDL stays untouched (checksum guard); a legacy DB staged from the narrow `quality_preset` CHECK upgrades in place:`generation_jobs` / `assets` accept `low` / `normal` / `high` / `ultra` plus every legacy alias, existing `draft` rows survive, custom indexes and autoindexes are identical before and after, `PRAGMA foreign_key_check` returns 0 violations, `PRAGMA integrity_check` returns `ok`, a second boot is a no-op, and no staging tables are left behind | `PASS` (upgrade probe, verified 2026-11-04) |
 
 
 
-| **26 — Split Repair Budgets** | `routePreValidation` / `routePostValidation` in `src/workflow/yamanaka/graph.ts` | The DSL gate and the post-Blender gate each hold their own `MAX_YAMANAKA_REPAIR_ATTEMPTS` budget: exhausting `repairAttempts` still leaves `postRepairAttempts` routing `repair`, and only an exhausted post-gate counter routes `promote` | `PASS` (asserted in `tests/test_yamanaka_langgraph_pipeline.ts`, verified 2026-11-09) |
+| **26; Split Repair Budgets** | `routePreValidation` / `routePostValidation` in `src/workflow/yamanaka/graph.ts` | The DSL gate and the post-Blender gate each hold their own `MAX_YAMANAKA_REPAIR_ATTEMPTS` budget: exhausting `repairAttempts` still leaves `postRepairAttempts` routing `repair`, and only an exhausted post-gate counter routes `promote` | `PASS` (asserted in `tests/test_yamanaka_langgraph_pipeline.ts`, verified 2026-11-09) |
 | **27. Valid-Ordinal Re-Validation** | `nodeValidatePre` / `nodeValidatePost` → `validation_results` | Repeated passes record distinct `(job_id, validation_stage, attempt_number)` rows: three pre-gate passes store `pre_blender_base` 1/2/3, three post-gate passes store `post_blender_final` 1/2/3 even when `repairAttempts` is non-zero | `PASS` (DB probe, verified 2026-11-09) |
-| **28. Refine Fork Composition** | `nodeValidatePre` / `nodeRepair` / `nodeValidatePost` with `refineMode: true` | A fork validates and repairs without gaining filler parts or inheriting node rewrites (`4 → 4` nodes, `0` changed) — including the **passing** branch of the pre-gate, which previously returned `applyProfileWithoutPadding`'s output and re-normalised every node; the same spec generated from text still normalises and pads to the profile minimum (`4 → 6`) | `PASS` (DB probe + `tests/test_yamanaka_langgraph_pipeline.ts`, verified 2026-11-09) |
+| **28. Refine Fork Composition** | `nodeValidatePre` / `nodeRepair` / `nodeValidatePost` with `refineMode: true` | A fork validates and repairs without gaining filler parts or inheriting node rewrites (`4 → 4` nodes, `0` changed), including the **passing** branch of the pre-gate, which previously returned `applyProfileWithoutPadding`'s output and re-normalised every node; the same spec generated from text still normalises and pads to the profile minimum (`4 → 6`) | `PASS` (DB probe + `tests/test_yamanaka_langgraph_pipeline.ts`, verified 2026-11-09) |
 | **29. Built Spec Provenance** | `nodeBuildBaseMesh` → `generation_jobs.dsl_payload_json` | The persisted DSL is written from the spec the mesh was actually built from, after the GLB export validates, so a profile pass during repair cannot leave the asset record describing an unbuilt scene | `PASS` (source + DB probe, verified 2026-11-09) |
 | **30. Profile Vocabulary Migration** | `src/mcp/three_asset/profile_vocabulary_migration.ts` → `applyProfileVocabularyMigration` (id `20261109_001_profile_vocabulary`) | The shipped `20261103_001_yamanaka_3d_canonical` DDL stays untouched (checksum guard); the `profile` CHECK on `generation_jobs` / `assets` widens in place to accept `production_pbr` while retaining `enterprise_pbr`, existing rows including legacy `enterprise_pbr` survive the rebuild, custom indexes and triggers are restored, unknown profiles still fail the CHECK, `PRAGMA foreign_key_check` returns 0 violations, a second boot is a no-op and leaves no staging tables | `PASS` (`tests/test_profile_vocabulary_migration.ts`, 6 test cases, verified 2026-11-09) |
 
 
 
-## Section 33: Retired Legacy Blender 3D Pipeline (v2.2.23 — Replaced by Headless Forma 3D)
+## Section 33: Retired Legacy Blender 3D Pipeline (v2.2.23, Replaced by Headless Forma 3D)
 
 > [!NOTE]
 > **Retired**: Live Blender LTS / `dcc-mcp-blender` execution and `blender_live_worker.py` were replaced by headless **Forma 3D** (`nodeRefineForma`) and **Pure-Script 2D & 3D Creative Studio** (`zero Blender`). See Section 34 for surviving non-Blender checks and [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) for current 3D pipeline verification.
@@ -878,14 +878,14 @@ Authoritative verification matrix for the Konoha v2.2.18 turn-scoped token budge
   were not re-recorded in this pass; the reduced-motion and layout fixes are code-level and
   do not change what those clips depict structurally.
 
-## Section 35: Retired Legacy Blender Worker Rows (v2.2.23 — Remaining Non-Blender Checks Active)
+## Section 35: Retired Legacy Blender Worker Rows (v2.2.23, Remaining Non-Blender Checks Active)
 
 > [!NOTE]
 > **Retired**: Legacy Blender worker rows (`blender_live_worker.py`, `blender_worker_compute.py`) were retired when Blender was removed in favor of headless **Forma 3D**. Global-only client configs (`ensureGlobalGitExcludes`), doctor-only auto-setup, and upgrade tarball sync remain verified below.
 
 | # | Test Case / Feature | Verification Method | Expected Result | Status |
 |---|---|---|---|---|
-| **1. Legacy Blender worker rows (1–7)** | `RETIRED` | Superseded by headless Forma 3D + Pure-Script 2D/3D Studio (`nodeRefineForma`) | RETIRED |
+| **1. Legacy Blender worker rows (1 to 7)** | `RETIRED` | Superseded by headless Forma 3D + Pure-Script 2D/3D Studio (`nodeRefineForma`) | RETIRED |
 | **8. Global-Only Client Configs & Doctor-Only Auto-Setup** | `bin/cli.ts`, `src/omp_manager.ts`, `src/deploy_utils.ts` | `ensureAutoSetup()` runs only on `konoha doctor`; zero `.omp`, `.codex`, `.agents`, or `.gitignore` writes in project workspaces; `ensureGlobalGitExcludes` updates `~/.config/git/ignore` | `PASS` |
 | **9. Upgrade Cache Bypass & Runtime Sync** | `bin/commands/upgrade.ts` + `bin/lib/runtime_install.ts` | `getLatestVersion({ bypassCache: true })` unlinks `.version_cache.json`; `locateGlobalPackageRoot` syncs newly installed global package into `~/.konoha` without downgrading | `PASS` |
 
@@ -952,11 +952,11 @@ Comprehensive multi-client, cross-platform verification matrix across 8 supporte
 | **16. Dependency License & Copyleft Gate** | `tests/test_dependency_posture.ts` | Walks the populated `node_modules/.pnpm` store and fails on any copyleft-licensed package outside `COPYLEFT_ALLOWLIST` (`@img/sharp-` pinned to `LGPL-3.0-or-later`, `Apache-2.0 AND LGPL-3.0-or-later`, and the wasm32 `… AND MIT` form; `lightningcss` pinned to `MPL-2.0`), on an allowlist entry that matches nothing installed, on an allowlisted prefix declaring an unreviewed licence, on an allowlist entry `docs/SECURITY.md` no longer explains, or on non-redistributed copyleft SPDX tokens reappearing inside `NOTICE`; an SPDX expression passes when any `OR` branch is permissive (`jszip` `(MIT OR GPL-3.0-or-later)`, `pako` `(MIT AND Zlib)`). Packages are deduped by realpath, so the `@img` link inside `sharp`'s store entry is inspected once. Pins the sharp/libvips attribution that takes the Socket license score from 100 to 90 rather than asserting the server-computed number; the entry is the `@img/sharp-` prefix because the Windows binaries declare `Apache-2.0 AND LGPL-3.0-or-later` where the Linux ones declare `Apache-2.0` | `PASS` (every discovered copyleft package is documented in `docs/SECURITY.md` with `NOTICE` kept free of non-redistributed copyleft SPDX tokens; a planted `GPL-3.0-only` package fails the run; an unreviewed licence under an allowlisted prefix fails; a simulated `@img/sharp-win32-x64` store entry with its duplicate link passes) |
 | **17. Web UI Build Provenance Gate** | `tests/test_web_ui_build_provenance.ts` | `readBuildMeta` rejects missing, unreadable, and version-less metadata; `resolveWebBuildSource` skips a build with no `build-meta.json` even when `handler.js` exists, prefers a verified candidate, rejects a stale one by name, and returns `null` when every candidate is rejected; `_syncWebBuildOutput` never replaces a valid destination from an unverified or stale source, stamps the destination from the source metadata, verifies it after copying, and removes the destination it could not verify; `shouldBuildWebUiOnDemand` treats a copied `apps/web/package.json` as **not** provenance (the reported bug), rebuilds on `no-handler`/`provenance-*`/`stale`, and keeps a matching build | `PASS` (19 cases) |
 
-## Section 38: Cross-Platform CI Parity — macOS Canonicalization, Orphan Guard & Stale UI (v2.2.23)
+## Section 38: Cross-Platform CI Parity, macOS Canonicalization, Orphan Guard & Stale UI (v2.2.23)
 
-GitHub Actions run `43160159738` failed on five macOS legs and five Windows VM legs. Each failure was reproduced locally — a symlinked `HOME`/`TMPDIR` for the macOS path class, the dockur Windows guest for the rest — and fixed at its cause; no assertion was relaxed.
+GitHub Actions run `43160159738` failed on five macOS legs and five Windows VM legs. Each failure was reproduced locally; a symlinked `HOME`/`TMPDIR` for the macOS path class, the dockur Windows guest for the rest, and fixed at its cause; no assertion was relaxed.
 
-A later `windows-latest` leg then failed row 5's *precondition* — `AssertionError: T2 orphaned server is running` at `tests/test_mcp_orphan_guard.ts:123` — after T1 had already passed. Windows does not reparent children, so `process.ppid === 1` never becomes true there: the parent-death path that T2 exercises cannot exist on Windows, and the spawned server had already exited on stdin EOF. T2 is now POSIX-only, the suite prints why it skipped, and the Windows exit path stays the idle budget, proven behaviourally by T1 and at unit level by T5. POSIX-only check.
+A later `windows-latest` leg then failed row 5's *precondition*:`AssertionError: T2 orphaned server is running` at `tests/test_mcp_orphan_guard.ts:123`: after T1 had already passed. Windows does not reparent children, so `process.ppid === 1` never becomes true there: the parent-death path that T2 exercises cannot exist on Windows, and the spawned server had already exited on stdin EOF. T2 is now POSIX-only, the suite prints why it skipped, and the Windows exit path stays the idle budget, proven behaviourally by T1 and at unit level by T5. POSIX-only check.
 
 | # | Benchmark / Test Suite | Verification Method | Expected Result | Status |
 |---|---|---|---|---|
@@ -964,14 +964,14 @@ A later `windows-latest` leg then failed row 5's *precondition* — `AssertionEr
 | **2. macOS Canonicalization: project hash parity** | `tests/test_db_foreign_keys_and_fts.ts`, `tests/test_session_sandbox_isolation.ts` | Test expectations derive the project hash through `computeProjectHash` instead of a hand-rolled string; two distinct sandbox projects assert distinct hashes | `PASS` (verified 6/6) |
 | **3. Audit JSON output parsing** | `tests/test_dependency_audit.ts`, `scripts/lib/audit_json.ts` | `firstJsonValue` extracts the first balanced JSON value across 6 shapes (banner + trailing document, brace inside a string, escaped quote, nested object, truncated body, no JSON); a banner before the JSON does not hide advisories | `PASS` (verified 2026-11-19) |
 | **4. Blender `.dmg` on macOS (RETIRED in v2.2.31; historical log)** | `tests/test_yamanaka_compute_and_installer.ts`, `tests/test_doctor_surface.ts` | The `.dmg` branch reports `manual-install-required` before any download; `installAllTools` isolates components and pushes a returned `success: false` into `errors[]` as well as a thrown one; diagnostics starts no fetch | `PASS` (verified) |
-| **5. Orphan guard: stdio and daemon self-exit** | `tests/test_mcp_orphan_guard.ts` | T1: a stdio server whose stdin never closes exits on the idle budget. T2: a server orphaned by a dying parent (`ppid === 1`) exits on the parent-death poll — POSIX only, because Windows does not reparent, so T2 skips there and the idle budget is the Windows exit (T1/T5). T3/T4: a daemon exits when a newer live daemon takes `bridge.pid`, and at startup when another live daemon already owns it. T5: the idle budget fires with no activity | `PASS` (5/5 on Linux, 3.35 s) |
+| **5. Orphan guard: stdio and daemon self-exit** | `tests/test_mcp_orphan_guard.ts` | T1: a stdio server whose stdin never closes exits on the idle budget. T2: a server orphaned by a dying parent (`ppid === 1`) exits on the parent-death poll; POSIX only, because Windows does not reparent, so T2 skips there and the idle budget is the Windows exit (T1/T5). T3/T4: a daemon exits when a newer live daemon takes `bridge.pid`, and at startup when another live daemon already owns it. T5: the idle budget fires with no activity | `PASS` (5/5 on Linux, 3.35 s) |
 | **6. Web UI is manual-only and single-instance** | `tests/test_ui_manual_only.ts` | The `ui` dispatcher exposes only `start`/`build`; no module in the init, upgrade, install-lifecycle, runtime-bootstrap, or MCP-stdio path references autostart; a second `konoha ui start` on a live port exits non-zero with `already running`, and both OS service units invoke `ui start` | `PASS` (verified 29/29) |
 | **7. Full suite on merged tree** | `tests/run_all.ts` | Every discovered suite passes with 0 failed on the `ci/cross-platform` tree carrying parts A/B; the merged tree (with `origin/master`) is re-run through `scripts/sandbox.ts` before commit | `PASS` (pre-merge tree via `act`, 1360.7 s; merged tree via `pnpm test:sandbox`, every discovered suite, 0 failed, 2026-11-12) |
 | **8. Config centralization & provenance** | `tests/test_config_centralization.ts` | Every consumer reads through `getConfigValue`; `konoha config get` reports `value<TAB>[default|user]` and `--json` returns `{key, value, source}`; the 71-key surface matches `CONFIG_DEFAULTS` | `PASS` (31.1 s) |
-| **9. Container sandbox gate** | `tests/test_sandbox_guard.ts`, `tests/test_sandbox_runtime.ts` | The gate refuses to run without a reachable engine, keeps host working tree and `HOME` untouched, reuses named volumes, and never reports green when it did not execute. `test_sandbox_runtime` pins the argv for both engines — same image, mounts, env, and mode — with `--memory 4g` only on `container` (each of its instances is a 1 GiB VM, `KONOHA_SANDBOX_MEMORY` overrides), and rejects an unlisted runtime instead of guessing one | `PASS` (9.7 s; runtime plan verified on host) |
+| **9. Container sandbox gate** | `tests/test_sandbox_guard.ts`, `tests/test_sandbox_runtime.ts` | The gate refuses to run without a reachable engine, keeps host working tree and `HOME` untouched, reuses named volumes, and never reports green when it did not execute. `test_sandbox_runtime` pins the argv for both engines (same image, mounts, env, and mode) with `--memory 4g` only on `container` (each of its instances is a 1 GiB VM, `KONOHA_SANDBOX_MEMORY` overrides), and rejects an unlisted runtime instead of guessing one | `PASS` (9.7 s; runtime plan verified on host) |
 | **10. Re-init migration purge** | `tests/test_reinit_migration_purge.ts` | Re-running `konoha init` over an existing runtime runs the migration pass and removes the legacy cyber-pack rows and files | `PASS` (29.6 s) |
 | **11. Konoha-owned stale skill overwrite** | `tests/test_global_skill_sync_8_clients.ts` | A file recorded `created_by_konoha` with the whole resource owned and no user keys is replaced wholesale; a user-edited file is preserved; a three-way merge whose baseline sha no longer matches is refused | `PASS` (7.1 s) |
-| **12. Windows SQLite handle release** | `tests/test_e2e_install_upgrade_reinstall.ts`, `tests/test_{cursor,claude,commandcode,opencode}_attribution.ts`, `tests/test_clean_reinstall.ts` | Install/upgrade/reinstall and attribution paths delete their temp directories after the connection is closed; `cleanKonohaRuntimeDir` compares against `path.parse(target).root` instead of `/` | `PASS` (64.4 s, 6.7–11.4 s, 11.4 s) |
+| **12. Windows SQLite handle release** | `tests/test_e2e_install_upgrade_reinstall.ts`, `tests/test_{cursor,claude,commandcode,opencode}_attribution.ts`, `tests/test_clean_reinstall.ts` | Install/upgrade/reinstall and attribution paths delete their temp directories after the connection is closed; `cleanKonohaRuntimeDir` compares against `path.parse(target).root` instead of `/` | `PASS` (64.4 s, 6.7 to 11.4 s, 11.4 s) |
 | **13. SDLC triage payload budget** | `tests/test_sannin_router.ts`, `tests/test_web_sdlc_api.ts` | `runSannin` omits the duplicated `Flow`/`Task ID`/`Dir` header fields and keeps the website-scaffolding block to one line per build mode, so the payload stays inside the 3 KB contract | `PASS` (28.4 s, 38.7 s) |
 | **14. Playwright QA codify/run path** | `tests/test_qa_codify.ts`, `tests/test_qa_surface.ts` | Flow JSON compiles to a throwaway `.konoha-verify-*.spec.js`, runs once with the target project's Playwright, is deleted in `finally`, and a missing browser reports `qa_blocked` with `playwright-not-installed` | `PASS` (40.3 s; `test_qa_surface.ts` consolidates `e2e_run` 26.6 s and `tool_permissions` 27.0 s) |
 | **15. Windows leg: worktree list path spelling** | `tests/test_worktree_isolation.ts` | `git worktree list --porcelain` re-spells the path it recorded on win32 (the 8.3 `RUNNER~1` short name expands to the long profile path), so a byte comparison against the dispatched path fails on a registered worktree; both sides are now resolved with `fs.realpathSync.native` before the membership check, and the failure message prints what git actually listed | `PASS` (local) |
@@ -985,14 +985,14 @@ A gate used to arrive as prose, so every client printed a numbered list and the 
 | # | Benchmark / Test Suite | Verification Method | Expected Result | Status |
 |---|---|---|---|---|
 | **1. Every harness resolves to a control** | `tests/test_hitl_picker_binding.ts` | All 8 deployed clients resolve to a transport; OMP → `ask`, `Claude` → `AskUserQuestion`, Antigravity → `ask_question` + signed `picker.url` + OMP-style preview, the rest → `chat_choice` (numbered prompt in the conversation, no browser link); an unknown client falls back to `chat_choice` instead of guessing a tool name | `PASS` |
-| **2. Picker options equal the gate options** | `tests/test_hitl_picker_binding.ts` | OMP's `ask` call carries an HTML form containing every label `interactive_prompt.options` renders plus `name="choice"` and `name="refinement"`, and never a `questions` array — `ask` takes `{ html, i }`, so the wrong shape renders nothing; `Claude`'s `AskUserQuestion` header stays within its 12-character limit | `PASS` |
+| **2. Picker options equal the gate options** | `tests/test_hitl_picker_binding.ts` | OMP's `ask` call carries an HTML form containing every label `interactive_prompt.options` renders plus `name="choice"` and `name="refinement"`, and never a `questions` array:`ask` takes `{ html, i }`, so the wrong shape renders nothing; `Claude`'s `AskUserQuestion` header stays within its 12-character limit | `PASS` |
 | **3. Signed capability link, not the master token** | `tests/test_hitl_picker_binding.ts` | The picker URL carries `sig` (HMAC-SHA256 of the task dir keyed by the persisted session token) and never the token itself; a forged signature, a missing signature, and one gate's signature against another gate are all 403; the page is `Referrer-Policy: no-referrer` + `Cache-Control: no-store` | `PASS` |
 | **4. The page is a live form** | `tests/test_hitl_picker_binding.ts` | The served page is a `<form>` with one radio per option, a `#refinement` field for the free-text option, no external assets, no inline handlers, a parsing inline script, and hostile gate text HTML-escaped | `PASS` |
 | **5. A click resumes like a typed reply** | `tests/test_hitl_picker_binding.ts` | `POST /api/v1/hitl/verdict` with a valid signature returns `verdict: approve` and resumes through `runSannin`; a verdict with no choice is 400; a directory without `status.json` is refused | `PASS` |
 | **6. The suite refuses the host** | `tests/test_sandbox_guard.ts`, `tests/test_runner_isolation.ts` | `evaluateMaintenanceGuard` allows only `KONOHA_SANDBOX_CONTAINER=1` or `CI=true`; an empty env, an isolated `HOME`, and a container marker that loses to CI are each asserted; the refusal message names `pnpm test:sandbox` and the RTK-equivalence sentence | `PASS` |
 | **7. A real browser can drive the gate** | Chromium click-through inside the container sandbox (host `chromium_headless_shell-1248` bind-mounted with its shared-library closure) | The served page renders 3 option cards, `#refinement` is visible, an option is preselected, picking the custom option and typing a note submits, and the page reports `Verdict submitted: Input your own choice` with no page errors | `PASS` (`BROWSER_OK cards=3`) |
-| **8. RTK cannot bypass the guard** | `tests/run_all.ts` | The decision reads `process.env` before discovery, so `rtk node tests/run_all.ts` refuses identically — RTK rewrites argv and never reaches it | `PASS` (guard placed before seed/discovery) |
-| **9. Bindings are keyed by the canonical client names** | `tests/test_hitl_picker_binding.ts` | `claudecode` and `antigravity` are explicit keys, and `claude`, `claude-code`, `antigravity-cli`, `agy` are absent — a second spelling for one harness was how `Claude` silently downgraded to the web form | `PASS` |
+| **8. RTK cannot bypass the guard** | `tests/run_all.ts` | The decision reads `process.env` before discovery, so `rtk node tests/run_all.ts` refuses identically; RTK rewrites argv and never reaches it | `PASS` (guard placed before seed/discovery) |
+| **9. Bindings are keyed by the canonical client names** | `tests/test_hitl_picker_binding.ts` | `claudecode` and `antigravity` are explicit keys, and `claude`, `claude-code`, `antigravity-cli`, `agy` are absent; a second spelling for one harness was how `Claude` silently downgraded to the web form | `PASS` |
 | **10. The MCP process serves the URL it hands out** | `tests/test_hitl_picker_binding.ts` | `ensurePickerServer` binds a real port, bootstraps a session token when `konoha ui` never ran, renders a signed gate link as a 200 `<form>`, refuses an unsigned link with 403, and 404s any route beyond the two capability routes | `PASS` |
 
 ## Section 40: Native Code Intelligence Engine & Semble Retirement (v2.2.23)
@@ -1042,10 +1042,10 @@ Issue #13 replaced the external `semble` MCP server (Python, `uvx --from semble[
 ## Section 42: Headed Browser QA & Provenance-Aware Native Knowledge Brain (Issues #11 & #12)
 
 > [!NOTE]
-> **Current status — rows 1-8 below.** They record the implementation on `feat/live-browser-workspace-docs` (PR #24): headed QA runs on the host's own Playwright. Rows 5-7 cover Issue #12 and are unaffected by the browser work.
+> **Current status; rows 1-8 below.** They record the implementation on `feat/live-browser-workspace-docs` (PR #24): headed QA runs on the host's own Playwright. Rows 5-7 cover Issue #12 and are unaffected by the browser work.
 
 > [!WARNING]
-> **Historical record — not current status.** This section was written against PR #16 at commit `61e73b7f`, before that PR merged as `dff1dd68` on 2026-11-17T00:20:54Z. Its original note reported issues `#11`, `#12`, `#13` open with `closingIssuesReferences: []`, `reviewDecision: ""`, `ubuntu-latest` shard 7/8 failing on `browser` help currency, macOS and Windows unverified, and `Socket Security: Pull Request Alerts` failing on transitive dependencies of `@huggingface/transformers@4.3.2`. It is kept as history only: #12 and #13 closed on merge. `konoha browser`, the Docker browser workspace, and the `noVNC` viewer it names were removed on this branch, so none of it is a QA instruction and none of its `PASS` results validate the current implementation.
+> **Historical record, not current status.** This section was written against PR #16 at commit `61e73b7f`, before that PR merged as `dff1dd68` on 2026-11-17T00:20:54Z. Its original note reported issues `#11`, `#12`, `#13` open with `closingIssuesReferences: []`, `reviewDecision: ""`, `ubuntu-latest` shard 7/8 failing on `browser` help currency, macOS and Windows unverified, and `Socket Security: Pull Request Alerts` failing on transitive dependencies of `@huggingface/transformers@4.3.2`. It is kept as history only: #12 and #13 closed on merge. `konoha browser`, the Docker browser workspace, and the `noVNC` viewer it names were removed on this branch, so none of it is a QA instruction and none of its `PASS` results validate the current implementation.
 
 > [!IMPORTANT]
 > **Historical.** `agent-browser` appears in this file only in historical records. Rows that cite `agent-browser <version>` as the verification tool predate 2.2.23 and record what was run at the time. Headed QA now runs the project's own Playwright with a visible window on the host. The short-lived container workspace and its `noVNC` viewer were removed in 2.2.23: they added a Docker requirement and a version-skew preflight to reach the same Chromium the host already had, and `playwright_ui` / `:9323` never had a listener to expose. Rows that cite `agent-browser` elsewhere (Section 27 rows 4 and 19, and the Section 36 Web UI & SvelteKit App matrix row) are likewise pre-2.2.23 records.
@@ -1163,7 +1163,7 @@ Verification ledger for the `konoha upgrade --yes` fix on `feat/2.2.30` across `
 
 ## Section 49: Zero-Leakage Credential Vault (v2.2.33)
 
-Verification ledger for Phases 1–4 of the Zero-Leakage Credential Vault across primitives, kernel crypto/store, domain broker/policy, MCP (`vault_list`/`vault_run`), human-only CLI/TUI, Web UI `/vault`, local LXC container test, and Playwright E2E.
+Verification ledger for Phases 1 to 4 of the Zero-Leakage Credential Vault across primitives, kernel crypto/store, domain broker/policy, MCP (`vault_list`/`vault_run`), human-only CLI/TUI, Web UI `/vault`, local LXC container test, and Playwright E2E.
 
 | # | Test Case / Feature | Verification Method | Expected Result | Status |
 |---|---|---|---|---|

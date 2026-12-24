@@ -12,7 +12,7 @@ Browsing web applications using LLMs is expensive in token consumption. Re-runni
 - **Run with Playwright** via `qa_e2e_run`. Zero LLM browsing.
 
 > [!IMPORTANT]
-> **Prerequisite: Playwright in the target project.** Verify with `pnpm exec playwright --version` before step 1. Playwright is a hard requirement for QA only — it is already a runtime dependency of Konoha, so the core install never fails on it. The target project owns the version, the browser cache, and `PLAYWRIGHT_BROWSERS_PATH`; install browsers once with `pnpm exec playwright install chromium`.
+> **Prerequisite: Playwright in the target project.** Verify with `pnpm exec playwright --version` before step 1. Playwright is a hard requirement for QA only, because it is already a runtime dependency of Konoha and core install never fails on it. The target project owns the version, the browser cache, and `PLAYWRIGHT_BROWSERS_PATH`; install browsers once with `pnpm exec playwright install chromium`.
 >
 > When no Playwright project resolves above the output path, `qa_codify` returns `{ ok: false, error: 'qa_blocked', reason: 'playwright-not-installed', fix: 'pnpm exec playwright install chromium' }` and emits no spec. `qa_e2e_run` shells out to the same runner and shares the prerequisite. Record a blocked browser as **BLOCKED**, never as a pass.
 >
@@ -69,10 +69,10 @@ QA engineering in Konoha is an integrated discipline distributed across four spe
 
 | Agent | QA Engineering Specialization | Core Responsibilities & Verification Gates |
 |---|---|---|
-| **Anbu** (`@anbu`) | **Test Execution & Backend QA Lead** | - Owns end-to-end QA flow execution (`qa_e2e_run`, `qa_codify`).<br/>- Executes test suites (`pnpm test`, `tests/run_all.ts`) and remediation loops.<br/>- Manages Docker container sandboxes and backend regression checks.<br/>- Records deterministic test run IDs and evidence artifacts. |
-| **Jonin** (`@jonin`) | **Frontend, UI & Browser QA** | - Validates web application UI state, layout reflow, and accessibility.<br/>- Implements browser test fixtures and visual regression checks (`pnpm test:e2e`).<br/>- Enforces TypeScript frontend checks (`pnpm --dir apps/web run check`, `pnpm build:web`).<br/>- Repairs DOM, component styling, and client-side bugs flagged by QA runs. |
-| **Kage** (`@kage`) | **Architectural QA Gatekeeper** | - Enforces SDLC Gate 2 human/system sign-off and zero-error tolerance.<br/>- Verifies zero-AI-slop compliance (`konoha.anti_slop`, 100/100 score, $\ge 98\%$ confidence).<br/>- Audits multi-agent test coverage and rejects bypasses (`test.skip`, fake assertions).<br/>- Prevents architectural regressions across all subsystem boundaries. |
-| **Akatsuki** (`@akatsuki`) | **Security QA & Penetration Testing** | - Executes authorized red-team vulnerability assessments and attack-surface probes.<br/>- Scans for CVEs, outdated dependencies, and container escape vectors.<br/>- Audits credential safety (verifying zero secret exposure) and isolation boundaries.<br/>- Operates isolated Akatsuki lab containers (`docker`, `lxc`) for exploit validation. |
+| **Anbu** (`@anbu`) | **Test Execution & Backend QA Lead** | Owns `qa_e2e_run`, `qa_codify`, `pnpm test`, `tests/run_all.ts`, Docker sandboxes, backend regressions, and deterministic run IDs. |
+| **Jonin** (`@jonin`) | **Frontend, UI & Browser QA** | Validates UI state, layout reflow, accessibility, Playwright fixtures (`pnpm test:e2e`), and frontend typechecks (`pnpm --dir apps/web run check`, `pnpm build:web`), then fixes DOM, styling, and client-side defects surfaced during browser runs. |
+| **Kage** (`@kage`) | **Architectural QA Gatekeeper** | Enforces Gate 2 sign-off, zero-AI-slop (`konoha.anti_slop`, 100/100 score, $\ge 98\%$ confidence), and rejects `test.skip` or fake assertions. |
+| **Akatsuki** (`@akatsuki`) | **Security QA & Penetration Testing** | Runs authorized red-team probes, CVE and dependency scans, secret-leakage audits, and isolated `akatsuki-lab` container exploit checks. |
 
 ---
 
@@ -271,7 +271,7 @@ brew install rtk                                                      # macOS
 cargo install --git https://github.com/rtk-ai/rtk                     # Linux (needs a Rust toolchain)
 ```
 
-Measured on a 400-line noisy suite fixture (`tests/fixtures/rtk_exec_noisy.ts`): 29,513 B of raw stdout becomes 352 B through `rtk test`, and a fixture exiting 5 still exits 5. Note that the plain `rtk <cmd>` proxy does **not** shrink piped stdout — compression comes from the `test` and `err` subcommands, which is why the wrapper selects them explicitly instead of prefixing `rtk` blindly.
+Measured on a 400-line noisy suite fixture (`tests/fixtures/rtk_exec_noisy.ts`): 29,513 B of raw stdout becomes 352 B through `rtk test`, and a fixture exiting 5 still exits 5. Note that the plain `rtk <cmd>` proxy does **not** shrink piped stdout; compression comes from the `test` and `err` subcommands, which is why the wrapper selects them explicitly instead of prefixing `rtk` blindly.
 
 Isolation contract:
 
@@ -281,15 +281,15 @@ Three different things in this repo are called a sandbox. They do not nest, and 
 |---|---|---|---|
 | **Container gate** | `pnpm test:sandbox` → `docker/sandbox.Dockerfile` (or `KONOHA_SANDBOX_RUNTIME=container`) | The whole host from `pnpm lint` + `pnpm test` + fresh-install smoke: read-only `/src`, container `HOME`, pnpm store and Playwright cache in named volumes | Not the `apps/web` e2e specs, and not the QA tools |
 | **Runner + guard** | `tests/run_all.ts` env overrides, plus `assertSandbox()` from `tests/helpers/sandbox_guard.ts` | `HOME`/`USERPROFILE`/`KONOHA_DB_PATH` per suite, and refusal to run a mutating suite against the real `$HOME` | Not a container: it protects files, not the process or network |
-| **QA tool** | `qa_e2e_run` / `qa_codify` shelling out to the target project's `pnpm exec playwright` | Nothing but the auth file and the rate limiter — the project runs on the host as-is | Not the container gate; a project with no Playwright reports `qa_blocked` instead of being containerized |
+| **QA tool** | `qa_e2e_run` / `qa_codify` shelling out to the target project's `pnpm exec playwright` | Nothing but the auth file and the rate limiter; the project runs on the host as-is | Not the container gate; a project with no Playwright reports `qa_blocked` instead of being containerized |
 
 1. **Golden Seed & Snapshot Isolation (G-01)**:
-   - The runner initializes or reuses a seeded template environment (`$TMPDIR/konoha_golden_seed_*`, holding a pre-configured `konoha.db` and runtime files, built once with `init --yes` under a scratch `HOME`). A candidate seed is reused only when it is complete, its recorded version matches `package.json`, its source fingerprint matches the current `src/`/`bin/` tree, and its copied fingerprint still matches the seed itself — so a stale seed from a previous build is rebuilt instead of silently tested.
-   - Before launching each test suite, the runner creates a dedicated, ephemeral snapshot directory (`$TMPDIR/konoha_suite_*`) via `cp -a --reflink=auto --no-preserve=ownership`. The ownership flag matters inside containers, where the seed was written by a different uid and a preserved ownership would make the copy unwritable. Where no `cp` exists (Windows) the fallback is `fs.cpSync`, which would have to recreate the seed's `.konoha/node_modules` symlink — on Windows that needs Developer Mode or elevation, and when it fails the walk covers the whole dependency tree (~21k files) once per suite. That one path is excluded from the walk and rebuilt as a junction, which needs no privilege.
+   - The runner initializes or reuses a seeded template environment (`$TMPDIR/konoha_golden_seed_*`, holding a pre-configured `konoha.db` and runtime files, built once with `init --yes` under a scratch `HOME`). A candidate seed is reused only when it is complete, its recorded version matches `package.json`, its source fingerprint matches the current `src/`/`bin/` tree, and its copied fingerprint still matches the seed itself, so a stale seed from a previous build is rebuilt instead of silently tested.
+   - Before launching each test suite, the runner creates a dedicated, ephemeral snapshot directory (`$TMPDIR/konoha_suite_*`) via `cp -a --reflink=auto --no-preserve=ownership`. The ownership flag matters inside containers, where the seed was written by a different uid and a preserved ownership would make the copy unwritable. Where no `cp` exists (Windows) the fallback is `fs.cpSync`, which would have to recreate the seed's `.konoha/node_modules` symlink; on Windows that needs Developer Mode or elevation, and when it fails the walk covers the whole dependency tree (~21k files) once per suite. That one path is excluded from the walk and rebuilt as a junction, which needs no privilege.
    - The seed is warmed once before any suite is scheduled, so its build is never attributed to a suite's duration and never blocks the other workers mid-run. `KONOHA_SEED_DIR` names a seed explicitly (CI restores one from a cache and does not want a rebuild); when set it is the only candidate, so a cache miss cannot silently reuse an unrelated seed from `$TMPDIR`, and a non-empty directory that is not a seed is refused rather than deleted. `node tests/run_all.ts --seed-only` builds or validates the seed and exits without running suites.
    - Each suite process is executed with isolated environment overrides:
      - `HOME`: points to the ephemeral suite snapshot directory.
-     - `USERPROFILE`: the same directory. `os.homedir()` reads `USERPROFILE` on win32 and ignores `HOME`, so without it a suite that calls `os.homedir()` escapes the sandbox while the product reads `HOME` — the two then disagree mid-suite.
+     - `USERPROFILE`: the same directory. `os.homedir()` reads `USERPROFILE` on win32 and ignores `HOME`, so without it a suite that calls `os.homedir()` escapes the sandbox while the product reads `HOME`, causing the two to disagree mid-suite.
      - `KONOHA_DB_PATH`: points to `$HOME/.konoha/konoha.db`.
      - `PYTHONUSERBASE`: points to a read-only scratch directory under `/tmp`.
      - `KONOHA_TEST_SANDBOX`: set to `'1'`.
@@ -322,8 +322,8 @@ Headed QA uses the project's own Playwright and Chromium on the host. `qa_e2e_ru
 - **`CI=1` stays headless**: the headed flag is dropped, and `forbidOnly` in the Playwright config is enforced as usual.
 - **Frontend preview**: `packages/domain/src/workflow/jonin-builder/live_browser_monitor.ts` (`src/workflow/jonin-builder/live_browser_monitor.ts` shim) serves the built page, opens it in the system browser through `openSystemBrowser`, and runs the interactive checks with the project's Playwright. Under `CI=1` or `KONOHA_HEADLESS_TEST=1` it skips opening and stays headless.
 - **WebGL**: `verifyInteractiveExperienceWithPlaywright` launches Chromium with `--use-gl=angle --use-angle=swiftshader --enable-webgl --ignore-gpu-blocklist`, so a machine with no working GPU driver still passes the WebGL checks, only slower.
-- **Binding**: a dev server on `127.0.0.1` is enough — nothing leaves the machine. `--host 0.0.0.0` is only needed for external devices.
-- **Proof**: `tests/test_qa_surface.ts` runs `qa_e2e_run({ headed: true })` against a throwaway project and asserts the CDP `Browser.getVersion` product starts with `Chrome/` — a headless shell reports `HeadlessChrome/` — plus a click that updates the DOM. On Linux it starts `Xvfb`; macOS and Windows report `SKIP`, because headed Chromium needs a display.
+- **Binding**: a dev server on `127.0.0.1` is enough because nothing leaves the machine. `--host 0.0.0.0` is only needed for external devices.
+- **Proof**: `tests/test_qa_surface.ts` runs `qa_e2e_run({ headed: true })` against a throwaway project and asserts the CDP `Browser.getVersion` product starts with `Chrome/` (a headless shell reports `HeadlessChrome/`), plus a click that updates the DOM. On Linux it starts `Xvfb`; macOS and Windows report `SKIP`, because headed Chromium needs a display.
 
 ---
 
@@ -339,14 +339,14 @@ CLI flag:
 | Capability | Who sets it | How |
 |---|---|---|
 | Trace | **Konoha** | `--trace retain-on-failure` on every `qa_e2e_run`, `qa_codify` pre-verification and `verifyPlaywrightSpec` run (`PLAYWRIGHT_ARTIFACT_ARGS` in `src/workflow/qa-automation/qa_runner.ts`) |
-| Screenshot | project config | `use.screenshot: 'only-on-failure'` — `apps/web/playwright.config.ts` sets it |
+| Screenshot | project config | `use.screenshot: 'only-on-failure'` (`apps/web/playwright.config.ts` sets it) |
 | Video | project config | `use.video: 'retain-on-failure'` |
 | Viewport | project config | `use.viewport` or per-project `projects[].use.viewport` |
 | Accessibility tree | flow step | `locator().ariaSnapshot()`, scoped and `count()`-guarded |
 | Console + network | exploration script and trace | captured during discovery; replayed from the trace after a failure |
 | Assertions | flow file / spec | `expect` on locators, responses, console errors and accessibility snapshots |
 
-A run against a project with no `playwright.config.ts` still produces a trace on failure, and `qa_e2e_run` reports it as `trace` on the failing entry. Screenshot and video stay `null` — the report says so rather than faking a placeholder, and adding one `use:` block in the project's config enables them. Forcing screenshots or video from the CLI is impossible because Playwright accepts `--trace` only. Trace only.
+A run against a project with no `playwright.config.ts` still produces a trace on failure, and `qa_e2e_run` reports it as `trace` on the failing entry. Screenshot and video stay `null`. The report says so rather than faking a placeholder, and adding one `use:` block in the project's config enables them. Forcing screenshots or video from the CLI is impossible because Playwright accepts `--trace` only. Trace only.
 
 `tests/test_qa_surface.ts` locks this contract: no live code, skill or
 doc may name a browser CLI, and every run builder must carry the trace flag.

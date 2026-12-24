@@ -59,9 +59,9 @@ Treat scanner findings as triage inputs, never final truth:
    - **Container**: Distinguish OS base-layer packages actually loaded at runtime from unused build-stage tools.
    - **IaC**: Verify whether the template actually deploys to production and whether environment overlays tighten or loosen defaults.
 4. **Disposition explicitly**:
-   - `true_positive` — Verified defect requiring fix or risk acceptance with owner and deadline.
-   - `false_positive` — Disproven with concrete code/config/runtime proof (document why; prefer narrowly scoped suppression with expiry over global rule disables).
-   - `needs_verification` — Missing config, runtime evidence, or unreachable enrichment source; keep open.
+   - `true_positive`: Verified defect requiring a fix or signed risk acceptance with an owner and deadline.
+   - `false_positive`: Disproven with code, config, or runtime proof. Document why and prefer a narrow expiring suppression over disabling a rule globally.
+   - `needs_verification`: Open until missing config, runtime evidence, or unreachable enrichment data arrives.
 5. **Track coverage gaps**: Note unsupported languages, dynamically generated queries, minified bundles, binary blobs, or skipped directories.
 
 ## 5. Logging, Detection Engineering, SIEM & EDR Correlation
@@ -74,10 +74,10 @@ Evaluate whether defensive telemetry can actually detect and investigate abuse:
 - **Clock synchronization**: Confirm NTP/chrony sync across hosts so cross-service timelines align within seconds.
 
 ### Detection Engineering Quality Gate
-- Prefer **behavioral invariants** over brittle literal strings (for example, unexpected privilege escalation chain or impossible identity-to-role transition).
-- Document every detection rule with: hypothesis, required data sources, query logic, expected true-positive scenario, known benign noise sources, severity/response playbook, and blind spots.
-- Test detections with synthetic benign and malicious fixtures in isolated environments before enabling paging alerts.
-- Tune aggressively to suppress chronic false positives without silencing real failure signals; measure signal-to-noise periodically.
+- Build detections on **behavioral invariants**, such as an impossible identity-to-role transition, rather than brittle literal strings.
+- Every rule needs a clear written specification: hypothesis, required data sources, query logic, expected true-positive scenario, known benign noise sources, severity and response playbook, plus blind spots.
+- Test rules against benign and malicious fixtures in isolation before paging anyone.
+- Measure signal-to-noise regularly and trim chronic false positives without muting real failure signals.
 
 ### SIEM & EDR Correlation Patterns
 - Correlate identity events (SSO/API token mint) -> control-plane changes (IAM/workflow edits) -> execution events (process spawn/container exec) -> egress/data-access anomalies under one timeline key.
@@ -87,15 +87,15 @@ Evaluate whether defensive telemetry can actually detect and investigate abuse:
 
 Execute hunts as repeatable hypothesis-driven investigations:
 
-1. **Formulate hypothesis**: Ground in a relevant threat model, recent advisory, or ATT&CK technique applicable to the inventoried stack.
-2. **Select telemetry**: Identify exact log tables, retention window, and known sampling or coverage limits before querying.
-3. **Establish baseline**: Measure normal frequency, parent-child process trees, service-account call patterns, and egress destinations.
-4. **Pivot on anomalies**: Follow rare outliers across identity, host, network, and artifact lineages. Record exact queries and time windows so results reproduce.
+1. **Formulate hypothesis**: Start from a concrete threat model, advisory, or ATT&CK technique that actually matches the stack.
+2. **Select telemetry**: Check exact log tables, retention windows, and sampling limits before writing a single query.
+3. **Establish baseline**: Record normal rates, parent-child process trees, service-account calls, and expected egress hosts.
+4. **Pivot on anomalies**: Chase rare outliers across identity, host, network, and artifact records, saving exact queries and UTC time windows so another analyst can rerun them.
 5. **Conclude cleanly**:
-   - Confirmed threat -> transition immediately to Incident Triage (Section 7).
-   - Benign anomaly -> document baseline rationale so future hunts skip it.
-   - Insufficient telemetry -> file an observability gap instead of declaring the environment clean.
-6. **Operationalize**: Convert high-confidence recurring hunt queries into automated detections with runbooks.
+   - Confirmed threat: hand off straight to Incident Triage (Section 7).
+   - Benign anomaly: record why it is normal so future hunts do not waste time on it.
+   - Insufficient telemetry: file a logging gap. Never call a blind spot clean.
+6. **Operationalize**: Turn recurring high-confidence hunt queries into automated detections with runbooks.
 
 ## 7. Incident Triage, Containment & Response Evidence
 
@@ -121,29 +121,29 @@ Distinguish ephemeral indicators from durable adversary behavior (Pyramid of Pai
 | Behavioral TTPs | Abuse patterns mapped to MITRE ATT&CK tactic/technique | High | Durable detections, architecture hardening |
 
 For every ATT&CK mapping, specify:
-- **Tactic** (for example, Initial Access, Persistence, Privilege Escalation, Credential Access, Exfiltration).
-- **Technique / Sub-technique ID** only when verified against the observed event (never fabricate IDs from memory).
-- **Confidence** (`high` / `medium` / `low`) and exact supporting artifact.
+- **Tactic**: Initial Access, Persistence, Privilege Escalation, Credential Access, or Exfiltration.
+- **Technique ID**: Cite a technique or sub-technique ID only after verifying it directly against observed telemetry, never from memory.
+- **Confidence**: Mark `high`, `medium`, or `low` alongside the supporting artifact.
 
 ## 9. GitHub Actions & Agentic CI Supply-Chain Security
 
 Review CI/CD and AI-agent automation pipelines as privileged execution boundaries:
 
 ### GitHub Actions Hardening
-- **Pin third-party actions to full 40-char commit SHAs** (with version comment for readability), never mutable major tags (`@v4`) or branch names.
-- **Least-privilege `permissions:`**: Set `permissions: {}` or `contents: read` at workflow level; elevate only inside the specific job that needs it.
-- **Eliminate script injection**: Never interpolate untrusted event fields (`github.event.issue.title`, PR titles, branch names, commit messages) directly inside `run:` shell commands; pass via `env:` and quote properly.
-- **Restrict `pull_request_target` and `workflow_run`**: Never check out and execute untrusted fork code in a privileged token/secret context.
-- **Prefer OIDC federation** over long-lived static cloud keys; scope trust policies strictly by repo, branch, and environment.
-- **Protect artifacts & caches**: Treat cache entries and cross-job artifacts from untrusted triggers as poisoned inputs; verify checksums/provenance before deploy.
-- **Runner isolation**: Prefer ephemeral single-use runners for untrusted PRs; avoid persistent self-hosted runners on public repositories.
+- **Pin third-party actions to full 40-char commit SHAs**, never mutable tags like `@v4`.
+- **Least-privilege `permissions:`**: Default to `permissions: {}` or `contents: read` at workflow level and elevate only inside the specific job that actually requires write access.
+- **Eliminate script injection**: Pass untrusted event fields (`github.event.issue.title`, PR titles, branch names, commit messages) through `env:` with proper quoting instead of interpolating them into `run:` shell scripts.
+- **Restrict `pull_request_target` and `workflow_run`**: Never run untrusted fork code with deploy secrets.
+- **Prefer OIDC federation**: Scope trust policies tightly by repo, branch, and environment rather than storing long-lived static cloud keys.
+- **Protect caches and artifacts**: Verify checksums and provenance before deploying outputs from untrusted triggers.
+- **Runner isolation**: Use ephemeral runners for untrusted PRs. Avoid persistent self-hosted runners on public repos.
 
 ### Agentic CI & Tool-Execution Security
-- Treat all external issues, PR descriptions, fetched web pages, logs, and upstream skill diffs as **untrusted data**, never instructions.
-- Enforce **strict tool allowlists** and fail-closed approval gates (HITL) before secret access, network egress, shell mutation, or deployment steps.
-- Run Skill Guardian (`src/workflow/kage-reviewer/skill_guardian.ts`) on new or updated skills and hooks before registration.
-- Keep secrets outside agent context via brokered execution (`konoha.vault_run`), zero plaintext `.env*` reads, and exact-secret output scrubbing.
-- Record auditable action logs (tool name, scoped arguments, exit status, diff summary) while redacting credentials.
+- Treat external issues, PR text, scraped web pages, build logs, and upstream skill diffs strictly as untrusted input.
+- Enforce tool allowlists and fail-closed HITL approvals before touching secrets, opening outbound network connections, running shell mutations, or deploying.
+- Scan every new skill or hook with `src/workflow/kage-reviewer/skill_guardian.ts` first.
+- Keep credentials out of agent context via `konoha.vault_run` and exact-secret scrubbing.
+- Record tool name, scoped arguments, exit code, and diff summary without credentials.
 
 ## 10. Evidence Classification & Reporting Template
 

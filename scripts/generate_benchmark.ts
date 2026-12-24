@@ -264,7 +264,7 @@ function buildManagedBody() {
     '',
     '---',
     '',
-    '## Appendix — Superseded Historical Snapshot (v2.0.0 — 2026-08-04)',
+    '## Appendix: Superseded Historical Snapshot (v2.0.0, 2026-08-04)',
     '',
     '> *Historical Note*: the figures below are the original manual snapshot captured on 2026-08-04, before live measurement replaced it. These 99% / 98% ratios were byte-weighted retrieval corpus ratios (`bytes_saved / total_library_bytes`) from an older host snapshot, **not** provider-billed end-to-end token savings. They are kept as release history and are not regenerated.',
     '',
@@ -302,8 +302,8 @@ function validateBenchmarkContent(current: string) {
     '## 3. 🔍 Native Code Intelligence (Hybrid AST + FTS5 + Granite) Savings',
     '## 4. 🦀 RTK (Rust Token Killer) Empirical Savings',
     '## 5. ⚡ Real CPU & Memory Usage Telemetry',
-    '## 6D. 🎯 Konoha Goals & Problems Solved — Deterministic Benchmark & Honesty Ledger',
-    '## Appendix — Superseded Historical Snapshot',
+    '## 6D. 🎯 Konoha Goals & Problems Solved: Deterministic Benchmark & Honesty Ledger',
+    '## Appendix: Superseded Historical Snapshot',
     'Byte-Weighted Reduction',
     'cl100k_base'
   ];

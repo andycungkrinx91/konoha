@@ -46,7 +46,7 @@ Execute `node tests/test_skill_language_policy.ts` alongside `node tests/test_cl
 | `C4` | `Partial translation` | 0 | Stubbed Indonesian sections or dropped snippets, tokens, or warnings (must equal 0) |
 | `C5` | `Non-prose / language-neutral` | 213 | Code scripts, XSD schemas, JSON/YAML configs, CSV datasets, XML templates, compressed indices |
 | `C6` | `External / generated / vendored` | 198 | Upstream-pinned or third-party licensed skill files preserving original attribution (`NOTICE`) |
-| — | **Corpus Total** | **700** | Recursive file total across all packs, entrypoints, references, scripts, and assets |
+| Total | **Corpus Total** | **700** | Recursive file total across all packs, entrypoints, references, scripts, and assets |
 
 ## 6. Per-Pack Summary (17 Canonical Packs)
 

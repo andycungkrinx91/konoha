@@ -1,8 +1,10 @@
-# Issue #13 — Gate 1: Native Code Intelligence Engine (audit, design, approval packet)
+# Issue #13, Gate 1: Native Code Intelligence Engine (audit, design, approval packet)
 
-Status: **Gates 1–5 complete — implemented on the feature branch for v2.2.22.**
+Status: **Gates 1 to 5 complete** (implemented on the `v2.2.22` feature branch).
+
 Branch: `feature/issue-13-native-code-intelligence` · base `09faf82a` (v2.2.21, schema v5, 50 MCP tools) · targets schema v6 with 55 canonical MCP tools.
-Scope of this document: the Gate 1 audit and design, preserved as the record of what was measured before the change. Sections 1–13 describe the pre-change tree and keep their original line citations; Sections 10 and 14 carry the as-built notes.
+
+Scope: Gate 1 audit and design record from before the change. Sections 1 to 13 describe the pre-change tree and keep their original line citations; Sections 10 and 14 carry the as-built notes.
 
 ---
 
@@ -71,10 +73,10 @@ the retired Semble wrapper is **not** Semble-only because Aislop's `uvx` resolut
 Any design must satisfy all of the following. Each is enforced by a test or by a load-bearing code path.
 
 1. **Single `user_version` writer.** `setUserVersion(conn, CURRENT_SCHEMA_VERSION)` at `packages/kernel/src/db_schema.ts:566` is the only write. `tests/test_schema_migrations_and_lifecycle.ts:131-149` scans `src/` and `bin/` for any second `PRAGMA user_version = N` and fails.
-2. **`setupSchema` is not transactional.** It is `setupSchema(conn, backupDatabaseFn)` at `packages/kernel/src/db_schema.ts:123`; each legacy block is wrapped in its own `try/catch` that swallows non-fatal errors (e.g. `:539`, `:547`). `runTransactionalDatabaseMigration()` at `bin/lib/install_lifecycle.ts:55-62` merely *calls* `setupSchema(conn)` — it does not wrap it. Therefore a new migration must open its own `BEGIN IMMEDIATE` transaction and roll back on failure.
+2. **`setupSchema` is not transactional.** It is `setupSchema(conn, backupDatabaseFn)` at `packages/kernel/src/db_schema.ts:123`; each legacy block is wrapped in its own `try/catch` that swallows non-fatal errors (e.g. `:539`, `:547`). `runTransactionalDatabaseMigration()` at `bin/lib/install_lifecycle.ts:55-62` merely *calls* `setupSchema(conn)`; it does not wrap it. Therefore a new migration must open its own `BEGIN IMMEDIATE` transaction and roll back on failure.
 3. **Integrity verification is currently discarded.** `verifyIntegrity(conn)` is called at `packages/kernel/src/db_schema.ts:567` and its boolean return value is dropped.
 4. **Table counts are asserted.** `tests/test_schema_migrations_and_lifecycle.ts:162` asserts a fresh `setupSchema` produces exactly 32 base tables; `tests/test_schema_traceability.ts:23-24` pins `RAW_TABLE_COUNT = 32`, `DECLARED_TABLE_COUNT = 24` (24 declared + 8 FTS5 shadow tables; `_sqliteai_vector` and `sqlite_%` are excluded as extension-owned, per the comment at `:19-22`).
-5. **Every declared table must be documented.** `assertEveryTableIsDocumented()` at `tests/test_schema_traceability.ts:68-81` filters out `_fts_(data|idx|config|docsize|content)` shadows and requires every remaining fresh table name to appear in `docs/security/DATABASE-SCHEMA-AUDIT-2026-11-09.md`. That document's own counts are "Fresh: 33 user tables, 58 indexes, 31 named indexes, 6 triggers" (`docs/security/DATABASE-SCHEMA-AUDIT-2026-11-09.md:31-36`) — 33 because it counts `_sqliteai_vector`.
+5. **Every declared table must be documented.** `assertEveryTableIsDocumented()` at `tests/test_schema_traceability.ts:68-81` filters out `_fts_(data|idx|config|docsize|content)` shadows and requires every remaining fresh table name to appear in `docs/security/DATABASE-SCHEMA-AUDIT-2026-11-09.md`. That document's own counts are "Fresh: 33 user tables, 58 indexes, 31 named indexes, 6 triggers" (`docs/security/DATABASE-SCHEMA-AUDIT-2026-11-09.md:31-36`), 33 because it counts `_sqliteai_vector`.
 6. **FTS5 is capability-probed, not assumed.** `hasFts5Support(conn)` creates and drops a temp probe table (`packages/kernel/src/db_schema.ts:30-38`); the two existing virtual tables are only created when it returns true (`:375-431`).
 7. **External-content FTS5 pattern is fixed.** `skills_fts` uses `content=skills, content_rowid=rowid` with `ai`/`ad`/`au` triggers, the delete rows using the `'delete'` command form (`packages/kernel/src/db_schema.ts:378-403`). New tables must mirror this shape.
 8. **Tool registration is a triple that must move together.** `src/mcp_tool_manifest.json` (50 tools), `TOOL_HANDLERS` in `src/file_tools_router.ts:443`, and dispatch in `src/mcp/tool_dispatch.ts:475`. `tests/test_docs_currency_and_ai_detector.ts:140-145` asserts the manifest length is exactly 50 **and** that the manifest set equals the router set.
@@ -239,7 +241,7 @@ Rejections:
 | `tree-sitter` (native) | Needs `node-gyp` and per-OS/per-ABI prebuilds; would ship a compiled addon in a package that currently ships only JS; violates the no-automatic-install constraint; adds a build step to a 3-OS × 8-shard CI matrix |
 | `web-tree-sitter` | Avoids compilation but requires vendoring one `.wasm` grammar per supported language (multi-MB each) plus an async init before the first tool call, and the wasm itself must be produced from a grammar package |
 | `acorn` / `@babel/parser` / `typescript` | Not installed (F-09); adding one is a new runtime dependency and only covers JS/TS |
-| Regex-only | Cannot bound a symbol's extent, so `code_context` and `code_impact` would return wrong line ranges — the two tools whose value is precision |
+| Regex-only | Cannot bound a symbol's extent, so `code_context` and `code_impact` would return wrong line ranges (the two tools whose value is precision) |
 
 ### 8.2 Compatibility spike (executed on this host)
 
@@ -256,7 +258,7 @@ fts5-ok
 | FTS5 with `tokenize="unicode61 remove_diacritics 2"` | available |
 | Read + token-scan of the 12 largest `.js` files in the tree | 2.26 MB in 22.0 ms (≈103 MB/s) |
 
-The 12 largest `.js` files are all generated SvelteKit output under `apps/web/.svelte-kit/` and `apps/web/build/` (F-27) — evidence that the exclusion list is mandatory, not cosmetic. The 22 ms figure is an upper bound on read+scan throughput, not an extraction-accuracy measurement.
+The 12 largest `.js` files are all generated SvelteKit output under `apps/web/.svelte-kit/` and `apps/web/build/` (F-27), showing that the exclusion list is mandatory, not cosmetic. The 22 ms figure is an upper bound on read+scan throughput, not an extraction-accuracy measurement.
 
 Fixed decision rule: if `hasFts5Support()` is false on a host, `code_search` falls back to `LIKE '%token%'` over `code_chunks.body` and every response carries `degraded: true`; the design does not change. No parser decision remains open.
 
@@ -377,12 +379,12 @@ END;
 
 `_applyCodeIntelligenceMigration(conn, backupDatabaseFn)` in `packages/kernel/src/db_schema.ts`, called after the Yamanaka block and before the version write:
 
-1. `if (getCurrentUserVersion(conn) >= 6) return;` — idempotent entry.
-2. `_tryBackupBeforeMigration(conn, backupDatabaseFn);` — reuse the existing helper (`packages/kernel/src/db_schema.ts:50-57`); do not add a second backup path.
+1. `if (getCurrentUserVersion(conn) >= 6) return;` (idempotent entry).
+2. `_tryBackupBeforeMigration(conn, backupDatabaseFn);`: reuse the existing helper (`packages/kernel/src/db_schema.ts:50-57`); do not add a second backup path.
 3. `conn.exec('SAVEPOINT konoha_code_intel_v6')`; run §9.1 DDL, then §9.2 when FTS5 is supported; `RELEASE` the savepoint. On any throw: `ROLLBACK TO` then `RELEASE`, and rethrow with a `CODE_INTEL_MIGRATION_FAILED:` prefix. Never swallow. SAVEPOINT replaces the `BEGIN IMMEDIATE` this section originally specified because `setupSchema` may already hold a transaction; see §14.
 4. Post-commit assertions: `PRAGMA foreign_key_check` must return zero rows; `PRAGMA integrity_check` must return exactly `ok`. Failure throws.
 5. `setUserVersion(conn, 6)` remains the single writer at `packages/kernel/src/db_schema.ts:601`. The migration must not call it.
-6. `verifyIntegrity(conn)` at `:604` must have its boolean checked and throw on false — this fixes F-03 and is part of Gate 2, not an optional cleanup.
+6. `verifyIntegrity(conn)` at `:604` must have its boolean checked and throw on false; this fixes F-03 and is part of Gate 2, not an optional cleanup.
 
 ### 9.5 Count and documentation updates (all in the same commit)
 
@@ -396,7 +398,7 @@ END;
 | `docs/DATABASE-ERD.md` | add the `code_*` entities and their relations |
 | `packages/kernel/src/db_schema.ts:645-651` | `requiredTables` gains the 5 ordinary `code_*` tables; **do not** add `code_chunks_fts` |
 
-Arithmetic: 32 raw = 24 declared + 8 FTS5 shadows. Adding 5 ordinary tables + 1 virtual + 4 shadows = +10 → 42 raw, 24 + 6 = 30 declared. The audit document's 33 counts `_sqliteai_vector`, so it becomes 43. `schema_migrations` stays uncounted because it is still not created by `setupSchema` (F-28) — adding it here would break the fresh-table assertion for an unrelated reason.
+Arithmetic: 32 raw = 24 declared + 8 FTS5 shadows. Adding 5 ordinary tables + 1 virtual + 4 shadows = +10 → 42 raw, 24 + 6 = 30 declared. The audit document's 33 counts `_sqliteai_vector`, so it becomes 43. `schema_migrations` stays uncounted because it is still not created by `setupSchema` (F-28); adding it here would break the fresh-table assertion for an unrelated reason.
 
 ## 10. Search, Graph, and Genin Integration Design
 
@@ -405,7 +407,7 @@ Arithmetic: 32 raw = 24 declared + 8 FTS5 shadows. Adding 5 ordinary tables + 1 
 1. Reduce the query to terms: lowercase, split on `[^a-z0-9_]+`, drop single characters, keep the first 12. Nothing but `[a-z0-9_]` survives, so no FTS5 operator, quote, or parenthesis can be constructed from input.
 2. Build the MATCH expression: each term becomes `"term"*`; terms are ANDed. FTS5's default OR would rank a one-word match above a full-phrase match.
 3. `SELECT ... FROM code_chunks_fts JOIN code_chunks ON code_chunks.id = code_chunks_fts.rowid JOIN code_files ON code_files.id = code_chunks.file_id WHERE code_chunks_fts MATCH ?` with an optional `code_chunks.root_hash = ?` scope.
-4. Order by a definition flag, then `bm25(code_chunks_fts, 10.0, 4.0, 1.0)` ascending. The flag is `EXISTS (SELECT 1 FROM code_symbols WHERE file_id = code_chunks.file_id AND start_line = code_chunks.start_line AND lower(name) IN (...))` — bm25 alone ranks by term frequency, so a file that mentions an identifier forty times in comments would beat the file that defines it.
+4. Order by a definition flag, then `bm25(code_chunks_fts, 10.0, 4.0, 1.0)` ascending. The flag is `EXISTS (SELECT 1 FROM code_symbols WHERE file_id = code_chunks.file_id AND start_line = code_chunks.start_line AND lower(name) IN (...))`. Relying on bm25 alone ranks by term frequency, so a file that mentions an identifier forty times in comments would beat the file that defines it.
 5. Snippet: the stored chunk body, capped at 40 lines and 2000 characters per hit; at most 20 hits.
 
 An empty or punctuation-only query returns `total: 0` without touching the database.
@@ -429,7 +431,7 @@ All 7 tools are read-only with respect to the analyzed repository. `code_index` 
 - `GENIN_BLOCKED_MUTATION_TOOLS` at `src/mcp/tool_dispatch.ts:518-521` does not gain any `code_*` entry.
 - Genin's prompt mandate at `src/mcp/memory_subagent_runner.ts:151` and `:512` is unchanged.
 
-Lab isolation is structural, not a path check. `store.openConnection()` goes through `db.getConnection()`, which throws `LAB_DB_ISOLATION_VIOLATION` for any lab path, and the lab schema has no `code_*` tables at all — so there is nothing for the index to write into even if a lab path were reached. `tests/test_code_intel_indexing.ts` asserts both the throw and the absence of the tables before and after indexing.
+Lab isolation is structural, not a path check. `store.openConnection()` goes through `db.getConnection()`, which throws `LAB_DB_ISOLATION_VIOLATION` for any lab path, and the lab schema has no `code_*` tables at all, so there is nothing for the index to write into even if a lab path were reached. `tests/test_code_intel_indexing.ts` asserts both the throw and the absence of the tables before and after indexing.
 
 Indexing is not restricted to the working directory. A root is resolved with `path.resolve()` and walked read-only; refusing other checkouts would make the tool useless for the common case of indexing a sibling repository. The walker skips symlinks and never writes to the root.
 
@@ -453,7 +455,7 @@ Manifest went 50 → 57; `tests/test_docs_currency_and_ai_detector.ts` asserts t
 
 | Control | Rule |
 |---|---|
-| Language allowlist | Only extensions in `LANG_BY_EXT` (`src/code_intel/parser.ts`) are read: JS/TS, Python, Go, Rust, Java, C#, Kotlin, Swift, C/C++, Ruby, PHP, shell, SQL, Markdown. Anything else — YAML, JSON, INI, binaries — is never opened |
+| Language allowlist | Only extensions in `LANG_BY_EXT` (`src/code_intel/parser.ts`) are read: JS/TS, Python, Go, Rust, Java, C#, Kotlin, Swift, C/C++, Ruby, PHP, shell, SQL, Markdown. Anything else (YAML, JSON, INI, binaries) is never opened |
 | Lab exclusion | Structural. `store.openConnection()` goes through `db.getConnection()`, which throws `LAB_DB_ISOLATION_VIOLATION` for any lab path; the lab schema has no `code_*` tables. The index lives only in the main DB (`KONOHA_DB_PATH` honored) |
 | No execution of indexed code | No `spawn` anywhere in `src/code_intel/`. Repository access is `fs.readFileSync` / `fs.readdirSync` only, so no repo file, script, or hook can run |
 | No writes into the repo | The only write targets are the Konoha DB and its pre-migration backup. `tests/test_code_intel_tools.ts` snapshots a fixture repository before and after indexing and asserts byte equality |
@@ -469,9 +471,9 @@ Manifest went 50 → 57; `tests/test_docs_currency_and_ai_detector.ts` asserts t
 
 ### 12.1 Defects
 
-**D-1 — `SOUL.md` overwrite.** `syncSoulAcrossClients()` (`src/deploy_utils.ts:367-390`) builds 10 targets (`~/.agents`, `~/.gemini`, `~/.cursor`, `~/.claude`, `~/.commandcode`, `~/.codex`, `~/.config/opencode`, `~/.opencode`, `~/.pi`, `~/.omp`) and writes each through `_copySingleSoulTarget` → `copyIfDifferent` (`:155-175`, `:359-365`). `copyIfDifferent` overwrites whenever the bytes differ, with no backup, no ownership marker, and no conflict reporting; it returns a count, so a skipped or conflicted target cannot even be expressed. Any hand-edited `SOUL.md` is destroyed by the next `konoha init`.
+**D-1: `SOUL.md` overwrite.** `syncSoulAcrossClients()` (`src/deploy_utils.ts:367-390`) builds 10 targets (`~/.agents`, `~/.gemini`, `~/.cursor`, `~/.claude`, `~/.commandcode`, `~/.codex`, `~/.config/opencode`, `~/.opencode`, `~/.pi`, `~/.omp`) and writes each through `_copySingleSoulTarget` → `copyIfDifferent` (`:155-175`, `:359-365`). `copyIfDifferent` overwrites whenever the bytes differ, with no backup, no ownership marker, and no conflict reporting; it returns a count, so a skipped or conflicted target cannot even be expressed. Any hand-edited `SOUL.md` is destroyed by the next `konoha init`.
 
-**D-2 — `~/.claude/agents/*.md` overwrite and deletion.** `_deployClaudeCodeAgents()` (`src/mcp_clients/claude_code.ts:460-471`) calls `fs.writeFileSync(targetPath, mdContent)` for every agent, and then `_cleanMcpAgentFiles()` (`:449-458`) unlinks every `mcp_*.md` in that directory. There is no ownership check on either operation.
+**D-2: `~/.claude/agents/*.md` overwrite and deletion.** `_deployClaudeCodeAgents()` (`src/mcp_clients/claude_code.ts:460-471`) calls `fs.writeFileSync(targetPath, mdContent)` for every agent, and then `_cleanMcpAgentFiles()` (`:449-458`) unlinks every `mcp_*.md` in that directory. There is no ownership check on either operation.
 
 ### 12.2 Fix design (as shipped)
 
@@ -495,7 +497,7 @@ Return shape changed from a number to `{ updated, appended, skipped, conflicts }
 
 Both fixes shipped in Gate 2, before any re-deploy, because they are the only thing standing between a user's customized files and deletion.
 
-## 13. Implementation Roadmap (Gates 2–6) and Verification Plan
+## 13. Implementation Roadmap (Gates 2 to 6) and Verification Plan
 
 ### 13.1 Gates
 
@@ -532,19 +534,19 @@ Both fixes shipped in Gate 2, before any re-deploy, because they are the only th
 
 ## 14. Recommendation
 
-**Gates 2–5 are implemented and verified; the whole change is committed for v2.2.22 and not yet published.**
+**Gates 2 to 5 are implemented and verified; the whole change is committed for v2.2.22 and not yet published.**
 
 What shipped, against the three non-negotiables:
 
 1. **Schema v6 lands with backup, a `SAVEPOINT` transaction, rollback-and-rethrow on failure, `PRAGMA foreign_key_check` returning zero rows, and an enforced `PRAGMA integrity_check`.** `SAVEPOINT` replaced the planned `BEGIN IMMEDIATE`: `setupSchema` is called from several entry points and at least one may already hold a transaction, and a savepoint nests where a second `BEGIN` fails. `setupSchema` is still not transactional overall (F-04, F-24), so the migration supplies the guarantees the surrounding code does not, and `verifyIntegrity` is now a hard gate rather than a discarded result (F-03).
-2. **Semble is retired.** Gate 5 deleted the retired Semble wrapper outright and moved Aislop's `uvx` resolution into `packages/kernel/src/uvx_runtime.ts`, which exports only `AISLOP_PACKAGE` and `resolveUvxExecutablePath` (F-18 named 9 importers; all were repointed). Producer registrations are gone from every client manager and both prompt-policy builders. The cleanup entries that strip a stale `semble` server from an existing user config are deliberately retained, so upgrading from an older Konoha still purges it — `tests/test_fresh_install_mcp.ts` and `tests/test_mcp_surface.ts` pin both halves.
+2. **Semble is retired.** Gate 5 deleted the retired Semble wrapper outright and moved Aislop's `uvx` resolution into `packages/kernel/src/uvx_runtime.ts`, which exports only `AISLOP_PACKAGE` and `resolveUvxExecutablePath` (F-18 named 9 importers; all were repointed). Producer registrations are gone from every client manager and both prompt-policy builders. The cleanup entries that strip a stale `semble` server from an existing user config are deliberately retained, so upgrading from an older Konoha still purges it; `tests/test_fresh_install_mcp.ts` and `tests/test_mcp_surface.ts` pin both halves.
 3. **No new runtime dependency.** The parser is pure JS. Nothing in `src/code_intel/` spawns a process or writes to an analyzed repository, and `tests/test_code_intel_indexing.ts` asserts both by scanning the module directory.
 
 Two deployment-safety defects (D-1, D-2) were pre-existing and independent of Issue #13; they were fixed first in Gate 2 because the same `konoha init` path that re-deploys after this change is the one that destroyed user files.
 
 ### 14.1 Post-Gate-5 Evolution (`v2.2.22` -> `v2.2.26` As-Built State)
 
-Following the initial Gate 5 baseline, native code intelligence and vector caching evolved through `v2.2.26` as follows (`packages/kernel/src/db_schema.ts` is now at `CURRENT_SCHEMA_VERSION = 11` with `53` base / `37` declared tables and `58` canonical MCP tools; historical sections 1–13 summarize the Gate 1–5 design using current `.ts` paths):
+Following the initial Gate 5 baseline, native code intelligence and vector caching evolved through `v2.2.26` as follows (`packages/kernel/src/db_schema.ts` is now at `CURRENT_SCHEMA_VERSION = 11` with `53` base / `37` declared tables and `58` canonical MCP tools; historical sections 1 to 13 summarize the Gate 1 to 5 design using current `.ts` paths):
 
 1. **Schema `v7` & 8 `code_*` Tools (`56` canonical / `58` manifest):** `packages/kernel/src/db_schema.ts` (`CURRENT_SCHEMA_VERSION = 7`) added `code_edges` for cross-file import/call graph edges (43 base tables / 31 declared tables total), and `code_related` joined the active roster alongside `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_status`, and `code_remove`.
 2. **Tree-sitter WASM + Native Hugging Face Caching (`D-02` Revised):** `src/code_intel/parser_wasm.ts` parses supported languages with `web-tree-sitter` WASM grammars bundled under `assets/grammars/`, and `@huggingface/transformers` runs genuine inference for Granite 97M embeddings and MiniLM L-6 reranking using Transformers.js's native `FileCache` (`HF_HOME` respected; no custom Konoha model downloader or cache directory).

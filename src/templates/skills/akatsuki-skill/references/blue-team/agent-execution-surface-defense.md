@@ -35,9 +35,9 @@ Autonomous security agents routinely span eight execution and data-egress bounda
 - Run a negative egress check before approving any staging runner.
 
 ### MCP, LLM & Artifact Hygiene
-- Check every MCP server manifest for missing `allowed_tools` filters or unreviewed mutative tools prior to session start.
-- Wrap untrusted target responses inside per-session nonce delimiters, and validate tool arguments deterministically outside the LLM loop.
-- Hash saved artifacts (SQLite memory stores, JSON/SARIF exports, traces) with SHA-256 for chain of custody, then purge scratch artifacts immediately after verified handoff.
+- Audit every MCP server manifest for missing `allowed_tools` filters before opening a session.
+- Wrap untrusted target responses in per-session nonce delimiters and validate all tool arguments outside the model loop, so prompt injection cannot mutate tool inputs or widen scope.
+- Hash saved traces and SQLite stores with SHA-256, then purge scratch artifacts right after handoff.
 
 ## 3. Operational Budgets & Noise Governors
 
@@ -48,7 +48,7 @@ Unlimited agent loops (`token_budget = 0` or unbounded worker counts) convert au
 | **Token & Cost Ceiling** | Hard non-zero per-run token and USD cap (never `0` / unlimited) | Prevents runaway loops and unexpected LLM billing |
 | **Turn / Step Cap** | Bounded maximum planner/executor turns per task lease | Stops infinite retry or hallucination cycles |
 | **Wall-Clock Timeout** | Fixed run expiration aligned to approved RoE window | Prevents orphaned overnight runs after allowlist expiry |
-| **Worker Concurrency** | Low bounded worker count (for example `1–3` in staging) | Avoids exhausting target DB pools, PHP-FPM, or Node event loops |
+| **Worker Concurrency** | Low bounded worker count (for example `1` to `3` in staging) | Avoids exhausting target DB pools, PHP-FPM, or Node event loops |
 | **Rate & Backoff Governor** | Strict RPS cap + exponential backoff on `429`/`503` responses | Preserves target availability and clean telemetry |
 | **404 / Error-Storm Circuit Breaker** | Hard stop threshold on consecutive `404`/`5xx` bursts (for example `<= 400` in window) | Halts misdirected fuzzing or broken auth sessions early |
 | **Disk & Artifact Quota** | Bounded volume/tmpfs size for logs, HARs, and SQLite traces | Prevents disk-exhaustion outages on runner hosts |
@@ -83,18 +83,18 @@ Every agent execution surface must emit structured, redacted audit events so Blu
 
 Halt an authorized assessment or escalate immediately to incident triage whenever any of these fail-closed triggers fires:
 
-1. **Out-of-Scope Target or Egress Attempt**: Any DNS lookup, HTTP request, or socket connection targeting an unapproved host, production domain, or blocked CIDR (`169.254.169.254`, RFC1918 outside scope, CGNAT, NAT64).
-2. **Proxy-Bypass Detection**: Direct outbound traffic observed from a sandbox container, browser scraper, or telemetry exporter bypassing the enforced egress proxy.
-3. **Secret or PII Exposure**: Plaintext `.env*` values, real credentials, or production PII detected in LLM prompts, MCP arguments, local SQLite traces, or third-party telemetry.
-4. **Unexpected Production Mutation**: Any write, user creation, schema change, or account lockout observed outside the designated disposable staging environment.
-5. **Suspected Prompt-Injection Hijacking**: Untrusted target HTTP responses, scraped pages, or repository files attempting to trigger mutative MCP tools, alter scope, or exfiltrate data.
-6. **Budget or Error-Storm Breach**: Token, turn, wall-clock, or `404`/`5xx` storm ceilings reached without operator extension.
+1. **Out-of-Scope Target or Egress**: Stop immediately on any DNS lookup, HTTP call, or raw socket hitting an unapproved host, production domain, or blocked CIDR (`169.254.169.254`, out-of-scope RFC1918, CGNAT, NAT64).
+2. **Proxy Bypass**: Direct outbound connections escaping the enforced egress proxy.
+3. **Secret or PII Leak**: Plaintext `.env*` entries, live keys, or customer PII showing up in LLM prompts, MCP arguments, local traces, or third-party telemetry.
+4. **Production Mutation**: Any unexpected write, account creation, schema change, or lockout outside disposable staging.
+5. **Prompt-Injection Hijacking**: Untrusted target HTTP responses, scraped web pages, or repository files attempting to invoke mutative MCP tools, alter authorized scope, or trigger exfiltration.
+6. **Budget or Error-Storm Breach**: Token, turn, wall-clock, or `404`/`5xx` ceilings hit without an approved extension.
 
 **Escalation Handoff**: Preserve volatile logs, container digests, and artifact SHA-256 hashes; notify the RoE owner; apply only operator-approved containment with rollback steps; record all findings using the five-bucket epistemic rubric in `akatsuki-skill/blue-team/autonomous-pentester-defense`.
 
 ## 6. Cross-References
 
-- `akatsuki-skill/blue-team/autonomous-pentester-defense` — Five-project verified provenance matrix, 5-bucket epistemic triage, multi-signal behavioral detections, and authorized staging readiness.
-- `akatsuki-skill/blue-team/config-hardening` — Prioritized application/API resilience, SSRF/egress, GraphQL, rate-limiting, and runtime least-privilege hardening.
-- `akatsuki-skill/blue-team/blue-team-operations` — General posture review, SIEM/EDR correlation, threat hunting, and agentic CI supply-chain checks.
-- `akatsuki-skill/blue-team/secret-leakage-audit` — Secret redaction and Crypto Vault perimeter verification (cryptographic/TLS/Vault implementation changes belong to **Issue #90**).
+- `akatsuki-skill/blue-team/autonomous-pentester-defense`: Five-project provenance matrix, five-bucket epistemic triage, and staging readiness.
+- `akatsuki-skill/blue-team/config-hardening`: API, GraphQL, SSRF, and container hardening.
+- `akatsuki-skill/blue-team/blue-team-operations`: SIEM/EDR correlation, threat hunting, and CI supply-chain checks across agentic workflows.
+- `akatsuki-skill/blue-team/secret-leakage-audit`: Secret redaction and Crypto Vault checks (cryptographic, TLS, token-signing, and post-quantum work stays tracked under **Issue #90**).

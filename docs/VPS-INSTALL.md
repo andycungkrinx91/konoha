@@ -19,12 +19,12 @@ Run the preflight before installing:
 konoha doctor --vps
 ```
 
-Every row prints `PASS` or `FAIL`. Any `FAIL` exits non-zero — fix it before
+Every row prints `PASS` or `FAIL`. Any `FAIL` exits non-zero; fix it before
 installing.
 
 ## Install
 
-Persistent global install (recommended — `ONNXRUNTIME_NODE_INSTALL=skip` only suppresses install-time CUDA NuGet downloads and does not disable runtime ONNX Execution Provider discovery + CPU fallback):
+Persistent global install (recommended; `ONNXRUNTIME_NODE_INSTALL=skip` only suppresses install-time CUDA NuGet downloads and does not disable runtime ONNX Execution Provider discovery + CPU fallback):
 
 ```bash
 ONNXRUNTIME_NODE_INSTALL=skip npm i -g konoha-mcp@latest

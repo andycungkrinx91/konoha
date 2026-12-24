@@ -8,7 +8,7 @@
 
 ### Cross-Platform Notes
 
-Status: **Linux x64 and Windows 11 x64 (local `dockur/windows` VM) verified.** `.github/workflows/cross-platform.yml` runs install, lint, full suite (`windows-latest`: 20 shards, `ubuntu-latest`: 10 shards, `macos-latest`: 5 shards — tuned for GitHub Free's 20 total / 5 macOS concurrency caps), and fresh-install smoke across `ubuntu-latest`, `windows-latest`, and `macos-latest`. Locally, all 3 platforms have a reproducible verification path: Linux (`pnpm test:sandbox` Debian + `pnpm ci:act` / `pnpm ci:act:shard` Ubuntu), Windows (`docker/windows-vm/oem/run-ci.cmd` / `retest.cmd` via `scripts/windows-ci.ps1`), and macOS (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox`, with host-native `/private/var` / APFS / `.dmg` semantics covered by `macos-latest` or the symlinked-`HOME` proxy in `docs/CI.md`).
+Status: **Linux x64 and Windows 11 x64 (local `dockur/windows` VM) verified.** `.github/workflows/cross-platform.yml` runs install, lint, full suite (`windows-latest`: 20 shards, `ubuntu-latest`: 10 shards, `macos-latest`: 5 shards, tuned for GitHub Free's 20 total / 5 macOS concurrency caps), and fresh-install smoke across `ubuntu-latest`, `windows-latest`, and `macos-latest`. Locally, all 3 platforms have a reproducible verification path: Linux (`pnpm test:sandbox` Debian + `pnpm ci:act` / `pnpm ci:act:shard` Ubuntu), Windows (`docker/windows-vm/oem/run-ci.cmd` / `retest.cmd` via `scripts/windows-ci.ps1`), and macOS (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox`, with host-native `/private/var` / APFS / `.dmg` semantics covered by `macos-latest` or the symlinked-`HOME` proxy in `docs/CI.md`).
 
 | OS | Node.js 24+ Install | Notes |
 |----|-----------------|-------|
@@ -28,7 +28,7 @@ Status: **Linux x64 and Windows 11 x64 (local `dockur/windows` VM) verified.** `
 > ```
 > Then verify with `which konoha` (Linux/macOS) or `where konoha` (Windows).
 
-### RTK (Rust Token Killer) — Token-Optimized Shell
+### RTK (Rust Token Killer): Token-Optimized Shell
 
 If `rtk` is installed (`cargo install --git https://github.com/rtk-ai/rtk`), Konoha auto-deploys RTK rules to `~/.gemini/antigravity-cli/rules/rtk.md` during init. This instructs agents to use `rtk <command>` for shell operations, reducing token usage by up to 90% on common commands.
 
@@ -61,7 +61,7 @@ node bin/cli.ts init --client=commandcode
 node bin/cli.ts init --client=all
 ```
 
-### Installation Modes — Pick Exactly One
+### Installation Modes: Pick Exactly One
 
 Konoha has three distinct modes. They are not interchangeable, and no mode performs another's work.
 
@@ -72,9 +72,9 @@ Konoha has three distinct modes. They are not interchangeable, and no mode perfo
 | **In-place upgrade** | `konoha upgrade` | Enforces `ONNXRUNTIME_NODE_INSTALL=skip` (no install-time GPU provider downloads), reinstalls via the owning package manager (`npm`/`pnpm`/`yarn`) with 1800 s fetch timeout and single-stream concurrency, then runs the runtime lifecycle with runtime-only ONNX EP auto-selection and CPU fallback. |
 | **Ephemeral execution** | `npm exec --yes --package=konoha-mcp@latest -- konoha --version` (or `pnpm dlx konoha-mcp`) | Runs one command from the registry. No persistent global install, no install-script side effects. |
 
-`npx i -g konoha-mcp` is **not valid syntax** — `i` is not an `npx` flag. Use one of the forms above.
+`npx i -g konoha-mcp` is **not valid syntax** because `i` is not an `npx` flag. Use one of the forms above.
 
-> **Downstream lockfile override note (Option A, `feat/v2.2.41`):** `konoha-mcp`'s root `package.json#overrides` holds a single entry (`"globalthis": "npm:@socketregistry/globalthis@1.0.9"`, matching `pnpm-workspace.yaml#overrides`). Both `npm` and `pnpm` ignore `overrides` inside installed dependency manifests for downstream consumers, so Option A applies only to `konoha-mcp`'s own root resolution. Downstream app authors scanning their own lockfile can optionally add `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` to their root `package.json#overrides` or `pnpm-workspace.yaml#overrides`.
+> **Downstream lockfile override note (Option A, `feat/v2.2.41`):** `konoha-mcp`'s root `package.json#overrides` holds one entry: `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` (matching `pnpm-workspace.yaml#overrides`). Both `npm` and `pnpm` ignore dependency-level `overrides` for consumers. If your own application scans its lockfile and wants the exact same override, add `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` directly to your root `package.json#overrides` or `pnpm-workspace.yaml#overrides`.
 
 ### Global Installation (Permanent 'konoha' terminal command)
 ```bash
@@ -160,7 +160,7 @@ Or use the node launcher directly:
 ```powershell
 '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | node "$env:USERPROFILE\.konoha\file_tools_launcher.js"
 ```
-(PowerShell has no `<<<` here-string operator — the bash `<<<` form only works in WSL or Git Bash.)
+(PowerShell has no `<<<` here-string operator; the bash `<<<` form only works in WSL or Git Bash.)
 
 ## Step 3: Verify Konoha Works
 
@@ -184,7 +184,7 @@ Then ask:
 Search for "terraform aws" using the konoha MCP tool.
 ```
 
-The agent should call `konoha.find_skill("terraform aws")` and return relevant anbu-skill references — without loading any SKILL.md files.
+The agent should call `konoha.find_skill("terraform aws")` and return relevant anbu-skill references without loading any SKILL.md files.
 
 ## How Konoha Integrates with agy
 
@@ -234,7 +234,7 @@ The migration script auto-detects and reads skills from standard directories. It
    konoha migrate --rebuild-embeddings
    ```
 
-The migration is strictly non-destructive and idempotent — it preserves all pre-existing user skills and updates indexed entries with fresh content without pruning.
+The migration is strictly non-destructive and idempotent. It preserves all pre-existing user skills and updates indexed entries with fresh content without pruning.
 
 ## Skill and Agent Management
 
@@ -387,9 +387,9 @@ Scan websites and Production documents for AI generation markers, generator foot
   ```bash
   konoha detect-ai <path-file-or-url> [--json]
   ```
-  Evaluates generator meta tags, Lucide icons, shadcn/ui shapes, Vercel/Netlify hosting signals, attribution comments, boilerplate text, and template asset names across directories, single files, or URLs. Scores 0–100 (0–20 = Human-Built per PLAN_HUMAN_BUILT).
+  Evaluates generator meta tags, Lucide icons, shadcn/ui shapes, Vercel/Netlify hosting signals, attribution comments, boilerplate text, and template asset names across directories, single files, or URLs. Scores 0 to 100 (0 to 20 = Human-Built per PLAN_HUMAN_BUILT).
 
-- **Scan Documents for AI Fingerprints (0%–1% ZeroGPT Target)**:
+- **Scan Documents for AI Fingerprints (0% to 1% ZeroGPT Target)**:
   ```bash
   konoha detect-docs <file-path> [--json]
   ```
@@ -411,7 +411,7 @@ Konoha provides an optional local browser-based management dashboard powered by 
   Compiles the production SvelteKit bundle into `apps/web/build/` and refreshes the installed runtime copy under `~/.konoha/apps/web/build`.
 - **Options**: `--port=<n>` (default `1404`), `--host=<h>` (default `127.0.0.1`), `--no-open`.
 
-`konoha ui` has exactly these two subcommands. Nothing starts the UI implicitly — not `init`, not `upgrade`. A second `konoha ui start` on a port that is already listening exits 1 with `already running`; press Ctrl+C in the owning terminal first. For a boot-time instance use `konoha service`.
+`konoha ui` has exactly these two subcommands. Nothing starts the UI implicitly, neither `init` nor `upgrade`. A second `konoha ui start` on a port that is already listening exits 1 with `already running`; press Ctrl+C in the owning terminal first. For a boot-time instance use `konoha service`.
 
 - **Register the boot-time OS service** (systemd on Linux, launchd on macOS):
   ```bash
@@ -491,7 +491,7 @@ To keep Konoha updated with the latest optimizations and features, you can check
 
   **Dependency sanitization (`feat/v2.2.41`):** `bin/commands/upgrade.ts` runs `playwright-core` `.ps1` cleanup (`dist/src/postinstall_sanitize.js`) before syncing the upgraded runtime and writes any sanitizer failure unconditionally to `stderr` (matching `bin/cli.ts`).
 
-  **Windows file locking:** Windows cannot replace a global package while a process from it is running. Konoha writes `~/.konoha/.upgrade_pending.json` before the install stage, verifies and deletes it afterwards, and on the next `konoha` startup reads a leftover marker and prints `Upgrade to <target> was interrupted. Re-run "konoha upgrade --yes".` — startup continues normally either way.
+  **Windows file locking:** Windows cannot replace a global package while a process from it is running. Konoha writes `~/.konoha/.upgrade_pending.json` before the install stage, verifies and deletes it afterwards, and on the next `konoha` startup reads a leftover marker and prints `Upgrade to <target> was interrupted. Re-run "konoha upgrade --yes".` Startup continues normally either way.
 
 ### Optional Antigravity Bridge Extension
 

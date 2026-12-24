@@ -49,16 +49,16 @@ All MCP tools served by the `konoha` server follow strict canonical snake_case n
 - `find_files_clean(directory, pattern, limit)`
 
 #### Skill Intelligence & Retrieval
-- `find_skill(keyword, limit?)` — Canonical FTS5 + semantic skill search across the indexed SQLite database and unmigrated workspace `.agents/skills` trees
-- `list_skills(limit?)` — Canonical skill listing
-- `get_skill(name, section?, full?)` — Canonical skill loader. Subpath URIs resolve as `<skill>/<file>`, `<skill>/<file>.md`, `<skill>/references/<file>` and `<skill>/references/<file>.md` through one resolver (`_findSubpathInMirror` in `src/mcp/skills_common.ts`); no duplicated alias files are written.
-- `optimize_report(keyword?)` — Canonical skill-to-prompt optimizer
-- `use_skills(skills)` — Compact multi-skill bundle loader
-- `migrate_skills(force?, skills_dir?)` — Canonical migration trigger. Optional accelerator: skill lookup reads the project tree (`.agents/skills` and sixteen siblings) alongside the database, so an unmigrated skill still resolves.
+- `find_skill(keyword, limit?)`: Canonical FTS5 + semantic skill search across the indexed SQLite database and unmigrated workspace `.agents/skills` trees
+- `list_skills(limit?)`: Canonical skill listing
+- `get_skill(name, section?, full?)`: Canonical skill loader. Subpath URIs resolve as `<skill>/<file>`, `<skill>/<file>.md`, `<skill>/references/<file>` and `<skill>/references/<file>.md` through one resolver (`_findSubpathInMirror` in `src/mcp/skills_common.ts`); no duplicated alias files are written.
+- `optimize_report(keyword?)`: Canonical skill-to-prompt optimizer
+- `use_skills(skills)`: Compact multi-skill bundle loader
+- `migrate_skills(force?, skills_dir?)`: Canonical migration trigger. Optional accelerator: skill lookup reads the project tree (`.agents/skills` and sixteen siblings) alongside the database, so an unmigrated skill still resolves.
 
 #### UI & Website Architecture
-- `build_from_source(name, source_dir, framework, taste_dials?)` — Canonical image/source build
-- `build_from_text(name, description, framework, taste_dials?)` — Canonical text-to-UI specification
+- `build_from_source(name, source_dir, framework, taste_dials?)`: Canonical image/source build
+- `build_from_text(name, description, framework, taste_dials?)`: Canonical text-to-UI specification
 
 #### Agent Delegation & Task Execution
 - `sannin(task, context, constraints, skills, taste_dials?, project_path?)`
@@ -87,7 +87,7 @@ All MCP tools served by the `konoha` server follow strict canonical snake_case n
 - `get_soul(agent_name?, project_path?)`
 
 #### SDLC Governance & Quality Gates
-- `anti_slop(code?, path?)` — Canonical deterministic rule-based anti-slop verification pre-gate
+- `anti_slop(code?, path?)`: Canonical deterministic rule-based anti-slop verification pre-gate
 - `check_readiness(task_id, criteria?)`
 - `get_task_evidence(task_id)`
 - `get_slop_findings(task_id?, compact?)`
@@ -95,16 +95,16 @@ All MCP tools served by the `konoha` server follow strict canonical snake_case n
 - `docs_ai_detector(file_path_or_content)`
 
 #### QA Automation
-- `qa_codify(flow_definition, output_path?)` — Playwright spec compilation from flow JSON
-- `qa_e2e_run(spec_path, headless?)` — Bounded E2E execution with <2,000 char output cap
+- `qa_codify(flow_definition, output_path?)`: Playwright spec compilation from flow JSON
+- `qa_e2e_run(spec_path, headless?)`: Bounded E2E execution with <2,000 char output cap
 
 #### Native Document Engineering & Animated WebP
-- `document_create(output_path?, title, classification?, author?, sections, cover_model?, gradient_theme?, target_zero_gpt?)` — Word (.docx), PDF, and Markdown deliverable generation
-- `spreadsheet_create(output_path?, sheets, palette?)` — Multi-tab XLSX spreadsheets with KPI cards and formula computation
-- `presentation_create(output_path?, title, subtitle?, slides, gradient_theme?, layout?)` — 16:9 widescreen PPTX generation
-- `diagram_create(output_path?, nodes, edges, orientation?, gradient_theme?)` — Dual orientation SVG diagram generation (horizontal LR or vertical TB)
-- `diagram_export(input_path, output_path?)` — Export diagram sources to rendered Mermaid / SVG / WebP
-- `animation_export(input_path, output_path?, format?, duration_sec?, fps?)` — Canonical Animated WebP (.webp) diagram animation export
+- `document_create(output_path?, title, classification?, author?, sections, cover_model?, gradient_theme?, target_zero_gpt?)`: Word (.docx), PDF, and Markdown deliverable generation
+- `spreadsheet_create(output_path?, sheets, palette?)`: Multi-tab XLSX spreadsheets with KPI cards and formula computation
+- `presentation_create(output_path?, title, subtitle?, slides, gradient_theme?, layout?)`: 16:9 widescreen PPTX generation
+- `diagram_create(output_path?, nodes, edges, orientation?, gradient_theme?)`: Dual orientation SVG diagram generation (horizontal LR or vertical TB)
+- `diagram_export(input_path, output_path?)`: Export diagram sources to rendered Mermaid / SVG / WebP
+- `animation_export(input_path, output_path?, format?, duration_sec?, fps?)`: Canonical Animated WebP (.webp) diagram animation export
 
 #### Zero-API-Key Web & Image Search
 - `web_search(query, category?)`
@@ -114,8 +114,8 @@ All MCP tools served by the `konoha` server follow strict canonical snake_case n
 - `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove`
 
 #### Zero-Leakage Credential Vault (2 Tools)
-- `vault_list(kind?, host?)` — Non-secret credential metadata listing
-- `vault_run(credential, tool, target?, args?, cwd?, stdin?, env_overrides?, method?, path?, headers?, body?, timeout_ms?, inject_mode?, agent?, client?, session_id?)` — Brokered secret execution without plaintext leakage
+- `vault_list(kind?, host?)`: Non-secret credential metadata listing
+- `vault_run(credential, tool, target?, args?, cwd?, stdin?, env_overrides?, method?, path?, headers?, body?, timeout_ms?, inject_mode?, agent?, client?, session_id?)`: Brokered secret execution without plaintext leakage
 
 ---
 

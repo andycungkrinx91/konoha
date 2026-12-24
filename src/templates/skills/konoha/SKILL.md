@@ -1,6 +1,6 @@
 ---
 name: konoha
-description: Runtime guide for the Konoha MCP Tools Orchestrator across 8 coding clients (Antigravity IDE/CLI, Cursor, Claude, OpenCode, Command Code, Codex, Pi/pi.dev, OMP) — contract, task format, tool block, and per-agent usage.
+description: Runtime guide for the Konoha MCP Tools Orchestrator across 8 coding clients (Antigravity IDE/CLI, Cursor, Claude, OpenCode, Command Code, Codex, Pi/pi.dev, OMP), covering the contract, task format, tool block, and per-agent usage.
 tags:
   - konoha
   - orchestrator

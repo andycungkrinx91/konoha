@@ -10,10 +10,10 @@ The Secure Configuration and Hardening Audit workflow evaluates application/API 
 - Reference: `src/workflow/akatsuki/blue_workflows.ts` (Phase 6)
 
 ## When to Use
-- Production Deployment Verification: verify web auth defaults, cookie attributes, session timeouts, and safe error envelopes.
-- Application & API Hardening: verify server-side authorization, input/output validation, GraphQL ceilings, SSRF egress blocks, and rate limits.
-- Container & Sandbox Hardening: audit Dockerfile/Compose security options (non-root UID, `--read-only`, `--cap-drop=ALL`, `no-new-privileges`, no host Docker socket).
-- Network Listener Auditing: ensure administrative APIs and bridges bind strictly to `127.0.0.1` rather than public interfaces.
+- **Production verification:** Check web auth defaults, cookie attributes, and session timeouts.
+- **API hardening:** Verify server-side authorization, GraphQL query ceilings, SSRF egress blocks, input validation, and rate limits across every public and internal route.
+- **Containers:** Audit Dockerfiles and Compose manifests for non-root UIDs, `--read-only`, `--cap-drop=ALL`, `no-new-privileges`, and absent host Docker sockets.
+- **Listeners:** Confirm admin APIs and bridges bind only to `127.0.0.1`.
 
 ## Key Host & Service Hardening Controls
 1. **Local Binding Invariant**: Services (Web UI port `1404`, LLM Bridge Gateway port `19999`) must bind strictly to `127.0.0.1`.
@@ -25,7 +25,7 @@ The Secure Configuration and Hardening Audit workflow evaluates application/API 
 
 Audit controls in priority order so automated and human-led probing fails at structural boundaries rather than relying on edge filters:
 
-### P0 — Authorization, Identity & SSRF Boundaries
+### P0: Authorization, Identity & SSRF Boundaries
 1. **Server-Side Object & Tenant Authorization**:
    - Enforce RBAC/ABAC/RLS and object-level ownership checks server-side on every REST handler, GraphQL resolver, Server Action, and RPC endpoint.
    - Derive actor and tenant identity strictly from verified server session context; reject client-supplied `user_id`, `tenant_id`, or `role` overrides and enforce strict allowlist schemas against mass assignment.
@@ -37,7 +37,7 @@ Audit controls in priority order so automated and human-led probing fails at str
    - Enable DNS pinning (resolve once, validate IP, connect to pinned IP) to defeat DNS rebinding, and disable automatic HTTP redirects to untrusted targets.
    - Block loopback (`127.0.0.0/8`, `::1/128`), RFC1918 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), link-local/cloud metadata (`169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254`), CGNAT/Tailscale (`100.64.0.0/10`), NAT64 (`64:ff9b::/96`), and 6to4 (`2002::/16`).
 
-### P1 — Input/Output, GraphQL, Secrets & Rate Controls
+### P1: Input/Output, GraphQL, Secrets & Rate Controls
 4. **Input/Output Validation & GraphQL Ceilings**:
    - Validate request bodies, path params, headers, and file MIME/magic bytes against strict schemas; require parameterized DB queries and context-aware output encoding.
    - For GraphQL APIs: disable production schema introspection unless explicitly authorized, enforce maximum query depth, query complexity/cost budgets, alias and batching caps, and persisted-query allowlists for public clients.
@@ -47,10 +47,10 @@ Audit controls in priority order so automated and human-led probing fails at str
    - Apply tiered per-identity and per-IP rate limits on authentication, password reset, search, GraphQL, and mutative endpoints.
    - Add burst dampening and `404`/enumeration throttling; keep any authorized staging allowlists narrowly scoped with mandatory UTC expiry and zero permanent bypasses.
 
-### P2 — Error Envelopes, Runtime Least-Privilege & Defense-in-Depth
+### P2: Error Envelopes, Runtime Least-Privilege & Defense-in-Depth
 7. **Safe Error Envelopes (Zero-Hidden-Errors Compatible)**:
    - Return opaque error envelopes containing a correlation ID (`X-Request-ID`) externally without leaking stack traces, SQL syntax errors, or internal filesystem paths.
-   - Log full structured error context internally — never swallow exceptions or return fake happy paths.
+   - Log full structured error context internally. Never swallow exceptions or return fake happy paths.
 8. **Least-Privilege Runtime Execution**:
    - Run services and worker containers as non-root UIDs with `--read-only` root filesystems, `--cap-drop=ALL`, `no-new-privileges`, seccomp/AppArmor/Landlock profiles, and minimal base images.
    - Never mount host `/var/run/docker.sock` into application or untrusted worker containers.
@@ -84,12 +84,12 @@ node tests/test_akatsuki_security_centralization.ts
 ```
 
 ## Fail-Closed Notes
-- Listening on public interfaces (`0.0.0.0`) without tunnel PIN protection constitutes a critical delivery blocker.
-- Missing server-side object/tenant authorization, unrestricted cloud-metadata egress, or unredacted secrets in error responses block delivery until remediated at root cause.
-- Any cryptographic, TLS, token-signing, Crypto Vault, or post-quantum implementation change must be tracked and implemented under **Issue #90** rather than ad-hoc config edits.
+- Binding on `0.0.0.0` without tunnel PIN protection blocks delivery.
+- Any missing server-side object or tenant authorization check, unrestricted cloud-metadata egress path, or unredacted secret in an error body must be fixed at the root cause before sign-off.
+- Route cryptographic, TLS, token-signing, Vault, or post-quantum changes to **Issue #90**.
 
 ## Cross-References
-- `akatsuki-skill/blue-team/autonomous-pentester-defense` — Five-bucket epistemic triage, behavioral multi-signal detections, and authorized staging readiness.
-- `akatsuki-skill/blue-team/agent-execution-surface-defense` — Eight-boundary containment matrix for autonomous agent execution surfaces.
-- `akatsuki-skill/blue-team/blue-team-operations` — General posture inventory, SIEM/EDR correlation, threat hunting, and CI supply-chain hardening.
-- `akatsuki-skill/blue-team/secret-leakage-audit` — Secret scanning, exact-secret redaction, and Crypto Vault perimeter checks.
+- `akatsuki-skill/blue-team/autonomous-pentester-defense`: Five-bucket epistemic triage and staging readiness.
+- `akatsuki-skill/blue-team/agent-execution-surface-defense`: Full eight-boundary containment matrix covering browsers, CLIs, containers, MCP tools, egress, search, LLM providers, and telemetry.
+- `akatsuki-skill/blue-team/blue-team-operations`: SIEM/EDR correlation, threat hunting, and CI supply-chain checks.
+- `akatsuki-skill/blue-team/secret-leakage-audit`: Secret scanning and Vault perimeter verification.
