@@ -11,7 +11,7 @@
 
 'use strict';
 
-const assert = require('node:assert') as typeof import('node:assert');
+const assert: typeof import('node:assert') = require('node:assert');
 const crypto = require('node:crypto') as typeof import('node:crypto');
 const fs = require('node:fs') as typeof import('node:fs');
 const http2 = require('node:http2') as typeof import('node:http2');
@@ -20,12 +20,39 @@ const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
 const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
 import type * as http from 'node:http';
+import type { SecureServerOptions as Http2SecureServerOptions } from 'node:http2';
+import type { RequestOptions as HttpsRequestOptions, ServerOptions as HttpsServerOptions } from 'node:https';
 import type * as tls from 'node:tls';
 
-const kernel = require('@konoha/kernel') as typeof import('@konoha/kernel');
-const adapters = require('@konoha/adapters') as typeof import('@konoha/adapters');
-const apiAuth = require('../packages/adapters/dist/http/web/api_auth.js') as typeof import('../packages/adapters/src/http/web/api_auth.js');
-const common = require('../packages/adapters/dist/http/web/controllers/common.js') as typeof import('../packages/adapters/src/http/web/controllers/common.js');
+interface TlsSocketKeyExchangeInspection {
+  protocol: string | null;
+  cipher: string | null;
+  classification: 'hybrid_pq' | 'classical_fallback' | 'unknown';
+  isPostQuantumProtected: boolean;
+  group: string | null;
+  keyType: string | null;
+}
+
+interface ApiAuthTokenContext {
+  sessionToken?: string | null;
+  previousSessionToken?: string | null;
+  previousTokenExpiresAt?: number | null;
+}
+
+interface ApiAuthModule {
+  isValidSessionToken(token: string, ctx: ApiAuthTokenContext): boolean;
+  isValidCsrfToken(token: string, ctx: ApiAuthTokenContext): boolean;
+  deriveCsrfToken(sessionToken: string): string;
+}
+
+interface CommonAuthModule {
+  isAuthorizedRequest(req: http.IncomingMessage, sessionToken: string): boolean;
+}
+
+const kernel = require('@konoha/kernel');
+const adapters = require('@konoha/adapters');
+const apiAuth = require('../packages/adapters/dist/http/web/api_auth.js') as ApiAuthModule;
+const common = require('../packages/adapters/dist/http/web/controllers/common.js') as CommonAuthModule;
 
 // Child-process mode for isolated HOME token persistence tests (never touches host ~/.konoha).
 if (process.argv.includes('--child-token-compat')) {
@@ -173,9 +200,9 @@ function runIsolatedTokenPersistenceChecks(): void {
 
 async function runHttpsHandshake(
   certBundle: { key: string; cert: string },
-  serverOptions: https.ServerOptions,
-  clientOptions: https.RequestOptions = {}
-): Promise<{ status: number; inspection: import('@konoha/kernel').TlsSocketKeyExchangeInspection }> {
+  serverOptions: HttpsServerOptions,
+  clientOptions: HttpsRequestOptions = {}
+): Promise<{ status: number; inspection: TlsSocketKeyExchangeInspection }> {
   const server = https.createServer(
     {
       key: certBundle.key,
@@ -221,8 +248,8 @@ async function runHttpsHandshake(
 
 async function runHttp2Handshake(
   certBundle: { key: string; cert: string },
-  serverOptions: http2.SecureServerOptions
-): Promise<import('@konoha/kernel').TlsSocketKeyExchangeInspection> {
+  serverOptions: Http2SecureServerOptions
+): Promise<TlsSocketKeyExchangeInspection> {
   const server = http2.createSecureServer({
     key: certBundle.key,
     cert: certBundle.cert,
