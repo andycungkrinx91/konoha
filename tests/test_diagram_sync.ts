@@ -445,6 +445,7 @@ console.log('  ✓ Infrastructure architecture diagram verified (20 pages, offic
   for (const [label, pages] of [['canonical', pageMatches], ['production', entPages]] as const) {
     const btPage = pages.find((p) => p.id === 'blue-team-workflow');
     assert.ok(btPage, `${label} drawio must contain page "blue-team-workflow"`);
+    if (!btPage) throw new Error(`${label} drawio must contain page "blue-team-workflow"`);
     for (const term of btRequired) {
       assert.ok(btPage.body.includes(term), `${label} drawio page "blue-team-workflow" must include "${term}"`);
     }
