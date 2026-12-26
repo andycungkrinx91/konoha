@@ -11,7 +11,7 @@
       "pinned_date": "2026-11-30T04:30:50Z",
       "license": "CC-BY-4.0 (content) / MIT (code)",
       "copyright": "Copyright (c) 2026 Sachin Sharma",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "CC BY 4.0",
@@ -68,7 +68,7 @@
       "pinned_date": "2026-11-29T20:19:58Z",
       "license": "MIT",
       "copyright": "miqdadbadjuber",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "antislop",
       "required_attribution_terms": [],
       "target_paths": [
@@ -94,7 +94,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 j4flmao",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "j4flmao/agent-skills",
@@ -117,7 +117,7 @@
       "license": "CC0-1.0",
       "copyright": "frankxai",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "yamanaka-skill",
       "required_attribution_terms": [
         "frankxai/awesome-motion-design-agent-skills",
@@ -140,7 +140,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 iart.ai",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "yamanaka-skill",
       "required_attribution_terms": [
         "iart-ai/motion-design-skills",
@@ -163,7 +163,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 Szilárd Hajba",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "jonin-skill",
       "required_attribution_terms": [
         "szilu/ux-designer-skill",
@@ -186,7 +186,7 @@
       "license": "Apache-2.0 (per-skill skills/frontend-design/LICENSE.txt; repo has no root LICENSE)",
       "copyright": "Anthropic",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "jonin-skill",
       "required_attribution_terms": [
         "anthropics/skills",
@@ -212,7 +212,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 Magnus Hedemark",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "kage-skill",
       "required_attribution_terms": [
         "Magnus Hedemark",
@@ -235,7 +235,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 riekelt",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "tokubetsu-jonin-skill",
       "required_attribution_terms": [
         "riekelt/technical-writer",
@@ -258,7 +258,7 @@
       "license": "Apache-2.0 (per-skill skills/internal-comms/LICENSE.txt; repo has no root LICENSE)",
       "copyright": "Anthropic",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "tokubetsu-jonin-skill",
       "required_attribution_terms": [
         "anthropics/skills",
@@ -283,7 +283,7 @@
       "license": "MIT (declared in README.md and SKILL.md frontmatter; no root LICENSE file in repo; no further copying pending explicit LICENSE)",
       "copyright": "Vercel Engineering",
       "adoption_mode": "existing-adaptation-license-note",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "jonin-skill",
       "required_attribution_terms": [
         "vercel-labs/agent-skills",
@@ -305,7 +305,7 @@
       "license": "Apache-2.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "usestrix contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "usestrix/strix",
@@ -332,7 +332,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "BaaRai / ARTEX contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "BaaRai/ARTEX",
@@ -359,7 +359,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "KeygraphHQ / Shannon contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "KeygraphHQ/shannon",
@@ -386,7 +386,7 @@
       "license": "MIT (reference-only; zero code, prompts, or text copied)",
       "copyright": "GreyDGL / PentestGPT contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "GreyDGL/PentestGPT",
@@ -413,7 +413,7 @@
       "license": "MIT (also ships EULA.md and NOTICE; reference-only; zero code, prompts, or text copied)",
       "copyright": "vxcontrol / PentAGI contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "vxcontrol/pentagi",
@@ -440,7 +440,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "Cavalon-io contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["Cavalon-io/cairn", "8e7e0ea67552383851dfcabfba0c4e9c8d007878"],
       "target_paths": [
@@ -459,7 +459,7 @@
       "license": "Apache-2.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "Sycun / CyberStrikeAI contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["Sycun/CyberStrikeAI", "7df31d1939772e2c6defd7faf46bcc1eed9f8010", "Apache-2.0"],
       "target_paths": [
@@ -478,7 +478,7 @@
       "license": "MIT (reference-only; zero code, prompts, or text copied)",
       "copyright": "JoasASantos / NeuroSploit contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["JoasASantos/NeuroSploit", "0e5f566db4024e26b3ca57584c7ad9ebb8a876ea", "MIT"],
       "target_paths": [
@@ -497,7 +497,7 @@
       "license": "MIT (reference-only; zero code, prompts, or text copied)",
       "copyright": "0x4m4 / hexstrike-ai contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["0x4m4/hexstrike-ai", "d689933ff579d839c676c82b231f8e98326c5f04", "MIT"],
       "target_paths": [
@@ -516,7 +516,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "AntiFox-AI contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["AntiFox-AI/antifox", "a767cfb01aa6f0eb613914475efe77d691f4952c"],
       "target_paths": [
@@ -535,7 +535,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "cskwork contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["cskwork/scopeweaver", "83a13036bee55e9b773a1497c0faebeabc100df1"],
       "target_paths": [
@@ -554,7 +554,7 @@
       "license": "MIT (reference-only; zero code, prompts, or text copied)",
       "copyright": "samugit83 / redamon contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["samugit83/redamon", "c0dc5f833dc84e791175e0072c5b0001efd95eb7", "MIT"],
       "target_paths": [
@@ -573,7 +573,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "CyberStrikeus contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["CyberStrikeus/CyberStrike", "ef4b181dcb08637ff4df3605496d7ac06d232d11"],
       "target_paths": [
@@ -592,7 +592,7 @@
       "license": "Apache-2.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "xalgorix contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["xalgorix/xalgorix", "c388eb5cfa684241fee42ee640acc7917f46ab70", "Apache-2.0"],
       "target_paths": [
@@ -611,7 +611,7 @@
       "license": "MIT (reference-only; zero code, prompts, or text copied)",
       "copyright": "s0ld13rr / pentestcode contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["s0ld13rr/pentestcode", "6565a0cd60e3c807dcc1863b1bccbebd45c45d2c", "MIT"],
       "target_paths": [
@@ -630,7 +630,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "chu0119 / Pojun contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["chu0119/Pojun", "7bd23d7e9cc6fba6bd605b42ff235ec947772c1d"],
       "target_paths": [
@@ -649,7 +649,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "SanMuzZzZz contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["SanMuzZzZz/LuaN1aoAgent", "78c1d38948c77788a89a8a49923bd200d0c6789c"],
       "target_paths": [
@@ -668,7 +668,7 @@
       "license": "Apache-2.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "BitterSecurity contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["BitterSecurity/Decepticon", "d1e7212f4b7024d6e1d07108bf0e4c9e2edcedd3", "Apache-2.0"],
       "target_paths": [
@@ -687,7 +687,7 @@
       "license": "Apache-2.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "BugTraceAI contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["BugTraceAI/BugTraceAI", "016697fb84b076c6fe1d5f8d582d341dcf53766f", "Apache-2.0"],
       "target_paths": [
@@ -706,7 +706,7 @@
       "license": "MIT (reference-only; zero code, prompts, or text copied)",
       "copyright": "martian56 / redcell contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["martian56/redcell", "76483dac89f2115b9a8ef840fee18df47ec86807", "MIT"],
       "target_paths": [
@@ -725,7 +725,7 @@
       "license": "MIT (reference-only; zero code, prompts, or text copied)",
       "copyright": "pikpikcu / airecon contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["pikpikcu/airecon", "e5bb22b5089f21c73472461795abfe6b1f3f9b8f", "MIT"],
       "target_paths": [
@@ -744,7 +744,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "Armur-Ai contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["Armur-Ai/Pentest-Swarm-AI", "9e486044cef74e4b384f40cb322ed84aff2110ca"],
       "target_paths": [
@@ -763,7 +763,7 @@
       "license": "LicenseRef-MITNC-1.0 (custom MIT + NO CLAUDE clause; GitHub API returns NOASSERTION; reference-only; zero code, prompts, or text copied)",
       "copyright": "N1nEmAn / sapper-v2 contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["N1nEmAn/sapper-v2", "6dba614d6e671f1a5f519e8cdb1ccc40fd72a583", "MITNC-1.0"],
       "target_paths": [
@@ -782,7 +782,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "openhackai contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["openhackai/OpenHack", "c6d9488ca1c2709a0df739f1a6e4b8a24bdd5247"],
       "target_paths": [
@@ -801,7 +801,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "elder-plinius / T3MP3ST contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.43",
+      "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["elder-plinius/T3MP3ST", "29824d5625ede419ac8cdae418c8f4c72c6270f7"],
       "target_paths": [

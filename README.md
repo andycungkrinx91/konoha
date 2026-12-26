@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.43-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.43"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.44-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.44"></a>
   <a href="https://github.com/andycungkrinx91/konoha/actions/workflows/cross-platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/andycungkrinx91/konoha/cross-platform.yml?branch=master&label=cross-platform%20CI&style=for-the-badge&logo=githubactions&logoColor=white" alt="Cross-platform CI on master"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License: MIT"></a>
   <a href="docs/SETUP-CLI.md"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2024.0.0-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js >= 24.0.0"></a>
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.43%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
+  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.44%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
   <a href="https://socket.dev/npm/package/konoha-mcp"><img src="https://img.shields.io/badge/Socket%20score-82%20(license%2070)-blue?style=for-the-badge&logo=socketdotio&logoColor=white" alt="Socket score 82, license category 70"></a>
   <a href="docs/QA-AUTOMATION.md"><img src="https://img.shields.io/badge/QA-Playwright%20E2E-10b981?style=for-the-badge&logo=vitest&logoColor=white" alt="QA automation"></a>
   <a href="docs/TELEGRAM_INTEGRATION_GUIDE.md"><img src="https://img.shields.io/badge/Telegram-Dual--Mode%20Remote-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram remote"></a>
@@ -261,7 +261,7 @@ Each specialist has fixed tool permissions and clear boundaries stored in `packa
 | <img src="apps/web/static/ninjas/05_chunin_front.webp" height="64" alt="@chunin" /><br><code>@chunin</code> | Research Analyst | Checks vendor docs, dependency versions, breaking changes, and keyless `web_search` results. | External research only; cites primary URLs and marks unverified claims. |
 | <img src="apps/web/static/ninjas/06_jonin_front.webp" height="64" alt="@jonin" /><br><code>@jonin</code> | Frontend Engineer | Builds responsive UI components and states across Next.js 16.3, SvelteKit, Nuxt 4.3, and Angular 20+ (Tailwind v4). | Covers loading, empty, and error states; verifies builds and browser checks. |
 | <img src="apps/web/static/ninjas/07_anbu_front.webp" height="64" alt="@anbu" /><br><code>@anbu</code> | Backend & QA Engineer | Builds APIs, SQLite migrations, Docker/CI pipelines, bug fixes, and Playwright E2E checks (`qa_codify`, `qa_e2e_run`). | Escalates security audits to `@akatsuki`; rejects hidden errors and unverified fixes. |
-| <img src="apps/web/static/ninjas/08_tokubetsu_front.webp" height="64" alt="@tokubetsu-jonin" /><br><code>@tokubetsu-jonin</code> | Technical Writer | Writes user docs, runbooks, release notes, and office files (DOCX, PDF, XLSX, PPTX, SVG, animated WebP). | Verifies paths and commands against live code; passes `docs_ai_detector` (`HUMAN_WRITTEN`). |
+| <img src="apps/web/static/ninjas/08_tokubetsu_front.webp" height="64" alt="@tokubetsu-jonin" /><br><code>@tokubetsu-jonin</code> | Technical Writer | Writes user docs, runbooks, release notes, and office files (DOCX, PDF, XLSX, PPTX, SVG, animated WebP). | Verifies paths and commands against live code; passes `docs_ai_detector` (`NO_PATTERN_FLAGS`, local heuristic only; not authorship proof). |
 | <img src="apps/web/static/ninjas/03_kage_front.webp" height="64" alt="@kage" /><br><code>@kage</code> | Principal Architect | Plans architecture changes, runs the `@advisor` drift guard, and enforces the final delivery review. | Blocks sign-off without real test logs, `aislop 100/100`, and `>= 98%` review confidence. |
 | <img src="apps/web/static/ninjas/09_akatsuki_front.webp" height="64" alt="@akatsuki" /><br><code>@akatsuki</code> | Security Engineer | Runs Blue Mode code, CVE, secret-leak, and PQC readiness audits; optional Red Mode runs only in isolated `akatsuki-lab`. | Blue Mode default; Red Mode requires written authorization and never touches production hosts. |
 | <img src="apps/web/static/ninjas/04_yamanaka_front.webp" height="64" alt="@yamanaka" /><br><code>@yamanaka</code> | 2D & 3D Studio Engineer | Creates layered 2D anime storyboards with TTS audio (`edge-tts`/`piper`) and headless Forma 3D CAD/mesh assets (zero Blender). | Checks watertight 3D meshes (`0` non-manifold edges) or distinct 2D scenes (`experimental` `Beta`). |

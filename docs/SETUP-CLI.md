@@ -495,7 +495,7 @@ To verify all components and configurations are operating correctly, you can run
 To keep Konoha updated with the latest optimizations and features, you can check your installed version and perform in-place upgrades:
 
 * **Check Current Version**:
-  Displays the installed local version (`2.2.43`) and queries the official npm registry to check if a newer version is available:
+  Displays the installed local version (`2.2.44`) and queries the official npm registry to check if a newer version is available:
   ```bash
   konoha version
   ```
@@ -516,7 +516,7 @@ To keep Konoha updated with the latest optimizations and features, you can check
   konoha upgrade --yes
   ```
 
-  **Failure semantics (`2.2.19`, hardened `2.2.30`):** if candidate package managers (`npm`, `pnpm`, `yarn` ordered with the owning PM first under neutral `tmpdir` `cwd`, `min-release-age=0`, `--ignore-scripts`, and `PNPM_HOME` retries) fail across registry specs, the validated direct npm registry `.tgz` tarball fallback, and the `github:` tag fallback, the command prints `Upgrade aborted: no package manager could install konoha-mcp@<v>.`, states that your existing installation and configuration were not modified, prints the recovery commands, and **exits 1**. It never continues into the post-upgrade lifecycle against an un-upgraded package.
+  **Failure semantics (`2.2.19`, hardened `2.2.30`, Yarn fix `#98`):** if candidate package managers (`npm`, `pnpm`, `yarn` ordered with the owning PM first under neutral `tmpdir` `cwd`, `min-release-age=0`, `--ignore-scripts`, and `PNPM_HOME` retries; for Yarn, Classic v1 probes `yarn global dir` and runs `yarn cache clean`, whereas Berry v2+ skips `yarn global dir` and runs `yarn cache clean --all`, with PM-scoped post-upgrade candidate selection via `bin/lib/upgrade_pm_roots.ts`) fail across registry specs, the validated direct npm registry `.tgz` tarball fallback, and the `github:` tag fallback, the command prints `Upgrade aborted: no package manager could install konoha-mcp@<v>.`, states that your existing installation and configuration were not modified, prints the recovery commands, and **exits 1**. It never continues into the post-upgrade lifecycle against an un-upgraded package.
 
   **Dependency sanitization (`feat/v2.2.41`):** `bin/commands/upgrade.ts` runs `playwright-core` `.ps1` cleanup (`dist/src/postinstall_sanitize.js`) before syncing the upgraded runtime and writes any sanitizer failure unconditionally to `stderr` (matching `bin/cli.ts`).
 

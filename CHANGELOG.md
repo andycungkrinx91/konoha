@@ -1,3 +1,29 @@
+## [2.2.44] - 2026-12-26
+
+### Fixed
+
+- **Yarn global package-root resolution and PM-scoped post-upgrade verification (Fixes #98) (`bin/lib/upgrade_pm_roots.ts`, `bin/lib/upgrade_pm.ts`, `bin/commands/upgrade.ts`, `bin/lib/upgrade_verify.ts`, `bin/lib/runtime_mcp.ts`, `tests/test_upgrade_yarn_global_root.ts`)**:
+  - Added Yarn-version-aware root probing (`yarn global dir` + `node_modules` for Classic v1; skipped on Berry v2+), `YARN_GLOBAL_FOLDER` / `npm_config_global_folder` root hints with pure POSIX/Win32 separators, Yarn-aware cache cleanup (`yarn cache clean` on v1 vs `yarn cache clean --all` on v2+), and `pickGlobalPackageCandidate` preferring `installedPm` during post-upgrade verification without altering npm or pnpm fallback paths.
+
+- **Neutral local document heuristic scanner semantics (Fixes #99) (`packages/domain/src/workflow/kage-reviewer/docs_ai_detector.ts`, `docs_ai_heuristics.ts`, `bin/commands/detect.ts`, `src/mcp/doc_quality_gate.ts`, `apps/web/src/lib/features/detector/Detector.svelte`, `tests/test_docs_ai_detector.ts`)**:
+  - Replaced unsupported authorship and ZeroGPT labels with neutral local signals (`NO_PATTERN_FLAGS`, `PATTERN_FLAGS_FOUND`, `REVIEW_REQUIRED`), `flagged_paragraph_ratio`, and separated `structure_findings` vs `writing_pattern_findings`, backed by a five-fixture corpus regression suite.
+
+- **Gate 1 unmarked `PLAN.md` diagnostic and picker outline preservation (`src/mcp/workspace_plan.ts`, `src/mcp/hitl_picker.ts`, `tests/test_gate1_workspace_plan_md.ts`)**:
+  - Enriched `formatWorkspacePlanDiagnosticNote` for `unmarked_user_plan_exists` with bounded, symlink/hardlink-safe extraction of the existing file's first Markdown heading, `.gitignore` match detection (honoring `!PLAN.md` negation), and explicit `contract.jsonl`-only notice. Kept the compact `#### Plan Summary` outline visible in native-tool Gate 1 picker previews when `workspace_plan_reason === 'unmarked_user_plan_exists'`.
+
+### Security
+
+- **Narrow PQC infrastructure skill to plan-only assessment (Fixes #101) (`src/templates/skills/akatsuki-skill/references/blue-team/pqc-infrastructure-readiness.md`, `tests/test_pqc_plan_only_skill.ts`, `tests/test_blue_team_v2_2_43_skills.ts`)**:
+  - Scoped `pqc-infrastructure-readiness.md` strictly to read-only discovery, inventory, reporting, and migration planning, explicitly excluding Heal, Post-Forensic, and Post-Reporting execution from the PQC workflow.
+
+- **Extended Akatsuki pentest-harness defensive research (Fixes #100) (`src/templates/skills/akatsuki-skill/SKILL.md`, `references/blue-team/extended-pentest-harness-registry.md`, `references/blue-team/pentest-harness-archetype-defense.md`, `scripts/upstream_skills_manifest.json`, `docs/SKILL-LANGUAGE-POLICY.md`, `README.md`, `tests/test_extended_pentest_harnesses_v2_2_44.ts`)**:
+  - Added 20 full-SHA-pinned `reference-only` watchlist repositories alongside the 5 `v2.2.43` baseline dossiers (`36` manifest sources / `60` files, `709` verified skill files, `19` Blue-Team references), mapped `A1`/`A2`/`A3` defensive archetype gaps, and recorded provenance/fork caveats without copying or bundling upstream code, prompts, or text.
+
+### Documentation
+
+- **Manual book reconciliation, docs/assets/diagrams/skills sync, and version bump (`2.2.43` -> `2.2.44`) (Fixes #97)**:
+  - Reconciled stale `v2.2.42`/`v2.2.40` metadata, `feat/v2.2.42` branch refs, Section 2.6 source-install commands, Yarn upgrade docs, `detect-docs` row, and closing provenance in `docs/MANUAL.md`, rebuilt `docs/MANUAL.pdf`, synced active docs, Draw.io diagrams, rendered WebP assets, `scripts/upstream_skills_manifest.json`, `docs/SecurityCompliance/security_compliance_report_2.2.44_2026-12-26.md`, and `.agents/dev-skills/konoha-maintenance/` to `v2.2.44`.
+
 ## [2.2.43] - 2026-12-26
 
 ### Security

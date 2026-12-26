@@ -1,6 +1,6 @@
 # Skill Corpus Language Policy & Verified Inventory
 
-This policy governs authoring language, ingress language routing, bilingual structural parity, and third-party provenance across all 707 files in `src/templates/skills/` covering the 17 canonical top-level packs listed in `packages/domain/src/canonical_skills.ts`.
+This policy governs authoring language, ingress language routing, bilingual structural parity, and third-party provenance across all 709 files in `src/templates/skills/` covering the 17 canonical top-level packs listed in `packages/domain/src/canonical_skills.ts`.
 
 ## 1. English-First Multilingual Architecture
 
