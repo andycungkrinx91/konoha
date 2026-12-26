@@ -9,7 +9,7 @@ description: Detailed per-format SOPs (DOCX, PDF, XLSX, PPTX, SVG/Mermaid, Anima
 Themes: `theme_01`..`theme_10` (aliases: `ocean_teal` -> `theme_01`, `cyber_indigo` -> `theme_03`, `amber_coral` -> `theme_06`, `nordic_crimson` -> `theme_08`). Strict light mode only (`#FFFFFF` / `#FAFBFD` / `#F8FAFC`, slate text `#1E293B` / `#334155` / `#64748B`; never `#000000` or dark blocks).
 
 ## SOP 1-5: Prose, DOCX & PPTX
-- **Zero-AI Writing**: Vary sentence length/burstiness, use concrete facts and direct active voice, eliminate robotic transitions; verify `< 3.0%` ZeroGPT risk via `konoha.docs_ai_detector`.
+- **Plain Technical Writing**: Vary sentence length, use concrete facts and direct active voice, eliminate robotic transitions; verify `NO_PATTERN_FLAGS` and `< 3.0%` `flagged_paragraph_ratio` via `konoha.docs_ai_detector` (local rule-based heuristic only; does not determine authorship or call ZeroGPT).
 - **DOCX (`document_create`, `format: "docx"`)**: Native Node.js `docx` library; light cover page, structured headings, styled tables, running headers/footers.
 - **PPTX (`presentation_create`)**: Native PresentationML writer; 16:9 widescreen, pure light canvas, 1-2 key ideas per slide, visual cards/metrics.
 

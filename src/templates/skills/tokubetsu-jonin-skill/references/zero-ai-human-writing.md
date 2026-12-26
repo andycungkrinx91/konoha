@@ -1,6 +1,6 @@
 ---
 name: zero-ai-human-writing
-description: Universal standards and procedures for generating human-grade documents (DOCX, PDF, PPTX, XLSX) with 0% AI detection and 100% human authenticity.
+description: Universal standards and procedures for generating clear, specific documents (DOCX, PDF, PPTX, XLSX) with varied prose cadence and clean metadata (local heuristic hygiene only).
 tags:
   - zero-ai
   - human-writing
@@ -12,9 +12,9 @@ tags:
 
 # Universal Zero-AI Human Writing Standards
 
-When generating or editing documents (DOCX, PDF, PPTX, XLSX, reports, whitepapers, memos), output MUST read as if written by an experienced human specialist, not an AI language model. AI detectors (Turnitin, GPTZero, CopyLeaks, ZeroGPT, Sapling) evaluate documents on statistical uniformity, vocabulary predictability, cliché density, and document metadata.
+When generating or editing documents (DOCX, PDF, PPTX, XLSX, reports, whitepapers, memos), write clear, specific prose grounded in concrete facts rather than generic filler. Konoha's local `docs_ai_detector` evaluates statistical cadence uniformity, cliché density, lexical diversity, and document metadata/structure rules; it does not call external detectors or establish authorship.
 
-This reference provides the battle-tested mathematical rules, stylistic invariants, and metadata sanitization required to guarantee 100% human authenticity and 0.0% AI detection across all external and internal verification gates.
+This reference provides practical cadence rules, cliché hygiene, and metadata sanitization to target `NO_PATTERN_FLAGS` and `< 3.0%` `flagged_paragraph_ratio` on local style/structure checks (never as a guarantee of external detector scores or authorship proof).
 
 ---
 

@@ -328,7 +328,7 @@ describe('Group A: Issue #93 Five-Project Dossiers & Shared Skill Contract', () 
   const manifestTools = loadManifestToolNames();
   const upstreamManifest = JSON.parse(readUtf8(UPSTREAM_MANIFEST_PATH)) as { skills: UpstreamManifestEntry[] };
 
-  it('all 5 dossiers + shared skill + 6-stage lifecycle exist, are wired in SKILL.md, <= 500 lines, dash-free, and HUMAN_WRITTEN <= 3.0%', () => {
+  it('all 5 dossiers + shared skill + 6-stage lifecycle exist, are wired in SKILL.md, <= 500 lines, dash-free, and NO_PATTERN_FLAGS <= 3.0%', () => {
     for (const item of ISSUE_93_CORE_SLUGS) {
       assertSkillProseHygiene(path.join(BLUE_TEAM_DIR, item.file), item.slug, skillMd);
     }
@@ -491,7 +491,7 @@ describe('Group C: Issue #94 PQC Infrastructure Readiness Skill Contract', () =>
   const manifestTools = loadManifestToolNames();
   const pqcPath = path.join(BLUE_TEAM_DIR, 'pqc-infrastructure-readiness.md');
 
-  it('passes prose hygiene, SKILL.md wiring, line cap, zero dashes, HUMAN_WRITTEN <= 3.0%, and manifest MCP tools', () => {
+  it('passes prose hygiene, SKILL.md wiring, line cap, zero dashes, NO_PATTERN_FLAGS <= 3.0%, and manifest MCP tools', () => {
     const content = assertSkillProseHygiene(pqcPath, 'pqc-infrastructure-readiness', skillMd);
     assertOnlyManifestMcpTools(content, manifestTools, 'pqc-infrastructure-readiness.md');
   });
