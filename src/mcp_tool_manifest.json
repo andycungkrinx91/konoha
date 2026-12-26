@@ -295,7 +295,7 @@
     },
     {
       "name": "docs_ai_detector",
-      "description": "Scan doc for AI-generation fingerprints (0-100).",
+      "description": "Scan doc for structure/pattern flags (0-100).",
       "inputSchema": {
         "type": "object",
         "properties": {

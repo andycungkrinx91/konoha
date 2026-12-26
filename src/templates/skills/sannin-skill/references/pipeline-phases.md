@@ -16,7 +16,7 @@ Backed by `src/agent_contract.ts` and `WORKFLOW_PHASES` (`src/mcp/workflow_commo
 5. **Phase 5 — Frontend/UI & Interaction (Jonin)**: Build brief-driven UI, design systems, and responsive components.
 6. **Phase 6 — Automated Testing & QA (Anbu & Jonin)**: Author unit, integration, regression, and Playwright E2E suites (`qa_codify`, `qa_e2e_run`).
 7. **Phase 7 — Security, Hardening & Audit (Akatsuki)**: Execute mandatory Akatsuki Blue-Team Security Gate (`runAkatsukiFinalGate`: SAST, secret audit, 0 High/Critical CVEs, Skill Guardian).
-8. **Phase 8 — Review Gate, Docs & Handover (Kage, Akatsuki & Tokubetsu-Jonin)**: Run Tokubetsu-Jonin docs (`< 3.0%` ZeroGPT risk), Kage Two-Step Zero-AI-Slop Pre-Gate (`100/100`), `@advisor` Final Gate (`>= 98%` confidence), `final_report.md`, and mandatory **Gate 2 (`pending_human_signoff`)**.
+8. **Phase 8 — Review Gate, Docs & Handover (Kage, Akatsuki & Tokubetsu-Jonin)**: Run Tokubetsu-Jonin docs (`NO_PATTERN_FLAGS`, `< 3.0%` `flagged_paragraph_ratio` local heuristic scan via `docs_ai_detector`), Kage Two-Step Zero-AI-Slop Pre-Gate (`100/100`), `@advisor` Final Gate (`>= 98%` confidence), `final_report.md`, and mandatory **Gate 2 (`pending_human_signoff`)**.
 
 ## Core Governance & Orchestration Tools
 

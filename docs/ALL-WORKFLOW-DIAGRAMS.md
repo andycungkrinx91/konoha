@@ -1,6 +1,7 @@
 # 🌊 Konoha Complete Workflows Architecture & Flow Diagrams
 
-All active **Konoha** workflows are mapped below (`konoha-mcp`, v2.2.40 strict TypeScript monorepo across `packages/*` and `apps/*`). Every Mermaid diagram follows the **Tokubetsu-Jonin Light Design Standard**: `#FFFFFF` canvas, `#0F172A` ink, and zero dark fills.
+All active **Konoha** workflows are mapped below (`konoha-mcp`, v2.2.44 strict TypeScript monorepo across `packages/*` and `apps/*`). Every Mermaid diagram follows the **Tokubetsu-Jonin Light Design Standard**: `#FFFFFF` canvas, `#0F172A` ink, and zero dark fills.
+> **v2.2.44 Manual, Yarn Upgrade, Neutral Doc Scanner, Extended Pentest Defense, Plan-Only PQC & Gate 1 Diagnostic Update (#97, #98, #99, #100, #101):** Reconciles `docs/MANUAL.md` and `docs/MANUAL.pdf` metadata, Section 2.6 source-install instructions, and upgrade/detector prose (#97); adds Yarn Classic v1 vs Berry v2+ global root/cache handling and PM-scoped post-upgrade verification in `bin/lib/upgrade_pm_roots.ts` (#98); switches `docs_ai_detector` and `konoha detect-docs` to neutral local structure/writing-pattern signals (`NO_PATTERN_FLAGS`, `PATTERN_FLAGS_FOUND`, `REVIEW_REQUIRED`, `flagged_paragraph_ratio`, separate `structure_findings` and `writing_pattern_findings`, zero authorship/ZeroGPT claims) (#99); adds 20 dedicated full-SHA-pinned reference-only pentest-harness dossiers (`19` `verified`, `bugtraceai-defense.md` `source_limited`) plus 5 `#93` detached-clone re-audits (`extended-pentest-harness-registry.md`, `pentest-harness-archetype-defense.md`, `36` manifest sources / `80` files, `729` verified skill files, `39` Blue-Team references) (#100); narrows `pqc-infrastructure-readiness.md` strictly to plan-only assessment excluding Heal/Post-Forensic/Post-Reporting execution (#101); and enriches unmarked Gate 1 `PLAN.md` diagnostics with bounded first-heading/`.gitignore` hints while preserving native picker outlines (`src/mcp/workspace_plan.ts`, `src/mcp/hitl_picker.ts`).
 > **v2.2.38 Language Governance, Installer Sanitization, ONNX Observability, Specialist Skills & Docs Audit Update (#78, #79, #80, #82, #83, #84):** Enforces a deterministic zero-LLM **Task Language Contract** across ingress, triage, Brief, Plan, Gate 1/2, TODO, delegation, execution, review, compaction, and bilingual skill retrieval (`packages/kernel/src/task_language_contract.ts`, `src/mcp/language_contract_boundary.ts`, `docs/SKILL-LANGUAGE-POLICY.md`); executes Konoha's trusted `postinstall_sanitize` from `scripts/install.{sh,ps1}` when custom installers bypass `postinstall` (#79); aligns global-install packaging checks with bundled `gpt-tokenizer@4.1.0` (#80; subsequently retired in `v2.2.40` alongside `scripts.postinstall`); tracks ONNX `embed` vs `rerank` Execution Provider state independently in `vector_pipeline.ts` and `konoha doctor` (#82); upgrades `@akatsuki`, `@yamanaka`, `@jonin`, `@kage`, and `@tokubetsu-jonin` role packs with pinned upstream provenance (`scripts/upstream_skills_manifest.json`, `docs/ADDING-SKILLS.md`) (#83); reconciles `NOTICE`, `docs/README.md`, `docs/MANUAL.md`/`MANUAL.pdf`, and live docs with shipped source plus source-linked checks (#84).
 > **v2.2.36 Gate 1 Integrity, Source-Level Layer Guard & Socket Investigation Update (Fixes #67; Related to #70, inconclusive):** Enforces deterministic Gate 1 `PLAN.md` ownership (`Task ID` + SHA-256 `Prompt Hash` in `<!-- KONOHA-GATE1-PLAN -->` headers) across `workspace_plan.ts`, `gate1_plan_compiler.ts`, `gate_payload.ts`, `workflow_gates.ts`, and `todoNode`, rejecting unmarked and prior-task `PLAN.md` files with zero repo/language heuristics; adds TypeScript compiler-API workspace source-import boundary enforcement (`scripts/check_workspace_source_boundaries.ts`, `scripts/workspace_source_exceptions.ts`, `pnpm check:layers`) across `385` files / `1,423` edges with exact-expression exceptions; records inconclusive published npm tarball investigation progress for `konoha-mcp@2.2.34` vs `2.2.35` (`docs/SecurityCompliance/socket_investigation_2.2.35_2026-12-15.md`; live Socket data blocked by HTTP 403).
 > **v2.2.35 Mandatory Severity-Based Bug Triage Update (Fixes #66):** Enforces `P0` to `P3` / `Needs Investigation` bug classification, a 7-field evidence schema, and surgical scope-control gates in developer-only `.agents/dev-skills/konoha-maintenance/` (`SKILL.md` + `references/triage.md`), excluded from `src/templates/skills/`, `.agents/skills/`, and `packages/skills/`.
@@ -36,6 +37,7 @@ All active **Konoha** workflows are mapped below (`konoha-mcp`, v2.2.40 strict T
 - [Workflow 18: Image-to-3D Upload, Relief Mesh & Headless Forma 3D Refinement Pipeline](#19-workflow-18-image-to-3d-upload-relief-mesh--headless-forma-3d-refinement-pipeline)
 - [Workflow 19: Yamanaka 2D Anime & Motion Production Pipeline (`/yamanaka`)](#20-workflow-19-yamanaka-2d-anime--motion-production-pipeline-yamanaka)
 - [Workflow 20: Zero-Leakage Credential Vault Broker Pipeline (`/vault`)](#21-workflow-20-zero-leakage-credential-vault-broker-pipeline-vault)
+- [Workflow 21: Blue-Team Six-Stage Lifecycle, Defense Corpus & PQC Plan-Only Track](#22-workflow-21-blue-team-six-stage-lifecycle-defense-corpus--pqc-plan-only-track)
 
 ---
 
@@ -946,8 +948,8 @@ flowchart TD
         RouteCheck -- "DOCX / PDF" --> DocCreate["document_create()<br/>• 4 Generative Cover Art Models<br/>• Discrete per-page Word sections<br/>• Static TextRun page numbers (No grey shading)"]
         RouteCheck -- "Spreadsheet XLSX" --> SheetCreate["spreadsheet_create()<br/>• 10 Curated Palettes<br/>• Summary KPI Cards + Formulas<br/>• Auto-Fit Column Widths"]
         RouteCheck -- "Presentation PPTX" --> PresCreate["presentation_create()<br/>• 16:9 Widescreen Layouts<br/>• Pure Light Mode &amp; Gradient Accent Slides"]
-        DocCreate --> ZeroGPTCheck{"Document AI Detector<br/>(docs_ai_detector)"}
-        ZeroGPTCheck -- "Burstiness CV &gt;= 0.85" --> AIDetectorPass["Score Verified: &lt; 3% ZeroGPT Risk<br/>Zero AI Fingerprints"]
+        DocCreate --> DocHeuristicCheck{"Document Heuristic Scanner<br/>(docs_ai_detector)"}
+        DocHeuristicCheck -- "No Flags / Ratio &lt; 3%" --> AIDetectorPass["Heuristic Gate Passed<br/>(Not Authorship Proof)"]
     end
 
     subgraph AnimationPipeline ["Native Diagram &amp; Animated WebP Pipeline"]
@@ -986,7 +988,7 @@ flowchart TD
     classDef failNode fill:#fef2f2,stroke:#ef4444,color:#334155,stroke-width:2px;
 
     class UserReq,TJ,SanninSynthesize clientNode;
-    class DocCreate,SheetCreate,PresCreate,ZeroGPTCheck officeNode;
+    class DocCreate,SheetCreate,PresCreate,DocHeuristicCheck officeNode;
     class DiagCreate,AnimExport,PWCapture,LibWebPAnim,GifEncoder,WebPValidator,EncoderChoice animNode;
     class AIDetectorPass,WebPVerified,FinalHandoff validNode;
     class AutoCleanup,StaticFallback failNode;
@@ -1504,3 +1506,69 @@ flowchart TD
 ```
 
 See [VAULT-GUIDE.md](VAULT-GUIDE.md) for the complete threat model, CLI reference (`konoha vault list|add|import|view|delete|policy|rotate|rekey|lock|unlock|run|audit|doctor`), and tool recipes.
+
+---
+
+## 22. Workflow 21: Blue-Team Six-Stage Lifecycle, Defense Corpus & PQC Plan-Only Track
+
+> **Editable Draw.io Source:** Page `21 Blue-Team Workflow` in [konoha-architecture.drawio](diagrams/konoha-architecture.drawio) and [konoha-infrastructure-architecture.drawio](diagrams/konoha-infrastructure-architecture.drawio).
+
+![Blue-Team Six-Stage Lifecycle and Defense Corpus Animated Workflow](../assets/konoha-flow-21-blue-team-workflow.webp)
+
+```mermaid
+---
+title: Blue-Team Six-Stage Lifecycle, 25-Project Defense Corpus & PQC Plan-Only Track (v2.2.44)
+config:
+  theme: base
+  themeVariables:
+    darkMode: false
+    background: '#ffffff'
+    mainBkg: '#eff6ff'
+    primaryColor: '#eff6ff'
+    primaryTextColor: '#334155'
+    primaryBorderColor: '#3b82f6'
+    lineColor: '#334155'
+    arrowheadColor: '#334155'
+    secondaryColor: '#f8fafc'
+    tertiaryColor: '#f0fdf4'
+    fontFamily: 'Inter, system-ui, -apple-system, sans-serif'
+    fontSize: '13px'
+  flowchart:
+    curve: basis
+    nodeSpacing: 45
+    rankSpacing: 55
+    padding: 24
+    wrappingWidth: 380
+---
+flowchart TD
+    Scope(["Local Harness &amp; Authorized Scope<br/>workspace files · sanitized exports · vault_list"]) --> Corpus["Akatsuki Blue Mode (39 Refs)<br/>find_skill / get_skill<br/>5 #93 re-audits + 20 #100 dossiers + 14 shared"]
+    Corpus --> Epistemic["5-Bucket Epistemic Separation<br/>source-verified · doc-claim · inference · hypothesis · unknown"]
+    Epistemic --> S1["1. Forensic (Read-Only)<br/>SHA-256 EVD-* · UTC · GAP-* gaps"]
+    S1 --> S2["2. Reporting (10 Sections)<br/>multi-signal correlation · zero raw secrets"]
+    S2 --> S3["3. Plan (Gate 1 Pause)<br/>P0-P2 REM-* · rollback · named human owner"]
+    S3 --> S4["4. Heal (Strictly Manual Only)<br/>operator executes patch &amp; logs UTC apply time"]
+    S4 --> S5["5. Post-Forensic (Fresh Proof)<br/>new PEVD-* collected after operator UTC"]
+    S5 --> S6(["6. Post-Reporting (Gate 2)<br/>9-section before/after closeout"])
+    S3 -. "PQC Scope (#94 / #101)" .-> PQC["PQC Infrastructure Readiness (Plan-Only)<br/>Layers A-H · HNDL ranking · conditional FIPS 203/204/205"]
+    PQC --> Handoff(["Owner Handoff (END)<br/>no Heal or Stage 5 execution; #90 platform crypto separate"])
+
+    linkStyle default stroke:#334155,stroke-width:2px;
+    classDef entryNode fill:#eff6ff,stroke:#3b82f6,color:#334155,stroke-width:2px;
+    classDef pqcNode fill:#f5f3ff,stroke:#8b5cf6,color:#334155,stroke-width:2px;
+    classDef gateNode fill:#fff7ed,stroke:#f59e0b,color:#334155,stroke-width:2px;
+    classDef healNode fill:#fef2f2,stroke:#ef4444,color:#334155,stroke-width:2px;
+    classDef passNode fill:#f0fdf4,stroke:#10b981,color:#334155,stroke-width:2px;
+
+    class Scope,Corpus,Epistemic,S1,S2 entryNode;
+    class S3,Handoff gateNode;
+    class S4 healNode;
+    class S5,S6 passNode;
+    class PQC pqcNode;
+```
+
+### Canonical References & Operational Invariants
+
+- **Shared lifecycle and registry**: `src/templates/skills/akatsuki-skill/references/blue-team/six-stage-blue-team-lifecycle.md`, `autonomous-pentester-defense.md` (7 PentAGI `PROXY_URL` bypass/partial paths), `agent-execution-surface-defense.md` (ARTEX `400` warn / `1,600` hard stop), `extended-pentest-harness-registry.md`, `pentest-harness-archetype-defense.md`, and `pqc-infrastructure-readiness.md` (strictly plan-only).
+- **Five `#93` re-audited baseline dossiers**: `strix-defense.md`, `artex-defense.md` (pin `389ee96b` retained; 6-commit drift `5bac165c` documented), `shannon-defense.md`, `pentestgpt-defense.md`, and `pentagi-defense.md`.
+- **Twenty `#100` dedicated dossiers (`19` `verified`, `bugtraceai-defense.md` `source_limited`)**: `airecon-defense.md`, `antifox-defense.md`, `bugtraceai-defense.md`, `cairn-defense.md`, `cyberstrike-defense.md`, `cyberstrikeai-defense.md`, `decepticon-defense.md`, `hexstrike-ai-defense.md`, `luan1aoagent-defense.md`, `neurosploit-defense.md`, `openhack-defense.md`, `pentest-swarm-ai-defense.md`, `pentestcode-defense.md`, `pojun-defense.md`, `redamon-defense.md`, `redcell-defense.md`, `sapper-v2-defense.md`, `scopeweaver-defense.md`, `t3mp3st-defense.md`, and `xalgorix-defense.md`.
+- **Hard invariants**: zero always-on daemon, background sensor, remote collector, or remote control plane; zero offensive tool bundling or execution; strictly operator-led manual Heal for lifecycle audits; zero Heal or Stage 5 execution inside `#101` PQC assessments.

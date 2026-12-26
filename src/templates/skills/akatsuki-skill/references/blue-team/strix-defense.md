@@ -51,11 +51,11 @@ Commit `1435efc26a73d0fcf7f8f2e572c610980716d71d` decouples sub-agent model cred
 |---|---|---|
 | Sandbox File & Shell Tools | `strix/agents/factory.py` | SDK `Filesystem` (`ApplyPatchTool`, exposed as `patch`) and `Shell` (`exec_command`, `write_stdin`), plus Caido proxy tools (`_CAIDO_CALL_LOCK`) and MCP dispatch. |
 | Model Retry Policy | `strix/config/models.py:DEFAULT_MODEL_RETRY` | `max_retries=5`, exponential backoff `2.0s` to `90.0s` (`multiplier=2.0`, `jitter=False`) for HTTP `429/500/502/503/504`, network, and statusless errors; bypassed when `STRIX_PAUSE_ON_PROVIDER_QUOTA=true`. |
-| Stream & Turn Guards | `strix/config/models.py:_TurnGuardModel` | `LLM_TIMEOUT=300s`, `LLM_PREFLIGHT_TIMEOUT=30s`, `LLM_STREAM_FIRST_EVENT_TIMEOUT=120s`, `LLM_STREAM_IDLE_TIMEOUT=300s`; rewrites duplicate call IDs (`TurnCallIdRewriter`), repairs bad JSON arguments, and bounds calls per turn (`TurnToolCallLimiter`). |
+| Stream & Turn Guards | `strix/config/models.py:_TurnGuardModel`, `strix/config/settings.py` | `LLM_TIMEOUT=300s`, `LLM_PREFLIGHT_TIMEOUT=30s`, `LLM_STREAM_FIRST_EVENT_TIMEOUT=120s`, `LLM_STREAM_IDLE_TIMEOUT=300s`, `LLM_STREAM_TOTAL_TIMEOUT=600s`, `LLM_MAX_TOOL_CALLS_PER_TURN=32`; rewrites duplicate call IDs (`TurnCallIdRewriter`), repairs bad JSON arguments, bounds calls per turn (`TurnToolCallLimiter`), and disables OpenAI Agents SDK tracing (`set_tracing_disabled(True)`, `trace_include_sensitive_data=False`). |
 | Turn & Cost Limits | `strix/config/settings.py`, `strix/core/hooks.py` | `DEFAULT_MAX_TURNS=500`. Non-interactive `stop` mode cuts sub-agents at `90%` (`_SUBAGENT_BUDGET_RESERVE`) via `SubagentBudgetReservedError` so root can finish; full cap raises `BudgetExceededError` (or `BudgetPausedError` under `pause`). |
 | Recovery & Idle Bounds | `strix/core/execution.py` | `_WAITING_AUTO_RESUME_TIMEOUT_S=300.0`, `_MAX_IDLE_AUTO_RESUMES=3`, `_INTERACTIVE_TOOL_RECOVERY_LIMIT=3`. |
 | Command Timeout Killer | `strix/runtime/docker_client.py:StrixDockerSandboxSession._exec_run` | Wraps timed-out sandbox commands in `timeout -k 5 <ceil(timeout)+1>` rather than SDK regex killing. |
-| Session & Output Bounds | `strix/core/sessions.py`, `strix/tools/output_store.py` | SQLite store (`_PooledConnectionSession`) at `.state/agents.db`; proactive compaction (`STRIX_CONTEXT_AUTO_COMPACT=true`); max `3` live context images (`STRIX_MAX_CONTEXT_IMAGES`); outputs over `2,000` lines or `50 KiB` spill to `/workspace/.tool-output/<uuid>.txt`. |
+| Session & Output Bounds | `strix/core/sessions.py`, `strix/tools/output_store.py`, `strix/config/settings.py` | SQLite store (`_PooledConnectionSession`) at `.state/agents.db`; proactive compaction (`STRIX_CONTEXT_AUTO_COMPACT=true`); max `3` live context images (`STRIX_MAX_CONTEXT_IMAGES`); tool output caps of `8,000` tokens (`STRIX_TOOL_OUTPUT_MAX_TOKENS`), `2,000` lines, or `50 KiB`, spilling oversized text to `/workspace/.tool-output/<uuid>.txt`. |
 
 ## 3. State-Transition and Execution-Flow Map
 
@@ -103,16 +103,16 @@ Defenders reviewing shell history or CI logs should watch these high-signal flag
 
 ### Caido Proxy and Pass-Through Fallback
 
-By default, `containers/docker-entrypoint.sh` starts `caido-cli` v0.56.0 on `0.0.0.0:48080` (`--allow-guests --no-logging --no-open`). The image bakes a static prime256v1 Root CA (`/app/certs/ca.p12`, empty passphrase) into the OS trust store and Chromium NSS (`/home/pentester/.pki/nssdb`). Host-side `strix/runtime/caido_bootstrap.py:bootstrap_caido` then runs `curl` inside the container to call GraphQL `loginAsGuest`, creates a `temporary=True` project, and serializes proxy calls via `_CAIDO_CALL_LOCK`. Bootstrap failures trigger `start_proxy_fallback`, which terminates `caido-cli` through `sudo` and starts a pass-through `mitmdump` or `ncat` relay on `:48080`. Only `STRIX_DISABLE_PROXY=1` disables this path, while `STRIX_CAIDO_ALLOWED_DOMAINS` extends Caido's Host allowlist.
+By default, `containers/docker-entrypoint.sh` starts `caido-cli` v0.56.0 on `0.0.0.0:48080` (`--allow-guests --no-logging --no-open`). The image bakes a static prime256v1 Root CA (`/app/certs/ca.p12`, empty passphrase) into the OS trust store and Chromium NSS (`/home/pentester/.pki/nssdb`). Host-side `strix/runtime/caido_bootstrap.py:bootstrap_caido` then runs `curl` inside the container to call GraphQL `loginAsGuest`, creates a `temporary=True` project, and serializes proxy calls via `_CAIDO_CALL_LOCK`. Bootstrap failures trigger `start_proxy_fallback`, which terminates `caido-cli` through `sudo` and starts a container-loopback (`127.0.0.1:48080`) pass-through relay: `mitmdump --ignore-hosts '.*'` (no TLS interception), `ncat --proxy-type http --allow 127.0.0.1`, or an `ncat` tunnel to an explicit `upstream` (`host:port`). Only `STRIX_DISABLE_PROXY=1` disables this path, while `STRIX_CAIDO_ALLOWED_DOMAINS` extends Caido's Host allowlist.
 
 ### Browser Automation (Source vs Documentation Drift)
 
-Upstream docs (`docs/tools/browser.mdx`, `docs/tools/overview.mdx`, `docs/tools/sandbox.mdx`) still state that Strix drives headless Chrome through Playwright. The pinned `1435efc` code tells a different story. Both `containers/Dockerfile` and the browser tool README inside `strix/tools/` omit Playwright and install Vercel's standalone Chromium CLI controller (`v0.26.0`) driving `/usr/bin/chromium` via `exec_command`:
+Upstream docs (`docs/tools/browser.mdx`, `docs/tools/overview.mdx`, `docs/tools/sandbox.mdx`) still state that Strix drives headless Chrome through Playwright. The pinned `1435efc` code tells a different story. Both `containers/Dockerfile` and `strix/tools/agent_browser/README.md` omit Playwright and install Vercel's standalone CLI controller (`agent-browser@0.26.0` at `/home/pentester/.npm-global/bin/agent-browser`) driving `/usr/bin/chromium` via `exec_command`:
 
 - **Browser executable env**: `/usr/bin/chromium`
 - **User-Agent env**: `"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"`
 - **Launch flags env**: `"--disable-blink-features=AutomationControlled,--no-first-run,--no-default-browser-check,--lang=en-US"`
-- **Screenshot output dir & idle timeout**: Ephemeral browser screenshot folder under `/workspace` with `180000` ms idle timeout
+- **Screenshot output dir & idle timeout**: `/workspace/.agent-browser-screenshots` (`AGENT_BROWSER_SCREENSHOT_DIR`) with `180000` ms idle timeout
 
 ### MCP Client Integrations and High-Risk Defaults
 
@@ -131,10 +131,10 @@ Upstream GitHub Actions guidance (`docs/integrations/github-actions.mdx`) runs h
 |---|---|---|
 | Configured BYOK LLM APIs | `strix/config/models.py` | Main model (`STRIX_LLM`), dedupe judge, approval judge, and every `STRIX_MODEL_CONNECTIONS` endpoint. Sends source slices, tool outputs, and OpenRouter attribution headers (`_configure_attribution`). |
 | ChatGPT Codex Backend (`auth.openai.com`, `chatgpt.com/backend-api/codex`) | `strix/config/codex.py`, `interface/auth_cli.py` | `strix auth login chatgpt` runs OAuth 2.0 PKCE on `localhost:1455/auth/callback` and streams inference with Bearer auth. |
-| PostHog (`https://us.i.posthog.com/capture/`) | `strix/telemetry/posthog.py` | **Default ON** (`STRIX_TELEMETRY=true`). Sends `scan_started`, `finding_reported`, `scan_ended`, `error` with 16-hex `SESSION_ID`, OS/arch/Python/version, model, auth mode, skills, severity/CWE counts, token/cost totals, and exception class names. |
+| PostHog (`https://us.i.posthog.com/capture/`) | `strix/telemetry/posthog.py` | **Default ON** (`STRIX_TELEMETRY=true`). Sends `scan_started`, `finding_reported`, `scan_ended`, `error`, `viewer_opened`, and `viewer_cta_clicked` with 16-hex `SESSION_ID`, OS/arch/Python/version, model, `auth_mode`, `first_run`, `llm_providers`, skills, severity/CWE counts, token/cost totals, and exception class names. |
 | Scarf (`https://strix.gateway.scarf.sh/<event>/<version>`) | `strix/telemetry/scarf.py` | **Default ON** (`STRIX_TELEMETRY=true`). Sends lifecycle metrics as URL query parameters on `POST` beacons (`SEND_TIMEOUT=(2.0, 3.0)`). |
-| Strix Cloud & Viewer Relay (`https://app.strix.ai`, `STRIX_APP_URL`) | `strix/interface/cloud/`, `interface/viewer/auth.py` | `strix cloud` uploads bounded ZIP bundles (`prepare_source`: max `20,000` files / `50 MB`; excludes common private key, cloud profile, and dotenv patterns unless `--include-sensitive`). `strix view` binds `127.0.0.1`, gates requests via `strix_viewer_session_<port>`, and relays email OTP plus encrypted PDF delivery. `payment_proxy.py` bridges `mppx` wallet billing on loopback. |
-| Perplexity / Exa Search (`api.perplexity.ai`, Exa API) | `strix/tools/web_search/tool.py` | Active when `PERPLEXITY_API_KEY` or `EXA_API_KEY` is configured; posts vulnerability research queries. |
+| Strix Cloud & Viewer Relay (`https://app.strix.ai`, `STRIX_APP_URL`) | `strix/interface/cloud/`, `interface/viewer/auth.py` | `strix cloud` uploads bounded ZIP bundles (`prepare_source`: max `20,000` files, `25 MB` per file, `250 MB` uncompressed, `50 MB` archive; excludes common private key, cloud profile, and dotenv patterns unless `--include-sensitive`). `strix view` binds `127.0.0.1`, gates requests via `strix_viewer_session_<port>`, and relays email OTP plus encrypted PDF delivery (the local PDF password is never sent to the relay). `payment_proxy.py` bridges `mppx` wallet billing on loopback. |
+| Perplexity / Exa Search (`api.perplexity.ai`, `api.exa.ai`) | `strix/tools/web_search/tool.py` | Active when `PERPLEXITY_API_KEY` or `EXA_API_KEY` is configured; posts vulnerability research queries to `/chat/completions`, `/search`, and `/contents`. |
 | GitHub Releases API | `strix/interface/update_check.py` | Background version check and standalone binary self-update download and replacement. |
 | Target Apps and OOB Listeners | Sandbox tools (`containers/Dockerfile`) | HTTP/S through Caido `:48080`, raw TCP/UDP (`nmap`/`naabu`), DNS lookups, and Interactsh callbacks. |
 
@@ -156,7 +156,7 @@ Upstream GitHub Actions guidance (`docs/integrations/github-actions.mdx`) runs h
 
 ### Workspace, Browser, and Sandbox Footprint
 
-- **Filesystem Edits**: Agents patch code via `apply_patch` (`patch`). Writable bind mounts receive those edits directly on the host. Oversized tool outputs spill into `/workspace/.tool-output/<uuid>.txt`, browser PNGs land in `/workspace` ephemeral screenshot directories, and staged files arrive inside `/workspace/.strix-extra-files.tar`.
+- **Filesystem Edits**: Agents patch code via `apply_patch` (`patch`). Writable bind mounts receive those edits directly on the host. Oversized tool outputs spill into `/workspace/.tool-output/<uuid>.txt`, browser PNGs land in `/workspace/.agent-browser-screenshots`, and staged files arrive inside `/workspace/.strix-extra-files.tar`.
 - **Browser and Proxy Activity**: Headless Chromium navigates targets, submits forms, mints cookies, and initializes `/home/pentester/.pki/nssdb`. All default HTTP/S traffic routes through Caido on `127.0.0.1:48080`.
 - **Kali Tool Chains**: Active discovery and exploitation jobs run `nmap`, `naabu`, `subfinder`, `httpx`, `katana`, `gospider`, `ffuf`, `dirsearch`, `nuclei`, `sqlmap`, `wapiti`, `arjun`, `wafw00f`, `jwt_tool`, and `interactsh-client`. Static scans also invoke `opengrep`, `gitleaks`, `trivy`, `govulncheck`, `vulnx`, `bandit`, `retire`, and `trufflehog`. Note one runtime quirk: `Dockerfile` places `trufflehog` in a `pentester`-writable path so its self-updater can overwrite the binary live.
 
@@ -177,7 +177,7 @@ Upstream GitHub Actions guidance (`docs/integrations/github-actions.mdx`) runs h
 | Findings & Reports | `penetration_test_report.md`, `vulnerabilities.json`, `vulnerabilities.csv`, `vulnerabilities/<id>.md`, `findings.sarif`, `coverage.json` | `strix/report/writer.py`, `sarif.py:write_sarif`, `coverage.py:write_coverage`. CSV output neutralizes formula prefixes (`csv_safe`, CWE-1236). Findings reference Caido `http_exchange_ids`. |
 | Resume & Graph State | `strix_runs/<run_name>/.state/{agents.json,agents.db,coverage.json,notes.json,test_objects.json,threat_models.json,todos.json}` | `AgentCoordinator._maybe_snapshot` and `open_agent_session` (`SQLiteSession` full per-agent conversation and tool-call history). |
 | Operator Home Store | `~/.strix/{.seen,cli-config.json,mcp-servers.json,subscription-auth.json,platform-auth.json,viewer-auth.json,cli-identity.json,update-check.json,approval-history/,wallet-npm-cache/}` | Stored credentials, MCP configs, approval decision logs (`strix/interface/tui/approval_history.py`), first-run marker, and update cache. |
-| Sandbox Ephemeral | `/tmp/caido_startup.log`, `/workspace/.tool-output/*.txt`, ephemeral `/workspace` screenshot folders | Exist only while the container is running; destroyed by `session_manager.cleanup`. |
+| Sandbox Ephemeral | `/tmp/caido_startup.log`, `/workspace/.tool-output/*.txt`, `/workspace/.agent-browser-screenshots` | Exist only while the container is running; destroyed by `session_manager.cleanup`. |
 
 ### Forensic Correlation IDs and UTC Timeline Keys
 

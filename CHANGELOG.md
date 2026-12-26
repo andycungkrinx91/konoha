@@ -1,3 +1,32 @@
+## [2.2.44] - 2026-12-26
+
+### Fixed
+
+- **Yarn global package-root resolution and PM-scoped post-upgrade verification (Fixes #98) (`bin/lib/upgrade_pm_roots.ts`, `bin/lib/upgrade_pm.ts`, `bin/commands/upgrade.ts`, `bin/lib/upgrade_verify.ts`, `bin/lib/runtime_mcp.ts`, `tests/test_upgrade_yarn_global_root.ts`)**:
+  - Added Yarn-version-aware root probing (`yarn global dir` + `node_modules` for Classic v1; skipped on Berry v2+), `YARN_GLOBAL_FOLDER` / `npm_config_global_folder` root hints with pure POSIX/Win32 separators, Yarn-aware cache cleanup (`yarn cache clean` on v1 vs `yarn cache clean --all` on v2+), and `pickGlobalPackageCandidate` preferring `installedPm` during post-upgrade verification without altering npm or pnpm fallback paths.
+
+- **Neutral local document heuristic scanner semantics (Fixes #99) (`packages/domain/src/workflow/kage-reviewer/docs_ai_detector.ts`, `docs_ai_heuristics.ts`, `bin/commands/detect.ts`, `src/mcp/doc_quality_gate.ts`, `apps/web/src/lib/features/detector/Detector.svelte`, `tests/test_docs_ai_detector.ts`)**:
+  - Replaced unsupported authorship and ZeroGPT labels with neutral local signals (`NO_PATTERN_FLAGS`, `PATTERN_FLAGS_FOUND`, `REVIEW_REQUIRED`), `flagged_paragraph_ratio`, and separated `structure_findings` vs `writing_pattern_findings`, backed by a five-fixture corpus regression suite.
+
+- **Gate 1 unmarked `PLAN.md` diagnostic and picker outline preservation (`src/mcp/workspace_plan.ts`, `src/mcp/hitl_picker.ts`, `tests/test_gate1_workspace_plan_md.ts`)**:
+  - Enriched `formatWorkspacePlanDiagnosticNote` for `unmarked_user_plan_exists` with bounded, symlink/hardlink-safe extraction of the existing file's first Markdown heading, `.gitignore` match detection (honoring `!PLAN.md` negation), and explicit `contract.jsonl`-only notice. Kept the compact `#### Plan Summary` outline visible in native-tool Gate 1 picker previews when `workspace_plan_reason === 'unmarked_user_plan_exists'`.
+
+### Security
+
+- **Narrow PQC infrastructure skill to plan-only assessment (Fixes #101) (`src/templates/skills/akatsuki-skill/references/blue-team/pqc-infrastructure-readiness.md`, `tests/test_pqc_plan_only_skill.ts`, `tests/test_blue_team_v2_2_43_skills.ts`)**:
+  - Scoped `pqc-infrastructure-readiness.md` strictly to read-only discovery, inventory, reporting, and migration planning, explicitly excluding Heal, Post-Forensic, and Post-Reporting execution from the PQC workflow.
+
+- **Extended Akatsuki pentest-harness defensive research & #93 re-audits (Fixes #100) (`src/templates/skills/akatsuki-skill/SKILL.md`, `references/blue-team/<slug>-defense.md`, `extended-pentest-harness-registry.md`, `pentest-harness-archetype-defense.md`, `agent-execution-surface-defense.md`, `autonomous-pentester-defense.md`, `scripts/upstream_skills_manifest.json`, `docs/SKILL-LANGUAGE-POLICY.md`, `README.md`, `tests/test_extended_pentest_harnesses_v2_2_44.ts`)**:
+  - Added 20 source-verified dedicated `<slug>-defense.md` dossiers (`19` `verified`, `bugtraceai-defense.md` `source_limited` for 6 uninitialized submodules) alongside 2026-12-26 detached-clone re-audits of all 5 `v2.2.43` baseline dossiers (`0` drift on Strix/Shannon/PentestGPT/PentAGI; `ARTEX` pin retained at `389ee96b` with 6-commit drift `5bac165c` recorded), updating 3 moved SHAs (`Decepticon`, `OpenHack`, `xalgorix`), `ARTEX` `400` warn / `1,600` hard stop, and `PentAGI` `7` `PROXY_URL` bypass/partial paths (`36` manifest sources / `80` files, `729` verified skill files, `39` Blue-Team references in `SKILL.md` <= `8,000 B`). Zero upstream code, prompts, or text copied or bundled.
+
+### Documentation
+
+- **Blue-Team workflow Draw.io page 21 and animated WebP (`docs/diagrams/konoha-architecture.drawio`, `docs/diagrams/konoha-infrastructure-architecture.drawio`, `assets/konoha-flow-21-blue-team-workflow.webp`, `docs/ALL-WORKFLOW-DIAGRAMS.md`)**:
+  - Added Page `21 Blue-Team Workflow` (six-stage operational lifecycle, 39 Blue-Team refs across 25 audited projects, and `#101` PQC plan-only track) to both Draw.io sources, projected `assets/konoha-flow-21-blue-team-workflow.webp` (`36` tracked WebP assets), and synced architecture, security, manual, README, and diagram tests.
+
+- **Manual book reconciliation, docs/assets/diagrams/skills sync, and version bump (`2.2.43` -> `2.2.44`) (Fixes #97)**:
+  - Reconciled stale `v2.2.42`/`v2.2.40` metadata, `feat/v2.2.42` branch refs, Section 2.6 source-install commands, Yarn upgrade docs, `detect-docs` row, and closing provenance in `docs/MANUAL.md`, rebuilt `docs/MANUAL.pdf`, synced active docs, Draw.io diagrams, rendered WebP assets, `scripts/upstream_skills_manifest.json`, `docs/SecurityCompliance/security_compliance_report_2.2.44_2026-12-26.md`, and `.agents/dev-skills/konoha-maintenance/` to `v2.2.44`.
+
 ## [2.2.43] - 2026-12-26
 
 ### Security

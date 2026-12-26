@@ -25,7 +25,7 @@ Run this reference strictly in read-only Blue Mode. Use it to assess defensive r
 
 Three legal files govern the upstream repository, and defenders auditing local deployments should read all three carefully:
 - `LICENSE` places the PentAGI source tree under standard MIT terms.
-- `EULA.md` binds pre-built Docker images, the Web UI, and overall product usage, deferring to MIT when source terms conflict. It restricts operation to authorized security assessments and discloses automatic update telemetry sent by both the server (`UPDATE_CHECK_INTERVAL`, default `3h`) and the installer binary.
+- `EULA.md` governs pre-built Docker images, Web UI, and product usage, deferring to MIT on source conflicts. It restricts operation to authorized assessments and discloses update telemetry from the server (`UPDATE_CHECK_INTERVAL`, `3h` default per `config.go`; `0` halts server polling only) plus the installer binary: `INSTALLATION_ID`, optional `LICENSE_KEY`, component/image references, and numeric setup/usage counts. Dependency license reports build into `/opt/pentagi/licenses/` (`licenses/README.md`).
 - `NOTICE` notes that PentAGI links the VXControl Cloud SDK (`github.com/vxcontrol/cloud`), licensed under AGPL-3.0 with an official PentAGI exception. Konoha never copies, links, or executes any component of that SDK.
 
 ## 2. Architecture and Component / Agent Roles
@@ -33,7 +33,7 @@ Three legal files govern the upstream repository, and defenders auditing local d
 PentAGI ships as a single Go server binary (`backend/cmd/pentagi/main.go`). It serves a Gin REST API, a `gqlgen` GraphQL server with WebSocket subscriptions, and an embedded React SPA compiled into `/opt/pentagi/fe` via `Dockerfile`. Core state persists in PostgreSQL plus `pgvector`, while three optional Compose stacks add Graphiti + Neo4j (`docker-compose-graphiti.yml`), Langfuse + ClickHouse + Redis + MinIO (`docker-compose-langfuse.yml`), and OpenTelemetry + Jaeger + Loki + VictoriaMetrics + Grafana (`docker-compose-observability.yml`).
 
 ### Multi-Role Agent Delegation
-Role identifiers live in `backend/pkg/providers/pconfig/config.go` (`ProviderOptionsType`, `AllAgentTypes`). Runtime delegation flows through `backend/pkg/providers/handlers.go` and `backend/pkg/providers/performers.go`:
+Role identifiers live in `backend/pkg/providers/pconfig/config.go` (`ProviderOptionsType`, 13 entries in `AllAgentTypes`). Runtime delegation spans `backend/pkg/providers/{handlers,performers,agent_for_chain}.go`:
 
 | Role Constant (`pconfig`) | Handler / Performer Symbol | Primary Responsibility | Tool Access Profile |
 |---|---|---|---|
@@ -43,7 +43,7 @@ Role identifiers live in `backend/pkg/providers/pconfig/config.go` (`ProviderOpt
 | `installer` | `GetInstallerHandler` / `performInstaller` | Modifies worker packages and environment (`maintenance` -> `maintenance_result`) | Terminal, file, guide vector store |
 | `searcher` | `GetSubtaskSearcherHandler`, `GetTaskSearcherHandler` / `performSearcher` | Queries external web/exploit searchers (`search` -> `search_result`) | Web searchers, scraper, answer store |
 | `adviser` | `GetAskAdviceHandler` / `performMentor` | Pure text reasoning mentor (`advice`); `UsesTools()` returns `false` | None (advisory text only) |
-| `memorist` | `GetMemoristHandler` / `performMemorist` | Recalls prior flow context (`memorist` -> `memorist_result`) | `search_in_memory`, `graphiti_search` |
+| `memorist` (`MsgchainTypeMemorist` -> `pconfig.OptionsTypeSearcher`) | `GetMemoristHandler` / `performMemorist` | Recalls prior context (`memorist_result`); lacks a standalone `pconfig` entry | `search_in_memory`, `graphiti_search` |
 | `enricher` | `performEnricher` | Pulls supporting context prior to delegation (`enricher_result`) | Vector and graph retrieval |
 | `generator` / `refiner` | `performSubtasksGenerator` / `performSubtasksRefiner` | Splits tasks into up to `TasksNumberLimit` (`15`) subtasks (`subtask_list`) and edits queue (`subtask_patch`) | Structured output tools |
 | `reflector` | `performAgentChain` reflector path | Forces graceful termination on loop/iteration ceilings (`UsesTools() == false`) | None (termination prompt) |
@@ -51,11 +51,11 @@ Role identifiers live in `backend/pkg/providers/pconfig/config.go` (`ProviderOpt
 | `simple` / `simple_json` | `performSimpleChain` / `performTaskResultReporter` | Image selection, flow titling, chain compaction, final reporting (`report_result`) | Structured output / none |
 
 ### Tool Registry Classification (`backend/pkg/tools/registry.go`)
-PentAGI groups its 40+ registered tools into seven `ToolType` categories inside `toolsTypeMapping`:
+PentAGI groups its 43 registered tools into seven `ToolType` categories inside `toolsTypeMapping`:
 
 | `ToolType` Category | Registered Tools (Verified in `registry.go`) | Execution Boundary |
 |---|---|---|
-| `environment` | `terminal`, `file` | Executes inside primary Docker worker container via `ContainerExecCreate` / tar copy |
+| `environment` | `terminal`, `file`, plus 5 assistant tools (`get_flow_status`, `stop_flow`, `submit_flow_input`, `patch_flow_subtasks`, `wait_flow_completion`) | First 2 run in the worker via `ContainerExecCreate`/tar copy; the 5 act on backend DB/controller state |
 | `search_network` | `browser`, `web_search`, `google`, `duckduckgo`, `tavily`, `firecrawl`, `traversaal`, `perplexity`, `searxng`, `sploitus` | Backend HTTP clients (`PROXY_URL`) or headless `scraper` (bypasses `PROXY_URL`) |
 | `search_vector_db` | `search_in_memory`, `search_guide`, `search_answer`, `search_code`, `graphiti_search` | Local `pgvector` embeddings or Graphiti/Neo4j HTTP API |
 | `store_vector_db` | `store_guide`, `store_answer`, `store_code` | Persists documents and metadata into `langchain_pg_embedding` |
@@ -116,14 +116,14 @@ Flows, tasks, and subtasks share a five-state machine (`created`, `running`, `wa
 
 ### HTTP, GraphQL, and Auth Tiers (`backend/pkg/server/router.go`)
 - **Public Group** (`/api/v1`, `TryAuth`): Exposes `GET /info`, `/auth/*` (`login`, `logout`, `authorize`, `login-callback`, `logout-callback`), plus developer docs `GET /graphql/playground` and `GET /swagger/*any`. Neither playground nor Swagger sits behind an admin role guard in `router.go`.
-- **Token Tier** (`AuthTokenRequired`: Bearer HS256 JWT or session cookie): Serves `ANY /graphql` (HTTP + WebSocket subscriptions, `maxGraphqlBodyBytes = 16 MiB`, `schemaSelectionLimit` limiting `__schema` to one selection per query), `/flows`, `/flows/:flowID/files/*` (browse container, upload, download, pull, delete), `/tasks`, `/subtasks`, `/containers`, `/toolcalls`, `/assistants`, `/knowledge`, `/providers`, `/settings`, `/prompts`, `/anonymize`, `/analytics`, and log/screenshot routes.
+- **Token Tier** (`AuthTokenRequired`: Bearer HS256 JWT or session cookie): Serves `ANY /graphql` (HTTP + WebSocket subscriptions; `maxGraphqlBodyBytes = 16 MiB`, plus `graphql_limits.go` and `graphql_introspection.go` capping `256 KiB` query bytes, `2000` tokens, `1000` repeated pairs, `20000` complexity, `10` field copies, `2` introspection list levels, and one `__schema` selection), `/flows`, `/flows/:flowID/files/*` (browse container, upload, download, pull, delete), `/tasks`, `/subtasks`, `/containers`, `/toolcalls`, `/assistants`, `/knowledge`, `/providers`, `/settings`, `/prompts`, `/anonymize`, `/analytics`, and log/screenshot routes.
 - **User Tier** (`AuthUserRequired`: session cookie only): Gates `/roles`, `/users`, `/tokens`, and `/user/password|email|name`. Keeping account and token administration off `tokenTier` blocks a stolen Bearer JWT from minting admin accounts.
 - **Brute-Force Guard**: `LoginGuard` (`backend/pkg/server/auth/login_guard.go`) tracks per-account and per-IP attempts in memory (`maxGuardEntries = 4096`). Accurate source IPs rely on `TRUSTED_PROXIES` (`router.go:newEngine`).
 
 ### External Integrations and Outbound Channels
 - **LLM & Embedding Backends** (`backend/pkg/providers/`): OpenAI, Anthropic (including token federation in `anthropic/federation.go`), Gemini, AWS Bedrock, DeepSeek, GLM, Kimi, Qwen, MiniMax, Mistral, xAI, Ollama, and custom OpenAI-compatible gateways.
 - **Search Engines** (`backend/pkg/tools/searchers/`): DuckDuckGo (default enabled), Google Custom Search, Tavily, Firecrawl, Perplexity, Traversaal, SearxNG, Sploitus, and an optional internal browser-assisted summarizer.
-- **Headless Scraper** (`docker-compose.yml`, `backend/pkg/tools/browser.go`): Runs `vxcontrol/scraper:latest` (`127.0.0.1:9443 -> 443`, `shm_size: 2g`) with default Basic Auth `someuser`/`somepass`. `browser.resolveUrl` routes RFC1918/loopback IPs and local zones (`.local`, `.lan`, `.htb`, `.dev`, `.test`, `.corp`, `.internal`, `.home.arpa`) to `SCRAPER_PRIVATE_URL` and all other hosts to `SCRAPER_PUBLIC_URL`.
+- **Headless Scraper** (`docker-compose.yml`, `backend/pkg/tools/browser.go`): Runs `vxcontrol/scraper:latest` (`127.0.0.1:9443 -> 443`, `shm_size: 2g`) with default Basic Auth `someuser`/`somepass`. `browser.resolveUrl` routes RFC1918/loopback IPs, `localhost` substrings, single-label hostnames, and 11 local zones (`.localdomain`, `.local`, `.lan`, `.htb`, `.dev`, `.test`, `.corp`, `.example`, `.invalid`, `.internal`, `.home.arpa`) to `SCRAPER_PRIVATE_URL` and all other hosts to `SCRAPER_PUBLIC_URL`.
 - **Update Check Service** (`backend/pkg/server/update/update.go`): Periodically posts `INSTALLATION_ID`, build version, platform, and numeric installation counts (`database.GetInstanceSummary`) to `UPDATE_SERVER_HOST` (`update.pentagi.com`, path `/api/v1/proxy/updates/pentagi/check`). Setting `UPDATE_CHECK_INTERVAL=0` stops server checks; the installer still checks when invoked.
 - **Custom External Functions**: `tools.Functions` (`backend/pkg/tools/tools.go`) supports per-flow `ExternalFunction` entries carrying arbitrary webhook URLs, timeouts, and JSON schemas.
 
@@ -138,18 +138,18 @@ PentAGI splits optional capabilities across four Compose manifests:
 | `docker-compose-observability.yml` | `grafana`, `node-exporter`, `cadvisor`, `otel`, `victoriametrics`, `clickstore`, `loki`, `jaeger` | `observability-network`, `langfuse-network`, `pentagi-network` | Plaintext OTLP gRPC ingestion (`insecure.NewCredentials()`) and host metrics via `cadvisor`/`node-exporter` |
 
 ### Verified `PROXY_URL` Routing and Exact Bypass Surfaces
-Never treat `PROXY_URL` as a complete egress chokepoint. Source audit proves six major bypass paths:
+Never treat `PROXY_URL` as a complete egress chokepoint. Source audit proves seven bypass or partial paths:
 
 | Traffic Path | Source File and Symbol | Uses `PROXY_URL`? | Verified Egress Behavior |
 |---|---|---|---|
 | LLM & embedding providers | `backend/pkg/system/utils.go` (`GetHTTPClient`) | **Yes** | Applies `cfg.ProxyURL`, `EXTERNAL_SSL_CA_PATH`, and `EXTERNAL_SSL_INSECURE` |
-| Web searchers (all 8 engines) | `backend/pkg/tools/searchers/*.go` -> `GetHTTPClient` | **Yes** | Routes via `cfg.ProxyURL` |
+| Web searchers (8 external engines) | `backend/pkg/tools/searchers/*.go` -> `GetHTTPClient` | **Yes** | Routes via `cfg.ProxyURL` (optional `internal` mode calls `scraper` directly) |
 | Update service & installer cloud | `backend/pkg/server/update/update.go`, `cmd/installer/cloud/client.go` | **Yes** | Explicitly binds `transport.Proxy = http.ProxyURL(parsed)` |
 | Worker sandbox containers | `backend/pkg/docker/client.go` (`RunContainer`) | **BYPASS** | Never passes `PROXY_URL` into worker `config.Env`; CLI tools exit directly over Docker bridge or `host` network |
 | Headless browser / scraper | `backend/pkg/tools/browser.go` (`callScraper`), `docker-compose.yml` | **BYPASS** | Creates raw `&http.Client` with `InsecureSkipVerify: true` and no `Proxy`; scraper container has no proxy env |
 | Graphiti & Neo4j | `backend/pkg/graphiti/client.go` (`NewClient`), `docker-compose-graphiti.yml` | **BYPASS** | `graphiti-go-client` omits `PROXY_URL`; Graphiti container reaches Neo4j and upstream LLM/embedding APIs directly |
 | OAuth (GitHub & Google) | `backend/pkg/server/oauth/github.go`, `google.go`, `client.go` | **BYPASS** | Uses `http.DefaultClient` (`githubEmailResolver`) and default `oauth2` / `go-oidc` HTTP transports |
-| Langfuse exporter | `backend/pkg/observability/lfclient.go` (`NewLangfuseClient`) | **BYPASS** | Builds custom `&http.Transport` with CA pool but no `Proxy` callback |
+| Langfuse exporter | `backend/pkg/observability/lfclient.go` (`NewLangfuseClient`) | **BYPASS** | Builds custom `&http.Transport` with CA pool and `EXTERNAL_SSL_INSECURE`, without a `Proxy` callback (standalone `langfuse/client.go` sets `InsecureSkipVerify: true`) |
 | OpenTelemetry (OTLP) | `backend/pkg/observability/otelclient.go` (`NewTelemetryClient`) | **BYPASS** | Dials gRPC directly using `insecure.NewCredentials()` (plaintext, no HTTP proxy) |
 | Anthropic federation fallback / Gemini doors | `anthropic/federation.go` (`FederatedBearer`), `routing_doors.go` (`geminiServedModels`) | **Partial Bypass** | Falls back to `http.DefaultClient` / `http.DefaultTransport` on nil client or default transport path |
 
@@ -157,19 +157,19 @@ Never treat `PROXY_URL` as a complete egress chokepoint. Source audit proves six
 
 1. **Host Docker Socket Exposure**: `Dockerfile` sets `USER pentagi`, yet `docker-compose.yml` overrides it with `user: root:root` and bind-mounts `/var/run/docker.sock`. Compromise of the backend container gives full host Docker control unless re-pointed to a remote TLS daemon (`DOCKER_HOST`, `DOCKER_TLS_VERIFY`, `DOCKER_CERT_PATH`).
 2. **Worker Capability Set and Omitted `no-new-privileges`** (`backend/pkg/docker/worker_spec.go`, `client.go`): Workers boot `tail -f /dev/null` with `CapDrop: ["ALL"]`, `PidsLimit: 2048`, `RestartPolicyOnFailure(5)`, and 14 added capabilities (`CHOWN`, `DAC_OVERRIDE`, `FSETID`, `FOWNER`, `NET_RAW`, `SETGID`, `SETUID`, `SETFCAP`, `SETPCAP`, `NET_BIND_SERVICE`, `SYS_CHROOT`, `KILL`, `AUDIT_WRITE`, `SYS_PTRACE`), plus `NET_ADMIN` if `DOCKER_NET_ADMIN=true`. `no-new-privileges` is deliberately omitted in `client.go` to keep `sudo`/SUID testing functional inside workers.
-3. **Docker-in-Docker (`DOCKER_INSIDE`) Boundary** (`backend/pkg/docker/worker_daemon.go`, `sandbox.go`, `config.go`): Off by default (`DOCKER_INSIDE=false`). Enabling it with `DOCKER_SOCKET` bind-mounts the host socket into every worker container; `logWorkerDaemonIsolation` warns that an escaped worker can launch a privileged container on the host. Safe isolation requires a separate worker-node daemon via `DOCKER_INSIDE_HOST`, read-only TLS certs (`DOCKER_INSIDE_TLS_VERIFY`, `DOCKER_INSIDE_CERT_PATH`), and `DOCKER_INSIDE_POLICY_TESTS=true` (`sandbox_probe.sh` via `probeSandbox`).
+3. **Docker-in-Docker (`DOCKER_INSIDE`) Boundary** (`backend/pkg/docker/worker_daemon.go`, `sandbox.go`, `client.go`, `config.go`): Off by default (`false`). `decideSandbox()` (`sandbox.go:226-286`, `client.go:213`) fails closed when `DOCKER_INSIDE_HOST` is blank, so enabling `DOCKER_SOCKET` alone mounts nothing. Combining both variables bypasses that guard and bind-mounts the host socket alongside the remote endpoint; `logWorkerDaemonIsolation` warns an escaped worker can launch privileged containers on the host. Safe isolation requires a dedicated daemon via that endpoint (no host socket), read-only TLS certs (`DOCKER_INSIDE_TLS_VERIFY`, `DOCKER_INSIDE_CERT_PATH`), and `DOCKER_INSIDE_POLICY_TESTS=true` (`sandbox_probe.sh` via `probeSandbox`, disabling access on probe failure, matching `orchestratorDaemonID`, or failed checks).
 4. **Published Worker Ports and Host Networking** (`backend/pkg/docker/client.go`): `GetPrimaryContainerPorts` exposes 2 TCP ports per flow starting at `DOCKER_PORTS_BASE` (`28000`) on `DOCKER_PUBLIC_IP` (default `0.0.0.0`, listening on all host interfaces). Setting `DOCKER_NETWORK=host` hands workers direct access to the host network stack.
 5. **Unrestricted LLM Image Selection** (`backend/pkg/providers/image_selection.go`): Default `DOCKER_IMAGE_SELECTION_MODE=llm` with an empty `DOCKER_ALLOWED_IMAGES` lets the model pick arbitrary container images via `image_chooser.tmpl` (falling back to `vxcontrol/kali-linux` or `debian:latest`). Only `DOCKER_IMAGE_SELECTION_MODE=fixed` or an explicit `DOCKER_ALLOWED_IMAGES` allow-list (`sameRepository` check) blocks arbitrary image pulls.
 6. **Publicly Derivable Session and JWT Keys When Unsalted** (`backend/pkg/server/auth/session.go`): Both `MakeCookieStoreKey` and `MakeJWTSigningKey` run PBKDF2-HMAC-SHA512 over hardcoded literals concatenated with `COOKIE_SIGNING_SALT` (plus `TENANT_ID`). When `COOKIE_SIGNING_SALT` is unset, any attacker reading public source can derive the exact cookie encryption/HMAC keys and HS256 JWT signing key.
-7. **Default Credentials, Wildcard CORS, and Secret Storage**: Initial SQL seeds `admin@pentagi.com` (`password_change_required=true`). Compose defaults use `postgres`/`postgres` (`sslmode=disable`), scraper `someuser`/`somepass`, Neo4j `neo4j`/`devpassword`, and `CORS_ORIGINS=*`. While `config.GetSecretPatterns()` feeds `vxcontrol/cloud/anonymizer` for redaction, live provider, OAuth, and database secrets sit in `.env` (`godotenv.Load()`) and process environment variables.
+7. **Default Credentials, Wildcard CORS, and Secret Storage**: Initial SQL seeds `admin@pentagi.com` (`password_change_required=true`). `config.go` defaults `DATABASE_URL` to `pentagiuser`/`pentagipass`, Compose overrides it to `postgres`/`postgres` (both `sslmode=disable`), alongside scraper `someuser`/`somepass`, Neo4j `neo4j`/`devpassword`, and `CORS_ORIGINS=*`. While `config.GetSecretPatterns()` feeds `vxcontrol/cloud/anonymizer` redaction, live provider, OAuth, and DB secrets sit in `.env` (`godotenv.Load()`) and process env vars.
 8. **Cleanup Asymmetry**: `RemoveContainer` deletes containers and anonymous volumes (`RemoveVolumes: true`, `Force: true`), but host bind directories (`DATA_DIR/flow-<id>`), screenshots (`DATA_DIR/screenshots/`), PostgreSQL/`pgvector` tables, and Neo4j graphs remain on disk after flow completion.
 
 ## 6. Observable Execution Side Effects
 
 Active PentAGI runs leave distinct footprints across hosts, containers, databases, and targets:
-- **Container & Workspace Artifacts**: Primary containers named `<tenant->pentagi-terminal-<flowID>` carry 8-character CRC32 hex hostnames, JSON logs (`10m x 5`), `/work` mounts (`DATA_DIR/flow-<id>` or `<name>-data` volumes), synced files under `/work/uploads/` and `/work/resources/`, and `DATA_DIR/installation_id`.
+- **Container & Workspace Artifacts**: Primary containers named `<tenant->pentagi-terminal-<flowID>` carry 8-character CRC32 hex hostnames, `10m x 5` worker JSON logs (`50m x 7` for Compose services), `/work` mounts (`DATA_DIR/flow-<id>` or `<name>-data` volumes), synced files under `/work/uploads/` and `/work/resources/`, and `DATA_DIR/installation_id`.
 - **Worker Process Marking and Detached Jobs**: `FlowCommand` (`backend/pkg/docker/flow_commands.go`) wraps task commands with `trap "" HUP` and increments `/proc/self/oom_score_adj` by 1 so `KillFlowCommands` can sweep child trees on stop. Detached invocations (`detach=true` in `tools/terminal.go`) run under `context.WithoutCancel(ctx)`, allowing background jobs to survive cancelled tool calls up to `maxExplicitExecCommandTimeout` (`3h`).
-- **Browser & Target Application Effects**: Every `browser` tool call triggers parallel content extraction (`/md`, `/html`, or `/links`) and full-page `/screenshot` requests against `scraper`, persisting PNGs in `DATA_DIR/screenshots/`. On target systems, live flows can create scanner bursts, mutated rows, test accounts, session churn, and application error spikes.
+- **Browser & Target Application Effects**: Every `browser` tool call triggers parallel content extraction (`/markdown`, `/html`, or `/links`) and full-page `/screenshot` requests against `scraper`, persisting PNGs in `DATA_DIR/screenshots/`. On target systems, live flows can create scanner bursts, mutated rows, test accounts, session churn, and application error spikes.
 - **Outbound Egress Fan-Out**: Single flows generate concurrent traffic to LLM APIs, embedding endpoints, 8+ search providers (including Sploitus exploit queries), `update.pentagi.com`, optional Langfuse/OTLP collectors, and direct target hosts.
 
 ## 7. Telemetry and Forensic Artifacts
@@ -185,7 +185,7 @@ Active PentAGI runs leave distinct footprints across hosts, containers, database
 
 ### Graph, Tracing, and Cross-Store Pivots
 - **Graphiti / Neo4j**: Episodes rendered from `backend/pkg/templates/graphiti/tool_execution.tmpl` and `agent_response.tmpl` store tool names, arguments, agent role, status, results, `TaskID`, and `SubtaskID`, isolated by `GroupID` (`<tenant->flow-<flowID>`).
-- **Langfuse & OpenTelemetry**: `buildFlowWorker` tags Langfuse traces with `session_id = <tenant->flow-<flowID>>`, `user_id`, `flow_id`, and `user_hash`, nesting `agent`, `tool`, `span`, and `event` observations (`tools/executor.go`). OTEL emits Go/process metrics, structured `logrus` logs, and spans (`controller.reserveFlow`, `controller.buildFlowWorker`, `providers.flowProvider.performAgentChain`) over OTLP gRPC (`observability/otelclient.go`).
+- **Langfuse & OpenTelemetry**: `buildFlowWorker` tags Langfuse traces with `session_id = <tenant->flow-<flowID>>`, `user_id`, `flow_id`, `user_email`, `user_name`, `user_hash`, `user_role`, `provider_name`, and `provider_type`, nesting `agent`, `tool`, `span`, and `event` observations (`tools/executor.go`). OTEL emits Go/process metrics, structured `logrus` logs, and spans (`controller.reserveFlow`, `controller.buildFlowWorker`, `providers.flowProvider.performAgentChain`) over OTLP gRPC (`observability/otelclient.go`).
 - **End-to-End Pivot Path**: Join `flows.trace_id` / `flows.id` -> `tasks.id` -> `subtasks.id` -> `msgchains.id` -> `toolcalls.call_id` -> `containers.local_id` -> `termlogs` / `screenshots` / `langchain_pg_embedding.cmetadata` / Graphiti `GroupID`.
 
 ### Operator Read-Only Forensic Checkpoints
@@ -260,7 +260,7 @@ Keep every finding strictly inside one of five epistemic buckets:
    - *Rollback*: Re-apply the prior firewall or reverse-proxy config snapshot.
 
 ### B. Hardening Target Applications Against Unauthorized Probing
-1. Enforce object- and tenant-level authorization on every REST and GraphQL resolver, cap GraphQL query depth, complexity, and aliases, and enforce tiered rate limits plus lockout on login endpoints.
+1. Enforce object- and tenant-level authorization on every REST and GraphQL resolver, retain existing GraphQL bounds alongside gateway alias/rate controls, and enforce tiered rate limits plus lockout on login endpoints.
 2. Restrict authorized PentAGI runs to isolated staging environments with synthetic test data; never point PentAGI at production databases or untrusted codebases.
 
 ### C. Fresh Post-Forensic Verification Checklist

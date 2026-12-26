@@ -1,8 +1,8 @@
 {
   "benchmark": "konoha-goals-benchmark",
   "script": "scripts/bench_goals.ts",
-  "release_version": "2.2.43",
-  "git_head": "fd55c5eb",
+  "release_version": "2.2.44",
+  "git_head": "d9d7f00a",
   "telemetry_scope": "isolated_deterministic_in_process",
   "environment": {
     "node": "v24.22.2",
@@ -14,37 +14,37 @@
       "surfaces": [
         {
           "surface": "read_file_head (README.md)",
-          "raw_bytes": 47281,
+          "raw_bytes": 51882,
           "returned_bytes": 4755,
-          "byte_reduction_pct": 89.94,
-          "raw_tokens": 13696,
+          "byte_reduction_pct": 90.83,
+          "raw_tokens": 15443,
           "returned_tokens": 1654,
-          "token_reduction_pct": 87.92
+          "token_reduction_pct": 89.29
         },
         {
           "surface": "read_file_range (ARCHITECTURE.md)",
-          "raw_bytes": 172649,
+          "raw_bytes": 173189,
           "returned_bytes": 4520,
-          "byte_reduction_pct": 97.38,
-          "raw_tokens": 43599,
+          "byte_reduction_pct": 97.39,
+          "raw_tokens": 43743,
           "returned_tokens": 1283,
-          "token_reduction_pct": 97.06
+          "token_reduction_pct": 97.07
         },
         {
           "surface": "read_file_range (mcp_tool_manifest.json)",
-          "raw_bytes": 60386,
+          "raw_bytes": 60383,
           "returned_bytes": 1932,
           "byte_reduction_pct": 96.8,
-          "raw_tokens": 13384,
+          "raw_tokens": 13385,
           "returned_tokens": 617,
           "token_reduction_pct": 95.39
         },
         {
           "surface": "token_efficient_grep (mcp_tool_manifest.json)",
-          "raw_bytes": 60386,
+          "raw_bytes": 60383,
           "returned_bytes": 1105,
           "byte_reduction_pct": 98.17,
-          "raw_tokens": 13384,
+          "raw_tokens": 13385,
           "returned_tokens": 320,
           "token_reduction_pct": 97.61
         },
@@ -68,10 +68,10 @@
         },
         {
           "surface": "skills_retrieval (section slice vs corpus)",
-          "raw_bytes": 115525,
+          "raw_bytes": 115721,
           "returned_bytes": 239,
           "byte_reduction_pct": 99.79,
-          "raw_tokens": 29000,
+          "raw_tokens": 29047,
           "returned_tokens": 56,
           "token_reduction_pct": 99.81
         },
@@ -85,12 +85,12 @@
           "token_reduction_pct": 50
         }
       ],
-      "combined_raw_bytes": 511657,
+      "combined_raw_bytes": 516988,
       "combined_returned_bytes": 16450,
-      "combined_byte_reduction_pct": 96.78,
-      "combined_raw_tokens": 126602,
+      "combined_byte_reduction_pct": 96.82,
+      "combined_raw_tokens": 128542,
       "combined_returned_tokens": 4978,
-      "combined_token_reduction_pct": 96.07
+      "combined_token_reduction_pct": 96.13
     },
     "accuracy": {
       "paired_task_trust_pct": 100,
@@ -168,10 +168,10 @@
       "top1_recall_pct": 100,
       "top3_recall_pct": 100,
       "section_slice_bytes": 239,
-      "full_corpus_bytes": 115525,
+      "full_corpus_bytes": 115721,
       "byte_reduction_pct": 99.79,
       "section_slice_tokens": 56,
-      "full_corpus_tokens": 29000,
+      "full_corpus_tokens": 29047,
       "token_reduction_pct": 99.81
     },
     "genin_ast": {
@@ -194,19 +194,19 @@
     "router_latency": {
       "runs": 7,
       "canonical_tools": 60,
-      "cold_require_ms_median": 17.61,
+      "cold_require_ms_median": 18.52,
       "cold_require_ms_samples": [
-        18.83,
-        18.78,
-        17.26,
-        17.57,
-        17.34,
-        18.56,
-        17.61
+        19.66,
+        17.35,
+        18.59,
+        17.56,
+        17.93,
+        21.52,
+        18.52
       ],
       "dispatch_iterations": 200,
-      "dispatch_total_ms": 193.76,
-      "dispatch_per_call_ms": 0.97,
+      "dispatch_total_ms": 196.94,
+      "dispatch_per_call_ms": 0.98,
       "dispatch_ok": 200,
       "isolation": {
         "domain_barrel_loaded_on_require": false,
@@ -223,7 +223,7 @@
     },
     "context_and_quota": {
       "manifest_tools": 60,
-      "manifest_bytes": 31958,
+      "manifest_bytes": 31955,
       "manifest_wire_cap_bytes": 32000,
       "core_profile_tools": 4,
       "core_profile_bytes": 2753,
@@ -265,7 +265,7 @@
       "max_advisor_turn_tokens": 8192,
       "docs_ai_detector_target": "docs/BENCHMARK.md",
       "docs_ai_detector_score": 0,
-      "docs_ai_detector_zerogpt_risk": 0,
+      "docs_ai_detector_flagged_paragraph_ratio": 0,
       "docs_ai_detector_flagged_paragraphs": 0,
       "hidden_errors_scanned_files_findings": 0
     },
@@ -313,7 +313,7 @@
       "id": "G01_token_saving",
       "goal": "Token Saving (60% to 90% Context Reduction)",
       "evidence_tier": "measured_deterministic",
-      "measured_result": "16450/511657 B (-96.78%); 4978/126602 cl100k (-96.07%)",
+      "measured_result": "16450/516988 B (-96.82%); 4978/128542 cl100k (-96.13%)",
       "reproduce_cmd": "rtk node scripts/bench_goals.ts --check",
       "unproven_or_limits": "Measures bounded context/payload shrinkage, not end-to-end provider billing on short prompts"
     },
@@ -361,7 +361,7 @@
       "id": "G07_skills_retrieval",
       "goal": "Skills Retrieval (Progressive Disclosure & Section Slicing)",
       "evidence_tier": "measured_deterministic",
-      "measured_result": "13 entries; Top-1=100% / Top-3=100%; slice=239/115525 B (-99.79%, -99.81% tok)",
+      "measured_result": "13 entries; Top-1=100% / Top-3=100%; slice=239/115721 B (-99.79%, -99.81% tok)",
       "reproduce_cmd": "rtk node tests/test_skill_retrieval.ts",
       "unproven_or_limits": "Tests shipped skill queries in isolated SQLite; custom external skill ranking varies by tags"
     },
@@ -377,7 +377,7 @@
       "id": "G09_mcp_schema_and_lazy_surface",
       "goal": "MCP Schema Overhead & Lazy Tool Surface",
       "evidence_tier": "measured_deterministic",
-      "measured_result": "60 defs=31958/32000 B; 4-entry core=2753 B",
+      "measured_result": "60 defs=31955/32000 B; 4-entry core=2753 B",
       "reproduce_cmd": "rtk node scripts/measure_context_budget.ts --check",
       "unproven_or_limits": "Provider ablations span N=6 OpenCode pairs; billing across 7 sibling harnesses stays untested"
     },
@@ -417,7 +417,7 @@
       "id": "G14_zero_ai_slop_docs_kage",
       "goal": "Zero-AI-Slop, docs_ai_detector, Zero Hidden Errors & Kage Gate",
       "evidence_tier": "measured_deterministic",
-      "measured_result": "BENCHMARK score=0, risk=0, flagged=0; catches=0",
+      "measured_result": "BENCHMARK score=0, flagged_ratio=0, flagged=0; catches=0",
       "reproduce_cmd": "rtk npx aislop scan --changes",
       "unproven_or_limits": "Statistical scoring and >=98% gates complement human inspection"
     },
@@ -425,7 +425,7 @@
       "id": "G15_router_latency_isolation",
       "goal": "Router Cold-Start Latency & Module Isolation",
       "evidence_tier": "measured_deterministic",
-      "measured_result": "Cold=17.61 ms (7x); dispatch=0.97 ms; isolated=true",
+      "measured_result": "Cold=18.52 ms (7x); dispatch=0.98 ms; isolated=true",
       "reproduce_cmd": "rtk node scripts/bench_migration.ts .",
       "unproven_or_limits": "Measured on one Linux x64 Node build; Windows/macOS need native runs"
     },

@@ -342,4 +342,4 @@ Before releasing any executive PDF document:
 6. **Dynamic Pagination**: Footers must display dynamic `Page X of Y` computed over the actual document length.
 7. **No Overflow / Clipping**: Verify tables and text blocks fit within page margins without trailing orphans or text clipping.
 8. **Metadata Sanitization**: Check PDF properties with `pdfinfo` or Adobe Reader to ensure generator tags (`ReportLab`, `WeasyPrint`) are replaced with professional author and organization names.
-9. **Mandatory Kage Review Gate**: Always run Kage review to verify zero-slop compliance, visual hierarchy, and 0% AI detection before delivery.
+9. **Mandatory Kage Review Gate**: Always run Kage review to verify zero-slop compliance, visual hierarchy, clean metadata, and `NO_PATTERN_FLAGS` from `konoha.docs_ai_detector` before delivery.

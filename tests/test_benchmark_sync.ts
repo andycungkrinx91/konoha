@@ -172,10 +172,10 @@ const { detectDocsAi } = require('../dist/src/workflow/kage-reviewer/docs_ai_det
 const detector = detectDocsAi(BENCHMARK_PATH);
 assert.ok(!detector.error, `Benchmark detector failed: ${detector.error || ''}`);
 assert.strictEqual(detector.watermark_detected, false, 'Benchmark must not carry a generator watermark');
-assert.ok(detector.zerogpt_risk_score < 3, `Benchmark zero-gpt risk must be < 3, found ${detector.zerogpt_risk_score}`);
+assert.ok(detector.flagged_paragraph_ratio < 3, `Benchmark flagged_paragraph_ratio must be < 3, found ${detector.flagged_paragraph_ratio}`);
 assert.strictEqual(detector.stats && detector.stats.flagged_paragraphs, 0, 'Benchmark must have no detector-flagged paragraphs');
-assert.ok(detector.score < 3, `Benchmark AI score must be < 3, found ${detector.score}`);
-console.log(`  ✓ Benchmark detector compliance: score ${detector.score}, zero-gpt ${detector.zerogpt_risk_score}, 0 flagged paragraphs.`);
+assert.ok(detector.score < 3, `Benchmark heuristic score must be < 3, found ${detector.score}`);
+console.log(`  ✓ Benchmark detector compliance: score ${detector.score}, flagged_ratio ${detector.flagged_paragraph_ratio}, 0 flagged paragraphs.`);
 
 // Before/after migration benchmark: the figures must come from a committed
 // measurement file, agree with what the document shows, and stay attributed to

@@ -4,7 +4,7 @@
 /**
  * tests/test_tokubetsu_jonin_quality_gate.js
  *
- * Verifies Tokubetsu-Jonin Quality Gate, ZeroGPT defense (< 3.0%),
+ * Verifies Tokubetsu-Jonin Quality Gate, heuristic threshold (< 3.0),
  * and bounded regeneration loop in SDLC workflows.
  */
 
@@ -39,7 +39,7 @@ console.log('\n🛡️  Testing Tokubetsu-Jonin Quality Gate & Regeneration Engi
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_doc_qgate_test_'));
 
 try {
-  // Test 1: Clean human-written prose deliverable achieves score 0% and ZeroGPT 0.0%
+  // Test 1: Clean prose deliverable achieves score 0 and flagged_paragraph_ratio 0.0
   const cleanDoc = path.join(tmpDir, 'clean_report.txt');
   fs.writeFileSync(cleanDoc, `
 On 14 October 2026 at 09:30 UTC, engineering teams completed migrating 48 Redis nodes to cluster-mode topology.
@@ -51,11 +51,11 @@ Database replica lag remained below 3ms throughout the 45-minute cutover window.
 
   const cleanEval = evaluateDeliverable(cleanDoc);
   check('Clean deliverable passes quality gate', cleanEval.passed === true);
-  check('Clean deliverable has score < 3.0%', cleanEval.score < THRESHOLDS.MAX_SCORE, `score=${cleanEval.score}`);
-  check('Clean deliverable has zerogpt_risk_score < 3.0%', cleanEval.zerogpt_risk_score < THRESHOLDS.MAX_ZEROGPT_RISK, `risk=${cleanEval.zerogpt_risk_score}`);
+  check('Clean deliverable has score < 3.0', cleanEval.score < THRESHOLDS.MAX_SCORE, `score=${cleanEval.score}`);
+  check('Clean deliverable has flagged_paragraph_ratio < 3.0%', cleanEval.flagged_paragraph_ratio < THRESHOLDS.MAX_FLAGGED_PARAGRAPH_RATIO, `ratio=${cleanEval.flagged_paragraph_ratio}`);
   check('Clean deliverable has 0 remediation hints', cleanEval.remediation_hints.length === 0);
 
-  // Test 2: Deliverable with AI markers / cliches fails strictly (score >= 3.0%)
+  // Test 2: Deliverable with formulaic phrase markers fails strictly (score >= 3.0)
   const aiDoc = path.join(tmpDir, 'ai_slop_report.txt');
   fs.writeFileSync(aiDoc, `
 It is crucial to remember that this comprehensive framework serves as a testament to innovation.
@@ -64,10 +64,10 @@ Moreover, it is important to note that this unlocks unprecedented possibilities.
 `.trim(), 'utf8');
 
   const aiEval = evaluateDeliverable(aiDoc);
-  check('AI slop deliverable fails quality gate', aiEval.passed === false);
-  check('AI slop deliverable score exceeds threshold', aiEval.score >= THRESHOLDS.MAX_SCORE, `score=${aiEval.score}`);
-  check('Remediation hints generated for AI slop', aiEval.remediation_hints.length > 0);
-  check('Hints contain actionable guidance', aiEval.remediation_hints.some(h => h.includes('clichés') || h.includes('sentence lengths')));
+  check('Flagged deliverable fails quality gate', aiEval.passed === false);
+  check('Flagged deliverable score exceeds threshold', aiEval.score >= THRESHOLDS.MAX_SCORE, `score=${aiEval.score}`);
+  check('Remediation hints generated for flagged prose', aiEval.remediation_hints.length > 0);
+  check('Hints contain actionable guidance', aiEval.remediation_hints.some(h => h.includes('formulaic') || h.includes('sentence lengths')));
 
   // Test 3: Missing or corrupt deliverable fails closed (score: 100)
   const missingEval = evaluateDeliverable(path.join(tmpDir, 'non_existent.pdf'));

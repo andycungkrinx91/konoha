@@ -389,7 +389,7 @@ function runCheck() {
 
   const renderedManifestPath = path.join(ROOT_DIR, MANIFEST_REL_PATH);
   if (fs.existsSync(renderedManifestPath) || ROOT_DIR === path.resolve(__dirname, '..')) {
-    const assetCheck = verifyRenderedAssetsManifest(currentVersion, { rootDir: ROOT_DIR, minAssets: 35 });
+    const assetCheck = verifyRenderedAssetsManifest(currentVersion, { rootDir: ROOT_DIR, minAssets: 36 });
     if (!assetCheck.ok) {
       console.error('\nRendered version-bearing assets check FAILED:');
       for (const err of assetCheck.errors) {
@@ -524,7 +524,7 @@ function runBump(newVersion) {
 
   console.log(`\n✨ Successfully bumped all ${manifest.length} files to v${newVersion}.`);
   console.log('ℹ Next required step before release: run `node scripts/check_upstream_skills.ts --fetch`, review upstream skill updates safely, update `scripts/upstream_skills_manifest.json` (`reviewed_for_version`), and run `pnpm sync:skills`.');
-  console.log(`ℹ Required compliance report: generate \`docs/SecurityCompliance/security_compliance_report_${newVersion}_YYYY-MM-DD.md\`, index it in \`docs/README.md\`, verify \`HUMAN_WRITTEN\` via \`docs_ai_detector\`, and pass \`node scripts/bump_version.ts --check\`.`);
+  console.log(`ℹ Required compliance report: generate \`docs/SecurityCompliance/security_compliance_report_${newVersion}_YYYY-MM-DD.md\`, index it in \`docs/README.md\`, verify \`NO_PATTERN_FLAGS\` via \`docs_ai_detector\`, and pass \`node scripts/bump_version.ts --check\`.`);
 }
 
 function main() {

@@ -359,7 +359,7 @@ function measureQualityGatesPillar() {
   const { MAX_ADVISOR_TURN_TOKENS } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'kage-reviewer', 'advisor_monitor'));
   const detector = detectDocsAi(path.join(ROOT, 'docs', 'BENCHMARK.md')) as {
     score: number;
-    zerogpt_risk_score: number;
+    flagged_paragraph_ratio: number;
     stats?: { flagged_paragraphs?: number };
   };
   const filesToScan = [
@@ -379,7 +379,7 @@ function measureQualityGatesPillar() {
     max_advisor_turn_tokens: Number(MAX_ADVISOR_TURN_TOKENS),
     docs_ai_detector_target: 'docs/BENCHMARK.md',
     docs_ai_detector_score: Number(detector.score),
-    docs_ai_detector_zerogpt_risk: Number(detector.zerogpt_risk_score),
+    docs_ai_detector_flagged_paragraph_ratio: Number(detector.flagged_paragraph_ratio),
     docs_ai_detector_flagged_paragraphs: Number(detector.stats?.flagged_paragraphs ?? 0),
     hidden_errors_scanned_files_findings: findings
   };

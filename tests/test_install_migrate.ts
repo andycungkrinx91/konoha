@@ -397,7 +397,8 @@ function runUpgradeTimeoutBudgets(): void {
   expectTimeout('upgradeRegistry', /controller\.abort\(\)/, 30000, 'HTTP metadata fetch abort');
   expectTimeout('upgradePm', /spawnPmSync\(candidate, \['--version'\].*timeout: \d+/, 30000, 'CLI version probe');
   expectTimeoutWindow('upgradePm', /timeout: options\.timeout \?\? \d+/, 30000, 'PM spawn helper default timeout', { window: 16 });
-  expectTimeout('upgrade', /spawnPmSync\(resolvedCmd, \['root', '-g'\].*timeout: \d+/, 30000, 'global root lookup');
+  expectTimeout('upgradePm', /spawnPmSync\(yarnCmd, \['global', 'dir'\].*timeout: \d+/, 30000, 'yarn global root lookup');
+  expectTimeout('upgradePm', /spawnPmSync\(resolvedCmd, \['root', '-g'\].*timeout: \d+/, 30000, 'global root lookup');
   expectTimeout('upgrade', /^      timeout: \d+,$/, 60000, 'installed version read');
   expectTimeoutWindow('upgrade', /const spawnOptions\b/, SLOW_NETWORK_MS, 'package install', { window: 5 });
   expectTimeout('install', /execSync\('(pnpm|npm) run build'.*timeout: (?:\d+|INSTALL_BUILD_MIGRATE_TIMEOUT_MS)/, SLOW_NETWORK_MS, 'web build', { allowConstant: true });

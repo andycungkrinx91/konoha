@@ -1,6 +1,6 @@
 # Konoha Canonical CLI Specification
 
-**Document Version:** 1.7.0 (Konoha v2.2.43)  
+**Document Version:** 1.7.0 (Konoha v2.2.44)  
 **Date:** 2026-11-16  
 **Status:** Authoritative CLI Command Reference
 
@@ -30,7 +30,7 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 | `konoha data` | `<subcommand> [options]` | Manage SQLite session history, Schema v8 knowledge brain (correct, withdraw, history, graph, maintain, revert), backup, and FTS5 |
 | `konoha db` | `<check\|restore> [path] [options]` | Verify SQLite database integrity and recover from verified backups or table salvage |
 | `konoha detect-ai` | `<target> [--json]` | Scan website URL or project files for AI fingerprints (Human-Built Index) |
-| `konoha detect-docs` | `<target> [--json]` | Scan prose documents or text for AI generation markers (ZeroGPT defense) |
+| `konoha detect-docs` | `<target> [--json]` | Scan documents or text with local structure and writing-pattern heuristics |
 | `konoha dev`, `konoha run dev` | `[dir] [--port <n>] [--url <url>] [--no-open] [--once] [--json]` | Launch the project's `dev` server (`pnpm`/`npm`/`yarn`/`bun`), stream logs, wait for HTTP readiness, and auto-open browser unless suppressed |
 | `konoha doctor` | None | Run self-healing diagnostics on environment and configurations |
 | `konoha embed` | `[options]` | Rebuild vector embeddings for all skills (calls `migrate` with implied `--rebuild-embeddings`) |

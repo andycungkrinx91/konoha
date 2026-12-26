@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.43-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.43"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.44-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.44"></a>
   <a href="https://github.com/andycungkrinx91/konoha/actions/workflows/cross-platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/andycungkrinx91/konoha/cross-platform.yml?branch=master&label=cross-platform%20CI&style=for-the-badge&logo=githubactions&logoColor=white" alt="Cross-platform CI on master"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License: MIT"></a>
   <a href="docs/SETUP-CLI.md"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2024.0.0-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js >= 24.0.0"></a>
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.43%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
+  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.44%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
   <a href="https://socket.dev/npm/package/konoha-mcp"><img src="https://img.shields.io/badge/Socket%20score-82%20(license%2070)-blue?style=for-the-badge&logo=socketdotio&logoColor=white" alt="Socket score 82, license category 70"></a>
   <a href="docs/QA-AUTOMATION.md"><img src="https://img.shields.io/badge/QA-Playwright%20E2E-10b981?style=for-the-badge&logo=vitest&logoColor=white" alt="QA automation"></a>
   <a href="docs/TELEGRAM_INTEGRATION_GUIDE.md"><img src="https://img.shields.io/badge/Telegram-Dual--Mode%20Remote-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram remote"></a>
@@ -261,7 +261,7 @@ Each specialist has fixed tool permissions and clear boundaries stored in `packa
 | <img src="apps/web/static/ninjas/05_chunin_front.webp" height="64" alt="@chunin" /><br><code>@chunin</code> | Research Analyst | Checks vendor docs, dependency versions, breaking changes, and keyless `web_search` results. | External research only; cites primary URLs and marks unverified claims. |
 | <img src="apps/web/static/ninjas/06_jonin_front.webp" height="64" alt="@jonin" /><br><code>@jonin</code> | Frontend Engineer | Builds responsive UI components and states across Next.js 16.3, SvelteKit, Nuxt 4.3, and Angular 20+ (Tailwind v4). | Covers loading, empty, and error states; verifies builds and browser checks. |
 | <img src="apps/web/static/ninjas/07_anbu_front.webp" height="64" alt="@anbu" /><br><code>@anbu</code> | Backend & QA Engineer | Builds APIs, SQLite migrations, Docker/CI pipelines, bug fixes, and Playwright E2E checks (`qa_codify`, `qa_e2e_run`). | Escalates security audits to `@akatsuki`; rejects hidden errors and unverified fixes. |
-| <img src="apps/web/static/ninjas/08_tokubetsu_front.webp" height="64" alt="@tokubetsu-jonin" /><br><code>@tokubetsu-jonin</code> | Technical Writer | Writes user docs, runbooks, release notes, and office files (DOCX, PDF, XLSX, PPTX, SVG, animated WebP). | Verifies paths and commands against live code; passes `docs_ai_detector` (`HUMAN_WRITTEN`). |
+| <img src="apps/web/static/ninjas/08_tokubetsu_front.webp" height="64" alt="@tokubetsu-jonin" /><br><code>@tokubetsu-jonin</code> | Technical Writer | Writes user docs, runbooks, release notes, and office files (DOCX, PDF, XLSX, PPTX, SVG, animated WebP). | Verifies paths and commands against live code; passes `docs_ai_detector` (`NO_PATTERN_FLAGS`, local heuristic only; not authorship proof). |
 | <img src="apps/web/static/ninjas/03_kage_front.webp" height="64" alt="@kage" /><br><code>@kage</code> | Principal Architect | Plans architecture changes, runs the `@advisor` drift guard, and enforces the final delivery review. | Blocks sign-off without real test logs, `aislop 100/100`, and `>= 98%` review confidence. |
 | <img src="apps/web/static/ninjas/09_akatsuki_front.webp" height="64" alt="@akatsuki" /><br><code>@akatsuki</code> | Security Engineer | Runs Blue Mode code, CVE, secret-leak, and PQC readiness audits; optional Red Mode runs only in isolated `akatsuki-lab`. | Blue Mode default; Red Mode requires written authorization and never touches production hosts. |
 | <img src="apps/web/static/ninjas/04_yamanaka_front.webp" height="64" alt="@yamanaka" /><br><code>@yamanaka</code> | 2D & 3D Studio Engineer | Creates layered 2D anime storyboards with TTS audio (`edge-tts`/`piper`) and headless Forma 3D CAD/mesh assets (zero Blender). | Checks watertight 3D meshes (`0` non-manifold edges) or distinct 2D scenes (`experimental` `Beta`). |
@@ -324,8 +324,9 @@ The unified `konoha` server exposes 60 canonical tools over MCP, including the e
 
 #### Architecture diagrams
 
-- Canonical editable diagrams: `docs/diagrams/konoha-architecture.drawio` (20 tabs) and `docs/diagrams/konoha-infrastructure-architecture.drawio` (19 tabs).
-- Diagram catalog and all 18 Mermaid workflows: [docs/diagrams/README.md](docs/diagrams/README.md) and [docs/ALL-WORKFLOW-DIAGRAMS.md](docs/ALL-WORKFLOW-DIAGRAMS.md).
+- Canonical editable diagrams: `docs/diagrams/konoha-architecture.drawio` (21 tabs) and `docs/diagrams/konoha-infrastructure-architecture.drawio` (20 tabs).
+- Blue-Team lifecycle & 25-project defense corpus animation: `assets/konoha-flow-21-blue-team-workflow.webp` (Page `21 Blue-Team Workflow`).
+- Diagram catalog and all 21 Mermaid workflows: [docs/diagrams/README.md](docs/diagrams/README.md) and [docs/ALL-WORKFLOW-DIAGRAMS.md](docs/ALL-WORKFLOW-DIAGRAMS.md).
 - Full engineering architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```mermaid
@@ -509,6 +510,27 @@ Konoha separates built-in skill packs authored for this repository from upstream
   - [KeygraphHQ/shannon](https://github.com/KeygraphHQ/shannon) (strictly reference-only, pinned `3bee258345c4cb22fab4f74dab96a68a84b04847`, `2026-12-21T06:46:00Z`; exact upstream copyleft license recorded in `scripts/upstream_skills_manifest.json`): statically audited reference-only research subject for `akatsuki-skill/blue-team/autonomous-pentester-defense` and `akatsuki-skill/blue-team/shannon-defense` (zero code, prompts, or text copied).
   - [GreyDGL/PentestGPT](https://github.com/GreyDGL/PentestGPT) (`MIT`, pinned `d3174834b526c8a94d1bf8517380cc3daa9a45bf`, `2026-12-24T04:14:24Z`): statically audited reference-only research subject for `akatsuki-skill/blue-team/autonomous-pentester-defense` and `akatsuki-skill/blue-team/pentestgpt-defense`.
   - [vxcontrol/pentagi](https://github.com/vxcontrol/pentagi) (`MIT`, also ships `EULA.md` and `NOTICE`, pinned `bfe9bf15a5748c71d265cad6c1ef8eab293ce98b`, `2026-12-05T15:16:54Z`): statically audited reference-only research subject for `akatsuki-skill/blue-team/autonomous-pentester-defense` and `akatsuki-skill/blue-team/pentagi-defense`.
+- **Extended watchlist research subjects (reference-only; NOT bundled, NOT adapted, NOT integrated; Issue #100 dedicated dossiers & archetype defense):**
+  - [Cavalon-io/cairn](https://github.com/Cavalon-io/cairn) (strictly reference-only, pinned `8e7e0ea67552383851dfcabfba0c4e9c8d007878`, `2026-09-07T15:22:56Z`; exact upstream copyleft license recorded in `scripts/upstream_skills_manifest.json`).
+  - [Sycun/CyberStrikeAI](https://github.com/Sycun/CyberStrikeAI) (`Apache-2.0`, reference-only, pinned `7df31d1939772e2c6defd7faf46bcc1eed9f8010`, `2026-12-26T08:30:05Z`; distinct from `CyberStrikeus/CyberStrike`).
+  - [JoasASantos/NeuroSploit](https://github.com/JoasASantos/NeuroSploit) (`MIT`, reference-only, pinned `0e5f566db4024e26b3ca57584c7ad9ebb8a876ea`, `2026-12-25T04:12:19Z`).
+  - [0x4m4/hexstrike-ai](https://github.com/0x4m4/hexstrike-ai) (`MIT`, reference-only, pinned `d689933ff579d839c676c82b231f8e98326c5f04`, `2026-08-03T14:33:01Z`).
+  - [AntiFox-AI/antifox](https://github.com/AntiFox-AI/antifox) (strictly reference-only, pinned `a767cfb01aa6f0eb613914475efe77d691f4952c`, `2026-12-20T19:58:09Z`; secondary development of `BaaRai/ARTEX`; exact upstream copyleft license recorded in `scripts/upstream_skills_manifest.json`).
+  - [cskwork/scopeweaver](https://github.com/cskwork/scopeweaver) (strictly reference-only, pinned `83a13036bee55e9b773a1497c0faebeabc100df1`, `2026-12-25T11:36:45Z`; exact upstream copyleft license recorded in `scripts/upstream_skills_manifest.json`).
+  - [samugit83/redamon](https://github.com/samugit83/redamon) (`MIT`, reference-only, pinned `c0dc5f833dc84e791175e0072c5b0001efd95eb7`, `2026-12-18T18:00:57Z`).
+  - [CyberStrikeus/CyberStrike](https://github.com/CyberStrikeus/CyberStrike) (strictly reference-only, pinned `ef4b181dcb08637ff4df3605496d7ac06d232d11`, `2026-12-24T18:07:28Z`; distinct from `Sycun/CyberStrikeAI`; exact upstream copyleft license recorded in `scripts/upstream_skills_manifest.json`).
+  - [xalgorix/xalgorix](https://github.com/xalgorix/xalgorix) (`Apache-2.0`, reference-only, pinned `9b6912357af0b9f27994fc590a88d3ea700d0237`, `2026-12-26T14:03:32Z`).
+  - [s0ld13rr/pentestcode](https://github.com/s0ld13rr/pentestcode) (`MIT`, reference-only, pinned `6565a0cd60e3c807dcc1863b1bccbebd45c45d2c`, `2026-12-01T07:04:20Z`).
+  - [chu0119/Pojun](https://github.com/chu0119/Pojun) (strictly reference-only, pinned `7bd23d7e9cc6fba6bd605b42ff235ec947772c1d`, `2026-12-24T03:16:39Z`; exact upstream copyleft license recorded in `scripts/upstream_skills_manifest.json`).
+  - [SanMuzZzZz/LuaN1aoAgent](https://github.com/SanMuzZzZz/LuaN1aoAgent) (strictly reference-only, pinned `78c1d38948c77788a89a8a49923bd200d0c6789c`, `2026-12-04T08:30:43Z`; exact upstream copyleft license recorded in `scripts/upstream_skills_manifest.json`).
+  - [BitterSecurity/Decepticon](https://github.com/BitterSecurity/Decepticon) (`Apache-2.0`, reference-only, pinned `422c0bcf05d57de31e686c720c7fa14a40f88f0f`, `2026-12-26T14:43:18Z`).
+  - [BugTraceAI/BugTraceAI](https://github.com/BugTraceAI/BugTraceAI) (`Apache-2.0`, reference-only, `source_limited`, pinned `016697fb84b076c6fe1d5f8d582d341dcf53766f`, `2026-10-19T10:28:01Z`).
+  - [martian56/redcell](https://github.com/martian56/redcell) (`MIT`, reference-only, pinned `76483dac89f2115b9a8ef840fee18df47ec86807`, `2026-12-26T11:44:20Z`).
+  - [pikpikcu/airecon](https://github.com/pikpikcu/airecon) (`MIT`, reference-only, pinned `e5bb22b5089f21c73472461795abfe6b1f3f9b8f`, `2026-11-12T23:49:39Z`).
+  - [Armur-Ai/Pentest-Swarm-AI](https://github.com/Armur-Ai/Pentest-Swarm-AI) (strictly reference-only, pinned `9e486044cef74e4b384f40cb322ed84aff2110ca`, `2026-12-26T09:54:44Z`; exact upstream copyleft license recorded in `scripts/upstream_skills_manifest.json`).
+  - [N1nEmAn/sapper-v2](https://github.com/N1nEmAn/sapper-v2) (strictly reference-only, custom `MITNC-1.0` / `LicenseRef-MITNC-1.0` `MIT` + NO CLAUDE clause, API reports `NOASSERTION`, pinned `6dba614d6e671f1a5f519e8cdb1ccc40fd72a583`, `2026-12-22T04:13:28Z`).
+  - [openhackai/OpenHack](https://github.com/openhackai/OpenHack) (strictly reference-only, pinned `15d379be32ffd6c5f88b6736a0ea2f73575ac936`, `2026-12-26T14:39:50Z`; referral link `lnkd.in/dGKWGYYQg` returned HTTP 404; exact upstream copyleft license recorded in `scripts/upstream_skills_manifest.json`).
+  - [elder-plinius/T3MP3ST](https://github.com/elder-plinius/T3MP3ST) (strictly reference-only, pinned `29824d5625ede419ac8cdae418c8f4c72c6270f7`, `2026-09-08T03:04:14Z`; exact upstream copyleft license recorded in `scripts/upstream_skills_manifest.json`).
 
 **License**
 

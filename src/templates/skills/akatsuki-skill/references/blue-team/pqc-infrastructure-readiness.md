@@ -1,11 +1,11 @@
 ---
 name: akatsuki-skill/blue-team/pqc-infrastructure-readiness
-description: Evidence-based post-quantum cryptography (PQC) readiness assessment for user-owned or authorized infrastructure across eight layers, covering HNDL prioritization, compatibility-aware migration planning, real Konoha MCP tool mapping, and operator-led remediation inside the six-stage Blue-Team lifecycle.
+description: Read-only post-quantum cryptography (PQC) readiness assessment, evidence-backed inventory, HNDL risk prioritization, and phased remediation planning across eight user-managed infrastructure layers. Strictly plan-only; never executes changes, Heal, or Post-Forensic verification.
 ---
 
 # Post-Quantum Cryptography (PQC) Infrastructure Readiness Assessment
 
-Assess cryptographic readiness strictly inside read-only Blue Mode. Every claim requires direct backing from inspected configs, library manifests, or captured peer transcripts; guesswork fails closed.
+Read-only Blue Mode only. Back every claim with inspected configs, library manifests, or sanitized operator exports; missing evidence stays unknown, and this skill never modifies systems, keys, certificates, configs, or dependencies.
 
 ## 1. Platform Boundary: Issue #90 vs Issue #94
 
@@ -33,10 +33,10 @@ Public edge termination rarely matches origin config. Keep them split.
 Inspect both `sshd_config` and client `ssh_config` across bastions, jump hosts, CI deployers, and network gear.
 
 - **KEX and host keys**: Record server and client key-exchange algorithms (classical `curve25519-sha256` or DH vs hybrid `mlkem768x25519-sha256` / `sntrup761x25519-sha512`) alongside host-key algorithms.
-- **Auth and fallback**: Track user authentication dependencies (RSA, ECDSA, Ed25519 keys, SSH CA certs, FIDO2 tokens), supported protocol config, classical fallback order, and legacy client compatibility.
+- **Auth and fallback**: Track RSA, ECDSA, Ed25519 keys, SSH CA certs, FIDO2 tokens, and fallback order. Flag legacy clients separately.
 
 ### Layer C: VPN and Network Security
-Cover site-to-site tunnels and remote-access concentrators.
+Cover site-to-site tunnels and remote-access concentrators alongside service-to-service negotiation.
 
 - **Protocols**: Identify IPsec/IKEv2, WireGuard, OpenVPN, or TLS VPN gateways.
 - **Crypto and peers**: Record negotiated cryptographic suites, key establishment (classical DH/ECDH vs IKEv2 PPK or hybrid extensions), peer authentication mechanisms, peer compatibility, and hardware or firmware migration constraints.
@@ -104,7 +104,7 @@ Fill all fourteen fields for every record (`PQC-001` onward). Use explicit `Unkn
 | 10 | **Client/server compatibility** | Known peer capabilities, legacy client floors, or mixed-fleet fallback notes |
 | 11 | **PQ/hybrid status** | One exact state from the 7-state table above |
 | 12 | **Confidence** | `High` (config + live match), `Medium` (config/version only), or `Low` (partial signal) |
-| 13 | **Evidence reference** | Linked `EVD-*` IDs with SHA-256 digests and UTC capture times |
+| 13 | **Timestamp and source reference** | Linked `EVD-*` IDs with SHA-256 digests and UTC capture timestamps |
 | 14 | **Coverage limitations** | Explicit blind spots: uninspected hops, internal peers, or opaque vendor layers (`GAP-*`) |
 
 ### Reference Inventory Record Pattern (Edge vs Origin Trap)
@@ -123,7 +123,7 @@ termination_point: External CDN edge proxy
 client_server_compatibility: Modern browsers offer X25519MLKEM768; edge tier disables hybrid groups
 pq_hybrid_status: Classical-only negotiation or fallback
 confidence: High
-evidence_reference: EVD-004 (sha256:...), EVD-009 (sha256:...)
+timestamp_and_source_reference: EVD-004 (2026-12-26T08:00:00Z sha256:...), EVD-009 (2026-12-26T08:15:00Z sha256:...)
 coverage_limitations: GAP-02 (CDN-to-origin mTLS hop not yet captured at runtime)
 ```
 
@@ -139,17 +139,17 @@ Never promote an asset to `Verified post-quantum support` or `Verified hybrid po
 
 ## 4. Risk and Harvest-Now-Decrypt-Later (HNDL) Prioritization
 
-Rank priorities (`P0`, `P1`, `P2`) using operational reality rather than uniform panic. Weigh all of these factors together:
+Rank priorities (`P0`, `P1`, `P2`) using operational reality rather than uniform urgency. Weigh all of these factors together:
 
 - **Confidentiality lifetime**: Years records must remain private (healthcare, financial ledgers, legal archives, regulated PII, trade secrets).
-- **Long-term traffic value**: Whether passively captured ciphertext still hurts a decade later.
+- **Long-term traffic value**: Whether passively captured ciphertext still matters a decade later.
 - **External reachability and vulnerable KEX**: Internet-facing TLS, VPN, and SSH channels negotiating classical RSA, DH, or ECDH face immediate harvest exposure (`P0`), whereas isolated private links rank lower unless bridged across untrusted segments.
 - **Long-lived certs, firmware, and code signing**: Pinned trust roots, bootloader keys, and offline release signatures need early lead time.
 - **Hard-to-upgrade devices and operational constraints**: Field hardware, HSM firmware cycles, vendor support schedules, partner interoperability, and maintenance windows govern feasible rollout speed across mixed fleets.
 
-### Four Strictly Separate Risk Domains
+### Separate Risk Categories
 
-Do NOT label every classical algorithm or every AES/SHA call as equally quantum-vulnerable. Separate all four domains cleanly:
+Do NOT treat all classical algorithms or AES/SHA calls as equally quantum-vulnerable. Keep public-key key-establishment, digital signatures/authentication, and symmetric/hash/MAC analysis strictly separate:
 
 | Risk Domain | Quantum Threat Basis | Triage Focus |
 |---|---|---|
@@ -158,45 +158,45 @@ Do NOT label every classical algorithm or every AES/SHA call as equally quantum-
 | 3. **Symmetric encryption risk** | Grover gives at most quadratic search reduction, never exponential collapse | `AES-256` and `ChaCha20-Poly1305` hold strong PQ margin; review `AES-128` for multi-decade data; fix `3DES`/`RC4`/`ECB` as classical flaws first |
 | 4. **Hash and MAC considerations** | Bounded quadratic preimage impact; separate from public-key collapse | `SHA-256`/`SHA-384`/`SHA-512`, `SHA-3`, and `HMAC-SHA256+` stay viable; favor `SHA-384`/`SHA-512` for stricter collision policies; retire `MD5`/`SHA-1` on classical merit |
 
-## 5. Compatibility-Aware Post-Quantum Migration Planning
+## 5. Conditional, Compatibility-Aware Remediation Planning
 
-Anchor migration roadmaps to finalized NIST standards, crypto-agility, and staged rollouts:
+Anchor phased remediation plans to finalized NIST standards, crypto-agility, and actual measured support across products, libraries, peers, and hardware:
 
-- **Standards**: Prioritize **Hybrid KEX** combining classical ECDHE with **ML-KEM (FIPS 203)** (such as TLS 1.3 `X25519MLKEM768` or SSH `mlkem768x25519-sha256`). Plan **ML-DSA (FIPS 204)** for general signatures and **SLH-DSA (FIPS 205)** where conservative stateless hash-based signatures fit roots, firmware, and long-lived release artifacts.
-- **Agility and wire behavior**: Externalize algorithm lists and remove hardcoded key lengths. Test ClientHello `KeyShare` and certificate chain byte growth against firewall deep inspection, TCP/UDP MTU ceilings, and middlebox drops.
-- **Rollout mechanics**: Upgrade TLS 1.2 listeners to TLS 1.3 first, automate certificate issuance before dual-chain staging, track supplier dependencies (CDN, cloud LB, HSM firmware, DB engines, partner APIs), benchmark CPU and handshake latency, deploy via canary slices, and verify rollback triggers before cutover.
+- **Conditional NIST targets**: Recommend **Hybrid KEX** combining classical ECDHE with **ML-KEM (FIPS 203)** (such as TLS 1.3 `X25519MLKEM768` or SSH `mlkem768x25519-sha256`), **ML-DSA (FIPS 204)** for general signatures, or **SLH-DSA (FIPS 205)** for conservative stateless hash-based roots and offline release artifacts ONLY where the target protocol, library build, vendor product, hardware module, and peer cohort actually support them. Mark unverified support explicitly as a vendor question or prerequisite.
+- **Agility and wire behavior**: Plan externalized algorithm lists and configurable key sizes. Identify ClientHello `KeyShare` and certificate chain byte growth risks for firewall deep inspection, TCP/UDP MTU limits, and middlebox drops.
+- **Phased sequencing**: Recommend TLS 1.2 to TLS 1.3 upgrades first, automated certificate lifecycle before dual-chain experiments, vendor dependency tracking (CDN, cloud LB, HSM firmware, DB engines, partner APIs), capacity testing criteria, and staged canary cutover windows.
 
-### Two Hard Migration Safety Rules
+### Two Hard Planning Safety Rules
 
-1. **Never force an algorithm onto an unsupported peer, protocol, HSM, client, or service.** Keep compatibility negotiation explicit across mixed fleets.
-2. **Never silently weaken classical security for nominal PQ compatibility.** Lowering TLS floors, skipping cert validation, enabling weak ciphers, or stripping classical ECDHE to claim a PQ label is strictly forbidden.
+1. **Never plan to force an algorithm onto an unsupported peer, protocol, HSM, client, or service.** Keep compatibility negotiation explicit across mixed fleets.
+2. **Never recommend weakening classical security for nominal PQ compatibility.** Lowering TLS floors, skipping cert validation, enabling weak ciphers, or stripping classical ECDHE to claim a PQ label is strictly forbidden.
 
-### Eleven Mandatory Fields Per Migration Recommendation
+### Eleven Mandatory Fields Per Planned Recommendation (`REM-*`)
 
-Populate all eleven fields for every `REM-001` onward before Gate 1 approval:
+Populate all eleven fields for every planned recommendation before handing the report to the system owner:
 
-| # | Field | Required Content |
+| # | Field | Required Planning Content |
 |---|---|---|
 | 1 | **Affected asset** | Exact endpoint, proxy, CA, repo file, database, broker, or KMS alias |
 | 2 | **Current evidence** | Linked `PQC-*` and `EVD-*` records proving baseline state |
-| 3 | **Target capability** | Concrete target (for example TLS 1.3 + `X25519MLKEM768` with classical ECDHE fallback) |
+| 3 | **Target capability** | Conditional target (for example TLS 1.3 + `X25519MLKEM768` with classical ECDHE fallback if peers support it) |
 | 4 | **Prerequisites** | TLS 1.3 upgrade, library pin, MTU test, or ACME automation needed first |
 | 5 | **Required vendor/product upgrade** | Exact OpenSSL, proxy, OS, DB, broker, driver, HSM firmware, or cloud tier upgrade |
 | 6 | **Compatibility risks** | Legacy browsers, mobile OS floors, embedded clients, partner APIs, or packet fragmentation |
 | 7 | **Expected operational impact** | Handshake CPU/RAM overhead, latency delta, reload drops, or session invalidation |
-| 8 | **Validation tests** | Pre-cutover staging suite plus post-cutover read-only handshake and signature checks |
-| 9 | **Rollback procedure** | Tested revert steps restoring the prior known-good config on error spikes |
+| 8 | **Proposed validation criteria** | Owner-evaluated criteria (outside this workflow) for checking live negotiation, signatures, compatibility, and error rates |
+| 9 | **Proposed rollback criteria** | Owner-evaluated trigger thresholds and revert expectations if compatibility or health degrades |
 | 10 | **Owner** | Named human engineer or owning infrastructure team |
 | 11 | **Residual risk** | Remaining classical fallback paths, unupgraded peers, or deferred signature scope with review date |
 
 ## 6. Real Konoha MCP Tool-Capability and Evidence Map
 
-Map actions strictly to real tools in `src/mcp_tool_manifest.json`. Never invent remote scanners or fake live telemetry.
+Map read-only discovery strictly to real tools in `src/mcp_tool_manifest.json`. Never invent remote scanners, change executors, or fake live telemetry.
 
 | Evidence Category | Real Konoha MCP Tools | Practical Boundary |
 |---|---|---|
 | **Config and dependency inspection** | `find_files_clean`, `file_info`, `get_file_structure`, `read_file_head`, `read_file_range`, `token_efficient_grep`, `code_search`, `code_symbol`, `code_impact`, `akatsuki`, `vault_list`, `web_search` | Read IaC, proxy/SSH/VPN/DB/broker configs, lockfiles, and call graphs locally. `vault_list` inspects policy metadata only (zero secret values). `web_search` checks FIPS 203/204/205 and vendor library matrices. |
-| **Report quality and document output** | `anti_slop`, `docs_ai_detector`, `document_create` | Audit draft reports for concise human prose and generate structured report artifacts when requested |
+| **Report quality and document output** | `anti_slop`, `docs_ai_detector`, `document_create` | Check draft report formatting/prose hygiene and emit structured plan documents when requested |
 | **Protocol negotiation inspection** | Authorized brokered read-only `vault_run` OR operator-supplied captures | Call `vault_run` only if the operator already wired an approved read-only broker probe; otherwise inspect sanitized local handshake exports hashed with SHA-256 |
 | **Operator-supplied infrastructure output** | Local reads (`read_file_head` / `read_file_range`) on approved export folder | Supplies HSM/KMS metadata, external LB/CDN/WAF termination profiles, VPN peer/SA state, live DB/broker TLS telemetry, CA templates, and firmware signing metadata |
 | **Currently unsupported areas** | None built-in (`GAP-*` ledger) | Konoha has no built-in remote TLS/SSH/VPN/DB/HSM/KMS network prober or cloud control-plane collector; unsupplied runtime layers stay State 7 (`Unknown`) |
@@ -204,90 +204,60 @@ Map actions strictly to real tools in `src/mcp_tool_manifest.json`. Never invent
 
 ### Operator-Supplied Export Checklist (Sanitized Metadata Only)
 
-When live endpoints sit outside the local repo, ask the human operator for read-only sanitized exports saved into an approved local directory with UTC timestamps and local `rtk sha256sum` digests:
+When live endpoints sit outside the local repo, request read-only sanitized exports saved into an approved local directory with UTC timestamps and local `rtk sha256sum` digests:
 
 - **Edge and VPN**: CDN/WAF/cloud LB TLS profile dumps, sample public handshake captures, and VPN gateway cipher/SA status (zero PSKs or private keys).
 - **Data plane and PKI**: DB/broker live TLS version and cipher metrics, public cert chain exports, CA issuance template metadata, and KMS/HSM/TPM key-algorithm capability listings (metadata only).
 
-## 7. Professional Reporting and Epistemic Separation
+## 7. Required Assessment and Planning Report Structure
 
-Deliver an **Executive Summary** (top `P0` HNDL exposure, verified vs unverified ratio, vendor blockers, budget/sequencing) paired with a **Technical Inventory** (all 14 fields across Layers A through H).
+Deliver a concise **Executive Summary** paired with a **Technical Inventory** across Layers A through H using these eight required report sections:
 
-Keep these ten buckets strictly separated in every report:
+1. **Executive summary and scope**: Authorized assets, repository revisions, UTC window, top `P0` HNDL exposures, verified vs unverified ratio, and explicit plan-only scope boundary.
+2. **Cryptographic inventory and evidence references**: All 14 fields across `PQC-*` records tied to SHA-256 hashed `EVD-*` sources.
+3. **Separated findings, risks, unknowns, and coverage gaps**: Keep **verified findings** (config evidence vs runtime negotiation evidence kept distinct), **inferred risks**, **unknowns**, and **coverage gaps** (`GAP-*`) in separate tables so assumptions never blend with observed facts.
+4. **HNDL and data-lifetime risk ranking**: Priority tiers (`P0`/`P1`/`P2`) separating key-establishment, signatures/authentication, symmetric encryption, and hash/MAC analysis.
+5. **Target capability recommendations**: Conditional FIPS 203/204/205 and hybrid targets tied strictly to verified product, library, peer, and hardware support.
+6. **Phased remediation roadmap**: Ordered 11-field `REM-*` plan entries covering prerequisites, vendor dependencies, owners, compatibility, operational impact, proposed validation criteria, and proposed rollback criteria.
+7. **Vendor and product support questions**: Open questions for CDN, cloud LB, HSM/KMS, database, broker, OS, appliance, and partner teams (such as hybrid group negotiation, rotatable CA chains, OCSP stapling, cipherlist agility, and MTU handling across middleboxes) blocking safe transition planning.
+8. **Residual risk and owner decisions**: Remaining classical fallbacks, deferred layers, compensating controls, review dates, and explicit choices awaiting the system owner outside this workflow.
 
-1. **Observed facts**: Verbatim checkable items from inspected files or hashed exports (`EVD-*`).
-2. **Configuration evidence**: Exact paths, directive keys, and literal settings (`EVD-*`).
-3. **Runtime negotiation evidence**: Observed handshake groups, protocol versions, or signature checks (`EVD-*`).
-4. **Inferred risk**: HNDL or forgery impact derived from cited facts plus explicit lifetime and reachability assumptions.
-5. **Recommendations**: Ordered 11-field `REM-*` entries.
-6. **Prepared changes**: Reviewed local diffs, hardening configs, upgrade specs, and manual runbooks (State 2).
-7. **Operator-confirmed applied changes**: Human-attested rollout records with target environment, UTC timestamp, and any deviations (State 3).
-8. **Independently verified results**: Fresh post-change `PEVD-*` proof confirming behavior (State 4).
-9. **Residual risk**: Remaining classical fallback, unupgraded devices, and compensating controls plus review date.
-10. **Coverage gaps**: Complete `GAP-*` inventory for every uninspected layer, hop, or opaque peer.
+**Truthfulness gate**: Never claim an asset is PQ-protected unless key-establishment or signature behavior is verified in runtime negotiation or cryptographic verification evidence. Never imply any planned change has been prepared for application, applied, or verified post-change.
 
-**Truthfulness gate**: Never claim an asset is PQ-protected unless key-establishment or signature behavior is actually verified in runtime negotiation or cryptographic verification evidence.
+## 8. Plan-Only Workflow Boundary (No Execution, Heal, or Post-Forensic)
 
-## 8. Six-Stage Lifecycle, Operator-Led Heal, and Post-Forensic Verification
+Issue #93 defines the global six-stage lifecycle (`akatsuki-skill/blue-team/six-stage-blue-team-lifecycle`) for full Blue-Team incident and hardening engagements. **Infrastructure PQC tasks do NOT run all six stages.**
 
-Run every PQC assessment strictly through `akatsuki-skill/blue-team/six-stage-blue-team-lifecycle`:
+This PQC workflow is **strictly plan-only** and ends immediately after assessment, reporting, and remediation planning:
 
-`Forensic -> Reporting -> Plan -> Heal -> Post-Forensic -> Post-Reporting`
+`Authorized Read-Only Discovery -> Evidence Inventory & Reporting -> Phased Remediation Planning -> Owner Handoff (END)`
 
-| Stage | PQC Readiness Artifact | Fail-Closed Trigger |
+| Phase | Included in PQC Plan-Only Workflow? | Boundary |
 |---|---|---|
-| 1. **Forensic** | SHA-256 `EVD-*` bundle across Layers A-H + `GAP-*` ledger | Missing authorization, unclear scope, or unredacted secrets in exports |
-| 2. **Reporting** | Executive Summary + 14-field Technical Inventory across 7 states | Uncited claims or config preference reported as verified PQ |
-| 3. **Plan** | Prioritized 11-field `REM-*` blueprint routed to **Gate 1 (`pending_plan_approval`)** | Missing prerequisites, validation, rollback, owner, or Gate 1 sign-off |
-| 4. **Heal** | Prepared local diffs, upgrade guides, and annotated manual runbooks (State 2 -> State 3 via human attestation) | Any prompt requesting autonomous remote execution or live production mutation |
-| 5. **Post-Forensic** | Fresh `PEVD-*` hashes captured strictly after operator UTC apply time | Stale pre-change logs or absent post-change handshake proof |
-| 6. **Post-Reporting** | Before/after report passed to `runAkatsukiFinalGate` and Gate 2 sign-off | Open `P0` exposure or unverified State 3 claims |
+| Discovery and evidence capture | **Yes (read-only)** | Authorized local configs, manifests, and sanitized operator exports hashed with SHA-256 (`EVD-*`) |
+| Inventory, risk ranking, and reporting | **Yes (read-only)** | Fourteen-field `PQC-*` table, separate verified/inferred/unknown/`GAP-*` sections, HNDL ranking |
+| Phased remediation planning | **Yes (planning only)** | Conditional 11-field `REM-*` roadmap, vendor questions, residual risk, owner decisions, proposed validation and rollback criteria |
+| **Heal / remediation execution** | **NO (excluded)** | Never edit configs, keys, certificates, trust stores, protocols, dependencies, proxies, VPNs, CAs, DBs, brokers, KMS, or HSMs |
+| **Prepared application diffs / State 2 to State 3 handoff** | **NO (excluded)** | Omit apply-ready mutation workflows, State 2 to State 3 handoffs, and operator confirmation execution records |
+| **Post-Forensic / Post-Reporting execution** | **NO (excluded)** | Omit Stage 5 post-change verification checks and Stage 6 closure workflows inside this PQC task |
 
-### Strictly Operator-Led Manual Remediation (Zero Autonomous Heal)
+### Owner Responsibility Outside This Workflow
 
-Assessment runs read-only by default, and Stage 4 Heal stays **100% manual human execution**. Never build, expose, or trigger:
+Any decision to approve, modify, test, roll out, monitor, roll back, or re-verify infrastructure belongs solely to the system owner using their own change-control process **outside this workflow**. Proposed validation and rollback criteria inside `REM-*` exist strictly as planning guidance for the owner to evaluate independently.
 
-- Autonomous remote executors or agent-run production commands.
-- Unattended autoheal loops or automatic production mutation of proxies, firewalls, VPNs, CAs, KMS policies, databases, or clusters.
-- Unrestricted root access, SSH administrator credentials, Docker socket access, or arbitrary remote shell access for any agent.
-
-### Operator Confirmation Record (State 2 to State 3 Handoff)
-
-Before Stage 5 begins, the human operator records explicit execution proof in the local task bundle:
-
-```yaml
-rem_id: REM-001
-target_environment: staging-edge-eu1
-applied_by: "<named-human-operator>"
-applied_at_utc: "2026-04-12T14:30:00Z"
-applied_artifact_sha256: "<sha256-of-reviewed-diff-or-config>"
-deviations_from_plan: "None"
-fresh_exports_path: "evidence/post-forensic/PEVD-001-edge-handshake.txt"
-```
-
-### Seven Fresh Stage 5 Post-Forensic Verification Checks
-
-Reject every capture timestamped earlier than the operator's UTC apply confirmation. Verify all seven checks on fresh `PEVD-*` evidence before promoting any item to State 4:
-
-1. **Actual protocol negotiation**: Fresh wire or socket captures prove the target hybrid/PQ group and TLS 1.3 or SSH version negotiated live with real peers rather than falling back silently.
-2. **Signature and certificate behavior**: Fresh chain checks verify OIDs, trust anchors, and renewal mechanics.
-3. **Application compatibility**: Production-representative client cohorts (modern browsers, mobile apps, partner APIs, internal services) complete handshakes cleanly without MTU fragmentation drops, timeout spikes, or middlebox resets.
-4. **Service health**: Builds pass, reloads succeed, and error budgets hold.
-5. **Logs and telemetry**: Post-change proxy, broker, database, and app logs confirm clean negotiation with zero hidden or swallowed errors, suppressed exceptions, or silent downgrade warnings.
-6. **Rollback readiness**: Saved known-good config snapshot and revert runbook stay tested.
-7. **Residual quantum-vulnerable dependencies**: Remaining classical fallback paths, legacy peers, and unupgraded appliances stay logged under Residual Risk with a review date.
+Never build, expose, or trigger autonomous remote executors, unattended autoheal loops, autonomous production mutation, unrestricted root/SSH credentials, Docker socket access, or arbitrary remote shells.
 
 ## 9. Safety Boundaries and Mode Preservation
 
 - **Authorized assets only**: Inspect strictly user-owned or explicitly authorized infrastructure under written scope; fail closed on any ambiguity.
-- **Non-invasive Blue Mode default**: Perform zero exploit execution, zero credential attacks, and zero intrusive or unapproved network scanning.
+- **Non-invasive Blue Mode default**: Perform zero exploit execution, zero credential attacks, zero configuration mutations, and zero intrusive or unapproved network scanning.
 - **Zero private-key or secret collection**: Never read, copy, or bundle private keys, raw symmetric keys, keystores, passwords, bearer tokens, or `.env*` files. Inspect KMS, HSM, TPM, and PKI solely through safe metadata interfaces.
-- **Mode isolation**: Preserve Blue Mode read-only defaults throughout assessment. Any active validation requiring Red Mode stays locked behind written Rules of Engagement (`authorized: true`) and isolated local/dev/staging `akatsuki-lab` boundaries.
+- **Mode isolation**: Preserve Blue Mode read-only defaults throughout assessment and planning. Any active testing requested separately stays locked behind written Rules of Engagement (`authorized: true`) and isolated local/dev/staging `akatsuki-lab` boundaries.
 
 ## 10. Companion Blue-Team References
 
 Load via `konoha.get_skill`:
-- `akatsuki-skill/blue-team/six-stage-blue-team-lifecycle`
+- `akatsuki-skill/blue-team/six-stage-blue-team-lifecycle` (global Blue-Team reference for Issue #93 engagements; Heal, Post-Forensic, and Post-Reporting stages are NOT invoked for PQC plan-only tasks)
 - `akatsuki-skill/blue-team/config-hardening`
 - `akatsuki-skill/blue-team/secret-leakage-audit`
 - `akatsuki-skill/blue-team/dependency-cve-audit`
