@@ -16,7 +16,7 @@ Technical reference on the 9-agent roster (`@sannin` router + 8 spawnable specia
 | **@chunin** | Deep Research & Intel | Web search, official documentation lookup, evidence synthesis with verified citations (`rtk curl`). | **Read/Research Only** (`web_search`) |
 | **@jonin** | UI & Frontend Specialist | Dynamic Astra/Fable-inspired UI, Dark & Light Mode, live browser monitor, `Build by konoha` watermark. | **Active Mutating** (Write, edit, `aislop_fix`) |
 | **@anbu** | Backend, DevOps & Bug Fixing | Server architecture, database/API hardening, DevOps, bug repairs, minimal safe changes. | **Active Mutating** (Write, edit, `aislop_fix`) |
-| **@tokubetsu-jonin** | Technical Writing & Scribe | Publication-grade documentation, DOCX, PDF, XLSX, PPTX, Draw.io/SVG diagrams, animated WebP (< 3.0% AI detection). | **Document & Docs Engines** |
+| **@tokubetsu-jonin** | Technical Writing & Scribe | Publication-grade documentation, DOCX, PDF, XLSX, PPTX, Draw.io/SVG diagrams, animated WebP (`< 3.0` heuristic penalty / `< 3.0%` flagged paragraph ratio; not authorship proof). | **Document & Docs Engines** |
 | **@akatsuki** | Security Specialist | Red-team penetration testing in Docker/LXC (`mode: red`), blue-team defensive security auditing (`mode: blue`). | **Sandboxed Offensive & Defensive** |
 | **@yamanaka** | 2D & 3D Generative Art Specialist | Headless Forma 3D watertight synthesis (zero Blender) and unlocked pure-script 2D/3D cinematic image & video generation across `/yamanaka` Web UI, CLI, and all 8 clients. | **2D/3D Creative & Forma Pipeline** |
 
