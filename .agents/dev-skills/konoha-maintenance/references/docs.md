@@ -26,7 +26,7 @@ Every topic owns exactly one live document. Open `docs/README.md` first and foll
 - `docs/security/`: Database isolation, schema, red-skill, and skill-authz inventories.
 - `docs/diagrams/`: Draw.io XML sources (`konoha-architecture.drawio` with 20 pages, `konoha-infrastructure-architecture.drawio` with 19 pages, 0 geometric collisions).
 - `docs/templates/`: Client configuration templates (`claude-code.mcp.yaml`).
-- `src/templates/skills/`: Canonical shipped skill corpus (**709 verified files** under `rtk node scripts/audit_skill_languages.ts --strict`, including **19** Blue-Team reference documents under `akatsuki-skill/references/blue-team/`). Sync to `.agents/skills/` and `packages/skills/` strictly via `pnpm sync:skills`.
+- `src/templates/skills/`: Canonical shipped skill corpus (**729 verified files** under `rtk node scripts/audit_skill_languages.ts --strict`, including **39** Blue-Team reference documents under `akatsuki-skill/references/blue-team/`). Sync to `.agents/skills/` and `packages/skills/` strictly via `pnpm sync:skills`.
 - `assets/`: Production animated WebP diagrams and demo walkthroughs (zero legacy `.gif` files). `tests/test_all_assets_webp.ts` owns the canonical **35-asset** list; always read the count from that test.
 
 ---
@@ -45,7 +45,7 @@ Issue #95 overhauled all 8 primary user-facing guides (`README.md`, `docs/README
 ## Verification Commands
 
 - Verify version synchronization across all **27** managed targets + active discovered claims (`56` live): `rtk node tests/test_version_consistency.ts`
-- Verify skill corpus (`709` files) and language hygiene: `rtk node scripts/audit_skill_languages.ts --strict`
+- Verify skill corpus (`729` files) and language hygiene: `rtk node scripts/audit_skill_languages.ts --strict`
 - Verify documentation symbol currency (`60` canonical tools) & `SCOPE.md` counts: `rtk node tests/test_docs_currency_and_ai_detector.ts && rtk node tests/test_scope_doc_sync.ts`
 - Verify the live index covers every live document and zero archived ones: `rtk node tests/test_docs_freshness_and_index.ts`
 - Verify `MANUAL.md` / `MANUAL.pdf` parity: `rtk node tests/test_manual_book.ts`

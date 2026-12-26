@@ -320,7 +320,7 @@
         "strix/",
         "containers/"
       ],
-      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD 1435efc26a73d0fcf7f8f2e572c610980716d71d (upgraded from v2.2.42 baseline cd443cebc7be1518a30fdc8e0c7b17bbc0528449) as reference-only defensive research subject; authored dedicated strix-defense.md dossier; zero upstream code, prompts, or text copied or integrated."
+      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD 1435efc26a73d0fcf7f8f2e572c610980716d71d (upgraded from v2.2.42 baseline cd443cebc7be1518a30fdc8e0c7b17bbc0528449); detached-clone re-audit on 2026-12-26 confirmed 0 drift; authored and refined strix-defense.md; zero upstream code, prompts, or text copied or integrated."
     },
     {
       "id": "artex-autonomous-pentester",
@@ -347,7 +347,7 @@
         "artex/",
         "artex-worker/"
       ],
-      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD 389ee96bd42d27d3b9ce2ace51028809eb23c1e0 (upgraded from v2.2.42 baseline 68bb4260047a254107ac48aa652176ebcefa32a9) as reference-only defensive research subject (AGPL-3.0 strictly unbundled/unadapted); authored dedicated artex-defense.md dossier; zero upstream code, prompts, or text copied."
+      "change_notice": "Issue #93 (2026-12-26): re-audited at pinned HEAD 389ee96bd42d27d3b9ce2ace51028809eb23c1e0 (upgraded from v2.2.42 baseline 68bb4260047a254107ac48aa652176ebcefa32a9) as reference-only defensive research subject (unbundled/unadapted); detached-clone re-audit on 2026-12-26 recorded 6-commit drift to 5bac165cc848283c5313dd2837e41a674eef1192 (2026-12-26T13:33:06Z, pin retained at 389ee96b) and corrected 404-storm warning 400 / hard stop 1,600 in artex-defense.md; zero upstream code, prompts, or text copied."
     },
     {
       "id": "shannon-autonomous-pentester",
@@ -374,7 +374,7 @@
         "shannon/",
         "prompts/"
       ],
-      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD 3bee258345c4cb22fab4f74dab96a68a84b04847 as reference-only defensive research subject (AGPL-3.0 + THIRD_PARTY_NOTICES.md strictly unbundled/unadapted); authored dedicated shannon-defense.md dossier; zero upstream code, prompts, or text copied."
+      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD 3bee258345c4cb22fab4f74dab96a68a84b04847 as reference-only defensive research subject (THIRD_PARTY_NOTICES.md unbundled/unadapted); detached-clone re-audit on 2026-12-26 confirmed 0 drift; refined shannon-defense.md; zero upstream code, prompts, or text copied."
     },
     {
       "id": "pentestgpt-autonomous-pentester",
@@ -401,7 +401,7 @@
         "pentestgpt_agent/",
         "pentestgpt_legacy/"
       ],
-      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD d3174834b526c8a94d1bf8517380cc3daa9a45bf (upgraded from v2.2.42 baseline e8b1bb77d1ac00329675cec3b060aba971ec1ac8; LICENSE.md + legacy_v1/LICENSE.md MIT); authored dedicated pentestgpt-defense.md dossier; zero upstream code, prompts, or text copied or integrated."
+      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD d3174834b526c8a94d1bf8517380cc3daa9a45bf (upgraded from v2.2.42 baseline e8b1bb77d1ac00329675cec3b060aba971ec1ac8; LICENSE.md + legacy_v1/LICENSE.md MIT); detached-clone re-audit on 2026-12-26 confirmed 0 drift; refined pentestgpt-defense.md; zero upstream code, prompts, or text copied or integrated."
     },
     {
       "id": "pentagi-autonomous-pentester",
@@ -428,7 +428,7 @@
         "pentagi/",
         "backend/"
       ],
-      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD bfe9bf15a5748c71d265cad6c1ef8eab293ce98b (default branch main, MIT with EULA.md v1.0 and NOTICE); authored dedicated pentagi-defense.md dossier; zero upstream code, prompts, or text copied or integrated."
+      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD bfe9bf15a5748c71d265cad6c1ef8eab293ce98b (default branch main, MIT with EULA.md v1.0 and NOTICE); detached-clone re-audit on 2026-12-26 confirmed 0 drift; refined pentagi-defense.md (7 PROXY_URL bypass/partial paths, memorist, DOCKER_INSIDE_HOST, /markdown); zero upstream code, prompts, or text copied or integrated."
     },
     {
       "id": "cairn-pentest-harness-ref",
@@ -436,7 +436,7 @@
       "url": "https://github.com/Cavalon-io/cairn",
       "branch": "main",
       "pinned_sha": "8e7e0ea67552383851dfcabfba0c4e9c8d007878",
-      "pinned_date": "2026-09-07T15:23:06Z",
+      "pinned_date": "2026-09-07T15:22:56Z",
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "Cavalon-io contributors",
       "adoption_mode": "reference-only",
@@ -444,7 +444,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["Cavalon-io/cairn", "8e7e0ea67552383851dfcabfba0c4e9c8d007878"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/cairn-defense.md"
       ],
       "excluded_upstream_items": ["cairn/", "container/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, AGPL-3.0 unbundled; GitHub API reports language null; repo contains cairn/, container/, Dockerfile, docker-compose.yaml, dispatch*.yaml, docs/)."
@@ -455,7 +456,7 @@
       "url": "https://github.com/Sycun/CyberStrikeAI",
       "branch": "main",
       "pinned_sha": "7df31d1939772e2c6defd7faf46bcc1eed9f8010",
-      "pinned_date": "2026-12-26T08:30:08Z",
+      "pinned_date": "2026-12-26T08:30:05Z",
       "license": "Apache-2.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "Sycun / CyberStrikeAI contributors",
       "adoption_mode": "reference-only",
@@ -463,7 +464,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["Sycun/CyberStrikeAI", "7df31d1939772e2c6defd7faf46bcc1eed9f8010", "Apache-2.0"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/cyberstrikeai-defense.md"
       ],
       "excluded_upstream_items": ["cmd/", "internal/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Go Apache-2.0; distinct from CyberStrikeus/CyberStrike)."
@@ -482,10 +484,11 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["JoasASantos/NeuroSploit", "0e5f566db4024e26b3ca57584c7ad9ebb8a876ea", "MIT"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/neurosploit-defense.md"
       ],
       "excluded_upstream_items": ["src/"],
-      "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Rust MIT; CLI-first multi-model harness with MCP profiles)."
+      "change_notice": "Issue #100 (2026-12-26): source-verified dossier (reference-only, Rust MIT; CLI-first multi-model harness with MCP profiles)."
     },
     {
       "id": "hexstrike-ai-mcp-ref",
@@ -493,7 +496,7 @@
       "url": "https://github.com/0x4m4/hexstrike-ai",
       "branch": "master",
       "pinned_sha": "d689933ff579d839c676c82b231f8e98326c5f04",
-      "pinned_date": "2026-08-03T14:33:09Z",
+      "pinned_date": "2026-08-03T14:33:01Z",
       "license": "MIT (reference-only; zero code, prompts, or text copied)",
       "copyright": "0x4m4 / hexstrike-ai contributors",
       "adoption_mode": "reference-only",
@@ -501,7 +504,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["0x4m4/hexstrike-ai", "d689933ff579d839c676c82b231f8e98326c5f04", "MIT"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/hexstrike-ai-defense.md"
       ],
       "excluded_upstream_items": ["hexstrike_mcp.py", "hexstrike_server.py"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Python MIT; MCP bridge archetype)."
@@ -512,7 +516,7 @@
       "url": "https://github.com/AntiFox-AI/antifox",
       "branch": "main",
       "pinned_sha": "a767cfb01aa6f0eb613914475efe77d691f4952c",
-      "pinned_date": "2026-12-20T19:58:12Z",
+      "pinned_date": "2026-12-20T19:58:09Z",
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "AntiFox-AI contributors",
       "adoption_mode": "reference-only",
@@ -520,7 +524,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["AntiFox-AI/antifox", "a767cfb01aa6f0eb613914475efe77d691f4952c"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/antifox-defense.md"
       ],
       "excluded_upstream_items": ["internal/", "cmd/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Go AGPL-3.0 unbundled; secondary development of BaaRai/ARTEX)."
@@ -539,7 +544,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["cskwork/scopeweaver", "83a13036bee55e9b773a1497c0faebeabc100df1"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/scopeweaver-defense.md"
       ],
       "excluded_upstream_items": ["backend/", "frontend/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Go/Next.js/PostgreSQL AGPL-3.0 unbundled)."
@@ -550,7 +556,7 @@
       "url": "https://github.com/samugit83/redamon",
       "branch": "master",
       "pinned_sha": "c0dc5f833dc84e791175e0072c5b0001efd95eb7",
-      "pinned_date": "2026-12-18T18:52:48Z",
+      "pinned_date": "2026-12-18T18:00:57Z",
       "license": "MIT (reference-only; zero code, prompts, or text copied)",
       "copyright": "samugit83 / redamon contributors",
       "adoption_mode": "reference-only",
@@ -558,7 +564,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["samugit83/redamon", "c0dc5f833dc84e791175e0072c5b0001efd95eb7", "MIT"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/redamon-defense.md"
       ],
       "excluded_upstream_items": ["agent/", "mcp/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Python MIT; attack-surface graph and bidirectional MCP)."
@@ -569,7 +576,7 @@
       "url": "https://github.com/CyberStrikeus/CyberStrike",
       "branch": "main",
       "pinned_sha": "ef4b181dcb08637ff4df3605496d7ac06d232d11",
-      "pinned_date": "2026-12-25T00:10:51Z",
+      "pinned_date": "2026-12-24T18:07:28Z",
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "CyberStrikeus contributors",
       "adoption_mode": "reference-only",
@@ -577,7 +584,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["CyberStrikeus/CyberStrike", "ef4b181dcb08637ff4df3605496d7ac06d232d11"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/cyberstrike-defense.md"
       ],
       "excluded_upstream_items": ["src/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, TypeScript AGPL-3.0 unbundled; distinct from Sycun/CyberStrikeAI)."
@@ -587,16 +595,17 @@
       "repo": "xalgorix/xalgorix",
       "url": "https://github.com/xalgorix/xalgorix",
       "branch": "main",
-      "pinned_sha": "c388eb5cfa684241fee42ee640acc7917f46ab70",
-      "pinned_date": "2026-12-26T13:46:43Z",
+      "pinned_sha": "9b6912357af0b9f27994fc590a88d3ea700d0237",
+      "pinned_date": "2026-12-26T14:03:32Z",
       "license": "Apache-2.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "xalgorix contributors",
       "adoption_mode": "reference-only",
       "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
-      "required_attribution_terms": ["xalgorix/xalgorix", "c388eb5cfa684241fee42ee640acc7917f46ab70", "Apache-2.0"],
+      "required_attribution_terms": ["xalgorix/xalgorix", "9b6912357af0b9f27994fc590a88d3ea700d0237", "Apache-2.0"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/xalgorix-defense.md"
       ],
       "excluded_upstream_items": ["cmd/", "internal/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Go Apache-2.0; 22-phase web/API verifier)."
@@ -607,7 +616,7 @@
       "url": "https://github.com/s0ld13rr/pentestcode",
       "branch": "main",
       "pinned_sha": "6565a0cd60e3c807dcc1863b1bccbebd45c45d2c",
-      "pinned_date": "2026-12-01T07:04:37Z",
+      "pinned_date": "2026-12-01T07:04:20Z",
       "license": "MIT (reference-only; zero code, prompts, or text copied)",
       "copyright": "s0ld13rr / pentestcode contributors",
       "adoption_mode": "reference-only",
@@ -615,7 +624,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["s0ld13rr/pentestcode", "6565a0cd60e3c807dcc1863b1bccbebd45c45d2c", "MIT"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/pentestcode-defense.md"
       ],
       "excluded_upstream_items": ["packages/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, TypeScript MIT; OpenCode fork)."
@@ -626,7 +636,7 @@
       "url": "https://github.com/chu0119/Pojun",
       "branch": "main",
       "pinned_sha": "7bd23d7e9cc6fba6bd605b42ff235ec947772c1d",
-      "pinned_date": "2026-12-24T03:16:52Z",
+      "pinned_date": "2026-12-24T03:16:39Z",
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "chu0119 / Pojun contributors",
       "adoption_mode": "reference-only",
@@ -634,7 +644,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["chu0119/Pojun", "7bd23d7e9cc6fba6bd605b42ff235ec947772c1d"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/pojun-defense.md"
       ],
       "excluded_upstream_items": ["cmd/", "internal/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Go AGPL-3.0 unbundled; 3-channel LLM rotation and C2 modules)."
@@ -653,7 +664,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["SanMuzZzZz/LuaN1aoAgent", "78c1d38948c77788a89a8a49923bd200d0c6789c"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/luan1aoagent-defense.md"
       ],
       "excluded_upstream_items": ["src/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, TypeScript AGPL-3.0 unbundled; graph-based cognitive reasoning)."
@@ -663,16 +675,17 @@
       "repo": "BitterSecurity/Decepticon",
       "url": "https://github.com/BitterSecurity/Decepticon",
       "branch": "main",
-      "pinned_sha": "d1e7212f4b7024d6e1d07108bf0e4c9e2edcedd3",
-      "pinned_date": "2026-12-26T13:49:16Z",
+      "pinned_sha": "422c0bcf05d57de31e686c720c7fa14a40f88f0f",
+      "pinned_date": "2026-12-26T14:43:18Z",
       "license": "Apache-2.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "BitterSecurity contributors",
       "adoption_mode": "reference-only",
       "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
-      "required_attribution_terms": ["BitterSecurity/Decepticon", "d1e7212f4b7024d6e1d07108bf0e4c9e2edcedd3", "Apache-2.0"],
+      "required_attribution_terms": ["BitterSecurity/Decepticon", "422c0bcf05d57de31e686c720c7fa14a40f88f0f", "Apache-2.0"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/decepticon-defense.md"
       ],
       "excluded_upstream_items": ["decepticon/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Python Apache-2.0)."
@@ -683,7 +696,7 @@
       "url": "https://github.com/BugTraceAI/BugTraceAI",
       "branch": "master",
       "pinned_sha": "016697fb84b076c6fe1d5f8d582d341dcf53766f",
-      "pinned_date": "2026-10-19T10:29:25Z",
+      "pinned_date": "2026-10-19T10:28:01Z",
       "license": "Apache-2.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "BugTraceAI contributors",
       "adoption_mode": "reference-only",
@@ -691,10 +704,11 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["BugTraceAI/BugTraceAI", "016697fb84b076c6fe1d5f8d582d341dcf53766f", "Apache-2.0"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/bugtraceai-defense.md"
       ],
       "excluded_upstream_items": ["scripts/", "models/"],
-      "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Shell Apache-2.0; MCP and model checkpoints)."
+      "change_notice": "Issue #100 (2026-12-26): source_limited static dossier (6 runtime submodules are uninitialized gitlinks; umbrella scripts audited; reference-only, Shell Apache-2.0)."
     },
     {
       "id": "redcell-langgraph-ref",
@@ -702,7 +716,7 @@
       "url": "https://github.com/martian56/redcell",
       "branch": "main",
       "pinned_sha": "76483dac89f2115b9a8ef840fee18df47ec86807",
-      "pinned_date": "2026-12-26T11:59:44Z",
+      "pinned_date": "2026-12-26T11:44:20Z",
       "license": "MIT (reference-only; zero code, prompts, or text copied)",
       "copyright": "martian56 / redcell contributors",
       "adoption_mode": "reference-only",
@@ -710,7 +724,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["martian56/redcell", "76483dac89f2115b9a8ef840fee18df47ec86807", "MIT"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/redcell-defense.md"
       ],
       "excluded_upstream_items": ["backend/", "frontend/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Python MIT; LangGraph + LiteLLM + Kali container)."
@@ -729,7 +744,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["pikpikcu/airecon", "e5bb22b5089f21c73472461795abfe6b1f3f9b8f", "MIT"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/airecon-defense.md"
       ],
       "excluded_upstream_items": ["airecon/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Python MIT; Ollama + Kali Docker + Textual TUI + MCP)."
@@ -740,7 +756,7 @@
       "url": "https://github.com/Armur-Ai/Pentest-Swarm-AI",
       "branch": "main",
       "pinned_sha": "9e486044cef74e4b384f40cb322ed84aff2110ca",
-      "pinned_date": "2026-12-26T09:54:48Z",
+      "pinned_date": "2026-12-26T09:54:44Z",
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "Armur-Ai contributors",
       "adoption_mode": "reference-only",
@@ -748,7 +764,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["Armur-Ai/Pentest-Swarm-AI", "9e486044cef74e4b384f40cb322ed84aff2110ca"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/pentest-swarm-ai-defense.md"
       ],
       "excluded_upstream_items": ["cmd/", "internal/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Go AGPL-3.0 unbundled; non-LLM verification oracles and MCP bridge)."
@@ -767,29 +784,31 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["N1nEmAn/sapper-v2", "6dba614d6e671f1a5f519e8cdb1ccc40fd72a583", "MITNC-1.0"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/sapper-v2-defense.md"
       ],
       "excluded_upstream_items": ["sapper/"],
-      "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, Python; custom MITNC-1.0 license with NO CLAUDE clause)."
+      "change_notice": "Issue #100 (2026-12-26): source-verified dossier (reference-only, Python; custom LicenseRef-MITNC-1.0 license with NO CLAUDE clause, Dockerfile installs Claude CLI)."
     },
     {
       "id": "openhack-dashboard-runner-ref",
       "repo": "openhackai/OpenHack",
       "url": "https://github.com/openhackai/OpenHack",
       "branch": "main",
-      "pinned_sha": "c6d9488ca1c2709a0df739f1a6e4b8a24bdd5247",
-      "pinned_date": "2026-12-26T13:04:59Z",
+      "pinned_sha": "15d379be32ffd6c5f88b6736a0ea2f73575ac936",
+      "pinned_date": "2026-12-26T14:39:50Z",
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "openhackai contributors",
       "adoption_mode": "reference-only",
       "reviewed_for_version": "2.2.44",
       "target_skill": "akatsuki-skill",
-      "required_attribution_terms": ["openhackai/OpenHack", "c6d9488ca1c2709a0df739f1a6e4b8a24bdd5247"],
+      "required_attribution_terms": ["openhackai/OpenHack", "15d379be32ffd6c5f88b6736a0ea2f73575ac936"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/openhack-defense.md"
       ],
       "excluded_upstream_items": ["apps/", "docker/"],
-      "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, TypeScript AGPL-3.0 unbundled; watchlist shortlink dGKWGYYQg returned HTTP 404, independently matched)."
+      "change_notice": "Issue #100 (2026-12-26): source-verified dossier (reference-only, TypeScript unbundled; referral link lnkd.in/dGKWGYYQg returned HTTP 404, independently matched)."
     },
     {
       "id": "t3mp3st-meta-harness-ref",
@@ -797,7 +816,7 @@
       "url": "https://github.com/elder-plinius/T3MP3ST",
       "branch": "main",
       "pinned_sha": "29824d5625ede419ac8cdae418c8f4c72c6270f7",
-      "pinned_date": "2026-09-08T16:37:44Z",
+      "pinned_date": "2026-09-08T03:04:14Z",
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "elder-plinius / T3MP3ST contributors",
       "adoption_mode": "reference-only",
@@ -805,7 +824,8 @@
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": ["elder-plinius/T3MP3ST", "29824d5625ede419ac8cdae418c8f4c72c6270f7"],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/extended-pentest-harness-registry.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/t3mp3st-defense.md"
       ],
       "excluded_upstream_items": ["src/"],
       "change_notice": "Issue #100 (2026-12-26): static watchlist entry (reference-only, TypeScript AGPL-3.0 unbundled; multi-agent meta-harness)."
