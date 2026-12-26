@@ -496,7 +496,7 @@ describe('Group C: Issue #94 PQC Infrastructure Readiness Skill Contract', () =>
     assertOnlyManifestMcpTools(content, manifestTools, 'pqc-infrastructure-readiness.md');
   });
 
-  it('separates Issue #90 from #94, covers all 8 layers, FIPS 203/204/205, 4 risk domains, zero-secret, and manual Heal', () => {
+  it('separates Issue #90 from #94, covers all 8 layers, FIPS 203/204/205, 4 risk domains, zero-secret, and plan-only boundary', () => {
     const content = readUtf8(pqcPath);
     const patterns = [
       /Issue #90 \(Konoha platform scope\)/i,
@@ -520,7 +520,7 @@ describe('Group C: Issue #94 PQC Infrastructure Readiness Skill Contract', () =>
       /Hash and MAC considerations/i,
       /NEVER collect private keys/i,
       /safe metadata interfaces/i,
-      /100% manual human execution|operator-led manual remediation/i
+      /strictly plan-only/i
     ];
     for (const re of patterns) assert.match(content, re);
   });
