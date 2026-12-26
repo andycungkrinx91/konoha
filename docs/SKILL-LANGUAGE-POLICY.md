@@ -1,6 +1,6 @@
 # Skill Corpus Language Policy & Verified Inventory
 
-This policy governs authoring language, ingress language routing, bilingual structural parity, and third-party provenance across all 706 files in `src/templates/skills/` covering the 17 canonical top-level packs listed in `packages/domain/src/canonical_skills.ts`.
+This policy governs authoring language, ingress language routing, bilingual structural parity, and third-party provenance across all 707 files in `src/templates/skills/` covering the 17 canonical top-level packs listed in `packages/domain/src/canonical_skills.ts`.
 
 ## 1. English-First Multilingual Architecture
 
@@ -36,23 +36,23 @@ Run `node scripts/audit_skill_languages.ts --strict` (exit code `1` upon mismatc
 
 Execute `node tests/test_skill_language_policy.ts` alongside `node tests/test_client_skills_sync.ts` and `node tests/test_archetype_skill_budgets.ts` so CI verifies zero defects, negative fixtures, client mirror checksums, line ceilings, and per-pack totals across all `17` packs (`antislop`, `konoha`, ninja archetypes).
 
-## 5. Classification Summary (706 Total Files)
+## 5. Classification Summary (707 Total Files)
 
 | Code | Category | Count | Normative Definition |
 |---|---|---:|---|
-| `C1` | `English-only canonical` | 176 | Native English specification (including writing guides holding Indonesian cliché tables) |
+| `C1` | `English-only canonical` | 177 | Native English specification (including writing guides holding Indonesian cliché tables) |
 | `C2` | `Bilingual / multilingual, structured` | 119 | Anchored EN/ID split passing section, fence, symbol, and safety parity checks |
 | `C3` | `Bilingual / multilingual, unstructured` | 0 | Mixed inline prose, missing anchors, slash titles, or interleaved blocks (must equal 0) |
 | `C4` | `Partial translation` | 0 | Stubbed Indonesian sections or dropped snippets, tokens, or warnings (must equal 0) |
 | `C5` | `Non-prose / language-neutral` | 213 | Code scripts, XSD schemas, JSON/YAML configs, CSV datasets, XML templates, compressed indices |
 | `C6` | `External / generated / vendored` | 198 | Upstream-pinned or third-party licensed skill files preserving original attribution (`NOTICE`) |
-| Total | **Corpus Total** | **706** | Recursive file total across all packs, entrypoints, references, scripts, and assets |
+| Total | **Corpus Total** | **707** | Recursive file total across all packs, entrypoints, references, scripts, and assets |
 
 ## 6. Per-Pack Summary (17 Canonical Packs)
 
 | Pack | Total | `md` | `C5` | `SKILL.md` |
 |---|---:|---:|---:|---|
-| `akatsuki-skill` | 58 | 58 | 0 | `C1` |
+| `akatsuki-skill` | 59 | 59 | 0 | `C1` |
 | `anbu-skill` | 176 | 154 | 22 | `C1` |
 | `antislop` | 2 | 2 | 0 | `C6` |
 | `antislop-code` | 1 | 1 | 0 | `C6` |
@@ -69,9 +69,9 @@ Execute `node tests/test_skill_language_policy.ts` alongside `node tests/test_cl
 | `sannin-skill` | 12 | 12 | 0 | `C1` |
 | `tokubetsu-jonin-skill` | 123 | 26 | 97 | `C1` |
 | `yamanaka-skill` | 6 | 6 | 0 | `C1` |
-| **Total (17 packs)** | **706** | **493** | **213** | **0 `C3` / 0 `C4`** |
+| **Total (17 packs)** | **707** | **494** | **213** | **0 `C3` / 0 `C4`** |
 
-## 7. Verified Markdown Inventory (493 Entrypoints & References)
+## 7. Verified Markdown Inventory (494 Entrypoints & References)
 
 Provenance codes: `N` = Native authored; `S` = `miqdadbadjuber/anti-slop` MIT pin (`3.2.24` / `3005235`); `I` = `ayghri/i-have-adhd` MIT pin (`1ecea19`); `T` = `leonxlnx/taste-skill` MIT pin (`v2.1.5` / `12af471`); `B` = Claude-BugHunter (CC BY 4.0 / MIT); `A` = Adapted upstream doc; `G` = Generated (`antfu/skills` scripts); `M` = Upstream MIT (`OrchestKit`, Google LLC, `ejirocodes`, `samber`, `devops-skills`, `jgraph/drawio-mcp`, `tailwind`); `E` = External asset subtree inheriting parent upstream license.
 
@@ -79,7 +79,7 @@ Provenance codes: `N` = Native authored; `S` = `miqdadbadjuber/anti-slop` MIT pi
 |---|---|---|---|---|
 | `akatsuki-skill/references` | `C6` | `en` | `A` | `anthropic-cybersecurity-skills.md`, `i-have-adhd.md` |
 | `akatsuki-skill/references` | `C2` | `en+id` | `N` | `autonomous-red-teamer.md`, `zero-trust-secret-vault.md` |
-| `akatsuki-skill/references/blue-team` | `C1` | `en` | `N` | `agent-execution-surface-defense.md`, `artex-defense.md`, `autonomous-pentester-defense.md`, `blue-team-operations.md`, `config-hardening.md`, `cve-applicability-analysis.md`, `dependency-cve-audit.md`, `pentagi-defense.md`, `pentestgpt-defense.md`, `sast-static-analysis.md`, `secret-leakage-audit.md`, `security-final-gate.md`, `shannon-defense.md`, `six-stage-blue-team-lifecycle.md`, `skill-guardian-perimeter.md`, `strix-defense.md` |
+| `akatsuki-skill/references/blue-team` | `C1` | `en` | `N` | `agent-execution-surface-defense.md`, `artex-defense.md`, `autonomous-pentester-defense.md`, `blue-team-operations.md`, `config-hardening.md`, `cve-applicability-analysis.md`, `dependency-cve-audit.md`, `pentagi-defense.md`, `pentestgpt-defense.md`, `pqc-infrastructure-readiness.md`, `sast-static-analysis.md`, `secret-leakage-audit.md`, `security-final-gate.md`, `shannon-defense.md`, `six-stage-blue-team-lifecycle.md`, `skill-guardian-perimeter.md`, `strix-defense.md` |
 | `akatsuki-skill/references` | `C1` | `en` | `N` | `blue-team-defense.md`, `red-team-offensive.md`, `skill-guardian.md` |
 | `akatsuki-skill/references/red-team` | `C6` | `en` | `B` | `api-security-audit.md`, `auth-oauth-jwt-audit.md`, `bug-hunting-methodology.md`, `business-logic-race-audit.md`, `cloud-iam-audit.md`, `csrf-cors-session-audit.md`, `idor-audit.md`, `k8s-cicd-supply-chain-audit.md`, `llm-ai-rag-security-audit.md`, `rce-ssti-deserialization-audit.md`, `sqli-audit.md`, `ssrf-audit.md`, `triage-validation-evidence-hygiene.md`, `xss-audit.md` |
 | `akatsuki-skill/references/tools` | `C1` | `en` | `N` | `burpsuite.md`, `curl_probe.md`, `droopescan.md`, `feroxbuster.md`, `ffuf.md`, `httpx.md`, `katana.md`, `metasploit.md`, `msfvenom.md`, `nikto.md`, `nmap.md`, `nuclei.md`, `searchsploit.md`, `sqlmap.md`, `testssl.md`, `trivy.md`, `tshark.md`, `whatweb.md`, `wpscan.md`, `zap.md` |
