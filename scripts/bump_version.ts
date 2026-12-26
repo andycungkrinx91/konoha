@@ -389,7 +389,7 @@ function runCheck() {
 
   const renderedManifestPath = path.join(ROOT_DIR, MANIFEST_REL_PATH);
   if (fs.existsSync(renderedManifestPath) || ROOT_DIR === path.resolve(__dirname, '..')) {
-    const assetCheck = verifyRenderedAssetsManifest(currentVersion, { rootDir: ROOT_DIR, minAssets: 35 });
+    const assetCheck = verifyRenderedAssetsManifest(currentVersion, { rootDir: ROOT_DIR, minAssets: 36 });
     if (!assetCheck.ok) {
       console.error('\nRendered version-bearing assets check FAILED:');
       for (const err of assetCheck.errors) {

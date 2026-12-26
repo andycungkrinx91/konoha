@@ -1777,6 +1777,9 @@ Every Blue-Team audit follows six ordered stages:
 
 - **Required inputs**: Written scope, readable repo files, and sanitized operator exports with SHA-256 digests. Keep private keys, passwords, and `.env*` files out of forensic folders.
 - **Hard limits**: Konoha has no built-in remote production collector. Inspecting live hosts requires either sanitized local exports or an approved read-only `vault_run` query; uninspected layers stay unassessed, never presumed safe.
+- **Diagrams**: Editable Page `21 Blue-Team Workflow` in `docs/diagrams/konoha-architecture.drawio` and `docs/diagrams/konoha-infrastructure-architecture.drawio`, animated projection `assets/konoha-flow-21-blue-team-workflow.webp`, and Mermaid companion in `docs/ALL-WORKFLOW-DIAGRAMS.md` (Section 22).
+
+![Blue-Team Six-Stage Lifecycle and Defense Corpus](../assets/konoha-flow-21-blue-team-workflow.webp)
 
 ### 15.9 Post-quantum readiness for user infrastructure (Issue #94)
 

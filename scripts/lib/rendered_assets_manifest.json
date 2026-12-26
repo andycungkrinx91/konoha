@@ -131,6 +131,11 @@
       "sha256": "e2409f308de2dc67e3ae0698db3f5d3a41a58f291ff83f7d903108deb84c31b9",
       "generator": "scripts/generate_drawio_flow_webp.ts"
     },
+    "assets/konoha-flow-21-blue-team-workflow.webp": {
+      "version": "2.2.44",
+      "sha256": "151b7525cec6aed3f21793aa9042e0d98488e14f05d27cbf692f4334fdfe516e",
+      "generator": "scripts/generate_drawio_flow_webp.ts"
+    },
     "assets/konoha-jonin-flow.webp": {
       "version": "2.2.44",
       "sha256": "b1ca663f48e6a1ec655238409b19cff64f2752f6413a9161be0e9bc8b9005643",

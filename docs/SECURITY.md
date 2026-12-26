@@ -485,6 +485,10 @@ In `v2.2.44`, Konoha added `akatsuki-skill/blue-team/extended-pentest-harness-re
 
 The archetype guide closes only genuine defensive gaps beyond existing dossiers across three patterns: `A1` (bidirectional MCP tool bridges and oversized tool surfaces), `A2` (blackboard/graph reasoning and non-LLM verification oracles), and `A3` (local dashboards, Docker runners, TUIs, fork-lineage drift such as `AntiFox` vs `ARTEX`, and naming disambiguation such as `Sycun/CyberStrikeAI` vs `CyberStrikeus/CyberStrike`). Provenance caveats (including the `openhackai/OpenHack` shortlink HTTP 404 and `N1nEmAn/sapper-v2` custom `MITNC-1.0` terms) stay recorded explicitly.
 
+> **Editable Diagram & Animated Flow:** Page `21 Blue-Team Workflow` in [konoha-architecture.drawio](diagrams/konoha-architecture.drawio) and [konoha-infrastructure-architecture.drawio](diagrams/konoha-infrastructure-architecture.drawio); Mermaid workflow in [ALL-WORKFLOW-DIAGRAMS.md](ALL-WORKFLOW-DIAGRAMS.md#22-workflow-21-blue-team-six-stage-lifecycle-defense-corpus--pqc-plan-only-track).
+
+![Blue-Team Six-Stage Lifecycle and Defense Corpus](../assets/konoha-flow-21-blue-team-workflow.webp)
+
 ---
 
 ## 19. User-Managed Infrastructure PQC Readiness Assessment (Issues #94 & #101)

@@ -21,6 +21,9 @@
 
 ### Documentation
 
+- **Blue-Team workflow Draw.io page 21 and animated WebP (`docs/diagrams/konoha-architecture.drawio`, `docs/diagrams/konoha-infrastructure-architecture.drawio`, `assets/konoha-flow-21-blue-team-workflow.webp`, `docs/ALL-WORKFLOW-DIAGRAMS.md`)**:
+  - Added Page `21 Blue-Team Workflow` (six-stage operational lifecycle, 39 Blue-Team refs across 25 audited projects, and `#101` PQC plan-only track) to both Draw.io sources, projected `assets/konoha-flow-21-blue-team-workflow.webp` (`36` tracked WebP assets), and synced architecture, security, manual, README, and diagram tests.
+
 - **Manual book reconciliation, docs/assets/diagrams/skills sync, and version bump (`2.2.43` -> `2.2.44`) (Fixes #97)**:
   - Reconciled stale `v2.2.42`/`v2.2.40` metadata, `feat/v2.2.42` branch refs, Section 2.6 source-install commands, Yarn upgrade docs, `detect-docs` row, and closing provenance in `docs/MANUAL.md`, rebuilt `docs/MANUAL.pdf`, synced active docs, Draw.io diagrams, rendered WebP assets, `scripts/upstream_skills_manifest.json`, `docs/SecurityCompliance/security_compliance_report_2.2.44_2026-12-26.md`, and `.agents/dev-skills/konoha-maintenance/` to `v2.2.44`.
 

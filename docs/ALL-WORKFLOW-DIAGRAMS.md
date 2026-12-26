@@ -37,6 +37,7 @@ All active **Konoha** workflows are mapped below (`konoha-mcp`, v2.2.44 strict T
 - [Workflow 18: Image-to-3D Upload, Relief Mesh & Headless Forma 3D Refinement Pipeline](#19-workflow-18-image-to-3d-upload-relief-mesh--headless-forma-3d-refinement-pipeline)
 - [Workflow 19: Yamanaka 2D Anime & Motion Production Pipeline (`/yamanaka`)](#20-workflow-19-yamanaka-2d-anime--motion-production-pipeline-yamanaka)
 - [Workflow 20: Zero-Leakage Credential Vault Broker Pipeline (`/vault`)](#21-workflow-20-zero-leakage-credential-vault-broker-pipeline-vault)
+- [Workflow 21: Blue-Team Six-Stage Lifecycle, Defense Corpus & PQC Plan-Only Track](#22-workflow-21-blue-team-six-stage-lifecycle-defense-corpus--pqc-plan-only-track)
 
 ---
 
@@ -1505,3 +1506,69 @@ flowchart TD
 ```
 
 See [VAULT-GUIDE.md](VAULT-GUIDE.md) for the complete threat model, CLI reference (`konoha vault list|add|import|view|delete|policy|rotate|rekey|lock|unlock|run|audit|doctor`), and tool recipes.
+
+---
+
+## 22. Workflow 21: Blue-Team Six-Stage Lifecycle, Defense Corpus & PQC Plan-Only Track
+
+> **Editable Draw.io Source:** Page `21 Blue-Team Workflow` in [konoha-architecture.drawio](diagrams/konoha-architecture.drawio) and [konoha-infrastructure-architecture.drawio](diagrams/konoha-infrastructure-architecture.drawio).
+
+![Blue-Team Six-Stage Lifecycle and Defense Corpus Animated Workflow](../assets/konoha-flow-21-blue-team-workflow.webp)
+
+```mermaid
+---
+title: Blue-Team Six-Stage Lifecycle, 25-Project Defense Corpus & PQC Plan-Only Track (v2.2.44)
+config:
+  theme: base
+  themeVariables:
+    darkMode: false
+    background: '#ffffff'
+    mainBkg: '#eff6ff'
+    primaryColor: '#eff6ff'
+    primaryTextColor: '#334155'
+    primaryBorderColor: '#3b82f6'
+    lineColor: '#334155'
+    arrowheadColor: '#334155'
+    secondaryColor: '#f8fafc'
+    tertiaryColor: '#f0fdf4'
+    fontFamily: 'Inter, system-ui, -apple-system, sans-serif'
+    fontSize: '13px'
+  flowchart:
+    curve: basis
+    nodeSpacing: 45
+    rankSpacing: 55
+    padding: 24
+    wrappingWidth: 380
+---
+flowchart TD
+    Scope(["Local Harness &amp; Authorized Scope<br/>workspace files · sanitized exports · vault_list"]) --> Corpus["Akatsuki Blue Mode (39 Refs)<br/>find_skill / get_skill<br/>5 #93 re-audits + 20 #100 dossiers + 14 shared"]
+    Corpus --> Epistemic["5-Bucket Epistemic Separation<br/>source-verified · doc-claim · inference · hypothesis · unknown"]
+    Epistemic --> S1["1. Forensic (Read-Only)<br/>SHA-256 EVD-* · UTC · GAP-* gaps"]
+    S1 --> S2["2. Reporting (10 Sections)<br/>multi-signal correlation · zero raw secrets"]
+    S2 --> S3["3. Plan (Gate 1 Pause)<br/>P0-P2 REM-* · rollback · named human owner"]
+    S3 --> S4["4. Heal (Strictly Manual Only)<br/>operator executes patch &amp; logs UTC apply time"]
+    S4 --> S5["5. Post-Forensic (Fresh Proof)<br/>new PEVD-* collected after operator UTC"]
+    S5 --> S6(["6. Post-Reporting (Gate 2)<br/>9-section before/after closeout"])
+    S3 -. "PQC Scope (#94 / #101)" .-> PQC["PQC Infrastructure Readiness (Plan-Only)<br/>Layers A-H · HNDL ranking · conditional FIPS 203/204/205"]
+    PQC --> Handoff(["Owner Handoff (END)<br/>no Heal or Stage 5 execution; #90 platform crypto separate"])
+
+    linkStyle default stroke:#334155,stroke-width:2px;
+    classDef entryNode fill:#eff6ff,stroke:#3b82f6,color:#334155,stroke-width:2px;
+    classDef pqcNode fill:#f5f3ff,stroke:#8b5cf6,color:#334155,stroke-width:2px;
+    classDef gateNode fill:#fff7ed,stroke:#f59e0b,color:#334155,stroke-width:2px;
+    classDef healNode fill:#fef2f2,stroke:#ef4444,color:#334155,stroke-width:2px;
+    classDef passNode fill:#f0fdf4,stroke:#10b981,color:#334155,stroke-width:2px;
+
+    class Scope,Corpus,Epistemic,S1,S2 entryNode;
+    class S3,Handoff gateNode;
+    class S4 healNode;
+    class S5,S6 passNode;
+    class PQC pqcNode;
+```
+
+### Canonical References & Operational Invariants
+
+- **Shared lifecycle and registry**: `src/templates/skills/akatsuki-skill/references/blue-team/six-stage-blue-team-lifecycle.md`, `autonomous-pentester-defense.md` (7 PentAGI `PROXY_URL` bypass/partial paths), `agent-execution-surface-defense.md` (ARTEX `400` warn / `1,600` hard stop), `extended-pentest-harness-registry.md`, `pentest-harness-archetype-defense.md`, and `pqc-infrastructure-readiness.md` (strictly plan-only).
+- **Five `#93` re-audited baseline dossiers**: `strix-defense.md`, `artex-defense.md` (pin `389ee96b` retained; 6-commit drift `5bac165c` documented), `shannon-defense.md`, `pentestgpt-defense.md`, and `pentagi-defense.md`.
+- **Twenty `#100` dedicated dossiers (`19` `verified`, `bugtraceai-defense.md` `source_limited`)**: `airecon-defense.md`, `antifox-defense.md`, `bugtraceai-defense.md`, `cairn-defense.md`, `cyberstrike-defense.md`, `cyberstrikeai-defense.md`, `decepticon-defense.md`, `hexstrike-ai-defense.md`, `luan1aoagent-defense.md`, `neurosploit-defense.md`, `openhack-defense.md`, `pentest-swarm-ai-defense.md`, `pentestcode-defense.md`, `pojun-defense.md`, `redamon-defense.md`, `redcell-defense.md`, `sapper-v2-defense.md`, `scopeweaver-defense.md`, `t3mp3st-defense.md`, and `xalgorix-defense.md`.
+- **Hard invariants**: zero always-on daemon, background sensor, remote collector, or remote control plane; zero offensive tool bundling or execution; strictly operator-led manual Heal for lifecycle audits; zero Heal or Stage 5 execution inside `#101` PQC assessments.

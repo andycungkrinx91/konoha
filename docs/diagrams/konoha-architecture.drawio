@@ -1893,4 +1893,96 @@
         </mxGraphModel>
     </diagram>
 
+    <diagram id="blue-team-workflow" name="21 Blue-Team Workflow">
+        <mxGraphModel dx="1250" dy="850" grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1250" pageHeight="850" math="0" shadow="0">
+            <root>
+                <mxCell id="0" />
+                <mxCell id="1" parent="0" />
+                <mxCell id="p21-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="21 Blue-Team Six-Stage Lifecycle &amp; Defense Corpus" vertex="1">
+                    <mxGeometry height="34" width="960" x="40" y="18" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-sub" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;" value="Read-only forensics, 39 Blue-Team refs (25 audited projects), manual-only Heal, and plan-only PQC track (v2.2.44)." vertex="1">
+                    <mxGeometry height="20" width="1120" x="40" y="54" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-scope" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;agent=host;" value="Local Harness &amp; Scope&#10;authorized files, exports, vault_list" vertex="1">
+                    <mxGeometry height="72" width="300" x="50" y="112" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-corpus" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f8fafc;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;agent=akatsuki;" value="Akatsuki Blue Mode (39 Refs)&#10;5 #93 + 20 #100 dossiers + 14 shared" vertex="1">
+                    <mxGeometry height="72" width="320" x="430" y="112" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-epistemic" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f5f3ff;strokeColor=#8b5cf6;fontColor=#4c1d95;fontStyle=1;agent=kage;" value="Epistemic Separation&#10;fact, doc-claim, inference, unknown" vertex="1">
+                    <mxGeometry height="72" width="295" x="835" y="112" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-s1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;agent=akatsuki;" value="1. Forensic (Read-Only)&#10;SHA-256 EVD-*, UTC, GAP-* gaps" vertex="1">
+                    <mxGeometry height="78" width="300" x="50" y="250" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-s2" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f8fafc;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;agent=tokubetsu-jonin;" value="2. Reporting (10 Sections)&#10;multi-signal corr., zero secrets" vertex="1">
+                    <mxGeometry height="78" width="320" x="430" y="250" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-s3" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fffbeb;strokeColor=#f59e0b;fontColor=#92400e;fontStyle=1;agent=kage;" value="3. Plan (Gate 1 Pause)&#10;P0-P2 REM-*, rollback, owner" vertex="1">
+                    <mxGeometry height="78" width="295" x="835" y="250" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-s4" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fee2e2;strokeColor=#dc2626;fontColor=#991b1b;fontStyle=1;agent=anbu;" value="4. Heal (Manual Only)&#10;operator runs patch &amp; logs UTC" vertex="1">
+                    <mxGeometry height="78" width="295" x="835" y="390" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-s5" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ecfdf5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;agent=akatsuki;" value="5. Post-Forensic (Fresh)&#10;new PEVD-* after operator UTC" vertex="1">
+                    <mxGeometry height="78" width="320" x="430" y="390" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-s6" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;agent=kage;" value="6. Post-Reporting (Gate 2)&#10;9-section before/after closeout" vertex="1">
+                    <mxGeometry height="78" width="300" x="50" y="390" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-pqc" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f5f3ff;strokeColor=#8b5cf6;fontColor=#4c1d95;fontStyle=1;agent=akatsuki;" value="PQC Readiness (#101, Plan-Only)&#10;Layers A-H, HNDL, FIPS 203/204/205" vertex="1">
+                    <mxGeometry height="76" width="500" x="50" y="544" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-handoff" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fffbeb;strokeColor=#f59e0b;fontColor=#92400e;fontStyle=1;agent=host;" value="Owner Handoff (END: No Heal / Stage 5)&#10;owner decides outside Konoha; #90 separate" vertex="1">
+                    <mxGeometry height="76" width="500" x="630" y="544" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-banner" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#334155;fontStyle=1;" value="Invariants: zero daemon/collector/remote control plane · zero offensive tool bundling · manual Heal only&#10;ARTEX: 400 warn / 1,600 stop · PentAGI: 7 PROXY_URL bypass/partial paths · BugTraceAI: source_limited" vertex="1">
+                    <mxGeometry height="68" width="1080" x="50" y="666" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-e1" edge="1" parent="1" source="p21-scope" target="p21-corpus" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3b82f6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="find_skill / get_skill">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-e2" edge="1" parent="1" source="p21-corpus" target="p21-epistemic" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#8b5cf6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="5-bucket tagging">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-e3" edge="1" parent="1" source="p21-epistemic" target="p21-s1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3b82f6;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="grounded evidence">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="982.5" y="216" />
+                            <mxPoint x="200" y="216" />
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="p21-e4" edge="1" parent="1" source="p21-s1" target="p21-s2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3b82f6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="EVD-* + GAP-*">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-e5" edge="1" parent="1" source="p21-s2" target="p21-s3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f59e0b;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="verified findings">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-e6" edge="1" parent="1" source="p21-s3" target="p21-s4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#dc2626;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="human executes">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-e7" edge="1" parent="1" source="p21-s4" target="p21-s5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" value="UTC apply log">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-e8" edge="1" parent="1" source="p21-s5" target="p21-s6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" value="PEVD-* verified">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-e9" edge="1" parent="1" source="p21-pqc" target="p21-handoff" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#8b5cf6;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" value="plan report only">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="p21-e10" edge="1" parent="1" source="p21-s3" target="p21-pqc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#8b5cf6;exitX=1;exitY=0.5;entryX=0.5;entryY=0;" value="PQC scope">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1162" y="289" />
+                            <mxPoint x="1162" y="506" />
+                            <mxPoint x="300" y="506" />
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+
 </mxfile>

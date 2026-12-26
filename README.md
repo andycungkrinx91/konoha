@@ -324,8 +324,9 @@ The unified `konoha` server exposes 60 canonical tools over MCP, including the e
 
 #### Architecture diagrams
 
-- Canonical editable diagrams: `docs/diagrams/konoha-architecture.drawio` (20 tabs) and `docs/diagrams/konoha-infrastructure-architecture.drawio` (19 tabs).
-- Diagram catalog and all 18 Mermaid workflows: [docs/diagrams/README.md](docs/diagrams/README.md) and [docs/ALL-WORKFLOW-DIAGRAMS.md](docs/ALL-WORKFLOW-DIAGRAMS.md).
+- Canonical editable diagrams: `docs/diagrams/konoha-architecture.drawio` (21 tabs) and `docs/diagrams/konoha-infrastructure-architecture.drawio` (20 tabs).
+- Blue-Team lifecycle & 25-project defense corpus animation: `assets/konoha-flow-21-blue-team-workflow.webp` (Page `21 Blue-Team Workflow`).
+- Diagram catalog and all 21 Mermaid workflows: [docs/diagrams/README.md](docs/diagrams/README.md) and [docs/ALL-WORKFLOW-DIAGRAMS.md](docs/ALL-WORKFLOW-DIAGRAMS.md).
 - Full engineering architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```mermaid

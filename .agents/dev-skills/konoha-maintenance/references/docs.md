@@ -24,10 +24,10 @@ Every topic owns exactly one live document. Open `docs/README.md` first and foll
 - `docs/adr/`: Accepted Architecture Decision Records (`ADR-0001-v3-layer-rules.md`, `ADR-0002-contracts-package.md`).
 - `docs/architecture/`: Canonical specifications (`CANONICAL-API.md`, `CANONICAL-CLI.md`, `CANONICAL-NAMING.md`, `CAPABILITY-MAP.md`, `SCOPE.md`, `GENERATIVE-UI-DSL.md`, `ARCHITECTURAL-GAPS.md`, `SRC-BOUNDARY-AUDIT-2026-11-21.md`, `TOKEN-BASELINE.md`).
 - `docs/security/`: Database isolation, schema, red-skill, and skill-authz inventories.
-- `docs/diagrams/`: Draw.io XML sources (`konoha-architecture.drawio` with 20 pages, `konoha-infrastructure-architecture.drawio` with 19 pages, 0 geometric collisions).
+- `docs/diagrams/`: Draw.io XML sources (`konoha-architecture.drawio` with 21 pages, `konoha-infrastructure-architecture.drawio` with 20 pages, 0 geometric collisions).
 - `docs/templates/`: Client configuration templates (`claude-code.mcp.yaml`).
 - `src/templates/skills/`: Canonical shipped skill corpus (**729 verified files** under `rtk node scripts/audit_skill_languages.ts --strict`, including **39** Blue-Team reference documents under `akatsuki-skill/references/blue-team/`). Sync to `.agents/skills/` and `packages/skills/` strictly via `pnpm sync:skills`.
-- `assets/`: Production animated WebP diagrams and demo walkthroughs (zero legacy `.gif` files). `tests/test_all_assets_webp.ts` owns the canonical **35-asset** list; always read the count from that test.
+- `assets/`: Production animated WebP diagrams and demo walkthroughs (zero legacy `.gif` files). `tests/test_all_assets_webp.ts` owns the canonical **36-asset** list; always read the count from that test.
 
 ---
 
