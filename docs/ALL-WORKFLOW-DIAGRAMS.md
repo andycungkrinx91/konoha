@@ -946,8 +946,8 @@ flowchart TD
         RouteCheck -- "DOCX / PDF" --> DocCreate["document_create()<br/>• 4 Generative Cover Art Models<br/>• Discrete per-page Word sections<br/>• Static TextRun page numbers (No grey shading)"]
         RouteCheck -- "Spreadsheet XLSX" --> SheetCreate["spreadsheet_create()<br/>• 10 Curated Palettes<br/>• Summary KPI Cards + Formulas<br/>• Auto-Fit Column Widths"]
         RouteCheck -- "Presentation PPTX" --> PresCreate["presentation_create()<br/>• 16:9 Widescreen Layouts<br/>• Pure Light Mode &amp; Gradient Accent Slides"]
-        DocCreate --> ZeroGPTCheck{"Document AI Detector<br/>(docs_ai_detector)"}
-        ZeroGPTCheck -- "Burstiness CV &gt;= 0.85" --> AIDetectorPass["Score Verified: &lt; 3% ZeroGPT Risk<br/>Zero AI Fingerprints"]
+        DocCreate --> DocHeuristicCheck{"Document Heuristic Scanner<br/>(docs_ai_detector)"}
+        DocHeuristicCheck -- "No Flags / Ratio &lt; 3%" --> AIDetectorPass["Heuristic Gate Passed<br/>(Not Authorship Proof)"]
     end
 
     subgraph AnimationPipeline ["Native Diagram &amp; Animated WebP Pipeline"]
@@ -986,7 +986,7 @@ flowchart TD
     classDef failNode fill:#fef2f2,stroke:#ef4444,color:#334155,stroke-width:2px;
 
     class UserReq,TJ,SanninSynthesize clientNode;
-    class DocCreate,SheetCreate,PresCreate,ZeroGPTCheck officeNode;
+    class DocCreate,SheetCreate,PresCreate,DocHeuristicCheck officeNode;
     class DiagCreate,AnimExport,PWCapture,LibWebPAnim,GifEncoder,WebPValidator,EncoderChoice animNode;
     class AIDetectorPass,WebPVerified,FinalHandoff validNode;
     class AutoCleanup,StaticFallback failNode;

@@ -418,11 +418,11 @@ Scan websites and Production documents for AI generation markers, generator foot
   ```
   Evaluates generator meta tags, Lucide icons, shadcn/ui shapes, Vercel/Netlify hosting signals, attribution comments, boilerplate text, and template asset names across directories, single files, or URLs. Scores 0 to 100 (0 to 20 = Human-Built per PLAN_HUMAN_BUILT).
 
-- **Scan Documents for AI Fingerprints (0% to 1% ZeroGPT Target)**:
+- **Scan Documents with Local Structure & Writing-Pattern Heuristics**:
   ```bash
   konoha detect-docs <file-path> [--json]
   ```
-  Evaluates `.docx`, `.pdf`, `.pptx`, `.xlsx`, `.md`, and `.txt` files for sliding-window paragraph burstiness, sentence cadence uniformity ($CV < 0.18$), generator tags (`python-docx`, `docx-js`), watermarks, and dark theme violations.
+  Evaluates `.docx`, `.pdf`, `.pptx`, `.xlsx`, `.md`, and `.txt` files with separate structural checks (watermarks, generator library metadata tags such as `python-docx` or `docx-js`, dark fills, lowercase formulas) and writing-pattern heuristics (formulaic phrases, lexical repetition, sentence-length variance). Reports `NO_PATTERN_FLAGS`, `PATTERN_FLAGS_FOUND`, or `REVIEW_REQUIRED`; does not call ZeroGPT or determine authorship.
 
 ### Web Configuration UI (`konoha ui`) (v2.0.2)
 

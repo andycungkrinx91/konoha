@@ -203,7 +203,7 @@ Hiding 54 of 58 schemas (4 core left) cut ~77 points at `eb185475`. Wording twea
 
 Both shared controls drifted 15%, leaving middle variants indistinguishable across repeat swings.
 
-Live `tools/list`: 60 tools = 31958 B; 4-tool core = 2753 B.
+Live `tools/list`: 60 tools = 31955 B; 4-tool core = 2753 B.
 
 OpenCode `-free` returned HTTP 402 and rotating aliases returned 404 or stalled, so a dated local gateway alias ran after Section 6B.
 
@@ -277,7 +277,7 @@ Measured inside `os.tmpdir()` via `scripts/bench_goals.ts` (`v2.2.43`, `fd55c5eb
 | `G11` | Cold-Start Contracts & Q1/Q2 Quota Hygiene | `det` | Head 994/1200 B (8 targets); Q1 single mirror; Q2 8000 B | Disk dedupe checked; external IDE prompt-cache retention stays host-dependent |
 | `G12` | Subagent Orchestration, Prefix Cache & @advisor (<= 8,192) | `live-dated` | 8 delegates (eb185475); @advisor<=8192 tok/turn | Dated eb185475 OpenCode counts; multi-file refactors and experimental Yamanaka (2.2.* withheld) absent |
 | `G13` | HITL/YOLO Governance & Q3 Gate 1 Compaction | `det` | >=300c compacted; max=3971/4500 B | Headless CLI skips browser clicks; workflow ablation parked 1/12 at Gate 1 |
-| `G14` | Zero-AI-Slop, docs_ai_detector, Zero Hidden Errors & Kage Gate | `det` | BENCHMARK score=0, risk=0, flagged=0; catches=0 | Statistical scoring and >=98% gates complement human inspection |
+| `G14` | Zero-AI-Slop, docs_ai_detector, Zero Hidden Errors & Kage Gate | `det` | BENCHMARK score=0, flagged_ratio=0, flagged=0; catches=0 | Statistical scoring and >=98% gates complement human inspection |
 | `G15` | Router Cold-Start Latency & Module Isolation | `det` | Cold=17.61 ms (7x); dispatch=0.97 ms; isolated=true | Measured on one Linux x64 Node build; Windows/macOS need native runs |
 | `G16` | Zero-Leakage Credential Vault, Tier A Perimeter & Layer Rules | `guard` | 9 pkgs, 19/28 edges, 0 violations; 15 Vault blocks | Policy allowlists do not replace live red-team testing on new adapters |
 | `G17` | 8-Client, 3-OS, 3-PM, Fixed Timeouts (1800s/3600s) & DB Recovery | `guard` | 8 clients; 1800/1800/3600s; SQLITE_NOTADB safe=true | Linux local; Windows VM and macOS container paths run on CI |
@@ -293,7 +293,7 @@ rtk node scripts/bench_goals.ts --check
 
 | Check | Command | Expected Result |
 |---|---|---|
-| Full Test Suite | `rtk node tests/run_all.ts` | 423 executed suites pass (17 experimental Yamanaka suites withheld on 2.2.*, out of 440 discovered) |
+| Full Test Suite | `rtk node tests/run_all.ts` | 424 executed suites pass (17 experimental Yamanaka suites withheld on 2.2.*, out of 441 discovered) |
 | Zero-AI-Slop Gate | `rtk npx aislop scan --changes` | 100/100 Healthy, 0 errors, 0 warnings |
 | Canonical API Sync | `rtk node scripts/sync_canonical_api.ts --check` | Exit 0 (all 60 canonical tools in sync) |
 | Benchmark Sync | `rtk node scripts/generate_benchmark.ts --check` | Exit 0 (managed region in sync, no host telemetry) |

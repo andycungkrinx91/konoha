@@ -19,7 +19,7 @@ All tools (60 active) are served through the `konoha` MCP server over stdio JSON
 | `get_file_structure` | `path?: string, dir?: string, dir_path?: string, page?: number, limit?: number, page_size?: number` | Return a compact class and function signature map. Use the outline first for large files, read ranges aligned to symbols, never re-read overlapping ranges. | ASCII directory tree |
 | `find_files_clean` | `pattern?: string, dir?: string, path?: string, limit?: number` | Find files while skipping build and VCS noise. Call on the workspace root (dir='.') or parent directory first when a path is unknown or missing (exists: false). | JSON file list object |
 | `website_ai_detector` | `target?: string, path?: string, url?: string` | Scan site/file/URL for AI-generation fingerprints. | Heuristic score object |
-| `docs_ai_detector` | `file_path?: string, target?: string` | Scan doc for AI-generation fingerprints (0-100). | Heuristic score object (0-100) |
+| `docs_ai_detector` | `file_path?: string, target?: string` | Scan doc for structure/pattern flags (0-100). | Heuristic score object (0-100) |
 | `get_resolved_task_dir` | `task_dir?: string` | Resolve an isolated task directory. | Absolute path string |
 | `find_skill` | `keyword: string, limit?: number, agent?: string, compact?: boolean, task_id?: string, session_id?: string, client?: string, flow_hash?: string, language?: string, task_dir?: string, full?: boolean` | Search indexed skills across repositories. | JSON array of matched skills & snippets |
 | `list_skills` | `agent?: string, fields?: array, limit?: number, offset?: number, type?: string, filter?: string, include_references?: boolean` | List indexed skills. | JSON array of skill records |

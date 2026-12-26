@@ -23,7 +23,7 @@ const path = require('node:path') as typeof import('node:path');
 const { describe, it } = require('node:test') as typeof import('node:test');
 
 interface DocsAiReport {
-  score: number; label: string; zerogpt_risk_score: number; watermark_detected: boolean;
+  score: number; label: string; flagged_paragraph_ratio: number; watermark_detected: boolean;
   findings: Array<{ rule: string; message?: string }>; error?: string;
 }
 interface DocsAiModule { detectDocsAi(filePath: string): DocsAiReport; }
@@ -135,8 +135,8 @@ function assertSkillProseHygiene(filePath: string, slug: string, skillMd: string
 
   const report = detectDocsAi(filePath);
   assert.strictEqual(report.error, undefined, `${slug}.md detectDocsAi error: ${report.error ?? ''}`);
-  assert.strictEqual(report.label, 'HUMAN_WRITTEN', `${slug}.md must score HUMAN_WRITTEN (got ${report.label})`);
-  assert.ok(report.zerogpt_risk_score <= 3.0, `${slug}.md zerogpt_risk_score must be <= 3.0 (got ${report.zerogpt_risk_score})`);
+  assert.strictEqual(report.label, 'NO_PATTERN_FLAGS', `${slug}.md must score NO_PATTERN_FLAGS (got ${report.label})`);
+  assert.ok(report.flagged_paragraph_ratio <= 3.0, `${slug}.md flagged_paragraph_ratio must be <= 3.0 (got ${report.flagged_paragraph_ratio})`);
   assert.strictEqual(report.watermark_detected, false, `${slug}.md must have zero AI watermarks`);
   return content;
 }

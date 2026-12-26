@@ -16,7 +16,7 @@ export interface FlaggedParagraph {
 export interface ParagraphBurstinessReport {
   total: number;
   suspiciousCount: number;
-  zerogptRisk: number;
+  flaggedParagraphRatio: number;
   flagged: FlaggedParagraph[];
   templateCadences?: number[];
 }
@@ -98,7 +98,7 @@ function evaluateParagraphCadence(
   const stddev = Math.sqrt(variance);
   const cv = mean > 0 ? stddev / mean : 0.5;
 
-  const isAiCadence =
+  const isUniformCadence =
     sLengths.length >= 3
       ? cv < 0.18 ||
         (mean >= 10 && mean <= 32 && (cv < 0.22 || sLengths.every((l) => Math.abs(l - mean) <= 1)))
@@ -107,20 +107,20 @@ function evaluateParagraphCadence(
   const lowerP = p.toLowerCase();
   const matchedTriggers = TRANSITION_WORDS.filter((t) => lowerP.includes(t));
   const isSuspicious =
-    isAiCadence || matchedTriggers.length >= 3 || (matchedTriggers.length >= 2 && cv < 0.3);
+    isUniformCadence || matchedTriggers.length >= 3 || (matchedTriggers.length >= 2 && cv < 0.3);
 
   if (!isSuspicious) {
     return { evaluable: true, flagged: null };
   }
 
   const reasons: string[] = [];
-  if (isAiCadence) {
+  if (isUniformCadence) {
     reasons.push(
-      `Monotonous AI sentence rhythm (mean ${mean.toFixed(1)} words, CV ${cv.toFixed(2)} < 0.30, lengths [${sLengths.join(', ')}])`
+      `Uniform sentence cadence (mean ${mean.toFixed(1)} words, CV ${cv.toFixed(2)} < 0.30, lengths [${sLengths.join(', ')}])`
     );
   }
   if (matchedTriggers.length > 0) {
-    reasons.push(`AI transition triggers: ${matchedTriggers.join(', ')}`);
+    reasons.push(`Formulaic transition phrases: ${matchedTriggers.join(', ')}`);
   }
 
   return {
@@ -158,7 +158,7 @@ function findTemplateCadences(paragraphs: string[]): number[] {
 
 export function analyzeParagraphBurstiness(paragraphs: string[]): ParagraphBurstinessReport {
   if (!paragraphs || paragraphs.length === 0) {
-    return { total: 0, suspiciousCount: 0, zerogptRisk: 0.0, flagged: [] };
+    return { total: 0, suspiciousCount: 0, flaggedParagraphRatio: 0.0, flagged: [] };
   }
 
   const flagged: FlaggedParagraph[] = [];
@@ -173,11 +173,11 @@ export function analyzeParagraphBurstiness(paragraphs: string[]): ParagraphBurst
 
   const templateCadences = findTemplateCadences(paragraphs);
   const denominator = Math.max(evaluableCount, 1);
-  let zerogptRisk =
+  let flaggedParagraphRatio =
     evaluableCount > 0 ? parseFloat(((flagged.length / denominator) * 100).toFixed(1)) : 0.0;
   if (templateCadences.length >= 2) {
-    zerogptRisk = Math.max(
-      zerogptRisk,
+    flaggedParagraphRatio = Math.max(
+      flaggedParagraphRatio,
       parseFloat(((templateCadences.length / denominator) * 100).toFixed(1))
     );
   }
@@ -185,7 +185,7 @@ export function analyzeParagraphBurstiness(paragraphs: string[]): ParagraphBurst
   return {
     total: evaluableCount,
     suspiciousCount: flagged.length,
-    zerogptRisk,
+    flaggedParagraphRatio,
     flagged,
     templateCadences
   };

@@ -289,7 +289,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Storage:** Local target directory specified via `output_path` (defaults to `./sample.docx`, `./sample.xlsx`, `./sample.pptx`, `./diagram.svg`, `./animation.webp`).
 * **Features:**
   - Discrete per-page Word sections with static `TextRun` page numbers, eliminating grey background shading in Word and LibreOffice.
-  - High-burstiness engineering prose ($CV \ge 0.85$) passing Document AI Detector with < 3% ZeroGPT AI risk target.
+  - Clear engineering prose passing the local Document Heuristic Scanner (`docs_ai_detector`) with `< 3.0` penalty and `< 3.0%` flagged paragraph ratio (heuristic check only, not proof of authorship).
   - Multi-tab XLSX spreadsheets with 10 random palette choices (`#3B82F6`, `#14B8A6`, `#8B5CF6`, `#F97316`, `#EAB308`, `#EC4899`, `#84CC16`, `#06B6D4`, `#6366F1`, `#F43F5E`), KPI summary cards, formula computation, and auto-fit columns.
   - 16:9 PPTX widescreen presentations with cover layouts, light title cards, and process flow slides.
   - Dual orientation SVG diagrams (horizontal `LR` and vertical `TB`) with 10 curated 4-color gradient themes.

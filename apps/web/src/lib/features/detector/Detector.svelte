@@ -56,8 +56,8 @@
       Scan any website (directory or URL) for AI-generation fingerprints and score it 0–100.
       <span class="font-semibold text-[var(--theme-success)]">0–20 = Human-Built</span> per PLAN_HUMAN_BUILT.
     {:else}
-      Scan documents (.docx, .pdf, .pptx, .xlsx, .md, .txt) for AI fingerprints, sliding-window burstiness, and metadata.
-      <span class="font-semibold text-[var(--theme-success)]">Target: 0%–3% ZeroGPT Risk</span> for zero-AI human authenticity.
+      Scan documents (.docx, .pdf, .pptx, .xlsx, .md, .txt) with local structure checks and writing-pattern heuristics.
+      <span class="font-semibold text-[var(--theme-success)]">Target: &lt; 3.0% flagged paragraphs</span> (heuristic scan only; does not determine authorship).
     {/if}
   {/snippet}
 
@@ -157,7 +157,7 @@
       {#if mode === 'website'}
         Checks generator meta tags, Lucide icons, shadcn/ui shapes, Vercel/Netlify signals, attribution comments, boilerplate text, and template asset names.
       {:else}
-        Checks sliding-window paragraph burstiness, ZeroGPT AI triggers, generator tags (python-docx, docx-js), watermarks, and dark theme violations.
+        Checks sentence-length variance, formulaic transition/phrase patterns, library metadata tags (python-docx, docx-js), watermarks, dark fills, and lowercase spreadsheet formulas. Local heuristic scan only.
       {/if}
     </p>
   </div>
@@ -201,9 +201,14 @@
           <div>
             <div class="flex flex-wrap items-center gap-2">
               <p class="text-xl font-black theme-text">{result.label}</p>
-              {#if result.zerogpt_risk_score !== undefined}
-                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold font-mono {result.zerogpt_risk_score <= 3.0 ? 'badge-status badge-status-success' : 'badge-status badge-status-danger'}">
-                  ZeroGPT Risk: {result.zerogpt_risk_score}%
+              {#if result.flagged_paragraph_ratio !== undefined}
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold font-mono {result.flagged_paragraph_ratio <= 3.0 ? 'badge-status badge-status-success' : 'badge-status badge-status-danger'}">
+                  Flagged ¶: {result.flagged_paragraph_ratio}%
+                </span>
+              {/if}
+              {#if result.structure_score !== undefined && result.writing_pattern_score !== undefined}
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-mono theme-bg-subtle theme-text-secondary border theme-border">
+                  Structure: {result.structure_score} · Patterns: {result.writing_pattern_score}
                 </span>
               {/if}
             </div>
@@ -220,6 +225,9 @@
               <p class="text-xs theme-text-muted font-mono">
                 {result.stats?.words || 0} words · {result.stats?.sentences || 0} sentences · {result.stats?.paragraphs || 0} paragraphs · Burstiness {result.stats?.burstiness ?? 'N/A'} · {result.stats?.elapsed_ms || 0} ms
               </p>
+              {#if result.disclaimer}
+                <p class="text-xs theme-text-muted mt-1">{result.disclaimer}</p>
+              {/if}
             {/if}
           </div>
         </div>
@@ -233,14 +241,51 @@
       </h2>
       {#if result.findings.length === 0}
         <div class="p-4 rounded-xl bg-status-success-soft border badge-status-success">
-          <p class="text-status-success font-semibold text-sm">No AI fingerprints detected</p>
+          <p class="text-status-success font-semibold text-sm">No configured heuristic flags triggered</p>
           <p class="text-[var(--theme-success)]/80 text-xs mt-1">
             {#if mode === 'website'}
               This site sits in the Human-Built band (score 0–20).
             {:else}
-              This document satisfies the 100% human-authentic standard (ZeroGPT risk: 0.0%–3.0%).
+              No structure or writing-pattern rules matched. Local heuristic scan only; does not prove authorship.
             {/if}
           </p>
+        </div>
+      {:else if Array.isArray(result.structure_findings) || Array.isArray(result.writing_pattern_findings)}
+        <div class="space-y-4">
+          {#if result.structure_findings?.length}
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold theme-text-secondary">Structure / Formatting Findings ({result.structure_findings.length}) — not authorship evidence</h3>
+              {#each result.structure_findings as f (f.rule)}
+                <div class="p-4 rounded-xl border theme-bg-muted theme-border">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-md border text-[11px] font-bold {SEVERITY_STYLES[f.severity] || SEVERITY_STYLES.low}">
+                      {f.rule} · {f.severity}
+                    </span>
+                    <span class="text-sm font-semibold theme-text">{f.title}</span>
+                    <span class="text-xs theme-text-muted font-mono ml-auto">+{f.weight}</span>
+                  </div>
+                  <p class="text-xs theme-text-muted mt-2 font-mono break-all">{f.evidence}</p>
+                </div>
+              {/each}
+            </div>
+          {/if}
+          {#if result.writing_pattern_findings?.length}
+            <div class="space-y-2">
+              <h3 class="text-sm font-bold theme-text-secondary">Writing-Pattern Heuristic Findings ({result.writing_pattern_findings.length})</h3>
+              {#each result.writing_pattern_findings as f (f.rule)}
+                <div class="p-4 rounded-xl border theme-bg-muted theme-border">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-md border text-[11px] font-bold {SEVERITY_STYLES[f.severity] || SEVERITY_STYLES.low}">
+                      {f.rule} · {f.severity}
+                    </span>
+                    <span class="text-sm font-semibold theme-text">{f.title}</span>
+                    <span class="text-xs theme-text-muted font-mono ml-auto">+{f.weight}</span>
+                  </div>
+                  <p class="text-xs theme-text-muted mt-2 font-mono break-all">{f.evidence}</p>
+                </div>
+              {/each}
+            </div>
+          {/if}
         </div>
       {:else}
         <div class="space-y-3">

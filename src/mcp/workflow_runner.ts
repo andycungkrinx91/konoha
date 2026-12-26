@@ -407,7 +407,7 @@ function _dispatchDocumentPhase(status: RunnerStatus, resolvedTaskDir: string): 
     '- Canvas: Pure white / soft pearl (#FFFFFF / #F8FAFC), 0 dark fills\n' +
     '- Chromatic Mesh Gradient: Multi-stop soft transitions (lavender #DBCCD0 -> periwinkle #C2C0D6 -> blue-slate #AAC2D8 -> turquoise #B0D5D8 -> mint #C5D7C2)\n' +
     '- Konoha Brand Accents: Hokage Purple #8A4FD0, Electric Violet #7C5CE0, Orange #F08A24, Red #E8453C\n' +
-    '- Zero AI Clichés & High Sentence Burstiness (CV >= 0.85) to guarantee AI detection score < 3.0%.\n'
+    '- Clear, varied prose with no formulaic clichés (heuristic penalty < 3.0, flagged paragraph ratio < 3.0%; not proof of authorship).\n'
   );
 
   const dispatch = workflowDispatch(resolvedTaskDir, status, 'document', 'tokubetsu-jonin');

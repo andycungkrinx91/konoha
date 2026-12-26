@@ -265,7 +265,7 @@
       "max_advisor_turn_tokens": 8192,
       "docs_ai_detector_target": "docs/BENCHMARK.md",
       "docs_ai_detector_score": 0,
-      "docs_ai_detector_zerogpt_risk": 0,
+      "docs_ai_detector_flagged_paragraph_ratio": 0,
       "docs_ai_detector_flagged_paragraphs": 0,
       "hidden_errors_scanned_files_findings": 0
     },
@@ -417,7 +417,7 @@
       "id": "G14_zero_ai_slop_docs_kage",
       "goal": "Zero-AI-Slop, docs_ai_detector, Zero Hidden Errors & Kage Gate",
       "evidence_tier": "measured_deterministic",
-      "measured_result": "BENCHMARK score=0, risk=0, flagged=0; catches=0",
+      "measured_result": "BENCHMARK score=0, flagged_ratio=0, flagged=0; catches=0",
       "reproduce_cmd": "rtk npx aislop scan --changes",
       "unproven_or_limits": "Statistical scoring and >=98% gates complement human inspection"
     },
