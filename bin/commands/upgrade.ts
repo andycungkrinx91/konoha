@@ -30,12 +30,12 @@ import {
   buildResilientPmInstallArgs,
   buildRegistryTarballUrl,
   detectOwningPackageManager,
-  parsePnpmGlobalBinDirFromError,
+  pickGlobalPackageCandidate,
+  probePmGlobalRoot,
   resolveNeutralPmCwd,
-  resolvePmCommand,
-  spawnPmSync
+  resolvePmCommand
 } from '../lib/upgrade_pm.js';
-import type { InstallAttempt, PmCandidate } from '../lib/upgrade_pm.js';
+import type { InstallAttempt, PmCandidate, PmName } from '../lib/upgrade_pm.js';
 
 /** The progress bar surface the upgrade steps drive. */
 interface UpgradeBar { update: (n: number, s?: string) => void; stopPulse: () => void; logStep: (msg: string) => void; startPulse: (label?: string) => void; finish: (s?: string) => void; fail: (reason?: string) => void; }
@@ -160,7 +160,11 @@ function runCandidateWithRetries(
   return false;
 }
 
-function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, targetTag: string, isWin: boolean, pbar: UpgradeBar): { ok: boolean; error?: string | null; permissionDenied?: boolean; timedOut?: boolean } {
+function toPmName(name?: string): PmName | null {
+  return name === 'npm' || name === 'pnpm' || name === 'yarn' ? name : null;
+}
+
+function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, targetTag: string, isWin: boolean, pbar: UpgradeBar): { ok: boolean; pm?: PmName | null; error?: string | null; permissionDenied?: boolean; timedOut?: boolean } {
   const neutralCwd = resolveNeutralPmCwd();
   const spawnEnv = buildPmSpawnEnv();
   const spawnOptions: Record<string, unknown> = {
@@ -184,7 +188,7 @@ function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, t
     if (runCandidateWithRetries(pm, pm.args, String(pm.name || pm.cmd), spawnOptions, isWin, recordFailure)) {
       pbar.stopPulse();
       pbar.logStep(`Konoha installed via ${pm.name}`);
-      return { ok: true };
+      return { ok: true, pm: toPmName(pm.name) };
     }
   }
 
@@ -205,7 +209,7 @@ function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, t
       if (runCandidateWithRetries(pm, tarballArgs, `${String(pm.name || pm.cmd)} (tarball fallback)`, spawnOptions, isWin, recordFailure)) {
         pbar.stopPulse();
         pbar.logStep(`Konoha installed from registry tarball via ${pm.name}`);
-        return { ok: true };
+        return { ok: true, pm: toPmName(pm.name) };
       }
     }
   }
@@ -221,7 +225,7 @@ function executePackageInstall(pmCandidates: PmCandidate[], pkgTarget: string, t
       if (result.success) {
         pbar.stopPulse();
         pbar.logStep(`Konoha ${safeGitTag} installed from GitHub fallback via ${pm.name}`);
-        return { ok: true };
+        return { ok: true, pm: toPmName(pm.name) };
       }
       recordFailure(`${String(pm.name || pm.cmd)} (github fallback)`, result);
     }
@@ -254,33 +258,16 @@ function collectValidGlobalRoot(out: string | undefined, roots: Set<string>): vo
   if (hasPkg) roots.add(cleanOut);
 }
 
-function probePmGlobalRoot(
-  baseCmd: 'pnpm' | 'npm',
-  isWin: boolean,
-  baseEnv: NodeJS.ProcessEnv,
-  neutralCwd: string | undefined,
-  roots: Set<string>
-): void {
-  const resolvedCmd = resolvePmCommand(baseCmd, isWin, baseEnv, neutralCwd) || baseCmd;
-  try {
-    const res = spawnPmSync(resolvedCmd, ['root', '-g'], isWin, { cwd: neutralCwd, env: baseEnv, timeout: 30000 });
-    collectValidGlobalRoot(res.stdout, roots);
-    if (res.status === 0 || baseCmd !== 'pnpm') return;
-    const parsedBinDir = parsePnpmGlobalBinDirFromError(`${res.stderr ?? ''}\n${res.stdout ?? ''}`);
-    if (!parsedBinDir) return;
-    const retryEnv = buildPmSpawnEnv(baseEnv, parsedBinDir);
-    const retryRes = spawnPmSync(resolvedCmd, ['root', '-g'], isWin, { cwd: neutralCwd, env: retryEnv, timeout: 30000 });
-    collectValidGlobalRoot(retryRes.stdout, roots);
-  } catch (err) { swallow(err, 'upgrade:probe_global_root'); }
-}
-
-function locateGlobalPackageRoot(isWin: boolean = process.platform === 'win32', targetVer = ''): string | null {
+function locateGlobalPackageRoot(isWin: boolean = process.platform === 'win32', targetVer = '', preferredPm: PmName | null = null): string | null {
   const roots = new Set<string>();
   const neutralCwd = resolveNeutralPmCwd();
   const baseEnv = buildPmSpawnEnv();
 
-  probePmGlobalRoot('pnpm', isWin, baseEnv, neutralCwd, roots);
-  probePmGlobalRoot('npm', isWin, baseEnv, neutralCwd, roots);
+  for (const pm of ['pnpm', 'npm', 'yarn'] as const) {
+    for (const out of probePmGlobalRoot(pm, isWin, baseEnv, neutralCwd)) {
+      collectValidGlobalRoot(out, roots);
+    }
+  }
 
   const homeDir = process.env.HOME || process.env.USERPROFILE || HOME;
   for (const hint of collectPlatformGlobalRootHints(isWin, homeDir)) {
@@ -299,14 +286,7 @@ function locateGlobalPackageRoot(isWin: boolean = process.platform === 'win32', 
       if (candidate) candidates.push(candidate);
     }
   }
-
-  if (candidates.length === 0) return null;
-  const cleanTarget = String(targetVer || '').replace(/^v/, '');
-  const exact = cleanTarget && candidates.find(c => c.version === cleanTarget);
-  if (exact) return exact.dir;
-
-  candidates.sort((a, b) => semverCompare(b.version, a.version));
-  return candidates[0].dir;
+  return pickGlobalPackageCandidate(candidates, targetVer, preferredPm, semverCompare);
 }
 
 function resolveInstalledCliPath(preferredRoot: string | null): string | null {
@@ -479,11 +459,12 @@ async function runInitOrSyncStep(params: { pbar: UpgradeBar; injectConfigs: bool
   }
 }
 
-async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: { injectConfigs?: boolean; migrateClientPaths?: boolean; rtk?: boolean; aislop?: boolean; explicitRecovery?: boolean } = {}, isWin = process.platform === 'win32', deps: PostUpgradeDeps = {}): Promise<void> {
-  const { injectConfigs = false, migrateClientPaths = true, rtk = true, aislop = true, explicitRecovery = false } = choices;
+async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: { injectConfigs?: boolean; migrateClientPaths?: boolean; rtk?: boolean; aislop?: boolean; explicitRecovery?: boolean; installedPm?: PmName | null } = {}, isWin = process.platform === 'win32', deps: PostUpgradeDeps = {}): Promise<void> {
+  const { injectConfigs = false, migrateClientPaths = true, rtk = true, aislop = true, explicitRecovery = false, installedPm = null } = choices;
   const { syncMigratedClientPaths = defaultSyncMigratedClientPaths, assertClientPathMigration = defaultAssertClientPathMigration } = deps;
   const cleanTarget = String(targetTag || '').replace(/^v/, '');
-  const globalPkgRoot = (deps.locateGlobalPackageRoot ?? locateGlobalPackageRoot)(isWin, cleanTarget);
+  const locateFn = deps.locateGlobalPackageRoot ?? locateGlobalPackageRoot;
+  const globalPkgRoot = installedPm ? locateFn(isWin, cleanTarget, installedPm) : locateFn(isWin, cleanTarget);
   (deps.prepareUpgradeSourceRoot ?? prepareUpgradeSourceRoot)(globalPkgRoot);
   const repairShims = () => (deps.repairGlobalShims ?? ((root?: string | null) => repairGlobalShimsSafely(warn, root)))(globalPkgRoot);
   if (globalPkgRoot && fileExists(path.join(globalPkgRoot, 'dist', 'bin', 'cli.js'))) repairShims();
@@ -690,7 +671,7 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
     process.exit(1);
   }
 
-  await runPostUpgradeInit(pbar, targetTag, { ...choices, explicitRecovery: autoYes }, isWin);
+  await runPostUpgradeInit(pbar, targetTag, { ...choices, explicitRecovery: autoYes, ...(pkgInstall.pm ? { installedPm: pkgInstall.pm } : {}) }, isWin);
 }
 
 export { withUpgradeStep, runPostUpgradeInit, cmdUpgrade, writeUpgradePendingMarker, readUpgradePendingMarker, clearUpgradePendingMarker, cmdUpgradeHelp, locateGlobalPackageRoot, readInstalledVersion, buildPackageManagerCandidates, executePackageInstall, parseSemver, semverCompare, fetchJsonUrl, getLatestVersion };
