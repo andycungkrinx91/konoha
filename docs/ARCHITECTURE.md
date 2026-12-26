@@ -1,5 +1,18 @@
 # ⚙️ How It Works: System Architecture & Multi-Archetype Engine
 
+## Architecture Overview (Plain Language)
+
+New to Konoha or looking for a quick mental model before the engineering deep dive? Follow how one task moves through the system:
+
+1. **You ask your AI coding tool to do work**: You type a request inside Antigravity, Cursor, Claude Code, Codex, OpenCode, Command Code, Pi, or OMP.
+2. **Konoha's local server handles the lookup**: The local stdio MCP server runs on your machine with no open network port. It searches `~/.konoha/konoha.db` and loads only the exact skills and code symbols needed for your request.
+3. **Read-only search and specialist workflows run**: The router (`sannin`) dispatches focused roles as needed: `genin` for read-only codebase exploration, `chunin` for research, `kage` for planning and review, `jonin`/`anbu`/`yamanaka` for implementation and media, `tokubetsu-jonin` for documentation, and `akatsuki` for security audits.
+4. **Human approval gates hold every major step**: Multi-step tasks pause at Gate 1 (`pending_plan_approval`) so you approve the plan before code edits start, and pause at Gate 2 (`pending_human_signoff`) after security and quality checks pass. Security remediation (`Heal`) stays strictly manual for a human operator.
+
+For a non-engineering overview, read [README.md](../README.md) first, open [MANUAL.md](MANUAL.md) for step-by-step setup and daily commands, or check [SECURITY.md](SECURITY.md) for trust boundaries and approval rules.
+
+The sections below provide the full engineering architecture, tool matrix, database internals, and LangGraph state machine.
+
 ## Architecture
 
 > **Canonical editable diagram:** [01 System Architecture](diagrams/konoha-architecture.drawio) · [Full Infrastructure View](diagrams/konoha-infrastructure-architecture.drawio) · [Complete Workflow Architecture](ALL-WORKFLOW-DIAGRAMS.md) · [Diagram manifest](diagrams/README.md).

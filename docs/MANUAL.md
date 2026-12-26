@@ -10,17 +10,9 @@
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
-The command transcripts in this manual were collected against a clean 2.2.20 installation, which is the same operator
-surface; 2.2.23 added the supply-chain hardening recorded in `CHANGELOG.md` (no dynamic-execution sink in the packed
-tarball, no `lodash`), and 2.2.24 adds provider-reported usage measurement alongside the existing byte-derived estimates. Its suite run on this host through `tests/run_all.ts` reports 313 passed / 8 failed; all eight failures
-reproduce unmodified at the branch base, where they assert `ready` while this environment can only report
-`unsupported_native_spawn`, so they are environmental and not regressions. The transcripts below were not re-run for the
-bump. Whenever a statement rests on source
-inspection rather than live execution, or when a platform constraint prevented exercising a path directly, the text names
-the exact file, line, and substitute evidence.
+The transcripts below come from a clean 2.2.20 install on this same operator surface. Release 2.2.23 stripped `lodash` and removed dynamic-execution sinks from the packed tarball (`CHANGELOG.md`), while 2.2.24 added provider-reported usage beside byte-derived estimates. `tests/run_all.ts` on this host logs 313 passed and 8 failed; all eight fail identically at the branch base (`unsupported_native_spawn` where the check expects `ready`). Transcripts were not re-run. Whenever a note relies on source reading instead of live execution, it cites the exact file, line, and substitute proof.
 
-This manual documents release 2.2.42 (local `feat/v2.2.42` branch build, pending release). Until a newer build is published to npm, the source/branch install path is documented in Section 2.6.
-Section 2.6 gives the exact commands.
+This manual covers release 2.2.42 (local `feat/v2.2.42` branch build, pending npm publication; build from source via Section 2.6).
 
 ## Surfaces and their legend
 
@@ -64,21 +56,35 @@ Konoha is one product with five surfaces. Each feature section names its surface
 15. Security model
 16. Appendix
 
+## How to Use This Manual & Plain-Language Glossary
+
+Start here if MCP servers are new to you.
+
+- **Prerequisites**: Node.js `>= 24.0.0`, npm, and 600 MB free disk space.
+- **Expected result**: Konoha creates `~/.konoha/konoha.db`, registers its local server with every detected AI coding client on your machine, and finishes `konoha test` with all checks passing.
+- **Next step**: Read the glossary below, then open [§2 Install](#2-install).
+
+| Term | Plain Meaning |
+|---|---|
+| **MCP** | A local channel linking your AI client to Konoha. Your client fetches only the tool or guide section it needs. |
+| **Skills** | Saved checklists and playbooks in SQLite. Nothing gets dumped wholesale into every prompt. |
+| **Subagents** | Focused roles (explorer, planner, builder, scribe, auditor) assigned one bounded job each. |
+| **Read-only audits** | Safe checks against local files and sanitized logs you export. Live hosts stay untouched. |
+| **Manual remediation (Heal)** | Konoha drafts patches, commands, and rollback steps. A human checks and runs every change by hand. |
+
+Quick reading path:
+
+1. Verify Node.js and install in [§2 Install](#2-install).
+2. Run `konoha init`, confirm with `konoha test`, and change the bootstrap Web UI password in [§3 First run](#3-first-run).
+3. Read [§15 Security model](#15-security-model) and [SECURITY.md](SECURITY.md) before running audits or handling credentials.
+
 ## 1. What Konoha is
 
-Konoha is a local MCP server plus a management CLI. It stores agent skills (instructions, rules and scripts) in a
-local SQLite FTS5 database, then exposes them to AI coding harnesses as on-demand tools instead of loading every
-skill into the system prompt. The organising metaphor is a "ninja village": a router, a planner, explorers, builders,
-researchers, a scribe, and security specialists, each a subagent with its own skill set.
+Konoha pairs a local MCP server with a CLI. Skills (instructions, checklists, and helper scripts) sit inside a local SQLite FTS5 database and load only on demand instead of bloating every system prompt. Roles follow a "ninja village" roster: router, planner, explorers, builders, researchers, scribe, and security specialists.
 
 ### 1.1 The problem it solves
 
-Loading ten agent skills as Markdown into a harness costs tens of thousands of tokens on every turn, whether or not
-those skills are relevant. Konoha replaces that with two lookups: `find_skill` to discover, `get_skill` to load only
-the section a task needs. Measured on the shipped skill set, cold-start client instruction files drop from roughly
-11,250 tokens to under 300, and a targeted section read costs 222 tokens instead of 1,719 (source:
-`docs/architecture/TOKEN-BASELINE.md`, metric 7 and metric 2). Chapter 11 breaks the numbers down and explains what
-the "60 to 90%" figure in the CLI banner actually covers.
+Pasting ten Markdown skills into every chat turn burns tens of thousands of tokens even when nine of them never apply to the current job. Konoha replaces bulk loading with `find_skill` to locate the right guide and `get_skill` to pull only the needed section. On the shipped library, cold-start instruction files drop from ~11,250 tokens to under 300, and targeted section reads cost 222 tokens instead of 1,719 (`docs/architecture/TOKEN-BASELINE.md`, metric 7 and metric 2). Chapter 12 explains the full math behind the CLI banner's "60 to 90%" figure.
 
 ### 1.2 The two MCP servers
 
@@ -149,6 +155,10 @@ All state stays on your machine. Outbound network traffic occurs only when you e
 Yamanaka includes the **Pure-Script 2D & 3D Creative Studio** (`2d_image`, `2d_video`, `3d_image`, `3d_video` across 7 cinematic styles, zero Blender) plus the 2D storyboard and anime video workflow under `/yamanaka`, alongside headless Forma 3D synthesis under `/3d/maker` and `/3d/setup`. Its audio mastering stage, `sai_audio_master` (`src/workflow/yamanaka/anime_story/audio_master.ts`), runs multi-speaker TTS through `edge-tts` with `piper` as the offline fallback, translates dialogue when requested, and outputs `mix.wav` plus optional `dub_<lang>.wav`. Callers pass `audioLanguage` (`ja` | `en` | `id`) and `dubLanguage` (`none` | `id` | `en` | `ja`); full node graphs, SSE events, and presets live in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) and [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md).
 
 ## 2. Install
+
+- **Prerequisites**: Node.js `>= 24.0.0` and npm.
+- **Expected output**: Running `konoha version` after install prints the local release banner with zero missing-runtime errors or engine warnings.
+- **Next step**: Open [§3 First run](#3-first-run).
 
 ### 2.1 Requirements
 
@@ -274,6 +284,10 @@ the message "You are already running the latest version" means the registry is n
 
 ## 3. First run
 
+- **Prerequisites**: Completed installation from [§2 Install](#2-install) with `konoha` on your `PATH`.
+- **Expected output**: `konoha init` builds `~/.konoha/konoha.db`, registers your detected AI tools, and `konoha test` ends with `All tests passed`.
+- **Next step**: Log in to the local Web UI if you use it and replace the bootstrap password right away (Section 3.4).
+
 ### 3.1 What `konoha init` does
 
 The installer performs seven steps, in its own words:
@@ -396,7 +410,7 @@ References are addressed hierarchically, `<skill>/<reference>`:
 anbu-skill                             (type: skill)
 anbu-skill/api-design-expert           (type: reference)
 akatsuki-skill/red-team-offensive      (type: reference)
-konoha                                 (type: skill — the runtime contract itself)
+konoha                                 (type: skill - the runtime contract itself)
 ```
 
 Retrieval operates over 3,421 pre-split rows in `skill_chunks`. Indexing those chunks in both FTS5 (`skills_fts`) and the vector table lets queries finish in milliseconds, though building the embeddings accounts for most of `init`'s two-and-a-half-minute runtime.
@@ -1530,7 +1544,7 @@ the server version is unset. A correctly deployed 2.2.40 server reports `2.2.40`
 ### 13.4 A diagnostic sequence that answers most questions
 
 ```bash
-konoha version              # 2.2.40 — trusts the local tree, not the registry
+konoha version              # 2.2.40: trusts the local tree, not the registry
 konoha status               # per-client registration and skill counts
 konoha test                 # protocol + file tools + suites
 konoha doctor               # config and file repairs
@@ -1743,6 +1757,39 @@ session, and reproducing them here would mean reproducing your data. That is a d
 
 This is an operator's description of the mechanisms in 2.2.40, not a security audit. The audit artefact for the release
 lives in `docs/SecurityCompliance/`, and the interesting findings there concern dependencies rather than this design.
+
+### 15.8 Autonomous pentester defense and the six-stage lifecycle (Issue #93)
+
+Autonomous AI pentesters move fast. They chain headless browsers, container shells, and API probes against exposed apps and sandboxes. Under `akatsuki-skill/blue-team/*`, Konoha ships read-only defensive dossiers audited against five open-source projects: Strix, ARTEX, Shannon, PentestGPT, and PentAGI. All five stay reference-only. Zero upstream code, prompts, or exploit scripts ship inside Konoha.
+
+Every Blue-Team audit follows six ordered stages:
+
+`Forensic -> Reporting -> Plan -> Heal -> Post-Forensic -> Post-Reporting`
+
+| Stage | What Happens | Human Control |
+|---|---|---|
+| **1. Forensic** | Read scoped files and sanitized operator exports read-only, hash each artifact with SHA-256, log UTC timestamps, and record coverage gaps. | Operator supplies scope and sanitized exports. |
+| **2. Reporting** | Separate direct facts, config values, and runtime logs from inferred risk and confirmed impact. | Operator reviews grounded findings. |
+| **3. Plan** | Rank fixes (`P0`, `P1`, `P2`) with validation checks, rollback steps, and named owners. | Pauses at Gate 1 (`pending_plan_approval`). |
+| **4. Heal** | Draft local diffs, config snippets, annotated commands, and rollback notes only. | **Strictly manual.** A human reviews and runs every change; Konoha never mutates live servers, firewalls, databases, or keys. |
+| **5. Post-Forensic** | Verify closure using fresh post-change evidence collected after the operator's UTC apply time; stale scans fail. | Operator exports fresh post-change proof. |
+| **6. Post-Reporting** | Publish the before/after closeout record. | Feeds Gate 2 (`pending_human_signoff`). |
+
+- **Required inputs**: Written scope, readable repo files, and sanitized operator exports with SHA-256 digests. Keep private keys, passwords, and `.env*` files out of forensic folders.
+- **Hard limits**: Konoha has no built-in remote production collector. Inspecting live hosts requires either sanitized local exports or an approved read-only `vault_run` query; uninspected layers stay unassessed, never presumed safe.
+
+### 15.9 Post-quantum readiness for user infrastructure (Issue #94)
+
+Konoha separates its own platform controls from your infrastructure:
+
+- **Issue #90 (Konoha platform)**: Hardens Konoha's own outbound TLS 1.3 hybrid preference (`X25519MLKEM768`), 256-bit Web tokens, and Vault v3 AES-256-GCM storage.
+- **Issue #94 (User infrastructure)**: Runs a read-only readiness review (`akatsuki-skill/blue-team/pqc-infrastructure-readiness`) across eight layers you operate: TLS/network edges, SSH, VPN, PKI/certificates, app/API crypto, databases/brokers, code signing/artifacts, and storage/backups/KMS.
+
+Passing Konoha's Issue #90 checks stops at Konoha's process wall. Your own servers and apps still need direct inspection.
+
+- **Required inputs**: Local configs, lockfiles, safe KMS/HSM algorithm metadata, and sanitized handshake captures hashed with SHA-256. Never supply private keys, passphrases, or raw secrets.
+- **What cannot be proven**: A configured curve list, an installed OpenSSL 3.5+ package, a vendor post, or Konoha's local Node.js probe proves nothing about live peer negotiation. Unseen layers stay `Unknown`.
+- **Triage and rollout**: Harvest-Now-Decrypt-Later (HNDL) public key-exchange exposure (`P0` on long-confidentiality internet traffic) ranks first, separate from future signature forgery and symmetric margin checks. Staged roadmaps target NIST FIPS 203 (`ML-KEM` hybrid KEX), FIPS 204 (`ML-DSA`), and FIPS 205 (`SLH-DSA`) without breaking legacy peers or weakening classical TLS, applied strictly via operator-led manual Heal. Full controls live in [SECURITY.md](SECURITY.md).
 
 ## 16. Appendix
 

@@ -32,83 +32,93 @@
 </p>
 <p align="center">
   <b>Jump to:</b>
-  <a href="#1-the-problem-konoha-solves">Problem</a> ·
-  <a href="#2-install">Install</a> ·
-  <a href="#3-your-first-workflow">First workflow</a> ·
-  <a href="#4-what-you-get">Features</a> ·
-  <a href="#5-how-it-works">How it works</a> ·
-  <a href="#6-tools-and-agents">Tools</a> ·
-  <a href="#7-configuration">Config</a> ·
-  <a href="#8-everyday-commands">Commands</a> ·
-  <a href="#9-documentation">Docs</a>
+  <a href="#1-what-konoha-is">What it is</a> ·
+  <a href="#2-supported-clients-and-prerequisites">Clients &amp; requirements</a> ·
+  <a href="#3-quick-start">Quick start</a> ·
+  <a href="#4-defensive-security-and-post-quantum-readiness">Security &amp; PQC</a> ·
+  <a href="#5-how-konoha-works">How it works</a> ·
+  <a href="#6-where-to-go-next">Docs</a> ·
+  <a href="#7-support-credits-and-license">Credits &amp; license</a>
 </p>
 
 ---
 
-## 1. The problem Konoha solves
+## 1. What Konoha is
 
-An AI coding client with no tools guesses. Handed a 4,000-line repository it either stuffs the context window or opens the wrong file, then writes code against a function it never read.
+Konoha works alongside your AI coding assistant so it stays organized, finds project files reliably, and loads specialist workflows only when needed.
 
-Konoha is a local MCP server that replaces that guessing with bounded tools. Instead of "read the repo", the client gets "read 150 lines", "search this SQLite symbol index", "load the one skill that covers Playwright". Each answer is small, verifiable, and points at a real file and line.
+**Does Konoha replace my AI assistant?** No. Konoha is not an AI model and not a chat app. You keep using your existing coding assistant (such as Cursor, Claude Code, Codex, or Antigravity). Konoha runs locally on your computer and connects through the **Model Context Protocol** (a standard way for AI apps to call local tools, shortened to **MCP** below).
 
-| Instead of | You call | What comes back |
+### What problem it solves
+
+Without local tools, an AI coding assistant guesses. On a large project, it reads whole files, loses track of project rules, or edits code it never verified.
+
+Konoha gives your assistant small, bounded tools instead. Each lookup reads only the lines or guide needed for the current task, and every finding points to a real file and line number.
+
+### What Konoha does for you
+
+| Everyday request | What Konoha does | What you gain |
 |:---|:---|:---|
-| Pasting a whole file to find one function | `read_file_range` / `get_file_structure` | A signature map, or the 40 lines around the symbol, capped at 250 |
-| `grep -r` across the tree | `token_efficient_grep` / `code_search` | 20 ranked matches (50 hard cap) with file and line |
-| Re-teaching the same conventions every session | `find_skill` / `get_skill` | The one skill that owns the rule, capped at 8,000 bytes |
-| Fixing a UI bug blind | `qa_e2e_run` with `headed: true` | A visible local Chromium running your suite, with trace and screenshot paths |
-| Trusting the agent that it passed | `qa_e2e_run` | A test report with a `run_id`, capped output, and trace paths |
+| "Find where login is handled." | Searches a local code index and opens only the matching lines. | Faster answers without stuffing the chat with whole files. |
+| "Fix this bug and prove it works." | Builds a plan first, asks for your approval, then checks real test output. | Fewer wrong-file edits and verified results instead of guesses. |
+| "Follow our frontend or security rules." | Loads only the matching specialist guide for the current task. | You stop repeating the same project rules in every new chat. |
+| "Check why a page looks broken." | Runs local Playwright tests in a visible browser window. | You watch the check happen and get exact trace and screenshot paths. |
+| "Keep private keys out of AI prompts." | Blocks direct reads of `.env` files, SSH keys, and private keys. | Lower risk of leaking secrets; store tool credentials in a local encrypted vault. |
 
-That design brings two direct consequences. The client spends its context on the task instead of on discovery, and every claim it makes about your code has a file behind it.
-
-Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/architecture/TOKEN-BASELINE.md](docs/architecture/TOKEN-BASELINE.md); the honest summary is in [Section 4.1](#41-token-savings-what-the-60-to-90-range-actually-covers).
+**Honest note on context savings.** Bounded file and guide lookups save 60 to 90% of lookup tokens compared to reading full files. Measured numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/architecture/TOKEN-BASELINE.md](docs/architecture/TOKEN-BASELINE.md). That range covers bounded retrieval only, not whole-session billing.
 
 ---
 
-## 2. Install
+## 2. Supported clients and prerequisites
 
-**Prerequisites.** Node.js `>= 24.0.0` (`node:sqlite` with FTS5 is required; `bin/cli.ts` exits before loading modules on older runtimes). One MCP-capable coding client. Docker is optional: the 3-OS CI sandbox and the Red-Team lab use it, and no part of the QA or frontend path does.
+<a id="supported-coding-clients-8-clients"></a>
 
-> **Which version installs?** Release 2.2.40 (tag `v2.2.40`) removed `scripts.postinstall`, `bundleDependencies`, and `gpt-tokenizer@4.1.0` (replaced by `js-tiktoken@1.0.21`), hardened generative UI escaping and URL allowlisting, and kept automatic `playwright-core` `.ps1` sanitization across installers, `konoha init`, `konoha upgrade`, and first CLI invocation; `v2.2.41` restored a single root `globalthis` override (`npm:@socketregistry/globalthis@1.0.9`), added post-install `Next:` guidance and `upgrade.ts` `stderr` warnings, and removed retired Blender instructions from active Yamanaka docs and templates. Local branch `feat/v2.2.42` (pending release, not yet published on npm) adds Post-Quantum Cryptography readiness (Issue #90: TLS 1.3 `X25519MLKEM768` preference across 6 outbound HTTPS/HTTP2 paths, 256-bit session tokens with 128-bit persisted compatibility, Vault v3 verification) and defensive-only Blue Team skills against autonomous pentesting frameworks (Issue #91: 700 verified skill files, 16 tracked upstream manifest entries). While [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record, `konoha upgrade --yes` resolves `konoha-mcp@latest`.
+Konoha runs on **Linux**, **macOS**, and **Windows**. It works alongside **8 AI coding clients**:
 
-| Mode | Command | Notes |
+| Client | Dedicated guide |
+|:---|:---|
+| Antigravity | [IDE setup](docs/SETUP-IDE.md) |
+| Cursor | [Cursor setup](docs/SETUP-CURSOR.md) |
+| Claude Code, Codex, OpenCode, Command Code, Pi (`pi.dev`), OMP | [All 8 MCP clients](docs/SETUP-MCP-CLIENTS.md) |
+
+### What you need before installing
+
+1. **Node.js `>= 24.0.0`**: Needed for Node's built-in SQLite FTS5 engine. Older versions exit immediately.
+2. **One supported AI client**: Pick any client listed above.
+3. **Terminal access**: Open Terminal on macOS or Linux, or PowerShell on Windows.
+4. **Docker (optional)**: Required only if you run isolated container test suites or the optional Red-Team security lab, never for everyday coding, UI edits, or Playwright checks.
+
+### What installation changes on your computer
+
+- **Local data folder**: `konoha init` creates `~/.konoha/` for runtime files, the local SQLite database (`konoha.db`), and the skill index.
+- **Client config update**: `konoha init --client=<name>` creates a timestamped backup first, then appends Konoha to your client's MCP config file without erasing existing entries.
+- **Skill mirrors**: Copies specialist guides into standard client folders (including `~/.agents/skills`, `~/.cursor/skills`, `~/.claude/skills`, `~/.codex/skills`, and `~/.omp/agent/skills`).
+- **Safe package install**: `konoha-mcp` declares zero `postinstall` scripts and zero `bundleDependencies`. No GPU driver binaries download during installation.
+- **Easy undo**: Back up configs with `konoha config backup --client=all` and restore anytime with `konoha config restore --client=<name>`.
+
+<details>
+<summary><b>Advanced: per-client config paths, guardrails, source install, and package notes</b></summary>
+
+#### Client config paths and safety hooks
+
+Linux paths appear below. On Windows and macOS, `%APPDATA%` and `~/Library/Application Support` replace `~/.config` where applicable.
+
+| Client | MCP config path | Guardrail |
 |:---|:---|:---|
-| Persistent install | `npm i -g konoha-mcp@latest` (or `ONNXRUNTIME_NODE_INSTALL=skip npm i -g konoha-mcp@latest`) | No GPU provider downloads at install time. `onnxruntime-node` ships prebuilt CPU binaries, and Konoha uses runtime-only ONNX EP auto-selection with CPU fallback. See [docs/SECURITY.md](docs/SECURITY.md) and [docs/SETUP-CLI.md](docs/SETUP-CLI.md). |
-| In-place upgrade | `konoha upgrade` | Enforces `ONNXRUNTIME_NODE_INSTALL=skip` (no GPU provider downloads), reinstalls across `npm`/`pnpm`/`yarn` with 1800 s fetch timeout and single-stream concurrency, and uses runtime-only ONNX EP auto-selection with CPU fallback. |
-| Ephemeral run | `npm exec --yes --package=konoha-mcp@latest -- konoha --version` | No persistent install. `pnpm dlx konoha-mcp` works the same way. |
+| Antigravity | `~/.gemini/config/mcp_config.json` | `antigravity_tool_sanitize_hook.js` (DENY-3) |
+| Cursor | `~/.cursor/mcp.json` | `cli-config.json` permissions + `hooks.json` |
+| Claude | `~/.claude.json`, `~/.claude/` | `konoha-bash-guard.js` PreToolUse (`^Bash$`) |
+| OpenCode | `~/.config/opencode/opencode.json` | `permission.mcp = 'allow'` + native rules |
+| Command Code | `~/.commandcode/mcp.json` | `konoha-native-blocker-cc.js` PreToolUse |
+| Codex | `~/.codex/config.toml` | `hooks.json` + `konoha-vault.rules` + TOML MCP registration |
+| Pi (pi.dev) | `~/.pi/agent/mcp.json` | `konoha-blocker.ts` extension |
+| OMP | `~/.omp/agent/mcp.json` | Runtime workflow contract with `auto_approve` |
 
-`npx -g` is not valid syntax. Use one of the forms above.
+Always-on Tier A secret guardrails run across all 8 clients even outside `/konoha` sessions. They block raw reads of `.env*`, `*.pem`, `*.key`, `~/.ssh/*`, `~/.aws/credentials`, `~/.kube/config`, `~/.konoha/.vault_*`, and `~/.konoha/konoha.db`. Inside `/konoha` sessions, hooks also block destructive shell commands (`rm -rf /`, `mkfs`, `dd of=/dev/...`, `DROP DATABASE`), destructive git commands (`reset --hard`, `push --force`, `clean -f`), and bare `cat`/`grep`/`find` read bypasses.
 
-Standalone `npm i -g konoha-mcp@latest` and `pnpm add -g konoha-mcp@latest` declare zero `postinstall` scripts and zero `bundleDependencies`. `playwright-core` Windows `.ps1` sanitization runs automatically on the first `konoha` command (`konoha --version` or any subcommand) and reports sanitizer failures to `stderr` in both `bin/cli.ts` and `bin/commands/upgrade.ts`. Custom installers (`scripts/install.sh`, `scripts/install.ps1`) also print `Next:` steps (`konoha init --yes` if skipped, `konoha doctor`, `konoha status`). Because `npm` and `pnpm` ignore `overrides` inside installed dependency manifests, Option A in `konoha-mcp`'s root `package.json#overrides` (`"globalthis": "npm:@socketregistry/globalthis@1.0.9"`) governs only `konoha-mcp`'s own root resolution; downstream apps scanning their own lockfile can optionally add that same entry to their root `package.json#overrides` or `pnpm-workspace.yaml#overrides`.
+RTK rules deploy alongside client configs (`~/.cursor/rules/rtk.mdc`, `~/.claude/rules/rtk.md`, `~/.config/opencode/rules/rtk.md`, `~/.commandcode/rules/rtk.md`, `~/.codex/rules/rtk.md`, `~/.pi/agent/extensions/rtk.ts`, `~/.gemini/.../rules/rtk.md`, `~/.omp/agent/AGENTS.md`). Konoha resolves only the official [rtk-ai/rtk](https://github.com/rtk-ai/rtk) binary. If an offline host cannot install RTK, `konoha init` warns and continues.
 
-### 2.1 First four commands
-
-```bash
-# Option A: Persistent global install (no GPU provider downloads; runtime-only ONNX EP auto-selection with CPU fallback):
-npm i -g konoha-mcp@latest
-# Or explicitly suppress any install-time CUDA NuGet download:
-# ONNXRUNTIME_NODE_INSTALL=skip npm i -g konoha-mcp@latest
-
-# Option B: Ephemeral one-shot execution (no persistent global install):
-# npm exec --yes --package=konoha-mcp@latest -- konoha --version
-# pnpm dlx konoha-mcp --version
-
-# 1. Create ~/.konoha, the SQLite FTS5 database, and the skill index.
-#    Add --no-embed on CI or containers without ONNX support.
-konoha init --yes
-
-# 2. Register one client, or all eight at once (append-only, timestamped backup).
-konoha init --client=cursor
-konoha init --client=all
-
-# 3. Prove it works.
-konoha test
-konoha status
-```
-
-`konoha init` is safe to re-run: client configs are appended with a backup, never clobbered.
-
-### 2.2 From source
+#### Install from source
 
 ```bash
 git clone https://github.com/andycungkrinx91/konoha.git
@@ -117,156 +127,206 @@ pnpm install                     # pnpm 12.16.1, pinned in packageManager
 node bin/cli.ts init --client=all
 ```
 
-### 2.3 If something breaks
+#### Install modes and release package notes
 
-Three failures cover most first installs:
+| Mode | Command | Notes |
+|:---|:---|:---|
+| Persistent install | `npm i -g konoha-mcp@latest` (or `ONNXRUNTIME_NODE_INSTALL=skip npm i -g konoha-mcp@latest`) | Prebuilt CPU binaries ship with `onnxruntime-node`; Konoha picks ONNX execution providers at runtime with CPU fallback. |
+| In-place upgrade | `konoha upgrade` | Sets `ONNXRUNTIME_NODE_INSTALL=skip`, uses a 1800 s fetch timeout across `npm`/`pnpm`/`yarn`, and falls back to CPU safely. |
+| Ephemeral run | `npm exec --yes --package=konoha-mcp@latest -- konoha --version` | Runs once without a global install. `pnpm dlx konoha-mcp --version` works the same way. |
 
-- **`konoha` not found**: nvm/volta shim not on the PATH your client spawns from. See [TROUBLESHOOTING: `konoha` Command Not Found](docs/TROUBLESHOOTING.md#-konoha-command-not-found-nvm-path-issue).
-- **MCP server not detected in your client**: check the config path for your client in [Section 7](#7-configuration), then run `konoha doctor`.
-- **Node too old**: `konoha` prints the version it needs and exits 1. Install Node 24 and re-run.
+Windows `.ps1` sanitization for `playwright-core` runs automatically on the first `konoha` command and prints sanitizer errors to `stderr`. Custom installers (`scripts/install.sh`, `scripts/install.ps1`) print follow-up `Next:` commands. Root `package.json#overrides` pins `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` for Konoha's own root resolution; downstream projects can copy that override into their own root manifest if desired. Check [package.json](package.json) and [CHANGELOG.md](CHANGELOG.md) for the full release history.
 
-Full per-OS detail: [docs/SETUP-CLI.md](docs/SETUP-CLI.md), [docs/VPS-INSTALL.md](docs/VPS-INSTALL.md) for headless servers (`konoha doctor --vps` first), [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) for everything else.
+</details>
 
 ---
 
-## 3. Your first workflow
+## 3. Quick start
 
-Konoha is not a chat wrapper: it runs one fixed pipeline and stops twice to ask you. Here is the shape of a real exchange.
+Run these four steps in your terminal (macOS/Linux Terminal or Windows PowerShell).
+
+### Step 1: Install Konoha
+
+```bash
+npm i -g konoha-mcp@latest
+```
+
+Want a one-time check without installing globally? Run `npm exec --yes --package=konoha-mcp@latest -- konoha --version`. Do not use `npx -g` (invalid syntax).
+
+### Step 2: Initialize the local database and skill index
+
+```bash
+konoha init --yes
+```
+
+On headless servers or CI containers without local vector embeddings, run `konoha init --yes --no-embed`.
+
+### Step 3: Connect your AI coding client
+
+Replace `cursor` with your client name, or use `all` to configure every detected client:
+
+```bash
+konoha init --client=cursor
+```
+
+### Step 4: Verify your setup
+
+```bash
+konoha test
+konoha status
+```
+
+**What success looks like.** `konoha test` exits with code `0` and prints a non-zero count of indexed skills (`Total indexed: <N> entries`). `konoha status` shows a healthy `~/.konoha` runtime, the SQLite FTS5 database, and your registered client.
+
+### Try your first prompt
+
+Open your AI coding client inside any project folder and type:
+
+```text
+/konoha Find where login or app configuration is handled in this project.
+```
+
+Konoha routes the request to read-only explorer `@genin`. It searches your local code index and returns exact file paths and line numbers without editing your files.
+
+### Quick fixes if setup fails
+
+- **`konoha` command not found**: Your Node version manager (`nvm` or `volta`) is missing from the PATH used by your client. See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+- **Client does not see Konoha**: Restart the client, verify its config path in [docs/SETUP-MCP-CLIENTS.md](docs/SETUP-MCP-CLIENTS.md), and run `konoha doctor`.
+- **Node.js version error**: Install Node.js `>= 24.0.0` and re-run `konoha init --yes`.
+
+For OS-specific steps, see [docs/SETUP-CLI.md](docs/SETUP-CLI.md) or [docs/VPS-INSTALL.md](docs/VPS-INSTALL.md) (run `konoha doctor --vps` first on servers).
+
+---
+
+## 4. Defensive security and post-quantum readiness
+
+Konoha includes a read-only defensive security mode (`@akatsuki` Blue Mode) for security reviews, incident investigation, and post-quantum readiness checks.
+
+### What problems it helps investigate or assess
+
+1. **Automated scanner or pentester activity**: Helps defenders review logs, configs, and code paths for signs of automated security scanning or abuse. Guidance draws on reference-only defensive dossiers covering five public autonomous pentesting projects.
+2. **Post-quantum cryptography (PQC) readiness**: Helps teams map where their infrastructure relies on older encryption across eight layers: TLS and proxies, SSH, VPNs, certificates (PKI), application crypto libraries, databases and brokers, code signing, and storage or key management.
+
+Every defensive engagement follows one fixed six-stage order: **Forensic -> Reporting -> Plan -> Heal -> Post-Forensic -> Post-Reporting**.
+
+### What evidence Konoha needs
+
+- **Local files**: Konoha reads project code, configs, and package manifests directly in read-only mode.
+- **Operator-supplied exports**: Konoha has no built-in remote production collectors. To assess servers, firewalls, reverse proxies, SIEMs, databases, or cloud accounts, a human operator must export sanitized logs or config snapshots locally.
+- **No secrets in bundles**: Never export private keys, passwords, raw tokens, or `.env` values. Any uninspected layer stays marked as an explicit coverage gap (`Unknown`).
+
+### What Konoha cannot prove
+
+- **No single-header attribution**: Konoha never attributes traffic to a specific tool or attacker from one User-Agent header, IP address, or isolated log line. Reports keep observed facts, inferences, confirmed target impact, and missing evidence in separate sections.
+- **Konoha's own platform controls do not prove your servers are post-quantum ready**: Konoha prefers hybrid TLS 1.3 (`X25519MLKEM768`) on its own outbound requests and uses 256-bit local session tokens. Those controls end at Konoha's own process and never prove that user servers, load balancers, or networks are post-quantum ready.
+
+### Human-only remediation (strictly manual Heal)
+
+Konoha never pushes automatic firewall blocks, TLS changes, server patches, or production updates. In the Heal stage, Konoha prepares diffs, config snippets, rollback steps, and verification commands for a **human operator to review and apply manually**. After the operator applies approved changes, Konoha checks fresh post-change evidence before closing the report.
+
+Read the full security architecture in [docs/SECURITY.md](docs/SECURITY.md) and credential vault workflow in [docs/VAULT-GUIDE.md](docs/VAULT-GUIDE.md).
+
+---
+
+## 5. How Konoha works
+
+When you ask for a non-trivial change, Konoha runs a fixed pipeline and pauses twice for your decision.
 
 ```text
 You:  The /login page flashes white before the theme loads.
       Fix it, and prove it with a test.
 ```
 
-What happens next, in order:
-
-| Step | Who | What you see |
-|:---:|:---|:---|
-| 1 | `@sannin` | Registers the task, checks it is answerable, picks the specialists |
-| 2 | `@genin` | Read-only exploration into `contract.jsonl` (no edits) |
-| 3 | `@kage` | A plan: files to touch, test to add, risks (persisted to `contract.jsonl` & SQLite) |
-| 4 | **Gate 1** | The plan is put to you. Approve, or reject with feedback and it regenerates |
-| 5 | `@jonin` | Implements, then runs the framework's own build, lint, and Playwright |
-| 6 | `@tokubetsu-jonin` | Writes the handover note when documentation was requested |
-| 7 | `@kage` | Review gate: slop scan at 100/100, minimum `>= 98%` gate threshold |
-| 8 | **Gate 2** | Delivery sign-off, or a bounded remediation loop (max 7 cycles) |
-| 9 | `@sannin` | Completion contract in `contract.jsonl` & SQLite with evidence ledger |
-
-Both approval gates are three-option pickers. In HITL mode nothing auto-advances, which is the point: Gate 1 costs you one line of reading and saves a wrong-file refactor.
-
-### 3.1 Watch a UI change happen
-
-If the task touches frontend, the run goes headed in your own Chromium:
-
-```bash
-# 1. Serve your app.
-pnpm dev
-
-# 2. Run the suite with a visible window. No container, no viewer process.
-qa_e2e_run({ project_path: ".", headed: true })
-
-# 3. Read the report: run_id, totals, and host paths to any trace or screenshot.
-```
-
-`headed` is honoured on a normal machine and dropped under `CI=1`, so the same call is safe in pipelines. Jonin's preview opens the page in your system browser instead of starting a second one. Details: [docs/QA-AUTOMATION.md](docs/QA-AUTOMATION.md).
-
-### 3.2 Check what it cost
-
-```bash
-konoha task list        # tasks, gates, readiness
-konoha savings          # measured token deltas, per tool
-```
-
-A fresh install shows `—` until its own calls are recorded. That is deliberate: nothing is estimated.
-
----
-
-## 4. What you get
-
-Every row names the subsystem so you can verify it in source.
-
-| Area | Capability | Subsystem | Contract |
-|:---|:---|:---|:---|
-| Orchestration | Sannin router (router-only, never runs worker code) | `src/mcp/workflow_sannin.ts` | Rejects worker execution with `SANNIN_ROUTER_ONLY_ERROR` |
-| Exploration | Genin read-only codepath reconnaissance | `genin-skill` | Zero file mutations; emits `findings.md` |
-| Planning | Kage architecture plan and review | `kage-skill` | Delivery gate threshold requires `>= 98%` confidence |
-| Research | Chunin web intel, zero API key; gap-driven deep-research loop | `chunin-skill`, `src/mcp/chunin_research_loop.ts` | SearXNG + Wikipedia fallback; gap steering and cited Markdown report (`includeReport` is not yet wired to the live MCP `chunin` `runNodeSkillTool` path) |
-| Frontend | Jonin UI builder & opt-in runtime `kui-1` stream | `src/templates/skills/jonin-skill/`, `src/mcp/generative_ui/` | Build-time `build_from_text`/`build_from_source` + opt-in runtime DSL (`nextjs`, `sveltekit`, `nuxt`, `angular`, Phosphor icons, glassmorphism, Zod/XSS/URL guards, `contentDelta` streaming, `list`/`table`/`button` `action` parity, `KonohaGenerativeView` fallback) |
-| Backend and QA | Anbu APIs, DevOps, Playwright E2E | `anbu-skill`, `qa_codify`, `qa_e2e_run` | E2E output capped under 2,000 characters; artifacts kept outside the workspace |
-| Headed QA | Local Playwright and local Chromium, visible window | `src/workflow/qa-automation/`, `packages/domain/src/workflow/jonin-builder/live_browser_monitor.ts` | No container and no second browser; `CI=1` stays headless |
-| Docs | Tokubetsu-jonin office deliverables | `src/workflow/tokubetsu-scribe/` | DOCX, PDF, XLSX, PPTX, animated WebP |
-| Skill import | External GitHub, Claude, Hermes, or local skill importer | `src/workflow/skill_import_installer.ts`, `src/workflow/skill_import_layouts.ts`, `bin/commands/skill.ts` | Normalizes external skill trees in staging and enforces Guardian risk scan before active install |
-| Security | Akatsuki Blue-Team gate; opt-in isolated Red-Team lab | `akatsuki-skill`, `src/workflow/akatsuki/` | `akatsuki-lab` isolation; 817-skill MITRE pack is explicit opt-in only |
-| 2D and 3D Studio | Yamanaka pure-script 2D anime/TTS audio and headless Forma 3D pipeline (zero Blender) + `asset_handoff.ts` | `yamanaka-skill`, `src/mcp/three_asset/asset_handoff.ts` | Layered 2D motion, `edge-tts`/`piper` audio, GLB `manifest.json` handoff; all `test_yamanaka_*.ts` suites withheld by `UNRELEASED_PREFIXES` |
-| Retrieval | Compact `use_skills` (single-skill `<= 8,000 B`, multi-skill `<= 4,800 B` total), session dedup | `src/mcp/skills_common.ts` | `[ALREADY_IN_CONTEXT]` on repeat loads; `full: true` opt-in |
-| File I/O | Bounded reads: head, range, grep, structure, clean-find | `src/file_tools_router.ts` | 150-line head cap, 250-line range cap, 20-match grep cap (50 hard max) |
-| Search | Tree-sitter WASM AST, SQLite FTS5, Granite/MiniLM hybrid vector + optional root-anchored LSP | `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove` | Replaces full-repo dumps with bounded, per-root isolated (`root`, `root_hash`) AST/semantic spans |
-| Shell | RTK global CLI proxy compresses noisy output | `rtk` | Per-command savings via `rtk gain`; no global percentage asserted here |
-| Approvals | Two HITL gates: plan approval, delivery sign-off | `src/mcp/workflow_gates.ts` | 3-option picker; never auto-advances in HITL mode |
-| Compaction | Post-approval context compaction | `src/mcp/workflow_gates.ts` | Prior exploration compacts (plan summary to ~1,200 chars) after Gate 1 |
-| Quality | Two-step Zero-AI-Slop pre-gate | `aislop_scan` + `anti_slop` | 100/100 scan and 0 findings required before synthesis |
-| Supply chain | Local `pnpm audit` gate (Socket.dev opt-in) | `tests/test_dependency_audit.ts` | Fails on any advisory outside `APPROVED_MITIGATED_ADVISORIES`, across the root and `apps/web` workspaces; no account or token needed. Socket.dev runs only via `pnpm audit:socket` with `SOCKET_CLI_API_TOKEN`, and never blocks CI. `socket.yml` suppresses only documented capabilities (never `usesEval`), and `pnpm-lock.yaml` / `patches/**` stay audited |
-| Dependency posture | No `lodash`, no dynamic execution, exact pins | `tests/test_dependency_posture.ts`, `tests/test_no_dynamic_execution.ts` | Fails the build if `lodash` returns, if a bundled dep loses its exact pin, or if `eval`/`new Function` reappears |
-| Remediation | Bounded auto-fix loop | `src/workflow/kage-reviewer/sdlc_manager.ts` | Circuit breaker, max 7 cycles |
-| Remote | Telegram dual-mode bot + prompt queue | `src/telegram/`, `src/queue/` | Numeric `chat_id` whitelist; atomic SQLite state machine |
-| Secrets & Vault | Zero-Leakage Credential Vault (`enc:v3:` AAD), Argon2id auth, 3-tier key provider | `packages/kernel/src/{crypto_vault_v3.ts,vault_store.ts,vault_key_provider.ts}`, `packages/domain/src/vault/` | `konoha vault` CLI/TUI (`konoha vault run`) + `/vault` Web UI; agents call `vault_list` / `vault_run` only with pre-decryption policy, two-way scrubbing, and [Vault Guide](docs/VAULT-GUIDE.md) |
-
-### 4.1 Token savings: what the 60 to 90% range actually covers
-
-The headline range is **bounded-retrieval only**, not whole-system. Evidence: reproducible benchmark reports and local `--measure` commands in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/architecture/TOKEN-BASELINE.md](docs/architecture/TOKEN-BASELINE.md) Section 11.4.
-
-- Core bounded retrieval typically lands in or above 60 to 90%: `find_skill` ~98%, `read_file_range` ~82 to 94% depending on snapshot, `read_file_head` varies by file shape.
-- Structural pruning tools exceed it (`token_efficient_grep`, `file_info`, `find_files_clean` each 90%+ on the current snapshot).
-- Operational routers report 0% by design (`sannin`, `anbu`, `use_skills` preserve directives as-is) so they never inflate the metric.
-- Retrieval, RTK, latency, and cost are tracked separately in `docs/BENCHMARK.md` (bounded retrieval 60 to 90% in `docs/architecture/TOKEN-BASELINE.md`; host-specific FTS5 query throughput and `rtk gain` percentages are omitted from committed docs and measured locally via `node scripts/generate_benchmark.ts --measure` and `rtk gain --project --format json`). Fresh installs show `—`/`no_data` until their own calls are recorded.
-
-Do not quote 60 to 90% as whole-session or cost savings.
-
-### 4.2 Scope and support tiers
-
-Konoha ships eight subsystems across three explicit support tiers so operators and contributors know what runs on every install versus what stays gated:
-
-- **`core`**: Core MCP tools (`60` tools, bounded file/skill/memory operations, plus `vault_list` and `vault_run`), workflow orchestration (`@sannin` + HITL gates), code intelligence (`8` `code_*` tools with lexical FTS5 fallback), and the manual-start Web UI (`127.0.0.1:1404`, including `/vault`). Covered on all three OSes by `cross-platform.yml` (Playwright E2E `pnpm test:e2e` and `svelte-check` run on demand).
-- **`optional`**: Telegram bot & LLM bridge gateway (`telegram_config.enabled = 0` and empty `bridges` by default), office document/WebP export (falls back to static PNG when `libwebp_anim` is absent), and Akatsuki Red-Team lab (`mode: 'blue'` default, isolated `lab.db`, `--confirm` cyber pack).
-- **`experimental`**: Yamanaka 2D & 3D Studio (`/yamanaka`, `/3d/maker`, `src/mcp/three_asset/asset_handoff.ts`): exposed in the Web UI with `Beta` badges (including 2D anime storyboards and video generation with `edge-tts`/`piper` multi-speaker TTS and dubbing, see [docs/YAMANAKA-2D-WORKFLOW.md](docs/YAMANAKA-2D-WORKFLOW.md)), while all `17` `tests/test_yamanaka_*.ts` suites and heavy 3D E2E specs skip automatically under `/^2\.2\./`.
-
-Full gating and CI boundary ledger: [docs/architecture/SCOPE.md](docs/architecture/SCOPE.md).
-
----
-
-## 5. How it works
-
-### 5.1 Delegate through MCP tools, never solo
-
-On a Konoha-configured host, non-trivial work routes through the Konoha MCP tools to a subagent:
-
-- Skill lookup: `find_skill` / `get_skill` / `use_skills` (Konoha MCP, SQLite FTS5).
-- Codebase search and bounded reads: `code_search`, `code_symbol`, `code_impact`, `read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean`.
-- Quality: `aislop_scan`, `aislop_fix`, `aislop_why`; delivery gate `anti_slop`.
-- Package manager: `pnpm` for JS/TS builds. Done.
-
-The orchestrator coordinates and delegates; trivial edits on a known file may run inline, everything else goes to a specialist.
-
-### 5.2 Eight phases, two human gates
-
-| # | Phase | Owner | Output |
-|:---:|:---|:---|:---|
-| 1 | `route` | Sannin | Readiness check, task registered in `sdlc_tasks` |
-| 2 | `explore` | Genin | Exploration contract in `contract.jsonl`, read-only |
-| 3 | `plan` | Kage | Plan contract in `contract.jsonl` & SQLite, per-agent breakdown |
-| 4 | `research` | Chunin | Cited notes, only when `needs_research` |
-| 5 | `execute` | Jonin / Anbu | Code + framework build/lint + Playwright E2E evidence |
-| 6 | `document` | Tokubetsu-jonin | `final_docs.md` runbooks and handover |
-| 7 | `review` | Kage gate | 100/100 slop scan, `>= 98%` gate threshold |
-| 8 | `synthesize` + `done` | Sannin | Completion contract in `contract.jsonl` & SQLite with evidence ledger |
-
-Gate 1 (`pending_plan_approval`): compact-and-approve, or reject/regenerate with feedback. Gate 2 (`pending_human_sign-off`): compact-and-approve, or remediation (bounded, 7 cycles max). Structured reports use `report_from_agent`; scratch state lives outside the repo at `~/.konoha/tmp/<client>/<session>/scratch/tasks/<id>/` so `git add .` never picks it up.
-
-### 5.3 Master system architecture
-
-Nine phases, two human gates, five quality gates. Every request enters through the Sannin router, fans out to specialist agents, and exits only through the gates. Full text flow with all 18 workflows: [ALL-WORKFLOW-DIAGRAMS.md](docs/ALL-WORKFLOW-DIAGRAMS.md).
+1. **Triage (`@sannin`)**: Logs the task and selects specialists.
+2. **Explore (`@genin`)**: Reads code read-only and returns exact file paths and line numbers.
+3. **Plan (`@kage`)**: Drafts a short plan covering target files, tests, and risks.
+4. **Human Gate 1**: Execution pauses here. Approve the plan, or request revisions before a single source file changes.
+5. **Execute (`@jonin` / `@anbu` / `@tokubetsu-jonin`)**: Edits only approved files, then runs real framework builds, linters, and Playwright tests.
+6. **Review (`@kage`)**: Audits build output, the 100/100 anti-slop check, and the `>= 98%` review bar.
+7. **Human Gate 2**: Sign off to finish, or trigger a bounded fix cycle (7 max).
 
 <img src="assets/konoha-orchestration-flow.webp" alt="Konoha orchestrator task artifact flow: user prompt into the LangGraph.js StateGraph orchestrator, six dispatch steps with Konoha skill lookups and native code search, the Akatsuki security gate, and the final response" width="100%">
+
+<a id="engineering-team-9-specialized-agents"></a>
+<a id="ninja-specialist-team-9-agents"></a>
+
+### Meet the 9 specialist agents
+
+Each specialist has fixed tool permissions and clear boundaries stored in `packages/domain/src/soul_seeds.ts` and `src/templates/agents.yaml`. Your coding client chooses the AI model; Konoha enforces role boundaries.
+
+| Agent | Role | Everyday tasks | Safety boundaries |
+|:---:|:---|:---|:---|
+| <img src="apps/web/static/ninjas/01_sannin_front.webp" height="64" alt="@sannin" /><br><code>@sannin</code> | Workflow Router | Triages requests, assigns specialists, drives Gate 1 and Gate 2 pickers, and compiles final evidence. | Router-only (`SANNIN_ROUTER_ONLY_ERROR` on code execution); never edits source files. |
+| <img src="apps/web/static/ninjas/02_genin_front.webp" height="64" alt="@genin" /><br><code>@genin</code> | Codebase Explorer | Finds symbols, callers, and blast radius using local code search and bounded file reads. | Strictly read-only; delivers verified `file:line` maps with zero file edits. |
+| <img src="apps/web/static/ninjas/05_chunin_front.webp" height="64" alt="@chunin" /><br><code>@chunin</code> | Research Analyst | Checks vendor docs, dependency versions, breaking changes, and keyless `web_search` results. | External research only; cites primary URLs and marks unverified claims. |
+| <img src="apps/web/static/ninjas/06_jonin_front.webp" height="64" alt="@jonin" /><br><code>@jonin</code> | Frontend Engineer | Builds responsive UI components and states across Next.js 16.3, SvelteKit, Nuxt 4.3, and Angular 20+ (Tailwind v4). | Covers loading, empty, and error states; verifies builds and browser checks. |
+| <img src="apps/web/static/ninjas/07_anbu_front.webp" height="64" alt="@anbu" /><br><code>@anbu</code> | Backend & QA Engineer | Builds APIs, SQLite migrations, Docker/CI pipelines, bug fixes, and Playwright E2E checks (`qa_codify`, `qa_e2e_run`). | Escalates security audits to `@akatsuki`; rejects hidden errors and unverified fixes. |
+| <img src="apps/web/static/ninjas/08_tokubetsu_front.webp" height="64" alt="@tokubetsu-jonin" /><br><code>@tokubetsu-jonin</code> | Technical Writer | Writes user docs, runbooks, release notes, and office files (DOCX, PDF, XLSX, PPTX, SVG, animated WebP). | Verifies paths and commands against live code; passes `docs_ai_detector` (`HUMAN_WRITTEN`). |
+| <img src="apps/web/static/ninjas/03_kage_front.webp" height="64" alt="@kage" /><br><code>@kage</code> | Principal Architect | Plans architecture changes, runs the `@advisor` drift guard, and enforces the final delivery review. | Blocks sign-off without real test logs, `aislop 100/100`, and `>= 98%` review confidence. |
+| <img src="apps/web/static/ninjas/09_akatsuki_front.webp" height="64" alt="@akatsuki" /><br><code>@akatsuki</code> | Security Engineer | Runs Blue Mode code, CVE, secret-leak, and PQC readiness audits; optional Red Mode runs only in isolated `akatsuki-lab`. | Blue Mode default; Red Mode requires written authorization and never touches production hosts. |
+| <img src="apps/web/static/ninjas/04_yamanaka_front.webp" height="64" alt="@yamanaka" /><br><code>@yamanaka</code> | 2D & 3D Studio Engineer | Creates layered 2D anime storyboards with TTS audio (`edge-tts`/`piper`) and headless Forma 3D CAD/mesh assets (zero Blender). | Checks watertight 3D meshes (`0` non-manifold edges) or distinct 2D scenes (`experimental` `Beta`). |
+
+### 5.4 Subagent routing
+
+- `@sannin` task triage, dispatch, and final synthesis. `@genin` read-only codebase exploration. `@kage` architecture planning, drift guard, and delivery review.
+- `@chunin` primary-source technical research. `@jonin` frontend UI engineering (SvelteKit, Next.js 16.3, Nuxt 4.3, Angular 20+; Tailwind v4). `@anbu` backend APIs, DevOps, and Playwright E2E QA.
+- `@tokubetsu-jonin` documentation and office artifacts. `@akatsuki` defensive security review by default, isolated red-team verification only when authorized. `@yamanaka` 2D anime/TTS audio (`sai_audio_master`) and headless Forma 3D CAD/mesh asset pipelines (Three.js/Manifold fallback, zero Blender).
+
+File-based IPC (`prompt.md` / `delegate.md` / `result.md`) is retired; dispatch rejects task references to those files.
+
+### Everyday commands
+
+| Goal | Command |
+|:---|:---|
+| Check installation health | `konoha status` · `konoha doctor` · `konoha test` |
+| Browse or import skills | `konoha skill list` · `konoha skill search <query>` · `konoha skill import <path\|url> [name]` |
+| Inspect running tasks | `konoha task list` · `konoha task show <id>` · `konoha task slop <id>` |
+| View measured token savings | `konoha savings` (shows `no_data` until real calls are recorded) |
+| Search or maintain local memory | `konoha data memory` · `konoha data search <q>` · `konoha data maintain` |
+| Rebuild vector embeddings | `konoha embed` (implies `--rebuild-embeddings`) |
+| Back up or restore client configs | `konoha config backup --client=all` · `konoha config restore --client=<name>` |
+| Manage encrypted credentials | `konoha vault` (TUI) · `konoha vault list\|add\|view\|delete\|import\|audit` |
+| Start the local Web UI | `konoha ui start` -> `http://127.0.0.1:1404/` (`/vault` for secrets) |
+| Run visible browser QA | `qa_e2e_run({ project_path: ".", headed: true })` |
+| Upgrade or clean disk space | `konoha upgrade` · `konoha clean` |
+
+Note on implied flags: `konoha embed` implies `--rebuild-embeddings`; `konoha reinstall` implies `--force`. Full CLI reference: [docs/MANUAL.md](docs/MANUAL.md) and [docs/architecture/CANONICAL-CLI.md](docs/architecture/CANONICAL-CLI.md).
+
+<details>
+<summary><b>Advanced reference: 60 MCP tools, support tiers, bridge router, and architecture diagrams</b></summary>
+
+<a id="mcp-tools-60-canonical"></a>
+
+#### MCP tools: 60 canonical
+
+`src/mcp_tool_manifest.json` lists 60 entries: 60 canonical tools (with zero deprecated aliases).
+The unified `konoha` server exposes 60 canonical tools over MCP, including the eight `code_*` code-intelligence tools (`code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove`) and the two zero-leakage credential vault tools (`vault_list`, `vault_run`).
+
+- **Orchestration and specialists**: `sannin`, `kage`, `jonin`, `anbu`, `chunin`, `tokubetsu_jonin`, `genin`, `akatsuki`, `yamanaka`, `akatsuki_init`, `report_from_agent`, `get_task_evidence`, `get_slop_findings`, `check_readiness`, `anti_slop`.
+- **Skills and memory**: `find_skill`, `get_skill`, `use_skills` (single `<= 8,000 B`, multi `<= 4,800 B` total), `list_skills`, `optimize_report`, `migrate_skills`, `get_project_context`, `save_project_context`, `query_project_memory`, `save_persona_memory`, `query_persona_memory`, `list_persona_memories`, `delete_persona_memory`.
+- **Bounded file I/O**: `read_file_head` (150-line cap), `read_file_range` (250-line cap), `file_info`, `token_efficient_grep` (20-match default, 50 hard cap), `get_file_structure`, `find_files_clean`.
+- **Code intelligence**: `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove` (Tree-sitter WASM AST, SQLite FTS5, hybrid Granite/MiniLM vectors, optional root-anchored LSP).
+- **UI, QA, documents, vault, and utilities**: `build_from_source`, `build_from_text`, `qa_codify`, `qa_e2e_run`, `website_ai_detector`, `docs_ai_detector`, `document_create`, `spreadsheet_create`, `presentation_create`, `diagram_create`, `diagram_export`, `animation_export`, `vault_list`, `vault_run`, `get_resolved_task_dir`, `get_soul`, `web_search`.
+- **Companion quality gate**: `aislop` adds `aislop_scan`, `aislop_fix`, and `aislop_why`.
+
+#### Support tiers
+
+- **`core`**: Ships on every install. Covers all 60 canonical MCP tools, `@sannin` orchestration with HITL gates, 8 `code_*` code-intelligence tools, and the manual-start Web UI (`127.0.0.1:1404`, including `/vault`).
+- **`optional`**: Disabled until you enable it: Telegram remote bot (`telegram_config.enabled = 0`), LLM bridge router (empty `bridges`), office/WebP export, SearXNG search, and the isolated Akatsuki Red-Team lab (`mode: 'blue'` default).
+- **`experimental`**: Yamanaka 2D & 3D Studio (`/yamanaka`, `/3d/maker`, `src/mcp/three_asset/asset_handoff.ts`), labeled `Beta` in `v2.2.*` ([2D workflow](docs/YAMANAKA-2D-WORKFLOW.md) · [scope ledger](docs/architecture/SCOPE.md)).
+
+#### Bridge router, Web UI, Telegram, and SearXNG
+
+- **Bridge router (`127.0.0.1:19999`)**: Routes one enabled bridge per request using `<bridge>-<model>` prefixes; it does not perform gateway-level round-robin or gateway-level retry. The optional `antigravity-extension` record targets `127.0.0.1:1313` and stays disabled until `konoha bridge enable`. Automated VSIX installation and sync into `~/.antigravity-ide/extensions/andycungkrinx91.konoha-bridge-master-universal/` were retired in `v2.2.1` (Konoha only prunes stale legacy registry entries). Guide: [docs/LLM-BRIDGE-GATEWAY.md](docs/LLM-BRIDGE-GATEWAY.md).
+- **Local Web UI (`127.0.0.1:1404`)**: Run `konoha ui start` for dashboard, `/vault` (passphrase lock, policy rules, redacted audit log, SSE HITL approval banner), tasks, persona, measured savings (`no_data` until measured), skills registry, detectors, docs, and doctor checks. Guide: [docs/SETUP-WEB-UI.md](docs/SETUP-WEB-UI.md).
+- **Telegram remote**: One-way completion alerts and two-way prompting (`/run`, `/session`, `/status`, `/savings`) restricted to numeric `chat_id` allowlists. Guide: [docs/TELEGRAM_INTEGRATION_GUIDE.md](docs/TELEGRAM_INTEGRATION_GUIDE.md).
+- **SearXNG search**: Zero-API-key search backend for `@chunin`. Guide: [docs/SETUP-SEARXNG.md](docs/SETUP-SEARXNG.md).
+
+#### Architecture diagrams
+
+- Canonical editable diagrams: `docs/diagrams/konoha-architecture.drawio` (20 tabs) and `docs/diagrams/konoha-infrastructure-architecture.drawio` (19 tabs).
+- Diagram catalog and all 18 Mermaid workflows: [docs/diagrams/README.md](docs/diagrams/README.md) and [docs/ALL-WORKFLOW-DIAGRAMS.md](docs/ALL-WORKFLOW-DIAGRAMS.md).
+- Full engineering architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```mermaid
 ---
@@ -358,161 +418,38 @@ flowchart TB
     class KageGate redShape;
 ```
 
-### 5.4 Subagent routing
+#### Contributing and 3-OS verification
 
-- `@sannin` task triage, dispatch, and final synthesis. `@genin` read-only codebase exploration. `@kage` architecture planning, drift guard, and delivery review.
-- `@chunin` primary-source technical research. `@jonin` frontend UI engineering (SvelteKit, Next.js 16.3, Nuxt 4.3, Angular 20+; Tailwind v4). `@anbu` backend APIs, DevOps, and Playwright E2E QA.
-- `@tokubetsu-jonin` documentation and office artifacts. `@akatsuki` defensive security review by default, isolated red-team verification only when authorized. `@yamanaka` 2D anime/TTS audio (`sai_audio_master`) and headless Forma 3D CAD/mesh asset pipelines (Three.js/Manifold fallback, zero Blender).
+Issues and pull requests are welcome at [github.com/andycungkrinx91/konoha](https://github.com/andycungkrinx91/konoha). Before submitting changes, run the narrowest test suite (`rtk node tests/<suite>.ts`), then verify on available OS targets:
 
-File-based IPC (`prompt.md` / `delegate.md` / `result.md`) is retired; dispatch rejects task references to those files.
+1. **Linux**: Run `pnpm test:sandbox` (or `pnpm ci:act` for the Ubuntu workflow).
+2. **Windows**: Execute `docker/windows-vm/oem/run-ci.cmd` or `retest.cmd` inside `dockur/windows`.
+3. **macOS**: Use `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox`, or follow the native macOS and symlinked-`HOME` replay steps in [docs/CI.md](docs/CI.md).
 
----
-
-## 6. Tools and agents
-
-Konoha is an **MCP Tools Orchestrator** organized as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}`, `apps/{cli,mcp-server,web}`, `src/`, `bin/`, and `tests/`; live file and suite counts tracked in [SCOPE.md](docs/architecture/SCOPE.md) via `git ls-files`): subagent tools emit harness-native spawn directives (`src/mcp/lazy_subagent.ts`) paired with managed child-process execution (`konoha run-agent` / `src/mcp/subagent_spawner.ts`) and fail-closed `UNSUPPORTED_NATIVE_SPAWN` guards when a harness lacks native subagent support. Workers communicate via structured MCP arguments, JSONL session transcripts, and `report_from_agent`, with zero disk-file IPC (`prompt.md`, `delegate.md`, `result.md`).
-
-- Canonical diagram: `docs/diagrams/konoha-architecture.drawio` (20 tabs) plus `docs/diagrams/konoha-infrastructure-architecture.drawio` (19 tabs; page `19 Authenticated Local Web UI & Ingress Queue` replaces the architecture file's page 15).
-- Rendered canvases: 15 Draw.io-projected WebPs (`scripts/generate_drawio_flow_webp.ts` + `scripts/lib/drawio_flow_svg.ts`) and 7 Tokubetsu-rendered workflow WebPs (`scripts/generate_tokubetsu_flow_webp.ts`); style-locked by `tests/test_flow_diagram_style_lock.ts`.
-- Text flows: [ALL-WORKFLOW-DIAGRAMS.md](docs/ALL-WORKFLOW-DIAGRAMS.md) (Mermaid) and the manifest at [docs/diagrams/README.md](docs/diagrams/README.md).
-- Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (layers, data flows, query lifecycle).
-
-### MCP tools: 60 canonical
-
-`src/mcp_tool_manifest.json` lists 60 entries: 60 canonical tools (with zero deprecated aliases).
-The unified `konoha` server exposes 60 canonical tools over MCP, including the eight `code_*` code-intelligence tools (`code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove`) and the two zero-leakage credential vault tools (`vault_list`, `vault_run`); aislop adds scan/fix hygiene.
-
-Skill and delegation tools: `sannin`, `kage`, `jonin`, `anbu`, `chunin`, `tokubetsu_jonin`, `genin`, `akatsuki`, `yamanaka`, `akatsuki_init`, plus `report_from_agent`, `get_task_evidence`, `get_slop_findings`, `check_readiness`.
-
-Retrieval tools: `find_skill`, `get_skill`, `use_skills` (single `<= 8,000 B`, multi `<= 4,800 B` total), `list_skills`, `optimize_report`, `migrate_skills`, project and persona memory tools (`get_project_context`, `save_project_context`, `query_project_memory`, `save_persona_memory`, `query_persona_memory`, `list_persona_memories`, `delete_persona_memory`). Lookups read the project's own skill tree (`.agents/skills` and sixteen sibling locations) alongside the SQLite index, so an unmigrated project skill still resolves and `migrate_skills` is an optimisation rather than a prerequisite.
-
-File tools: `read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean`.
-
-Build specs and runtime UI: side-effect-free `build_from_source` / `build_from_text` for static scaffolding, plus the opt-in `kui-1` runtime NDJSON streaming UI engine (`src/mcp/generative_ui/`, [docs/architecture/GENERATIVE-UI-DSL.md](docs/architecture/GENERATIVE-UI-DSL.md)) using Konoha's model router with progressive `contentDelta` streaming, glassmorphic tokens, per-type `list`/`table`/`button[action]` rendering across all 4 frameworks with Phosphor icons, and `KonohaGenerativeView` reserved-identifier fallback.
-
-QA tools (Anbu-exclusive): `qa_codify` (flow JSON to Playwright spec), `qa_e2e_run` (capped runner, unique `run_id`).
-
-Detectors and documents: `website_ai_detector` (also `konoha detect-ai`; 0 to 20 = Human-Built), `docs_ai_detector` (also `konoha detect-docs`), `document_create`, `spreadsheet_create`, `presentation_create`, `diagram_create`, `animation_export`, `get_resolved_task_dir`, `get_soul`, `web_search`.
-
-aislop adds `aislop_scan`, `aislop_fix`, `aislop_why`. Search needs no second server: `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, and `code_remove` ship inside `konoha`.
-
-<a id="ninja-specialist-team-9-agents"></a>
-
-### Engineering team: 9 specialized agents
-
-Handles isolate scope. Not a gimmick: each agent key maps to fixed tool permissions, read/write boundaries, and verification gates stored in `packages/domain/src/soul_seeds.ts` and `src/templates/agents.yaml`. Host clients pick the LLM; Konoha enforces role boundaries.
-
-| Agent | Engineering Title | Day-to-Day Responsibilities | Boundaries & Verification Gates |
-|:---:|:---|:---|:---|
-| <img src="apps/web/static/ninjas/01_sannin_front.webp" height="64" alt="@sannin" /><br><code>@sannin</code> | Workflow Router & Orchestrator | Triages prompts, runs `check_readiness`, assigns one specialist per file or domain, drives Gate 1/2 pickers, and synthesizes evidence | Router-only (`SANNIN_ROUTER_ONLY_ERROR` on code execution); writes dispatch contracts in `contract.jsonl` and SQLite without editing source |
-| <img src="apps/web/static/ninjas/02_genin_front.webp" height="64" alt="@genin" /><br><code>@genin</code> | Read-Only Codebase Explorer | Traces AST symbols, cross-file call graphs, and blast radius via `code_search`, `code_symbol`, `code_impact`, and bounded file reads | Strictly read-only (zero mutations); delivers verified `file:line` maps, caller graphs, and target test lists |
-| <img src="apps/web/static/ninjas/05_chunin_front.webp" height="64" alt="@chunin" /><br><code>@chunin</code> | Technical Research & Docs Analyst | Audits primary vendor specs, pins exact dependency versions, checks breaking changes, and runs keyless `web_search` queries | External research only (redirects repo lookups to `@genin`); requires primary citations with URLs and flags unverified claims |
-| <img src="apps/web/static/ninjas/06_jonin_front.webp" height="64" alt="@jonin" /><br><code>@jonin</code> | Frontend & UI Engineer | Builds data-driven UI components, responsive layouts, and accessible states across Next.js 16.3, SvelteKit, Nuxt 4.3, and Angular 20+ (Tailwind v4, Three.js/WebGL), plus maintenance skills | Consumes side-effect-free specs (`build_from_source`, `build_from_text`); must cover empty/loading/error states, pass framework build/check (`0` errors), and verify in browser |
-| <img src="apps/web/static/ninjas/07_anbu_front.webp" height="64" alt="@anbu" /><br><code>@anbu</code> | Backend, Infrastructure & QA Engineer | Implements Node/Bun/Python/Go services, SQLite schemas/migrations, CI/CD, Docker/Helm, fixes root causes, and runs Playwright E2E (`qa_codify`, `qa_e2e_run`) | Escalates deep security audits/pentests to `@akatsuki`; rejects swallowed errors and requires failing-before/passing-after tests, build, and lint passes |
-| <img src="apps/web/static/ninjas/08_tokubetsu_front.webp" height="64" alt="@tokubetsu-jonin" /><br><code>@tokubetsu-jonin</code> | Technical Writer & Document Engineer | Writes architecture specs, CLI/API docs, runbooks, and release notes; builds DOCX, PDF, XLSX, PPTX, SVG, Mermaid, and animated WebP deliverables | Verifies every path, flag, and command against live source; must pass `docs_ai_detector` (`HUMAN_WRITTEN`) and `test_docs_currency.ts` with zero invented claims |
-| <img src="apps/web/static/ninjas/03_kage_front.webp" height="64" alt="@kage" /><br><code>@kage</code> | Principal Architect & Delivery Gatekeeper | Authors implementation plans (trade-offs, blast radius, rollback), runs the `@advisor` drift guard (`<= 8k tok/turn`, `0` when clean), and enforces final review | Refuses sign-off without executed test logs; requires `0` errors/warnings, `aislop 100/100`, and `>= 98%` confidence threshold before Gate 2 |
-| <img src="apps/web/static/ninjas/09_akatsuki_front.webp" height="64" alt="@akatsuki" /><br><code>@akatsuki</code> | Application & Infrastructure Security Engineer | Performs host Blue-Team code, CVE, secret-leak, and hidden-error audits, plus opt-in Red-Team exploit checks in isolated `akatsuki-lab` containers (`lab.db`) | Blue-Team default; Red-Team runs fail closed without written authorization and never execute host exploits; requires `0` Critical/High findings and `0` hidden errors |
-| <img src="apps/web/static/ninjas/04_yamanaka_front.webp" height="64" alt="@yamanaka" /><br><code>@yamanaka</code> | 2D Anime, Audio & 3D Pipeline Engineer | Renders layered 2D SVG/Canvas anime storyboards and MP4 clips with multi-speaker TTS/dubbing (`sai_audio_master`, `edge-tts`/`piper`, `audioLanguage`/`dubLanguage`), plus headless Forma 3D CAD/mesh synthesis (`forma-3d`, Three.js/Manifold-3D fallback, zero Blender) | Rejects non-manifold 3D meshes, blocky R6 rigs, and duplicate 2D frames; enforces watertight geometry (`0` non-manifold edges, `scoreSpec >= 80%`) or distinct layered 2D scenes (`experimental` `Beta` in `v2.2.*`) |
+</details>
 
 ---
 
-## 7. Configuration
+## 6. Where to go next
 
-### Supported coding clients: 8 clients
+Start with the single documentation index at [docs/README.md](docs/README.md), or jump straight to the guide you need:
 
-Paths below were exercised on Linux x64. The same registration and MCP handshake suites run on `windows-latest` and `macos-latest` in CI, where `%APPDATA%` and `~/Library/Application Support` take the place of `~/.config`.
-
-| Client | MCP config path | Guardrail |
-|:---|:---|:---|
-| Antigravity | `~/.gemini/config/mcp_config.json` | `antigravity_tool_sanitize_hook.js` (DENY-3) |
-| Cursor | `~/.cursor/mcp.json` | `cli-config.json` permissions + `hooks.json` |
-| Claude | `~/.claude.json`, `~/.claude/` | `konoha-bash-guard.js` PreToolUse (`^Bash$`) |
-| OpenCode | `~/.config/opencode/opencode.json` | `permission.mcp = 'allow'` + native rules |
-| Command Code | `~/.commandcode/mcp.json` | `konoha-native-blocker-cc.js` PreToolUse |
-| Codex | `~/.codex/config.toml` | `hooks.json` + `konoha-vault.rules` + TOML MCP registration |
-| Pi (pi.dev) | `~/.pi/agent/mcp.json` | `konoha-blocker.ts` extension |
-| OMP | `~/.omp/agent/mcp.json` | Runtime workflow contract with `auto_approve` |
-
-RTK rules deploy alongside (`~/.cursor/rules/rtk.mdc`, `~/.claude/rules/rtk.md`, `~/.config/opencode/rules/rtk.md`, `~/.commandcode/rules/rtk.md`, `~/.codex/rules/rtk.md`, `~/.pi/agent/extensions/rtk.ts`, `~/.gemini/.../rules/rtk.md`, `~/.omp/agent/AGENTS.md`). If RTK cannot install on an offline host, init warns and continues. Konoha resolves the official [rtk-ai/rtk](https://github.com/rtk-ai/rtk) binary only, never the unrelated `rtk` crates.io package. No block.
-
-### 7.1 What gets installed
-
-`~/.konoha/` holds the runtime (`file_tools_mcp.js`, `server.js`, `migrate.js`, `vector_search.js`, `bridge/`, `konoha.db` with `agents`, `bridges`, `sdlc_tasks`, `persona_memories`, `memory_*`, and `code_*` tables). Client configs are appended, never clobbered; every write takes a timestamped backup (`konoha config backup --client=all`, `konoha config restore --client=<name>`). Skill mirror roots include `~/.agents/skills`, `~/.cursor/skills`, `~/.claude/skills`, `~/.omp/agent/skills`, and `~/.codex/skills`.
-
-Read-only inspection (`konoha status`, `konoha doctor`, `konoha test`) tells you what actually landed; `konoha config backup` before any client switch is the cheap undo.
-
-### 7.2 Bridge router and Web UI
-
-- Bridge router on port `19999` (`127.0.0.1:19999`): one enabled bridge per request, `model` prefix `<bridge>-<model>`, no gateway-level retry and no gateway-level round-robin. The optional `antigravity-extension` record targets `127.0.0.1:1313` and stays disabled until `konoha bridge enable`; automated VSIX installation and directory sync into `~/.antigravity-ide/extensions/andycungkrinx91.konoha-bridge-master-universal/` were retired in `v2.2.1` (Konoha only prunes stale legacy registry entries). Bridges start empty; add with `konoha bridge create`. Reference: [docs/LLM-BRIDGE-GATEWAY.md](docs/LLM-BRIDGE-GATEWAY.md).
-- Web UI on port `1404` (`konoha ui start`): dashboard, `/vault` (Zero-Leakage Credentials Vault with passphrase lock, policy rules, redacted audit log, and global SSE HITL approval banner), tasks, persona, savings (`—` until measured), skills registry with vector-chunk inspector, detector page, docs with drift banner, doctor with 3D-toolchain readiness, and live browser sessions. Guide: [docs/SETUP-WEB-UI.md](docs/SETUP-WEB-UI.md).
-- Telegram: one-way completion notifications plus two-way remote prompting (`/run`, `/session`, `/status`, `/savings`, per-agent dispatch). Setup: [docs/TELEGRAM_INTEGRATION_GUIDE.md](docs/TELEGRAM_INTEGRATION_GUIDE.md).
-- SearXNG zero-API-key search for Chunin: [docs/SETUP-SEARXNG.md](docs/SETUP-SEARXNG.md).
-
-### 7.3 Guardrails
-
-Always-on Tier A secret guardrails run across all 8 supported clients (including Codex `hooks.json` + `konoha-vault.rules`, Cursor `hooks.json`, Claude/Command Code `PreToolUse`, Antigravity, OpenCode plugin, Pi, and OMP), blocking raw reads of `.env*`, `*.pem`, `*.key`, `~/.ssh/*`, `~/.aws/credentials`, `~/.kube/config`, `~/.konoha/.vault_*`, and `~/.konoha/konoha.db` even outside `/konoha` sessions. Inside Konoha sessions, hooks also block destructive shell (`rm -rf /`, `mkfs`, `dd of=/dev/...`, `DROP DATABASE`), destructive git (`reset --hard`, `push --force`, `clean -f`), and bare `cat`/`grep`/`find` read-bypass (retry with `rtk <command>` or Konoha MCP tools). Depth circuit breaker trips at 7 slop-remediation cycles.
-
----
-
-## 8. Everyday commands
-
-| You want | Command |
+| Topic | Guide |
 |:---|:---|
-| Check the install | `konoha status` · `konoha doctor` · `konoha test` |
-| Browse, search, and import skills | `konoha skill list` · `konoha skill search <query>` · `konoha skill import <path\|url> [name]` |
-| Inspect a running task | `konoha task list` · `konoha task show <id>` · `konoha task slop <id>` |
-| See measured savings | `konoha savings` |
-| Query or fix the knowledge brain | `konoha data memory` · `konoha data search <q>` · `konoha data maintain` |
-| Rebuild vectors | `konoha embed` (`--rebuild-embeddings` implied) |
-| Back up or restore client configs | `konoha config backup --client=all` · `konoha config restore --client=<n>` |
-| Manage encrypted credentials | `konoha vault` (TUI) · `konoha vault list\|add\|view\|delete\|import\|audit` |
-| Open the Web UI | `konoha ui start` → `http://127.0.0.1:1404/` (`/vault` for secrets) |
-| Run QA with a visible window | `qa_e2e_run({ project_path, headed: true })` |
-| Upgrade | `konoha upgrade` |
-| Reclaim disk | `konoha clean` |
-
-Full reference with every flag: [docs/MANUAL.md (Section 5)](docs/MANUAL.md) · [docs/architecture/CANONICAL-CLI.md](docs/architecture/CANONICAL-CLI.md).
-
-Breaking changes since v2.1.17: direct specialist tools replace `delegate_to_<agent>` wrappers; 27 legacy CLI aliases removed (canonical `konoha task|data|skill|agent|status` enforced); `konoha data prune` deletes immediately with no auto-backup. Full list in [CHANGELOG.md](CHANGELOG.md).
-
-`konoha embed` rebuilds vector embeddings (embed implies `--rebuild-embeddings`); `konoha reinstall` wipes and replaces configuration (reinstall implies `--force`).
+| Complete user manual | [Operator's Manual](docs/MANUAL.md) ([PDF](docs/MANUAL.pdf)) |
+| Install on Linux, macOS, or Windows | [CLI setup](docs/SETUP-CLI.md) · [VPS install](docs/VPS-INSTALL.md) |
+| Connect your AI coding client | [MCP clients](docs/SETUP-MCP-CLIENTS.md) · [Cursor](docs/SETUP-CURSOR.md) · [IDE](docs/SETUP-IDE.md) |
+| Fix setup or runtime problems | [Troubleshooting](docs/TROUBLESHOOTING.md) |
+| Security, vault, and compliance | [Security Architecture](docs/SECURITY.md) · [Vault Guide](docs/VAULT-GUIDE.md) · [Compliance Report](docs/SecurityCompliance/security_compliance_report_2.2.23_2026-11-17.md) |
+| System architecture and diagrams | [System Architecture](docs/ARCHITECTURE.md) · [Scope & tiers](docs/architecture/SCOPE.md) · [Capability map](docs/architecture/CAPABILITY-MAP.md) · [Workflow diagrams](docs/ALL-WORKFLOW-DIAGRAMS.md) |
+| Measured retrieval benchmarks | [Token Savings Benchmark](docs/BENCHMARK.md) · [Token Baseline](docs/architecture/TOKEN-BASELINE.md) |
+| Frontend QA, Web UI, and optional features | [QA Automation](docs/QA-AUTOMATION.md) · [Web UI](docs/SETUP-WEB-UI.md) · [Telegram](docs/TELEGRAM_INTEGRATION_GUIDE.md) · [LLM Bridge](docs/LLM-BRIDGE-GATEWAY.md) · [SearXNG](docs/SETUP-SEARXNG.md) · [Adding Skills](docs/ADDING-SKILLS.md) |
 
 ---
 
-## 9. Documentation
+## 7. Support, credits, and license
 
-Single entry point: [docs/README.md](docs/README.md) (one topic, one source of truth; `docs/archive/` is frozen history).
-
-| Start here if you… | Read |
-|:---|:---|
-| Are installing or upgrading | [Operator's Manual](docs/MANUAL.md) ([PDF](docs/MANUAL.pdf)) · [CLI setup](docs/SETUP-CLI.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
-| Want the architecture | [System Architecture](docs/ARCHITECTURE.md) · [Scope & tiers](docs/architecture/SCOPE.md) · [Capability map](docs/architecture/CAPABILITY-MAP.md) · [Workflow diagrams](docs/ALL-WORKFLOW-DIAGRAMS.md) |
-| Care about context cost | [Token Baseline](docs/architecture/TOKEN-BASELINE.md) · [Token Savings Benchmark](docs/BENCHMARK.md) |
-| Ship frontend or QA | [QA Automation](docs/QA-AUTOMATION.md) · [QA Checklist](docs/QA-TEST-CHECKLIST.md) |
-| Audit security | [Security Architecture](docs/SECURITY.md) · newest external audit [2.2.23 (2026-11-17)](docs/SecurityCompliance/security_compliance_report_2.2.23_2026-11-17.md) |
-| Configure a client | [Web UI](docs/SETUP-WEB-UI.md) · [IDE](docs/SETUP-IDE.md) · [Cursor](docs/SETUP-CURSOR.md) · [MCP clients](docs/SETUP-MCP-CLIENTS.md) |
-| Run it headless | [VPS install](docs/VPS-INSTALL.md) · [Bridge gateway](docs/LLM-BRIDGE-GATEWAY.md) · [SearXNG](docs/SETUP-SEARXNG.md) |
-| Add your own skills | [Adding Skills](docs/ADDING-SKILLS.md) |
-
----
-
-## 10. Contributing
-
-Issues and pull requests are welcome at [github.com/andycungkrinx91/konoha](https://github.com/andycungkrinx91/konoha).
-
-Run the narrowest check that exercises your change, then the three local cross-platform environments before handing over:
-
-1. **Linux**: `pnpm test:sandbox [-- --shard=I/N]` (Debian clean-room container) plus `pnpm ci:act` / `pnpm ci:act:shard` (Ubuntu `act` workflow).
-2. **Windows**: `docker/windows-vm/oem/run-ci.cmd [-Shard I/N]` / `retest.cmd` inside `dockur/windows`.
-3. **macOS**: `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox [-- --shard=I/N]` via [Apple's `container`](https://github.com/apple/container), plus `macos-latest` or the native replay in [docs/CI.md](docs/CI.md).
-
-Per-change checks are `rtk node tests/<suite>.ts` for one suite and `pnpm test` for the whole set; the harness and its sharding rules are documented in [docs/CI.md](docs/CI.md).
-
----
-
-## 11. Support, credits, license
-
-If Konoha saves you meaningful context or time, consider supporting development:
+If Konoha saves you time or context budget, consider supporting development:
 
 <p align="center">
   <a href="https://saweria.co/andycungkrinx">

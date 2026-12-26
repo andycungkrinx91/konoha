@@ -1,10 +1,31 @@
-# 🛠️ Troubleshooting
+# Troubleshooting
 
-This guide provides solutions to common issues encountered during the installation, configuration, and execution of Konoha.
+Use this guide to fix setup, client connection, database, bridge, indexing, skill, and agent errors. Start with the quick checks below if this is your first run.
+
+## First-Run Quick Checks
+
+Run these three commands first. They verify Node.js, local runtime health, and client wiring in under 30 seconds:
+
+```bash
+node --version
+konoha status
+konoha doctor --yes
+```
+
+Find your symptom in the table below and run the matching fix:
+
+| Symptom | Cause | Exact fix | Expected result |
+|---|---|---|---|
+| `konoha: command not found` | Your shell did not load `nvm` or the global npm `bin` directory on `PATH`. | Run `source ~/.nvm/nvm.sh` (Linux/macOS), `& "$env:NVM_DIR\nvm.ps1"` (PowerShell), or `npm i -g konoha-mcp@latest`. | `which konoha` (or `where konoha` on Windows) prints a path and `konoha --version` prints the release version. |
+| `Konoha requires Node.js >= 24.0.0` | Active Node.js is older than `24.0.0` and lacks built-in `node:sqlite`. | Run `nvm install 24 && nvm use 24`, or install Node 24 LTS from [nodejs.org](https://nodejs.org/). | `node --version` prints `v24.x.x` or higher, and `konoha --version` exits `0`. |
+| `Runtime not initialized. Run "konoha init --yes" first.` | The CLI is installed, but `~/.konoha/` has no runtime files or database yet. | Run `konoha init --yes` (or `konoha init --client=all` to wire coding clients too). | Setup creates `~/.konoha/dist/src/` and `~/.konoha/konoha.db`, then prints `Installation Complete!`. |
+| Client does not list `konoha` or `aislop` | Client config is not synced yet, or your editor still holds an old config in memory. | Run `konoha doctor --yes`, then close and reopen your coding client completely. | `/mcp` (or `agy inspect`, `codex mcp list`, `cmd mcp list`) lists both `konoha` and `aislop`. |
+| `signal: terminated` or port `19999` / `1404` busy | A leftover Node process still holds port `19999` (bridge) or `1404` (Web UI). | Free the port (`fuser -k 19999/tcp` on Linux/macOS, or `Get-NetTCPConnection -LocalPort 19999 \| ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }` in PowerShell) and restart your editor. | The port frees up and your coding client connects to `konoha` without errors. |
+| Skills or code search return zero results | Skills are not migrated into SQLite yet, or the workspace has not been indexed. | Run `konoha migrate` for skills, and call `code_index({ root: "/absolute/path/to/repo" })` for code search. | `konoha status` lists indexed skills, and `code_status({})` reports indexed files and symbols. |
 
 ---
 
-## 🔍 Cross-Platform Install Issues
+## Cross-Platform Install Issues
 
 ### ❌ `konoha` Command Not Found (nvm PATH Issue)
 
@@ -175,7 +196,7 @@ node --version  # Must be >= 24.0.0
 - **Current state**: `pnpm-workspace.yaml` carries `overrides` and **no `audit:` key at all**, no ignore list, no suppressions. CVE-2026-93753 is not suppressed (pnpm 12 has no CVE-level suppression), `GHSA-gcqx-w48m-w2h4` (`deepmerge`) was withdrawn upstream on 2026-11-16 and resolves to 4.1.2 anyway, and `GHSA-fc5q-39xc-vjpf` is fixed in the tree by a patch rather than waived.
 - **`GHSA-fc5q-39xc-vjpf` is patched, not ignored**: a repeated extglob whose body holds a bare wildcard compiled to nested unbounded quantifiers (`+(*a)` became `(?:[^/]*?a)+`) and backtracked exponentially on a short crafted string; 779 ms at 26 characters. `patches/picomatch@4.0.7.patch` makes `analyzeRepeatedExtglob` treat such a body as risky, so the extglob is emitted as literal text, and `tests/test_picomatch_redos_patch.ts` pins both the timings and the unchanged semantics of 20 realistic globs. Upstream published nothing past 4.0.7 and **withdrew the advisory on 2026-11-18**, so `pnpm audit --json` now reports no advisories at all while the resolved version string stays 4.0.7. The patch stays as defence in depth, and `tests/test_dependency_audit.ts` gates on *unapproved* advisories instead of pinning an exact set. Vendoring the package or overriding it to a git URL was rejected: `pnpm audit` does not evaluate `file:` dependencies at all, so a vendored copy at the vulnerable 4.0.7 still audits clean, which hides the package from the gate instead of fixing it.
 - **Single root `package.json#overrides` entry (Option A, `feat/v2.2.41`)**: after `feat/v2.2.40` removed all root overrides, `feat/v2.2.41` restored solely `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` in `package.json#overrides` (matching `pnpm-workspace.yaml#overrides`) to eliminate the 6 un-overridden `@socketregistry/*`-overridable packages pulled via `@huggingface/transformers@4.3.2 -> onnxruntime-node@1.30.0 -> global-agent@4.1.11` in `konoha-mcp`'s own root resolution (`tests/test_dependency_posture.ts`, `tests/test_pnpm_config_migration.ts`). `pnpm-workspace.yaml` holds all other workspace overrides. Because `npm` and `pnpm` ignore `overrides` inside installed dependency manifests for downstream consumers, downstream apps scanning their own lockfile can optionally add `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` to their own root `package.json#overrides` or `pnpm-workspace.yaml#overrides`. Do not re-add `package.json#pnpm` or unrelated root overrides.
-- **Fix**: if you see the warning, you are on an old checkout. Pull 2.2.19+, run `pnpm install --frozen-lockfile`, and verify with `pnpm config get audit` → `undefined` (no `audit` key) plus `pnpm audit --json` → no advisories. That clean result is a withdrawn advisory, not a removed patch: `GHSA-fc5q-39xc-vjpf` was withdrawn upstream on 2026-11-18, and `patches/picomatch@4.0.7.patch` stays as defence in depth. See `docs/SECURITY.md` §9.1.
+- **Fix**: if you see the warning, you are on an old checkout. Pull 2.2.19+, run `pnpm install --frozen-lockfile`, and verify with `pnpm config get audit` → `undefined` (no `audit` key) plus `pnpm audit --json` → no advisories. That clean result is a withdrawn advisory, not a removed patch: `GHSA-fc5q-39xc-vjpf` was withdrawn upstream on 2026-11-18, and `patches/picomatch@4.0.7.patch` stays as defence in depth. See `docs/SECURITY.md` Section 9.1.
 
 ---
 
@@ -532,7 +553,7 @@ chmod 644 ~/.konoha/konoha.db
 
 ---
 
-### ℹ️ Pi reports `[Skill conflicts] ... ✗ skipped` on startup (`informational — no action needed`)
+### ℹ️ Pi reports `[Skill conflicts] ... ✗ skipped` on startup (`informational, no action needed`)
 
 - **Cause**: Konoha seeds packaged skills into the global `~/.agents/skills/` and indexes them into `~/.konoha/konoha.db`.
 - **Behavior**: Pi automatically resolves the active skill set without duplicating context.
