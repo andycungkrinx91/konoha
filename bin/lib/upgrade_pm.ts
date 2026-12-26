@@ -369,6 +369,44 @@ export function buildPmSpawnEnv(
   return env;
 }
 
+export function normalizeWinSpawnEnv(baseEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...baseEnv };
+  const pathKeys = Object.keys(env).filter((k) => k.toLowerCase() === 'path');
+  if (pathKeys.length === 0) return env;
+  const value = env.PATH || env.Path || env[pathKeys[0]];
+  for (const k of pathKeys) delete env[k];
+  if (value !== undefined) env.Path = value;
+  return env;
+}
+
+export function collectPmCommandCandidates(
+  baseName: PmName,
+  isWin: boolean,
+  spawnEnv: NodeJS.ProcessEnv
+): string[] {
+  if (!isWin) return [baseName];
+  const pathValue = String(spawnEnv.PATH || spawnEnv.Path || '');
+  const dirs = pathValue.split(';').map((d) => d.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean);
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+  const add = (candidate: string) => {
+    const key = candidate.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      candidates.push(candidate);
+    }
+  };
+  for (const ext of ['.cmd', '.exe']) {
+    for (const dir of dirs) {
+      const fullPath = path.join(dir, `${baseName}${ext}`);
+      if (fs.existsSync(fullPath)) add(fullPath);
+    }
+  }
+  add(`${baseName}.cmd`);
+  add(baseName);
+  return candidates;
+}
+
 export function spawnPmSync(
   cmd: string,
   args: string[],
@@ -385,7 +423,7 @@ export function spawnPmSync(
     timeout: options.timeout ?? 30000,
     windowsHide: true,
     ...(options.cwd ? { cwd: options.cwd } : {}),
-    ...(options.env ? { env: options.env } : {}),
+    ...(options.env ? { env: isWin ? normalizeWinSpawnEnv(options.env) : options.env } : {}),
     ...(options.stdio ? { stdio: options.stdio } : {})
   };
   if (isWin) {
@@ -399,8 +437,9 @@ export function spawnPmSync(
 }
 
 /**
- * Probe a package-manager executable. On Windows, standalone pnpm installs
- * `pnpm.exe` without `pnpm.cmd`, so fall back from `<pm>.cmd` to `<pm>`.
+ * Probe a package-manager executable. On Windows, resolve concrete `.cmd`/`.exe`
+ * paths from PATH first so `cmd.exe /d /s /c` does not have to search PATH for a
+ * bare quoted filename, and fall back to `<pm>.cmd` then `<pm>` (standalone pnpm).
  */
 export function resolvePmCommand(
   baseName: PmName,
@@ -408,7 +447,7 @@ export function resolvePmCommand(
   spawnEnv: NodeJS.ProcessEnv,
   cwd?: string
 ): string | null {
-  const candidates = isWin ? [`${baseName}.cmd`, baseName] : [baseName];
+  const candidates = collectPmCommandCandidates(baseName, isWin, spawnEnv);
   for (const candidate of candidates) {
     try {
       const res = spawnPmSync(candidate, ['--version'], isWin, { cwd, env: spawnEnv, timeout: 30000 });

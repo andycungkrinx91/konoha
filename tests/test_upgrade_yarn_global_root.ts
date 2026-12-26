@@ -239,6 +239,21 @@ function testVersionAwareYarnProbeAndLocate(tmpDir: string): void {
   });
   writeFakeCli(v1StubDir, 'pnpm', { exitCode: 1 });
 
+  const normEnv = upgradePm.normalizeWinSpawnEnv({ PATH: 'C:\\binA', Path: 'C:\\binB', path: 'C:\\binC', KEEP: '1' });
+  assert.deepStrictEqual(
+    Object.keys(normEnv).sort(),
+    ['KEEP', 'Path'],
+    'normalizeWinSpawnEnv must collapse case-variant PATH keys to a single Path entry on Windows'
+  );
+  assert.strictEqual(normEnv.Path, 'C:\\binA');
+
+  const winCmdDir = path.join(tmpDir, 'win-cmd-lookup');
+  const winYarnCmd = writeFakeCli(winCmdDir, 'yarn', { platform: 'win32', stdout: '1.22.22' });
+  const winCandidates = upgradePm.collectPmCommandCandidates('yarn', true, { Path: `${winCmdDir};${winCmdDir}` });
+  assert.strictEqual(winCandidates[0], path.join(winCmdDir, 'yarn.cmd'));
+  assert.ok(fs.existsSync(winYarnCmd));
+  assert.deepStrictEqual(winCandidates.slice(-2), ['yarn.cmd', 'yarn']);
+
   withEnv(
     {
       HOME: isolatedHome,
@@ -252,8 +267,13 @@ function testVersionAwareYarnProbeAndLocate(tmpDir: string): void {
       PATH: v1StubDir
     },
     () => {
-      const yarnRoots = upgradePm.probePmGlobalRoot('yarn', isWin, upgradePm.buildPmSpawnEnv(), tmpDir);
-      assert.deepStrictEqual(yarnRoots, [path.join(yarnV1GlobalDir, 'node_modules')]);
+      const spawnEnv = upgradePm.buildPmSpawnEnv();
+      const yarnRoots = upgradePm.probePmGlobalRoot('yarn', isWin, spawnEnv, tmpDir);
+      assert.deepStrictEqual(
+        yarnRoots,
+        [path.join(yarnV1GlobalDir, 'node_modules')],
+        `yarn probe returned empty (resolved=${String(upgradePm.resolvePmCommand('yarn', isWin, spawnEnv, tmpDir))}, PATH=${String(spawnEnv.PATH || spawnEnv.Path || '')})`
+      );
 
       const located = upgradeCmd.locateGlobalPackageRoot(isWin, '9.9.9', 'yarn');
       assert.strictEqual(located, yarnV1Pkg);
