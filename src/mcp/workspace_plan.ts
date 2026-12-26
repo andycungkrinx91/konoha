@@ -35,14 +35,101 @@ export interface WriteWorkspacePlanResult {
   existingPath: string | null;
 }
 
+const MAX_DIAGNOSTIC_PLAN_HEAD_BYTES = 4096;
+const MAX_DIAGNOSTIC_GITIGNORE_BYTES = 65536;
+const GITIGNORE_PLAN_PATTERNS = new Set([WORKSPACE_PLAN_FILENAME, '*.md', 'PLAN*.md', '*PLAN.md', '*']);
+
+function _readBoundedRegularFilePrefix(filePath: string, maxBytes: number): string | null {
+  let stat: fs.Stats;
+  try {
+    stat = fs.lstatSync(filePath);
+  } catch {
+    return null;
+  }
+  if (stat.isSymbolicLink() || !stat.isFile() || (typeof stat.nlink === 'number' && stat.nlink > 1)) {
+    return null;
+  }
+  const nofollow = fs.constants.O_NOFOLLOW || 0;
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(filePath, fs.constants.O_RDONLY | nofollow);
+    const opened = fs.fstatSync(fd);
+    if (!opened.isFile() || opened.dev !== stat.dev || opened.ino !== stat.ino) return null;
+    const len = Math.min(opened.size, maxBytes);
+    if (len <= 0) return '';
+    const buf = Buffer.alloc(len);
+    const bytesRead = fs.readSync(fd, buf, 0, len, 0);
+    return buf.subarray(0, bytesRead).toString('utf8');
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (_) { /* fd already closed */ }
+    }
+  }
+}
+
+function _extractFirstMarkdownHeading(prefix: string): string | null {
+  const lines = prefix.split(/\r?\n/).slice(0, 30);
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const match = trimmed.match(/^#{1,6}\s+(.+?)\s*#*$/);
+    if (!match) continue;
+    const cleaned = Array.from(match[1], (ch) => {
+      const code = ch.charCodeAt(0);
+      return code < 32 || code === 127 || ch === '`' || ch === '"' ? ' ' : ch;
+    }).join('').replace(/\s+/g, ' ').trim();
+    if (!cleaned) continue;
+    return cleaned.length > 80 ? `${cleaned.slice(0, 77).trimEnd()}...` : cleaned;
+  }
+  return null;
+}
+
+function _matchesGitignorePlanRule(rawLine: string): { negated: boolean } | null {
+  const withoutCr = rawLine.replace(/\r$/, '');
+  if (!withoutCr.trim() || withoutCr.startsWith('#')) return null;
+  const trimmed = withoutCr.replace(/(?<!\\)\s+$/, '');
+  if (!trimmed) return null;
+  const negated = trimmed.startsWith('!');
+  const body = negated ? trimmed.slice(1) : trimmed;
+  if (!body || body.endsWith('/')) return null;
+  const normalized = body.replace(/^\/+/, '').replace(/^(?:\*\*\/)+/, '');
+  return GITIGNORE_PLAN_PATTERNS.has(normalized) ? { negated } : null;
+}
+
+function _isPlanIgnoredByGitignore(planPath: string): boolean {
+  const gitignorePath = path.join(path.dirname(planPath), '.gitignore');
+  const content = _readBoundedRegularFilePrefix(gitignorePath, MAX_DIAGNOSTIC_GITIGNORE_BYTES);
+  if (!content) return false;
+  let ignored = false;
+  for (const line of content.split('\n')) {
+    const rule = _matchesGitignorePlanRule(line);
+    if (rule) ignored = !rule.negated;
+  }
+  return ignored;
+}
+
+function _formatUnmarkedPlanDiagnostic(existingPath: string | null | undefined): string {
+  const loc = existingPath ? ` at ${existingPath}` : '';
+  const heading = existingPath
+    ? _extractFirstMarkdownHeading(_readBoundedRegularFilePrefix(existingPath, MAX_DIAGNOSTIC_PLAN_HEAD_BYTES) || '')
+    : null;
+  const titlePart = heading ? ` (first heading: "${heading}")` : '';
+  const gitignored = Boolean(existingPath && _isPlanIgnoredByGitignore(existingPath));
+  const ignoreNote = gitignored
+    ? ' Note: .gitignore matches PLAN.md, so the existing file remains on disk even if hidden or dimmed in editors or git status.'
+    : '';
+  return `Workspace PLAN.md was not overwritten because an unmarked user-authored PLAN.md already exists${loc}${titlePart}.${ignoreNote} The new Gate 1 plan was written only to contract.jsonl. Add \`${WORKSPACE_PLAN_MARKER}\` on line 1 or remove/archive it to let Gate 1 manage PLAN.md.`;
+}
+
 export function formatWorkspacePlanDiagnosticNote(
   reason: string | null | undefined,
   existingPath: string | null | undefined
 ): string {
   if (!reason) return '';
   if (reason === 'unmarked_user_plan_exists') {
-    const loc = existingPath ? ` at ${existingPath}` : '';
-    return `Workspace PLAN.md was not overwritten because an unmarked user-authored PLAN.md already exists${loc}. Add \`${WORKSPACE_PLAN_MARKER}\` on line 1 or remove/archive it to let Gate 1 manage PLAN.md.`;
+    return _formatUnmarkedPlanDiagnostic(existingPath);
   }
   if (reason.startsWith('unsafe_target:') || reason === 'unsafe_project_dir') {
     const loc = existingPath ? ` (${existingPath})` : '';

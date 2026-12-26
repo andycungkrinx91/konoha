@@ -12,6 +12,7 @@ const {
   WORKSPACE_PLAN_MARKER,
   computePromptHash,
   isWorkspacePlanOwnedByTask,
+  formatWorkspacePlanDiagnosticNote,
   writeWorkspacePlanFile,
   writeWorkspacePlanFileDetailed,
   readWorkspacePlanFile
@@ -573,6 +574,74 @@ async function runTests(): Promise<void> {
     const implementAngularFix = compileGate1ActionPlan({ prompt: 'implement a fix for Socket.dev Angular template literal escaping security alert' });
     assert.strictEqual(implementAngularFix.framework, null, 'implement a fix for Socket.dev Angular alert must NOT trigger framework scaffold');
     console.log('  ✓ Socket.dev Angular alert non-hijack and real/implement Angular dashboard scaffolds verified');
+
+    // Phase 5: unmarked PLAN.md diagnostic clarity, .gitignore check, compact preview outline, and no stale workspace_plan_path
+    const projDiagRich = path.join(tmpRoot, 'diag-rich-project');
+    const taskDiagRich = path.join(tmpRoot, 'tasks', 'task_diag_rich');
+    fs.mkdirSync(projDiagRich, { recursive: true });
+    fs.mkdirSync(taskDiagRich, { recursive: true });
+    const legacyUnmarkedPath = path.join(projDiagRich, 'PLAN.md');
+    const legacyUnmarkedBody = '# Legacy Release Plan v2.2.43\n\nKeep this untouched.\n';
+    const richPromptText = 'Implement rate-limited health endpoint with structured telemetry and tests';
+    const richLongPlan = `# Telemetry Health Plan\n\n## Phase 1 Route\n${'- Add bounded handler with metrics and strict validation.\n'.repeat(12)}\n## Phase 2 Verify\n- Run integration tests and verify clean error budgets.\n`;
+
+    // Turn 1: absent PLAN.md -> managed write succeeds
+    const g1Turn1 = JSON.parse(buildGate1Prompt(
+      { task_id: 'task_diag_rich', project_path: projDiagRich, prompt: richPromptText, tasks: tasksV1 },
+      taskDiagRich,
+      'task_diag_rich',
+      richLongPlan,
+      { client: 'antigravity', projectPath: projDiagRich }
+    ));
+    assert.strictEqual(g1Turn1.workspace_plan_path, path.join(fs.realpathSync(projDiagRich), 'PLAN.md'));
+    assert.ok(!g1Turn1.picker.preview.includes('#### Plan Summary'), 'Managed PLAN.md Gate 1 native preview stays ultra-compact');
+
+    // Turn 2: user replaces PLAN.md with unmarked plan (no .gitignore yet)
+    fs.writeFileSync(legacyUnmarkedPath, legacyUnmarkedBody, 'utf8');
+    const g1Turn2 = JSON.parse(buildGate1Prompt(
+      { task_id: 'task_diag_rich', project_path: projDiagRich, prompt: richPromptText, tasks: tasksV1 },
+      taskDiagRich,
+      'task_diag_rich',
+      richLongPlan,
+      { client: 'antigravity', projectPath: projDiagRich }
+    ));
+    assert.strictEqual(g1Turn2.workspace_plan_path, null, 'Turn 2 must not reuse stale workspace_plan_path after PLAN.md becomes unmarked');
+    assert.strictEqual(g1Turn2.workspace_plan_reason, 'unmarked_user_plan_exists');
+    assert.strictEqual(fs.readFileSync(legacyUnmarkedPath, 'utf8'), legacyUnmarkedBody, 'Unmarked PLAN.md must stay byte-for-byte intact');
+    assert.ok(g1Turn2.message.includes('Legacy Release Plan v2.2.43'), 'Diagnostic must surface existing PLAN.md first heading');
+    assert.ok(g1Turn2.message.includes('written only to contract.jsonl'), 'Diagnostic must explain new Gate 1 plan is only in contract.jsonl');
+    assert.ok(!g1Turn2.message.includes('.gitignore matches PLAN.md'), 'Diagnostic must not claim .gitignore hides PLAN.md when absent');
+    assert.ok(g1Turn2.picker.preview.includes('#### Plan Summary'), 'Unmarked PLAN.md native preview must keep compact plan outline');
+    assert.ok(g1Turn2.picker.preview.includes('Legacy Release Plan v2.2.43'), 'Unmarked PLAN.md native preview must include first heading');
+    assert.ok(g1Turn2.picker.preview.includes('written only to contract.jsonl'), 'Unmarked PLAN.md native preview must clarify contract.jsonl storage');
+
+    // With .gitignore matching PLAN.md, diagnostic surfaces visibility warning; negation !PLAN.md suppresses it
+    const gitignorePath = path.join(projDiagRich, '.gitignore');
+    fs.writeFileSync(gitignorePath, '/PLAN.md\n', 'utf8');
+    const noteIgnored = formatWorkspacePlanDiagnosticNote('unmarked_user_plan_exists', legacyUnmarkedPath);
+    assert.ok(noteIgnored.includes('.gitignore matches PLAN.md'), 'Diagnostic must warn when .gitignore matches PLAN.md');
+    fs.writeFileSync(gitignorePath, '*.md\n!PLAN.md\n', 'utf8');
+    const noteNegated = formatWorkspacePlanDiagnosticNote('unmarked_user_plan_exists', legacyUnmarkedPath);
+    assert.ok(!noteNegated.includes('.gitignore matches PLAN.md'), 'Diagnostic must honor !PLAN.md negation in .gitignore');
+    fs.unlinkSync(gitignorePath);
+    fs.symlinkSync(outsideVictim, gitignorePath);
+    const noteSymGitignore = formatWorkspacePlanDiagnosticNote('unmarked_user_plan_exists', legacyUnmarkedPath);
+    assert.ok(!noteSymGitignore.includes('.gitignore matches PLAN.md'), 'Symlinked .gitignore must be ignored safely');
+    fs.unlinkSync(gitignorePath);
+
+    // Turn 3: removing unmarked PLAN.md lets Gate 1 manage PLAN.md again cleanly
+    fs.unlinkSync(legacyUnmarkedPath);
+    const g1Turn3 = JSON.parse(buildGate1Prompt(
+      { task_id: 'task_diag_rich', project_path: projDiagRich, prompt: richPromptText, tasks: tasksV1 },
+      taskDiagRich,
+      'task_diag_rich',
+      richLongPlan,
+      { client: 'antigravity', projectPath: projDiagRich }
+    ));
+    assert.strictEqual(g1Turn3.workspace_plan_path, path.join(fs.realpathSync(projDiagRich), 'PLAN.md'));
+    assert.strictEqual(g1Turn3.workspace_plan_reason, undefined);
+    assert.ok(fs.readFileSync(legacyUnmarkedPath, 'utf8').startsWith(WORKSPACE_PLAN_MARKER));
+    console.log('  ✓ Unmarked PLAN.md heading/gitignore/contract.jsonl diagnostic, compact outline fallback, and live turn recomputation verified');
 
     console.log('\nAll test_gate1_workspace_plan_md tests passed successfully!');
   } finally {
