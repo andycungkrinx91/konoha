@@ -1,4 +1,4 @@
-# Konoha MCP Security Architecture & Ingress Controls (v2.2.42)
+# Konoha MCP Security Architecture & Ingress Controls (v2.2.43)
 
 ## Security Summary for Operators
 
@@ -474,7 +474,7 @@ Cross-project comparison and attribution discipline sit in `akatsuki-skill/blue-
 | **2. Reporting** | Split claims across five epistemic classes (observed facts, configuration evidence, runtime evidence, inferred risk, confirmed impact) inside ten mandatory sections. |
 | **3. Plan** | Order `REM-*` work (`P0` -> `P1` -> `P2`) with rollback steps, validation checks, and named human owners; pause at Gate 1 (`pending_plan_approval`) via `sannin`. |
 | **4. Heal** | **Strictly operator-led manual remediation.** Konoha drafts local patches, hardened configs, pinned upgrades, annotated commands, and rollback runbooks. A human executes every change by hand and logs the UTC apply time. Remote remediation executors, auto-heal loops, autonomous production edits, automatic firewall edits, service restarts, and automatic key rotations are prohibited. |
-| **5. Post-Forensic** | Collect fresh post-change proof (`PEVD-*`, SHA-256 hashed) strictly after the operator's UTC apply time; stale scans fail verification automatically. |
+| **5. Post-Forensic** | Collect fresh post-change proof (`PEVD-*`, SHA-256 hashed) strictly after the operator's UTC apply time. Structured `remediation_records` passed to `runBlueTeamWorkflow` or `runAkatsukiFinalGate` fail automatically on stale timestamps, identical hashes, or skipped steps; raw operator exports require manual timestamp verification before Gate 2 sign-off. |
 | **6. Post-Reporting** | Emit the nine-section before/after closeout record feeding `runAkatsukiFinalGate` (Phase 7) and Gate 2 (`pending_human_signoff`). |
 
 - **Collector boundary**: Every step binds strictly to real tools in `src/mcp_tool_manifest.json`. Konoha includes zero built-in remote production collectors; host OS, WAF, proxy, `systemd`, container, DB, DNS, SIEM, and cloud logs must arrive as sanitized exports or approved read-only `vault_run` queries. Unseen layers stay unassessed.

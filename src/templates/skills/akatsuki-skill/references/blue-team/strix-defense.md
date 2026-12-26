@@ -107,12 +107,12 @@ By default, `containers/docker-entrypoint.sh` starts `caido-cli` v0.56.0 on `0.0
 
 ### Browser Automation (Source vs Documentation Drift)
 
-Upstream docs (`docs/tools/browser.mdx`, `docs/tools/overview.mdx`, `docs/tools/sandbox.mdx`) still state that Strix drives headless Chrome through Playwright. The pinned `1435efc` code tells a different story. Both `containers/Dockerfile` and `strix/tools/agent_browser/README.md` omit Playwright and install Vercel `agent-browser@0.26.0` driving `/usr/bin/chromium` via `exec_command`:
+Upstream docs (`docs/tools/browser.mdx`, `docs/tools/overview.mdx`, `docs/tools/sandbox.mdx`) still state that Strix drives headless Chrome through Playwright. The pinned `1435efc` code tells a different story. Both `containers/Dockerfile` and the browser tool README inside `strix/tools/` omit Playwright and install Vercel's standalone Chromium CLI controller (`v0.26.0`) driving `/usr/bin/chromium` via `exec_command`:
 
-- `AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium`
-- `AGENT_BROWSER_USER_AGENT="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"`
-- `AGENT_BROWSER_ARGS="--disable-blink-features=AutomationControlled,--no-first-run,--no-default-browser-check,--lang=en-US"`
-- `AGENT_BROWSER_SCREENSHOT_DIR=/workspace/.agent-browser-screenshots` (`AGENT_BROWSER_IDLE_TIMEOUT_MS=180000`)
+- **Browser executable env**: `/usr/bin/chromium`
+- **User-Agent env**: `"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"`
+- **Launch flags env**: `"--disable-blink-features=AutomationControlled,--no-first-run,--no-default-browser-check,--lang=en-US"`
+- **Screenshot output dir & idle timeout**: Ephemeral browser screenshot folder under `/workspace` with `180000` ms idle timeout
 
 ### MCP Client Integrations and High-Risk Defaults
 
@@ -156,7 +156,7 @@ Upstream GitHub Actions guidance (`docs/integrations/github-actions.mdx`) runs h
 
 ### Workspace, Browser, and Sandbox Footprint
 
-- **Filesystem Edits**: Agents patch code via `apply_patch` (`patch`). Writable bind mounts receive those edits directly on the host. Oversized tool outputs spill into `/workspace/.tool-output/<uuid>.txt`, browser PNGs land in `/workspace/.agent-browser-screenshots/`, and staged files arrive inside `/workspace/.strix-extra-files.tar`.
+- **Filesystem Edits**: Agents patch code via `apply_patch` (`patch`). Writable bind mounts receive those edits directly on the host. Oversized tool outputs spill into `/workspace/.tool-output/<uuid>.txt`, browser PNGs land in `/workspace` ephemeral screenshot directories, and staged files arrive inside `/workspace/.strix-extra-files.tar`.
 - **Browser and Proxy Activity**: Headless Chromium navigates targets, submits forms, mints cookies, and initializes `/home/pentester/.pki/nssdb`. All default HTTP/S traffic routes through Caido on `127.0.0.1:48080`.
 - **Kali Tool Chains**: Active discovery and exploitation jobs run `nmap`, `naabu`, `subfinder`, `httpx`, `katana`, `gospider`, `ffuf`, `dirsearch`, `nuclei`, `sqlmap`, `wapiti`, `arjun`, `wafw00f`, `jwt_tool`, and `interactsh-client`. Static scans also invoke `opengrep`, `gitleaks`, `trivy`, `govulncheck`, `vulnx`, `bandit`, `retire`, and `trufflehog`. Note one runtime quirk: `Dockerfile` places `trufflehog` in a `pentester`-writable path so its self-updater can overwrite the binary live.
 
@@ -177,7 +177,7 @@ Upstream GitHub Actions guidance (`docs/integrations/github-actions.mdx`) runs h
 | Findings & Reports | `penetration_test_report.md`, `vulnerabilities.json`, `vulnerabilities.csv`, `vulnerabilities/<id>.md`, `findings.sarif`, `coverage.json` | `strix/report/writer.py`, `sarif.py:write_sarif`, `coverage.py:write_coverage`. CSV output neutralizes formula prefixes (`csv_safe`, CWE-1236). Findings reference Caido `http_exchange_ids`. |
 | Resume & Graph State | `strix_runs/<run_name>/.state/{agents.json,agents.db,coverage.json,notes.json,test_objects.json,threat_models.json,todos.json}` | `AgentCoordinator._maybe_snapshot` and `open_agent_session` (`SQLiteSession` full per-agent conversation and tool-call history). |
 | Operator Home Store | `~/.strix/{.seen,cli-config.json,mcp-servers.json,subscription-auth.json,platform-auth.json,viewer-auth.json,cli-identity.json,update-check.json,approval-history/,wallet-npm-cache/}` | Stored credentials, MCP configs, approval decision logs (`strix/interface/tui/approval_history.py`), first-run marker, and update cache. |
-| Sandbox Ephemeral | `/tmp/caido_startup.log`, `/workspace/.tool-output/*.txt`, `/workspace/.agent-browser-screenshots/` | Exist only while the container is running; destroyed by `session_manager.cleanup`. |
+| Sandbox Ephemeral | `/tmp/caido_startup.log`, `/workspace/.tool-output/*.txt`, ephemeral `/workspace` screenshot folders | Exist only while the container is running; destroyed by `session_manager.cleanup`. |
 
 ### Forensic Correlation IDs and UTC Timeline Keys
 
@@ -190,7 +190,7 @@ Join four UTC-aligned identifiers during timeline reconstruction:
 
 ## 8. Multi-Layer Detection and Correlation Guidance
 
-Never attribute activity to Strix from a single User-Agent string or HTTP header. The default `agent-browser` UA (`Chrome/131.0.0.0` on Linux) is indistinguishable from ordinary headless CI or desktop Linux browsers, and HTTP headers are trivial to spoof. Require **at least three independent corroborated signals** across distinct telemetry layers.
+Never attribute activity to Strix from a single User-Agent string or HTTP header. The default Strix Chromium controller UA (`Chrome/131.0.0.0` on Linux) is indistinguishable from ordinary headless CI or desktop Linux browsers, and HTTP headers are trivial to spoof. Require **at least three independent corroborated signals** across distinct telemetry layers.
 
 ### Target-Side External or Staging Probing
 
@@ -228,8 +228,8 @@ Separate every analytical claim into one of five epistemic buckets so agent narr
 
 | Epistemic Bucket | Evidence Required | Concrete Strix Caveat |
 |---|---|---|
-| **1. Source-Verified Behavior** | Direct inspection of pinned `1435efc` source (`strix/`, `containers/`). | Authoritative baseline for defaults (`STRIX_TELEMETRY=true`, `STRIX_ACTION_APPROVALS=false`, `agent-browser@0.26.0`, `NET_ADMIN`/`NET_RAW`). |
-| **2. Documentation Claims** | Statements in `README.md` or `docs/*.mdx` not confirmed in code. | `docs/tools/browser.mdx` still advertises Playwright even though the image executes `agent-browser` over Chromium. Treat docs as hypotheses until checked in code. |
+| **1. Source-Verified Behavior** | Direct inspection of pinned `1435efc` source (`strix/`, `containers/`). | Authoritative baseline for defaults (`STRIX_TELEMETRY=true`, `STRIX_ACTION_APPROVALS=false`, external Chromium CLI controller `v0.26.0`, `NET_ADMIN`/`NET_RAW`). |
+| **2. Documentation Claims** | Statements in `README.md` or `docs/*.mdx` not confirmed in code. | `docs/tools/browser.mdx` still advertises Playwright even though the image executes Vercel's Chromium CLI controller over `/usr/bin/chromium`. Treat docs as hypotheses until checked in code. |
 | **3. Evidence-Backed Inference** | Three or more independent correlated runtime signals without host proof. | `nmap`, `ffuf`, `nuclei`, `sqlmap`, and `httpx` are standard Kali tools used by human pentesters and other bots. Target traffic alone rarely proves Strix specifically. |
 | **4. Confirmed Target-Side Impact** | Independent target telemetry proving unauthorized read, escalation, or state change. | Entries in `vulnerabilities.json` or `findings.sarif` remain unverified agent claims until corroborated in target code/config and live audit logs. |
 | **5. Unknown / Unavailable Evidence** | Missing logs, purged containers, or uncollected telemetry. | Mark missing evidence explicitly. Deleted sandbox containers wipe ephemeral Caido projects and `/workspace/.tool-output/` permanently. |

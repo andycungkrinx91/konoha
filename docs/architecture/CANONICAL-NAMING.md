@@ -1,6 +1,6 @@
 # Konoha Architecture Canonical Naming Specification
 
-**Document Version:** 1.2.0 (Konoha v2.2.42)  
+**Document Version:** 1.2.0 (Konoha v2.2.43)  
 **Date:** 2026-11-08  
 **Status:** Authoritative Standard  
 

@@ -1,11 +1,11 @@
 # Konoha: Operator's Manual
 
-**Version of record: 2.2.42**
+**Version of record: 2.2.43**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.42 |
-| Code reference | `package.json` version `2.2.42` on branch `feat/v2.2.42` (local branch build, pending release) |
+| Manual version | 2.2.43 |
+| Code reference | `package.json` version `2.2.43` on branch `feat/v2.2.42` (local branch build, pending release) |
 | Release | **2.2.42**; 2026-12-24. Release record: [CHANGELOG.md](../CHANGELOG.md). Includes `v2.2.42` Post-Quantum Cryptography readiness (Issue #90: TLS 1.3 `X25519MLKEM768` preference across 6 outbound HTTPS/HTTP2 paths with `hybrid_pq`/`classical_fallback` classification, 256-bit session tokens with 128-bit persisted compatibility, Vault v3 AES-256-GCM + HKDF-SHA256 verification) and autonomous pentesting Blue-Team defensive readiness skills (Issue #91: `autonomous-pentester-defense.md`, `agent-execution-surface-defense.md`, 5 full-SHA-pinned reference-only research entries, 700 verified skill files), building on `v2.2.40` to `v2.2.41` supply-chain hardening and zero-Blender Yamanaka cleanup |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
@@ -1772,7 +1772,7 @@ Every Blue-Team audit follows six ordered stages:
 | **2. Reporting** | Separate direct facts, config values, and runtime logs from inferred risk and confirmed impact. | Operator reviews grounded findings. |
 | **3. Plan** | Rank fixes (`P0`, `P1`, `P2`) with validation checks, rollback steps, and named owners. | Pauses at Gate 1 (`pending_plan_approval`). |
 | **4. Heal** | Draft local diffs, config snippets, annotated commands, and rollback notes only. | **Strictly manual.** A human reviews and runs every change; Konoha never mutates live servers, firewalls, databases, or keys. |
-| **5. Post-Forensic** | Verify closure using fresh post-change evidence collected after the operator's UTC apply time; stale scans fail. | Operator exports fresh post-change proof. |
+| **5. Post-Forensic** | Verify closure using fresh `PEVD-*` evidence collected after the operator's UTC apply time. Structured `remediation_records` fail automatically in `runAkatsukiFinalGate` when stale or unconfirmed; raw exports must be checked manually for freshness. | Operator exports fresh post-change proof and verifies timestamps. |
 | **6. Post-Reporting** | Publish the before/after closeout record. | Feeds Gate 2 (`pending_human_signoff`). |
 
 - **Required inputs**: Written scope, readable repo files, and sanitized operator exports with SHA-256 digests. Keep private keys, passwords, and `.env*` files out of forensic folders.

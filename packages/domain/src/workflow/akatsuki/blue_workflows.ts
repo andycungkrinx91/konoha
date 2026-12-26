@@ -6,6 +6,11 @@ import { spawnSync } from 'node:child_process';
 import skillGuardian = require('../kage-reviewer/skill_guardian');
 import { swallow } from '@konoha/kernel';
 import { auditErrorSuppression, scanSourceForHiddenErrors } from './error_suppression_audit';
+import {
+  type BlueTeamRemediationRecord,
+  type PostForensicVerificationSummary,
+  evaluateBlueTeamLifecycleGate
+} from './post_forensic_gate';
 
 export interface BlueTeamFinding {
   id: string;
@@ -29,12 +34,16 @@ export interface BlueTeamWorkflowParams {
   test_findings?: BlueTeamFinding[];
   force_scanner_failure?: boolean;
   remediation_applied?: boolean;
+  remediation_records?: BlueTeamRemediationRecord[];
+  require_post_forensic_verification?: boolean;
   [key: string]: unknown;
 }
 
 export interface BlueTeamWorkflowOptions {
   projectPath?: string;
   project_path?: string;
+  remediation_records?: BlueTeamRemediationRecord[];
+  require_post_forensic_verification?: boolean;
   [key: string]: unknown;
 }
 
@@ -58,6 +67,7 @@ export interface BlueTeamWorkflowResult {
   mode?: string;
   executed_at?: string;
   executed_before_kage?: boolean;
+  post_forensic_verification?: PostForensicVerificationSummary;
 }
 
 type FailureRecorder = (id: string, severity: string, component: string, title: string, err: unknown, remediation: string) => void;
@@ -262,6 +272,35 @@ function runBlueTeamWorkflow(params: BlueTeamWorkflowParams = {}, options: BlueT
     });
   }
 
+  const remediationRecords = Array.isArray(params.remediation_records)
+    ? params.remediation_records
+    : (Array.isArray(options.remediation_records) ? options.remediation_records : undefined);
+  const requirePostForensic =
+    params.require_post_forensic_verification === true ||
+    options.require_post_forensic_verification === true;
+  const postForensicVerification = evaluateBlueTeamLifecycleGate(remediationRecords, {
+    requireRecords: requirePostForensic
+  });
+  if (postForensicVerification.enforced) {
+    checksPerformed.push('post_forensic_evidence_lifecycle_gate');
+    evidenceReferences.push(`post_forensic_records_checked:${postForensicVerification.checked_records}`);
+    if (!postForensicVerification.passed) {
+      scannerError = true;
+      for (const violation of postForensicVerification.violations) {
+        findings.push({
+          id: `POST_FORENSIC_STALE_OR_INVALID_${violation.remId}`,
+          severity: 'critical',
+          component: 'akatsuki/post_forensic_gate',
+          title: `Post-Forensic verification blocked for ${violation.remId} (${violation.findingId})`,
+          description: violation.reason,
+          remediation: 'Confirm manual operator apply UTC timestamp and collect fresh SHA-256 PEVD-* post-change evidence strictly newer than apply time.'
+        });
+      }
+    } else {
+      evidenceReferences.push('post_forensic_verification_passed');
+    }
+  }
+
   const criticalCount = findings.filter(f => f.severity === 'critical').length;
   const highCount = findings.filter(f => f.severity === 'high').length;
   const mediumCount = findings.filter(f => f.severity === 'medium').length;
@@ -287,7 +326,10 @@ function runBlueTeamWorkflow(params: BlueTeamWorkflowParams = {}, options: BlueT
     gate_decision: gateDecision,
     message: passed
       ? 'Blue-team defensive audit passed cleanly with 0 Critical and 0 High findings.'
-      : `Blue-team defensive audit flagged ${criticalCount} critical and ${highCount} high findings.`
+      : (postForensicVerification.enforced && !postForensicVerification.passed
+        ? postForensicVerification.reason
+        : `Blue-team defensive audit flagged ${criticalCount} critical and ${highCount} high findings.`),
+    ...(postForensicVerification.enforced ? { post_forensic_verification: postForensicVerification } : {})
   };
 }
 

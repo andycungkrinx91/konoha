@@ -29,6 +29,7 @@ const {
   saveGif,
   saveWebP,
 } = require('./lib/shared.ts');
+const { recordRenderedAssets } = require('./lib/rendered_assets_manifest.ts');
 
 // ---------------------------------------------------------------------------
 // Constants (mirrors of the original Python module-level values)
@@ -436,6 +437,17 @@ function main() {
     const frames = buildClientDelegationScene(cmdStr, G[stepsKey], badge, { titlePrefix, promptDir });
     saveOptimizedGif(frames, path.join(ASSETS_DIR, outName));
   }
+
+  const generatedWebps = [
+    'assets/demo.webp',
+    'assets/testing.webp',
+    ...clients.map(([, , , , , outName]) => path.join('assets', outName.replace(/\.gif$/, '.webp')))
+  ];
+  recordRenderedAssets(generatedWebps, {
+    generator: 'scripts/generate_real_demo_gifs.ts',
+    version: String(pkgVersion),
+    rootDir: ROOT_DIR
+  });
 
   console.log('\n✨ ALL 100% REAL DEMO & TEST COVERAGE GIFS GENERATED SUCCESSFULLY!');
 }

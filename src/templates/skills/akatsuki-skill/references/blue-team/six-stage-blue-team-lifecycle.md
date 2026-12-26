@@ -169,7 +169,7 @@ Re-investigate independently with fresh evidence collected strictly after the op
 
 **Inputs**: State 3 operator attestations with UTC apply timestamps, fresh read-only repo state, newly exported post-change operator telemetry, and baseline Stage 1 hashes (`EVD-*`).
 
-**Fresh-evidence invariant**: Never assume a prepared patch landed or worked. Any log or scan older than the operator's UTC apply time fails verification immediately and cannot promote a change to State 4.
+**Fresh-evidence invariant**: Never assume a prepared patch landed or worked. Any log or scan older than the operator's UTC apply time cannot promote a change to State 4. When structured `remediation_records` (`REM-*` and `PEVD-*`) are supplied to `runBlueTeamWorkflow` or `runAkatsukiFinalGate`, the runtime gate (`post_forensic_gate.ts`) rejects stale timestamps and identical digests automatically. When reviewing raw local exports outside structured records, the operator and reviewer must verify UTC timestamps and SHA-256 digests manually before signing off.
 
 ### Seven Mandatory Verification Checks
 
@@ -185,7 +185,7 @@ Hash newly collected artifacts (`PEVD-001` onward, SHA-256 + UTC) and verify all
 
 **Outputs**: Post-Forensic Evidence Index (`PEVD-*` with fresh SHA-256 digests) plus Verification Matrix scoring each `REM-*` as State 4 (`Independently Verified`), `Partially Verified`, `Still Vulnerable`, or `Unverified (Coverage Gap)`.
 
-**Fail-closed stop**: Mark any item **Unverified** if fresh post-change evidence is absent, stale, or contradicted by inspected state.
+**Fail-closed stop**: Mark any finding **Unverified** when fresh post-change proof is absent. Whenever `post_forensic_gate.ts` validates structured `remediation_records` or `audit` teams inspect raw local exports ahead of Gate 2, stale scans predating `appliedAtUtc` and contradicted state always block closure.
 
 ## 8. Stage 6: Post-Reporting
 

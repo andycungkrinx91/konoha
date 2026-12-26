@@ -125,7 +125,7 @@
    "assets/konoha-test.png": {
     "title": "konoha test — verify mcp server & test suites",
     "cmd": "konoha test",
-    "badge": "440+ TEST SUITES PASSING",
+    "badge": "423 CORE SUITES PASSING",
     "lines": [
      "[green]🧪 Konoha Verification & Full Test Suite Runner[/green]",
      "[muted]========================================================================[/muted]",
@@ -138,7 +138,7 @@
      "  [green]✓[/green] Documentation Currency (Markdown): [green]PASS[/green] (100% in sync with code)",
      "  [green]✓[/green] Canonical Draw.io XML Parity      : [green]PASS[/green] (Valid cells & orthogonal edges)",
      "",
-     "[bold]Test Runner Summary:[/bold] [green]440 passed, 0 failed (100% success rate)[/green]",
+     "[bold]Test Runner Summary:[/bold] [green]423 passed, 0 failed across 440 suites (100% OK)[/green]",
      "┌────────────────────────────────────────────────────────────┐",
      "│   [green]KAGE REVIEWER CONFIDENCE GATE: DELIVERY APPROVED (100%)[/green]  │",
      "└────────────────────────────────────────────────────────────┘"
@@ -172,18 +172,18 @@
    "assets/konoha-version.png": {
     "title": "konoha version — check version & git updates",
     "cmd": "konoha version",
-    "badge": "RELEASE v2.2.42",
+    "badge": "RELEASE v2.2.43",
     "lines": [
      "[green]✨ Konoha Version Inspector[/green]",
      "[muted]========================================================================[/muted]",
-     "  • [bold]Installed Version[/bold]   : [cyan]v2.2.42 (cross-client unified)[/cyan]",
+     "  • [bold]Installed Version[/bold]   : [cyan]v2.2.43 (cross-client unified)[/cyan]",
      "  • [bold]Git Commit[/bold]          : [purple]master@9f8c12a[/purple] (clean tree)",
      "  • [bold]Node.js Engine[/bold]      : [green]v24+ (pnpm supported)[/green]",
      "  • [bold]Runtime Mode[/bold]        : [green]Pure Node.js (Single-Runtime)[/green]",
-     "  • [bold]Release Date[/bold]        : [amber]2026-12-10[/amber]",
+     "  • [bold]Release Date[/bold]        : [amber]2026-12-26[/amber]",
      "",
      "  › Checking for latest release from npm registry (konoha-mcp)...",
-     "  [green]✓ You are running the latest version of Konoha (2.2.42).[/green]",
+     "  [green]✓ You are running the latest version of Konoha (2.2.43).[/green]",
      "",
      "[muted]To upgrade globally when a newer release ships, run: konoha upgrade --yes[/muted]"
     ]
@@ -195,9 +195,9 @@
     "lines": [
      "[green]🔄 Konoha Self-Upgrader[/green]",
      "[muted]========================================================================[/muted]",
-     "  › Resolving target version v2.2.42 from npm registry...",
+     "  › Resolving target version v2.2.43 from npm registry...",
      "  › Updating via owning package manager in neutral tmpdir...",
-     "    [cyan]npm install -g konoha-mcp@2.2.42[/cyan]",
+     "    [cyan]npm install -g konoha-mcp@2.2.43[/cyan]",
      "",
      "  › Re-syncing SQLite FTS5 database schemas...",
      "  › Refreshing 8-client MCP configurations & RTK rules...",
@@ -210,7 +210,7 @@
      "    [green]✓ Pi (pi.dev) updated[/green]",
      "    [green]✓ OMP Agent updated[/green]",
      "",
-     "[green]✨ Konoha successfully upgraded to v2.2.42! All clients re-synced.[/green]"
+     "[green]✨ Konoha successfully upgraded to v2.2.43! All clients re-synced.[/green]"
     ]
    },
    "assets/konoha-savings.png": {
@@ -1084,7 +1084,7 @@
      "dist/bin/cli.js",
      "version"
     ],
-    "RELEASE v2.2.42"
+    "RELEASE v2.2.43"
    ],
    [
     "assets/konoha-upgrade.png",
@@ -1187,7 +1187,7 @@
      "test",
      "--help"
     ],
-    "8. 440 TEST SUITES PASSING"
+    "8. 423 CORE SUITES PASSING"
    ]
   ],
   "gif_frames": [],
@@ -1708,7 +1708,7 @@
   "agy_steps": [
    [
     [
-     "Bash(rtk node bin/cli.js test)",
+     "Bash(rtk node dist/bin/cli.js test)",
      "  ⎿  <output +19 lines>",
      "              ⚡ File Info: OK",
      "              ⚡ Token Efficient Grep: OK",
@@ -1718,7 +1718,7 @@
      "            🧪 Running Pure Node.js Feature Tests (Full QA & Deep Debugging)",
      "            ══════════════════════════════════════════════════════════════",
      "",
-     "              ⚡ All 440 test suites passed! 🎉 (ctrl+o to collapse)",
+     "              ⚡ All 423 core test suites passed! 🎉 (ctrl+o to collapse)",
      ""
     ],
     1700
@@ -1761,9 +1761,9 @@
      "",
      "Prompt: Run test suite and delegate security review to kage",
      "",
-     "⚡ Tool Call: Bash(rtk node bin/cli.js test)",
+     "⚡ Tool Call: Bash(rtk node dist/bin/cli.js test)",
      "  ⎿  ✓ MCP Protocol QA: OK",
-     "  ⎿  ✓ Pure Node.js Test Suites: 440 passed (100% OK)",
+     "  ⎿  ✓ Pure Node.js Test Suites: 423 passed / 440 discovered (100% OK)",
      ""
     ],
     1800
@@ -1813,7 +1813,7 @@
    ],
    [
     [
-     "● konoha/read_file_range({\"path\": \"tests/test_ide_directory_guard.js\", \"start_line\": 1, \"end_line\": 30})",
+     "● konoha/read_file_range({\"path\": \"tests/test_ide_directory_guard.ts\", \"start_line\": 1, \"end_line\": 30})",
      "  ⎿  ✓ IDE installation directories strictly forbidden",
      "",
      "  [◎ kage] active. Calling konoha.find_skill('kage-skill')",
@@ -1842,8 +1842,8 @@
      "│  ● konoha:kage task=\"Verify codebase\"                       │",
      "│    → [◎ kage] Review completed: Confidence 100% (PASSED)   │",
      "│                                                             │",
-     "│  ● konoha:read_file_range path=\"tests/run_all.js\"           │",
-     "│    → 440 test suites passing cleanly (0 failed)             │",
+     "│  ● konoha:read_file_range path=\"tests/run_all.ts\"           │",
+     "│    → 423 core suites passing cleanly (0 failed)             │",
      "│                                                             │",
      "│  [◎ kage] active. Calling konoha.find_skill('kage-skill')   │",
      "│  Verification complete. All gates approved.                 │",
@@ -1871,7 +1871,7 @@
      "│  ● konoha__kage({ task: \"Audit architecture & test suite\" })               │",
      "│    [◎ kage] Architectural review complete. Confidence: 100%.               │",
      "│                                                                            │",
-     "│  ● konoha__read_file_range({ path: \"tests/test_docs_currency.js\" })        │",
+     "│  ● konoha__read_file_range({ path: \"tests/test_scope_doc_sync.ts\" })       │",
      "│    ✓ All documentation is consistent with source code                      │",
      "│                                                                            │",
      "│  [◎ kage] active. Calling konoha.find_skill('kage-skill')                  │",
@@ -1930,7 +1930,7 @@
      "  ⎿  [◎ kage] Confidence score: 100% (APPROVED)",
      "",
      "● konoha/read_file_head(path=\"package.json\", max_lines=20)",
-     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.42)",
+     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.43)",
      "",
      "  [◎ kage] active. Calling konoha.find_skill('kage-skill')",
      "  Kage Reviewer Confidence Gate Report: PASSED (100% confidence)"
@@ -1959,7 +1959,7 @@
      "  ⎿  [◎ kage] Confidence score: 100% (APPROVED)",
      "",
      "● konoha/read_file_head(path=\"package.json\", max_lines=20)",
-     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.42)",
+     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.43)",
      "",
      "  [◎ kage & @advisor] active. Final Review Gate: PASSED (100% confidence)",
      "  Kage Reviewer Confidence Gate Report: PASSED (100% confidence)"
@@ -2001,7 +2001,7 @@
     "http://127.0.0.1:1404/",
     "01_home.png",
     "http://127.0.0.1:1404/ • Village Overview",
-    "KONOHA WEB • v2.2.42",
+    "KONOHA WEB • v2.2.43",
     2200
    ],
    [
@@ -2120,7 +2120,7 @@
     "http://127.0.0.1:1404/docs",
     "18_docs.png",
     "http://127.0.0.1:1404/docs • Documentation Viewer",
-    "v2.2.42 · ARCHITECTURE · API · CLI",
+    "v2.2.43 · ARCHITECTURE · API · CLI",
     2200
    ]
   ],

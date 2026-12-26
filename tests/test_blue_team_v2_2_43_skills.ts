@@ -9,53 +9,46 @@
 
 'use strict';
 
-import type { EphemeralKeyInfoLike, TlsKeyExchangeClassification } from '@konoha/kernel';
+interface EphemeralKeyInfoLike { type?: string; name?: string; size?: number; }
+interface TlsKeyExchangeClassification {
+  classification: 'hybrid_pq' | 'classical_fallback' | 'unknown';
+  isPostQuantumProtected: boolean;
+  group: string | null;
+  keyType: string | null;
+}
 
-const assert = require('node:assert/strict') as typeof import('node:assert/strict');
+const assert: typeof import('node:assert/strict') = require('node:assert/strict');
 const fs = require('node:fs') as typeof import('node:fs');
 const path = require('node:path') as typeof import('node:path');
 const { describe, it } = require('node:test') as typeof import('node:test');
 
 interface DocsAiReport {
-  score: number;
-  label: string;
-  zerogpt_risk_score: number;
-  watermark_detected: boolean;
-  findings: Array<{ rule: string; message?: string }>;
-  error?: string;
+  score: number; label: string; zerogpt_risk_score: number; watermark_detected: boolean;
+  findings: Array<{ rule: string; message?: string }>; error?: string;
 }
-
-interface DocsAiModule {
-  detectDocsAi(filePath: string): DocsAiReport;
-}
-
+interface DocsAiModule { detectDocsAi(filePath: string): DocsAiReport; }
 interface KernelTlsModule {
-  classifyTlsKeyExchange(
-    ephemeralKeyInfo: EphemeralKeyInfoLike | Record<string, never> | null | undefined
-  ): TlsKeyExchangeClassification;
+  classifyTlsKeyExchange(ephemeralKeyInfo: EphemeralKeyInfoLike | Record<string, never> | null | undefined): TlsKeyExchangeClassification;
 }
-
 interface UpstreamManifestEntry {
-  id: string;
-  repo: string;
-  pinned_sha: string;
-  adoption_mode: string;
-  license: string;
-  target_paths: string[];
+  id: string; repo: string; pinned_sha: string; adoption_mode: string; license: string; target_paths: string[];
 }
-
 interface ProjectDossierSpec {
-  readonly manifestId: string;
-  readonly repo: string;
-  readonly slug: string;
-  readonly file: string;
-  readonly pinnedSha: string;
-  readonly licenseToken: string;
-  readonly isCopyleft: boolean;
+  readonly manifestId: string; readonly repo: string; readonly slug: string; readonly file: string;
+  readonly pinnedSha: string; readonly licenseToken: string; readonly isCopyleft: boolean;
 }
 
 const { detectDocsAi } = require('../dist/src/workflow/kage-reviewer/docs_ai_detector.js') as DocsAiModule;
 const { classifyTlsKeyExchange } = require('@konoha/kernel') as KernelTlsModule;
+const {
+  advanceChangeState,
+  evaluateFindingClosure,
+  evaluateBlueTeamLifecycleGate
+} = require('../packages/domain/dist/workflow/akatsuki/post_forensic_gate.js') as PostForensicGateModule;
+const {
+  runBlueTeamWorkflow,
+  runAkatsukiFinalGate
+} = require('../dist/src/workflow/akatsuki/workflows.js') as AkatsukiWorkflowsRuntimeModule;
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const BLUE_TEAM_DIR = path.join(REPO_ROOT, 'src', 'templates', 'skills', 'akatsuki-skill', 'references', 'blue-team');
@@ -148,22 +141,15 @@ function assertSkillProseHygiene(filePath: string, slug: string, skillMd: string
   return content;
 }
 
-// Group B deterministic change lifecycle state-transition guard
+// Group B production runtime lifecycle guard (packages/domain/src/workflow/akatsuki/post_forensic_gate.ts)
 
 type ChangeLifecycleState = 'proposed' | 'prepared' | 'operator_applied' | 'independently_verified';
 
 interface ChangeRecord {
-  readonly remId: string;
-  readonly findingId: string;
-  readonly state: ChangeLifecycleState;
-  readonly preChangeSha256: string;
-  readonly preparedArtifactSha256?: string;
-  readonly operatorConfirmedBy?: string;
-  readonly appliedAtUtc?: string;
-  readonly targetEnvironment?: string;
-  readonly pevdId?: string;
-  readonly postForensicSha256?: string;
-  readonly postForensicCollectedAtUtc?: string;
+  readonly remId: string; readonly findingId: string; readonly state: ChangeLifecycleState;
+  readonly preChangeSha256: string; readonly preparedArtifactSha256?: string;
+  readonly operatorConfirmedBy?: string; readonly appliedAtUtc?: string; readonly targetEnvironment?: string;
+  readonly pevdId?: string; readonly postForensicSha256?: string; readonly postForensicCollectedAtUtc?: string;
 }
 
 type ChangeTransition =
@@ -171,42 +157,28 @@ type ChangeTransition =
   | { readonly targetState: 'operator_applied'; readonly operatorConfirmedBy: string; readonly appliedAtUtc: string; readonly targetEnvironment: string }
   | { readonly targetState: 'independently_verified'; readonly pevdId: string; readonly postForensicSha256: string; readonly collectedAtUtc: string };
 
-function advanceChangeState(record: ChangeRecord, transition: ChangeTransition): ChangeRecord {
-  if (transition.targetState === 'prepared') {
-    if (record.state !== 'proposed') throw new Error(`Invalid transition ${record.state} -> prepared`);
-    if (!transition.preparedArtifactSha256.trim()) throw new Error('Prepared state requires artifact SHA-256');
-    return { ...record, state: 'prepared', preparedArtifactSha256: transition.preparedArtifactSha256 };
-  }
-  if (transition.targetState === 'operator_applied') {
-    if (record.state !== 'prepared') throw new Error(`Invalid transition ${record.state} -> operator_applied`);
-    if (!transition.operatorConfirmedBy.trim() || !transition.targetEnvironment.trim() || Number.isNaN(Date.parse(transition.appliedAtUtc))) {
-      throw new Error('Operator-applied state requires human operator, environment, and valid UTC timestamp');
-    }
-    return { ...record, state: 'operator_applied', operatorConfirmedBy: transition.operatorConfirmedBy, appliedAtUtc: transition.appliedAtUtc, targetEnvironment: transition.targetEnvironment };
-  }
-  if (record.state !== 'operator_applied') {
-    throw new Error(`Invalid transition ${record.state} -> independently_verified: operator confirmation is mandatory`);
-  }
-  if (!transition.pevdId.startsWith('PEVD-')) throw new Error('Independent verification requires a PEVD-* ID');
-  if (!transition.postForensicSha256.trim() || transition.postForensicSha256 === record.preChangeSha256) {
-    throw new Error('Post-forensic evidence hash must differ from Stage 1 pre-change hash');
-  }
-  const appliedMs = Date.parse(record.appliedAtUtc ?? '');
-  const collectedMs = Date.parse(transition.collectedAtUtc);
-  if (Number.isNaN(collectedMs) || collectedMs <= appliedMs) {
-    throw new Error('Post-Forensic timestamp must be strictly after operator apply timestamp');
-  }
-  return { ...record, state: 'independently_verified', pevdId: transition.pevdId, postForensicSha256: transition.postForensicSha256, postForensicCollectedAtUtc: transition.collectedAtUtc };
+interface PostForensicGateModule {
+  advanceChangeState(record: ChangeRecord, transition: ChangeTransition): ChangeRecord;
+  evaluateFindingClosure(record: ChangeRecord): { readonly canClose: boolean; readonly reason: string };
+  evaluateBlueTeamLifecycleGate(
+    records: readonly ChangeRecord[] | null | undefined, options?: { requireRecords?: boolean }
+  ): {
+    readonly enforced: boolean; readonly passed: boolean; readonly checked_records: number;
+    readonly violations: Array<{ remId: string; findingId: string; state: string; reason: string }>;
+    readonly reason: string;
+  };
 }
 
-function evaluateFindingClosure(record: ChangeRecord): { readonly canClose: boolean; readonly reason: string } {
-  if (record.state !== 'independently_verified') {
-    return { canClose: false, reason: `Cannot close ${record.findingId} from "${record.state}"; fresh Post-Forensic verification is required` };
-  }
-  if (!record.postForensicSha256 || record.postForensicSha256 === record.preChangeSha256) {
-    return { canClose: false, reason: `Cannot close ${record.findingId} without distinct post-change SHA-256 proof` };
-  }
-  return { canClose: true, reason: `${record.findingId} verified via ${record.pevdId ?? 'PEVD'}` };
+interface AkatsukiWorkflowsRuntimeModule {
+  runBlueTeamWorkflow(params?: Record<string, unknown>, options?: Record<string, unknown>): {
+    gate_decision: string; critical_count: number;
+    findings: Array<{ id: string; severity: string; description?: string }>;
+    post_forensic_verification?: { enforced: boolean; passed: boolean; checked_records: number };
+  };
+  runAkatsukiFinalGate(projectPath: string, status?: Record<string, unknown>, options?: Record<string, unknown>): {
+    gate: string; decision: string; passed: boolean; critical_count: number; reason: string;
+    post_forensic_verification?: { enforced: boolean; passed: boolean; checked_records: number };
+  };
 }
 
 // Group D deterministic PQC assessment classifier and migration guardrails
@@ -465,6 +437,52 @@ describe('Group B: Six-Stage Blue-Team Lifecycle & Strictly Manual Heal Invarian
     const verified = advanceChangeState(applied, { targetState: 'independently_verified', pevdId: 'PEVD-001', postForensicSha256: freshHash, collectedAtUtc: '2026-12-26T12:15:00Z' });
     assert.strictEqual(verified.state, 'independently_verified');
     assert.strictEqual(evaluateFindingClosure(verified).canClose, true);
+  });
+
+  it('production runBlueTeamWorkflow and runAkatsukiFinalGate reject stale PEVD timestamps and bypassed transitions fail-closed', () => {
+    const preHash = '1111222233334444555566667777888899990000aaaabbbbccccddddeeeeffff';
+    const postHash = 'ffffeeeeddddccccbbbbaaaa0000999988887777666655554444333322221111';
+    const staleRecord: ChangeRecord = {
+      remId: 'REM-901', findingId: 'FND-901', state: 'independently_verified', preChangeSha256: preHash,
+      preparedArtifactSha256: 'prep-sha256-901', operatorConfirmedBy: 'alice.secops',
+      appliedAtUtc: '2026-12-26T12:00:00Z', targetEnvironment: 'prod-edge',
+      pevdId: 'PEVD-901', postForensicSha256: postHash, postForensicCollectedAtUtc: '2026-12-26T11:59:00Z'
+    };
+
+    const gateCheck = evaluateBlueTeamLifecycleGate([staleRecord]);
+    assert.strictEqual(gateCheck.enforced, true);
+    assert.strictEqual(gateCheck.passed, false);
+    assert.strictEqual(gateCheck.violations.length, 1);
+
+    const blueBlocked = runBlueTeamWorkflow({ scope: 'local-repository', remediation_records: [staleRecord] });
+    assert.strictEqual(blueBlocked.gate_decision, 'blocked');
+    assert.ok(blueBlocked.critical_count >= 1);
+    assert.strictEqual(blueBlocked.post_forensic_verification?.passed, false);
+
+    const forgedFinalGate = runAkatsukiFinalGate(REPO_ROOT, {
+      changed_files: ['src/auth.ts'],
+      akatsuki_review: { gate_decision: 'passed', critical_count: 0, high_count: 0, findings: [], remediation_records: [staleRecord] }
+    });
+    assert.strictEqual(forgedFinalGate.passed, false);
+    assert.strictEqual(forgedFinalGate.decision, 'blocked');
+    assert.ok(forgedFinalGate.critical_count >= 1);
+
+    const validRecord = advanceChangeState(
+      advanceChangeState(
+        advanceChangeState(
+          { remId: 'REM-902', findingId: 'FND-902', state: 'proposed', preChangeSha256: preHash },
+          { targetState: 'prepared', preparedArtifactSha256: 'prep-sha256-902' }
+        ),
+        { targetState: 'operator_applied', operatorConfirmedBy: 'bob.infra', appliedAtUtc: '2026-12-26T12:00:00Z', targetEnvironment: 'staging-api' }
+      ),
+      { targetState: 'independently_verified', pevdId: 'PEVD-902', postForensicSha256: postHash, collectedAtUtc: '2026-12-26T12:05:00Z' }
+    );
+    const validGate = runAkatsukiFinalGate(REPO_ROOT, {
+      changed_files: ['src/auth.ts'],
+      akatsuki_review: { gate_decision: 'passed', critical_count: 0, high_count: 0, findings: [], remediation_records: [validRecord] }
+    });
+    assert.strictEqual(validGate.passed, true);
+    assert.strictEqual(validGate.decision, 'passed');
   });
 });
 

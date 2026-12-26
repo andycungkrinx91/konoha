@@ -389,7 +389,7 @@ function runCheck() {
 
   const renderedManifestPath = path.join(ROOT_DIR, MANIFEST_REL_PATH);
   if (fs.existsSync(renderedManifestPath) || ROOT_DIR === path.resolve(__dirname, '..')) {
-    const assetCheck = verifyRenderedAssetsManifest(currentVersion, { rootDir: ROOT_DIR, minAssets: 22 });
+    const assetCheck = verifyRenderedAssetsManifest(currentVersion, { rootDir: ROOT_DIR, minAssets: 35 });
     if (!assetCheck.ok) {
       console.error('\nRendered version-bearing assets check FAILED:');
       for (const err of assetCheck.errors) {
@@ -480,16 +480,41 @@ function runBump(newVersion) {
     process.exit(1);
   }
 
-  // Regenerate version-bearing assets and update scripts/lib/rendered_assets_manifest.json
-  // unless --skip-assets is passed (reserved for isolated temp-dir unit tests).
+  const benchTasks: Array<[string, string[]]> = [
+    ['scripts/bench_goals.ts', ['--run']],
+    ['scripts/generate_benchmark.ts', []]
+  ];
+  for (const [benchScript, args] of benchTasks) {
+    const benchRes = spawnSync(process.execPath, [path.join(ROOT_DIR, benchScript), ...args], { cwd: ROOT_DIR, stdio: 'inherit' });
+    if (benchRes.status !== 0) {
+      console.error(`\n✗ Benchmark refresh failed: ${benchScript} (exit ${benchRes.status})`);
+      process.exit(1);
+    }
+  }
+
+  // Regenerate built runtime + version-bearing assets and update
+  // scripts/lib/rendered_assets_manifest.json unless --skip-assets is passed.
   if (!process.argv.includes('--skip-assets')) {
-    for (const generator of [
-      'scripts/generate_drawio_flow_webp.ts',
-      'scripts/generate_tokubetsu_flow_webp.ts',
-      'scripts/generate_all_command_screenshots.ts'
-    ]) {
+    for (const buildScript of ['build:ts', 'build:web']) {
+      console.log(`\n▶ Running pnpm ${buildScript} before regenerating assets...`);
+      const buildRes = spawnSync('pnpm', [buildScript], { cwd: ROOT_DIR, stdio: 'inherit', shell: process.platform === 'win32' });
+      if (buildRes.status !== 0) {
+        console.error(`\n✗ Build step failed before asset regeneration: pnpm ${buildScript} (exit ${buildRes.status})`);
+        process.exit(1);
+      }
+    }
+
+    const generators: Array<[string, string[]]> = [
+      ['scripts/generate_drawio_flow_webp.ts', []],
+      ['scripts/generate_tokubetsu_flow_webp.ts', []],
+      ['scripts/generate_all_command_screenshots.ts', []],
+      ['scripts/generate_real_demo_gifs.ts', []],
+      ['scripts/generate_skill_embed_demo.ts', []],
+      ['scripts/generate_web_demo_gif.ts', ['--isolated']]
+    ];
+    for (const [generator, args] of generators) {
       console.log(`\n▶ Regenerating assets via ${generator}...`);
-      const genRes = spawnSync(process.execPath, [path.join(ROOT_DIR, generator)], { cwd: ROOT_DIR, stdio: 'inherit' });
+      const genRes = spawnSync(process.execPath, [path.join(ROOT_DIR, generator), ...args], { cwd: ROOT_DIR, stdio: 'inherit' });
       if (genRes.status !== 0) {
         console.error(`\n✗ Asset regeneration failed: ${generator} (exit ${genRes.status})`);
         process.exit(1);
@@ -498,7 +523,6 @@ function runBump(newVersion) {
   }
 
   console.log(`\n✨ Successfully bumped all ${manifest.length} files to v${newVersion}.`);
-  console.log('ℹ Note: if CLI/Web UI demo frames changed, also re-run `node scripts/generate_real_demo_gifs.ts` / `node scripts/generate_web_demo_gif.ts` and `node scripts/convert_all_gifs_to_webp.ts`.');
   console.log('ℹ Next required step before release: run `node scripts/check_upstream_skills.ts --fetch`, review upstream skill updates safely, update `scripts/upstream_skills_manifest.json` (`reviewed_for_version`), and run `pnpm sync:skills`.');
   console.log(`ℹ Required compliance report: generate \`docs/SecurityCompliance/security_compliance_report_${newVersion}_YYYY-MM-DD.md\`, index it in \`docs/README.md\`, verify \`HUMAN_WRITTEN\` via \`docs_ai_detector\`, and pass \`node scripts/bump_version.ts --check\`.`);
 }

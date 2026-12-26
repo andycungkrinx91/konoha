@@ -111,7 +111,7 @@ assert.ok(
 );
 
 const { MANIFEST_REL_PATH, recordRenderedAssets, verifyRenderedAssetsManifest } = require('../scripts/lib/rendered_assets_manifest.ts');
-const assetCheck = verifyRenderedAssetsManifest(currentVersion, { rootDir: ROOT_DIR, minAssets: 22 });
+const assetCheck = verifyRenderedAssetsManifest(currentVersion, { rootDir: ROOT_DIR, minAssets: 35 });
 assert.strictEqual(
   assetCheck.ok,
   true,

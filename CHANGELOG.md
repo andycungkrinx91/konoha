@@ -1,3 +1,28 @@
+## [2.2.43] - 2026-12-26
+
+### Security
+
+- **Deep source-led Blue-Team dossiers and six-stage operational lifecycle (Fixes #93) (`src/templates/skills/akatsuki-skill/SKILL.md`, `src/templates/skills/akatsuki-skill/references/blue-team/strix-defense.md`, `artex-defense.md`, `shannon-defense.md`, `pentestgpt-defense.md`, `pentagi-defense.md`, `autonomous-pentester-defense.md`, `six-stage-blue-team-lifecycle.md`, `scripts/upstream_skills_manifest.json`, `tests/test_blue_team_v2_2_43_skills.ts`)**:
+  - Audited all five autonomous pentesting research subjects at their live 2026-12-26 HEAD SHAs (`usestrix/strix@1435efc`, `BaaRai/ARTEX@389ee96`, `KeygraphHQ/shannon@3bee258`, `GreyDGL/PentestGPT@d317483`, and `vxcontrol/pentagi@bfe9bf1`) strictly as `reference-only` subjects without copying upstream code, prompts, or text, keeping copyleft repositories (`ARTEX` and `Shannon`) unbundled and unadapted.
+  - Upgraded `autonomous-pentester-defense.md` with cross-project comparisons, five-bucket epistemic separation, attribution limits, and a verified Konoha MCP tool capability matrix tied directly to `src/mcp_tool_manifest.json`.
+  - Added `six-stage-blue-team-lifecycle.md` enforcing one ordered path (`Forensic -> Reporting -> Plan -> Heal -> Post-Forensic -> Post-Reporting`) with SHA-256 evidence provenance, strictly operator-led manual Heal, zero autonomous production mutation, and fail-closed state-transition checks across four change states.
+
+- **Post-Quantum Cryptography readiness skill for user-managed infrastructure (Fixes #94) (`src/templates/skills/akatsuki-skill/references/blue-team/pqc-infrastructure-readiness.md`, `src/templates/skills/akatsuki-skill/SKILL.md`, `tests/test_blue_team_v2_2_43_skills.ts`)**:
+  - Authored `pqc-infrastructure-readiness.md` for read-only Blue-Team assessment of user-owned or authorized infrastructure across eight discovery layers (TLS/network, SSH, VPN, PKI/certificates, application/API crypto, databases/message brokers, code signing/artifacts, and storage/backups/KMS) with a strict zero-secret collection boundary.
+  - Defined seven evidence-backed classification states, fourteen mandatory inventory fields, HNDL prioritization across four distinct risk domains, compatibility-aware FIPS 203/204/205 migration planning, and an explicit boundary separating user infrastructure audits (Issue #94) from Konoha's own platform controls (Issue #90).
+  - Added deterministic regression tests and six scenario fixtures in `tests/test_blue_team_v2_2_43_skills.ts` covering hybrid negotiation, classical fallback, legacy peer protection, external edge TLS termination, missing evidence handling, and mixed-fleet triage.
+
+### Documentation
+
+- **ASD-STE100 plain-language, user-first documentation overhaul (Fixes #95) (`README.md`, `docs/README.md`, `docs/MANUAL.md`, `docs/MANUAL.pdf`, `docs/SETUP-CLI.md`, `docs/SETUP-MCP-CLIENTS.md`, `docs/SECURITY.md`, `docs/ARCHITECTURE.md`, `docs/TROUBLESHOOTING.md`)**:
+  - Rewrote core user documentation in plain, active ASD-STE100 prose so new operators reach working setups faster with clearer command order and concrete troubleshooting steps.
+  - Reorganized `docs/README.md` into a four-stage reading progression and rebuilt `docs/MANUAL.pdf` from the updated `docs/MANUAL.md`.
+
+### Changed
+
+- **Version bump (`2.2.42` -> `2.2.43`) and release asset synchronization (`scripts/upstream_skills_manifest.json`, `docs/SecurityCompliance/security_compliance_report_2.2.43_2026-12-26.md`, `docs/README.md`, `assets/*.webp`, `docs/architecture/*.drawio`, `.agents/dev-skills/konoha-maintenance/`)**:
+  - Bumped all managed version targets, Draw.io diagrams, rendered WebP assets, `scripts/upstream_skills_manifest.json` (`16` entries reviewed for `2.2.43`), and `.agents/dev-skills/konoha-maintenance/` parity to `v2.2.43`, and added the `v2.2.43` release security compliance report.
+
 ## [2.2.42] - 2026-12-24
 
 ### Security
