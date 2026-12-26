@@ -22,6 +22,7 @@ const {
   buildSceneFrames,
   saveOptimizedGif,
 } = require('./generate_real_demo_gifs.ts');
+const { recordRenderedAssets } = require('./lib/rendered_assets_manifest.ts');
 
 async function main() {
   console.log('=========================================================================');
@@ -99,6 +100,12 @@ async function main() {
 
     const targetPathSkills = path.join(ASSETS_DIR, 'demo-skills.gif');
     saveOptimizedGif(allFrames, targetPathSkills);
+
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+    recordRenderedAssets(
+      ['assets/demo-skill-embed.webp', 'assets/demo-skills.webp'],
+      { generator: 'scripts/generate_skill_embed_demo.ts', version: String(pkg.version), rootDir: ROOT_DIR }
+    );
 
     console.log('\n✓ Real skill creation & embedding demo GIF generated successfully!');
   } finally {

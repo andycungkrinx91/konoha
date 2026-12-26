@@ -1,5 +1,33 @@
+# Konoha MCP Client Setup Guide
 
-Konoha registers **konoha** and **aislop** for every supported client detected during `konoha init`. Code intelligence runs in-process inside the `konoha` server (Tree-sitter WASM AST + SQLite FTS5 + IBM Granite/MiniLM hybrid vector + optional stdio LSP), so there is no third MCP server to register. Missing optional clients are skipped without failing installation. Custom user-modified deployment targets are protected via `.konoha-backup.<ts>` and `.konoha-proposed` conflict parking instead of silent overwrites. For Pi, native subagent spawning requires the `pi-subagents` extension (otherwise native spawn fails closed with `UNSUPPORTED_NATIVE_SPAWN` and uses `konoha run-agent`).
+## Quick Orientation
+
+- **Who this guide is for:** Anyone connecting Konoha to an AI coding tool (Antigravity, Cursor, Claude Code, OpenCode, Command Code, OpenAI Codex, Pi, or OMP).
+- **Prerequisites:** Node.js `>= 24.0.0`, the `konoha` CLI installed (or run via `npm exec`), and at least one supported coding client installed on Linux, macOS, or Windows (PowerShell or WSL2).
+- **What setup changes on disk:** Writes compiled runtime files to `~/.konoha/dist/src/`, saves SHA-256-verified backups of existing client configs under `~/.konoha/backups/configs/` (`0600` permissions), merges `konoha` and `aislop` MCP entries into detected global configs, and parks conflicts as `.konoha-proposed` files instead of overwriting your custom files.
+- **Expected result:** `konoha status` lists your connected clients, and running `/mcp` (or your client's MCP list command) shows both `konoha` and `aislop`.
+
+### Copy-Paste Quick Start
+
+```bash
+# 1. Wire all detected coding clients (skips missing clients safely)
+konoha init --client=all
+
+# 2. Check installed clients, skills, and MCP wiring
+konoha status
+konoha doctor --yes
+```
+
+**Where to go next:**
+- Install the CLI or configure `agy` in [SETUP-CLI.md](SETUP-CLI.md).
+- Follow editor-specific guides in [SETUP-IDE.md](SETUP-IDE.md) and [SETUP-CURSOR.md](SETUP-CURSOR.md).
+- Manage Konoha from a browser in [SETUP-WEB-UI.md](SETUP-WEB-UI.md), or fix setup errors in [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
+---
+
+## Supported Clients Overview
+
+`konoha init` registers two MCP servers, **konoha** and **aislop**, for every supported client it detects. Code intelligence runs inside the `konoha` server (Tree-sitter WASM AST, SQLite FTS5, Granite/MiniLM hybrid vector search, and optional stdio LSP), so setup registers no third server. Setup skips missing optional clients without error. Custom user-modified files stay protected through `.konoha-backup.<ts>` and `.konoha-proposed` conflict parking. On Pi, native subagent spawning needs the `pi-subagents` extension; without it, native spawn fails closed with `UNSUPPORTED_NATIVE_SPAWN` and falls back to `konoha run-agent`.
 
 | Client | Auto-setup with `konoha init` | Runtime config |
 |--------|------------------------------|----------------|
@@ -14,7 +42,7 @@ Konoha registers **konoha** and **aislop** for every supported client detected d
 
 ### RTK (Rust Token Killer) Auto-Deployment
 
-When the `rtk` binary is available on PATH, Konoha also deploys RTK rule files to each client:
+When `rtk` is on `PATH`, Konoha deploys an RTK rule file to each detected client:
 
 | Client | RTK Rule Location |
 |--------|-------------------|
@@ -27,9 +55,9 @@ When the `rtk` binary is available on PATH, Konoha also deploys RTK rule files t
 | **Pi (pi.dev)** | `~/.pi/agent/extensions/rtk.ts` (official RTK TypeScript extension) |
 | **OMP** | `~/.omp/agent/AGENTS.md` (contract deployed with RTK mandate) |
 
-RTK is **installed automatically** by `konoha init` when missing, fetched from the official [rtk-ai/rtk](https://github.com/rtk-ai/rtk) repository (cargo `--git`, the official `install.sh` script, or the prebuilt Windows release). The plain crates.io `rtk` crate is an unrelated project and is never used.
+If `rtk` is missing, `konoha init` installs it automatically from the official [rtk-ai/rtk](https://github.com/rtk-ai/rtk) repository (`cargo --git`, the official `install.sh` script, or the prebuilt Windows release). Konoha never uses the unrelated crates.io `rtk` crate.
 
-These rules instruct the agent to prefix all shell commands with `rtk` to minimize token consumption. If RTK cannot be installed (no network, no package manager), Konoha warns and continues without it. Check status with `konoha status`.
+These rules tell agents to prefix shell commands with `rtk` to cut command output tokens. If RTK cannot install offline, Konoha warns and continues. Run `konoha status` to check RTK state.
 
 > [!IMPORTANT]
 > **Cross-Platform Config Paths:**
@@ -38,8 +66,7 @@ These rules instruct the agent to prefix all shell commands with `rtk` to minimi
 > - `~/.claude.json` = All platforms
 > - `~/.codex/config.toml` = All platforms
 
-
-### 📦 Standard 3-Step Team Onboarding (ZIP / Clone / Manual)
+### Standard 3-Step Team Onboarding (ZIP / Clone / Manual)
 ```bash
 # 1. Extract and enter the directory
 unzip konoha.zip

@@ -2,7 +2,7 @@
   "name": "@konoha/domain",
   "version": "0.0.0",
   "private": true,
-  "description": "ADR-0001 domain bounded-context layer: typed descriptors and loaders for agents, skills, code_intel, workflow, and queue.",
+  "description": "ADR-0001 domain bounded context layer: typed descriptors and loaders for agents, skills, code_intel, workflow, and queue.",
   "license": "MIT",
   "types": "dist/index.d.ts",
   "main": "dist/index.js",
@@ -70,6 +70,10 @@
     "./migrate_helpers": {
       "types": "./dist/migrate_helpers.d.ts",
       "default": "./dist/migrate_helpers.js"
+    },
+    "./workflow/akatsuki/post_forensic_gate": {
+      "types": "./dist/workflow/akatsuki/post_forensic_gate.d.ts",
+      "default": "./dist/workflow/akatsuki/post_forensic_gate.js"
     },
     "./package.json": "./package.json"
   },

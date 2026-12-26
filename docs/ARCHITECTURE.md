@@ -1,5 +1,18 @@
 # ⚙️ How It Works: System Architecture & Multi-Archetype Engine
 
+## Architecture Overview (Plain Language)
+
+New to Konoha or looking for a quick mental model before the engineering deep dive? Follow how one task moves through the system:
+
+1. **You ask your AI coding tool to do work**: You type a request inside Antigravity, Cursor, Claude Code, Codex, OpenCode, Command Code, Pi, or OMP.
+2. **Konoha's local server handles the lookup**: The local stdio MCP server runs on your machine with no open network port. It searches `~/.konoha/konoha.db` and loads only the exact skills and code symbols needed for your request.
+3. **Read-only search and specialist workflows run**: The router (`sannin`) dispatches focused roles as needed: `genin` for read-only codebase exploration, `chunin` for research, `kage` for planning and review, `jonin`/`anbu`/`yamanaka` for implementation and media, `tokubetsu-jonin` for documentation, and `akatsuki` for security audits.
+4. **Human approval gates hold every major step**: Multi-step tasks pause at Gate 1 (`pending_plan_approval`) so you approve the plan before code edits start, and pause at Gate 2 (`pending_human_signoff`) after security and quality checks pass. Security remediation (`Heal`) stays strictly manual for a human operator.
+
+For a non-engineering overview, read [README.md](../README.md) first, open [MANUAL.md](MANUAL.md) for step-by-step setup and daily commands, or check [SECURITY.md](SECURITY.md) for trust boundaries and approval rules.
+
+The sections below provide the full engineering architecture, tool matrix, database internals, and LangGraph state machine.
+
 ## Architecture
 
 > **Canonical editable diagram:** [01 System Architecture](diagrams/konoha-architecture.drawio) · [Full Infrastructure View](diagrams/konoha-infrastructure-architecture.drawio) · [Complete Workflow Architecture](ALL-WORKFLOW-DIAGRAMS.md) · [Diagram manifest](diagrams/README.md).
@@ -179,7 +192,7 @@ Database access is implemented in `packages/kernel/src/db.ts`; `src/db.ts` is a 
    - `PRAGMA foreign_keys=ON;`
    - `PRAGMA busy_timeout=5000;` (5-second retry timeout to eliminate database locks)
    - `PRAGMA synchronous=NORMAL;`
-3. **Unified Schema DDL (`setupSchema`) & Linear Migration Engine**: Linear migration runner tracking SQLite `PRAGMA user_version = 12` (`56` raw / `40` declared tables) (version 2.2.42), ensuring atomic transactions, composite indices (`idx_sdlc_tasks_status_updated`, `idx_persona_memories_agent_proj`), and automated `PRAGMA integrity_check` verification. Canonical initialization containing every table and trigger across all subsystems (`skills`, `skills_fts` + sync triggers, `skill_chunks`, `tool_calls`, `active_sessions`, `agents`, `bridges`, `projects`, `sdlc_tasks`, `sdlc_contracts`, `persona_memories`, `persona_memories_fts`, `memory_audit_events`, `memory_relations`, `code_index_roots`, `code_files`, `code_symbols`, `code_refs`, `code_chunks`, `code_chunks_fts`, `code_edges`, `chunin_knowledge`, `chunin_knowledge_fts`, `vault_credentials`, `vault_policies`, `vault_audit`). Features dynamic FTS5 capability detection via `hasFts5Support`, idempotent self-healing `ensureCodeChunksFts` repair during `setupSchema` even when `user_version >= 8`, and automatic fallback to relational tables and SQL `LIKE` filtering on platforms where SQLite lacks FTS5.
+3. **Unified Schema DDL (`setupSchema`) & Linear Migration Engine**: Linear migration runner tracking SQLite `PRAGMA user_version = 12` (`56` raw / `40` declared tables) (version 2.2.43), ensuring atomic transactions, composite indices (`idx_sdlc_tasks_status_updated`, `idx_persona_memories_agent_proj`), and automated `PRAGMA integrity_check` verification. Canonical initialization containing every table and trigger across all subsystems (`skills`, `skills_fts` + sync triggers, `skill_chunks`, `tool_calls`, `active_sessions`, `agents`, `bridges`, `projects`, `sdlc_tasks`, `sdlc_contracts`, `persona_memories`, `persona_memories_fts`, `memory_audit_events`, `memory_relations`, `code_index_roots`, `code_files`, `code_symbols`, `code_refs`, `code_chunks`, `code_chunks_fts`, `code_edges`, `chunin_knowledge`, `chunin_knowledge_fts`, `vault_credentials`, `vault_policies`, `vault_audit`). Features dynamic FTS5 capability detection via `hasFts5Support`, idempotent self-healing `ensureCodeChunksFts` repair during `setupSchema` even when `user_version >= 8`, and automatic fallback to relational tables and SQL `LIKE` filtering on platforms where SQLite lacks FTS5.
 4. **Operational Maintenance & Recovery Routines**:
    - **Online Backup (`konoha db backup [path] [--to <bcp>] [--force]` / `konoha data backup [path]`)**: Performs zero-downtime, non-blocking SQLite snapshots via `VACUUM INTO` (`packages/kernel/src/db.ts`) and pairs `<backup>.vault_salt` / `<backup>.vault_key` sidecars in POSIX mode `0600` (`packages/kernel/src/vault_sidecars.ts`) so `konoha db restore` recovers secrets atomically. Default target is `~/.konoha/backups/konoha_backup_<timestamp>.db`.
    - **FTS5 Self-Healing Index Rebuild (`konoha data rebuild-fts`)**: Rebuilds all full-text search indexes (`skills_fts`, `persona_memories_fts`) from canonical tables via `rebuildAllFts()`.

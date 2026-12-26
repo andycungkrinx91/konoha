@@ -1,4 +1,22 @@
-# Konoha MCP Security Architecture & Ingress Controls (v2.2.42)
+# Konoha MCP Security Architecture & Ingress Controls (v2.2.43)
+
+## Security Summary for Operators
+
+Read this overview first to see what runs automatically and where you keep manual control.
+
+- **Automatic checks**: 1 MiB request cap, loopback-only Web UI (`127.0.0.1:1404`), Argon2id login, dangerous shell-pattern blocking, secret redaction, Skill Guardian scoring, and TLS 1.3 `X25519MLKEM768` preference on outbound Node.js 24+ calls.
+- **Explicit approval gates**: Multi-step work pauses at Gate 1 (`pending_plan_approval`) before edits begin and Gate 2 (`pending_human_signoff`) before closeout. Red-Mode lab checks require written Rules of Engagement (`authorized: true`) inside isolated `akatsuki-lab`; `KONOHA_ALLOW_UNSAFE_AUTONOMY=1` stays disabled by default.
+- **Never touched without you**: Raw private keys, passphrases, `.env*` secrets, production hosts, firewalls, databases, and live deploys stay off-limits. Remediation (`Heal`) is prepared locally for human review and manual execution only.
+
+| Topic | Section |
+|---|---|
+| Web login, loopback binding, and Telegram limits | [§2-§4 Web, local ingress, and Telegram](#2-web-authentication--http-ingress-hardening) |
+| Dangerous commands and human approval gates | [§5 Autonomous worker](#5-queue-worker--autonomous-task-execution), [§14 Guardrails & HITL](#14-guardrail-denial--human-in-the-loop-resolution-v2223-hardened-v2229) |
+| Supply-chain hardening and license posture | [§12 Supply chain](#12-supply-chain--dynamic-execution-hardening-v2223), [§12.6 Release-time audit](#126-release-time-dependency-audit) |
+| Encrypted credential storage and backup sidecars | [§15 Crypto Vault](#15-crypto-vault-per-install-salt--backup-sidecars-v2226), [§16 Zero-Leakage Vault](#16-zero-leakage-credential-vault-v2233) |
+| Post-quantum controls and Blue-Team assessments | [§17 Platform PQC](#17-post-quantum-cryptography-readiness-issue-90), [§18 Autonomous pentester defense](#18-deep-autonomous-pentester-defense--six-stage-blue-team-lifecycle-issue-93), [§19 Infrastructure PQC](#19-user-managed-infrastructure-pqc-readiness-assessment-issue-94) |
+
+---
 
 ## 1. Overview & Threat Model
 
@@ -424,6 +442,77 @@ Konoha targets pragmatic harvest-now-decrypt-later (HNDL) mitigation across exis
   1. Remote peer support is required for hybrid-PQ key exchange; servers advertising only classical curves fall back to `classical_fallback`.
   2. Public-web TLS server authentication continues to rely on classical X.509 certificate chains (RSA/ECDSA) until CA ecosystems deploy post-quantum certificates; hybrid key exchange specifically protects confidentiality against HNDL interception.
   3. Brokered external CLI binaries (`ssh`, `curl`, `kubectl`, `psql`, `mysql`, `gh`, `docker`) rely on host-installed cryptographic libraries.
-- **Related work**: Defensive autonomous-pentester readiness is tracked separately in GitHub Issue #91 and is outside the scope of this cryptographic readiness baseline.
+- **Related work**: Defensive autonomous-pentester readiness began in GitHub Issue #91 and expanded into five pinned Blue-Team dossiers plus the six-stage lifecycle in Section 18 (Issue #93). User-managed infrastructure PQC readiness assessment is documented separately in Section 19 (Issue #94).
+
+---
+
+## 18. Deep Autonomous Pentester Defense & Six-Stage Blue-Team Lifecycle (Issue #93)
+
+Under `src/templates/skills/akatsuki-skill/references/blue-team/`, Konoha ships read-only defensive dossiers built from static source audits finished on `2026-12-26`. All five upstream tools stay strictly reference-only. Zero upstream code, prompts, images, hooks, or exploit chains ship inside Konoha, isolating copyleft upstream repos completely.
+
+### 18.1 Pinned Five-Project Blue-Team Dossiers (2026-12-26 Audit)
+
+| Project | Pinned SHA (`main`) | Dossier (`konoha.get_skill`) | Audited Surfaces |
+|---|---|---|---|
+| **Strix** (`usestrix/strix`) | `1435efc` (`1435efc26a73d0fcf7f8f2e572c610980716d71d`) | `akatsuki-skill/blue-team/strix-defense` | Python/Go TUI tree, host `stdio` MCP exposure, default-on telemetry beacons, `.state/agents.db`, Caido fallback |
+| **ARTEX** (`BaaRai/ARTEX`) | `389ee96` (`389ee96bd42d27d3b9ce2ace51028809eb23c1e0`) | `akatsuki-skill/blue-team/artex-defense` | Go control plane, Landlock `artex-runner`, `ARTEX_NEVER_CIDRS`, wire WAF probes, `egress.jsonl`, `os.Root` spills |
+| **Shannon** (`KeygraphHQ/shannon`) | `3bee258` (`3bee258345c4cb22fab4f74dab96a68a84b04847`) | `akatsuki-skill/blue-team/shannon-defense` | Node 22 worker, Temporal workflows, stealth Chrome, `seccomp=unconfined`, `--exp-php2shell` |
+| **PentestGPT** (`GreyDGL/PentestGPT`) | `d317483` (`d3174834b526c8a94d1bf8517380cc3daa9a45bf`) | `akatsuki-skill/blue-team/pentestgpt-defense` | Four runtime tracks, SQLite `MemoryKernel` WAL DB, host `FULL_ACCESS` Claude/Codex, 14-invariant `audit_run` |
+| **PentAGI** (`vxcontrol/pentagi`) | `bfe9bf1` (`bfe9bf15a5748c71d265cad6c1ef8eab293ce98b`) | `akatsuki-skill/blue-team/pentagi-defense` | Go binary, `PROXY_URL` bypasses, `docker.sock` risk, `vxcontrol/scraper`, `COOKIE_SIGNING_SALT` |
+
+Cross-project comparison and attribution discipline sit in `akatsuki-skill/blue-team/autonomous-pentester-defense`.
+
+### 18.2 Strict Six-Stage Blue-Team Operational Lifecycle
+
+`akatsuki-skill/blue-team/six-stage-blue-team-lifecycle` enforces six ordered stages with zero skips:
+
+`Forensic -> Reporting -> Plan -> Heal -> Post-Forensic -> Post-Reporting`
+
+| Stage | Required Behavior & Guardrails |
+|---|---|
+| **1. Forensic** | Read scoped workspace files, `vault_list` metadata, and sanitized operator exports without mutating state. Hash each file with SHA-256 (`EVD-*`), log UTC timestamps, exclude raw secrets and `.env*` payloads, and record unseen telemetry in `GAP-*`. |
+| **2. Reporting** | Split claims across five epistemic classes (observed facts, configuration evidence, runtime evidence, inferred risk, confirmed impact) inside ten mandatory sections. |
+| **3. Plan** | Order `REM-*` work (`P0` -> `P1` -> `P2`) with rollback steps, validation checks, and named human owners; pause at Gate 1 (`pending_plan_approval`) via `sannin`. |
+| **4. Heal** | **Strictly operator-led manual remediation.** Konoha drafts local patches, hardened configs, pinned upgrades, annotated commands, and rollback runbooks. A human executes every change by hand and logs the UTC apply time. Remote remediation executors, auto-heal loops, autonomous production edits, automatic firewall edits, service restarts, and automatic key rotations are prohibited. |
+| **5. Post-Forensic** | Collect fresh post-change proof (`PEVD-*`, SHA-256 hashed) strictly after the operator's UTC apply time. Structured `remediation_records` passed to `runBlueTeamWorkflow` or `runAkatsukiFinalGate` fail automatically on stale timestamps, identical hashes, or skipped steps; raw operator exports require manual timestamp verification before Gate 2 sign-off. |
+| **6. Post-Reporting** | Emit the nine-section before/after closeout record feeding `runAkatsukiFinalGate` (Phase 7) and Gate 2 (`pending_human_signoff`). |
+
+- **Collector boundary**: Every step binds strictly to real tools in `src/mcp_tool_manifest.json`. Konoha includes zero built-in remote production collectors; host OS, WAF, proxy, `systemd`, container, DB, DNS, SIEM, and cloud logs must arrive as sanitized exports or approved read-only `vault_run` queries. Unseen layers stay unassessed.
+
+---
+
+## 19. User-Managed Infrastructure PQC Readiness Assessment (Issue #94)
+
+`akatsuki-skill/blue-team/pqc-infrastructure-readiness` assesses post-quantum readiness for **user-owned or explicitly authorized infrastructure**.
+
+### 19.1 Hard Boundary: Issue #90 vs. Issue #94
+
+- **Issue #90 (Section 17)**: Hardens Konoha's local Node.js/OpenSSL outbound TLS (`packages/kernel/src/tls_post_quantum.ts`), 256-bit Web tokens, and Vault v3 AES-256-GCM storage.
+- **Issue #94 (this section)**: Evaluates external user-managed servers, applications, reverse proxies, VPN concentrators, PKI chains, databases, message brokers, code-signing pipelines, and KMS/HSM tiers.
+- **No transfer**: Local Issue #90 checks prove nothing about your own servers.
+
+### 19.2 Eight Discovery Layers & Zero Private-Key Collection
+
+Inspect each layer independently and mark missing coverage `Unknown` (`GAP-*`):
+
+| Layer | Scope Inspected |
+|---|---|
+| **A. TLS & Network** | Public CDNs, WAFs, LBs, reverse proxies, and internal mTLS meshes (public edges kept separate from origin configs) |
+| **B. SSH** | `sshd_config`, `ssh_config`, host keys, user auth keys, and classical vs. hybrid KEX (`mlkem768x25519-sha256`) |
+| **C. VPN** | IPsec/IKEv2, WireGuard, OpenVPN, and TLS VPN concentrators, peer auth, and firmware ceilings |
+| **D. PKI & Certificates** | Leaf/intermediate/root chains, public and internal CAs, ACME/EST/cert-manager/Vault PKI renewal, pinned roots, and chain MTU overhead |
+| **E. App & API Crypto** | Linked libraries (OpenSSL, BoringSSL, Go `crypto/tls`, Java JCA/BouncyCastle, Rustls, libsodium, Node `crypto`) plus JWT/OIDC/webhook signatures |
+| **F. Databases & Brokers** | PostgreSQL, MySQL, MariaDB, MongoDB, Redis, Kafka, RabbitMQ, NATS, and MQTT transport TLS and driver builds |
+| **G. Code Signing & Artifacts** | Package signatures, OCI/Cosign attestations, firmware, bootloaders, and offline trust windows |
+| **H. Storage, Backups & KMS/HSM** | TDE, LUKS, FileVault, BitLocker, object SSE, archives, and KMS/HSM/TPM algorithm capabilities via safe metadata calls only |
+
+- **Zero private-key collection**: Never collect private keys, raw DEKs/KEKs, secret key material, passphrases, keystores, or `.env*` payloads; record key aliases, algorithm names, key sizes, wrapping modes, firmware builds, and policy flags only.
+- **Evidence guardrails**: Config preferences, library versions, vendor claims, protocol specs, or Konoha's local runtime never establish live hybrid PQ negotiation without real peer handshake evidence.
+
+### 19.3 HNDL Prioritization & FIPS 203/204/205 Migration Planning
+
+- **Risk split**: Rank Harvest-Now-Decrypt-Later (HNDL) public-key exchange on external long-confidentiality channels (`P0`) separately from signature forgery (long-lived roots, firmware, code signing), symmetric encryption (`AES-256` and `ChaCha20-Poly1305` hold strong quadratic margins), and hashes/MACs (`SHA-256+`, `SHA-3`, `HMAC-SHA256+`).
+- **NIST roadmap**: Stage hybrid **ML-KEM (FIPS 203)** key exchange first, then **ML-DSA (FIPS 204)** for general signatures and **SLH-DSA (FIPS 205)** for conservative roots, firmware, and offline artifacts.
+- **Safety rules**: Never force PQ groups onto unsupported peers or HSMs, and never lower TLS floors or weaken classical crypto to claim PQ compliance. Run every rollout through operator-led manual Heal inside the six-stage lifecycle (Section 18.2).
 
 

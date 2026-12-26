@@ -2,6 +2,12 @@
  * Akatsuki security-gate evaluation.
  */
 
+import {
+  type BlueTeamRemediationRecord,
+  type PostForensicVerificationSummary,
+  evaluateBlueTeamLifecycleGate
+} from './post_forensic_gate';
+
 export interface BlockedToolEntry {
   tool: string;
 }
@@ -24,6 +30,9 @@ export interface AkatsukiReviewPayload {
   critical_count?: number;
   high_count?: number;
   findings?: SecurityFinding[];
+  remediation_records?: BlueTeamRemediationRecord[];
+  require_post_forensic_verification?: boolean;
+  post_forensic_verification?: Partial<PostForensicVerificationSummary>;
 }
 
 export interface AkatsukiGateResult {
@@ -53,10 +62,58 @@ export function evaluateAkatsukiReview(
   rev: AkatsukiReviewPayload,
   defaultLabName: string
 ): AkatsukiGateResult {
-  const critical =
-    rev.critical_count || (rev.findings || []).filter((f) => f.severity === 'critical').length;
-  const high =
-    rev.high_count || (rev.findings || []).filter((f) => f.severity === 'high').length;
+  const lifecycleCheck = evaluateBlueTeamLifecycleGate(rev.remediation_records, {
+    requireRecords: rev.require_post_forensic_verification === true
+  });
+  const findings: SecurityFinding[] = [...(rev.findings || [])];
+  const existingIds = new Set(findings.map((f) => String(f.id || '')));
+  let addedCritical = 0;
+  let lifecycleReason: string | null = null;
+
+  if (lifecycleCheck.enforced && !lifecycleCheck.passed) {
+    lifecycleReason = lifecycleCheck.reason;
+    for (const violation of lifecycleCheck.violations) {
+      const findingId = `POST_FORENSIC_STALE_OR_INVALID_${violation.remId}`;
+      if (!existingIds.has(findingId)) {
+        findings.push({
+          id: findingId,
+          severity: 'critical',
+          component: 'akatsuki/post_forensic_gate',
+          title: `Post-Forensic verification blocked for ${violation.remId} (${violation.findingId})`,
+          description: violation.reason
+        });
+        existingIds.add(findingId);
+        addedCritical++;
+      }
+    }
+  } else if (rev.post_forensic_verification?.passed === false) {
+    lifecycleReason =
+      rev.post_forensic_verification.reason ||
+      'Security gate blocked: Post-Forensic verification failed.';
+    if (!existingIds.has('POST_FORENSIC_VERIFICATION_FAILED')) {
+      findings.push({
+        id: 'POST_FORENSIC_VERIFICATION_FAILED',
+        severity: 'critical',
+        component: 'akatsuki/post_forensic_gate',
+        title: 'Post-Forensic verification failed',
+        description: lifecycleReason
+      });
+      addedCritical++;
+    }
+  }
+
+  const baseCritical = Math.max(
+    rev.critical_count || 0,
+    (rev.findings || []).filter((f) => f.severity === 'critical').length
+  );
+  const critical = Math.max(
+    baseCritical + addedCritical,
+    findings.filter((f) => f.severity === 'critical').length
+  );
+  const high = Math.max(
+    rev.high_count || 0,
+    findings.filter((f) => f.severity === 'high').length
+  );
 
   const isRedTeam = rev.workflow_type === 'red_team';
   const labValid =
@@ -69,10 +126,16 @@ export function evaluateAkatsukiReview(
       (!rev.stop_conditions || rev.stop_conditions.length === 0) &&
       rev.status === 'completed');
 
-  const passed = rev.gate_decision === 'passed' && critical === 0 && high === 0 && labValid;
+  const lifecycleValid =
+    (!lifecycleCheck.enforced || lifecycleCheck.passed) &&
+    rev.post_forensic_verification?.passed !== false;
+  const passed =
+    rev.gate_decision === 'passed' && critical === 0 && high === 0 && labValid && lifecycleValid;
 
   let failReason = 'Akatsuki security review verified clean with required sandbox isolation evidence.';
-  if (isRedTeam && !labValid) {
+  if (!lifecycleValid && lifecycleReason) {
+    failReason = lifecycleReason;
+  } else if (isRedTeam && !labValid) {
     failReason = resolveRedTeamFailReason(rev);
   } else if (!passed) {
     failReason = `Security gate blocked: ${critical} critical, ${high} high findings.`;
@@ -84,7 +147,7 @@ export function evaluateAkatsukiReview(
     passed,
     critical_count: critical,
     high_count: high,
-    findings: rev.findings || [],
+    findings,
     reason: failReason
   };
 }

@@ -11,7 +11,7 @@
       "pinned_date": "2026-11-30T04:30:50Z",
       "license": "CC-BY-4.0 (content) / MIT (code)",
       "copyright": "Copyright (c) 2026 Sachin Sharma",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "CC BY 4.0",
@@ -68,7 +68,7 @@
       "pinned_date": "2026-11-29T20:19:58Z",
       "license": "MIT",
       "copyright": "miqdadbadjuber",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "antislop",
       "required_attribution_terms": [],
       "target_paths": [
@@ -94,7 +94,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 j4flmao",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "j4flmao/agent-skills",
@@ -117,7 +117,7 @@
       "license": "CC0-1.0",
       "copyright": "frankxai",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "yamanaka-skill",
       "required_attribution_terms": [
         "frankxai/awesome-motion-design-agent-skills",
@@ -140,7 +140,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 iart.ai",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "yamanaka-skill",
       "required_attribution_terms": [
         "iart-ai/motion-design-skills",
@@ -163,7 +163,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 Szilárd Hajba",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "jonin-skill",
       "required_attribution_terms": [
         "szilu/ux-designer-skill",
@@ -186,7 +186,7 @@
       "license": "Apache-2.0 (per-skill skills/frontend-design/LICENSE.txt; repo has no root LICENSE)",
       "copyright": "Anthropic",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "jonin-skill",
       "required_attribution_terms": [
         "anthropics/skills",
@@ -212,7 +212,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 Magnus Hedemark",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "kage-skill",
       "required_attribution_terms": [
         "Magnus Hedemark",
@@ -235,7 +235,7 @@
       "license": "MIT",
       "copyright": "Copyright (c) 2026 riekelt",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "tokubetsu-jonin-skill",
       "required_attribution_terms": [
         "riekelt/technical-writer",
@@ -258,7 +258,7 @@
       "license": "Apache-2.0 (per-skill skills/internal-comms/LICENSE.txt; repo has no root LICENSE)",
       "copyright": "Anthropic",
       "adoption_mode": "adapted",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "tokubetsu-jonin-skill",
       "required_attribution_terms": [
         "anthropics/skills",
@@ -283,7 +283,7 @@
       "license": "MIT (declared in README.md and SKILL.md frontmatter; no root LICENSE file in repo; no further copying pending explicit LICENSE)",
       "copyright": "Vercel Engineering",
       "adoption_mode": "existing-adaptation-license-note",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "jonin-skill",
       "required_attribution_terms": [
         "vercel-labs/agent-skills",
@@ -300,52 +300,54 @@
       "repo": "usestrix/strix",
       "url": "https://github.com/usestrix/strix",
       "branch": "main",
-      "pinned_sha": "cd443cebc7be1518a30fdc8e0c7b17bbc0528449",
-      "pinned_date": "2026-12-22T22:26:26Z",
+      "pinned_sha": "1435efc26a73d0fcf7f8f2e572c610980716d71d",
+      "pinned_date": "2026-12-24T17:42:39Z",
       "license": "Apache-2.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "usestrix contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "usestrix/strix",
-        "cd443cebc7be1518a30fdc8e0c7b17bbc0528449",
+        "1435efc26a73d0fcf7f8f2e572c610980716d71d",
         "Apache-2.0"
       ],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/autonomous-pentester-defense.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/autonomous-pentester-defense.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/strix-defense.md"
       ],
       "excluded_upstream_items": [
         "strix/",
         "containers/"
       ],
-      "change_notice": "Issue #91 (2026-12-24): static source audit as reference-only defensive research subject; zero upstream code, prompts, or skill text copied or integrated."
+      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD 1435efc26a73d0fcf7f8f2e572c610980716d71d (upgraded from v2.2.42 baseline cd443cebc7be1518a30fdc8e0c7b17bbc0528449) as reference-only defensive research subject; authored dedicated strix-defense.md dossier; zero upstream code, prompts, or text copied or integrated."
     },
     {
       "id": "artex-autonomous-pentester",
       "repo": "BaaRai/ARTEX",
       "url": "https://github.com/BaaRai/ARTEX",
       "branch": "main",
-      "pinned_sha": "68bb4260047a254107ac48aa652176ebcefa32a9",
-      "pinned_date": "2026-12-24T01:05:21Z",
+      "pinned_sha": "389ee96bd42d27d3b9ce2ace51028809eb23c1e0",
+      "pinned_date": "2026-12-25T21:55:46Z",
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "BaaRai / ARTEX contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "BaaRai/ARTEX",
-        "68bb4260047a254107ac48aa652176ebcefa32a9",
+        "389ee96bd42d27d3b9ce2ace51028809eb23c1e0",
         "AGPL-3.0"
       ],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/autonomous-pentester-defense.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/autonomous-pentester-defense.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/artex-defense.md"
       ],
       "excluded_upstream_items": [
         "artex/",
         "artex-worker/"
       ],
-      "change_notice": "Issue #91 (2026-12-24): static source audit as reference-only defensive research subject (AGPL-3.0 strictly unbundled/unadapted; zero upstream code, prompts, or text copied)."
+      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD 389ee96bd42d27d3b9ce2ace51028809eb23c1e0 (upgraded from v2.2.42 baseline 68bb4260047a254107ac48aa652176ebcefa32a9) as reference-only defensive research subject (AGPL-3.0 strictly unbundled/unadapted); authored dedicated artex-defense.md dossier; zero upstream code, prompts, or text copied."
     },
     {
       "id": "shannon-autonomous-pentester",
@@ -357,7 +359,7 @@
       "license": "AGPL-3.0 (reference-only; zero code, prompts, or text copied)",
       "copyright": "KeygraphHQ / Shannon contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "KeygraphHQ/shannon",
@@ -365,51 +367,53 @@
         "AGPL-3.0"
       ],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/autonomous-pentester-defense.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/autonomous-pentester-defense.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/shannon-defense.md"
       ],
       "excluded_upstream_items": [
         "shannon/",
         "prompts/"
       ],
-      "change_notice": "Issue #91 (2026-12-24): static source audit as reference-only defensive research subject (AGPL-3.0 strictly unbundled/unadapted; zero upstream code, prompts, or text copied)."
+      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD 3bee258345c4cb22fab4f74dab96a68a84b04847 as reference-only defensive research subject (AGPL-3.0 + THIRD_PARTY_NOTICES.md strictly unbundled/unadapted); authored dedicated shannon-defense.md dossier; zero upstream code, prompts, or text copied."
     },
     {
       "id": "pentestgpt-autonomous-pentester",
       "repo": "GreyDGL/PentestGPT",
       "url": "https://github.com/GreyDGL/PentestGPT",
       "branch": "main",
-      "pinned_sha": "e8b1bb77d1ac00329675cec3b060aba971ec1ac8",
-      "pinned_date": "2026-07-14T12:58:30Z",
+      "pinned_sha": "d3174834b526c8a94d1bf8517380cc3daa9a45bf",
+      "pinned_date": "2026-12-24T04:14:24Z",
       "license": "MIT (reference-only; zero code, prompts, or text copied)",
       "copyright": "GreyDGL / PentestGPT contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "GreyDGL/PentestGPT",
-        "e8b1bb77d1ac00329675cec3b060aba971ec1ac8",
+        "d3174834b526c8a94d1bf8517380cc3daa9a45bf",
         "MIT"
       ],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/autonomous-pentester-defense.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/autonomous-pentester-defense.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/pentestgpt-defense.md"
       ],
       "excluded_upstream_items": [
         "pentestgpt_agent/",
         "pentestgpt_legacy/"
       ],
-      "change_notice": "Issue #91 (2026-12-24): static source audit as reference-only defensive research subject at pinned baseline e8b1bb77d1ac00329675cec3b060aba971ec1ac8 (2026-07-14T12:58:30Z); newer upstream HEAD d3174834b526c8a94d1bf8517380cc3daa9a45bf (2026-12-24T04:14:24Z, adding legacy_v1/ paper baseline) recorded separately. Zero upstream code, prompts, or text copied or integrated."
+      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD d3174834b526c8a94d1bf8517380cc3daa9a45bf (upgraded from v2.2.42 baseline e8b1bb77d1ac00329675cec3b060aba971ec1ac8; LICENSE.md + legacy_v1/LICENSE.md MIT); authored dedicated pentestgpt-defense.md dossier; zero upstream code, prompts, or text copied or integrated."
     },
     {
       "id": "pentagi-autonomous-pentester",
       "repo": "vxcontrol/pentagi",
       "url": "https://github.com/vxcontrol/pentagi",
-      "branch": "master",
+      "branch": "main",
       "pinned_sha": "bfe9bf15a5748c71d265cad6c1ef8eab293ce98b",
       "pinned_date": "2026-12-05T15:16:54Z",
       "license": "MIT (also ships EULA.md and NOTICE; reference-only; zero code, prompts, or text copied)",
       "copyright": "vxcontrol / PentAGI contributors",
       "adoption_mode": "reference-only",
-      "reviewed_for_version": "2.2.42",
+      "reviewed_for_version": "2.2.43",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "vxcontrol/pentagi",
@@ -417,13 +421,14 @@
         "MIT"
       ],
       "target_paths": [
-        "src/templates/skills/akatsuki-skill/references/blue-team/autonomous-pentester-defense.md"
+        "src/templates/skills/akatsuki-skill/references/blue-team/autonomous-pentester-defense.md",
+        "src/templates/skills/akatsuki-skill/references/blue-team/pentagi-defense.md"
       ],
       "excluded_upstream_items": [
         "pentagi/",
         "backend/"
       ],
-      "change_notice": "Issue #91 (2026-12-24): static source audit as reference-only defensive research subject (MIT with EULA.md and NOTICE); zero upstream code, prompts, or text copied or integrated."
+      "change_notice": "Issue #93 (2026-12-26): re-audited at live HEAD bfe9bf15a5748c71d265cad6c1ef8eab293ce98b (default branch main, MIT with EULA.md v1.0 and NOTICE); authored dedicated pentagi-defense.md dossier; zero upstream code, prompts, or text copied or integrated."
     }
   ]
 }

@@ -12,6 +12,7 @@ import * as akatsukiConfig from './config';
 import * as blueWorkflows from './blue_workflows';
 import * as recon from './recon';
 import * as reviewGate from './review_gate';
+import type { BlueTeamRemediationRecord } from './post_forensic_gate';
 
 /**
  * src/workflow/akatsuki/workflows.ts
@@ -51,6 +52,8 @@ export interface RedTeamParams extends lab.ValidateLabParams, blueWorkflows.Blue
   agentName?: string;
   agent_name?: string;
   agent?: string;
+  remediation_records?: BlueTeamRemediationRecord[];
+  require_post_forensic_verification?: boolean;
   [key: string]: unknown;
 }
 
@@ -63,6 +66,8 @@ export interface RedTeamOptions extends lab.LabOptions, akatsukiConfig.AkatsukiC
   mockToolExecutor?: (toolId: string, phase: string, cmdArgs: string[]) => lab.CommandRunResult;
   taskDir?: string;
   skip_if_not_applicable?: boolean;
+  remediation_records?: BlueTeamRemediationRecord[];
+  require_post_forensic_verification?: boolean;
   [key: string]: unknown;
 }
 
@@ -589,6 +594,8 @@ function runAkatsukiFinalGate(
     changed_files?: string[];
     akatsuki_gate?: unknown;
     akatsuki_review?: reviewGate.AkatsukiReviewPayload | blueWorkflows.BlueTeamWorkflowResult;
+    remediation_records?: BlueTeamRemediationRecord[];
+    require_post_forensic_verification?: boolean;
     task_dir?: string;
     [key: string]: unknown;
   } = {},
@@ -596,7 +603,17 @@ function runAkatsukiFinalGate(
 ): Record<string, unknown> {
   const prompt = status.prompt || '';
   const changedFiles = status.changed_files || [];
-  if (!isSecurityApplicable(prompt, changedFiles) && options.skip_if_not_applicable !== false) {
+  const remediationRecords =
+    options.remediation_records ?? status.remediation_records;
+  const requirePostForensic =
+    options.require_post_forensic_verification === true ||
+    status.require_post_forensic_verification === true;
+  if (
+    !isSecurityApplicable(prompt, changedFiles) &&
+    options.skip_if_not_applicable !== false &&
+    !remediationRecords &&
+    !requirePostForensic
+  ) {
     const notAppResult = {
       gate: 'akatsuki_security', decision: 'not_applicable', passed: true,
       reason: 'Change is strictly non-functional documentation or media with zero code/infra/security impact.'
@@ -606,8 +623,15 @@ function runAkatsukiFinalGate(
   }
 
   if (status.akatsuki_review && typeof status.akatsuki_review === 'object') {
+    const existingReview = status.akatsuki_review as reviewGate.AkatsukiReviewPayload;
+    const reviewPayload: reviewGate.AkatsukiReviewPayload = {
+      ...existingReview,
+      remediation_records: existingReview.remediation_records ?? remediationRecords,
+      require_post_forensic_verification:
+        existingReview.require_post_forensic_verification ?? requirePostForensic
+    };
     const gateResult = reviewGate.evaluateAkatsukiReview(
-      status.akatsuki_review as reviewGate.AkatsukiReviewPayload,
+      reviewPayload,
       lab.DEFAULT_LAB_NAME
     );
     status.akatsuki_gate = gateResult;
@@ -619,7 +643,9 @@ function runAkatsukiFinalGate(
     projectPath,
     scope: 'local-repository',
     changed_files: changedFiles,
-    ...options
+    ...options,
+    remediation_records: remediationRecords,
+    require_post_forensic_verification: requirePostForensic
   });
   blueResult.mode = 'blue';
   blueResult.executed_at = executedAt;
@@ -646,7 +672,12 @@ function runAkatsukiFinalGate(
     critical_count: blueResult.critical_count, high_count: blueResult.high_count, findings: blueResult.findings,
     reason: passed
       ? 'All automated defensive security checks passed with 0 Critical and 0 High findings.'
-      : `Security gate failed: ${blueResult.critical_count} critical and ${blueResult.high_count} high findings.`
+      : (blueResult.post_forensic_verification && !blueResult.post_forensic_verification.passed
+        ? blueResult.post_forensic_verification.reason
+        : `Security gate failed: ${blueResult.critical_count} critical and ${blueResult.high_count} high findings.`),
+    ...(blueResult.post_forensic_verification
+      ? { post_forensic_verification: blueResult.post_forensic_verification }
+      : {})
   };
   if (status) {
     status.akatsuki_review = blueResult;

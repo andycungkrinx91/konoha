@@ -48,6 +48,7 @@ import * as workflowAkatsukiLabAudit from './workflow/akatsuki/lab_audit.js';
 import * as workflowAkatsukiLabDb from './workflow/akatsuki/lab_db.js';
 import * as workflowAkatsukiLab from './workflow/akatsuki/lab.js';
 import * as workflowAkatsukiRecon from './workflow/akatsuki/recon.js';
+import * as workflowAkatsukiPostForensicGate from './workflow/akatsuki/post_forensic_gate.js';
 import * as workflowAkatsukiReport from './workflow/akatsuki/report.js';
 import * as workflowAkatsukiReviewGate from './workflow/akatsuki/review_gate.js';
 import * as workflowAkatsukiToolProfiles from './workflow/akatsuki/tool_profiles.js';
@@ -211,6 +212,7 @@ export {
   workflowAkatsukiLabDb,
   workflowAkatsukiLab,
   workflowAkatsukiRecon,
+  workflowAkatsukiPostForensicGate,
   workflowAkatsukiReport,
   workflowAkatsukiReviewGate,
   workflowAkatsukiToolProfiles,

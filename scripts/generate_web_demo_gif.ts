@@ -17,6 +17,7 @@ const { spawn, spawnSync } = require('child_process');
 const { chromium } = require('playwright');
 const { validateAnimatedWebP } = require('../dist/src/workflow/tokubetsu-scribe/document_engine');
 const data = require('./lib/data.json');
+const { recordRenderedAssets } = require('./lib/rendered_assets_manifest.ts');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DIST_CLI = path.join(ROOT_DIR, 'dist', 'bin', 'cli.js');
@@ -468,6 +469,11 @@ async function main(): Promise<void> {
     const outputPath = path.join(ASSETS_DIR, 'demo-web.webp');
     console.log(`\n▶ Compiling ${capturedFrames.length} frames into assets/demo-web.webp with FFmpeg libwebp_anim...`);
     compileWebpAnimation(capturedFrames, outputPath);
+    recordRenderedAssets(['assets/demo-web.webp'], {
+      generator: 'scripts/generate_web_demo_gif.ts',
+      version: readPackageVersion(),
+      rootDir: ROOT_DIR
+    });
   } finally {
     try { await browser.close(); } catch (_) { /* ignore browser close errors on exit */ }
     if (srvCtx.proc) {

@@ -1,14 +1,43 @@
-# Konoha CLI Setup Guide (Antigravity CLI `agy` + cross-platform install)
+# Konoha CLI Setup Guide (Antigravity CLI `agy` + Cross-Platform Install)
+
+## Quick Orientation
+
+- **Who this guide is for:** Anyone installing the `konoha` command on Linux, macOS, or Windows, including Antigravity CLI (`agy`) users.
+- **Prerequisites:** Node.js `>= 24.0.0` (uses built-in `node:sqlite`, no Python needed). Install `agy` first only if you plan to use Antigravity CLI.
+- **Supported shells:** Bash or Zsh on Linux, macOS, and Windows WSL2, or PowerShell on native Windows.
+- **What setup changes on disk:** Installs the global `konoha` CLI, deploys runtime files and `konoha.db` into `~/.konoha/`, backs up existing client configs to `~/.konoha/backups/configs/` with `0600` permissions, and appends Konoha MCP entries to selected clients.
+- **Expected result:** `konoha status` prints your detected clients and indexed skills, and `konoha doctor` reports healthy checks with exit code `0`.
+
+### Copy-Paste Quick Start
+
+```bash
+# 1. Install the global CLI
+npm i -g konoha-mcp@latest
+
+# 2. Initialize runtime files and connect your coding clients
+konoha init --client=all
+
+# 3. Confirm the install succeeded
+konoha status
+konoha doctor
+```
+
+**Where to go next:**
+- Connect a specific coding tool in [SETUP-MCP-CLIENTS.md](SETUP-MCP-CLIENTS.md).
+- Start the browser dashboard in [SETUP-WEB-UI.md](SETUP-WEB-UI.md).
+- Fix install or PATH errors in [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
+---
 
 ## Prerequisites
 
-- Antigravity CLI (`agy`) installed
-- Node.js 24.0.0+ (via nvm, Homebrew, or system package; uses built-in `node:sqlite` with FTS5, zero external native compilation)
-- Agent skills in `~/.agents/skills/` (with SKILL.md files)
+- Node.js `>= 24.0.0` (via `nvm`, Homebrew, or an official installer; uses built-in `node:sqlite` with FTS5 and zero native compilation)
+- Antigravity CLI (`agy`) if you plan to run Konoha inside `agy`
+- Optional agent skills in `~/.agents/skills/` (each skill folder contains a `SKILL.md` file)
 
 ### Cross-Platform Notes
 
-Status: **Linux x64 and Windows 11 x64 (local `dockur/windows` VM) verified.** `.github/workflows/cross-platform.yml` runs install, lint, full suite (`windows-latest`: 20 shards, `ubuntu-latest`: 10 shards, `macos-latest`: 5 shards, tuned for GitHub Free's 20 total / 5 macOS concurrency caps), and fresh-install smoke across `ubuntu-latest`, `windows-latest`, and `macos-latest`. Locally, all 3 platforms have a reproducible verification path: Linux (`pnpm test:sandbox` Debian + `pnpm ci:act` / `pnpm ci:act:shard` Ubuntu), Windows (`docker/windows-vm/oem/run-ci.cmd` / `retest.cmd` via `scripts/windows-ci.ps1`), and macOS (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox`, with host-native `/private/var` / APFS / `.dmg` semantics covered by `macos-latest` or the symlinked-`HOME` proxy in `docs/CI.md`).
+Linux x64 and Windows 11 x64 (local `dockur/windows` VM) are verified locally. CI runs install, lint, full tests (`windows-latest`: 20 shards, `ubuntu-latest`: 10 shards, `macos-latest`: 5 shards), and fresh-install smoke checks via `.github/workflows/cross-platform.yml`. Local verification paths exist for all three OS targets: Linux (`pnpm test:sandbox` and `pnpm ci:act`), Windows (`docker/windows-vm/oem/run-ci.cmd` via `scripts/windows-ci.ps1`), and macOS (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox`, plus host-native coverage on `macos-latest` or the symlinked-`HOME` proxy in [CI.md](CI.md)).
 
 | OS | Node.js 24+ Install | Notes |
 |----|-----------------|-------|
@@ -18,28 +47,28 @@ Status: **Linux x64 and Windows 11 x64 (local `dockur/windows` VM) verified.** `
 | **Windows (WSL)** | Same as Linux | Recommended: use WSL2 |
 | **Windows (native)** | [nodejs.org](https://nodejs.org/) or [nvm-windows](https://github.com/coreybutler/nvm-windows) | Pure Node.js |
 
-> **nvm PATH Issue (Windows/macOS/Linux):** If `konoha` returns "command not found" after a fresh terminal, your shell hasn't loaded nvm. Run:
+> **nvm PATH Issue (Windows/macOS/Linux):** If `konoha` returns "command not found" in a new terminal, load `nvm` in that shell first:
 > ```bash
 > source ~/.nvm/nvm.sh  # Linux/macOS
 > ```
-> Or for Windows PowerShell:
+> Or in Windows PowerShell:
 > ```powershell
 > & "$env:NVM_DIR\nvm.ps1"
 > ```
-> Then verify with `which konoha` (Linux/macOS) or `where konoha` (Windows).
+> Check the active path with `which konoha` (Linux/macOS) or `where konoha` (Windows).
 
 ### RTK (Rust Token Killer): Token-Optimized Shell
 
-If `rtk` is installed (`cargo install --git https://github.com/rtk-ai/rtk`), Konoha auto-deploys RTK rules to `~/.gemini/antigravity-cli/rules/rtk.md` during init. This instructs agents to use `rtk <command>` for shell operations, reducing token usage by up to 90% on common commands.
+If `rtk` is installed (`cargo install --git https://github.com/rtk-ai/rtk`), `konoha init` writes RTK rules to `~/.gemini/antigravity-cli/rules/rtk.md`. Agents then prefix shell commands with `rtk`, cutting shell output tokens by up to 90% on common commands.
 
 ## Step 1: Install Konoha (Zero-Configuration Auto-Setup)
 
 > [!TIP]
-> **Automatic Global `settings.json` & Config Backup (No Manual `cp -r` Required):**
-> You never need to manually back up (`cp -r`) your existing global `settings.json` or coding-agent configurations before installing, upgrading, reinstalling, or migrating Konoha. Before touching any global or project configuration file across all 8 supported clients (`antigravity`, `cursor`, `claude`, `opencode`, `commandcode`, `codex`, `pi`, `omp`), Konoha automatically creates a timestamped, collision-safe, SHA-256-verified backup under `~/.konoha/backups/configs/<client>/<scope>/` with restrictive file permissions (`0600`) and aborts fail-closed if a backup cannot be verified.
+> **Automatic Config Backup (No Manual Copy Needed):**
+> Before changing any global or project config across the 8 supported clients (`antigravity`, `cursor`, `claude`, `opencode`, `commandcode`, `codex`, `pi`, `omp`), Konoha writes a timestamped, SHA-256-verified backup under `~/.konoha/backups/configs/<client>/<scope>/` with `0600` permissions. Setup stops without editing files if backup verification fails.
 
-### 📦 Standard 3-Step Team Onboarding (Explicit `--client` Append-Only Setup)
-For manual repository distribution or local development:
+### Standard 3-Step Team Onboarding (Explicit `--client` Append-Only Setup)
+Use these commands for a manual ZIP release or local checkout:
 ```bash
 # 1. Extract and enter the directory
 unzip konoha.zip
@@ -63,7 +92,7 @@ node bin/cli.ts init --client=all
 
 ### Installation Modes: Pick Exactly One
 
-Konoha has three distinct modes. They are not interchangeable, and no mode performs another's work.
+Konoha supports four install modes. Pick one command for your workflow.
 
 | Mode | Command | Behavior |
 |:---|:---|:---|
@@ -92,7 +121,7 @@ konoha config restore --client=all --scope=all
 ```
 
 ```powershell
-# Windows PowerShell — persistent global install (ONNXRUNTIME_NODE_INSTALL=skip only suppresses install-time CUDA NuGet downloads):
+# Windows PowerShell: persistent global install (ONNXRUNTIME_NODE_INSTALL=skip only suppresses install-time CUDA NuGet downloads)
 npm i -g konoha-mcp@latest
 # Or explicitly:
 # $env:ONNXRUNTIME_NODE_INSTALL='skip'; npm i -g konoha-mcp@latest
@@ -466,7 +495,7 @@ To verify all components and configurations are operating correctly, you can run
 To keep Konoha updated with the latest optimizations and features, you can check your installed version and perform in-place upgrades:
 
 * **Check Current Version**:
-  Displays the installed local version (`2.2.42`) and queries the official npm registry to check if a newer version is available:
+  Displays the installed local version (`2.2.43`) and queries the official npm registry to check if a newer version is available:
   ```bash
   konoha version
   ```
