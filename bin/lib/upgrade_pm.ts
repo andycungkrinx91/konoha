@@ -373,7 +373,7 @@ export function normalizeWinSpawnEnv(baseEnv: NodeJS.ProcessEnv): NodeJS.Process
   const env: NodeJS.ProcessEnv = { ...baseEnv };
   const pathKeys = Object.keys(env).filter((k) => k.toLowerCase() === 'path');
   if (pathKeys.length === 0) return env;
-  const value = env.PATH || env.Path || env[pathKeys[0]];
+  const value = env.PATH !== undefined ? env.PATH : env.Path !== undefined ? env.Path : env[pathKeys[0]];
   for (const k of pathKeys) delete env[k];
   if (value !== undefined) env.Path = value;
   return env;
@@ -385,26 +385,15 @@ export function collectPmCommandCandidates(
   spawnEnv: NodeJS.ProcessEnv
 ): string[] {
   if (!isWin) return [baseName];
-  const pathValue = String(spawnEnv.PATH || spawnEnv.Path || '');
+  const pathValue = String(normalizeWinSpawnEnv(spawnEnv).Path ?? '');
   const dirs = pathValue.split(';').map((d) => d.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean);
-  const candidates: string[] = [];
-  const seen = new Set<string>();
-  const add = (candidate: string) => {
-    const key = candidate.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      candidates.push(candidate);
-    }
-  };
-  for (const ext of ['.cmd', '.exe']) {
-    for (const dir of dirs) {
+  for (const dir of dirs) {
+    for (const ext of ['.cmd', '.exe']) {
       const fullPath = path.join(dir, `${baseName}${ext}`);
-      if (fs.existsSync(fullPath)) add(fullPath);
+      if (fs.existsSync(fullPath)) return [fullPath];
     }
   }
-  add(`${baseName}.cmd`);
-  add(baseName);
-  return candidates;
+  return [`${baseName}.cmd`, baseName];
 }
 
 export function spawnPmSync(
@@ -437,9 +426,10 @@ export function spawnPmSync(
 }
 
 /**
- * Probe a package-manager executable. On Windows, resolve concrete `.cmd`/`.exe`
- * paths from PATH first so `cmd.exe /d /s /c` does not have to search PATH for a
- * bare quoted filename, and fall back to `<pm>.cmd` then `<pm>` (standalone pnpm).
+ * Probe a package-manager executable. On Windows, resolve the first concrete
+ * `.cmd`/`.exe` match in PATH directory order so `cmd.exe /d /s /c` does not
+ * search PATH for a bare quoted filename or skip past a shadowing entry; fall
+ * back to `<pm>.cmd` then `<pm>` only when no matching file exists on PATH.
  */
 export function resolvePmCommand(
   baseName: PmName,

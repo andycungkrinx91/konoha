@@ -246,13 +246,28 @@ function testVersionAwareYarnProbeAndLocate(tmpDir: string): void {
     'normalizeWinSpawnEnv must collapse case-variant PATH keys to a single Path entry on Windows'
   );
   assert.strictEqual(normEnv.Path, 'C:\\binA');
+  assert.strictEqual(
+    upgradePm.normalizeWinSpawnEnv({ PATH: '', Path: 'C:\\real' }).Path,
+    '',
+    'normalizeWinSpawnEnv must preserve explicit empty PATH override instead of falling back to Path'
+  );
 
   const winCmdDir = path.join(tmpDir, 'win-cmd-lookup');
+  const winEmptyDir = path.join(tmpDir, 'win-cmd-empty');
+  fs.mkdirSync(winEmptyDir, { recursive: true });
   const winYarnCmd = writeFakeCli(winCmdDir, 'yarn', { platform: 'win32', stdout: '1.22.22' });
   const winCandidates = upgradePm.collectPmCommandCandidates('yarn', true, { Path: `${winCmdDir};${winCmdDir}` });
-  assert.strictEqual(winCandidates[0], path.join(winCmdDir, 'yarn.cmd'));
   assert.ok(fs.existsSync(winYarnCmd));
-  assert.deepStrictEqual(winCandidates.slice(-2), ['yarn.cmd', 'yarn']);
+  assert.deepStrictEqual(
+    winCandidates,
+    [path.join(winCmdDir, 'yarn.cmd')],
+    'collectPmCommandCandidates must return only the first PATH match on Windows'
+  );
+  assert.deepStrictEqual(
+    upgradePm.collectPmCommandCandidates('yarn', true, { Path: winEmptyDir }),
+    ['yarn.cmd', 'yarn'],
+    'collectPmCommandCandidates must fall back to bare yarn.cmd/yarn when no match exists on PATH'
+  );
 
   withEnv(
     {

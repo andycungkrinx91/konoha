@@ -30,6 +30,7 @@ import {
   buildResilientPmInstallArgs,
   buildRegistryTarballUrl,
   detectOwningPackageManager,
+  normalizeWinSpawnEnv,
   pickGlobalPackageCandidate,
   probePmGlobalRoot,
   resolveNeutralPmCwd,
@@ -107,7 +108,15 @@ const PERMISSION_DENIED_RE = /EACCES|EPERM|permission denied|operation not permi
 function tryInstallCandidate(pm: PmCandidate, args: string[], spawnOptions: Record<string, unknown>, isWin = false): InstallAttempt {
   try {
     const res = isWin
-      ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', buildWinCmdInvocation(pm.cmd, args)], { encoding: 'utf8', stdio: spawnOptions.stdio, timeout: spawnOptions.timeout, cwd: spawnOptions.cwd, env: spawnOptions.env, windowsVerbatimArguments: true, windowsHide: true })
+      ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', buildWinCmdInvocation(pm.cmd, args)], {
+          encoding: 'utf8',
+          stdio: spawnOptions.stdio,
+          timeout: spawnOptions.timeout,
+          cwd: spawnOptions.cwd,
+          ...(spawnOptions.env ? { env: normalizeWinSpawnEnv(spawnOptions.env as NodeJS.ProcessEnv) } : {}),
+          windowsVerbatimArguments: true,
+          windowsHide: true
+        })
       : spawnSync(pm.cmd, args, spawnOptions);
     if (res.status === 0) return { success: true };
     const raw = `${(res.stderr ?? '').toString()}\n${(res.stdout ?? '').toString()}`;

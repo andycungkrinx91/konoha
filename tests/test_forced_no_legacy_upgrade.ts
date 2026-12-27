@@ -341,6 +341,54 @@ function testPurgePackageCachesPreservesCallerPathOrder() {
   }
 }
 
+function testResolvePmCommandHonorsPathPrecedence() {
+  const os = require('node:os');
+  const { collectPmCommandCandidates, resolvePmCommand } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_pm.js'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-pm-precedence-'));
+  try {
+    const winDir1 = path.join(tmpDir, 'win-dir1');
+    const winDir2 = path.join(tmpDir, 'win-dir2');
+    writeFakeCli(winDir1, 'npm', { platform: 'win32', exitCode: 1 });
+    writeFakeCli(winDir2, 'npm', { platform: 'win32', stdout: '11.0.0' });
+    fs.writeFileSync(path.join(winDir1, 'pnpm.exe'), '', 'utf8');
+    writeFakeCli(winDir2, 'pnpm', { platform: 'win32', stdout: '10.0.0' });
+    writeFakeCli(winDir2, 'yarn', { platform: 'win32', stdout: '1.22.22' });
+
+    const winEnv = { Path: `${winDir1};${winDir2}` };
+    assert.deepStrictEqual(
+      collectPmCommandCandidates('npm', true, winEnv),
+      [path.join(winDir1, 'npm.cmd')],
+      'Windows PATH lookup must stop at the first matching npm.cmd instead of falling through to a later directory'
+    );
+    assert.deepStrictEqual(
+      collectPmCommandCandidates('pnpm', true, winEnv),
+      [path.join(winDir1, 'pnpm.exe')],
+      'Windows PATH directory order must take precedence over extension order (dir1/pnpm.exe beats dir2/pnpm.cmd)'
+    );
+    assert.deepStrictEqual(
+      collectPmCommandCandidates('yarn', true, winEnv),
+      [path.join(winDir2, 'yarn.cmd')],
+      'Windows PATH lookup must advance to dir2 when dir1 has no matching yarn binary'
+    );
+    assert.deepStrictEqual(
+      collectPmCommandCandidates('npm', true, { PATH: '', Path: winDir2 }),
+      ['npm.cmd', 'npm'],
+      'Explicit empty PATH must override Path and fall back to bare candidates'
+    );
+
+    if (process.platform !== 'win32') {
+      const posixDir1 = path.join(tmpDir, 'posix-dir1');
+      const posixDir2 = path.join(tmpDir, 'posix-dir2');
+      writeFakeCli(posixDir1, 'npm', { platform: 'linux', exitCode: 1 });
+      writeFakeCli(posixDir2, 'npm', { platform: 'linux', stdout: '11.0.0' });
+      const resolved = resolvePmCommand('npm', false, { PATH: `${posixDir1}${path.delimiter}${posixDir2}` }, tmpDir);
+      assert.strictEqual(resolved, null, 'POSIX resolvePmCommand must not skip past failing stubBin/npm to a later directory');
+    }
+  } finally {
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
+  }
+}
+
 testInitForcedNoLegacyInstall();
 testUpgradeForcedSyncAndPmFlags();
 testUpgradeFailsClosedWhenRuntimeSyncFails();
@@ -349,4 +397,5 @@ testRuntimeLifecycleForcedRefresh();
 testDynamicVersionWithoutLegacyFallbacks();
 testUpgradeSkipsPrematureTransitionDuringInterruptedRecovery();
 testPurgePackageCachesPreservesCallerPathOrder();
-console.log('[PASS] test_forced_no_legacy_upgrade (8 checks passed)');
+testResolvePmCommandHonorsPathPrecedence();
+console.log('[PASS] test_forced_no_legacy_upgrade (9 checks passed)');
