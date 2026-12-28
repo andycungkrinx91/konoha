@@ -110,7 +110,7 @@ assert.strictEqual(
   closeDiagramCount,
   `Every <diagram> must have a closing </diagram> tag (${openDiagramCount} vs ${closeDiagramCount})`
 );
-assert.strictEqual(pageMatches.length, 20, `Expected exactly 20 pages in drawio, found ${pageMatches.length}`);
+assert.strictEqual(pageMatches.length, 21, `Expected exactly 21 pages in drawio, found ${pageMatches.length}`);
 
 // Check unique mxCell IDs within each page
 for (const page of pageMatches) {
@@ -126,13 +126,13 @@ for (const page of pageMatches) {
     seenIds.add(cellId);
   }
 }
-console.log('  ✓ All 20 drawio pages have valid tags and strictly unique mxCell IDs.');
+console.log('  ✓ All 21 drawio pages have valid tags and strictly unique mxCell IDs.');
 
 // Manifest checks in docs/diagrams/README.md
 const manifestContent = fs.readFileSync(MANIFEST_PATH, 'utf-8');
 assert.ok(
-  manifestContent.includes('twenty pages'),
-  'docs/diagrams/README.md must declare twenty pages'
+  manifestContent.includes('twenty-one pages'),
+  'docs/diagrams/README.md must declare twenty-one pages'
 );
 
 for (const page of pageMatches) {
@@ -341,7 +341,7 @@ for (const page of pageMatches) {
     }
   }
 }
-console.log('  ✓ Zero geometric collisions verified across all 20 drawio pages (0 penetrations, 0 crossings, 0 overlaps).');
+console.log('  ✓ Zero geometric collisions verified across all 21 drawio pages (0 penetrations, 0 crossings, 0 overlaps).');
 
 // Verify Production Architecture Diagram (konoha-infrastructure-architecture.drawio)
 const INFRA_DRAWIO_PATH = path.join(DIAGRAMS_DIR, 'konoha-infrastructure-architecture.drawio');
@@ -360,7 +360,7 @@ while ((entMatch = entDiagramRegex.exec(entContent)) !== null) {
     body: entMatch[3]
   });
 }
-assert.strictEqual(entPages.length, 19, `Expected exactly 19 pages in production drawio, found ${entPages.length}`);
+assert.strictEqual(entPages.length, 20, `Expected exactly 20 pages in production drawio, found ${entPages.length}`);
 
 // Check unique mxCell IDs
 for (const page of entPages) {
@@ -437,7 +437,21 @@ for (const page of entPages) {
     }
   }
 }
-console.log('  ✓ Infrastructure architecture diagram verified (19 pages, official AWS/GCP cloud styles, 0 collisions).');
+console.log('  ✓ Infrastructure architecture diagram verified (20 pages, official AWS/GCP cloud styles, 0 collisions).');
+
+// Blue-Team Workflow page parity across both drawio files
+{
+  const btRequired = ['Forensic', 'Reporting', 'Plan', 'Heal', 'Post-Forensic', 'Post-Reporting', 'PQC', 'Owner Handoff', '39 Refs', '400 warn / 1,600 stop', '7 PROXY_URL'];
+  for (const [label, pages] of [['canonical', pageMatches], ['production', entPages]] as const) {
+    const btPage = pages.find((p) => p.id === 'blue-team-workflow');
+    assert.ok(btPage, `${label} drawio must contain page "blue-team-workflow"`);
+    if (!btPage) throw new Error(`${label} drawio must contain page "blue-team-workflow"`);
+    for (const term of btRequired) {
+      assert.ok(btPage.body.includes(term), `${label} drawio page "blue-team-workflow" must include "${term}"`);
+    }
+  }
+  console.log('  ✓ Blue-Team workflow page (21) verified in both drawio files.');
+}
 
 // Roster parity: every agent in src/templates/agents.yaml must appear on the
 // "MCP Tool and Skill Routing" page of BOTH drawio files. This defect class

@@ -50,7 +50,7 @@ Unlimited agent loops (`token_budget = 0` or unbounded worker counts) convert au
 | **Wall-Clock Timeout** | Fixed run expiration aligned to approved RoE window | Prevents orphaned overnight runs after allowlist expiry |
 | **Worker Concurrency** | Low bounded worker count (for example `1` to `3` in staging) | Avoids exhausting target DB pools, PHP-FPM, or Node event loops |
 | **Rate & Backoff Governor** | Strict RPS cap + exponential backoff on `429`/`503` responses | Preserves target availability and clean telemetry |
-| **404 / Error-Storm Circuit Breaker** | Hard stop threshold on consecutive `404`/`5xx` bursts (for example `<= 400` in window) | Halts misdirected fuzzing or broken auth sessions early |
+| **404 / Error-Storm Circuit Breaker** | Warning plus hard stop thresholds on consecutive `404`/`5xx` bursts (for example ARTEX warns at `400` via `defaultNotFoundStorm` and hard-stops at `1,600` via `notFoundStopFactor = 4`) | Halts misdirected fuzzing or broken auth sessions early |
 | **Disk & Artifact Quota** | Bounded volume/tmpfs size for logs, HARs, and SQLite traces | Prevents disk-exhaustion outages on runner hosts |
 
 ## 4. Tool-Call Provenance & Safe Telemetry Schema

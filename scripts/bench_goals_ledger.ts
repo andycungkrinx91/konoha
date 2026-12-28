@@ -221,7 +221,7 @@ export interface GoalsPillarsSnapshot {
     max_advisor_turn_tokens: number;
     docs_ai_detector_target: string;
     docs_ai_detector_score: number;
-    docs_ai_detector_zerogpt_risk: number;
+    docs_ai_detector_flagged_paragraph_ratio: number;
     docs_ai_detector_flagged_paragraphs: number;
     hidden_errors_scanned_files_findings: number;
   };
@@ -425,7 +425,7 @@ function buildGoalsLedger(p: GoalsPillarsSnapshot): GoalLedgerEntry[] {
       id: 'G14_zero_ai_slop_docs_kage',
       goal: 'Zero-AI-Slop, docs_ai_detector, Zero Hidden Errors & Kage Gate',
       evidence_tier: 'measured_deterministic',
-      measured_result: `BENCHMARK score=${p.quality_gates.docs_ai_detector_score}, risk=${p.quality_gates.docs_ai_detector_zerogpt_risk}, flagged=${p.quality_gates.docs_ai_detector_flagged_paragraphs}; catches=${p.quality_gates.hidden_errors_scanned_files_findings}`,
+      measured_result: `BENCHMARK score=${p.quality_gates.docs_ai_detector_score}, flagged_ratio=${p.quality_gates.docs_ai_detector_flagged_paragraph_ratio}, flagged=${p.quality_gates.docs_ai_detector_flagged_paragraphs}; catches=${p.quality_gates.hidden_errors_scanned_files_findings}`,
       reproduce_cmd: 'rtk npx aislop scan --changes',
       unproven_or_limits: 'Statistical scoring and >=98% gates complement human inspection'
     },

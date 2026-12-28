@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **This file is a versioned verification log, not a live test plan.** Only the sections for the current release are instructions; every other section records what was run at the time, against the code as it was then. A row that cites `agent-browser` or the Docker browser workspace is history; both were retired in 2.2.23 and headed QA now runs the host's own Playwright. Read a `PASS` from an older section as evidence about that release, never as validation of the current tree.
 
-Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.43). This checklist defines the mandatory QA verification sections:
+Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.44). This checklist defines the mandatory QA verification sections:
 1. **Section 1: TUI & CLI Subsystem Verification** (Terminal UI, subcommands, flags, edge cases, symlink safety, and runtime error parity).
 2. **Section 2: Web UI & Browser Automation QA** (Playwright test suite, Playwright flow verification, SvelteKit application tabs, responsive layout, theme toggle, and token-safe execution).
 
@@ -18,7 +18,7 @@ Every command must execute with clean output, valid exit codes (0 for success, n
 | Command | Subcommands / Flags | Expected Behavior | Verification Status |
 | :--- | :--- | :--- | :--- |
 | `konoha` | (bare invocation) | Renders Kyubi ASCII art splash screen, version banner, and interactive main menu. | `PASS` (verified) |
-| `konoha version` | `-v`, `--version` | Displays `2.2.43`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
+| `konoha version` | `-v`, `--version` | Displays `2.2.44`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
 | `konoha akatsuki status` | None | Displays Akatsuki security controls, engine, mode (blue/red), env (docker/lxc), lab status, and tools inventory. | `PASS` (verified) |
 | `konoha akatsuki mode` | `[blue|red]` | Switch between defensive Blue-Team and offensive Red-Team mode (automates lab setup in red mode). | `PASS` (verified) |
 | `konoha akatsuki env` | `[docker|lxc]` | View or set container execution engine environment (`docker` / `lxc`). | `PASS` (verified) |
@@ -213,7 +213,7 @@ flowchart TD
 | **Bridges** | `/bridges` | Local LLM Proxy Gateway configuration (:19999), cross-provider second opinion routing table, latency monitor. | `routes_load.spec.js` |
 | **Remote Access & Prompts** | `/remote` | Authorized Telegram chat, inbound prompt queue state, dispatch triggers. | `routes_load.spec.js` |
 | **Telemetry / Savings** | `/savings` | Cumulative and daily token savings, visual ASCII & SVG progress bars, per-tool breakdown. | `routes_load.spec.js` |
-| **AI Detectors** | `/detector` | Dual-target website and document AI fingerprint scanner (Human-Built Index 0-20, ZeroGPT defense). | `detector_flow.spec.js`, `routes_load.spec.js` |
+| **AI Detectors** | `/detector` | Dual-target website scanner (Human-Built Index 0-20) and local document structure/writing-pattern heuristic scanner (`NO_PATTERN_FLAGS` / `PATTERN_FLAGS_FOUND` / `REVIEW_REQUIRED`). | `detector_flow.spec.js`, `routes_load.spec.js` |
 | **3D Studio & Maker** | `/3d/maker` | Text-to-3D and Image-to-3D generation, image upload dropzone (12 MB cap, magic-byte sniff validation for PNG/JPEG/WEBP), interactive headless Forma 3D pipeline graph (zero Blender), real-time SSE progress, Three.js viewport, and GLB/PNG downloads. | `routes_load.spec.js` |
 | **Credential Vault** | `/vault` | Zero-Leakage Credential Vault UI: metadata-only alias list, secret creation/import (`ak_sk`, `ssh_key`, `token`, `api_key`, `username_password`, `kubeconfig`, `secret`), host/tool/HITL policy editor, passphrase lock/unlock, redacted `vault_audit` view, and live SSE `VAULT_HITL` prompt approval. | `vault.spec.ts`, `routes_load.spec.ts` |
 | **Tasks & SDLC Governance** | `/tasks` | Multi-client task list with Client Badge column (omp, pi, codex, claude, cursor, etc.), interactive Gate 1 (Approve Plan) and Gate 2 (Delivery Sign-Off) controls, and live heartbeat safety. | `routes_load.spec.js`, `ui_consistency.spec.js` |

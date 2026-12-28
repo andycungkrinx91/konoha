@@ -23,7 +23,7 @@ const path = require('node:path') as typeof import('node:path');
 const { describe, it } = require('node:test') as typeof import('node:test');
 
 interface DocsAiReport {
-  score: number; label: string; zerogpt_risk_score: number; watermark_detected: boolean;
+  score: number; label: string; flagged_paragraph_ratio: number; watermark_detected: boolean;
   findings: Array<{ rule: string; message?: string }>; error?: string;
 }
 interface DocsAiModule { detectDocsAi(filePath: string): DocsAiReport; }
@@ -135,8 +135,8 @@ function assertSkillProseHygiene(filePath: string, slug: string, skillMd: string
 
   const report = detectDocsAi(filePath);
   assert.strictEqual(report.error, undefined, `${slug}.md detectDocsAi error: ${report.error ?? ''}`);
-  assert.strictEqual(report.label, 'HUMAN_WRITTEN', `${slug}.md must score HUMAN_WRITTEN (got ${report.label})`);
-  assert.ok(report.zerogpt_risk_score <= 3.0, `${slug}.md zerogpt_risk_score must be <= 3.0 (got ${report.zerogpt_risk_score})`);
+  assert.strictEqual(report.label, 'NO_PATTERN_FLAGS', `${slug}.md must score NO_PATTERN_FLAGS (got ${report.label})`);
+  assert.ok(report.flagged_paragraph_ratio <= 3.0, `${slug}.md flagged_paragraph_ratio must be <= 3.0 (got ${report.flagged_paragraph_ratio})`);
   assert.strictEqual(report.watermark_detected, false, `${slug}.md must have zero AI watermarks`);
   return content;
 }
@@ -328,7 +328,7 @@ describe('Group A: Issue #93 Five-Project Dossiers & Shared Skill Contract', () 
   const manifestTools = loadManifestToolNames();
   const upstreamManifest = JSON.parse(readUtf8(UPSTREAM_MANIFEST_PATH)) as { skills: UpstreamManifestEntry[] };
 
-  it('all 5 dossiers + shared skill + 6-stage lifecycle exist, are wired in SKILL.md, <= 500 lines, dash-free, and HUMAN_WRITTEN <= 3.0%', () => {
+  it('all 5 dossiers + shared skill + 6-stage lifecycle exist, are wired in SKILL.md, <= 500 lines, dash-free, and NO_PATTERN_FLAGS <= 3.0%', () => {
     for (const item of ISSUE_93_CORE_SLUGS) {
       assertSkillProseHygiene(path.join(BLUE_TEAM_DIR, item.file), item.slug, skillMd);
     }
@@ -491,12 +491,12 @@ describe('Group C: Issue #94 PQC Infrastructure Readiness Skill Contract', () =>
   const manifestTools = loadManifestToolNames();
   const pqcPath = path.join(BLUE_TEAM_DIR, 'pqc-infrastructure-readiness.md');
 
-  it('passes prose hygiene, SKILL.md wiring, line cap, zero dashes, HUMAN_WRITTEN <= 3.0%, and manifest MCP tools', () => {
+  it('passes prose hygiene, SKILL.md wiring, line cap, zero dashes, NO_PATTERN_FLAGS <= 3.0%, and manifest MCP tools', () => {
     const content = assertSkillProseHygiene(pqcPath, 'pqc-infrastructure-readiness', skillMd);
     assertOnlyManifestMcpTools(content, manifestTools, 'pqc-infrastructure-readiness.md');
   });
 
-  it('separates Issue #90 from #94, covers all 8 layers, FIPS 203/204/205, 4 risk domains, zero-secret, and manual Heal', () => {
+  it('separates Issue #90 from #94, covers all 8 layers, FIPS 203/204/205, 4 risk domains, zero-secret, and plan-only boundary', () => {
     const content = readUtf8(pqcPath);
     const patterns = [
       /Issue #90 \(Konoha platform scope\)/i,
@@ -520,7 +520,7 @@ describe('Group C: Issue #94 PQC Infrastructure Readiness Skill Contract', () =>
       /Hash and MAC considerations/i,
       /NEVER collect private keys/i,
       /safe metadata interfaces/i,
-      /100% manual human execution|operator-led manual remediation/i
+      /strictly plan-only/i
     ];
     for (const re of patterns) assert.match(content, re);
   });

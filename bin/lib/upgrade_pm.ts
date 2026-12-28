@@ -20,8 +20,30 @@ const { getConfigValue } = require('./config_defaults');
 const { FIXED_INSTALLER_TIMEOUT_MS } = require('@konoha/primitives');
 const { buildWinCmdInvocation } = require('./runtime_shims');
 const { resolveCompatibleNodeEnv } = require('../../src/deploy_utils');
+import {
+  UNSAFE_PATH_CHARS_RE,
+  isAbsoluteCrossPlatformPath,
+  parsePmMajorVersion,
+  parseYarnGlobalDirOutput,
+  resolveYarnCacheCleanArgs,
+  cleanYarnCache,
+  collectPlatformGlobalRootHints,
+  classifyPmFromPath,
+  detectOwningPackageManager,
+  pickGlobalPackageCandidate
+} from './upgrade_pm_roots.js';
+import type { PmName } from './upgrade_pm_roots.js';
 
-export type PmName = 'npm' | 'pnpm' | 'yarn';
+export type { PmName };
+export {
+  parseYarnGlobalDirOutput,
+  resolveYarnCacheCleanArgs,
+  cleanYarnCache,
+  collectPlatformGlobalRootHints,
+  classifyPmFromPath,
+  detectOwningPackageManager,
+  pickGlobalPackageCandidate
+};
 
 /** One package-manager fallback candidate. */
 export interface PmCandidate {
@@ -70,14 +92,9 @@ export const PM_NETWORK_CONCURRENCY = 1;
  * native packages (`onnxruntime-node`, `protobufjs`) build non-interactively
  * without stalling or being skipped under `CI=true`.
  */
-function parsePnpmMajorVersion(stdout: unknown): number | null {
-  const match = String(stdout || '').trim().match(/(?:^|\r?\n)\s*v?(\d+)\.\d+/m);
-  return match ? Number.parseInt(match[1], 10) : null;
-}
-
 function probePnpmMajorFromResult(res: { status?: number | null; stdout?: unknown } | null): number | null {
   if (!res || res.status !== 0) return null;
-  return parsePnpmMajorVersion(res.stdout);
+  return parsePmMajorVersion(res.stdout);
 }
 
 function probePnpmFromPnpmHome(
@@ -229,10 +246,55 @@ export function buildResilientPmInstallArgs(pm: PmName, pkgTarget: string): stri
   ];
 }
 
-const UNSAFE_PATH_CHARS_RE = /[\0\r\n"&|<>^%]/;
+export function probeYarnGlobalModulesDir(
+  yarnCmd: string,
+  isWin: boolean,
+  spawnEnv: NodeJS.ProcessEnv,
+  cwd?: string
+): string | null {
+  const verRes = spawnPmSync(yarnCmd, ['--version'], isWin, { cwd, env: spawnEnv, timeout: 30000 });
+  if (verRes.status !== 0) return null;
+  const major = parsePmMajorVersion(verRes.stdout);
+  if (major === null || major >= 2) return null;
+  const dirRes = spawnPmSync(yarnCmd, ['global', 'dir'], isWin, { cwd, env: spawnEnv, timeout: 30000 });
+  if (dirRes.status !== 0) return null;
+  return parseYarnGlobalDirOutput(dirRes.stdout, isWin);
+}
 
-function isAbsoluteCrossPlatformPath(candidate: string): boolean {
-  return path.posix.isAbsolute(candidate) || path.win32.isAbsolute(candidate);
+export function probePmGlobalRoot(
+  baseCmd: PmName,
+  isWin: boolean,
+  baseEnv: NodeJS.ProcessEnv,
+  neutralCwd: string | undefined
+): string[] {
+  const resolved = resolvePmCommand(baseCmd, isWin, baseEnv, neutralCwd);
+  if (baseCmd === 'yarn') {
+    if (!resolved) return [];
+    try {
+      const yarnRoot = probeYarnGlobalModulesDir(resolved, isWin, baseEnv, neutralCwd);
+      return yarnRoot ? [yarnRoot] : [];
+    } catch (err) {
+      swallow(err, 'upgrade_pm:probe_yarn_global_root');
+      return [];
+    }
+  }
+  const resolvedCmd = resolved || baseCmd;
+  try {
+    const res = spawnPmSync(resolvedCmd, ['root', '-g'], isWin, { cwd: neutralCwd, env: baseEnv, timeout: 30000 });
+    const found: string[] = [];
+    if (res.stdout) found.push(String(res.stdout));
+    if (res.status !== 0 && baseCmd === 'pnpm') {
+      const parsedBinDir = parsePnpmGlobalBinDirFromError(`${res.stderr ?? ''}\n${res.stdout ?? ''}`);
+      if (parsedBinDir) {
+        const retryRes = spawnPmSync(resolvedCmd, ['root', '-g'], isWin, { cwd: neutralCwd, env: buildPmSpawnEnv(baseEnv, parsedBinDir), timeout: 30000 });
+        if (retryRes.stdout) found.push(String(retryRes.stdout));
+      }
+    }
+    return found;
+  } catch (err) {
+    swallow(err, 'upgrade_pm:probe_global_root');
+    return [];
+  }
 }
 
 /**
@@ -307,6 +369,33 @@ export function buildPmSpawnEnv(
   return env;
 }
 
+export function normalizeWinSpawnEnv(baseEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...baseEnv };
+  const pathKeys = Object.keys(env).filter((k) => k.toLowerCase() === 'path');
+  if (pathKeys.length === 0) return env;
+  const value = env.PATH !== undefined ? env.PATH : env.Path !== undefined ? env.Path : env[pathKeys[0]];
+  for (const k of pathKeys) delete env[k];
+  if (value !== undefined) env.Path = value;
+  return env;
+}
+
+export function collectPmCommandCandidates(
+  baseName: PmName,
+  isWin: boolean,
+  spawnEnv: NodeJS.ProcessEnv
+): string[] {
+  if (!isWin) return [baseName];
+  const pathValue = String(normalizeWinSpawnEnv(spawnEnv).Path ?? '');
+  const dirs = pathValue.split(';').map((d) => d.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean);
+  for (const dir of dirs) {
+    for (const ext of ['.cmd', '.exe']) {
+      const fullPath = path.join(dir, `${baseName}${ext}`);
+      if (fs.existsSync(fullPath)) return [fullPath];
+    }
+  }
+  return [`${baseName}.cmd`, baseName];
+}
+
 export function spawnPmSync(
   cmd: string,
   args: string[],
@@ -323,7 +412,7 @@ export function spawnPmSync(
     timeout: options.timeout ?? 30000,
     windowsHide: true,
     ...(options.cwd ? { cwd: options.cwd } : {}),
-    ...(options.env ? { env: options.env } : {}),
+    ...(options.env ? { env: isWin ? normalizeWinSpawnEnv(options.env) : options.env } : {}),
     ...(options.stdio ? { stdio: options.stdio } : {})
   };
   if (isWin) {
@@ -337,8 +426,10 @@ export function spawnPmSync(
 }
 
 /**
- * Probe a package-manager executable. On Windows, standalone pnpm installs
- * `pnpm.exe` without `pnpm.cmd`, so fall back from `<pm>.cmd` to `<pm>`.
+ * Probe a package-manager executable. On Windows, resolve the first concrete
+ * `.cmd`/`.exe` match in PATH directory order so `cmd.exe /d /s /c` does not
+ * search PATH for a bare quoted filename or skip past a shadowing entry; fall
+ * back to `<pm>.cmd` then `<pm>` only when no matching file exists on PATH.
  */
 export function resolvePmCommand(
   baseName: PmName,
@@ -346,7 +437,7 @@ export function resolvePmCommand(
   spawnEnv: NodeJS.ProcessEnv,
   cwd?: string
 ): string | null {
-  const candidates = isWin ? [`${baseName}.cmd`, baseName] : [baseName];
+  const candidates = collectPmCommandCandidates(baseName, isWin, spawnEnv);
   for (const candidate of candidates) {
     try {
       const res = spawnPmSync(candidate, ['--version'], isWin, { cwd, env: spawnEnv, timeout: 30000 });
@@ -408,82 +499,6 @@ export function resolvePnpmBinDir(
         path.join(homeDir, 'Library', 'pnpm')
       ];
   return defaults.find((d) => fs.existsSync(d)) || null;
-}
-
-/**
- * Collect cross-platform candidate directories that contain or parent global
- * `npm` / `pnpm` packages on Linux, macOS, and Windows.
- */
-export function collectPlatformGlobalRootHints(
-  isWin: boolean,
-  homeDir: string,
-  env: NodeJS.ProcessEnv = process.env,
-  execPath: string = process.execPath
-): string[] {
-  const targetPath = isWin ? path.win32 : path.posix;
-  const hints: string[] = [];
-  const pnpmHome = (env.PNPM_HOME || '').trim();
-  if (pnpmHome) {
-    hints.push(targetPath.join(pnpmHome, 'global'), pnpmHome);
-  }
-  const npmPrefix = (env.npm_config_prefix || env.NPM_CONFIG_PREFIX || '').trim();
-  if (npmPrefix) {
-    hints.push(isWin ? targetPath.join(npmPrefix, 'node_modules') : targetPath.join(npmPrefix, 'lib', 'node_modules'));
-  }
-
-  if (isWin) {
-    const localAppData = env.LOCALAPPDATA || targetPath.join(homeDir, 'AppData', 'Local');
-    const appData = env.APPDATA || targetPath.join(homeDir, 'AppData', 'Roaming');
-    hints.push(
-      targetPath.join(localAppData, 'pnpm', 'global'),
-      targetPath.join(localAppData, 'pnpm-global'),
-      targetPath.join(appData, 'npm', 'node_modules'),
-      targetPath.join(localAppData, 'npm', 'node_modules'),
-      targetPath.resolve(execPath, '..', 'node_modules')
-    );
-  } else {
-    hints.push(
-      targetPath.join(homeDir, '.local', 'share', 'pnpm', 'global'),
-      targetPath.join(homeDir, 'Library', 'pnpm', 'global'),
-      targetPath.resolve(execPath, '..', '..', 'lib', 'node_modules')
-    );
-  }
-  return Array.from(new Set(hints));
-}
-
-export function classifyPmFromPath(candidatePath: string | null | undefined): PmName | null {
-  if (!candidatePath) return null;
-  const norm = String(candidatePath).replace(/\\/g, '/').toLowerCase();
-  if (/\/\.pnpm\/|\/share\/pnpm\/|\/local\/pnpm\/|\/library\/pnpm\/|\/pnpm\/global\/|\/pnpm-global\//.test(norm)) return 'pnpm';
-  if (/\/yarn\//.test(norm)) return 'yarn';
-  if (/\/npm\/|\/node_modules\/(?:konoha-mcp|konoha)\b/.test(norm)) return 'npm';
-  return null;
-}
-
-export function detectOwningPackageManager(opts: {
-  scriptPath?: string;
-  globalPkgRoot?: string | null;
-  konohaHome?: string;
-}): PmName | null {
-  const scriptLower = String(opts.scriptPath || '').toLowerCase();
-  if (scriptLower.includes('pnpm')) return 'pnpm';
-  if (scriptLower.includes('yarn')) return 'yarn';
-  if (scriptLower.includes('npm')) return 'npm';
-
-  const fromPkgRoot = classifyPmFromPath(opts.globalPkgRoot);
-  if (fromPkgRoot) return fromPkgRoot;
-
-  if (opts.konohaHome) {
-    try {
-      const pkgRootFile = path.join(opts.konohaHome, '.package_root');
-      if (fs.existsSync(pkgRootFile)) {
-        const recorded = fs.readFileSync(pkgRootFile, 'utf8').trim();
-        const fromRecorded = classifyPmFromPath(recorded);
-        if (fromRecorded) return fromRecorded;
-      }
-    } catch (err) { swallow(err, 'upgrade_pm:read_package_root'); }
-  }
-  return null;
 }
 
 /**

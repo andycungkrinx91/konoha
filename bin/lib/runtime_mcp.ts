@@ -112,8 +112,7 @@ function purgePackageCaches({ _ = false } = {}) {
   } catch (err) { swallow(err, 'runtime_mcp:npm_cache_clean'); }
 
   try {
-    const yarnCmd = isWin ? 'yarn.cmd' : 'yarn';
-    spawnSync(yarnCmd, ['cache', 'clean', '--all'], spawnOpts);
+    (require('./upgrade_pm_roots') as { cleanYarnCache: (cmd: string, opts: SpawnOptionsLike) => boolean }).cleanYarnCache(isWin ? 'yarn.cmd' : 'yarn', spawnOpts);
   } catch (err) { swallow(err, 'runtime_mcp:yarn_cache_clean'); }
 
   try {

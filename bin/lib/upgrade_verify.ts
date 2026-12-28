@@ -185,7 +185,7 @@ interface ForcedRuntimeSyncDeps {
 }
 
 interface PostUpgradeDeps {
-  locateGlobalPackageRoot?: (isWin: boolean, targetVer: string) => string | null;
+  locateGlobalPackageRoot?: (isWin: boolean, targetVer: string, preferredPm?: 'npm' | 'pnpm' | 'yarn' | null) => string | null;
   prepareUpgradeSourceRoot?: (globalPkgRoot: string | null) => void;
   runForcedRuntimeSync?: typeof runForcedRuntimeSync;
   assertForcedRuntimeSync?: typeof assertForcedRuntimeSync;

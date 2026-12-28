@@ -1,6 +1,6 @@
 ---
 name: xlsx
-description: Professional Excel spreadsheet (.xlsx/.xlsm) creation, modeling, formula engineering, and financial styling with human-grade rigor and 0% AI detection.
+description: Professional Excel spreadsheet (.xlsx/.xlsm) creation, modeling, formula engineering, and financial styling with clean metadata and executive rigor.
 tags:
   - xlsx
   - excel
@@ -243,4 +243,4 @@ Before shipping any spreadsheet:
 8. **Freeze Panes & Gridlines**: Confirm freeze panes are set on the header row and gridlines are explicitly turned on (`showGridLines = True`).
 9. **Auto-Fit**: Check column widths: no text is clipped and no numbers appear as `###`.
 10. **Metadata**: Confirm metadata properties have been sanitized.
-11. **Mandatory Kage Review Gate**: Always run Kage review to verify zero-slop compliance, visual hierarchy, and 0% AI detection before delivery.
+11. **Mandatory Kage Review Gate**: Always run Kage review to verify zero-slop compliance, visual hierarchy, clean metadata, and `NO_PATTERN_FLAGS` from `konoha.docs_ai_detector` before delivery.

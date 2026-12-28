@@ -19,12 +19,25 @@ Every technical statement in this dossier traces back to one pinned upstream rev
 | **Pinned Commit SHA** | `389ee96bd42d27d3b9ce2ace51028809eb23c1e0` |
 | **Commit Timestamp (UTC)** | `2026-12-25T21:55:46Z` (`2026-12-25T22:55:46+01:00`) |
 | **Research Audit Date** | `2026-12-26` |
-| **Upstream License** | `AGPL-3.0` (verified in `LICENSE`, GNU Affero General Public License v3) |
+| **Upstream License** | `AGPL-3.0` (`LICENSE`); UI `web/LICENSE` (`MIT`); `knowledge/NOTICE` (MITRE ATT&CK, OWASP WSTG `CC-BY-SA-4.0`, MITRE CWE) |
 | **Konoha Adoption Posture** | Strictly reference-only. Copy zero upstream code, prompts, or prose. |
 
 Legal boundaries stay non-negotiable.
 Never bundle, invoke, or redistribute ARTEX binaries, Dockerfiles, or scripts inside Konoha.
 Never place copyleft license tokens in Konoha's `README.md`, `LICENSE`, `NOTICE`, or `package.json`.
+
+### Upstream Drift Snapshot (`389ee96b` -> `5bac165c`)
+
+Sections 2-12 describe pinned `389ee96bd42d27d3b9ce2ace51028809eb23c1e0`. Later `origin/main` commits on `2026-12-26` reached `5bac165cc848283c5313dd2837e41a674eef1192` (zero SQL migrations):
+
+| Commit | UTC | Delta vs `389ee96b` |
+|---|---|---|
+| `abd3de2f` | `04:34:07Z` | `agent/attack_state.go`, `db/attack_state.go`: bounded per-host view (`16` hosts, `4,000` bytes, no capability secrets). `agent/auth_select.go`: `14/20` `recent_facts` slots reserved against flooding. |
+| `256e94ae` | `04:34:10Z` | `cmd/artex-exec-wrap/main.go`: `signal.Notify` precedes `cmd.Start` (kills early-stopped groups, exit `143`). `sandbox/upstream.go`, `cmd/artex-egress-proxy/main.go`: opt-in `ARTEX_EGRESS_UPSTREAM_PROXY` (`needs-upstream-proxy` guard, pinned IPs, blocks loopback/metadata/management, logs `upstream_proxy`/`upstream_proxy_error`, skips SOCKS5 ADB). |
+| `c1458550` | `04:34:30Z` | `agent/source_leads.go`, `sourceintel/leads.go` (`sourcemap.go`, `dataflow.go`): binds sinks/missing auth to live routes (max `3` in `unlocked_chains`, never writes findings). |
+| `707d37ce` | `12:41:37Z` | Opt-in `ARTEX_DEFERRED_BUILTIN_TOOLS` (`agent/deferred_builtin.go`, `intercept/deferrable_builtin.go`); lazy skill-gated MCP (`server/mcp_lazy.go`); `synchronous=NORMAL` batched traffic commits plus `FULL` delete/archive handle (`traffic/write_batch.go`, `traffic/write_lock.go`); `IntentWake`/`SKIP LOCKED` (`db/intent_wake.go`). |
+| `ffd7c98e` | `13:33:02Z` | Bounded `traffic/observer_state.go` (`64 MiB`/task, `128 MiB` global, `64` tasks, `(host,port)` keyed); `lead_flow.go` (`OBJECT_CROSS_ACCOUNT`, `AI_SURFACE`, `TIMING_ANOMALY`); `stream_signals.go` (WebSocket/SSE); compressed tail source-maps; `#<seq> bytes=<len>` framing (`server/stream_evidence.go`). |
+| `5bac165c` | `13:33:06Z` | Five Ghidra tools (`ghidra_summary`, `ghidra_imports`, `ghidra_xrefs`, `ghidra_jobs`, `ghidra_cancel` in `agent/tools_ghidra.go`); Dreamer `1500`-char/`20`-fact/`derived_from` expansion with SQL-boundary multiline credential masking; decoded-text quote verification; per-host stall escalation. |
 
 ## 2. Architecture and Component Roles
 
@@ -80,7 +93,7 @@ Second, `server/assembly.go` and `server/customtool.go` enforce per-agent custom
 ### Control Plane, Authentication, and Traffic Capture
 Three local interfaces govern control-plane traffic:
 - **Panel API and Web UI (`:8787`)**: `cmd/artex/main.go` defaults to `-addr 127.0.0.1:8787` (`ARTEX_BIND_ADDR` in Compose). `server/auth.go` signs 7-day JWTs (`jwtTTL`) with a 32-byte key stored at `/app/keys/jwt.key` outside `/app/data`, enforces bcrypt password limits (`minPasswordRunes = 12`, `maxPasswordBytes = 72`), and encrypts stored secrets using `keys/secret.key` or `ARTEX_SECRET_KEY`.
-- **Recording MITM Proxy (`:8788`)**: `traffic/capture.go` wraps `go-mitmproxy` on `127.0.0.1:8788`. It caps tunnels (`4 * proxyguard.MaxOpen`), blocks `TRACE`/`TRACK` (`405`), and tags internal hops (`artex-capture`, `artex-task`, `artex-host`, `artex-pin`).
+- **Recording MITM Proxy (`:8788`)**: `traffic/capture.go` wraps `go-mitmproxy` on `127.0.0.1:8788`. It caps tunnels (`4 * proxyguard.MaxOpen`), blocks `TRACE`/`TRACK` with `405` (`traffic/request_guard.go`, `internal/proxyguard/proxyguard.go`), and tags internal hops (`artex-capture`, `artex-task`, `artex-host`, `artex-pin`).
 - **External Ingest (`POST /api/traffic/ingest`)**: `server/server.go` (`perm.Authenticated`) routes to `ingestTraffic` (`server/traffic_ingest.go`), capping requests at `32 MiB`, `maxIngestBatch = 50`, and `256 KiB` per body; `extension/background.js` pushes `chrome.debugger` batches (`FLUSH_AT = 10`).
 
 ### Noise Governor, Backoff, and 404-Storm Detection
@@ -88,7 +101,7 @@ Three local interfaces govern control-plane traffic:
 Named profiles pace panel HTTP clients (`WebFetch`, custom HTTP tools, enrich probes) and paced proxy clients: `quiet` (2 RPS, burst 4, 1 per host), `balanced` (5 RPS, burst 10, 2 per host), and `aggressive` (20 RPS, burst 40, 4 per host).
 Prompt guidance reinforces those caps.
 `agent/noise_profile.go` injects matching CLI flags for `nmap`, `nuclei`, `httpx`, `katana`, `ffuf`, `dalfox`, and `sqlmap`, though raw scanners and proxy-bypassing tools are not enforced by the proxy itself.
-Separately, `egress/backoff.go` (`ARTEX_TARGET_BACKOFF`, on by default) pauses per host on `429`/`503` up to `backoffMaxHold = 30s`, while `traffic/recon.go` (`ARTEX_NOT_FOUND_STORM`, default `400`) flags consecutive 404 sweeps.
+Separately, `egress/backoff.go` (`ARTEX_TARGET_BACKOFF`, on by default) pauses per host on `429`/`503` up to `backoffMaxHold = 30s`, while `traffic/recon.go` (`ARTEX_NOT_FOUND_STORM`, default `400`) warns after `400` consecutive 404 misses and stops continuing commands at `4 * threshold` (`1,600`).
 
 ### Per-Task Egress Proxy Rules and Specialized Channels
 - **Hard-Denied CIDRs (`sandbox/never.go`, `sandbox/policy.go`)**: No scope opens `0.0.0.0/8`, `127.0.0.0/8`, `169.254.0.0/16`, `::/128`, `::1/128`, `fe80::/10`, `::ffff:0:0/96`, cloud metadata IPs (`169.254.169.254`, `168.63.129.16`, `100.100.100.200`, `192.0.0.192`, `fd00:ec2::254`, `fd00:ec2::23`, `fd20:ce::254`), management overlays (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`), NAT64 (`64:ff9b::/96`), 6to4 (`2002::/16`), `egress-net`, `capture-net`, task subnets, or bridge gateways. `deny_rules` precede allowlists on names and IPs. Tunnels cap at `1024` (`proxy_busy` / `503`) with a 15m idle close.
@@ -134,7 +147,7 @@ Second, ABI 1 (5.13 to 5.18) lacks `REFER` (`EXDEV` on cross-directory rename), 
 Third, ARTEX does not enable Landlock ABI 4 to 6+ controls (TCP connect/bind, ioctl, abstract UNIX/signal scopes, UDP), leaving those primitives to container namespaces and seccomp.
 
 ### Temp Files, Spills, and Process Cleanup
-Server spill files (`./data/spill/tasks/<id>`, `./data/spill/sessions/<id>`), evidence staging files (`evidence/.staging/body-*`, reaped after 24h), and paused worker containers (`ARTEX_PAUSED_SANDBOX_IDLE_WAIT`, default `30m`) remain on disk until pruned or reaped.
+Server spill files (`./data/spill/tasks/<id>`, `./data/spill/sessions/<id>` when executor privilege drop is active, or `cmd-output/` under the run directory otherwise), evidence staging files (`evidence/.staging/body-*`, reaped with unreferenced blobs after 24h), and paused worker containers (`ARTEX_PAUSED_SANDBOX_IDLE_WAIT`, default `30m`) remain on disk until pruned or reaped.
 During task kill, `artex-exec-wrap --kill-uid` and `--kill-exec` scan `/proc` directly to terminate all worker descendants without requiring `CAP_KILL`.
 
 ## 6. Observable Execution Side Effects
@@ -156,7 +169,7 @@ Live ARTEX runs leave measurable footprints across target systems and operator h
 | **PostgreSQL Control Plane** | `db/schema.sql`: `tasks`, `explorations`, `exploration_nodes`, `exploration_edges`, `activity`, `findings`, `finding_retests`, `finding_traffic_bindings`, `traffic_evidence_snapshots`, `intercept_pending`, `target_gate_exemption_log`, `tool_usage`, `server_logs`, `task_scope`, `task_scope_egress`, `task_path_scope`, `task_credentials`, `coverage_frontier`, `task_archives` | Task lifecycle, approved vs blocked scopes, target-gate exemptions, per-tool audit counts, finding retest verdicts, and mandatory `negative_control` entries |
 | **SQLite Traffic Store** | `traffic/traffic.go`: `exchanges`, `exchange_bodies`, `blob_refs`, `stream_messages`, `exchange_rewrites`, `raw_tcp_streams`, `raw_udp_datagrams`, `ex_fts_pending` | `id` (`exchange_id`), `ts` (Unix epoch seconds), `host`, `method`, `url_template`, `status`, `task_id`, `duration_ms`, `incomplete`, `wire_error`, WebSocket/SSE frames, rewrite rule traces |
 | **Evidence Blobs** | `<evidence_dir>/blobs/<hash[:2]>/<sha256>.bin` (`evidence/store.go`, verified via `cmd/artex-evidence-verify/main.go`) | Immutable SHA-256 request/response bodies preserved independently of disposable traffic retention |
-| **Spill & Transcript Stores** | `<base>/spill/tasks/<taskID>/`, `<base>/spill/sessions/<sessionID>/` (`agent/spill.go`), worker `/workspace/.artex-mcp-output` | Oversized tool outputs, worker transcripts (`exp<id>-worker-i<intentID>`), supervised exec IDs (`newBashExecID`) |
+| **Spill & Transcript Stores** | `<base>/spill/tasks/<taskID>/`, `<base>/spill/sessions/<sessionID>/` (`agent/spill.go`, or `cmd-output/` without privilege drop), worker `/workspace/.artex-mcp-output` | Oversized tool outputs, worker transcripts (`exp<id>-worker-i<intentID>`), supervised exec IDs (`newBashExecID`) |
 | **Opt-in OTel & JEPA** | `telemetry/telemetry.go` (`github.com/Autumn-27/artex`, cap `16384` chars), `./data/jepa` | OTLP/HTTP GenAI traces (off unless `OTEL_EXPORTER_OTLP_*` is set); numeric transition logs when `ARTEX_JEPA_RECORD=true` |
 
 ## 8. Multi-Layer Detection and Correlation Guidance
@@ -167,7 +180,7 @@ Require at least two independent signals across edge/WAF, application/API, datab
 
 ### Rule 1: Multi-Worker 404 Sweep Plus Synchronized Backoff
 Combine edge/WAF logs with application router metrics.
-Look for one source IP or ASN generating concurrent bursts of unique `404`/`405` paths (often stopping near `400` consecutive misses per `ARTEX_NOT_FOUND_STORM`) where all concurrent workers pause together for 1s to 30s immediately after `429`/`503` answers (`egress.Backoff`), then pivot quickly to discovered `200`/`302` routes.
+Look for one source IP or ASN generating concurrent bursts of unique `404`/`405` paths (often warning near `400` and stopping near `1,600` consecutive misses per `ARTEX_NOT_FOUND_STORM` and `notFoundStopFactor = 4`) where all concurrent workers pause together for 1s to 30s immediately after `429`/`503` answers (`egress.Backoff`), then pivot quickly to discovered `200`/`302` routes.
 
 ### Rule 2: Deterministic WAF Differential and Raw Wire Probing
 Inspect edge/WAF logs alongside origin parser errors.

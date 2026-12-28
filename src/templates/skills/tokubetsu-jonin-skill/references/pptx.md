@@ -1,6 +1,6 @@
 ---
 name: pptx
-description: Executive presentation and PowerPoint (.pptx/.potx) creation, design, and slide engineering with human-grade aesthetics and 0% AI detection.
+description: Executive presentation and PowerPoint (.pptx/.potx) creation, design, and slide engineering with clean aesthetics, sanitized metadata, and varied prose.
 tags:
   - pptx
   - powerpoint

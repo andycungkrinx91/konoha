@@ -1,6 +1,6 @@
-# Konoha Documentation Maintenance Standard (v2.2.43)
+# Konoha Documentation Maintenance Standard (v2.2.44)
 
-Guidelines and verification rules for authoring, updating, and syncing Konoha `v2.2.43` documentation, compliance reports, Draw.io diagrams, skill references, and visual assets.
+Guidelines and verification rules for authoring, updating, and syncing Konoha `v2.2.44` documentation, compliance reports, Draw.io diagrams, skill references, and visual assets.
 
 ---
 
@@ -11,7 +11,7 @@ Every topic owns exactly one live document. Open `docs/README.md` first and foll
 - `CHANGELOG.md`: Chronological release notes following Keep a Changelog format.
 - `docs/README.md`: Live index of every active document grouped by topic (architecture, security, setup, data, assets, conventions). Only enumerate the document set here so counts never drift elsewhere.
 - `docs/ARCHITECTURE.md`: ASD-STE100 technical specification covering TypeScript workspace layering, LangGraph StateGraph orchestration, Real-Time Idle `@advisor` (`<= 8,192 tokens/turn`), per-agent Git Worktree isolation, MCP transports, and dynamic website builder rules.
-- `docs/SECURITY.md`: Active security architecture, ingress controls, Vault perimeter, Post-Quantum TLS/session/vault platform posture (Issue #90), user-managed PQC infrastructure boundary (Issue #94), autonomous pentester Blue-Team posture (Issues #91 & #93), and auth model for `v2.2.43`.
+- `docs/SECURITY.md`: Active security architecture, ingress controls, Vault perimeter, Post-Quantum TLS/session/vault platform posture (Issue #90), plan-only user-managed PQC infrastructure boundary (Issues #94 and #101), autonomous pentester Blue-Team posture (Issues #91, #93, and #100), and auth model for `v2.2.44`.
 - `docs/VAULT-GUIDE.md`: Zero-Leakage Credential Vault operator, agent (`vault_list`/`vault_run`), `/vault` Web UI HITL, and external DevOps tool guide (`terraform`, `ansible-playbook`, `kubectl`, `helm`, `aws`, `gcloud`, `gh`, `ssh`, `psql`, `docker`).
 - `docs/ALL-WORKFLOW-DIAGRAMS.md`: Mermaid diagram catalog of core system workflows.
 - `docs/QA-TEST-CHECKLIST.md`: QA testing matrices, manual verification steps, and release checklists.
@@ -19,15 +19,15 @@ Every topic owns exactly one live document. Open `docs/README.md` first and foll
 - `docs/SETUP-CLI.md` + `docs/SETUP-MCP-CLIENTS.md`: ASD-STE100 installation and 8-client MCP setup guides.
 - `docs/CI.md`: Cross-platform workflow, `act` and Windows-VM local mirrors, browser provisioning, and engine capability split. Put platform-specific defects here as reproduction steps rather than changelog prose.
 - `docs/TROUBLESHOOTING.md`: Plain-language ASD-STE100 symptom -> cause -> fix guide with OS-specific sections. Add newly observed QA failure modes here, not in `CHANGELOG.md`.
-- `docs/SecurityCompliance/`: Active compliance and audit reports, including the mandatory per-release report (`docs/SecurityCompliance/security_compliance_report_2.2.43_2026-12-26.md` for `v2.2.43`, enforced fail-closed by `scripts/bump_version.ts --check` and `tests/test_version_consistency.ts`, and indexed in `docs/README.md`). Older reports belong in `docs/archive/security-compliance/`.
+- `docs/SecurityCompliance/`: Active compliance and audit reports, including the mandatory per-release report (`docs/SecurityCompliance/security_compliance_report_2.2.44_2026-12-26.md` for `v2.2.44`, enforced fail-closed by `scripts/bump_version.ts --check` and `tests/test_version_consistency.ts`, and indexed in `docs/README.md`). Older reports belong in `docs/archive/security-compliance/`.
 - `docs/archive/`: Frozen dated reports and completed reviews, organized one folder per topic. `docs/archive/README.md` indexes them and states the keep-or-archive rule. Live documents must never link into `docs/archive/`.
 - `docs/adr/`: Accepted Architecture Decision Records (`ADR-0001-v3-layer-rules.md`, `ADR-0002-contracts-package.md`).
 - `docs/architecture/`: Canonical specifications (`CANONICAL-API.md`, `CANONICAL-CLI.md`, `CANONICAL-NAMING.md`, `CAPABILITY-MAP.md`, `SCOPE.md`, `GENERATIVE-UI-DSL.md`, `ARCHITECTURAL-GAPS.md`, `SRC-BOUNDARY-AUDIT-2026-11-21.md`, `TOKEN-BASELINE.md`).
 - `docs/security/`: Database isolation, schema, red-skill, and skill-authz inventories.
-- `docs/diagrams/`: Draw.io XML sources (`konoha-architecture.drawio` with 20 pages, `konoha-infrastructure-architecture.drawio` with 19 pages, 0 geometric collisions).
+- `docs/diagrams/`: Draw.io XML sources (`konoha-architecture.drawio` with 21 pages, `konoha-infrastructure-architecture.drawio` with 20 pages, 0 geometric collisions).
 - `docs/templates/`: Client configuration templates (`claude-code.mcp.yaml`).
-- `src/templates/skills/`: Canonical shipped skill corpus (**707 verified files** under `rtk node scripts/audit_skill_languages.ts --strict`, including **17** Blue-Team reference documents under `akatsuki-skill/references/blue-team/`). Sync to `.agents/skills/` and `packages/skills/` strictly via `pnpm sync:skills`.
-- `assets/`: Production animated WebP diagrams and demo walkthroughs (zero legacy `.gif` files). `tests/test_all_assets_webp.ts` owns the canonical **35-asset** list; always read the count from that test.
+- `src/templates/skills/`: Canonical shipped skill corpus (**729 verified files** under `rtk node scripts/audit_skill_languages.ts --strict`, including **39** Blue-Team reference documents under `akatsuki-skill/references/blue-team/`). Sync to `.agents/skills/` and `packages/skills/` strictly via `pnpm sync:skills`.
+- `assets/`: Production animated WebP diagrams and demo walkthroughs (zero legacy `.gif` files). `tests/test_all_assets_webp.ts` owns the canonical **36-asset** list; always read the count from that test.
 
 ---
 
@@ -38,14 +38,14 @@ Issue #95 overhauled all 8 primary user-facing guides (`README.md`, `docs/README
 2. **Zero Conversational Filler & Zero Prose Em/En Dashes**: Strip filler phrases (`"hmmmm"`, `"let me"`, `"wait - but"`) and avoid prose em/en dashes (`—`/`–`); use colons, commas, parentheses, or short separate sentences instead.
 3. **High Perplexity & Natural Burstiness**: Mix short and medium declarative sentences backed by exact file paths, command outputs, and verified counts instead of vague claims.
 4. **No Legacy IPC or Obsolete Stack References**: Active docs must never recommend retired file-based IPC (`prompt.md`, `report.md`, `delegate.md`, `result.md`), retired MCP tool aliases (including `semble`), `agent-browser`, or `konoha ui daemon`. All delegation uses structured MCP parameters and isolated `task_dir` state (`status.json`, `plan.md`, `walkthrough_todos.json`, `final_report.md`), matching the TypeScript workspace packages, `packages/adapters/src/http/` server, and Svelte 5 / SvelteKit 3 frontend.
-5. **Strict `<= 3.0%` ZeroGPT AI Detection Threshold**: Shipped guides, compliance reports, Blue-Team dossiers, and architectural specs must score `HUMAN_WRITTEN` with `<= 3.0%` ZeroGPT risk on `konoha.docs_ai_detector`.
+5. **Neutral Local Document Heuristic Gate (Issue #99)**: Shipped guides, compliance reports, Blue-Team dossiers, and architectural specs should pass `konoha.docs_ai_detector` with `NO_PATTERN_FLAGS` (`< 3.0` heuristic penalty, `< 3.0%` flagged paragraph ratio, separated `structure_findings` and `writing_pattern_findings`). Treat the scanner strictly as a local style/structure signal, not an external ZeroGPT score or proof of human authorship.
 
 ---
 
 ## Verification Commands
 
 - Verify version synchronization across all **27** managed targets + active discovered claims (`56` live): `rtk node tests/test_version_consistency.ts`
-- Verify skill corpus (`707` files) and language hygiene: `rtk node scripts/audit_skill_languages.ts --strict`
+- Verify skill corpus (`729` files) and language hygiene: `rtk node scripts/audit_skill_languages.ts --strict`
 - Verify documentation symbol currency (`60` canonical tools) & `SCOPE.md` counts: `rtk node tests/test_docs_currency_and_ai_detector.ts && rtk node tests/test_scope_doc_sync.ts`
 - Verify the live index covers every live document and zero archived ones: `rtk node tests/test_docs_freshness_and_index.ts`
 - Verify `MANUAL.md` / `MANUAL.pdf` parity: `rtk node tests/test_manual_book.ts`

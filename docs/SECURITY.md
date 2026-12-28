@@ -1,4 +1,4 @@
-# Konoha MCP Security Architecture & Ingress Controls (v2.2.43)
+# Konoha MCP Security Architecture & Ingress Controls (v2.2.44)
 
 ## Security Summary for Operators
 
@@ -479,11 +479,21 @@ Cross-project comparison and attribution discipline sit in `akatsuki-skill/blue-
 
 - **Collector boundary**: Every step binds strictly to real tools in `src/mcp_tool_manifest.json`. Konoha includes zero built-in remote production collectors; host OS, WAF, proxy, `systemd`, container, DB, DNS, SIEM, and cloud logs must arrive as sanitized exports or approved read-only `vault_run` queries. Unseen layers stay unassessed.
 
+### 18.3 Extended 25-Watchlist Research & Archetype Defense (Issue #100)
+
+In `v2.2.44`, Konoha added `akatsuki-skill/blue-team/extended-pentest-harness-registry`, `akatsuki-skill/blue-team/pentest-harness-archetype-defense`, and 20 dedicated `<slug>-defense.md` dossiers (`39` Blue-Team references total across `729` verified skill files; `19` `verified`, `bugtraceai-defense.md` marked `source_limited` for 6 uninitialized submodules), plus detached-clone re-audits of all 5 `v2.2.43` baseline dossiers (`0` drift on Strix, Shannon, PentestGPT, and PentAGI; `ARTEX` kept pinned at `389ee96b` with 6-commit drift `5bac165c` recorded). The registry tracks `25` public offensive AI pentest-harness repositories audited on `2026-12-26` (`scripts/upstream_skills_manifest.json`, `36` sources / `80` files). Nothing is copied, executed, wrapped, or bundled; strong-copyleft and custom-restricted repositories remain strictly isolated (`reference-only`).
+
+The archetype guide closes only genuine defensive gaps beyond existing dossiers across three patterns: `A1` (bidirectional MCP tool bridges and oversized tool surfaces), `A2` (blackboard/graph reasoning and non-LLM verification oracles), and `A3` (local dashboards, Docker runners, TUIs, fork-lineage drift such as `AntiFox` vs `ARTEX`, and naming disambiguation such as `Sycun/CyberStrikeAI` vs `CyberStrikeus/CyberStrike`). Provenance caveats (including the `openhackai/OpenHack` shortlink HTTP 404 and `N1nEmAn/sapper-v2` custom `MITNC-1.0` terms) stay recorded explicitly.
+
+> **Editable Diagram & Animated Flow:** Page `21 Blue-Team Workflow` in [konoha-architecture.drawio](diagrams/konoha-architecture.drawio) and [konoha-infrastructure-architecture.drawio](diagrams/konoha-infrastructure-architecture.drawio); Mermaid workflow in [ALL-WORKFLOW-DIAGRAMS.md](ALL-WORKFLOW-DIAGRAMS.md#22-workflow-21-blue-team-six-stage-lifecycle-defense-corpus--pqc-plan-only-track).
+
+![Blue-Team Six-Stage Lifecycle and Defense Corpus](../assets/konoha-flow-21-blue-team-workflow.webp)
+
 ---
 
-## 19. User-Managed Infrastructure PQC Readiness Assessment (Issue #94)
+## 19. User-Managed Infrastructure PQC Readiness Assessment (Issues #94 & #101)
 
-`akatsuki-skill/blue-team/pqc-infrastructure-readiness` assesses post-quantum readiness for **user-owned or explicitly authorized infrastructure**.
+`akatsuki-skill/blue-team/pqc-infrastructure-readiness` is a **strictly plan-only** assessment skill for **user-owned or explicitly authorized infrastructure**. It ends immediately after discovery, evidence-backed inventory, risk ranking, reporting, and remediation planning. Execution, Heal, Post-Forensic verification, and Post-Reporting closeout are explicitly excluded from this workflow and remain the infrastructure owner's responsibility outside Konoha (Issue #101).
 
 ### 19.1 Hard Boundary: Issue #90 vs. Issue #94
 
@@ -513,6 +523,6 @@ Inspect each layer independently and mark missing coverage `Unknown` (`GAP-*`):
 
 - **Risk split**: Rank Harvest-Now-Decrypt-Later (HNDL) public-key exchange on external long-confidentiality channels (`P0`) separately from signature forgery (long-lived roots, firmware, code signing), symmetric encryption (`AES-256` and `ChaCha20-Poly1305` hold strong quadratic margins), and hashes/MACs (`SHA-256+`, `SHA-3`, `HMAC-SHA256+`).
 - **NIST roadmap**: Stage hybrid **ML-KEM (FIPS 203)** key exchange first, then **ML-DSA (FIPS 204)** for general signatures and **SLH-DSA (FIPS 205)** for conservative roots, firmware, and offline artifacts.
-- **Safety rules**: Never force PQ groups onto unsupported peers or HSMs, and never lower TLS floors or weaken classical crypto to claim PQ compliance. Run every rollout through operator-led manual Heal inside the six-stage lifecycle (Section 18.2).
+- **Safety rules**: Never force PQ groups onto unsupported peers or HSMs, and never lower TLS floors or weaken classical crypto to claim PQ compliance. This workflow emits `REM-*` plans only; any approved rollout, rollback, and post-change verification occur outside this skill under the infrastructure owner's change-control process (Issue #101).
 
 

@@ -8,7 +8,7 @@ Start with the full manual for a complete walkthrough, or pick a setup guide to 
 
 | Topic key | Document | Answers |
 |---|---|---|
-| `manual/operators` | [MANUAL.md](MANUAL.md) and [MANUAL.pdf](MANUAL.pdf) | The whole product for 2.2.43 in reading order: install, first run, CLI, TUI, Vault, Web UI, Telegram, harnesses, architecture, agents, token economy, diagnostics, troubleshooting, security, appendix |
+| `manual/operators` | [MANUAL.md](MANUAL.md) and [MANUAL.pdf](MANUAL.pdf) | The whole product for 2.2.44 in reading order: install, first run, CLI, TUI, Vault, Web UI, Telegram, harnesses, architecture, agents, token economy, diagnostics, troubleshooting, security, appendix |
 | `setup/clients-matrix` | [SETUP-MCP-CLIENTS.md](SETUP-MCP-CLIENTS.md) | Choose your AI coding client, view auto-setup config paths, and verify MCP tools |
 | `setup/antigravity-cli` | [SETUP-CLI.md](SETUP-CLI.md) | Install the `konoha` CLI on Linux, macOS, or Windows and configure Antigravity CLI (`agy`) |
 | `setup/web-ui` | [SETUP-WEB-UI.md](SETUP-WEB-UI.md) | Open and use the local web dashboard on `127.0.0.1:1404` |
@@ -58,7 +58,7 @@ These references cover system architecture, ADRs, security audits, benchmark dat
 | `architecture/canonical-api` | [architecture/CANONICAL-API.md](architecture/CANONICAL-API.md) | Authoritative exported API and MCP tool signatures |
 | `architecture/canonical-cli` | [architecture/CANONICAL-CLI.md](architecture/CANONICAL-CLI.md) | Authoritative CLI command tree and flags |
 | `architecture/canonical-naming` | [architecture/CANONICAL-NAMING.md](architecture/CANONICAL-NAMING.md) | Approved identifiers; blocks synonyms in code review |
-| `architecture/capabilities` | [architecture/CAPABILITY-MAP.md](architecture/CAPABILITY-MAP.md) | Capability to file to tool mapping for v2.2.43 |
+| `architecture/capabilities` | [architecture/CAPABILITY-MAP.md](architecture/CAPABILITY-MAP.md) | Capability to file to tool mapping for v2.2.44 |
 | `architecture/src-boundaries` | [architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md](architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md) | Issue #25 `src/` dependency audit: inventory, cycles, hubs, and phased modularization plan |
 | `architecture/adr-layer-rules` | [adr/ADR-0001-v3-layer-rules.md](adr/ADR-0001-v3-layer-rules.md) | Accepted: five layer rules and dependency directions enforced by `scripts/check_layers.ts` |
 | `architecture/adr-contracts-package` | [adr/ADR-0002-contracts-package.md](adr/ADR-0002-contracts-package.md) | Accepted: why `packages/contracts` is separate, runtime-free, and TypeScript from day one |
@@ -75,7 +75,7 @@ These references cover system architecture, ADRs, security audits, benchmark dat
 
 | Topic key | Document | Answers |
 |---|---|---|
-| `security/architecture` | [SECURITY.md](SECURITY.md) | v2.2.43 ingress, auth, Telegram, and queue security controls |
+| `security/architecture` | [SECURITY.md](SECURITY.md) | v2.2.44 ingress, auth, Telegram, and queue security controls |
 | `security/database-isolation` | [security/DATABASE-ISOLATION-INVENTORY.md](security/DATABASE-ISOLATION-INVENTORY.md) | Which database each lab and skill may touch |
 | `security/kali-tools-provenance` | [security/DB-KALI-TOOLS-PROVENANCE.md](security/DB-KALI-TOOLS-PROVENANCE.md) | Provenance and disposition of every `kali_tools` row |
 | `security/red-skill-inventory` | [security/RED-SKILL-INVENTORY.md](security/RED-SKILL-INVENTORY.md) | Opt-in red pack contents and authorization model |
@@ -88,6 +88,7 @@ These references cover system architecture, ADRs, security audits, benchmark dat
 | `security/socket-remediation-2.2.40` | [SecurityCompliance/socket_remediation_2.2.40_2026-12-19.md](SecurityCompliance/socket_remediation_2.2.40_2026-12-19.md) | `feat/v2.2.40` Socket.dev remediation: zero `postinstall`/`bundleDependencies`, `js-tiktoken@1.0.21`, and renderer hardening |
 | `compliance/v2.2.42` | [SecurityCompliance/security_compliance_report_2.2.42_2026-12-24.md](SecurityCompliance/security_compliance_report_2.2.42_2026-12-24.md) | `v2.2.42` release security compliance report covering Issue #90, Issue #91, tarball posture, and CI verification |
 | `compliance/v2.2.43` | [SecurityCompliance/security_compliance_report_2.2.43_2026-12-26.md](SecurityCompliance/security_compliance_report_2.2.43_2026-12-26.md) | `v2.2.43` release security compliance report covering Issues #93, #94, and #95, tarball posture, and verification evidence |
+| `compliance/v2.2.44` | [SecurityCompliance/security_compliance_report_2.2.44_2026-12-26.md](SecurityCompliance/security_compliance_report_2.2.44_2026-12-26.md) | `v2.2.44` release security compliance report covering Issues #97 to #101, Gate 1 diagnostic fix, tarball posture, and verification evidence |
 
 ### Benchmarks and Measurements
 
@@ -99,7 +100,7 @@ These references cover system architecture, ADRs, security audits, benchmark dat
 | `metrics/token-optimization-ablation` | [benchmarks/token-optimization-ablation.json](benchmarks/token-optimization-ablation.json) | Isolated schema, fast-path, and bound ablations plus failed route probes |
 | `metrics/lazy-optin-ablation` | [benchmarks/lazy-optin-ablation.json](benchmarks/lazy-optin-ablation.json) | Lazy tool surface on ordinary turns versus the full `/konoha` workflow |
 | `metrics/lazy-optin-aislop-ablation` | [benchmarks/lazy-optin-aislop-ablation.json](benchmarks/lazy-optin-aislop-ablation.json) | Paired ordinary-turn totals with both MCP servers installed and gated |
-| `metrics/goals-benchmark` | [benchmarks/konoha-goals-benchmark.json](benchmarks/konoha-goals-benchmark.json) | 17-goal `v2.2.42` benchmark artifact generated by `scripts/bench_goals.ts` |
+| `metrics/goals-benchmark` | [benchmarks/konoha-goals-benchmark.json](benchmarks/konoha-goals-benchmark.json) | 17-goal `v2.2.44` benchmark artifact generated by `scripts/bench_goals.ts` |
 
 ### Editable Diagram Sources
 

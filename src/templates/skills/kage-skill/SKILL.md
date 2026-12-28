@@ -19,7 +19,7 @@ tags:
 ## Hard Invariants
 1. **Minimum 98% Confidence Gate**: Block delivery immediately if `confidence < 98%`, `approved: false`, evidence is missing, tests fail, or `ai_slop_findings > 0`. Sannin re-delegates remediation (7-cycle circuit breaker).
 2. **Mandatory Akatsuki Prerequisite**: Delivery is strictly BLOCKED until Akatsuki Blue-Team marks `security_reviewed: true` (0 High/Critical CVEs, 0 leaked secrets, Skill Guardian clean).
-3. **Two-Step Zero-AI-Slop Gate (100/100)**: Require 0 findings on `rtk npx aislop scan --changes` (no `aislop-ignore` suppressions) AND clean `konoha.anti_slop` + `docs_ai_detector` (`< 3.0%` ZeroGPT risk for docs) + `@advisor` co-sign.
+3. **Two-Step Zero-AI-Slop Gate (100/100)**: Require 0 findings on `rtk npx aislop scan --changes` (no `aislop-ignore` suppressions) AND clean `konoha.anti_slop` + `docs_ai_detector` (`NO_PATTERN_FLAGS`, `< 3.0%` `flagged_paragraph_ratio`, local heuristic only — not authorship proof) + `@advisor` co-sign.
 4. **Scoped Review & Safety**: Never run unscoped full-repo scans; scope via `--changes` or explicit paths. No destructive commands, no `git push`/publish, no secret exposure, single test directory invariant, and clean scratch files on approval.
 
 ## Input / Output Contract

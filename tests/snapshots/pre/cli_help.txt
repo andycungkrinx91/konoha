@@ -25,7 +25,7 @@ CORE COMMANDS
   clean             🧹 Clean stale backups, dead PIDs, and reclaim disk space in ~/.konoha.
   data              🧠 Manage SQLite active session history, persona memories, and database size.
   detect-ai         🛡️  Scan website URL or project files for AI fingerprints (Human-Built Index).
-  detect-docs       📄 Scan prose documents or text for AI generation markers (ZeroGPT defense).
+  detect-docs       📄 Scan documents or text with local structure and writing-pattern heuristics.
   doctor            🩺 Run environment diagnostics to detect/fix integration issues.
   embed             ⚡ Rebuild vector embeddings for all skills (implies --rebuild-embeddings).
   help, -h          ❓ Show this educational help menu and command catalog.

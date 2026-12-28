@@ -96,9 +96,11 @@ async function cmdDetectDocsHelp() {
   log(`Usage:
   konoha detect-docs <file_path> [--json]
 
-Scan a document (.docx, .pdf, .pptx, .xlsx, .md, .txt) for AI-generation fingerprints,
-watermarks, automated library metadata, dark theme violations, lowercase formulas,
-AI clichés, and burstiness rhythm. Scores 0-100 (0-20 = HUMAN_WRITTEN).
+Scan a document (.docx, .pdf, .pptx, .xlsx, .md, .txt) with local structure
+checks (watermarks, generator library metadata, dark theme fills, lowercase
+formulas) and writing-pattern heuristics (formulaic phrases, lexical
+repetition, sentence-length variance). Scores 0-100 (0 flags = NO_PATTERN_FLAGS).
+Local heuristic scan only; does not call ZeroGPT or determine authorship.
 
 ARGUMENTS
   file_path   Path to document file to scan (.docx, .pdf, .pptx, .xlsx, .md, .txt)
@@ -133,7 +135,7 @@ async function cmdDetectDocs(args: string[] = []): Promise<void> {
   }
 
   drawLogo();
-  header('📄  Document AI Detector');
+  header('📄  Document Heuristic Scanner');
 
   if (result.error) {
     log(`  ${C.red}✗${C.reset} ${result.error}`);
@@ -145,23 +147,35 @@ async function cmdDetectDocs(args: string[] = []): Promise<void> {
   const filled = Math.round((result.score / 100) * barLen);
   const bar = '█'.repeat(filled) + '░'.repeat(barLen - filled);
   const scoreColor = result.score <= 20 ? C.green : result.score <= 40 ? C.yellow : C.red;
+  const structFindings = Array.isArray(result.structure_findings) ? result.structure_findings : [];
+  const patternFindings = Array.isArray(result.writing_pattern_findings) ? result.writing_pattern_findings : [];
   log(`\n  Target:       ${result.target} (${result.format.toUpperCase()})`);
-  log(`  AI Score:     ${scoreColor}${result.score}/100${C.reset}  [${scoreColor}${bar}${C.reset}]`);
-  log(`  Human Score:  ${C.bold}${result.human_score}%${C.reset}`);
+  log(`  Penalty:      ${scoreColor}${result.score}/100${C.reset}  [${scoreColor}${bar}${C.reset}]`);
+  log(`  Cleanliness:  ${C.bold}${result.cleanliness_score}%${C.reset}`);
+  log(`  Structure:    ${result.structure_score}/100 (${structFindings.length} finding(s); formatting/metadata only)`);
+  log(`  Patterns:     ${result.writing_pattern_score}/100 (${patternFindings.length} finding(s); heuristic ratio ${result.flagged_paragraph_ratio}%)`);
   log(`  Label:        ${C.bold}${result.label}${C.reset}`);
   log(`  Verdict:      ${result.score <= 20 ? C.green + '✓' : C.red + '✗'}${C.reset} ${result.verdict}`);
   log(`  Watermarks:   ${result.watermark_detected ? C.red + 'Detected ✗' : C.green + 'None ✓'}${C.reset}`);
-  log(`  Stats:        ${result.stats.words} words, ${result.stats.sentences} sentences, burstiness ${result.stats.burstiness} in ${result.stats.elapsed_ms} ms\n`);
+  log(`  Stats:        ${result.stats.words} words, ${result.stats.sentences} sentences, burstiness ${result.stats.burstiness} in ${result.stats.elapsed_ms} ms`);
+  if (result.disclaimer) log(`  Note:         ${C.dim}${result.disclaimer}${C.reset}`);
+  log('');
 
   if (result.findings.length === 0) {
-    log(`  ${C.green}✓${C.reset} Perfect Human Writer consistency: Zero AI fingerprints and zero watermarks.`);
+    log(`  ${C.green}✓${C.reset} No configured structure or writing-pattern heuristic flags triggered.`);
   } else {
-    log(`  ${C.bold}Findings (${result.findings.length})${C.reset}`);
-    for (const f of result.findings) {
-      const sev = f.severity === 'high' ? C.red : f.severity === 'medium' ? C.yellow : C.dim;
-      log(`\n   ${sev}[${f.rule}]${C.reset} ${f.title} ${C.dim}(+${f.weight})${C.reset}`);
-      log(`     ${C.dim}${f.evidence}${C.reset}`);
-    }
+    const printGroup = (heading: string, items: Array<{ rule: string; severity: string; title: string; weight: number; evidence: string }>) => {
+      if (items.length === 0) return;
+      log(`  ${C.bold}${heading} (${items.length})${C.reset}`);
+      for (const f of items) {
+        const sev = f.severity === 'high' ? C.red : f.severity === 'medium' ? C.yellow : C.dim;
+        log(`\n   ${sev}[${f.rule}]${C.reset} ${f.title} ${C.dim}(+${f.weight})${C.reset}`);
+        log(`     ${C.dim}${f.evidence}${C.reset}`);
+      }
+      log('');
+    };
+    printGroup('Structure / Formatting Findings (not authorship evidence)', structFindings);
+    printGroup('Writing-Pattern Heuristic Findings', patternFindings);
   }
   log('');
   if (result.score > 20) process.exitCode = 1;

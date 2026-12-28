@@ -1,10 +1,10 @@
-# Konoha Token Economy & Benchmark Standards (v2.2.43)
+# Konoha Token Economy & Benchmark Standards (v2.2.44)
 
 Technical reference covering Konoha's token economy, compact multi-skill digests (`use_skills`), Real-Time Idle `@advisor` budget (`<= 8,192 tokens/turn`), dynamic baseline savings calculations, SQLite FTS5 benchmark metrics, and KV-cache prefix stability.
 
 ---
 
-## Context Token Economy & Savings Architecture (`v2.2.43`)
+## Context Token Economy & Savings Architecture (`v2.2.44`)
 
 Konoha cuts prompt overhead by **60% to 90%** across all 8 supported AI coding clients:
 1. **Compact Multi-Skill Digest (`use_skills` <= 6,400 Bytes / <= 1,600 Tokens)**:

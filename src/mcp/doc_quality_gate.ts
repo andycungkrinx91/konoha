@@ -1,8 +1,9 @@
 /**
  * Tokubetsu-Jonin Document Quality Gate & Regeneration Engine.
  *
- * Enforces the mandatory < 3.0% AI detection threshold for documentation deliverables
- * and orchestrates bounded regeneration loops failing closed on missing files or errors.
+ * Enforces the strict < 3.0 heuristic penalty threshold for documentation
+ * deliverables and orchestrates bounded regeneration loops failing closed on
+ * missing files or errors. Does not call external detectors or prove authorship.
  */
 
 import * as fs from 'node:fs';
@@ -21,6 +22,7 @@ const DOC_EXTENSIONS = new Set(['.docx', '.pdf', '.pptx', '.xlsx', '.md', '.txt'
 
 export interface GateFinding {
   rule: string;
+  category?: string;
   severity: string;
   weight?: number;
   title: string;
@@ -30,7 +32,9 @@ export interface GateFinding {
 export interface DeliverableEvalResult {
   passed: boolean;
   score: number;
-  zerogpt_risk_score?: number;
+  structure_score?: number;
+  writing_pattern_score?: number;
+  flagged_paragraph_ratio?: number;
   watermark_detected?: boolean;
   dark_theme_detected?: boolean;
   file_path: string;
@@ -40,6 +44,8 @@ export interface DeliverableEvalResult {
   verdict?: string;
   error?: string;
   findings: GateFinding[];
+  structure_findings?: GateFinding[];
+  writing_pattern_findings?: GateFinding[];
   remediation_hints: string[];
   stats?: Record<string, unknown>;
 }
@@ -69,10 +75,14 @@ export interface DeliverablesGateResult {
 interface RawDetectorPayload {
   error?: string;
   score?: number;
-  zerogpt_risk_score?: number;
+  structure_score?: number;
+  writing_pattern_score?: number;
+  flagged_paragraph_ratio?: number;
   watermark_detected?: boolean;
   dark_theme_detected?: boolean;
   findings?: GateFinding[];
+  structure_findings?: GateFinding[];
+  writing_pattern_findings?: GateFinding[];
   label?: string;
   stats?: Record<string, unknown>;
 }
@@ -97,17 +107,17 @@ function buildFailureEval(
 
 function collectRemediationHints(
   overallScore: number,
-  zeroGptScore: number,
+  flaggedRatio: number,
   hasWatermark: boolean,
   hasDarkTheme: boolean,
   findings: readonly GateFinding[]
 ): string[] {
   const hints: string[] = [];
   if (overallScore >= GATE_THRESHOLD) {
-    hints.push(`Overall AI score (${overallScore}%) exceeds strict < ${GATE_THRESHOLD}% threshold.`);
+    hints.push(`Overall heuristic penalty (${overallScore}/100) exceeds strict < ${GATE_THRESHOLD} threshold.`);
   }
-  if (zeroGptScore >= GATE_THRESHOLD) {
-    hints.push(`ZeroGPT sliding-window risk (${zeroGptScore}%) exceeds strict < ${GATE_THRESHOLD}% threshold. Vary paragraph sentence lengths (target CV >= 0.85) to eliminate uniform synthetic cadence.`);
+  if (flaggedRatio >= GATE_THRESHOLD) {
+    hints.push(`Flagged paragraph ratio (${flaggedRatio}%) exceeds strict < ${GATE_THRESHOLD}% heuristic threshold. Vary paragraph sentence lengths and replace formulaic transitions where unintended.`);
   }
   if (hasWatermark) {
     hints.push('Remove all embedded watermark elements or stamp text. Production documents must have zero watermarks.');
@@ -117,11 +127,11 @@ function collectRemediationHints(
   }
   for (const f of findings) {
     if (f.rule === 'CLICHE-01') {
-      hints.push(`Eliminate AI clichés and buzzwords: ${f.evidence}`);
+      hints.push(`Review formulaic phrase matches: ${f.evidence}`);
     } else if (f.rule === 'BURST-01') {
-      hints.push('Juxtapose punchy assertions with multi-clause analytical sentences to increase sentence burstiness.');
+      hints.push('Consider varying sentence lengths to reduce uniform cadence.');
     } else if (f.rule === 'META-01') {
-      hints.push(`Scrub automated generator metadata tag (${f.evidence}).`);
+      hints.push(`Scrub generator library metadata tag (${f.evidence}).`);
     } else if (f.rule === 'FMT-01') {
       hints.push(`Format spreadsheet formulas in UPPERCASE (e.g. SUM, AVERAGE): ${f.evidence}`);
     }
@@ -184,25 +194,29 @@ function evaluateDeliverable(filePath: unknown, _options: Record<string, unknown
   }
 
   const overallScore = typeof detectorResult.score === 'number' ? detectorResult.score : 100;
-  const zeroGptScore = typeof detectorResult.zerogpt_risk_score === 'number' ? detectorResult.zerogpt_risk_score : 0.0;
+  const flaggedRatio = typeof detectorResult.flagged_paragraph_ratio === 'number' ? detectorResult.flagged_paragraph_ratio : 0.0;
   const hasWatermark = Boolean(detectorResult.watermark_detected);
   const hasDarkTheme = Boolean(detectorResult.dark_theme_detected);
   const findings = Array.isArray(detectorResult.findings) ? detectorResult.findings : [];
-  const passed = overallScore < GATE_THRESHOLD && zeroGptScore < GATE_THRESHOLD && !hasWatermark && !hasDarkTheme;
+  const passed = overallScore < GATE_THRESHOLD && flaggedRatio < GATE_THRESHOLD && !hasWatermark && !hasDarkTheme;
 
   return {
     passed,
     score: overallScore,
-    zerogpt_risk_score: zeroGptScore,
+    ...(typeof detectorResult.structure_score === 'number' ? { structure_score: detectorResult.structure_score } : {}),
+    ...(typeof detectorResult.writing_pattern_score === 'number' ? { writing_pattern_score: detectorResult.writing_pattern_score } : {}),
+    flagged_paragraph_ratio: flaggedRatio,
     watermark_detected: hasWatermark,
     dark_theme_detected: hasDarkTheme,
     file_path: resolved,
     target: path.basename(resolved),
     format: ext.replace('.', ''),
-    label: detectorResult.label || (passed ? 'HUMAN_WRITTEN' : 'AI_DETECTED'),
-    verdict: passed ? 'PASS (Strict < 3% Quality Gate)' : 'FAIL (Exceeds 3% Gate Threshold)',
+    label: detectorResult.label || (passed ? 'NO_PATTERN_FLAGS' : 'REVIEW_REQUIRED'),
+    verdict: passed ? 'PASS (Heuristic Quality Gate < 3.0)' : 'FAIL (Heuristic Flags >= 3.0 Threshold)',
     findings,
-    remediation_hints: collectRemediationHints(overallScore, zeroGptScore, hasWatermark, hasDarkTheme, findings),
+    ...(Array.isArray(detectorResult.structure_findings) ? { structure_findings: detectorResult.structure_findings } : {}),
+    ...(Array.isArray(detectorResult.writing_pattern_findings) ? { writing_pattern_findings: detectorResult.writing_pattern_findings } : {}),
+    remediation_hints: collectRemediationHints(overallScore, flaggedRatio, hasWatermark, hasDarkTheme, findings),
     stats: detectorResult.stats || {}
   };
 }
@@ -260,7 +274,7 @@ function _evaluateContractedSummary(
         target: 'report_from_agent:summary',
         format: 'text',
         score: summaryEval.score,
-        label: summaryEval.label || 'HUMAN_WRITTEN',
+        label: summaryEval.label || 'NO_PATTERN_FLAGS',
         verdict: 'PASS (Contracted Evidence)',
         findings: summaryEval.findings || [],
         remediation_hints: [],
@@ -340,7 +354,7 @@ function evaluateDeliverablesGate(
       evaluated_files: evaluatedFiles,
       failed_files: [],
       error: null,
-      feedback: `All ${evaluatedFiles.length} deliverable(s) passed the strict < 3.0% AI detection quality gate.`
+      feedback: `All ${evaluatedFiles.length} deliverable(s) passed the heuristic quality gate (< 3.0 penalty and < 3.0% flagged paragraphs).`
     };
     workflowStatus.document_gate = result;
     return result;
@@ -371,7 +385,7 @@ function evaluateDeliverablesGate(
     max_attempts: maxAttempts,
     evaluated_files: evaluatedFiles,
     failed_files: failedFiles,
-    error: isExhausted ? 'Retry budget exhausted without meeting < 3.0% threshold' : 'Deliverables failed AI threshold (< 3.0%)',
+    error: isExhausted ? 'Retry budget exhausted without meeting < 3.0 heuristic threshold' : 'Deliverables exceeded heuristic gate threshold (< 3.0)',
     feedback: feedbackMessage
   };
   workflowStatus.document_gate = result;
@@ -380,7 +394,7 @@ function evaluateDeliverablesGate(
 
 const THRESHOLDS = {
   MAX_SCORE: GATE_THRESHOLD,
-  MAX_ZEROGPT_RISK: GATE_THRESHOLD,
+  MAX_FLAGGED_PARAGRAPH_RATIO: GATE_THRESHOLD,
   MAX_RETRIES: MAX_GATE_ATTEMPTS
 };
 

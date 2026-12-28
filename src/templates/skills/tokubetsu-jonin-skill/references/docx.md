@@ -1,6 +1,6 @@
 ---
 name: docx
-description: Professional Word document (.docx/.dotx) creation, editing, styling, and manipulation with human-grade typography and 0% AI detection.
+description: Professional Word document (.docx/.dotx) creation, editing, styling, and manipulation with executive typography, clean metadata, and varied prose cadence.
 tags:
   - docx
   - word
@@ -49,12 +49,12 @@ Use this reference whenever generating, editing, or styling Microsoft Word docum
 
 ---
 
-## 1.1. ZeroGPT 0.0%–3.0% Risk Target Defense Specification (DOCX Invariant)
+## 1.1. Prose Cadence, Cliché Hygiene & Metadata Sanitization Specification (DOCX Invariant)
 
-To guarantee that generated `.docx` deliverables achieve **0.0%–3.0% AI risk score on ZeroGPT** and other commercial AI detectors (down from typical 20%–25% AI false-positive scores):
+To keep generated `.docx` deliverables readable, specific, and free of formulaic writing-pattern flags (`NO_PATTERN_FLAGS` and `< 3.0%` `flagged_paragraph_ratio` from local `konoha.docs_ai_detector`, which is a rule-based heuristic and never calls external detectors or proves authorship):
 
-### 1. Sliding-Window Paragraph Burstiness Formula (Strict Rhythm Invariant)
-ZeroGPT flags paragraphs with uniform sentence cadence (mean 10–32 words, CV < 0.32). Every prose paragraph ($\ge 25$ words) MUST feature high internal burstiness ($CV \ge 0.50$):
+### 1. Sliding-Window Paragraph Burstiness Formula (Rhythm Guideline)
+Local cadence checks flag paragraphs with uniform sentence length (mean 10–32 words, CV < 0.22 for 3+ sentences). Vary sentence lengths inside prose paragraphs ($\ge 25$ words) toward $CV \ge 0.50$:
 - **Sentence 1 (Punchy Anchor)**: 3–7 words. A direct, factual claim.
   - *Example (EN)*: "Latency dropped immediately."
   - *Example (ID)*: "Hasil audit sangat memuaskan."
@@ -67,7 +67,7 @@ ZeroGPT flags paragraphs with uniform sentence cadence (mean 10–32 words, CV <
 - **Rule**: NEVER allow any two consecutive sentences within a paragraph to be within 6 words in length.
 
 ### 2. Zero-Tolerance Banned Transition Triggers
-The following transition words and AI filler clichés trigger ZeroGPT's statistical models and are STRICTLY FORBIDDEN:
+The following transition words and filler clichés trigger Konoha's local `CLICHE-01` writing-pattern heuristic and should be avoided:
 - **Banned in English**:
   `furthermore`, `moreover`, `in conclusion`, `in summary`, `in addition`, `additionally`, `consequently`, `subsequently`, `notably`, `it is important to note`, `it is worth noting`, `it should be noted`, `it is crucial`, `it is essential`, `plays a pivotal role`, `plays a vital role`, `plays a crucial role`, `testament to`, `rich tapestry`, `delve into`, `beacon of hope`, `dynamic landscape`, `realm`.
 - **Banned in Indonesian**:

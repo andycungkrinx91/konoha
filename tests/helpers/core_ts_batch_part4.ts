@@ -179,7 +179,7 @@ async function runBatch6() {
     fs.writeFileSync(mdFile, '# Service Notes\n\nRequests enter port 8080. Workers drain jobs in batches.\n');
     const cleanRes = detector.detectDocsAi(mdFile);
     assert.strictEqual(cleanRes.score, 0);
-    assert.strictEqual(cleanRes.label, 'HUMAN_WRITTEN');
+    assert.strictEqual(cleanRes.label, 'NO_PATTERN_FLAGS');
 
     const slopFile = path.join(tmpRoot, 'slop.txt');
     fs.writeFileSync(slopFile, 'In conclusion, we delve into the tapestry to leverage seamless holistic solutions and foster paramount innovation. Furthermore, it is important to note this beacon.');

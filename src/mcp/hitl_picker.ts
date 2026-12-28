@@ -251,7 +251,12 @@ function buildPickerBinding(
     ? buildNativeToolCall(prompt, binding.tool, { pickerUrl })
     : undefined;
   const isCompactNativePlan = Boolean(
-    binding.transport === 'native_tool' && prompt.gate !== 'gate_2' && typeof prompt.plan === 'string' && prompt.plan.length > GATE1_COMPACT_PLAN_THRESHOLD && prompt.plan_path
+    binding.transport === 'native_tool'
+    && prompt.gate !== 'gate_2'
+    && typeof prompt.plan === 'string'
+    && prompt.plan.length > GATE1_COMPACT_PLAN_THRESHOLD
+    && prompt.plan_path
+    && prompt.workspace_plan_reason !== 'unmarked_user_plan_exists'
   );
   const compactWsLine = prompt.workspace_plan_path
     ? `\n- **Workspace Plan:** \`${prompt.workspace_plan_path}\``

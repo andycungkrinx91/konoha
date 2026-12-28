@@ -292,7 +292,7 @@ function _buildTokubetsuDocBlock(): string {
     '- Native Tools: document_create (DOCX/PDF), spreadsheet_create (XLSX), presentation_create (PPTX), diagram_create (SVG), animation_export (WebP).\n' +
     '- Skills via FTS5/RAG: Query konoha.find_skill and konoha.get_skill; never read raw markdown directly.\n' +
     '- Fonts & Themes: Inter, JetBrains Mono. 20 Production Themes (T01-T20). Pure light mode, zero dark fills.\n' +
-    '- Quality Gate: Strict AI score < 3.0% (ZeroGPT risk < 3.0%), sentence CV >= 0.85, active voice, zero robotic clichés, metadata scrubbed.\n'
+    '- Quality Gate: Heuristic penalty < 3.0, flagged paragraph ratio < 3.0%, active voice, no formulaic clichés, metadata scrubbed (not proof of authorship).\n'
   );
 }
 

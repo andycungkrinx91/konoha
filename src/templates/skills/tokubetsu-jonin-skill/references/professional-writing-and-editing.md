@@ -29,7 +29,7 @@ Readers make irreversible choices from engineering prose. Never disguise an opin
 | **Recommendation** | Preferred option backed by explicit tradeoffs | Pair with runner-up and cost: "Recommend PostgreSQL over SQLite for multi-writer deploys; adds managed-DB ops cost." |
 | **Proposal** | Draft change awaiting stakeholder or gate approval | Mark status clearly: "Proposal (not yet approved): split webhook ingestion into a dedicated worker." |
 
-Note on `konoha.docs_ai_detector`: treat its score and `zerogpt_risk_score` as a **style and quality signal** (catching repetitive cadence, cliché density, generator metadata, and watermark markers) — **never** as proof of human authorship or factual correctness. Fact-check every claim against primary sources separately.
+Note on `konoha.docs_ai_detector`: treat its `score`, `structure_score`, `writing_pattern_score`, and `flagged_paragraph_ratio` as a **local rule-based style and structure signal** (catching repetitive cadence, cliché density, generator metadata, and watermark markers) — **never** as a ZeroGPT score, proof of human authorship, or factual correctness. Fact-check every claim against primary sources separately.
 
 ## 2. Deliverable Playbook by Document Type
 

@@ -222,10 +222,19 @@ function testQaPlaywrightOnlyContract(): void {
   for (const dir of LIVE_DIRS) files.push(...walk(path.join(ROOT, dir)));
   files.push(path.join(ROOT, 'package.json'));
 
+  const UPSTREAM_FORENSIC_EXEMPTIONS = [
+    // Documents Strix's upstream standalone browser CLI & artifact paths at 1435efc (not Konoha's retired QA tool).
+    'akatsuki-skill/references/blue-team/strix-defense.md'
+  ];
+  const isUpstreamForensicRef = (filePath: string) => {
+    const normalized = filePath.replace(/\\/g, '/');
+    return UPSTREAM_FORENSIC_EXEMPTIONS.some((suffix) => normalized.endsWith(`/skills/${suffix}`));
+  };
+
   const unannotated: string[] = [];
   let annotated = 0;
   for (const file of files) {
-    if (!fs.existsSync(file) || path.basename(file) === 'CHANGELOG.md') continue;
+    if (!fs.existsSync(file) || path.basename(file) === 'CHANGELOG.md' || isUpstreamForensicRef(file)) continue;
     fs.readFileSync(file, 'utf8').split('\n').forEach((line: string, index: number) => {
       const lower = line.toLowerCase();
       if (!lower.includes(retiredTool) && !lower.includes(retiredToolSnake)) return;
@@ -238,6 +247,7 @@ function testQaPlaywrightOnlyContract(): void {
   let skillMentions = 0;
   for (const dir of [path.join(ROOT, 'src', 'templates', 'skills'), path.join(ROOT, '.agents', 'skills')]) {
     for (const file of walk(dir)) {
+      if (isUpstreamForensicRef(file)) continue;
       const text = fs.readFileSync(file, 'utf8').toLowerCase();
       if (text.includes(retiredTool) || text.includes(retiredToolSnake)) skillMentions += 1;
     }

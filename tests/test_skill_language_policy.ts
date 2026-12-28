@@ -21,7 +21,7 @@ const { detectDocsAi } = require(path.join(ROOT_DIR, 'dist', 'src', 'workflow', 
 
 function assertCorpusInventoryAndParity() {
   const report = auditSkillCorpus(SKILLS_DIR);
-  assert.strictEqual(report.totalFiles, 707, `Expected 707 skill corpus files, got ${report.totalFiles}`);
+  assert.strictEqual(report.totalFiles, 729, `Expected 729 skill corpus files, got ${report.totalFiles}`);
   assert.strictEqual(Object.keys(report.packCounts).length, 17, 'Expected 17 canonical top-level skill packs');
   assert.strictEqual(
     report.counts['Bilingual / multilingual, unstructured'],
@@ -255,13 +255,13 @@ function assertDocsAndPolicyCurrency(report) {
   const aiReport = detectDocsAi(policyPath);
   assert.ok(!('error' in aiReport), `docs_ai_detector returned error: ${JSON.stringify(aiReport)}`);
   assert.ok(
-    aiReport.zerogpt_risk_score < 3.0,
-    `Expected ZeroGPT risk < 3.0% on docs/SKILL-LANGUAGE-POLICY.md, got ${aiReport.zerogpt_risk_score}%`
+    aiReport.flagged_paragraph_ratio < 3.0,
+    `Expected flagged_paragraph_ratio < 3.0% on docs/SKILL-LANGUAGE-POLICY.md, got ${aiReport.flagged_paragraph_ratio}%`
   );
   assert.strictEqual(
     aiReport.label,
-    'HUMAN_WRITTEN',
-    `Expected HUMAN_WRITTEN verdict on docs/SKILL-LANGUAGE-POLICY.md, got ${aiReport.label} (score=${aiReport.score})`
+    'NO_PATTERN_FLAGS',
+    `Expected NO_PATTERN_FLAGS verdict on docs/SKILL-LANGUAGE-POLICY.md, got ${aiReport.label} (score=${aiReport.score})`
   );
 
   const readmeText = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'README.md'), 'utf8');
