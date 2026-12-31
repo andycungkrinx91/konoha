@@ -25,8 +25,8 @@ const path = require('path');
 const RUNTIME_MCP_BOOT_TIMEOUT_MS = 15000;
 /** Windows Defender + NTFS cold-start needs extra headroom on first boot. */
 const WINDOWS_RUNTIME_MCP_BOOT_TIMEOUT_MS = 30000;
-/** `src/mcp_tool_manifest.json` declares 60+ canonical tools; fewer means a partial load. */
-const MIN_RUNTIME_MCP_TOOLS = 60;
+/** `src/mcp_tool_manifest.json` declares 61 canonical tools; fewer means a partial load. */
+const MIN_RUNTIME_MCP_TOOLS = 61;
 const DEFAULT_MAX_TRANSIENT_RETRIES = 2;
 const DEFAULT_RETRY_BACKOFF_MS = 250;
 

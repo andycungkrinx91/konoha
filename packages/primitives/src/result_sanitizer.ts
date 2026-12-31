@@ -219,6 +219,22 @@ function sanitizeEmbeddedEscapedJson(text: string, state: SanitizerState, depth:
   });
 }
 
+const LOCAL_HITL_PICKER_SIG_RE = /https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/api\/v1\/hitl\/picker\?[^\s"'<>]*$/i;
+
+function redactSensitiveQueryParams(input: string, state: SanitizerState): string {
+  assertWithinDeadline(state);
+  SENSITIVE_QUERY_PARAM_RE.lastIndex = 0;
+  return input.replace(SENSITIVE_QUERY_PARAM_RE, (full, prefix: string, val: string, offset: number, source: string) => {
+    if (isAlreadyRedactedPlaceholder(val)) return full;
+    if (/^[?&]sig=$/i.test(prefix)) {
+      const before = source.slice(Math.max(0, offset - 512), offset);
+      if (LOCAL_HITL_PICKER_SIG_RE.test(before)) return full;
+    }
+    recordFinding(state, 'query_param_secret', val);
+    return `${prefix}${REDACTED_MARKER}`;
+  });
+}
+
 function sanitizeStringPatterns(input: string, state: SanitizerState): string {
   let out = input;
 
@@ -262,13 +278,7 @@ function sanitizeStringPatterns(input: string, state: SanitizerState): string {
     };
   });
 
-  out = replaceWithRecorder(out, SENSITIVE_QUERY_PARAM_RE, 'query_param_secret', state, (_full, prefix, val) => {
-    if (isAlreadyRedactedPlaceholder(val)) return null;
-    return {
-      replacement: `${prefix}${REDACTED_MARKER}`,
-      secret: val
-    };
-  });
+  out = redactSensitiveQueryParams(out, state);
 
   out = replaceWithRecorder(out, AUTH_HEADER_LINE_RE, 'auth_header', state, (_full, prefix, val) => {
     const trimmed = val.trim();

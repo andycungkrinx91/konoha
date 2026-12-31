@@ -219,7 +219,7 @@ function isKonohaSessionActive(contextOrPath: HookSessionContext | string | null
 }
 
 const TRUSTED_KONOHA_TASK_FILE_RE = /(?:^|\/)(?:\.konoha\/tmp|konoha-tmp)\/([a-zA-Z0-9_-]{1,32})\/([a-zA-Z0-9._-]{1,64})\/([a-zA-Z0-9._-]{1,96})\/scratch\/tasks\/([a-zA-Z0-9._-]{1,96})\/(walkthrough_todos\.json|status\.json|walkthrough\.md|compact_checkpoint\.json|plan\.md|final_report\.md)$/;
-const SCOPED_KONOHA_SCRATCH_FILE_RE = /(?:^|\/)(?:\.konoha\/tmp|konoha-tmp)\/([a-zA-Z0-9_-]{1,32})\/([a-zA-Z0-9._-]{1,64})\/([a-zA-Z0-9._-]{1,96})\/scratch\/.+$/;
+const SCOPED_KONOHA_SCRATCH_FILE_RE = /(?:^|\/)(?:\.konoha\/tmp|konoha-tmp)\/([a-zA-Z0-9_-]{1,32})\/([a-zA-Z0-9._-]{1,64})\/([a-zA-Z0-9._-]{1,96})\/scratch\/.+\.(?:json|jsonl|md|txt|log|csv|ya?ml|xml|diff|patch)$/i;
 const SCRATCH_SECRET_SEGMENT_RE = /(?:^|\/)(?:\.env(?:\.|$)|secrets\.(?:ya?ml|json|toml|ini|env)$|credentials(?:\.|\b)|konoha\.db|\.vault|\.fingerprint_key$|leak_latches(?:\/|$)|.*\.(?:pem|key|p12|pfx|p8|ppk|tfvars|keystore|jks|kubeconfig)$)/i;
 
 const CANONICAL_KONOHA_SUBAGENTS = new Set([

@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -459,7 +460,7 @@ async function main(): Promise<void> {
     else process.env.KONOHA_LEAK_LATCH_DIR = prevLatchDir;
     if (prevDbPath === undefined) delete process.env.KONOHA_SKILLS_DB_PATH;
     else process.env.KONOHA_SKILLS_DB_PATH = prevDbPath;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
 }
 

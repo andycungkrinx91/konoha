@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 'use strict';
 
 require('./helpers/isolate_db.ts');
@@ -8,6 +7,10 @@ const fs = require('node:fs') as typeof import('node:fs');
 const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
 const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts') as typeof import('./helpers/fs_cleanup');
+const { writeFakeCli } = require('./helpers/fake_cli.ts') as {
+  writeFakeCli: (dir: string, name: string, options?: { nodeScript?: string }) => string;
+};
 
 const {
   hmacSha256Hex,
@@ -275,6 +278,8 @@ async function runTests(): Promise<void> {
         jqCmd1: `jq '.items[] | {name, id, status}' data.json`,
         jqCmd2: `jq -r '.results[] | select(.ok == true) | .path' report.json`,
         jqCmd3: `jq --arg env prod '.config.env = $env' config.json`,
+        onnxLog: '[E:onnxruntime:onnxruntime-node, provider_bridge_ort.cc:2146] custompkg:kebab-case-package-name',
+        hitlPickerUrl: 'http://127.0.0.1:1405/api/v1/hitl/picker?task_dir=%2Ftmp%2Ftask_1&sig=825ceabd61162f78dcfffa53f0e49e50',
         prose: 'Token optimization and Basic authentication architecture guide for Konoha MCP.'
       };
       const out = sanitizeResult(benign);
@@ -525,18 +530,13 @@ async function runTests(): Promise<void> {
       assertNoRawLeak(fcSubPayload, [outSec, errSec], 'sanitizeSubagentPayload fail-closed');
 
       // End-to-end spawnSubagent with a synthetic headless harness script emitting secrets
-      const fakeHarness = path.join(tmpBase, process.platform === 'win32' ? 'fake-claude.cmd' : 'fake-claude.sh');
-      const fakeHelperJs = path.join(tmpBase, 'fake-claude-impl.js');
-      fs.writeFileSync(fakeHelperJs, [
-        `const outLine = JSON.stringify({ ok: true, output: "done " + process.env.SYNTH_OUT_SEC, envPair: { name: "API_SECRET", value: process.env.SYNTH_NESTED_SEC } });`,
-        `process.stdout.write(outLine + "\\n");`,
-        `process.stderr.write("diag Authorization: Bearer " + process.env.SYNTH_ERR_SEC + "\\n");`
-      ].join('\n'), 'utf8');
-      if (process.platform === 'win32') {
-        fs.writeFileSync(fakeHarness, `@echo off\r\n"${process.execPath}" "${fakeHelperJs}"\r\n`, 'utf8');
-      } else {
-        fs.writeFileSync(fakeHarness, `#!/bin/sh\nexec "${process.execPath}" "${fakeHelperJs}"\n`, { mode: 0o755 });
-      }
+      const fakeHarness = writeFakeCli(tmpBase, 'fake-claude', {
+        nodeScript: [
+          `const outLine = JSON.stringify({ ok: true, output: "done " + process.env.SYNTH_OUT_SEC, envPair: { name: "API_SECRET", value: process.env.SYNTH_NESTED_SEC } });`,
+          `process.stdout.write(outLine + "\\n");`,
+          `process.stderr.write("diag Authorization: Bearer " + process.env.SYNTH_ERR_SEC + "\\n");`
+        ].join('\n')
+      });
 
       const prevOut = process.env.SYNTH_OUT_SEC;
       const prevErr = process.env.SYNTH_ERR_SEC;
@@ -582,7 +582,7 @@ async function runTests(): Promise<void> {
 
     console.log('\nALL ISSUE #105 PHASE 1 REDACTION CORE TESTS PASSED');
   } finally {
-    fs.rmSync(tmpBase, { recursive: true, force: true });
+    rmSyncWithRetry(tmpBase, { recursive: true, force: true });
   }
 }
 

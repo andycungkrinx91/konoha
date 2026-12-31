@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 'use strict';
 
 require('./helpers/isolate_db.ts');
@@ -10,6 +9,7 @@ const path = require('node:path') as typeof import('node:path');
 const vm = require('node:vm') as typeof import('node:vm');
 const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
 const ts = require('typescript') as typeof import('typescript');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts') as typeof import('./helpers/fs_cleanup');
 
 const {
   checkAlwaysOnSecretGuardrails,
@@ -151,7 +151,7 @@ async function runTests(): Promise<void> {
 
       const blockerPath = path.join(claudeHome, '.local', 'bin', 'konoha-native-blocker.js');
       const sec = `sk-ant-${randAlphaNum(28)}`;
-      const env = { KONOHA_LEAK_LATCH_DIR: latchDir, HOME: claudeHome };
+      const env = { KONOHA_LEAK_LATCH_DIR: latchDir, HOME: claudeHome, USERPROFILE: claudeHome };
 
       const benignRes = runNodeHookScript(blockerPath, JSON.stringify({
         hook_event_name: 'PostToolUse', tool_name: 'Bash', session_id: 'claude-s1', tool_response: benignOutput
@@ -192,7 +192,7 @@ async function runTests(): Promise<void> {
 
       const agyScript = path.resolve(__dirname, '..', 'dist', 'src', 'antigravity_tool_sanitize_hook.js');
       const sec = `sk-proj-${randAlphaNum(28)}`;
-      const env = { KONOHA_LEAK_LATCH_DIR: latchDir, HOME: agyHome };
+      const env = { KONOHA_LEAK_LATCH_DIR: latchDir, HOME: agyHome, USERPROFILE: agyHome };
 
       const benignRes = runNodeHookScript(agyScript, JSON.stringify({
         hook_event_name: 'PostToolUse', tool_name: 'run_command', session_id: 'agy-s1', toolResult: benignOutput
@@ -229,7 +229,7 @@ async function runTests(): Promise<void> {
       const curScript = cursorHooks.writeCursorEnforcementHookScript(curHome);
       const secMcp = `ghp_${randAlphaNum(32)}`;
       const secShell = `xoxb-${randAlphaNum(12)}-${randAlphaNum(14)}`;
-      const env = { KONOHA_LEAK_LATCH_DIR: latchDir, HOME: curHome };
+      const env = { KONOHA_LEAK_LATCH_DIR: latchDir, HOME: curHome, USERPROFILE: curHome };
 
       const mcpLeak = runNodeHookScript(curScript, JSON.stringify({
         hook_event_name: 'postToolUse', tool_name: 'mcp__demo__fetch', conversation_id: 'cur-s1', tool_output: `tok=${secMcp}`
@@ -258,9 +258,9 @@ async function runTests(): Promise<void> {
       const latchDir = path.join(tmpBase, 'latch-cc');
       fs.mkdirSync(ccDir, { recursive: true });
       const ccScript = path.join(ccDir, 'konoha-native-blocker-cc.js');
-      fs.writeFileSync(ccScript, ccHooks.buildCommandCodeBlockerSource(), { mode: 0o755 });
+      fs.writeFileSync(ccScript, ccHooks.buildCommandCodeBlockerSource(), 'utf8');
       const sec = `npm_${randAlphaNum(30)}`;
-      const env = { KONOHA_LEAK_LATCH_DIR: latchDir, HOME: ccDir };
+      const env = { KONOHA_LEAK_LATCH_DIR: latchDir, HOME: ccDir, USERPROFILE: ccDir };
 
       const leakRes = runNodeHookScript(ccScript, JSON.stringify({
         hook_event_name: 'PostToolUse', tool_name: 'shell_command', session_id: 'cc-s1', tool_response: `NPM_TOKEN=${sec}`
@@ -361,7 +361,7 @@ async function runTests(): Promise<void> {
 
       const codexScript = path.join(codexHome, '.codex', 'hooks', 'konoha-vault-guard.js');
       const sec = `sk_live_${randAlphaNum(28)}`;
-      const env = { KONOHA_LEAK_LATCH_DIR: latchDir, HOME: codexHome };
+      const env = { KONOHA_LEAK_LATCH_DIR: latchDir, HOME: codexHome, USERPROFILE: codexHome };
 
       const benignRes = runNodeHookScript(codexScript, JSON.stringify({
         hook_event_name: 'PostToolUse', tool_name: 'shell', session_id: 'cdx-s1', tool_response: benignOutput
@@ -398,7 +398,7 @@ async function runTests(): Promise<void> {
       claudeHooks.registerClaudeCodeNativeBlocker({ home: stopHome, silent: true });
       const stopScript = path.join(stopHome, '.local', 'bin', 'konoha-stop-gate.js');
       const sessionsFile = path.join(stopHome, '.konoha', 'runtime', 'active_sessions.json');
-      const env = { HOME: stopHome, KONOHA_HOME: path.join(stopHome, '.konoha') };
+      const env = { HOME: stopHome, USERPROFILE: stopHome, KONOHA_HOME: path.join(stopHome, '.konoha') };
 
       // Disk status.json awaiting_human must NOT block even if active_sessions.json lags
       fs.writeFileSync(path.join(taskDir, 'status.json'), JSON.stringify({ status: 'awaiting_human', phase: 'plan', awaiting_human: true }), 'utf8');
@@ -468,7 +468,7 @@ async function runTests(): Promise<void> {
 
     console.log('\nALL ISSUE #105 PHASE 2 CROSS-CLIENT HOOK & GUARD HARDENING TESTS PASSED');
   } finally {
-    fs.rmSync(tmpBase, { recursive: true, force: true });
+    rmSyncWithRetry(tmpBase, { recursive: true, force: true });
   }
 }
 

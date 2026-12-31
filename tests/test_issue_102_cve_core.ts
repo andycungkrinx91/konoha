@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 'use strict';
 
 require('./helpers/isolate_db.ts');
@@ -6,6 +5,7 @@ const assert = require('node:assert') as typeof import('node:assert');
 const fs = require('node:fs') as typeof import('node:fs');
 const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts') as typeof import('./helpers/fs_cleanup');
 
 const kernel = require('@konoha/kernel') as typeof import('@konoha/kernel');
 const domain = require('@konoha/domain') as typeof import('@konoha/domain');
@@ -441,7 +441,7 @@ async function runTests(): Promise<void> {
     console.log('\nALL ISSUE #102 PHASE 3 CVE CORE TESTS PASSED');
   } finally {
     conn.close();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
 }
 

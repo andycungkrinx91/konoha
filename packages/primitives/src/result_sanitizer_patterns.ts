@@ -29,7 +29,8 @@ const NON_SECRET_COLON_PREFIXES = new Set([
   'mailto', 'tel', 'ws', 'wss', 'docker', 'oci', 'ghcr', 'npm', 'pnpm',
   'node', 'ts', 'js', 'err', 'error', 'warn', 'info', 'debug', 'trace',
   'span', 'req', 'sess', 'task', 'mcp', 'konoha', 'agent', 'client',
-  'child_spawn_verified', 'hmac-sha256', 'sha-256'
+  'child_spawn_verified', 'hmac-sha256', 'sha-256',
+  'onnxruntime', 'provider', 'node_modules', 'package', 'module', 'stage', 'phase'
 ]);
 
 const FILE_EXT_SUFFIX_RE = /\.(?:ts|tsx|js|jsx|mjs|cjs|json|jsonl|md|py|go|rs|ya?ml|txt|log|sh|cmd|ps1|css|html|svelte|sql|xml|toml|ini|cfg)$/i;
@@ -143,6 +144,10 @@ export function isIdDelimitedSecret(prefix: string, secret: string): boolean {
   if (FILE_EXT_SUFFIX_RE.test(prefix)) return false;
   if (isAlreadyRedactedPlaceholder(secret) || isBenignIdentifier(secret)) return false;
   if (/^\d{4}-\d{2}-\d{2}T\d{2}$/i.test(prefix)) return false;
+  // Pure alphabetic kebab-case or snake_case identifiers (e.g. `onnxruntime:onnxruntime-node`)
+  // are package/symbol names, never high-entropy credentials.
+  if (/^[A-Za-z]+(?:[-_][A-Za-z]+)*$/.test(secret)) return false;
+  if (!/(?:\d|[+/=])/.test(secret)) return false;
   if (looksLikeHighEntropySecret(secret)) return true;
   if (/^[0-9a-f]{32,}$/i.test(secret) && /^(?:\d{5,}|(?:AC|SK|AP|CF|ID|USR|CLI|KEY|APP|BOT|ORG|ACC)[A-Za-z0-9_-]{2,})$/i.test(prefix)) {
     return true;
