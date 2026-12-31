@@ -40,6 +40,7 @@ ${C.bold}CORE COMMANDS${C.reset}
   ${C.cyan}embed${C.reset}             ⚡ Rebuild vector embeddings for all skills (implies --rebuild-embeddings).
   ${C.cyan}help, -h${C.reset}          ❓ Show this educational help menu and command catalog.
   ${C.cyan}init${C.reset}              🚀 Setup MCP servers, migrate local skills, and configure supported clients.
+  ${C.cyan}leak-check${C.reset}        🛡️  Scan local session/task artifacts for leaked credentials and manage quarantine latches.
   ${C.cyan}migrate${C.reset}           🔄 Re-index/migrate your custom skills database (run after editing skills).
   ${C.cyan}mode${C.reset}              Switch HITL (gates ask) vs YOLO (both gates skipped).
   ${C.cyan}project${C.reset}           📁 Manage persistent project workspaces, detected stacks, and invariants.

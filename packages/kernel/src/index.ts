@@ -686,3 +686,7 @@ export type { EmbedBatchOptions, RerankOptions, RerankDocInput, EmbedMiss, Pipel
 // Type aliases for retired host re-export shims.
 export type { SupportedAislopClient, ClientAislopPaths, AislopNormalizedConfig, ResolvedAislopConfig } from './aislop_config.js';
 export type { SqliteConnectionLike } from './db_schema_repairs.js';
+export { clearSessionLeakLatch, formatLeakIncidentNotice, getLeakFingerprintKey, getSessionLeakLatch, latchSessionOnLeak, listSessionLeakLatches, resolveKonohaTmpRoot, resolveLeakLatchDir, sanitizeResult, sanitizeToolResultFailClosed } from './leak_latch.js';
+export type { ClearLeakLatchResult, FormatLeakIncidentInput, LatchSessionInput, LeakLatchOptions, SessionLeakLatchRecord } from './leak_latch.js';
+export { scanArtifactsForLeaks } from './leak_scanner.js';
+export type { ArtifactLeakFinding, LeakScanOptions, LeakScanReport } from './leak_scanner.js';

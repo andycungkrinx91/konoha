@@ -22,6 +22,28 @@ export { TRACKING_PARAM_RE, canonicalizeUrl } from './url_canonical.js';
 export { extractCachedTokens, normalizeUsage } from './token_usage.js';
 export type { TokenUsage } from './token_usage.js';
 export { redactSecrets, redactPayloadKeys, scrubExactSecrets, zeroBuffer, zeroBuffers } from './secret_redaction.js';
+export { hmacSha256Hex } from './hmac_sha256.js';
+export { sanitizeResult } from './result_sanitizer.js';
+export type {
+  SanitizeFinding,
+  SanitizeResultOptions,
+  SanitizeOutcome
+} from './result_sanitizer.js';
+export { sanitizeToolResultFailClosed } from './result_sanitizer_fail_closed.js';
+export type {
+  FailClosedIncidentNotice,
+  FailClosedSanitizeOptions,
+  FailClosedSanitizeResult
+} from './result_sanitizer_fail_closed.js';
+export {
+  REDACTED_MARKER,
+  REDACTED_PRIVATE_KEY_MARKER,
+  REDACTED_PII_MARKER,
+  isAlreadyRedactedPlaceholder,
+  isBenignIdentifier,
+  isSensitivePropertyKey,
+  isPiiPropertyKey
+} from './result_sanitizer_patterns.js';
 export {
   CODE_SEARCH_CONSTRAINT,
   FILE_TOOLS_CONSTRAINT,

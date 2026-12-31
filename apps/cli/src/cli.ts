@@ -292,6 +292,9 @@ async function dispatchAgentCommand(cmd: string | undefined, cmdArgs: string[]):
     case 'vault':
       await runHostCommand('commands/vault', 'cmdVault', cmdArgs);
       return true;
+    case 'leak-check':
+      await runHostCommand('commands/leak_check', 'cmdLeakCheck', cmdArgs);
+      return true;
     default:
       return false;
   }

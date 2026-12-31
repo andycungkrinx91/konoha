@@ -5,7 +5,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
 import clientDetection = require('./client_detection');
-import { getConfigValue, swallow } from '@konoha/kernel';
+import { getConfigValue, sanitizeResult, swallow } from '@konoha/kernel';
 import { syncActiveSessionFromWorkflowStatus } from '@konoha/domain';
 import {
   WORKFLOW_PHASES,
@@ -186,11 +186,12 @@ export function saveWorkflowStatus(taskDir: string, status: unknown): void {
   }
   fs.mkdirSync(path.dirname(statusPath), { recursive: true });
   const tmpPath = `${statusPath}.tmp.${process.pid}.${Math.random().toString(36).slice(2, 8)}`;
+  const safeStatus = sanitizeResult(status).sanitized;
   try {
-    fs.writeFileSync(tmpPath, JSON.stringify(status, null, 2), { encoding: 'utf8', flag: 'wx' });
+    fs.writeFileSync(tmpPath, JSON.stringify(safeStatus, null, 2), { encoding: 'utf8', flag: 'wx' });
     fs.renameSync(tmpPath, statusPath);
     try {
-      syncActiveSessionFromWorkflowStatus(path.resolve(taskDir), status);
+      syncActiveSessionFromWorkflowStatus(path.resolve(taskDir), safeStatus);
     } catch (syncErr) {
       swallow(syncErr, 'workflow_common.syncActiveSessionFromWorkflowStatus');
     }

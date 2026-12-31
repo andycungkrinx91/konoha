@@ -1,3 +1,5 @@
+import { encodeUtf8Bytes } from './hmac_sha256.js';
+
 export interface TarFileEntry {
   name: string;
   data: Uint8Array;
@@ -7,32 +9,6 @@ const TAR_MTIME = 0;
 
 function _octal(value: number, width: number): string {
   return `${value.toString(8).padStart(width - 1, '0')}\0`;
-}
-
-function _encodeUtf8(text: string): Uint8Array {
-  const out: number[] = [];
-  for (let i = 0; i < text.length; i += 1) {
-    const code = text.charCodeAt(i);
-    if (code < 0x80) {
-      out.push(code);
-    } else if (code < 0x800) {
-      out.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
-    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-      const next = text.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        const cp = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
-        out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
-        i += 1;
-        continue;
-      }
-      out.push(0xef, 0xbf, 0xbd);
-    } else if (code >= 0xd800 && code <= 0xdfff) {
-      out.push(0xef, 0xbf, 0xbd);
-    } else {
-      out.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
-    }
-  }
-  return Uint8Array.from(out);
 }
 
 function _decodeUtf8(bytes: Uint8Array): string {
@@ -93,7 +69,7 @@ function _writeAscii(buf: Uint8Array, offset: number, text: string): void {
 
 function _header(name: string, size: number, typeflag: string): Uint8Array {
   const buf = new Uint8Array(512);
-  _writeBytes(buf, 0, _encodeUtf8(name.slice(0, 100)), 100);
+  _writeBytes(buf, 0, encodeUtf8Bytes(name.slice(0, 100)), 100);
   _writeAscii(buf, 100, _octal(0o644, 8));
   _writeAscii(buf, 108, _octal(0, 8));
   _writeAscii(buf, 116, _octal(0, 8));
@@ -137,7 +113,7 @@ function _concat(parts: readonly Uint8Array[]): Uint8Array {
 export function createTar(files: readonly TarFileEntry[]): Uint8Array {
   const parts: Uint8Array[] = [];
   for (const file of files) {
-    const nameBytes = _encodeUtf8(file.name);
+    const nameBytes = encodeUtf8Bytes(file.name);
     if (nameBytes.length > 100) {
       const longName = new Uint8Array(nameBytes.length + 1);
       longName.set(nameBytes, 0);

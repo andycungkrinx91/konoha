@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { isReadOnlyAgent } = require('@konoha/domain');
 const { normalizeAgentName } = require('@konoha/kernel');
+const { sanitizeSubagentPayload } = require('./subagent_output');
 const { runMcpAgentAsync } = require('./memory_subagent_runner');
 const { reportFromAgent } = require('./memory_project_context');
 
@@ -98,7 +99,8 @@ async function main(): Promise<void> {
     }
   }
 
-  process.stdout.write(`${JSON.stringify(parsed)}\n`);
+  const safeOut = sanitizeSubagentPayload(parsed, { toolName: 'subagent_worker', sessionId: payload.sessionId || null });
+  process.stdout.write(`${JSON.stringify(safeOut)}\n`);
 }
 
 // Importing the shim must not start a worker: it would block on stdin forever.
@@ -107,7 +109,8 @@ const isCliEntrypoint = require.main === module
 
 if (isCliEntrypoint) {
   main().catch((err) => {
-    process.stdout.write(`${JSON.stringify({ ok: false, status: 'error', error_code: 'WORKER_CRASH', message: (err as Error).message })}\n`);
+    const safeErr = sanitizeSubagentPayload({ ok: false, status: 'error', error_code: 'WORKER_CRASH', message: (err as Error).message }, { toolName: 'subagent_worker' });
+    process.stdout.write(`${JSON.stringify(safeErr)}\n`);
     process.exit(1);
   });
 }

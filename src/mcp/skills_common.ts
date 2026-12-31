@@ -656,8 +656,8 @@ export function logToolCall(
     const explicitRuntime = runtimeClient && runtimeClient !== 'unattributed' && runtimeClient !== 'unknown' ? runtimeClient : '';
     const clientName = mcpCtxClient || explicitRuntime || clientDetection.detectActiveClient() || 'unattributed';
     let safeQuery = String(queryStr || '');
-    const { redactSecrets } = require('@konoha/primitives') as typeof import('@konoha/primitives');
-    safeQuery = redactSecrets(safeQuery);
+    const { sanitizeResult } = require('@konoha/primitives') as typeof import('@konoha/primitives');
+    safeQuery = sanitizeResult(safeQuery).sanitized;
 
     const liveActivity = require('@konoha/kernel') as typeof import('@konoha/kernel');
     let candidateAgent = agentName;

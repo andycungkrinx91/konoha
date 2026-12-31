@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import { spawn, spawnSync, type ChildProcessByStdio } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
 import { assertValidTaskLanguageContract, extractStatusLanguageMetadata, formatLanguageContractAnchor, getDeployableAgentNames, normalizeAgentName, swallow } from '@konoha/kernel';
-import { appendBounded, parseJsonlOutput } from './subagent_output';
+import { appendBounded, parseJsonlOutput, sanitizeSubagentPayload } from './subagent_output';
 import {
   HARNESS_PATH_ORDER, HARNESS_BINARIES, HARNESS_BINARY_CANDIDATES, canonicalClientKey,
   findExecutableOnPath, resolveHarnessBinary, resolveInstalledHarnessClient, harnessInvocation,
@@ -505,10 +505,10 @@ function _spawnOnce(spec: PreparedSpawnSpec, options: SpawnOptions, childEnv: No
         stdio: ['pipe', 'pipe', 'pipe']
       }) as SpawnedChild;
     } catch (spawnErr) {
-      const failPayload = {
+      const failPayload = sanitizeSubagentPayload({
         ok: false, status: 'error', agent: normalizedAgent, client: capability.client,
         error_code: 'SPAWN_LAUNCH_FAILED', error: spawnErr instanceof Error ? spawnErr.message : String(spawnErr)
-      };
+      }, { toolName: 'spawnSubagent', sessionId: options.sessionId });
       _endLiveChildHeartbeat(heartbeat, failPayload);
       resolve(failPayload);
       return;
@@ -532,8 +532,9 @@ function _spawnOnce(spec: PreparedSpawnSpec, options: SpawnOptions, childEnv: No
       if (closeFallbackTimer) clearTimeout(closeFallbackTimer);
       options.signal?.removeEventListener('abort', onAbort);
       activeChildren.delete(child);
-      _endLiveChildHeartbeat(heartbeat, result);
-      resolve(result);
+      const safeResult = sanitizeSubagentPayload(result, { toolName: 'spawnSubagent', sessionId: options.sessionId });
+      _endLiveChildHeartbeat(heartbeat, safeResult);
+      resolve(safeResult);
     };
 
     options.signal?.addEventListener('abort', onAbort, { once: true });
