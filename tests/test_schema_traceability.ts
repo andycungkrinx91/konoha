@@ -24,8 +24,12 @@ const AUDIT_DOC = path.join(REPO_ROOT, 'docs', 'security', 'DATABASE-SCHEMA-AUDI
 // tables), and `sdlc_contracts` persists durable HITL/contract records in SQLite.
 // Schema v12 added the Credentials Vault tables (`vault_credentials`, `vault_policies`,
 // `vault_audit`): 53 -> 56 raw base tables, 37 -> 40 declared tables.
-const RAW_TABLE_COUNT = 56;
-const DECLARED_TABLE_COUNT = 40;
+// Schema v13 added the isolated Native CVE Intelligence store (`cve_records`,
+// `cve_source_records`, `cve_affected`, `cve_cvss`, `cve_references`, `cve_chunks`,
+// `cve_fts` + 5 FTS5 shadow tables, `cve_chunk_embeddings`, `cve_source_checkpoints`,
+// `cve_indexer_jobs`): 56 -> 71 raw base tables, 40 -> 50 declared tables.
+const RAW_TABLE_COUNT = 71;
+const DECLARED_TABLE_COUNT = 50;
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-trace-test-'));
 process.env.HOME = tmpRoot;

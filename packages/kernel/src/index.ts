@@ -692,3 +692,5 @@ export { scanArtifactsForLeaks } from './leak_scanner.js';
 export type { ArtifactLeakFinding, LeakScanOptions, LeakScanReport } from './leak_scanner.js';
 export { CLIENT_REDACTION_CAPABILITIES, formatClientCapabilityWarning, getClientRedactionCapability, runSanitizerSelfTest } from './client_redaction_capabilities.js';
 export type { ClientCapabilityQueryResult, ClientRedactionCapability, NativeReplacementLevel, RedactionClientKey } from './client_redaction_capabilities.js';
+export { CVE_BASE_SCHEMA_TABLES, CVE_SCHEMA_TABLES, CVE_V13_DDL, CVE_V13_FTS_DDL, applyCveSchema } from './cve_schema_ddl.js';
+export type { CveSchemaConnLike } from './cve_schema_ddl.js';

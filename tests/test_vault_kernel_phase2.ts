@@ -474,7 +474,7 @@ test('Policies, cascade delete, audit redaction, schema v11 -> v12 upgrade, and 
     v11Conn.exec('DROP TABLE vault_policies; DROP TABLE vault_audit; DROP TABLE vault_credentials; PRAGMA user_version = 11;');
     assert.equal(kernel.dbSchemaFacade.getCurrentUserVersion(v11Conn), 11);
     dbMod.setupSchema(v11Conn);
-    assert.equal(kernel.dbSchemaFacade.getCurrentUserVersion(v11Conn), 12);
+    assert.equal(kernel.dbSchemaFacade.getCurrentUserVersion(v11Conn), kernel.dbSchemaFacade.CURRENT_SCHEMA_VERSION);
     const v12Tables = new Set(
       (v11Conn.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>).map((r) => r.name)
     );

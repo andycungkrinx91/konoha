@@ -20,6 +20,7 @@ import {
 import { hasCanonicalMemoryBrainLayout, applyMemoryBrainMigration } from './memory_brain_ddl';
 import { applyChuninKnowledgeSchema } from './chunin_knowledge_ddl';
 import { applyVaultSchema } from './vault_schema_ddl';
+import { applyCveSchema, CVE_BASE_SCHEMA_TABLES } from './cve_schema_ddl';
 import { _renameLegacyClaudeHarnessLabel, _mergeLegacyAgyClientRows, _ensurePersonaMemoriesAdditiveColumns } from './db_schema_repairs';
 import { swallow } from './swallowed_error';
 import { applyProfileVocabularyMigration } from './three_asset_profile_migration';
@@ -35,15 +36,14 @@ interface SqlRow {
   [key: string]: unknown;
 }
 
-const CURRENT_SCHEMA_VERSION = 12;
+const CURRENT_SCHEMA_VERSION = 13;
 const _ensuredSchemaInodes = new Map<string, string>();
 const REQUIRED_FAST_SCHEMA_TABLES = [
   'skills', 'skills_fts', 'persona_memories', 'persona_memories_fts',
-  'memory_audit_events', 'memory_relations',
-  'projects', 'active_sessions', 'tool_calls', 'agents', 'prompt_queue',
-  'provider_usage',
-  'bridges', 'sdlc_tasks', 'sdlc_contracts', 'code_edges', 'assets', 'generation_jobs',
-  'vault_credentials', 'vault_policies', 'vault_audit'
+  'memory_audit_events', 'memory_relations', 'projects', 'active_sessions',
+  'tool_calls', 'agents', 'prompt_queue', 'provider_usage', 'bridges',
+  'sdlc_tasks', 'sdlc_contracts', 'code_edges', 'assets', 'generation_jobs',
+  'vault_credentials', 'vault_policies', 'vault_audit', ...CVE_BASE_SCHEMA_TABLES
 ];
 
 // Kept in sync with CORE_SCHEMA_DDL (`agents`) in src/schema_ddl.ts so older
@@ -587,6 +587,8 @@ function setupSchema(conn: DbSchemaConnection, backupDatabaseFn: BackupDatabaseF
     applyChuninKnowledgeSchema(conn);
     // Migration v12: Encrypted Credentials Vault (credentials, policies, audit).
     applyVaultSchema(conn);
+    // Migration v13: Isolated Native CVE Intelligence tables + FTS5.
+    applyCveSchema(conn, ftsSupported);
     _verifyPostMigrationOrThrow(conn);
 
     setUserVersion(conn, CURRENT_SCHEMA_VERSION);
@@ -642,13 +644,13 @@ function validateCanonicalSchema(conn: DbSchemaConnection): { valid: boolean; er
       'telegram_session_targets', 'schema_migrations', 'generation_jobs', 'assets',
       'asset_files', 'validation_results', 'llm_requests_3d',
       'code_index_roots', 'code_files', 'code_symbols', 'code_refs', 'code_chunks', 'code_edges',
-      'vault_credentials', 'vault_policies', 'vault_audit'
+      'vault_credentials', 'vault_policies', 'vault_audit', ...CVE_BASE_SCHEMA_TABLES
     ];
     for (const req of requiredTables) {
       if (!tables.has(req)) errors.push(`Required canonical table '${req}' is missing`);
     }
     if (hasFts5Support(conn)) {
-      for (const fts of ['skills_fts', 'persona_memories_fts', 'code_chunks_fts']) {
+      for (const fts of ['skills_fts', 'persona_memories_fts', 'code_chunks_fts', 'cve_fts']) {
         if (!tables.has(fts)) errors.push(`Required FTS5 table '${fts}' is missing`);
       }
     }

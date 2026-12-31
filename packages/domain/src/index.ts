@@ -40,6 +40,7 @@ import * as fileToolsStructure from './file_tools/get_file_structure.js';
 import * as fileToolsReadHead from './file_tools/read_file_head.js';
 import * as fileToolsReadRange from './file_tools/read_file_range.js';
 import * as fileToolsGrep from './file_tools/token_efficient_grep.js';
+import * as cveDomain from './cve/index.js';
 import * as workflowAkatsukiBlue from './workflow/akatsuki/blue_workflows.js';
 import * as workflowAkatsukiConfig from './workflow/akatsuki/config.js';
 import * as workflowAkatsukiErrorSuppressionAudit from './workflow/akatsuki/error_suppression_audit.js';
@@ -204,6 +205,7 @@ export {
   fileToolsReadHead,
   fileToolsReadRange,
   fileToolsGrep,
+  cveDomain,
   workflowAkatsukiBlue,
   workflowAkatsukiConfig,
   workflowAkatsukiErrorSuppressionAudit,
@@ -263,6 +265,7 @@ export {
 };
 
 export * from './domain_modules.js';
+export * as cve from './cve/index.js';
 
 export const DOMAIN_LAYER = 'domain' as const;
 export const DOMAIN_ALLOWED_LAYER_DEPS = ['contracts', 'primitives', 'kernel'] as const;

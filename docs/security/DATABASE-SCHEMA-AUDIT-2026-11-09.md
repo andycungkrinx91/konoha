@@ -112,6 +112,16 @@ Lab store FKs: `lab_tool_invocations.run_id → lab_runs.id`, `red_skill_audit.r
 | `vault_credentials` | `packages/kernel/src/vault_schema_ddl.ts` | `packages/kernel/src/vault_store.ts` | `packages/kernel/src/vault_store.ts` | Live (v12) |
 | `vault_policies` | `packages/kernel/src/vault_schema_ddl.ts` | `packages/kernel/src/vault_store.ts` | `packages/kernel/src/vault_store.ts` | Live (v12) |
 | `vault_audit` | `packages/kernel/src/vault_schema_ddl.ts` | `packages/kernel/src/vault_store.ts` | `packages/kernel/src/vault_store.ts` | Live (v12) |
+| `cve_records` | `packages/kernel/src/cve_schema_ddl.ts` | `packages/domain/src/cve/store.ts` | `packages/domain/src/cve/store.ts` | Live (v13) |
+| `cve_source_records` | `packages/kernel/src/cve_schema_ddl.ts` | `packages/domain/src/cve/store.ts` | `packages/domain/src/cve/store.ts` | Live (v13) |
+| `cve_affected` | `packages/kernel/src/cve_schema_ddl.ts` | `packages/domain/src/cve/store.ts` | `packages/domain/src/cve/store.ts` | Live (v13) |
+| `cve_cvss` | `packages/kernel/src/cve_schema_ddl.ts` | `packages/domain/src/cve/store.ts` | `packages/domain/src/cve/store.ts` | Live (v13) |
+| `cve_references` | `packages/kernel/src/cve_schema_ddl.ts` | `packages/domain/src/cve/store.ts` | `packages/domain/src/cve/store.ts` | Live (v13) |
+| `cve_chunks` | `packages/kernel/src/cve_schema_ddl.ts` | `packages/domain/src/cve/store.ts` | `packages/domain/src/cve/indexer.ts` | Live (v13) |
+| `cve_fts` | `packages/kernel/src/cve_schema_ddl.ts` | `packages/domain/src/cve/store.ts` | `packages/domain/src/cve/store.ts` | Live (v13) |
+| `cve_chunk_embeddings` | `packages/kernel/src/cve_schema_ddl.ts` | `packages/domain/src/cve/indexer.ts` | `packages/domain/src/cve/indexer.ts` | Live (v13) |
+| `cve_source_checkpoints` | `packages/kernel/src/cve_schema_ddl.ts` | `packages/domain/src/cve/store.ts` | `packages/domain/src/cve/store.ts` | Live (v13) |
+| `cve_indexer_jobs` | `packages/kernel/src/cve_schema_ddl.ts` | `packages/domain/src/cve/store.ts` | `packages/domain/src/cve/indexer.ts` | Live (v13) |
 | `sdlc_tasks` | `src/workflow/kage-reviewer/sdlc_manager.js:32` | `src/workflow/kage-reviewer/sdlc_manager.js`, `src/client_task_ingest.js` | Same + `src/web/controllers/activity_controller.js` | Live |
 | `sdlc_contracts` | `src/workflow/kage-reviewer/sdlc_contract_store.ts:43` | `src/workflow/kage-reviewer/sdlc_contract_store.ts` | `src/workflow/kage-reviewer/sdlc_contract_store.ts` | Live |
 | `webhooks` | `src/webhook_manager.js:22` | `src/webhook_manager.js` | `src/webhook_manager.js` | Live |
