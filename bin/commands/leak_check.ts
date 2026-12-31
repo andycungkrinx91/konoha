@@ -10,7 +10,10 @@
 'use strict';
 
 import {
+  CLIENT_REDACTION_CAPABILITIES,
   clearSessionLeakLatch,
+  getClientRedactionCapability,
+  runSanitizerSelfTest,
   scanArtifactsForLeaks,
   type ClearLeakLatchResult,
   type LeakScanReport
@@ -28,6 +31,9 @@ interface ParsedLeakCheckArgs {
   help: boolean;
   json: boolean;
   maskPii: boolean;
+  capabilities: boolean;
+  client?: string;
+  clientVersion?: string;
   targetPath?: string;
   latchDir?: string;
   clearLatch: boolean;
@@ -39,6 +45,7 @@ function parseLeakCheckArgs(args: readonly string[]): ParsedLeakCheckArgs {
     help: false,
     json: false,
     maskPii: false,
+    capabilities: false,
     clearLatch: false
   };
 
@@ -50,6 +57,18 @@ function parseLeakCheckArgs(args: readonly string[]): ParsedLeakCheckArgs {
       parsed.json = true;
     } else if (arg === '--mask-pii') {
       parsed.maskPii = true;
+    } else if (arg === '--capabilities') {
+      parsed.capabilities = true;
+    } else if (arg === '--client' && i + 1 < args.length) {
+      parsed.client = args[i + 1];
+      i += 1;
+    } else if (arg.startsWith('--client=')) {
+      parsed.client = arg.slice('--client='.length);
+    } else if (arg === '--version' && i + 1 < args.length) {
+      parsed.clientVersion = args[i + 1];
+      i += 1;
+    } else if (arg.startsWith('--version=')) {
+      parsed.clientVersion = arg.slice('--version='.length);
     } else if (arg === '--path' && i + 1 < args.length) {
       parsed.targetPath = args[i + 1];
       i += 1;
@@ -89,6 +108,8 @@ ${C.bold}OPTIONS${C.reset}
   ${C.cyan}--path <dir>${C.reset}                 Scan a specific directory or file (defaults to ~/.konoha/tmp)
   ${C.cyan}--json${C.reset}                       Emit metadata-only JSON report (zero raw secret values)
   ${C.cyan}--mask-pii${C.reset}                   Enable opt-in PII detection (email, phone, bank account, payee)
+  ${C.cyan}--capabilities${C.reset}               Show per-client PostToolUse/tool_result redaction capability matrix & self-test
+  ${C.cyan}--client <name>${C.reset}              Filter --capabilities to one harness client (optional --version <ver>)
   ${C.cyan}--clear-latch [sessionId]${C.reset}    Clear quarantine latch for one session (or all if omitted)
   ${C.cyan}--latch-dir <dir>${C.reset}            Override session latch directory
   ${C.cyan}-h, --help${C.reset}                   Show this help message
@@ -136,10 +157,51 @@ function printScanReport(report: LeakScanReport, asJson: boolean): void {
   }
 }
 
+function printCapabilities(opts: ParsedLeakCheckArgs): void {
+  const selfTest = runSanitizerSelfTest();
+  if (opts.client) {
+    const queried = getClientRedactionCapability(opts.client, opts.clientVersion);
+    const payload = { ok: selfTest.ok, selfTest, ...queried };
+    if (opts.json) {
+      process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    } else {
+      format.log(`${format.C.bold}Konoha Client Redaction Capability (${queried.client})${format.C.reset}`);
+      format.log(`  Sanitizer self-test: ${selfTest.ok ? 'PASS' : `FAIL (${selfTest.reason || 'unknown'})`}`);
+      if (queried.capability) {
+        const cap = queried.capability;
+        format.log(`  Hook event:          ${cap.hookEvent}`);
+        format.log(`  Mutation field:      ${cap.mutationField || '(none — advisory only)'}`);
+        format.log(`  Native replacement:  ${cap.nativeReplacement} (shell=${cap.shellReplacement}, mcp=${cap.mcpReplacement})`);
+      }
+      if (queried.warning) format.warn(`  Warning: ${queried.warning}`);
+    }
+    if (!selfTest.ok) process.exitCode = 1;
+    return;
+  }
+
+  const clients = Object.values(CLIENT_REDACTION_CAPABILITIES);
+  if (opts.json) {
+    process.stdout.write(`${JSON.stringify({ ok: selfTest.ok, selfTest, clients }, null, 2)}\n`);
+  } else {
+    format.log(`${format.C.bold}Konoha 8-Harness PostToolUse Redaction Capability Matrix${format.C.reset}`);
+    format.log(`  Sanitizer self-test: ${selfTest.ok ? 'PASS' : `FAIL (${selfTest.reason || 'unknown'})`}`);
+    for (const cap of clients) {
+      format.log(`  - ${cap.client}: ${cap.hookEvent} -> ${cap.mutationField || 'advisory-only'} [${cap.nativeReplacement}] (shell=${cap.shellReplacement}, mcp=${cap.mcpReplacement})`);
+      if (cap.warning) format.warn(`    ! ${cap.warning}`);
+    }
+  }
+  if (!selfTest.ok) process.exitCode = 1;
+}
+
 export async function cmdLeakCheck(args: string[] = []): Promise<void> {
   const opts = parseLeakCheckArgs(args);
   if (opts.help) {
     printLeakCheckHelp();
+    return;
+  }
+
+  if (opts.capabilities) {
+    printCapabilities(opts);
     return;
   }
 

@@ -13,11 +13,15 @@ function _buildClaudeHookPreamble(extraPrelude = ''): string {
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
 ${workflowHelpers}${extraLine}
 let raw = '';
 try { raw = fs.readFileSync(0, 'utf-8'); } catch (_) { process.exit(0); }
 let input = null;
-try { input = JSON.parse(raw); } catch (_) { process.exit(0); }`;
+let rawParseError = false;
+if (raw && raw.trim()) {
+  try { input = JSON.parse(raw); } catch (_) { rawParseError = true; }
+}`;
 }
 
 export interface ClaudeHookOptions {
@@ -51,7 +55,25 @@ interface ClaudeSettingsConfig {
 
 function buildClaudeCodeNativeBlockerSource(): string {
   const alwaysOnFileLiteral = guardrails.buildAlwaysOnSecretFileCheckerSource();
-  return `${_buildClaudeHookPreamble(`const isAlwaysOnSecretFilePath = ${alwaysOnFileLiteral};`)}
+  const postToolHelpers = guardrails.buildPostToolSanitizerHelperSource();
+  return `${_buildClaudeHookPreamble(`const isAlwaysOnSecretFilePath = ${alwaysOnFileLiteral};\n${postToolHelpers}`)}
+if (rawParseError) {
+  const looksPost = process.env.CLAUDE_HOOK_EVENT === 'PostToolUse'
+    || /"hook_event_name"\\s*:\\s*"PostToolUse"|"tool_response"|"tool_output"/.test(raw);
+  if (looksPost) {
+    const fc = konohaPostToolSanitize({
+      client: 'claudecode',
+      toolName: 'unknown',
+      sessionId: process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_CONVERSATION_ID || '',
+      malformedInput: true
+    });
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: fc.noticeText }
+    }) + '\\n');
+  }
+  process.exit(0);
+}
+if (!input || typeof input !== 'object') process.exit(0);
 const eventName = String((input && input.hook_event_name) || process.env.CLAUDE_HOOK_EVENT || '');
 const toolName = String((input && (input.tool_name || input.tool)) || '');
 const toolInput = (input && (input.tool_input || input.input)) || {};
@@ -59,13 +81,42 @@ const cwd = (input && (input.cwd || input.project_path)) || process.cwd();
 const sessionId = (input && (input.session_id || input.sessionId)) || '';
 const transcriptPath = (input && (input.transcript_path || input.transcriptPath)) || '';
 const isChildDispatcher = toolName === 'Agent' || toolName === 'Task';
-if (isChildDispatcher) {
-  if (konohaIsSessionEnforced({ ...input, client: 'claudecode' })) {
-    konohaAdjustChildDispatch(cwd, sessionId, eventName === 'PostToolUse' ? -1 : 1, 'claudecode');
+if (eventName === 'PostToolUse') {
+  if (isChildDispatcher && konohaIsSessionEnforced({ ...input, client: 'claudecode' })) {
+    konohaAdjustChildDispatch(cwd, sessionId, -1, 'claudecode');
+  }
+  const toolOutput = input.tool_response !== undefined
+    ? input.tool_response
+    : (input.tool_output !== undefined ? input.tool_output : (input.output !== undefined ? input.output : input.result));
+  const postRes = konohaPostToolSanitize({ client: 'claudecode', toolName, sessionId, output: toolOutput });
+  if (postRes.action === 'redact') {
+    process.stdout.write(JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PostToolUse',
+        updatedToolOutput: postRes.noticeText
+      }
+    }) + '\\n');
   }
   process.exit(0);
 }
-if (eventName === 'PostToolUse') {
+const activeLatch = konohaGetSessionLeakLatch(sessionId);
+if (activeLatch) {
+  const qReason = konohaBuildQuarantineBlockReason(activeLatch, sessionId);
+  process.stdout.write(JSON.stringify({
+    decision: 'block',
+    reason: qReason,
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: qReason
+    }
+  }) + '\\n');
+  process.exit(0);
+}
+if (isChildDispatcher) {
+  if (konohaIsSessionEnforced({ ...input, client: 'claudecode' })) {
+    konohaAdjustChildDispatch(cwd, sessionId, 1, 'claudecode');
+  }
   process.exit(0);
 }
 // Tier A always-on vault/secret perimeter runs BEFORE Konoha session gating.
@@ -77,7 +128,7 @@ const tierAPathCandidates = [
 ];
 for (const cand of tierAPathCandidates) {
   if (typeof cand === 'string' && cand.trim() && isAlwaysOnSecretFilePath(cand)) {
-    const secretReason = 'VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ' + cand;
+    const secretReason = 'VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ' + cand + '. Safe alternative: use konoha vault_list / vault_run for brokered credential access without reading raw secret files.';
     process.stdout.write(JSON.stringify({
       decision: 'block',
       reason: secretReason,
@@ -120,7 +171,7 @@ if (WRITE_TOOLS.has(toolName)) {
   }
   process.exit(0);
 }
-if ((toolName === 'Read' || toolName === 'View' || toolName === 'ReadFile' || !toolName) && konohaIsTrustedTaskFile(targetPath)) {
+if ((toolName === 'Read' || toolName === 'View' || toolName === 'ReadFile' || !toolName) && konohaIsTrustedTaskFile(targetPath, sessionId)) {
   process.stdout.write(JSON.stringify({
     decision: 'allow',
     hookSpecificOutput: {
@@ -234,7 +285,7 @@ function registerClaudeCodeNativeBlocker(options: ClaudeHookOptions = {}): void 
       if (_upsertHookGroup(config.hooks.PreToolUse, 'konoha-native-blocker', blockerRegex, blockerCommand)) {
         changed = true;
       }
-      if (_upsertHookGroup(config.hooks.PostToolUse, 'konoha-native-blocker', '^(Agent|Task)$', blockerCommand)) {
+      if (_upsertHookGroup(config.hooks.PostToolUse, 'konoha-native-blocker', '.*', blockerCommand)) {
         changed = true;
       }
       if (_upsertHookGroup(config.hooks.Stop, 'konoha-stop-gate', undefined, stopCommand)) {

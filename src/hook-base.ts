@@ -219,6 +219,8 @@ function isKonohaSessionActive(contextOrPath: HookSessionContext | string | null
 }
 
 const TRUSTED_KONOHA_TASK_FILE_RE = /(?:^|\/)(?:\.konoha\/tmp|konoha-tmp)\/([a-zA-Z0-9_-]{1,32})\/([a-zA-Z0-9._-]{1,64})\/([a-zA-Z0-9._-]{1,96})\/scratch\/tasks\/([a-zA-Z0-9._-]{1,96})\/(walkthrough_todos\.json|status\.json|walkthrough\.md|compact_checkpoint\.json|plan\.md|final_report\.md)$/;
+const SCOPED_KONOHA_SCRATCH_FILE_RE = /(?:^|\/)(?:\.konoha\/tmp|konoha-tmp)\/([a-zA-Z0-9_-]{1,32})\/([a-zA-Z0-9._-]{1,64})\/([a-zA-Z0-9._-]{1,96})\/scratch\/.+$/;
+const SCRATCH_SECRET_SEGMENT_RE = /(?:^|\/)(?:\.env(?:\.|$)|secrets\.(?:ya?ml|json|toml|ini|env)$|credentials(?:\.|\b)|konoha\.db|\.vault|\.fingerprint_key$|leak_latches(?:\/|$)|.*\.(?:pem|key|p12|pfx|p8|ppk|tfvars|keystore|jks|kubeconfig)$)/i;
 
 const CANONICAL_KONOHA_SUBAGENTS = new Set([
   'sannin',
@@ -240,7 +242,7 @@ function isCanonicalKonohaSubagentName(rawName: unknown): boolean {
   return CANONICAL_KONOHA_SUBAGENTS.has(cleaned);
 }
 
-function isTrustedKonohaTaskReadPath(rawPath: unknown): boolean {
+function isTrustedKonohaTaskReadPath(rawPath: unknown, activeSessionId?: string | null): boolean {
   if (!rawPath || typeof rawPath !== 'string') return false;
   if (rawPath.includes('\0')) return false;
   const trimmed = rawPath.trim().replace(/^file:\/\//i, '');
@@ -252,7 +254,13 @@ function isTrustedKonohaTaskReadPath(rawPath: unknown): boolean {
     expanded = path.join(home, expanded.slice(2));
   }
   const normalizedFwd = path.resolve(expanded).replace(/\\/g, '/');
-  if (!TRUSTED_KONOHA_TASK_FILE_RE.test(normalizedFwd)) {
+  if (SCRATCH_SECRET_SEGMENT_RE.test(normalizedFwd)) return false;
+  const isTrustedTask = TRUSTED_KONOHA_TASK_FILE_RE.test(normalizedFwd);
+  const scratchMatch = normalizedFwd.match(SCOPED_KONOHA_SCRATCH_FILE_RE);
+  if (!isTrustedTask && !scratchMatch) {
+    return false;
+  }
+  if (!isTrustedTask && scratchMatch && activeSessionId && activeSessionId.trim() && scratchMatch[3] !== activeSessionId.trim()) {
     return false;
   }
 
@@ -261,7 +269,8 @@ function isTrustedKonohaTaskReadPath(rawPath: unknown): boolean {
       const lstat = fs.lstatSync(expanded);
       if (lstat.isSymbolicLink()) return false;
       const realFwd = fs.realpathSync(expanded).replace(/\\/g, '/');
-      if (!TRUSTED_KONOHA_TASK_FILE_RE.test(realFwd)) return false;
+      if (SCRATCH_SECRET_SEGMENT_RE.test(realFwd)) return false;
+      if (!TRUSTED_KONOHA_TASK_FILE_RE.test(realFwd) && !SCOPED_KONOHA_SCRATCH_FILE_RE.test(realFwd)) return false;
     } else {
       const parentDir = path.dirname(expanded);
       if (fs.existsSync(parentDir)) {

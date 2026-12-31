@@ -11,6 +11,8 @@ const KONOHA_EXPANDED_COMMAND_RE = /^Run the Konoha workflow for:/i;
 const KONOHA_XML_COMMAND_RE = /<command-name>\\s*\\/(?:@)?(?:konoha|sannin|kage|jonin|anbu|genin|chunin|tokubetsu[-_]jonin|akatsuki|yamanaka|advisor)\\s*<\\/command-name>|<command-message>\\s*(?:konoha|sannin|kage|jonin|anbu|genin|chunin|tokubetsu[-_]jonin|akatsuki|yamanaka|advisor)\\s*<\\/command-message>/i;
 const KONOHA_SKILL_BANNER_RE = /Base directory for this skill:[^\\n]*\\/skills\\/konoha\\b/i;
 const TRUSTED_KONOHA_TASK_FILE_RE = /(?:^|\\/)(?:\\.konoha\\/tmp|konoha-tmp)\\/([a-zA-Z0-9_-]{1,32})\\/([a-zA-Z0-9._-]{1,64})\\/([a-zA-Z0-9._-]{1,96})\\/scratch\\/tasks\\/([a-zA-Z0-9._-]{1,96})\\/(walkthrough_todos\\.json|status\\.json|walkthrough\\.md|compact_checkpoint\\.json|plan\\.md|final_report\\.md)$/;
+const SCOPED_KONOHA_SCRATCH_FILE_RE = /(?:^|\\/)(?:\\.konoha\\/tmp|konoha-tmp)\\/([a-zA-Z0-9_-]{1,32})\\/([a-zA-Z0-9._-]{1,64})\\/([a-zA-Z0-9._-]{1,96})\\/scratch\\/.+$/;
+const SCRATCH_SECRET_SEGMENT_RE = /(?:^|\\/)(?:\\.env(?:\\.|$)|secrets\\.(?:ya?ml|json|toml|ini|env)$|credentials(?:\\.|\\b)|konoha\\.db|\\.vault|\\.fingerprint_key$|leak_latches(?:\\/|$)|.*\\.(?:pem|key|p12|pfx|p8|ppk|tfvars|keystore|jks|kubeconfig)$)/i;
 const KONOHA_LIVE_WORKFLOW_REMINDER = [
   '[konoha] ACTIVE WORKFLOW ENFORCEMENT:',
   '1) Call konoha.find_skill+get_skill, then konoha.sannin({prompt:"/konoha ..."}).',
@@ -321,7 +323,7 @@ function konohaAdjustChildDispatch(cwd, sessionId, delta, client) {
   if (changed) konohaWriteActiveSessionsStore(loaded.filePath, loaded.store);
 }
 
-function konohaIsTrustedTaskFile(rawPath) {
+function konohaIsTrustedTaskFile(rawPath, activeSessionId) {
   if (typeof rawPath !== 'string' || !rawPath || rawPath.indexOf('\\0') !== -1) return false;
   const trimmed = rawPath.trim().replace(/^file:\\/\\//i, '');
   if (!trimmed || /(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$)/.test(trimmed)) return false;
@@ -331,11 +333,19 @@ function konohaIsTrustedTaskFile(rawPath) {
     expanded = path.join(home, expanded.slice(2));
   }
   const normFwd = path.resolve(expanded).replace(/\\\\/g, '/');
-  if (!TRUSTED_KONOHA_TASK_FILE_RE.test(normFwd)) return false;
+  if (SCRATCH_SECRET_SEGMENT_RE.test(normFwd)) return false;
+  const isTrustedTask = TRUSTED_KONOHA_TASK_FILE_RE.test(normFwd);
+  const scratchMatch = normFwd.match(SCOPED_KONOHA_SCRATCH_FILE_RE);
+  if (!isTrustedTask && !scratchMatch) return false;
+  if (!isTrustedTask && scratchMatch && activeSessionId && typeof activeSessionId === 'string' && activeSessionId.trim()) {
+    if (scratchMatch[3] !== activeSessionId.trim()) return false;
+  }
   try {
     if (fs.existsSync(expanded)) {
       if (fs.lstatSync(expanded).isSymbolicLink()) return false;
-      if (!TRUSTED_KONOHA_TASK_FILE_RE.test(fs.realpathSync(expanded).replace(/\\\\/g, '/'))) return false;
+      const realFwd = fs.realpathSync(expanded).replace(/\\\\/g, '/');
+      if (SCRATCH_SECRET_SEGMENT_RE.test(realFwd)) return false;
+      if (!TRUSTED_KONOHA_TASK_FILE_RE.test(realFwd) && !SCOPED_KONOHA_SCRATCH_FILE_RE.test(realFwd)) return false;
     }
   } catch (_) { return false; }
   return true;
@@ -434,10 +444,49 @@ function konohaConsumeLiveReminder(cwd, sessionId, client, forceCompactOrResume)
   return out;
 }
 
+function konohaReadDiskTaskStatus(taskDir) {
+  if (typeof taskDir !== 'string' || !taskDir.trim()) return null;
+  try {
+    const sp = path.join(taskDir.trim(), 'status.json');
+    if (!fs.existsSync(sp) || fs.lstatSync(sp).isSymbolicLink()) return null;
+    const parsed = JSON.parse(fs.readFileSync(sp, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 function konohaEvaluateStopGuard(ctx) {
   if (ctx && ctx.stopHookActive) return null;
-  const wf = konohaFindActiveWorkflow(ctx && ctx.cwd, ctx && ctx.sessionId, ctx && ctx.transcriptPath, ctx && ctx.client);
+  const env = (typeof process !== 'undefined' && process.env) ? process.env : {};
+  const tp = (ctx && ctx.transcriptPath) || '';
+  if (env.KONOHA_IS_CHILD_WORKER === '1' || (typeof tp === 'string' && /[/\\\\]subagents[/\\\\]/i.test(tp))) {
+    return null;
+  }
+  const wf = konohaFindActiveWorkflow(ctx && ctx.cwd, ctx && ctx.sessionId, tp, ctx && ctx.client);
   if (!wf || konohaIsWorkflowRecordCompleted(wf) || wf.awaiting_human) return null;
+  if (wf.status === 'awaiting_human' || wf.phase === 'awaiting_human' || wf.status === 'paused' || wf.paused === true || wf.resumed === true) {
+    return null;
+  }
+  const childCount = typeof wf.active_child_dispatches === 'number' ? wf.active_child_dispatches : 0;
+  const childRecent = typeof wf.last_child_started_at === 'number' && (Date.now() - wf.last_child_started_at) < 30 * 60 * 1000;
+  if (childCount > 0 && childRecent) return null;
+  const diskStatus = wf.task_dir ? konohaReadDiskTaskStatus(wf.task_dir) : null;
+  if (diskStatus) {
+    if (
+      diskStatus.completed === true
+      || diskStatus.awaiting_human === true
+      || diskStatus.status === 'awaiting_human'
+      || diskStatus.status === 'completed'
+      || diskStatus.status === 'done'
+      || diskStatus.status === 'paused'
+      || diskStatus.phase === 'complete'
+      || diskStatus.phase === 'done'
+      || diskStatus.phase === 'awaiting_human'
+    ) {
+      return null;
+    }
+  }
   const pendingBlock = konohaCheckPendingWorkflowBlock(wf, 'stop');
   if (pendingBlock) return pendingBlock;
   if (wf.phase && wf.phase !== 'complete' && wf.phase !== 'done' && wf.phase !== 'active' && wf.task_dir) {

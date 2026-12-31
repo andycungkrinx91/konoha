@@ -34,11 +34,13 @@ function _getSecretGuardConfig(): SecretGuardConfig {
       'VAULT / SECRET PERIMETER BLOCKED: reading, dumping, or exfiltrating protected secret files ' +
       '(.konoha/konoha.db*, .konoha/vault*, .konoha/.vault_key, .konoha/config.json, .konoha/keys/, ' +
       '.ssh/, .kube/config, .aws/, .gnupg/, .docker/config.json, .config/gh/, .config/gcloud/, ' +
-      '.env*, secrets.*, *.pem, *.key, credentials*) or dumping environment variables is strictly forbidden.',
+      '.env*, secrets.*, *.pem, *.key, credentials*) or dumping environment variables is strictly forbidden. ' +
+      'Safe alternative: use konoha vault_list / vault_run for brokered execution without exposing raw secrets, or ask the human operator to manage credentials via `konoha vault`.',
     REASON_VAULT_CLI:
       'VAULT / SECRET PERIMETER BLOCKED: only read-only/brokered vault subcommands (' +
       _VAULT_ALLOWED_ACTIONS.join(', ') +
-      ') are allowed from an AI agent shell; secret reads, unlocks, mutations, and policy changes require the human operator CLI.',
+      ') are allowed from an AI agent shell; secret reads, unlocks, mutations, and policy changes require the human operator CLI. ' +
+      'Safe alternative: use konoha MCP `vault_list` / `vault_run` or ask the human operator to run `konoha vault` interactively.',
     SECRET_READERS: [
       'cat', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'less', 'more',
       'bat', 'wc', 'strings', 'xxd', 'od', 'awk', 'gawk', 'mawk', 'nawk', 'sed',

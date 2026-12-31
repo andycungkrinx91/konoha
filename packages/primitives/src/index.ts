@@ -29,11 +29,12 @@ export type {
   SanitizeResultOptions,
   SanitizeOutcome
 } from './result_sanitizer.js';
-export { sanitizeToolResultFailClosed } from './result_sanitizer_fail_closed.js';
+export { sanitizeToolResultFailClosed, runSanitizerSelfTest } from './result_sanitizer_fail_closed.js';
 export type {
   FailClosedIncidentNotice,
   FailClosedSanitizeOptions,
-  FailClosedSanitizeResult
+  FailClosedSanitizeResult,
+  SanitizerSelfTestResult
 } from './result_sanitizer_fail_closed.js';
 export {
   REDACTED_MARKER,
@@ -64,6 +65,7 @@ export {
   buildAlwaysOnSecretFileCheckerSource
 } from './guardrails.js';
 export { buildWorkflowHookHelperSource } from './workflow_hook_snippet.js';
+export { buildPostToolSanitizerHelperSource } from './post_tool_hook_snippet.js';
 export type { GuardrailViolation } from './guardrails.js';
 export { createTar, readTar } from './ustar.js';
 export type { TarFileEntry } from './ustar.js';

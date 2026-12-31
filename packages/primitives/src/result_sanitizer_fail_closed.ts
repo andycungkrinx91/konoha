@@ -232,3 +232,61 @@ export function sanitizeToolResultFailClosed<T>(
     findings: []
   };
 }
+
+export interface SanitizerSelfTestResult {
+  ok: boolean;
+  checkedAt: string;
+  reason?: string;
+}
+
+/**
+ * Deterministic startup/health self-test verifying that the shared sanitizer
+ * catches synthetic secrets, preserves benign SHA/UUID/digest controls, and
+ * fails closed when disabled.
+ */
+export function runSanitizerSelfTest(): SanitizerSelfTestResult {
+  const checkedAt = new Date().toISOString();
+  try {
+    const synthToken = ['sk', 'proj', 'SynthSelfTest0123456789ABCDEF'].join('-');
+    const synthPairVal = ['synth', 'Pair', 'Secret9876543210'].join('_');
+    const benignCommit = '8705e330204eaa9cae7381681896141261af02a0';
+    const benignUuid = '550e8400-e29b-41d4-a716-446655440000';
+    const benignDigest = 'sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+
+    const secretCheck = sanitizeResult(
+      { token: synthToken, pair: { name: 'API_SECRET', value: synthPairVal } },
+      { fingerprintKey: 'konoha-self-test-key', timestamp: checkedAt }
+    );
+    const serializedSecret = JSON.stringify(secretCheck.sanitized);
+    if (!secretCheck.redacted || secretCheck.findings.length < 2) {
+      return { ok: false, checkedAt, reason: 'self_test_secret_not_detected' };
+    }
+    if (serializedSecret.includes(synthToken) || serializedSecret.includes(synthPairVal)) {
+      return { ok: false, checkedAt, reason: 'self_test_raw_secret_retained' };
+    }
+    if (!secretCheck.findings.every((f) => f.fingerprint.startsWith('hmac-sha256:'))) {
+      return { ok: false, checkedAt, reason: 'self_test_invalid_fingerprint' };
+    }
+
+    const benignCheck = sanitizeResult(
+      { commit: benignCommit, uuid: benignUuid, digest: benignDigest },
+      { fingerprintKey: 'konoha-self-test-key', timestamp: checkedAt }
+    );
+    if (benignCheck.redacted || benignCheck.sanitized.commit !== benignCommit || benignCheck.sanitized.uuid !== benignUuid) {
+      return { ok: false, checkedAt, reason: 'self_test_benign_false_positive' };
+    }
+
+    const failClosedCheck = sanitizeToolResultFailClosed(synthToken, { enabled: false, timestamp: checkedAt });
+    if (!failClosedCheck.failClosed || JSON.stringify(failClosedCheck.value).includes(synthToken)) {
+      return { ok: false, checkedAt, reason: 'self_test_fail_closed_broken' };
+    }
+
+    return { ok: true, checkedAt };
+  } catch (err) {
+    return {
+      ok: false,
+      checkedAt,
+      reason: `self_test_exception:${err instanceof Error ? err.message : String(err)}`
+    };
+  }
+}

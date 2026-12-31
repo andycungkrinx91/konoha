@@ -690,3 +690,5 @@ export { clearSessionLeakLatch, formatLeakIncidentNotice, getLeakFingerprintKey,
 export type { ClearLeakLatchResult, FormatLeakIncidentInput, LatchSessionInput, LeakLatchOptions, SessionLeakLatchRecord } from './leak_latch.js';
 export { scanArtifactsForLeaks } from './leak_scanner.js';
 export type { ArtifactLeakFinding, LeakScanOptions, LeakScanReport } from './leak_scanner.js';
+export { CLIENT_REDACTION_CAPABILITIES, formatClientCapabilityWarning, getClientRedactionCapability, runSanitizerSelfTest } from './client_redaction_capabilities.js';
+export type { ClientCapabilityQueryResult, ClientRedactionCapability, NativeReplacementLevel, RedactionClientKey } from './client_redaction_capabilities.js';

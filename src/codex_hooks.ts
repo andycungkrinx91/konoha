@@ -5,7 +5,8 @@ import * as path from 'node:path';
 import {
   VAULT_CLI_BLOCKED_ACTIONS,
   buildAlwaysOnSecretGuardrailSource,
-  buildAlwaysOnSecretFileCheckerSource
+  buildAlwaysOnSecretFileCheckerSource,
+  buildPostToolSanitizerHelperSource
 } from '@konoha/primitives';
 import {
   ensureDir,
@@ -39,6 +40,7 @@ interface CodexHookGroup {
 interface CodexHooksConfig {
   hooks?: {
     PreToolUse?: CodexHookGroup[];
+    PostToolUse?: CodexHookGroup[];
     [key: string]: unknown;
   };
   [key: string]: unknown;
@@ -57,21 +59,56 @@ function errMessage(err: unknown): string {
 export function buildCodexVaultGuardHookSource(): string {
   const alwaysOnCmdLiteral = buildAlwaysOnSecretGuardrailSource();
   const alwaysOnFileLiteral = buildAlwaysOnSecretFileCheckerSource();
+  const postToolHelpers = buildPostToolSanitizerHelperSource();
   return `#!/usr/bin/env node
-// Konoha Zero-Leakage Vault Perimeter PreToolUse guard for Codex (auto-managed by konoha codex_hooks).
+// Konoha Zero-Leakage Vault Perimeter PreToolUse & PostToolUse guard for Codex (auto-managed by konoha codex_hooks).
 'use strict';
 
 const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const crypto = require('crypto');
 const checkAlwaysOnSecretGuardrails = ${alwaysOnCmdLiteral};
 const isAlwaysOnSecretFilePath = ${alwaysOnFileLiteral};
+${postToolHelpers}
 
 let raw = '';
 try { raw = fs.readFileSync(0, 'utf-8'); } catch (_) { process.exit(0); }
 if (!raw || !raw.trim()) process.exit(0);
 
 let input = null;
-try { input = JSON.parse(raw); } catch (_) { process.exit(0); }
+let rawParseError = false;
+try { input = JSON.parse(raw); } catch (_) { rawParseError = true; }
+if (rawParseError) {
+  const looksPost = process.env.CODEX_HOOK_EVENT === 'PostToolUse'
+    || /"hook_event_name"\\s*:\\s*"PostToolUse"|"tool_response"|"tool_output"/.test(raw);
+  if (looksPost) {
+    const fc = konohaPostToolSanitize({ client: 'codex', toolName: 'unknown', sessionId: process.env.CODEX_THREAD_ID || '', malformedInput: true });
+    process.stdout.write(JSON.stringify({ continue: false, stopReason: fc.noticeText, systemMessage: fc.noticeText }) + '\\n');
+  }
+  process.exit(0);
+}
 if (!input || typeof input !== 'object') process.exit(0);
+
+const eventName = String(input.hook_event_name || input.event || process.env.CODEX_HOOK_EVENT || '');
+const sessionId = String(input.session_id || input.sessionId || input.thread_id || process.env.CODEX_THREAD_ID || '');
+const toolName = String(input.tool_name || input.tool || 'unknown');
+const isPostTool = eventName === 'PostToolUse' || input.tool_response !== undefined || input.tool_output !== undefined;
+
+if (isPostTool) {
+  const toolOutput = input.tool_response !== undefined
+    ? input.tool_response
+    : (input.tool_output !== undefined ? input.tool_output : (input.output !== undefined ? input.output : input.result));
+  const postRes = konohaPostToolSanitize({ client: 'codex', toolName, sessionId, output: toolOutput });
+  if (postRes.action === 'redact') {
+    process.stdout.write(JSON.stringify({
+      continue: false,
+      stopReason: postRes.noticeText,
+      systemMessage: postRes.noticeText
+    }) + '\\n');
+  }
+  process.exit(0);
+}
 
 const ti = (input.tool_input && typeof input.tool_input === 'object')
   ? input.tool_input
@@ -94,6 +131,11 @@ function emitBlock(reason) {
   process.exit(0);
 }
 
+const activeLatch = konohaGetSessionLeakLatch(sessionId);
+if (activeLatch) {
+  emitBlock(konohaBuildQuarantineBlockReason(activeLatch, sessionId));
+}
+
 const cmdCandidates = [
   ti.command, ti.cmd, ti.CommandLine, ti.commandLine,
   input.command, input.cmd, input.CommandLine, input.commandLine
@@ -111,7 +153,7 @@ for (let i = 0; i < cmdCandidates.length; i++) {
       for (let k = 0; k < parts.length; k++) {
         const part = parts[k];
         if (isAlwaysOnSecretFilePath(part)) {
-          emitBlock('VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ' + part);
+          emitBlock('VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ' + part + '. Safe alternative: use konoha vault_list / vault_run for brokered credential access.');
         }
         const elemViolation = checkAlwaysOnSecretGuardrails(part);
         if (elemViolation) emitBlock(elemViolation.reason);
@@ -128,7 +170,7 @@ const pathCandidates = [
 for (let j = 0; j < pathCandidates.length; j++) {
   const p = pathCandidates[j];
   if (typeof p === 'string' && p.trim() && isAlwaysOnSecretFilePath(p)) {
-    emitBlock('VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ' + p);
+    emitBlock('VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ' + p + '. Safe alternative: use konoha vault_list / vault_run for brokered credential access.');
   }
 }
 `;
@@ -180,6 +222,51 @@ export function buildCodexVaultExecPolicyRules(): string {
   return lines.join('\n');
 }
 
+function _upsertCodexHookGroups(
+  list: CodexHookGroup[],
+  needle: string,
+  hookCommand: string
+): { groups: CodexHookGroup[]; changed: boolean } {
+  let existingEntry: CodexHookCommandEntry | null = null;
+  let duplicateCount = 0;
+
+  for (const group of list) {
+    if (!group || !Array.isArray(group.hooks)) continue;
+    for (const entry of group.hooks) {
+      if (typeof entry?.command === 'string' && entry.command.includes(needle)) {
+        if (!existingEntry) existingEntry = entry;
+        duplicateCount += 1;
+      }
+    }
+  }
+
+  if (existingEntry && duplicateCount === 1 && existingEntry.command === hookCommand) {
+    return { groups: list, changed: false };
+  }
+
+  const preserved: CodexHookGroup[] = [];
+  for (const group of list) {
+    if (!group || !Array.isArray(group.hooks)) {
+      preserved.push(group);
+      continue;
+    }
+    const keptHooks = group.hooks.filter(
+      (entry) => !(typeof entry?.command === 'string' && entry.command.includes(needle))
+    );
+    if (keptHooks.length === group.hooks.length) {
+      preserved.push(group);
+    } else if (keptHooks.length > 0) {
+      preserved.push({ ...group, hooks: keptHooks });
+    }
+  }
+
+  preserved.push({
+    matcher: '.*',
+    hooks: [{ type: 'command', command: hookCommand }]
+  });
+  return { groups: preserved, changed: true };
+}
+
 function _mergeCodexHooksJson(
   hooksJsonPath: string,
   hookCommand: string,
@@ -203,48 +290,19 @@ function _mergeCodexHooksJson(
   if (!Array.isArray(config.hooks.PreToolUse)) {
     config.hooks.PreToolUse = [];
   }
+  if (!Array.isArray(config.hooks.PostToolUse)) {
+    config.hooks.PostToolUse = [];
+  }
 
   const needle = 'konoha-vault-guard.js';
-  const list = config.hooks.PreToolUse;
-  let existingEntry: CodexHookCommandEntry | null = null;
-  let duplicateCount = 0;
+  const preRes = _upsertCodexHookGroups(config.hooks.PreToolUse, needle, hookCommand);
+  const postRes = _upsertCodexHookGroups(config.hooks.PostToolUse, needle, hookCommand);
+  config.hooks.PreToolUse = preRes.groups;
+  config.hooks.PostToolUse = postRes.groups;
 
-  for (const group of list) {
-    if (!group || !Array.isArray(group.hooks)) continue;
-    for (const entry of group.hooks) {
-      if (typeof entry?.command === 'string' && entry.command.includes(needle)) {
-        if (!existingEntry) existingEntry = entry;
-        duplicateCount += 1;
-      }
-    }
-  }
-
-  if (existingEntry && duplicateCount === 1 && existingEntry.command === hookCommand) {
+  if (!preRes.changed && !postRes.changed) {
     return { changed: false };
   }
-
-  // Strip any stale/duplicate konoha-vault-guard entries while preserving all user hooks untouched.
-  const preserved: CodexHookGroup[] = [];
-  for (const group of list) {
-    if (!group || !Array.isArray(group.hooks)) {
-      preserved.push(group);
-      continue;
-    }
-    const keptHooks = group.hooks.filter(
-      (entry) => !(typeof entry?.command === 'string' && entry.command.includes(needle))
-    );
-    if (keptHooks.length === group.hooks.length) {
-      preserved.push(group);
-    } else if (keptHooks.length > 0) {
-      preserved.push({ ...group, hooks: keptHooks });
-    }
-  }
-
-  preserved.push({
-    matcher: '.*',
-    hooks: [{ type: 'command', command: hookCommand }]
-  });
-  config.hooks.PreToolUse = preserved;
 
   ensureDir(path.dirname(hooksJsonPath));
   fs.writeFileSync(hooksJsonPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');

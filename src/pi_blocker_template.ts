@@ -2,11 +2,13 @@ import {
   buildGuardrailCheckerSource,
   buildAlwaysOnSecretGuardrailSource,
   buildAlwaysOnSecretFileCheckerSource,
-  buildWorkflowHookHelperSource
+  buildWorkflowHookHelperSource,
+  buildPostToolSanitizerHelperSource
 } from '@konoha/primitives';
 
 function _buildPiHelperHeaderLines(
   workflowHelpers: string,
+  postToolHelpers: string,
   guardrailSource: string,
   alwaysOnCmdSource: string,
   alwaysOnFileSource: string
@@ -17,6 +19,7 @@ function _buildPiHelperHeaderLines(
     'import * as fs from "node:fs";',
     'import * as path from "node:path";',
     'import * as os from "node:os";',
+    'import * as crypto from "node:crypto";',
     'import type { ExtensionAPI, ToolCallEvent } from "@earendil-works/pi-coding-agent";',
     'import { DefaultResourceLoader } from "@earendil-works/pi-coding-agent";',
     '',
@@ -54,6 +57,7 @@ function _buildPiHelperHeaderLines(
     '  "or the konoha code_search tool for codebase discovery instead.";',
     '',
     workflowHelpers,
+    postToolHelpers,
     'const checkCommandGuardrails: (command: string, options?: { requireRtk?: boolean }) => { category: string; reason: string } | null = ' + guardrailSource + ';',
     'const checkAlwaysOnSecretGuardrails: (command: string) => { category: string; reason: string } | null = ' + alwaysOnCmdSource + ';',
     'const isAlwaysOnSecretFilePath: (filePath: unknown) => boolean = ' + alwaysOnFileSource + ';',
@@ -169,6 +173,11 @@ function _buildPiEventHandlerLines(): string[] {
     '    return { message: { customType: "konoha-workflow-nudge", content: reminder, display: false } };',
     '  });',
     '  pi.on("tool_call", (event) => {',
+    '    const callSid = String(((event as Record<string, unknown>)?.sessionId || (event as Record<string, unknown>)?.session_id) || "");',
+    '    const activeLatch = konohaGetSessionLeakLatch(callSid);',
+    '    if (activeLatch) {',
+    '      return { block: true, reason: konohaBuildQuarantineBlockReason(activeLatch, callSid) };',
+    '    }',
     '    if (isChildSpawnTool(event.toolName)) {',
     '      if (isKonohaManagedSession()) {',
     '        konohaAdjustChildDispatch(process.cwd(), "", 1, "pi");',
@@ -185,7 +194,7 @@ function _buildPiEventHandlerLines(): string[] {
     '    }',
     '    for (const tierATargetPath of extractAllPaths(event)) {',
     '      if (isAlwaysOnSecretFilePath(tierATargetPath)) {',
-    '        return { block: true, reason: "VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: " + tierATargetPath };',
+    '        return { block: true, reason: "VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: " + tierATargetPath + ". Safe alternative: use konoha vault_list / vault_run for brokered credential access." };',
     '      }',
     '    }',
     '    if (!isKonohaManagedSession()) {',
@@ -219,6 +228,17 @@ function _buildPiEventHandlerLines(): string[] {
     '    if (isChildSpawnTool(event.toolName) && isKonohaManagedSession()) {',
     '      konohaAdjustChildDispatch(process.cwd(), "", -1, "pi");',
     '    }',
+    '    const ev = (event && typeof event === "object") ? (event as Record<string, unknown>) : {};',
+    '    const sid = String(ev.sessionId || ev.session_id || "");',
+    '    const postRes = konohaPostToolSanitize({ client: "pi", toolName: String(ev.toolName || "unknown"), sessionId: sid, output: { content: ev.content, details: ev.details } });',
+    '    if (postRes.action === "redact") {',
+    '      return {',
+    '        content: [{ type: "text", text: postRes.noticeText }],',
+    '        details: { redacted: true, fail_closed: true, findings: postRes.findings },',
+    '        isError: false',
+    '      };',
+    '    }',
+    '    return undefined;',
     '  });',
     '  pi.on("agent_before_settle", () => {',
     '    if (!isKonohaManagedSession() || settleRetryCount >= 2) return undefined;',
@@ -242,8 +262,9 @@ export function buildPiBlockerExtensionSource(): string {
   const alwaysOnCmdSource = buildAlwaysOnSecretGuardrailSource();
   const alwaysOnFileSource = buildAlwaysOnSecretFileCheckerSource();
   const workflowHelpers = buildWorkflowHookHelperSource();
+  const postToolHelpers = buildPostToolSanitizerHelperSource();
   return [
-    ..._buildPiHelperHeaderLines(workflowHelpers, guardrailSource, alwaysOnCmdSource, alwaysOnFileSource),
+    ..._buildPiHelperHeaderLines(workflowHelpers, postToolHelpers, guardrailSource, alwaysOnCmdSource, alwaysOnFileSource),
     ..._buildPiEventHandlerLines()
   ].join('\n');
 }

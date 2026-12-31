@@ -62,14 +62,15 @@ function _getFullGuardrailConfig(): FullGuardrailConfig {
   var REASON_INTERPRETER_BYPASS =
     'INLINE INTERPRETER EVASION BLOCKED: inline scripting via python -c, node -e, php -r, ' +
     'perl -e, ruby -e, bash -c, lua -e, R -e, julia -e, pwsh -c, eval, or base64 decode is strictly forbidden. ' +
-    'All file mutations and codebase changes MUST use Konoha MCP bounded tools.';
+    'Safe alternative: use Konoha MCP bounded file tools (read_file_head, read_file_range, token_efficient_grep) or run a tracked script file prefixed with `rtk`.';
   var REASON_CONFIG_TAMPERING =
     'PROTECTED CONFIGURATION TAMPERING BLOCKED: modifying or deleting guardrail, linter, ' +
     'git hook, or IDE agent configurations (.git/hooks, .claude, .cursor, .commandcode, ' +
-    '.opencode, .codex, .omp, .rtk, RTK.md, eslint, phpstan, tsconfig) is strictly forbidden.';
+    '.opencode, .codex, .omp, .rtk, RTK.md, eslint, phpstan, tsconfig) is strictly forbidden. ' +
+    'Safe alternative: ask the human operator to update protected config files or use `konoha config` / `konoha init`.';
   var REASON_READ_BYPASS =
     'KONOHA RULE VIOLATION: Shell file reading is strictly forbidden (including rtk cat/grep/find/fd/rg/ls). ' +
-    'If a path is missing or unknown, call konoha.find_files_clean on the workspace root (dir=".") first, ' +
+    'Safe alternative: call konoha.find_files_clean on the workspace root (dir=".") when a path is missing or unknown, ' +
     'or use read_file_head, read_file_range, file_info, get_file_structure, token_efficient_grep, or code_search instead.';
 
   return {
