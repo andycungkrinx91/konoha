@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **This file is a versioned verification log, not a live test plan.** Only the sections for the current release are instructions; every other section records what was run at the time, against the code as it was then. A row that cites `agent-browser` or the Docker browser workspace is history; both were retired in 2.2.23 and headed QA now runs the host's own Playwright. Read a `PASS` from an older section as evidence about that release, never as validation of the current tree.
 
-Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.44). This checklist defines the mandatory QA verification sections:
+Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.45). This checklist defines the mandatory QA verification sections:
 1. **Section 1: TUI & CLI Subsystem Verification** (Terminal UI, subcommands, flags, edge cases, symlink safety, and runtime error parity).
 2. **Section 2: Web UI & Browser Automation QA** (Playwright test suite, Playwright flow verification, SvelteKit application tabs, responsive layout, theme toggle, and token-safe execution).
 
@@ -18,7 +18,7 @@ Every command must execute with clean output, valid exit codes (0 for success, n
 | Command | Subcommands / Flags | Expected Behavior | Verification Status |
 | :--- | :--- | :--- | :--- |
 | `konoha` | (bare invocation) | Renders Kyubi ASCII art splash screen, version banner, and interactive main menu. | `PASS` (verified) |
-| `konoha version` | `-v`, `--version` | Displays `2.2.44`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
+| `konoha version` | `-v`, `--version` | Displays `2.2.45`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
 | `konoha akatsuki status` | None | Displays Akatsuki security controls, engine, mode (blue/red), env (docker/lxc), lab status, and tools inventory. | `PASS` (verified) |
 | `konoha akatsuki mode` | `[blue|red]` | Switch between defensive Blue-Team and offensive Red-Team mode (automates lab setup in red mode). | `PASS` (verified) |
 | `konoha akatsuki env` | `[docker|lxc]` | View or set container execution engine environment (`docker` / `lxc`). | `PASS` (verified) |
@@ -1173,3 +1173,15 @@ Verification ledger for Phases 1 to 4 of the Zero-Leakage Credential Vault acros
 | **4. Phase 4 MCP (`vault_list`/`vault_run`), human-only CLI & live-session-only Web API** | `tests/test_vault_phase4_mcp_cli_api.ts` | MCP exposes 60 canonical tools (`vault_list` metadata-only, `vault_run` brokered, zero secret-read MCP tool); CLI blocks argv secret flags & enforces 7-gate `view --reveal`; `/api/v1/vault/*` rejects `.session_token`-only auth with `403` and serves live browser sessions + SSE HITL | Covered in CI (`tests/run_all.ts`) |
 | **5. Local LXC SSH + HTTP brokered execution** | `rtk node scripts/test_vault_lxc.ts` | Real SSH key + HTTP token brokered execution against a disposable local LXC container with zero raw secret leakage in stdout, stderr, or `vault_audit` | On-demand local LXC test |
 | **6. Web UI `/vault` Playwright E2E** | `rtk pnpm exec playwright test tests/e2e/vault.spec.ts` | Login, navigate to `/vault`, create/import/manage/rotate/delete credentials, verify zero plaintext in DOM/API responses, audit log display, passphrase lock/unlock, and live SSE HITL toast approve/deny | Standalone Playwright E2E |
+
+## Section 50: Fail-Closed Cross-Client Credential Redaction, Native CVE Intelligence & Release Sync (v2.2.45)
+
+Verification ledger for Issues `#105`, `#102`, `#106`, and `#104` on `feat/v2.2.45`.
+
+| # | Test Case / Feature | Verification Method | Expected Result | Status |
+|---|---|---|---|---|
+| **1. Shared fail-closed sanitizer, session latch & MCP/subagent/disk boundaries (#105)** | `tests/test_issue_105_redaction_core.ts` | Zero-dependency `result_sanitizer.ts` redacts strings, nested JSON, sibling key/value pairs, provider tokens, JWTs, PEM keys, URL creds, and headers with zero false positives on git SHAs/UUIDs/`sha256:` digests; fail-closed fallback on error/timeout; keyed HMAC-SHA256 metadata findings; `leak_latch.ts` quarantines leaked sessions; `konoha leak-check` scans local files; MCP `protocol.ts`, subagent outputs, and disk writes scrub before emitting/persisting | Covered in CI (`tests/run_all.ts`) |
+| **2. 8-harness PostToolUse redaction hooks & capability matrix (#105)** | `tests/test_issue_105_cross_client_hooks.ts` | Installs PostToolUse/`tool_result` hooks across all 8 clients; `client_redaction_capabilities.ts` enforces minimum versions (`Antigravity App >=2.38.0 / CLI >=1.5.21`, `Claude >=2.0.0`, `OpenCode Plugin API >=2.0.0`) and emits explicit unprotected-path warnings for Cursor native shell (`mcp_only`) and Command Code (`advisory_only`) | Covered in CI (`tests/run_all.ts`) |
+| **3. Additive schema `v13`, 5-source CVE ingestion & isolated hybrid indexer (#102)** | `tests/test_issue_102_cve_core.ts`, `tests/test_schema_traceability.ts` | Additive migration `v12 -> v13` creates 10 isolated `cve_*` tables (`71` base / `50` declared) without touching existing tables; normalizes `cve_v5`, `nvd`, `cisa_kev`, `first_epss`, and `osv` records; builds isolated `cve_fts` + `cve_chunk_embeddings` with automatic CPU fallback | Covered in CI (`tests/run_all.ts`) |
+| **4. `konoha cve` CLI, 61st canonical MCP tool `cve_lookup`, & `/cve` Web UI (#102)** | `tests/test_issue_102_cve_surfaces.ts`, `tests/test_canonical_api_sync.ts`, `tests/test_tool_count_repo_wide_sync.ts` | `konoha cve {lists,get,search,status,indexer}` works cleanly; `cve_lookup` brings canonical manifest to `61` tools with fail-closed sanitization and Akatsuki Blue-Team guidance; `/api/v1/cve/*` enforces loopback auth + CSRF on `POST` indexer mutations; SvelteKit `/cve` page and Dashboard status card render cleanly | Covered in CI (`tests/run_all.ts`) |
+| **5. README repositioning (#106) & v2.2.45 docs/diagrams/skills parity (#104)** | `tests/test_version_consistency.ts`, `tests/test_scope_doc_sync.ts`, `tests/test_diagram_sync.ts`, `tests/test_manual_book.ts`, `tests/test_client_skills_sync.ts`, `scripts/generate_benchmark.ts --check` | 8-section general orchestrator `README.md`, reconciled `docs/*` + `docs/MANUAL.pdf`, synced `.drawio` + `assets/*.webp`, byte-identical shipped skills, and `v2.2.45` maintenance skills pass all parity gates | Covered in CI (`tests/run_all.ts`) |

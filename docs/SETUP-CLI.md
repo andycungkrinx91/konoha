@@ -495,7 +495,7 @@ To verify all components and configurations are operating correctly, you can run
 To keep Konoha updated with the latest optimizations and features, you can check your installed version and perform in-place upgrades:
 
 * **Check Current Version**:
-  Displays the installed local version (`2.2.44`) and queries the official npm registry to check if a newer version is available:
+  Displays the installed local version (`2.2.45`) and queries the official npm registry to check if a newer version is available:
   ```bash
   konoha version
   ```
@@ -555,9 +555,9 @@ The installer registers tool auto-approval settings for the `konoha` and `aislop
 - **`konoha`**: Auto-approves `find_skill`, `list_skills`, `get_skill`, `optimize_report`, `build_from_source`, `build_from_text`.
 - **`aislop`**: Auto-approves `aislop_scan`, `aislop_fix`, `aislop_why`, and `aislop_baseline`.
 - **`konoha`**: Auto-approves `read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, and `find_files_clean`.
-- **`konoha`**: Auto-approves all 60 canonical tools (`KONOHA_CANONICAL_TOOLS`), including native code intelligence (`code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove`), workflow tools, and metadata/brokered vault tools (`vault_list`, `vault_run`; secrets remain isolated inside the Vault policy/HITL runtime). The grant list is derived from `KONOHA_CANONICAL_TOOLS`, so a new canonical tool is included without editing this list.
+- **`konoha`**: Auto-approves all 61 canonical tools (`KONOHA_CANONICAL_TOOLS`), including native code intelligence (`code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove`), workflow tools, metadata/brokered vault tools (`vault_list`, `vault_run`; secrets remain isolated inside the Vault policy/HITL runtime), and local CVE lookup (`cve_lookup`). The grant list is derived from `KONOHA_CANONICAL_TOOLS`, so a new canonical tool is included without editing this list.
 
-For human-only secret management (`konoha vault`, `konoha vault run`) and agent recipes (`vault_list`, `vault_run`), see [VAULT-GUIDE.md](VAULT-GUIDE.md).
+For human-only secret management (`konoha vault`, `konoha vault run`), fail-closed leak checks (`konoha leak-check`), and agent recipes (`vault_list`, `vault_run`), see [VAULT-GUIDE.md](VAULT-GUIDE.md) and [SECURITY.md](SECURITY.md). For local CVE queries and feed sync (`konoha cve`), see [CANONICAL-CLI.md](architecture/CANONICAL-CLI.md).
 
 These configurations eliminate manual user approval prompts for common reads, searches, and CLI execution commands during coding sessions.
 

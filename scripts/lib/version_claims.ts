@@ -8,7 +8,7 @@
  * assert the current release, including ones nobody added to that manifest. A
  * stale claim is a documentation bug even when no bump touched it.
  *
- * Discovery is by shape, so a new doc that says "**Version of record: 2.2.44**"
+ * Discovery is by shape, so a new doc that says "**Version of record: 2.2.45**"
  * is covered the day it lands, without editing a list here.
  *
  * Only release-identity shapes count. Incidental semver in prose or third-party
@@ -87,7 +87,7 @@ const CLAIM_PATTERNS = [
   { label: 'experimental in release', re: /Experimental in `v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]architecture[\\/]SCOPE\.md$/ },
   { label: 'live surface header', re: /Live v(\d+\.\d+\.\d+) surface:/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
   { label: 'live footprint label', re: /\b[Ll]ive `v(\d+\.\d+\.\d+)`/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
-  { label: 'live catalog row', re: /live `v(\d+\.\d+\.\d+)`: 60 tools/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
+  { label: 'live catalog row', re: /live `v(\d+\.\d+\.\d+)`: \d+ tools/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
   { label: 'live catalog bytes', re: /\(`v(\d+\.\d+\.\d+)`: [\d,]+\)/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
   { label: 'live catalog tokens', re: /\(`v(\d+\.\d+\.\d+)`: \*\*[\d,]+\*\*\)/g, only: /^docs[\\/]architecture[\\/]TOKEN-BASELINE\.md$/ },
   { label: 'benchmark canonical header', re: /Canonical TypeScript \(`v(\d+\.\d+\.\d+)`\)/g, only: /^docs[\\/]BENCHMARK\.md$/ },

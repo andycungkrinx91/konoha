@@ -123,11 +123,11 @@ async function run() {
   const docsDataText = fs.readFileSync(path.join(ROOT, 'apps', 'web', 'src', 'lib', 'features', 'docs', 'docsData.ts'), 'utf8');
   assert.ok(!LEGACY_BLENDER_RE.test(docsDataText), 'docsData.ts must not contain Blender or dcc-mcp-blender');
 
-  const readmeSection54 = extractSection(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), '### 5.4 Subagent routing');
-  const readmeYamanakaLine = readmeSection54.split(/\r?\n/).find((line) => line.includes('@yamanaka'));
-  assert.ok(readmeYamanakaLine, 'README.md Section 5.4 must include @yamanaka routing line');
+  const readmeRoutingSection = extractSection(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), '### Subagent routing');
+  const readmeYamanakaLine = readmeRoutingSection.split(/\r?\n/).find((line) => line.includes('@yamanaka'));
+  assert.ok(readmeYamanakaLine, 'README.md Subagent routing must include @yamanaka routing line');
   const readmeYamanakaWithoutZero = readmeYamanakaLine.replace(/\bzero\s+blender\b/gi, '');
-  assert.ok(!LEGACY_BLENDER_RE.test(readmeYamanakaWithoutZero), 'README.md Section 5.4 @yamanaka line must not claim active Blender or dcc-mcp-blender');
+  assert.ok(!LEGACY_BLENDER_RE.test(readmeYamanakaWithoutZero), 'README.md Subagent routing @yamanaka line must not claim active Blender or dcc-mcp-blender');
 
   const setupWebUiLines = fs.readFileSync(path.join(ROOT, 'docs', 'SETUP-WEB-UI.md'), 'utf8').split(/\r?\n/);
   const installToolsLine = setupWebUiLines.find((line) => line.includes('/api/3d/install-tools'));

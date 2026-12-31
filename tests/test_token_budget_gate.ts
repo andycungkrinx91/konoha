@@ -21,9 +21,9 @@ const encode = (text: string): number[] => cl100kEncoder.encode(text, [], []);
 
 const ROOT = path.resolve(__dirname, '..');
 const PROMPT_CEILING_BYTES = 8000;
-// 60 since `vault_list` and `vault_run` joined the served surface after
-// `image_search` (58). This is a deliberate pin: adding a tool must move it here.
-const CANONICAL_TOOL_COUNT = 60;
+// 61 since `cve_lookup` joined the served surface after `vault_list` and
+// `vault_run` (60). This is a deliberate pin: adding a tool must move it here.
+const CANONICAL_TOOL_COUNT = 61;
 const LIMIT_CANONICAL_SCHEMA_TOKENS = 7600;
 const SPAWNABLE = ['genin', 'kage', 'chunin', 'jonin', 'anbu', 'tokubetsu-jonin', 'akatsuki', 'yamanaka'];
 

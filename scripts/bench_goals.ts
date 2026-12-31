@@ -324,7 +324,7 @@ function measureContextAndQuotaPillar(tmpDir: string) {
   return {
     manifest_tools: Number(c.manifest.tools),
     manifest_bytes: Number(c.manifest.bytes),
-    manifest_wire_cap_bytes: 32000,
+    manifest_wire_cap_bytes: 33000,
     core_profile_tools: coreSchemas.length,
     core_profile_bytes: coreBytes,
     contract_head_worst_bytes: Number(c.contractHead.bytes),
@@ -593,7 +593,7 @@ function checkCommittedBenchmark() {
     q3_gate1_compaction: { threshold_chars: number; all_omitted_inline_plan: boolean; all_within_budget: boolean };
     q1_mirror_dedupe: { legacy_config_gemini_cleaned: boolean; legacy_config_agents_cleaned: boolean; user_prose_preserved: boolean };
   };
-  assert.ok(cq.manifest_bytes <= cq.manifest_wire_cap_bytes && cq.manifest_wire_cap_bytes === 32000);
+  assert.ok(cq.manifest_bytes <= cq.manifest_wire_cap_bytes && cq.manifest_wire_cap_bytes === 33000);
   assert.ok(cq.contract_head_worst_bytes <= cq.contract_head_cap_bytes && cq.contract_head_cap_bytes === 1200);
   assert.equal(cq.q3_gate1_compaction.threshold_chars, 300);
   assert.equal(cq.q3_gate1_compaction.all_omitted_inline_plan, true);

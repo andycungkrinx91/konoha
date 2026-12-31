@@ -1,3 +1,27 @@
+## [2.2.45] - 2026-12-31
+
+### Security
+
+- **Fail-closed cross-client credential redaction, session quarantine latch, and local leak scanner (Fixes #105) (`packages/primitives/src/result_sanitizer*.ts`, `packages/kernel/src/leak_latch.ts`, `packages/kernel/src/leak_scanner.ts`, `packages/kernel/src/client_redaction_capabilities.ts`, `bin/commands/leak_check.ts`, `src/mcp/protocol.ts`, `src/mcp/subagent_spawner.ts`, `src/mcp/subagent_output.ts`, `src/mcp/workflow_common.ts`, `src/mcp/skills_common.ts`, `packages/domain/src/vault/broker.ts`, `src/*_manager.ts`, `tests/test_issue_105_*.ts`)**:
+  - Added pure zero-dependency shared credential sanitizer (`@konoha/primitives`) covering string and structured object/array traversal with cycle/depth guards, sibling key/value pair redaction, recursive escaped/nested JSON unescape, provider prefixes, JWTs, URL credentials, PEM private keys, Authorization/Cookie headers, opt-in PII masking (off by default), keyed HMAC-SHA256 metadata-only findings, and `sanitizeToolResultFailClosed` with timeout and shape validation.
+  - Added session quarantine latch (`leak_latch.ts`) and on-demand `konoha leak-check` CLI (`bin/commands/leak_check.ts`) to detect leaked credentials across local files and task artifacts.
+  - Enforced fail-closed sanitization across every Konoha-owned MCP boundary (`protocol.ts` success/error paths, subagent `stdout`/`stderr`/JSONL, and task/vault disk persistence), installed PostToolUse/`tool_result` hooks across all 8 client harnesses, and published the 8-harness native replacement capability matrix (`client_redaction_capabilities.ts`) with minimum-version checks and explicit warnings for Cursor native shell and Command Code advisory-only paths.
+
+### Added
+
+- **Native local CVE Intelligence store, hybrid indexer, CLI, MCP tool, and Web UI (Fixes #102) (`packages/kernel/src/db_schema.ts`, `packages/kernel/src/cve_schema_ddl.ts`, `packages/domain/src/cve/*`, `bin/commands/cve.ts`, `src/mcp/cve_tools.ts`, `src/mcp_tool_manifest.json`, `packages/adapters/src/http/web/controllers/cve_controller.ts`, `apps/web/src/routes/cve/+page.svelte`, `src/templates/skills/akatsuki-skill/`, `tests/test_issue_102_cve_*.ts`)**:
+  - Added additive SQLite `user_version = 13` schema (`71` base / `50` declared tables including 10 isolated `cve_*` tables: `cve_records`, `cve_source_records`, `cve_affected`, `cve_cvss`, `cve_references`, `cve_chunks`, `cve_fts`, `cve_chunk_embeddings`, `cve_source_checkpoints`, `cve_indexer_jobs`) without modifying existing tables.
+  - Implemented 5-source authoritative feed ingestion (`cve_v5`, `nvd`, `cisa_kev`, `first_epss`, `osv`) and isolated FTS5/vector hybrid indexing with automatic CPU fallback.
+  - Added `konoha cve` CLI (`lists <LEVEL>`, `get`, `search`, `status`, `indexer status|doctor|sync|build|rebuild|retry`), the 61st canonical MCP tool `cve_lookup` (sanitized and Akatsuki Blue-Team integrated), authenticated `/api/v1/cve/*` Web API routes, and SvelteKit `/cve` page + Dashboard status card.
+
+### Documentation
+
+- **README repositioning around general multi-agent MCP orchestrator (Fixes #106) (`README.md`, `tests/test_agent_yamanaka_exposure.ts`)**:
+  - Repositioned `README.md` into an 8-section IA leading with Konoha's core identity as an autonomous multi-agent MCP tools orchestrator (8 coding clients, 9 specialized agents, 61 canonical MCP tools, local-first SQLite FTS5 + code intelligence, LangGraph.js orchestration, Gate 1/Gate 2 HITL gates), with balanced capability framing and explicit security/redaction boundaries.
+
+- **Version bump (`2.2.44` -> `2.2.45`), zero-stale docs, diagrams, WebP assets, and maintenance skills sync (Fixes #104)**:
+  - Bumped all managed manifests, contract headers, docs (`docs/*`, `docs/MANUAL.md`, `docs/MANUAL.pdf`), `docs/diagrams/*.drawio`, rendered `assets/*.webp` + `scripts/lib/rendered_assets_manifest.json`, `scripts/upstream_skills_manifest.json`, `docs/SecurityCompliance/security_compliance_report_2.2.45_2026-12-31.md`, canonical shipped skills (`src/templates/skills/` synced via `pnpm sync:skills`), and `.agents/dev-skills/konoha-maintenance/` references to `v2.2.45`.
+
 ## [2.2.44] - 2026-12-26
 
 ### Fixed

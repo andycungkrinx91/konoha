@@ -125,12 +125,12 @@
    "assets/konoha-test.png": {
     "title": "konoha test — verify mcp server & test suites",
     "cmd": "konoha test",
-    "badge": "423 CORE SUITES PASSING",
+    "badge": "430 CORE SUITES PASSING",
     "lines": [
      "[green]🧪 Konoha Verification & Full Test Suite Runner[/green]",
      "[muted]========================================================================[/muted]",
      "  [green]✓[/green] MCP Server Initialization        : [green]PASS[/green] (Node.js JSON-RPC 2.0 Pure Runtime)",
-     "  [green]✓[/green] Tool Registration (60 Tools)     : [green]PASS[/green] (Manifest parity 100%)",
+     "  [green]✓[/green] Tool Registration (61 Tools)     : [green]PASS[/green] (Manifest parity 100%)",
      "  [green]✓[/green] SQLite FTS5 Full-Text Search      : [green]PASS[/green] (Query latency: 0.82ms)",
      "  [green]✓[/green] Subagent Inline MCP Execution     : [green]PASS[/green] (9/9 ninjas executable)",
      "  [green]✓[/green] 8-Client Contract Validation     : [green]PASS[/green] (Antigravity/Cursor/Claude/Open/Cmd/Codex/Pi/OMP)",
@@ -172,18 +172,18 @@
    "assets/konoha-version.png": {
     "title": "konoha version — check version & git updates",
     "cmd": "konoha version",
-    "badge": "RELEASE v2.2.44",
+    "badge": "RELEASE v2.2.45",
     "lines": [
      "[green]✨ Konoha Version Inspector[/green]",
      "[muted]========================================================================[/muted]",
-     "  • [bold]Installed Version[/bold]   : [cyan]v2.2.44 (cross-client unified)[/cyan]",
+     "  • [bold]Installed Version[/bold]   : [cyan]v2.2.45 (cross-client unified)[/cyan]",
      "  • [bold]Git Commit[/bold]          : [purple]master@9f8c12a[/purple] (clean tree)",
      "  • [bold]Node.js Engine[/bold]      : [green]v24+ (pnpm supported)[/green]",
      "  • [bold]Runtime Mode[/bold]        : [green]Pure Node.js (Single-Runtime)[/green]",
      "  • [bold]Release Date[/bold]        : [amber]2026-12-26[/amber]",
      "",
      "  › Checking for latest release from npm registry (konoha-mcp)...",
-     "  [green]✓ You are running the latest version of Konoha (2.2.44).[/green]",
+     "  [green]✓ You are running the latest version of Konoha (2.2.45).[/green]",
      "",
      "[muted]To upgrade globally when a newer release ships, run: konoha upgrade --yes[/muted]"
     ]
@@ -195,9 +195,9 @@
     "lines": [
      "[green]🔄 Konoha Self-Upgrader[/green]",
      "[muted]========================================================================[/muted]",
-     "  › Resolving target version v2.2.44 from npm registry...",
+     "  › Resolving target version v2.2.45 from npm registry...",
      "  › Updating via owning package manager in neutral tmpdir...",
-     "    [cyan]npm install -g konoha-mcp@2.2.44[/cyan]",
+     "    [cyan]npm install -g konoha-mcp@2.2.45[/cyan]",
      "",
      "  › Re-syncing SQLite FTS5 database schemas...",
      "  › Refreshing 8-client MCP configurations & RTK rules...",
@@ -210,7 +210,7 @@
      "    [green]✓ Pi (pi.dev) updated[/green]",
      "    [green]✓ OMP Agent updated[/green]",
      "",
-     "[green]✨ Konoha successfully upgraded to v2.2.44! All clients re-synced.[/green]"
+     "[green]✨ Konoha successfully upgraded to v2.2.45! All clients re-synced.[/green]"
     ]
    },
    "assets/konoha-savings.png": {
@@ -1084,7 +1084,7 @@
      "dist/bin/cli.js",
      "version"
     ],
-    "RELEASE v2.2.44"
+    "RELEASE v2.2.45"
    ],
    [
     "assets/konoha-upgrade.png",
@@ -1930,7 +1930,7 @@
      "  ⎿  [◎ kage] Confidence score: 100% (APPROVED)",
      "",
      "● konoha/read_file_head(path=\"package.json\", max_lines=20)",
-     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.44)",
+     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.45)",
      "",
      "  [◎ kage] active. Calling konoha.find_skill('kage-skill')",
      "  Kage Reviewer Confidence Gate Report: PASSED (100% confidence)"
@@ -1959,7 +1959,7 @@
      "  ⎿  [◎ kage] Confidence score: 100% (APPROVED)",
      "",
      "● konoha/read_file_head(path=\"package.json\", max_lines=20)",
-     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.44)",
+     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.45)",
      "",
      "  [◎ kage & @advisor] active. Final Review Gate: PASSED (100% confidence)",
      "  Kage Reviewer Confidence Gate Report: PASSED (100% confidence)"
@@ -2001,7 +2001,7 @@
     "http://127.0.0.1:1404/",
     "01_home.png",
     "http://127.0.0.1:1404/ • Village Overview",
-    "KONOHA WEB • v2.2.44",
+    "KONOHA WEB • v2.2.45",
     2200
    ],
    [
@@ -2120,7 +2120,7 @@
     "http://127.0.0.1:1404/docs",
     "18_docs.png",
     "http://127.0.0.1:1404/docs • Documentation Viewer",
-    "v2.2.44 · ARCHITECTURE · API · CLI",
+    "v2.2.45 · ARCHITECTURE · API · CLI",
     2200
    ]
   ],

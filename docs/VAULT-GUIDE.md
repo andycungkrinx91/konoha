@@ -245,3 +245,34 @@ Run `rtk konoha vault doctor --json` and `rtk konoha vault audit --limit 20` to 
 | `VAULT_HITL_REQUIRED` | Credential requires human approval (`always_ask`, `policy`, or `D4` `custom` gate) | Approve via interactive TTY, `/vault` Web UI, or add explicit policy rule |
 | `VAULT_HITL_QUEUE_FULL` | Pending HITL queue reached `MAX_PENDING_HITL` (25) | Approve or reject pending `/vault` requests before retrying |
 | `VAULT_REVEAL_DENIED` | One of the 7 reveal safety gates tripped | Never run `--reveal` from agents, pipes, `--json`, or CI environments |
+
+---
+
+## 6. Vault Scrubbing vs. Fail-Closed Tool-Result Sanitization (Issue #105)
+
+Konoha enforces two complementary, distinct layers of secret protection:
+
+| Layer | Mechanism | What it protects | Scope |
+|---|---|---|---|
+| **Layer 1: Vault Exact-Value Scrubbing** | `scrubExactSecrets` (`packages/domain/src/vault/broker.ts`) | Exact plaintext secret values decrypted inside `vault_run` (including base64/URL-encoded variants) before stdout/stderr/error/audit persistence. | Secrets stored in Konoha Vault and executed via `vault_run`. |
+| **Layer 2: Fail-Closed Tool-Result Sanitizer** | `sanitizeToolResultFailClosed` (`packages/primitives/src/result_sanitizer.ts`) | Pattern- and structure-based credential redaction across strings, nested JSON, sibling key/value pairs, provider tokens (`sk-`, `ghp_`, `AKIA`, `xoxb-`, `npm_`, `AIza`, etc.), JWTs, PEM keys, URL credentials, and Authorization/Cookie headers, with fail-closed fallback on timeout or malformed shape. | Every Konoha MCP tool result (`protocol.ts`), subagent `stdout`/`stderr`/JSONL, task/vault disk artifacts, and supported client PostToolUse / `tool_result` hooks. |
+
+### Session Quarantine Latch & `konoha leak-check`
+
+- **Session quarantine latch (`packages/kernel/src/leak_latch.ts`)**: When an unredacted credential hits a guarded boundary, Konoha records keyed HMAC-SHA256 metadata-only findings (`{ type, count, timestamp, fingerprint }` — zero raw secret bytes) and latches the session so outbound/network tools fail closed until reviewed.
+- **On-demand leak scanner (`bin/commands/leak_check.ts`)**: Run `rtk konoha leak-check [path] [--json]` to scan local workspace files, logs, or task artifacts for exposed credentials before committing or sharing output.
+
+### 8-Harness Native PostToolUse Replacement Matrix
+
+Source of truth: `packages/kernel/src/client_redaction_capabilities.ts`.
+
+| Client Harness | Hook Event | Native Mutation Field | Native Replacement | Min Version | Unprotected Path Warning |
+|---|---|---|---|---|---|
+| **Antigravity IDE/CLI** | `PostToolUse` | `overwriteResult` | `full` (shell + MCP) | App `>= 2.38.0` / CLI `>= 1.5.21` | Upgrade clients below minimum version; older builds cannot rewrite shell output natively. |
+| **Claude Code** | `PostToolUse` | `hookSpecificOutput.updatedToolOutput` | `full` (shell + MCP) | CLI `>= 2.0.0` | Upgrade clients below `2.0.0`. |
+| **OpenCode** | `tool.execute.after` | `event.result` / `output.output` | `full` (shell + MCP) | Plugin API `>= 2.0.0` | Requires V2 Server Plugin API. |
+| **Pi (`pi.dev`)** | `tool_result` | `{ content, details, isError }` | `full` (shell + MCP) | Current | None on Konoha-installed extension. |
+| **OMP (Oh-My-Pi)** | `tool_result` | `{ content, details }` | `full` (shell + MCP) | Current | None on Konoha-installed extension. |
+| **Codex CLI** | `PostToolUse` | `{ continue: false, stopReason, systemMessage }` | `whole_result_stop` (shell + MCP) | Current | Halts turn continuation and latches session on leak rather than mutating text inline. |
+| **Cursor** | `postToolUse` | `updated_mcp_tool_output` | `mcp_only` (MCP only; **shell NOT replaceable**) | Current | **WARNING**: Cursor cannot natively replace built-in shell output. Route sensitive commands through `vault_run` or Konoha MCP tools; Konoha still scans shell output and latches the session. |
+| **Command Code** | `PostToolUse` | `null` | `advisory_only` (**neither shell nor MCP replaceable in hook**) | Current | **WARNING**: Command Code `PostToolUse` is advisory-only. Konoha MCP tools remain protected at the Konoha MCP server boundary (`protocol.ts`), but raw built-in shell output cannot be rewritten in place; use `vault_run` and `konoha leak-check`. |

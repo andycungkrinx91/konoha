@@ -194,7 +194,7 @@ function buildManagedBody() {
     '',
     '## 3. 🔍 Native Code Intelligence (Hybrid AST + FTS5 + Granite) Savings',
     '',
-    '`code_search` and `code_related` serve ranked, bounded snippets from the DB schema v12 index (code-intel DDL introduced in v7; Tree-sitter WASM AST + SQLite FTS5 + vector rerank) instead of whole files. The bounds below are constants, not measurements:',
+    '`code_search` and `code_related` serve ranked, bounded snippets from the DB schema v13 index (code-intel DDL introduced in v7; Tree-sitter WASM AST + SQLite FTS5 + vector rerank) instead of whole files. The bounds below are constants, not measurements:',
     '',
     '| Surface | Hard Bound |',
     '|:---|:---|',

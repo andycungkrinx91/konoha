@@ -1,10 +1,10 @@
-# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.44)
+# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.45)
 
 Read this before "fixing" the install, migrate, or upgrade path. Each row already shipped as a bug once.
 
 | Trap | Do not | Guard |
 |---|---|---|
-| Schema/version conflation | Derive `user_version` from the app version | `packages/kernel/src/db_schema.ts` is the only writer (`CURRENT_SCHEMA_VERSION = 12`); `konoha doctor` prints `schema 12, app <version>` |
+| Schema/version conflation | Derive `user_version` from the app version | `packages/kernel/src/db_schema.ts` is the only writer (`CURRENT_SCHEMA_VERSION = 13`); `konoha doctor` prints `schema 13, app <version>` |
 | Shelling out to migration | `spawnSync(process.execPath, [...migrate.js...])` and trust `status === 0` | in-process `runMigration()`, `tests/test_install_migrate.ts` |
 | Silent budget truncation | Cap the embedding pass below the caller's timeout | `migrate_time_budget_seconds` 1800 / `install_build_migrate_timeout_ms` 1800000 |
 | `konoha embed` as a recovery hint | Recommend it for partial coverage | it implies `--rebuild-embeddings` → `DELETE FROM skill_chunks` then re-embeds everything (`packages/kernel/src/vector_search.ts`). Recovery is `konoha migrate` |
@@ -165,3 +165,13 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 | Treating PQC readiness skill as an execution workflow or duplicating baseline pentest dossiers | Allowing Heal/Post-Forensic steps inside `pqc-infrastructure-readiness.md` or mixing fork/lookalike repos (`AntiFox` vs `ARTEX`, `CyberStrikeAI` vs `CyberStrike`) | Issue #101 locks `pqc-infrastructure-readiness.md` strictly to plan-only (`tests/test_pqc_plan_only_skill.ts`); Issue #100 adds 20 dedicated `<slug>-defense.md` dossiers (`19` `verified`, `bugtraceai-defense.md` `source_limited`) plus 5 `#93` detached-clone re-audits (`36` sources / `80` files, `729` skill files, `39` Blue-Team refs, `ARTEX` `400` warn / `1,600` stop, `PentAGI` `7` `PROXY_URL` paths; `tests/test_extended_pentest_harnesses_v2_2_44.ts`) |
 | Opaque unmarked `PLAN.md` rejection hiding Gate 1 preview outline | Users could not tell why Gate 1 skipped writing `PLAN.md`, and native-tool pickers dropped `#### Plan Summary` when `plan_path` existed | `src/mcp/workspace_plan.ts` emits bounded symlink/hardlink-safe first-heading and `.gitignore` hints (honoring `!PLAN.md`) plus explicit `contract.jsonl`-only notice; `src/mcp/hitl_picker.ts` keeps the compact outline when `workspace_plan_reason === 'unmarked_user_plan_exists'` (`tests/test_gate1_workspace_plan_md.ts`) |
 | `docs/MANUAL.md` metadata and source-install drift across patch bumps | Only 3 header rows were managed in `bump_version.ts`, leaving `feat/v2.2.42` and `2.2.40` prose stale | Issue #97 reconciled intro scope, Section 2.6, Yarn upgrade prose, `detect-docs` row, and closing provenance to `v2.2.44` while preserving historical `2.2.20`/`2.2.32`/`2.2.40` evidence caveats |
+
+---
+
+## v2.2.45: Fail-Closed Cross-Client Redaction, Native CVE Intelligence, README Repositioning & Release Sync (Issues #105, #102, #106 & #104)
+
+| Trap | Cause | Guard |
+|---|---|---|
+| Relying only on Vault exact-value scrubbing for non-vault tool results or claiming uniform native shell redaction on Cursor / Command Code | Vault `scrubExactSecrets` only knows stored vault secrets, while Cursor `postToolUse` supports `updated_mcp_tool_output` only (`mcp_only`) and Command Code `PostToolUse` is `advisory_only` | Shared fail-closed sanitizer (`packages/primitives/src/result_sanitizer*.ts`) + session quarantine latch (`packages/kernel/src/leak_latch.ts`) + `konoha leak-check` scrub all Konoha MCP/subagent/disk boundaries, and `packages/kernel/src/client_redaction_capabilities.ts` surfaces explicit unprotected-path warnings (`tests/test_issue_105_redaction_core.ts`, `tests/test_issue_105_cross_client_hooks.ts`) |
+| Coupling CVE storage to skill/memory tables or bypassing MCP/Web sanitization | Mixing vulnerability feeds into `skills_fts` or exposing unauthenticated `/api/v1/cve/indexer/*` mutations risks index pollution and CSRF/prompt injection | Additive schema `v13` (`71` base / `50` declared tables including 10 isolated `cve_*` tables in `packages/kernel/src/cve_schema_ddl.ts`), 5-source ingestion (`cve_v5`, `nvd`, `cisa_kev`, `first_epss`, `osv`), isolated FTS5/vector hybrid indexer with CPU fallback, sanitized 61st MCP tool `cve_lookup`, and authenticated + CSRF-protected `/api/v1/cve/*` routes (`tests/test_issue_102_cve_core.ts`, `tests/test_issue_102_cve_surfaces.ts`, `tests/test_schema_traceability.ts`) |
+| Leading `README.md` with security-only framing before product identity or leaving `60`-tool / `v12` pins stale | Prior README put Security & PQC ahead of orchestration and the 9-agent roster; adding `cve_lookup` moved canonical tool count `60 -> 61` across manifest, token budget gate, diagrams, and docs | Repositioned `README.md` into an 8-section general multi-agent MCP orchestrator IA (#106) and synced all 61-tool / v13 / 2.2.45 surfaces (`tests/test_tool_count_repo_wide_sync.ts`, `tests/test_token_budget_gate.ts`, `tests/test_scope_doc_sync.ts`, `tests/test_version_consistency.ts`) |

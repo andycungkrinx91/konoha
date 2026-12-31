@@ -322,7 +322,7 @@ approval_mode = "auto"
 2. `konoha` `code_search` / `code_symbol` / `code_impact` for code
 3. `konoha` for bounded file reads
 4. `aislop` `aislop_scan` / `aislop_fix` / `aislop_why` for zero-AI-slop validation and code quality
-5. `konoha` `vault_list` / `vault_run` for metadata-only credential discovery and zero-leakage brokered tool/HTTP execution (Tier A hooks block raw `.env*`, `*.pem`, `*.key`, `~/.ssh/*`, `~/.aws/credentials`, `~/.kube/config`, and `~/.konoha/.vault_*` access on all 8 clients; see [VAULT-GUIDE.md](VAULT-GUIDE.md))
+5. `konoha` `vault_list` / `vault_run` for metadata-only credential discovery and zero-leakage brokered tool/HTTP execution, plus `cve_lookup` for local sanitized CVE queries. Always-on Tier A PreToolUse hooks block raw `.env*`, `*.pem`, `*.key`, `~/.ssh/*`, `~/.aws/credentials`, `~/.kube/config`, and `~/.konoha/.vault_*` access on all 8 clients, and PostToolUse/`tool_result` hooks enforce fail-closed credential redaction where supported by the harness (see [VAULT-GUIDE.md](VAULT-GUIDE.md) and [SECURITY.md](SECURITY.md) Section 20 for exact per-client native replacement limits, including Cursor shell and Command Code advisory-only paths).
 6. The embedded Konoha Bridge Router runs in-process inside the `konoha` MCP server on `127.0.0.1:19999`. The optional Antigravity IDE extension is separate and serves `127.0.0.1:1313`; it is never started by Konoha as a standalone process. Local clients do not send API keys to the aggregate router.
 7. External `antigravity-extension` bridge records are disabled by default and require explicit `konoha bridge enable <name>`.
 

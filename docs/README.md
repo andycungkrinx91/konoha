@@ -8,7 +8,7 @@ Start with the full manual for a complete walkthrough, or pick a setup guide to 
 
 | Topic key | Document | Answers |
 |---|---|---|
-| `manual/operators` | [MANUAL.md](MANUAL.md) and [MANUAL.pdf](MANUAL.pdf) | The whole product for 2.2.44 in reading order: install, first run, CLI, TUI, Vault, Web UI, Telegram, harnesses, architecture, agents, token economy, diagnostics, troubleshooting, security, appendix |
+| `manual/operators` | [MANUAL.md](MANUAL.md) and [MANUAL.pdf](MANUAL.pdf) | The whole product for 2.2.45 in reading order: install, first run, CLI, TUI, Vault, Web UI, Telegram, harnesses, architecture, agents, token economy, diagnostics, troubleshooting, security, appendix |
 | `setup/clients-matrix` | [SETUP-MCP-CLIENTS.md](SETUP-MCP-CLIENTS.md) | Choose your AI coding client, view auto-setup config paths, and verify MCP tools |
 | `setup/antigravity-cli` | [SETUP-CLI.md](SETUP-CLI.md) | Install the `konoha` CLI on Linux, macOS, or Windows and configure Antigravity CLI (`agy`) |
 | `setup/web-ui` | [SETUP-WEB-UI.md](SETUP-WEB-UI.md) | Open and use the local web dashboard on `127.0.0.1:1404` |
@@ -58,13 +58,13 @@ These references cover system architecture, ADRs, security audits, benchmark dat
 | `architecture/canonical-api` | [architecture/CANONICAL-API.md](architecture/CANONICAL-API.md) | Authoritative exported API and MCP tool signatures |
 | `architecture/canonical-cli` | [architecture/CANONICAL-CLI.md](architecture/CANONICAL-CLI.md) | Authoritative CLI command tree and flags |
 | `architecture/canonical-naming` | [architecture/CANONICAL-NAMING.md](architecture/CANONICAL-NAMING.md) | Approved identifiers; blocks synonyms in code review |
-| `architecture/capabilities` | [architecture/CAPABILITY-MAP.md](architecture/CAPABILITY-MAP.md) | Capability to file to tool mapping for v2.2.44 |
+| `architecture/capabilities` | [architecture/CAPABILITY-MAP.md](architecture/CAPABILITY-MAP.md) | Capability to file to tool mapping for v2.2.45 |
 | `architecture/src-boundaries` | [architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md](architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md) | Issue #25 `src/` dependency audit: inventory, cycles, hubs, and phased modularization plan |
 | `architecture/adr-layer-rules` | [adr/ADR-0001-v3-layer-rules.md](adr/ADR-0001-v3-layer-rules.md) | Accepted: five layer rules and dependency directions enforced by `scripts/check_layers.ts` |
 | `architecture/adr-contracts-package` | [adr/ADR-0002-contracts-package.md](adr/ADR-0002-contracts-package.md) | Accepted: why `packages/contracts` is separate, runtime-free, and TypeScript from day one |
 | `architecture/motion-pipeline` | [architecture/MOTION-PIPELINE.md](architecture/MOTION-PIPELINE.md) | Deterministic motion timeline primitives in `packages/motion`: camera glide, word-timed cues, contact-sheet planning |
 | `architecture/gaps` | [architecture/ARCHITECTURAL-GAPS.md](architecture/ARCHITECTURAL-GAPS.md) | Open architectural gaps and their remediation order |
-| `architecture/issue-13-native-code-intelligence` | [architecture/ISSUE-13-GATE-1-NATIVE-CODE-INTELLIGENCE.md](architecture/ISSUE-13-GATE-1-NATIVE-CODE-INTELLIGENCE.md) | Gate 1 audit, initial schema v6 design, and native code intelligence (`web-tree-sitter` / 8 `code_*` tools; current DB schema v12) |
+| `architecture/issue-13-native-code-intelligence` | [architecture/ISSUE-13-GATE-1-NATIVE-CODE-INTELLIGENCE.md](architecture/ISSUE-13-GATE-1-NATIVE-CODE-INTELLIGENCE.md) | Gate 1 audit, initial schema v6 design, and native code intelligence (`web-tree-sitter` / 8 `code_*` tools; current DB schema v13) |
 | `architecture/arena-combat-renderer` | [architecture/ARENA-COMBAT-RENDERER.md](architecture/ARENA-COMBAT-RENDERER.md) | 90-second arena renderer: spec validation, procedural SVG frames, stems, and storyboard authority |
 | `architecture/token-baseline` | [architecture/TOKEN-BASELINE.md](architecture/TOKEN-BASELINE.md) | Measured token footprints; Section 11.4 is the evidence for the 60 to 90% context-saving claim |
 | `architecture/generative-ui-dsl` | [architecture/GENERATIVE-UI-DSL.md](architecture/GENERATIVE-UI-DSL.md) | Opt-in runtime KUI-1 streaming UI DSL, Zod/XSS/URL guards, and 4-framework parity |
@@ -75,7 +75,7 @@ These references cover system architecture, ADRs, security audits, benchmark dat
 
 | Topic key | Document | Answers |
 |---|---|---|
-| `security/architecture` | [SECURITY.md](SECURITY.md) | v2.2.44 ingress, auth, Telegram, and queue security controls |
+| `security/architecture` | [SECURITY.md](SECURITY.md) | v2.2.45 ingress, auth, Telegram, and queue security controls |
 | `security/database-isolation` | [security/DATABASE-ISOLATION-INVENTORY.md](security/DATABASE-ISOLATION-INVENTORY.md) | Which database each lab and skill may touch |
 | `security/kali-tools-provenance` | [security/DB-KALI-TOOLS-PROVENANCE.md](security/DB-KALI-TOOLS-PROVENANCE.md) | Provenance and disposition of every `kali_tools` row |
 | `security/red-skill-inventory` | [security/RED-SKILL-INVENTORY.md](security/RED-SKILL-INVENTORY.md) | Opt-in red pack contents and authorization model |
@@ -89,6 +89,7 @@ These references cover system architecture, ADRs, security audits, benchmark dat
 | `compliance/v2.2.42` | [SecurityCompliance/security_compliance_report_2.2.42_2026-12-24.md](SecurityCompliance/security_compliance_report_2.2.42_2026-12-24.md) | `v2.2.42` release security compliance report covering Issue #90, Issue #91, tarball posture, and CI verification |
 | `compliance/v2.2.43` | [SecurityCompliance/security_compliance_report_2.2.43_2026-12-26.md](SecurityCompliance/security_compliance_report_2.2.43_2026-12-26.md) | `v2.2.43` release security compliance report covering Issues #93, #94, and #95, tarball posture, and verification evidence |
 | `compliance/v2.2.44` | [SecurityCompliance/security_compliance_report_2.2.44_2026-12-26.md](SecurityCompliance/security_compliance_report_2.2.44_2026-12-26.md) | `v2.2.44` release security compliance report covering Issues #97 to #101, Gate 1 diagnostic fix, tarball posture, and verification evidence |
+| `compliance/v2.2.45` | [SecurityCompliance/security_compliance_report_2.2.45_2026-12-31.md](SecurityCompliance/security_compliance_report_2.2.45_2026-12-31.md) | `v2.2.45` release security compliance report covering Issues #105, #102, #106, and #104, fail-closed redaction, isolated CVE store, and verification evidence |
 
 ### Benchmarks and Measurements
 
@@ -100,7 +101,7 @@ These references cover system architecture, ADRs, security audits, benchmark dat
 | `metrics/token-optimization-ablation` | [benchmarks/token-optimization-ablation.json](benchmarks/token-optimization-ablation.json) | Isolated schema, fast-path, and bound ablations plus failed route probes |
 | `metrics/lazy-optin-ablation` | [benchmarks/lazy-optin-ablation.json](benchmarks/lazy-optin-ablation.json) | Lazy tool surface on ordinary turns versus the full `/konoha` workflow |
 | `metrics/lazy-optin-aislop-ablation` | [benchmarks/lazy-optin-aislop-ablation.json](benchmarks/lazy-optin-aislop-ablation.json) | Paired ordinary-turn totals with both MCP servers installed and gated |
-| `metrics/goals-benchmark` | [benchmarks/konoha-goals-benchmark.json](benchmarks/konoha-goals-benchmark.json) | 17-goal `v2.2.44` benchmark artifact generated by `scripts/bench_goals.ts` |
+| `metrics/goals-benchmark` | [benchmarks/konoha-goals-benchmark.json](benchmarks/konoha-goals-benchmark.json) | 17-goal `v2.2.45` benchmark artifact generated by `scripts/bench_goals.ts` |
 
 ### Editable Diagram Sources
 

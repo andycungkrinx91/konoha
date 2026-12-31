@@ -32,48 +32,48 @@
     "dispatch_per_call_ms": 0.4
   },
   "post_migration": {
-    "revision": "bbf4a6c9 (v2.2.33 P7)",
-    "canonical_tools": 60,
-    "cold_require_ms_median": 19.49,
+    "revision": "d0f0afe3 (v2.2.45)",
+    "canonical_tools": 61,
+    "cold_require_ms_median": 19.26,
     "cold_require_ms_samples": [
-      19.83,
-      19.49,
-      19.44,
-      19.49,
-      19.61,
-      19.42,
-      19.66
+      19.86,
+      19.26,
+      18.94,
+      18.84,
+      19.04,
+      23.09,
+      19.36
     ],
-    "dispatch_per_call_ms": 0.77
+    "dispatch_per_call_ms": 0.89
   },
   "shim_isolation": {
     "purpose": "measure the workspace shim indirection alone in the compiled TypeScript tree",
     "shim_require": "require('./dist/src/file_tools/read_file_head.js')",
     "direct_require": "require('./packages/domain/dist/file_tools/read_file_head.js')",
-    "shim_cold_require_ms_median": 19.93,
-    "direct_cold_require_ms_median": 17.72,
+    "shim_cold_require_ms_median": 19.65,
+    "direct_cold_require_ms_median": 18.82,
     "shim_samples": [
-      20.32,
-      19.5,
-      19.59,
-      19.93,
-      22.8,
-      19.7,
-      21.68
+      21.19,
+      19.6,
+      19.34,
+      19.41,
+      19.68,
+      19.65,
+      19.99
     ],
     "direct_samples": [
-      19.47,
-      17.68,
-      17.67,
-      17.61,
+      18.13,
       17.8,
-      17.72,
-      18.45
+      21.91,
+      18.82,
+      18.48,
+      18.92,
+      22.47
     ]
   },
   "caveats": [
-    "Pre-migration `08a40c23` (2026-11-22) predates 57->60 tools, schema v12, Vault, and skills, so whole-interval changes cannot be attributed to the migration alone.",
+    "Pre-migration `08a40c23` (2026-11-22) predates 57->61 tools, schema v13, Vault, Native CVE Intelligence, and skills, so whole-interval changes cannot be attributed to the migration alone.",
     "Phase P7 eliminated an earlier 95.8 ms cold / 2.57 ms dispatch barrel regression by routing file tools via `@konoha/domain/file_tools/*` subpaths, caching manifest lookups, and lazy-loading kernel state.",
-    "`--shim-isolation` compares `dist/src/file_tools/read_file_head.js` directly against `@konoha/domain/file_tools/read_file_head` (~2.2 ms cold indirection on Linux)."
+    "`--shim-isolation` compares `dist/src/file_tools/read_file_head.js` directly against `@konoha/domain/file_tools/read_file_head` (~0.8 ms cold indirection on Linux)."
   ]
 }
