@@ -9,6 +9,7 @@ export * as authController from './auth_controller.js';
 export * as bridgeModelsController from './bridge_models_controller.js';
 export * as common from './common.js';
 export * as coreController from './core_controller.js';
+export * as cveController from './cve_controller.js';
 export * as csrfHealth from './csrf_health.js';
 export * as hitlController from './hitl_controller.js';
 export * as model3dAssets from './model3d_assets.js';

@@ -67,6 +67,10 @@
       "types": "./dist/vault/index.d.ts",
       "default": "./dist/vault/index.js"
     },
+    "./cve": {
+      "types": "./dist/cve/index.d.ts",
+      "default": "./dist/cve/index.js"
+    },
     "./migrate_helpers": {
       "types": "./dist/migrate_helpers.d.ts",
       "default": "./dist/migrate_helpers.js"

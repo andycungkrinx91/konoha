@@ -83,7 +83,7 @@ export const CVE_SOURCE_AUTHORITY: Readonly<Record<CveSourceName, CveSourceAutho
 };
 
 export interface CveDbStatementLike {
-  run: (...params: unknown[]) => { changes?: number; lastInsertRowid?: number | bigint };
+  run: (...params: unknown[]) => { changes?: number | bigint; lastInsertRowid?: number | bigint };
   get: (...params: unknown[]) => Record<string, unknown> | undefined;
   all: (...params: unknown[]) => Record<string, unknown>[];
 }

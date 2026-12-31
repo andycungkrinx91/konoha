@@ -282,10 +282,10 @@ function main() {
     const assert = require('assert');
     const os = require('os');
     const { manifest, contractHead, skillEntry } = report.constant;
-    // 32000 B: raised from 30000 on 2026-11-22 when `diagram_export` joined the
-    // served surface (dual diagram output feature). Measured 31,428 B at that
-    // commit, so the headroom is deliberate but small.
-    assert.ok(manifest.bytes <= 32000, `manifest is ${manifest.bytes} B, over the 32000 B wire budget`);
+    // 33000 B: aligned with tests/test_mcp_surface.ts (TOTAL_BUDGET_BYTES = 33000)
+    // after `vault_list`, `vault_run`, and `cve_lookup` joined the served surface
+    // (61 canonical tools, measured 32,550 B, keeping deliberate tight headroom).
+    assert.ok(manifest.bytes <= 33000, `manifest is ${manifest.bytes} B, over the 33000 B wire budget`);
     assert.ok(contractHead.bytes <= 1200, `worst contract head is ${contractHead.bytes} B, over the 1200 B budget`);
     assert.ok(skillEntry.bytes !== null && skillEntry.bytes <= skillEntry.cap, `konoha/SKILL.md is ${skillEntry.bytes} B, over the ${skillEntry.cap} B digest`);
 

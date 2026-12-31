@@ -2453,6 +2453,60 @@
         },
         "additionalProperties": false
       }
+    },
+    {
+      "name": "cve_lookup",
+      "description": "Query Konoha local CVE store (exact ID/alias, FTS5, or hybrid evidence only; never an applicability verdict).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cve_id": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "none",
+              "unknown",
+              "all"
+            ]
+          },
+          "year": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "ecosystem": {
+            "type": "string"
+          },
+          "kev_only": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "fts",
+              "hybrid"
+            ]
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      }
     }
   ]
 }

@@ -8,7 +8,7 @@
 
 ## 1. Canonical MCP Tools (Active Advertised Roster)
 
-All tools (60 active) are served through the `konoha` MCP server over stdio JSON-RPC.
+All tools (61 active) are served through the `konoha` MCP server over stdio JSON-RPC.
 
 | Tool Name | Parameters | Purpose | Return Schema |
 |---|---|---|---|
@@ -72,6 +72,7 @@ All tools (60 active) are served through the `konoha` MCP server over stdio JSON
 | `code_remove` | `root?: string` | Delete a repository root and all of its indexed rows. | Removal confirmation JSON |
 | `vault_list` | `kind?: string, host?: string` | List stored vault credential metadata (names, kinds, policies; never secrets). | Vault lock status and non-secret credential metadata list JSON |
 | `vault_run` | `credential: string, tool: string, target?: string, args?: array, method?: string, path?: string, headers?: object, body?: string, timeout_ms?: number, inject_mode?: string, cwd?: string, stdin?: string, env_overrides?: object, agent?: string, client?: string, session_id?: string` | Execute a brokered tool or HTTP call with a vault credential without exposing secret values. | Brokered execution result JSON (exit_code, redacted stdout/stderr, redaction_hits) |
+| `cve_lookup` | `cve_id?: string, query?: string, severity?: string, year?: string, vendor?: string, product?: string, ecosystem?: string, kev_only?: boolean, mode?: string, limit?: integer` | Query Konoha local CVE store (exact ID/alias, FTS5, or hybrid evidence only; never an applicability verdict). | JSON result object |
 ---
 
 ## 2. Canonical Subagents Roster

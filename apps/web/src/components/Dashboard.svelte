@@ -8,6 +8,7 @@
   import SystemTelemetryGrid from '#lib/features/dashboard/SystemTelemetryGrid.svelte';
   import SystemGaugesGrid from '#lib/features/dashboard/SystemGaugesGrid.svelte';
   import KonohaMetricsGrid from '#lib/features/dashboard/KonohaMetricsGrid.svelte';
+  import CveOverviewCard from '#lib/features/dashboard/CveOverviewCard.svelte';
   import { POLL_MS, pushSample, sparklineArea, sparklinePath } from '#lib/features/dashboard/dashboardFormatters.ts';
   import { NinjaLoader, NinjaSquadBar } from '#lib/shared/ui/index.ts';
   import { motionReveal, magneticHover } from '#lib/shared/motion/index.ts';
@@ -348,6 +349,9 @@
       </div>
       <div use:motionReveal={{ y: 16, duration: 440, delay: 80 }}>
         <KonohaMetricsGrid features={metrics.features || {}} />
+      </div>
+      <div use:motionReveal={{ y: 16, duration: 440, delay: 100 }}>
+        <CveOverviewCard />
       </div>
     {/if}
 
