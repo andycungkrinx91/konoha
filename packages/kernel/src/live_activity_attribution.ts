@@ -41,6 +41,7 @@ export const TOOL_DEFAULT_AGENTS: Readonly<Record<string, string>> = {
   akatsuki_init: 'akatsuki',
   anti_slop: 'akatsuki',
   security_scan: 'akatsuki',
+  cve_lookup: 'akatsuki',
   yamanaka: 'yamanaka',
   yamanaka_3d: 'yamanaka',
   forma_refine: 'yamanaka',

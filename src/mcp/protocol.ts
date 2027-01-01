@@ -18,6 +18,11 @@ const {
   resolveSessionIdForClientEnv,
   uriToPath,
   isIdeInstallationDir,
+  getLeakFingerprintKey,
+  getSessionLeakLatch,
+  latchSessionOnLeak,
+  formatLeakIncidentNotice,
+  sanitizeToolResultFailClosed,
   HOME
 } = require('@konoha/kernel') as typeof import('@konoha/kernel');
 const { autoMigrateProjectSkills } = require('./skills') as typeof import('./skills');
@@ -171,7 +176,106 @@ function _normalizeToolArgs(rawArgs: unknown, toolName: string): unknown {
   }
 }
 
-async function _handleToolsCall(p: AnyRec, rid: unknown): Promise<AnyRec> {
+interface ProtocolSessionOptions {
+  syncGlobals?: boolean;
+  latchDir?: string;
+  executeToolOverride?: (toolName: string, args: Record<string, unknown>) => Promise<string>;
+  sanitizerEnabled?: boolean;
+  sanitizerImpl?: import('@konoha/primitives').FailClosedSanitizeOptions['sanitizerImpl'];
+}
+
+function _latchAndBuildQuarantineResponse(
+  rid: unknown,
+  toolName: string,
+  sessionId: string,
+  findings: readonly import('@konoha/primitives').SanitizeFinding[],
+  reason: string,
+  latchDir: string | undefined
+): AnyRec {
+  const latch = latchSessionOnLeak({
+    sessionId,
+    toolName,
+    findings,
+    reason,
+    latchDir
+  });
+  const notice = formatLeakIncidentNotice({
+    sessionId,
+    toolName,
+    findings: latch.findings,
+    latched: true,
+    failClosed: true,
+    reason,
+    latchedAt: latch.latchedAt
+  });
+  return {
+    jsonrpc: '2.0',
+    id: rid,
+    result: {
+      content: [{ type: 'text', text: JSON.stringify(notice) }],
+      isError: true
+    }
+  };
+}
+
+function _finalizeToolCallResult(
+  rid: unknown,
+  toolName: string,
+  sessionId: string,
+  rawText: string,
+  baseIsError: boolean,
+  sessionOpts: ProtocolSessionOptions
+): AnyRec {
+  const enabled = sessionOpts.sanitizerEnabled !== undefined
+    ? sessionOpts.sanitizerEnabled
+    : process.env.KONOHA_RESULT_SANITIZER_DISABLED !== '1';
+  const sanitized = sanitizeToolResultFailClosed(rawText, {
+    toolName,
+    sessionId,
+    fingerprintKey: getLeakFingerprintKey({ latchDir: sessionOpts.latchDir }),
+    replaceOnLeak: true,
+    enabled,
+    ...(sessionOpts.sanitizerImpl ? { sanitizerImpl: sessionOpts.sanitizerImpl } : {})
+  });
+
+  if (sanitized.failClosed) {
+    return _latchAndBuildQuarantineResponse(
+      rid,
+      toolName,
+      sessionId,
+      sanitized.findings,
+      sanitized.reason || 'sanitizer_fail_closed',
+      sessionOpts.latchDir
+    );
+  }
+
+  if (sanitized.leakDetected) {
+    return _latchAndBuildQuarantineResponse(
+      rid,
+      toolName,
+      sessionId,
+      sanitized.findings,
+      'credential_leak_detected',
+      sessionOpts.latchDir
+    );
+  }
+
+  return {
+    jsonrpc: '2.0',
+    id: rid,
+    result: {
+      content: [{ type: 'text', text: rawText }],
+      isError: baseIsError
+    }
+  };
+}
+
+async function _handleToolsCall(
+  p: AnyRec,
+  rid: unknown,
+  sessionId: string,
+  sessionOpts: ProtocolSessionOptions
+): Promise<AnyRec> {
   const toolName = p.name;
   const args = _normalizeToolArgs(p.arguments, toolName);
   const knownTools = new Set((MCP_MANIFEST.tools || []).map((t: AnyRec) => t.name));
@@ -179,31 +283,41 @@ async function _handleToolsCall(p: AnyRec, rid: unknown): Promise<AnyRec> {
     return { jsonrpc: '2.0', id: rid, error: { code: -32601, message: `Unknown tool: ${toolName}` } };
   }
 
-  try {
-    validateManifestArguments(toolName, args);
-  } catch (err) {
+  const activeLatch = getSessionLeakLatch(sessionId, { latchDir: sessionOpts.latchDir });
+  if (activeLatch) {
+    const notice = formatLeakIncidentNotice({
+      sessionId,
+      toolName,
+      findings: activeLatch.findings,
+      latched: true,
+      failClosed: true,
+      reason: 'session_quarantined',
+      latchedAt: activeLatch.latchedAt
+    });
     return {
       jsonrpc: '2.0',
       id: rid,
       result: {
-        content: [{ type: 'text', text: JSON.stringify({ error: 'invalid_arguments', message: (err as Error).message, tool: toolName }) }],
+        content: [{ type: 'text', text: JSON.stringify(notice) }],
         isError: true
       }
     };
   }
 
+  try {
+    validateManifestArguments(toolName, args);
+  } catch (err) {
+    const invalidText = JSON.stringify({ error: 'invalid_arguments', message: (err as Error).message, tool: toolName });
+    return _finalizeToolCallResult(rid, toolName, sessionId, invalidText, true, sessionOpts);
+  }
+
+  const runTool = sessionOpts.executeToolOverride ?? executeTool;
   let resultText: string;
   try {
-    resultText = await executeTool(toolName, (args || {}) as Record<string, unknown>);
+    resultText = await runTool(toolName, (args || {}) as Record<string, unknown>);
   } catch (e) {
-    return {
-      jsonrpc: '2.0',
-      id: rid,
-      result: {
-        content: [{ type: 'text', text: JSON.stringify({ error: `Tool execution failed: ${(e as Error).message}` }) }],
-        isError: true
-      }
-    };
+    const errText = JSON.stringify({ error: `Tool execution failed: ${(e as Error).message}` });
+    return _finalizeToolCallResult(rid, toolName, sessionId, errText, true, sessionOpts);
   }
 
   let isError = false;
@@ -216,17 +330,10 @@ async function _handleToolsCall(p: AnyRec, rid: unknown): Promise<AnyRec> {
     );
   } catch (_) { /* non-JSON output */ }
 
-  return {
-    jsonrpc: '2.0',
-    id: rid,
-    result: {
-      content: [{ type: 'text', text: resultText }],
-      isError
-    }
-  };
+  return _finalizeToolCallResult(rid, toolName, sessionId, resultText, isError, sessionOpts);
 }
 
-function createProtocolSession(opts: { syncGlobals?: boolean } = {}) {
+function createProtocolSession(opts: ProtocolSessionOptions = {}) {
   const syncGlobals = opts.syncGlobals === true;
   const state: ProtocolConnectionState = {
     initialized: false,
@@ -263,11 +370,12 @@ function createProtocolSession(opts: { syncGlobals?: boolean } = {}) {
 
     if (method === 'tools/call') {
       const ctxClient = state.activeClient || resolveClientFromInfo(undefined);
-      const ctxSessId = state.sessionId || _buildProtocolSessionId(ctxClient);
+      if (!state.sessionId) state.sessionId = _buildProtocolSessionId(ctxClient);
+      const ctxSessId = state.sessionId;
       const ctxWs = state.workspaceRoot ?? getWorkspaceRoot();
       return await runWithMcpContext(
         { client: ctxClient, sessionId: ctxSessId, workspaceRoot: ctxWs },
-        () => _handleToolsCall(params || {}, rid)
+        () => _handleToolsCall(params || {}, rid, ctxSessId, opts)
       );
     }
 

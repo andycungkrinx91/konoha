@@ -353,7 +353,8 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
   diagram_export: (a) => runNodeSkillTool('diagram_export', a),
   animation_export: (a) => runNodeSkillTool('animation_export', a),
   vault_list: (a) => require('./mcp/vault_tools').handleVaultList(a),
-  vault_run: (a) => runNodeSkillTool('vault_run', a)
+  vault_run: (a) => runNodeSkillTool('vault_run', a),
+  cve_lookup: (a) => require('./mcp/cve_tools').handleCveLookupSync(a)
 };
 
 // Normalize + validate without running the handler. The async MCP transport
@@ -390,7 +391,8 @@ const ASYNC_TOOL_HANDLERS: Record<string, ToolHandler> = {
   diagram_export: (a) => runNodeSkillToolAsync('diagram_export', a),
   animation_export: (a) => runNodeSkillToolAsync('animation_export', a),
   vault_list: (a) => Promise.resolve(require('./mcp/vault_tools').handleVaultList(a)),
-  vault_run: (a) => require('./mcp/vault_tools').handleVaultRun(a)
+  vault_run: (a) => require('./mcp/vault_tools').handleVaultRun(a),
+  cve_lookup: (a) => require('./mcp/cve_tools').handleCveLookup(a)
 };
 
 function sanitizeValidationArgsForSchema(

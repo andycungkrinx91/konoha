@@ -2,7 +2,8 @@ import {
   buildGuardrailCheckerSource,
   buildAlwaysOnSecretGuardrailSource,
   buildAlwaysOnSecretFileCheckerSource,
-  buildWorkflowHookHelperSource
+  buildWorkflowHookHelperSource,
+  buildPostToolSanitizerHelperSource
 } from '@konoha/primitives';
 
 export function buildOpenCodePluginSource(): string {
@@ -10,13 +11,16 @@ export function buildOpenCodePluginSource(): string {
   const alwaysOnCmdSource = buildAlwaysOnSecretGuardrailSource();
   const alwaysOnFileSource = buildAlwaysOnSecretFileCheckerSource();
   const workflowHelpers = buildWorkflowHookHelperSource();
+  const postToolHelpers = buildPostToolSanitizerHelperSource();
   return [
     '// Konoha workflow & guardrail enforcement plugin for OpenCode (auto-managed by konoha opencode_manager).',
     'import * as fs from "node:fs";',
     'import * as path from "node:path";',
     'import * as os from "node:os";',
+    'import * as crypto from "node:crypto";',
     '',
     workflowHelpers,
+    postToolHelpers,
     'const checkCommandGuardrails: (command: string, options?: { requireRtk?: boolean }) => { category: string; reason: string } | null = ' + guardrailSource + ';',
     'const checkAlwaysOnSecretGuardrails: (command: string) => { category: string; reason: string } | null = ' + alwaysOnCmdSource + ';',
     'const isAlwaysOnSecretFilePath: (filePath: unknown) => boolean = ' + alwaysOnFileSource + ';',
@@ -43,6 +47,10 @@ export function buildOpenCodePluginSource(): string {
     'function enforceToolBefore(toolRaw: unknown, argsRaw: unknown, sessionId: string, cwd: string): void {',
     '  const tool = String(toolRaw || "").toLowerCase();',
     '  const args = (argsRaw && typeof argsRaw === "object") ? (argsRaw as Record<string, unknown>) : {};',
+    '  const activeLatch = konohaGetSessionLeakLatch(sessionId);',
+    '  if (activeLatch) {',
+    '    throw new Error(konohaBuildQuarantineBlockReason(activeLatch, sessionId));',
+    '  }',
     '  if (tool === "task" || tool === "agent" || tool === "subagent") {',
     '    if (isEnforced(sessionId, cwd)) konohaAdjustChildDispatch(cwd, sessionId, 1, "opencode");',
     '    return;',
@@ -56,7 +64,7 @@ export function buildOpenCodePluginSource(): string {
     '  const tierAPathCandidates = [args.filePath, args.file_path, args.path, args.AbsolutePath, args.TargetFile, args.target_file, args.file, args.dir, args.directory];',
     '  for (const cand of tierAPathCandidates) {',
     '    if (typeof cand === "string" && cand.trim() && isAlwaysOnSecretFilePath(cand)) {',
-    '      throw new Error("VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: " + cand);',
+    '      throw new Error("VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: " + cand + ". Safe alternative: use konoha vault_list / vault_run for brokered credential access.");',
     '    }',
     '  }',
     '  if (!isEnforced(sessionId, cwd)) return;',
@@ -68,7 +76,7 @@ export function buildOpenCodePluginSource(): string {
     '  }',
     '  if (tool === "read" || tool === "glob" || tool === "grep" || tool === "list") {',
     '    const targetPath = String(args.filePath || args.file_path || args.path || "");',
-    '    if (targetPath && konohaIsTrustedTaskFile(targetPath)) return;',
+    '    if (targetPath && konohaIsTrustedTaskFile(targetPath, sessionId)) return;',
     '    throw new Error(READ_DENY_REASON);',
     '  }',
     '  if (tool === "bash" || tool === "shell") {',
@@ -110,11 +118,23 @@ export function buildOpenCodePluginSource(): string {
     '      "tool.execute.before": async (toolInput: { tool?: string; sessionID?: string }, output: { args?: unknown }) => {',
     '        enforceToolBefore(toolInput?.tool, output?.args, String(toolInput?.sessionID || ""), cwd);',
     '      },',
-    '      "tool.execute.after": async (toolInput: { tool?: string; sessionID?: string }) => {',
+    '      "tool.execute.after": async (toolInput: { tool?: string; sessionID?: string; result?: unknown }, output?: { output?: unknown; result?: unknown; metadata?: Record<string, unknown> }) => {',
     '        const tool = String(toolInput?.tool || "").toLowerCase();',
     '        const sid = String(toolInput?.sessionID || "");',
     '        if ((tool === "task" || tool === "agent" || tool === "subagent") && isEnforced(sid, cwd)) {',
     '          konohaAdjustChildDispatch(cwd, sid, -1, "opencode");',
+    '        }',
+    '        const rawOut = output && output.output !== undefined ? output.output : (output && output.result !== undefined ? output.result : toolInput?.result);',
+    '        const postRes = konohaPostToolSanitize({ client: "opencode", toolName: tool || "unknown", sessionId: sid, output: rawOut });',
+    '        if (postRes.action === "redact") {',
+    '          if (output && typeof output === "object") {',
+    '            output.output = postRes.noticeText;',
+    '            if ("result" in output) output.result = postRes.noticeText;',
+    '            output.metadata = { ...(output.metadata || {}), redacted: true, fail_closed: true, findings: postRes.findings };',
+    '          }',
+    '          if (toolInput && typeof toolInput === "object" && "result" in toolInput) {',
+    '            toolInput.result = postRes.noticeText;',
+    '          }',
     '        }',
     '      }',
     '    };',

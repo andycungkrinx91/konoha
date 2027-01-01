@@ -382,13 +382,13 @@ function applyPromptAndSanitizeHooks(config: Record<string, unknown>, konohaHome
       { type: 'command', command: `${quotePath(execPath)} ${quotePath(promptHookPath)}` },
     ],
   };
+  const sanitizeCmd = `${quotePath(execPath)} ${quotePath(sanitizeHookPath)}`;
   config['konoha-tool-sanitize'] = {
-    PreToolUse: [
-      {
-        matcher: 'define_subagent|invoke_subagent|read_file|view_file|run_command|grep_search|list_dir|find_by_name|file_search|view_file_outline|view_symbol|Read|ReadFile|View|Grep|Glob|Search',
-        hooks: [{ type: 'command', command: `${quotePath(execPath)} ${quotePath(sanitizeHookPath)}`, timeout: 10 }],
-      },
-    ],
+    PreToolUse: [{
+      matcher: 'define_subagent|invoke_subagent|read_file|view_file|run_command|grep_search|list_dir|find_by_name|file_search|view_file_outline|view_symbol|Read|ReadFile|View|Grep|Glob|Search',
+      hooks: [{ type: 'command', command: sanitizeCmd, timeout: 10 }]
+    }],
+    PostToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: sanitizeCmd, timeout: 10 }] }]
   };
 }
 

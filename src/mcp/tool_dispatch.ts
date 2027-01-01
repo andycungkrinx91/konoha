@@ -420,6 +420,9 @@ function _dispatchAuditAndDetectors(toolName: string, args: AnyRec, agent: strin
   if (toolName === 'vault_list') {
     return JSON.stringify(require('./vault_tools').handleVaultList(args));
   }
+  if (toolName === 'cve_lookup') {
+    return JSON.stringify(require('./cve_tools').handleCveLookupSync(args));
+  }
   return null;
 }
 
@@ -560,6 +563,9 @@ async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: str
   }
   if (toolName === 'vault_run') {
     return JSON.stringify(await require('./vault_tools').handleVaultRun({ ...args, agent }));
+  }
+  if (toolName === 'cve_lookup') {
+    return JSON.stringify(await require('./cve_tools').handleCveLookup(args));
   }
   return null;
 }

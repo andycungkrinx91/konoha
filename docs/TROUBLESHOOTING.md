@@ -361,7 +361,7 @@ Run it to pick up ranked FTS5 search and reranking; it is not required for the s
    ```powershell
    '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | node $env:USERPROFILE\.konoha\file_tools_launcher.js
    ```
-   Expected: JSON listing **60 canonical tools**.
+   Expected: JSON listing **61 canonical tools**.
 
 5. **Restart Cursor** after repair.
 
@@ -548,7 +548,7 @@ chmod 644 ~/.konoha/konoha.db
 - **Cause**: The client's `konoha` MCP entry pointed at `~/.konoha/server.js`, whose tool manifest advertises the bounded file tools but whose dispatcher did not implement them (they live in `file_tools_router.js`). Pi's initial registration hit exactly this.
 - **Fix**: Two-layer:
   1. `src/mcp/tool_dispatch.ts` now delegates the six bounded file tools to `file_tools_router.dispatchTool`, so `server.js` serves every tool it advertises (verified live via JSON-RPC).
-  2. `src/pi_manager.ts` registers Pi's `konoha` entry against `~/.konoha/file_tools_launcher.js` (the same topology as Antigravity/Cursor/Claude Code), which serves all 60 canonical tools.
+  2. `src/pi_manager.ts` registers Pi's `konoha` entry against `~/.konoha/file_tools_launcher.js` (the same topology as Antigravity/Cursor/Claude Code), which serves all 61 canonical tools.
 - **If it persists**: re-run `konoha init --client=pi` (or `konoha init --client=all`), fully restart the client, and verify `~/.pi/agent/mcp.json` (or the client's MCP config) points `konoha` at `file_tools_launcher.js`.
 
 ---
@@ -572,8 +572,8 @@ chmod 644 ~/.konoha/konoha.db
 
 ### 🚫 `File not found: <workspace>/prompt.md` (or `plan.md`, ...) (`retired: file-based IPC removed`)
 
-- **Cause**: Legacy workflow artifacts (`prompt.md`, `delegate.md`, `result.md`) are retired and never written. Live workflow state travels as structured MCP arguments and `status.json` in the **task directory** (`~/.konoha/tmp/<client>/<session>/scratch/tasks/<task_id>/`), never in the workspace root. Agents guessing the workspace path get a plain not-found error.
-- **Fix**: never create or read `prompt.md` / `delegate.md` / `result.md`. Pass task instructions via direct structured MCP tool arguments and report completion via `report_from_agent`. Use `get_resolved_task_dir` to locate the task directory, then read live artifacts (`status.json`, `findings.md`, `plan.md`, `final_report.md`, `kage_review.json`) there.
+- **Cause**: Legacy file-based IPC artifacts (`prompt.md`, `delegate.md`, `delegated.md`, `finding.md`, `findings.md`, lowercase `plan.md`, `result.md`, `final_report.md`) are retired and rejected by Konoha runtime guardrails. Live workflow state travels through structured MCP tool arguments (`sannin`, `report_from_agent`, `get_task_evidence`), persistent SQLite LangGraph checkpoints (`KonohaCheckpointSaver`), append-only JSONL records in `contract.jsonl` (mirrored to SQLite `sdlc_contracts`), and the active task-status projection `status.json` inside the **task directory** (`~/.konoha/tmp/<client>/<session>/scratch/tasks/<task_id>/`), never via retired markdown files in the workspace root. (Uppercase managed workspace `PLAN.md` is a separate Gate 1 human-review artifact, not legacy file-based IPC.)
+- **Fix**: never create or read `prompt.md`, `delegate.md`, `delegated.md`, `finding.md`, `findings.md`, lowercase `plan.md`, `result.md`, or `final_report.md`. Pass task instructions via structured MCP arguments and report completion via `report_from_agent`. Use `get_resolved_task_dir` and `get_task_evidence` to inspect live structured state (`status.json` as the active task-status projection, `contract.jsonl` / `sdlc_contracts`, and `kage_review.json` when reviewing).
 
 ---
 

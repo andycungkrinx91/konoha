@@ -11,9 +11,9 @@ Two physically separate SQLite files. Nothing joins across them, and no write pa
 
 ## Main DB
 
-Twenty-eight tables appear below, covering those with relationships or security relevance (`CURRENT_SCHEMA_VERSION = 12`). The
+Thirty-seven tables appear below, covering those with relationships or security relevance (`CURRENT_SCHEMA_VERSION = 13`, `71` base / `50` declared tables). The
 remaining main tables (`assets`, `asset_files`, `generation_jobs`, `llm_requests_3d`,
-`schema_migrations`, `validation_results`, `chunin_knowledge`, `chunin_knowledge_fts`, `code_chunks_fts` virtual table, `persona_memories_fts`, `skills_fts`, and SQLite's `*_fts*` / `sqlite_sequence` bookkeeping tables) are omitted as standalone storage.
+`schema_migrations`, `validation_results`, `chunin_knowledge`, `chunin_knowledge_fts`, `code_chunks_fts` virtual table, `cve_fts` virtual table, `persona_memories_fts`, `skills_fts`, and SQLite's `*_fts*` / `sqlite_sequence` bookkeeping tables) are omitted as standalone storage.
 
 ```mermaid
 ---
@@ -52,6 +52,13 @@ erDiagram
     code_symbols ||..o{ code_edges : "source_symbol_id / target_symbol_id"
     vault_credentials ||--o{ vault_policies : "credential_name"
     vault_credentials ||..o{ vault_audit : "credential_name (redacted log)"
+    cve_records ||--o{ cve_source_records : "cve_id"
+    cve_records ||--o{ cve_affected : "cve_id"
+    cve_records ||--o{ cve_cvss : "cve_id"
+    cve_records ||--o{ cve_references : "cve_id"
+    cve_records ||--o{ cve_chunks : "cve_id"
+    cve_records ||--o{ cve_chunk_embeddings : "cve_id"
+    cve_chunks ||--o| cve_chunk_embeddings : "chunk_id"
 
     agents {
         TEXT name PK
@@ -448,11 +455,106 @@ erDiagram
         INTEGER redaction_hits
         TEXT error_summary
     }
+
+    cve_records {
+        TEXT cve_id PK
+        TEXT lifecycle_status
+        TEXT title
+        TEXT description
+        TEXT severity
+        REAL cvss_score
+        INTEGER kev_listed
+        REAL epss_score
+        TEXT primary_source
+        TEXT updated_at
+    }
+
+    cve_source_records {
+        TEXT id PK
+        TEXT cve_id FK
+        TEXT source_name
+        TEXT source_url
+        TEXT retrieved_at
+        TEXT content_hash
+        TEXT raw_payload_json
+    }
+
+    cve_affected {
+        TEXT id PK
+        TEXT cve_id FK
+        TEXT vendor
+        TEXT product
+        TEXT package_name
+        TEXT ecosystem
+        TEXT cpe
+        TEXT purl
+        TEXT version_affected
+        TEXT version_fixed
+    }
+
+    cve_cvss {
+        TEXT id PK
+        TEXT cve_id FK
+        TEXT version
+        TEXT vector
+        REAL base_score
+        TEXT severity
+        TEXT scoring_source
+    }
+
+    cve_references {
+        TEXT id PK
+        TEXT cve_id FK
+        TEXT url
+        TEXT ref_type
+        TEXT source_name
+    }
+
+    cve_chunks {
+        TEXT id PK
+        TEXT cve_id FK
+        INTEGER chunk_index
+        TEXT chunk_text
+        TEXT content_hash
+        TEXT updated_at
+    }
+
+    cve_chunk_embeddings {
+        TEXT chunk_id PK
+        TEXT cve_id FK
+        TEXT model_id
+        INTEGER dim
+        BLOB vector
+        TEXT provider
+        TEXT updated_at
+    }
+
+    cve_source_checkpoints {
+        TEXT source_name PK
+        TEXT cursor
+        TEXT last_attempt_at
+        TEXT last_success_at
+        INTEGER is_complete
+        INTEGER record_count
+        TEXT last_error
+    }
+
+    cve_indexer_jobs {
+        TEXT job_id PK
+        TEXT job_type
+        TEXT level_filter
+        TEXT status
+        TEXT started_at
+        TEXT finished_at
+        INTEGER processed_count
+        INTEGER failed_count
+        TEXT provider_selected
+    }
 ```
 
-Declared foreign keys are `skill_chunks.skill_name → skills.name`, `persona_memories.project_hash → projects.project_hash`, `vault_policies.credential_name → vault_credentials.name` (`ON DELETE CASCADE`), and every `code_*` child row to its parent (`code_edges` also references `code_files` and `code_symbols`, `code_chunks.symbol_id` references `code_symbols`). Dotted relations are logical joins with no constraint.
+Declared foreign keys are `skill_chunks.skill_name → skills.name`, `persona_memories.project_hash → projects.project_hash`, `vault_policies.credential_name → vault_credentials.name` (`ON DELETE CASCADE`), every `cve_*` child row (`cve_source_records`, `cve_affected`, `cve_cvss`, `cve_references`, `cve_chunks`, `cve_chunk_embeddings`) to `cve_records.cve_id` (`ON DELETE CASCADE`, plus `cve_chunk_embeddings.chunk_id → cve_chunks.id`), and every `code_*` child row to its parent (`code_edges` also references `code_files` and `code_symbols`, `code_chunks.symbol_id` references `code_symbols`). Dotted relations are logical joins with no constraint.
 
-The six relational `code_*` tables plus `code_chunks_fts` form the native code-intelligence index (introduced in schema v6/v7; schema v8 added `memory_audit_events`, `memory_relations`, and provenance/lifecycle columns on `persona_memories`; schema v9/v11 added `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts`; schema v12 added `vault_credentials`, `vault_policies`, and `vault_audit`, so the current schema is v12). Each child table cascades from `code_index_roots` on `root_hash`, so `code_remove` is a single delete. `code_refs.target_symbol_id` and `code_edges.target_file_id` / `target_symbol_id` use `ON DELETE SET NULL` so unresolved targets stay in the graph until re-linked, with `provenance` (`parser`, `heuristic`, `unresolved`) and numeric `confidence` distinguishing verified AST/cross-file links from lexical/heuristic guesses or unresolved symbols. `code_chunks_fts` is an FTS5 external-content table over `code_chunks` and is not drawn; its three triggers (`code_chunks_ai/ad/au`) keep it in step, and `setupSchema` / `ensureCodeChunksFts` idempotently recreate and rebuild missing FTS5 structures even when `user_version >= 8`. `code_chunks.embedding` stays `NULL` when semantic search is disabled (`KONOHA_SEMANTIC_SEARCH=0`) or the semantic runtime is unavailable (e.g., offline without cached ONNX weights; `indexRepositoryAsync` sets `semantic_skipped: true` while leaving the root `fresh`); synthetic hash-derived vectors are never written there.
+The six relational `code_*` tables plus `code_chunks_fts` form the native code-intelligence index (introduced in schema v6/v7; schema v8 added `memory_audit_events`, `memory_relations`, and provenance/lifecycle columns on `persona_memories`; schema v9/v11 added `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts`; schema v12 added `vault_credentials`, `vault_policies`, and `vault_audit`; schema v13 added the 10 isolated Native CVE Intelligence tables `cve_records`, `cve_source_records`, `cve_affected`, `cve_cvss`, `cve_references`, `cve_chunks`, `cve_fts`, `cve_chunk_embeddings`, `cve_source_checkpoints`, and `cve_indexer_jobs`, so the current schema is v13 with `71` base / `50` declared tables). Each child table cascades from `code_index_roots` on `root_hash`, so `code_remove` is a single delete. `code_refs.target_symbol_id` and `code_edges.target_file_id` / `target_symbol_id` use `ON DELETE SET NULL` so unresolved targets stay in the graph until re-linked, with `provenance` (`parser`, `heuristic`, `unresolved`) and numeric `confidence` distinguishing verified AST/cross-file links from lexical/heuristic guesses or unresolved symbols. `code_chunks_fts` is an FTS5 external-content table over `code_chunks` and is not drawn; its three triggers (`code_chunks_ai/ad/au`) keep it in step, and `setupSchema` / `ensureCodeChunksFts` idempotently recreate and rebuild missing FTS5 structures even when `user_version >= 8`. `code_chunks.embedding` stays `NULL` when semantic search is disabled (`KONOHA_SEMANTIC_SEARCH=0`) or the semantic runtime is unavailable (e.g., offline without cached ONNX weights; `indexRepositoryAsync` sets `semantic_skipped: true` while leaving the root `fresh`); synthetic hash-derived vectors are never written there.
 
 `lg_writes` is keyed on `(thread_id, checkpoint_ns, checkpoint_id, task_id, idx)`; it references `lg_checkpoints` logically, not by a declared foreign key.
 

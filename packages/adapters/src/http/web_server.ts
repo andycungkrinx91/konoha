@@ -19,6 +19,7 @@ import {
   type ApiAuthSession
 } from './web/api_auth.js';
 import { handleVaultRoutes } from './web/controllers/vault_controller.js';
+import { handleCveRoutes } from './web/controllers/cve_controller.js';
 import { registerVaultHitlBroadcaster } from './web/controllers/vault_hitl_queue.js';
 import { createWebVersionChecker, type WebVersionChecker } from './web/version_checker.js';
 
@@ -155,6 +156,7 @@ async function _dispatchApiControllers(req: IncomingMessage, res: ServerResponse
   const hitlControllerMod = loadHitlController();
   if (await authController.handleAuthRoutes(req, res, ctx, parsedUrl, pathname, method)) return true;
   if (await handleVaultRoutes(req, res, ctx, parsedUrl, pathname, method)) return true;
+  if (await handleCveRoutes(req, res, ctx, parsedUrl, pathname, method)) return true;
   if (await coreController.handleCoreRoutes(req, res, ctx, parsedUrl, pathname, method)) return true;
   if (await (activityControllerMod.handleActivityRoutes as typeof coreController.handleCoreRoutes)(req, res, ctx, parsedUrl, pathname, method)) return true;
   if (await skillsController.handleSkillsRoutes(req, res, ctx, parsedUrl, pathname, method)) return true;

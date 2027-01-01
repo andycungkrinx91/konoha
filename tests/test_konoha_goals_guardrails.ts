@@ -255,7 +255,7 @@ test('Cognitive, orchestration, timeout, Vault parity, and maintenance goal guar
     'i-have-adhd',
     'GATE1_COMPACT_PLAN_THRESHOLD',
     '@konoha/domain/file_tools/*',
-    '32,000 B',
+    '33,000 B',
     '8,192'
   ]) {
     assert.ok(invariantsDoc.includes(anchor), `invariants.md must permanently guard "${anchor}"`);

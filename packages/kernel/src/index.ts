@@ -686,3 +686,13 @@ export type { EmbedBatchOptions, RerankOptions, RerankDocInput, EmbedMiss, Pipel
 // Type aliases for retired host re-export shims.
 export type { SupportedAislopClient, ClientAislopPaths, AislopNormalizedConfig, ResolvedAislopConfig } from './aislop_config.js';
 export type { SqliteConnectionLike } from './db_schema_repairs.js';
+export { clearSessionLeakLatch, formatLeakIncidentNotice, getLeakFingerprintKey, getSessionLeakLatch, latchSessionOnLeak, listSessionLeakLatches, resolveKonohaTmpRoot, resolveLeakLatchDir, sanitizeResult, sanitizeToolResultFailClosed } from './leak_latch.js';
+export type { ClearLeakLatchResult, FormatLeakIncidentInput, LatchSessionInput, LeakLatchOptions, SessionLeakLatchRecord } from './leak_latch.js';
+export { scanArtifactsForLeaks } from './leak_scanner.js';
+export type { ArtifactLeakFinding, LeakScanOptions, LeakScanReport } from './leak_scanner.js';
+export { runSanitizedWrappedCommand } from './leak_wrapper.js';
+export type { WrappedCommandOptions, WrappedCommandResult } from './leak_wrapper.js';
+export { CLIENT_REDACTION_CAPABILITIES, formatClientCapabilityWarning, getClientRedactionCapability, runSanitizerSelfTest } from './client_redaction_capabilities.js';
+export type { ClientCapabilityQueryResult, ClientRedactionCapability, NativeReplacementLevel, RedactionClientKey } from './client_redaction_capabilities.js';
+export { CVE_BASE_SCHEMA_TABLES, CVE_SCHEMA_TABLES, CVE_V13_DDL, CVE_V13_FTS_DDL, applyCveSchema } from './cve_schema_ddl.js';
+export type { CveSchemaConnLike } from './cve_schema_ddl.js';

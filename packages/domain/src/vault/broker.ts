@@ -25,6 +25,7 @@ import type {
 import {
   MIN_VAULT_SECRET_LENGTH,
   inspectKubeconfigSecretFields,
+  sanitizeResult,
   scrubExactSecrets,
   zeroBuffers
 } from '@konoha/primitives';
@@ -168,14 +169,23 @@ function buildCommandSummary(request: VaultPolicyRequest): string {
   return `${tool} ${args}`.trim().slice(0, 300);
 }
 
+function scrubFieldText(raw: string, secrets: readonly string[]): { text: string; hits: number } {
+  const exact = scrubExactSecrets(raw, secrets);
+  const shared = sanitizeResult(exact.text);
+  return {
+    text: shared.sanitized,
+    hits: exact.hits + shared.totalHits
+  };
+}
+
 function scrubFields(
   values: { stdout: string; stderr: string; commandSummary: string; errorSummary: string },
   secrets: readonly string[]
 ): { stdout: string; stderr: string; commandSummary: string; errorSummary: string; hits: number } {
-  const sOut = scrubExactSecrets(values.stdout, secrets);
-  const sErr = scrubExactSecrets(values.stderr, secrets);
-  const sCmd = scrubExactSecrets(values.commandSummary, secrets);
-  const sMsg = scrubExactSecrets(values.errorSummary, secrets);
+  const sOut = scrubFieldText(values.stdout, secrets);
+  const sErr = scrubFieldText(values.stderr, secrets);
+  const sCmd = scrubFieldText(values.commandSummary, secrets);
+  const sMsg = scrubFieldText(values.errorSummary, secrets);
   return {
     stdout: sOut.text,
     stderr: sErr.text,

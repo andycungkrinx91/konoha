@@ -6,7 +6,9 @@ import {
   buildGuardrailCheckerSource,
   buildAlwaysOnSecretGuardrailSource,
   buildAlwaysOnSecretFileCheckerSource,
-  buildWorkflowHookHelperSource
+  buildWorkflowHookHelperSource,
+  buildPostToolSanitizerHelperSource,
+  buildNonReplaceableShellGuardSource
 } from '@konoha/primitives';
 
 export const CURSOR_ENFORCEMENT_EVENTS = [
@@ -68,19 +70,40 @@ export function buildCursorEnforcementHookSource(): string {
   const alwaysOnCmdLiteral = buildAlwaysOnSecretGuardrailSource();
   const alwaysOnFileLiteral = buildAlwaysOnSecretFileCheckerSource();
   const workflowHelpers = buildWorkflowHookHelperSource();
+  const postToolHelpers = buildPostToolSanitizerHelperSource();
+  const nonReplaceableShellGuard = buildNonReplaceableShellGuardSource();
   return `#!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
 ${workflowHelpers}
+${postToolHelpers}
+${nonReplaceableShellGuard}
 const checkCommandGuardrails = ${checkerLiteral};
 const checkAlwaysOnSecretGuardrails = ${alwaysOnCmdLiteral};
 const isAlwaysOnSecretFilePath = ${alwaysOnFileLiteral};
 
+function emit(payload) {
+  process.stdout.write(JSON.stringify(payload) + '\\n');
+}
+
 let raw = '';
 try { raw = fs.readFileSync(0, 'utf-8'); } catch (_) { process.exit(0); }
 let input = null;
-try { input = JSON.parse(raw); } catch (_) { process.exit(0); }
+let rawParseError = false;
+if (raw && raw.trim()) {
+  try { input = JSON.parse(raw); } catch (_) { rawParseError = true; }
+}
+if (rawParseError) {
+  const looksPost = process.env.CURSOR_HOOK_EVENT === 'postToolUse'
+    || /"hook_event_name"\\s*:\\s*"postToolUse"|"tool_output"|"tool_response"/.test(raw);
+  if (looksPost) {
+    const fc = konohaPostToolSanitize({ client: 'cursor', toolName: 'unknown', sessionId: '', malformedInput: true });
+    emit({ updated_mcp_tool_output: fc.noticeText, agent_message: fc.noticeText, user_message: fc.noticeText });
+  }
+  process.exit(0);
+}
 if (!input || typeof input !== 'object') process.exit(0);
 
 const eventName = String(input.hook_event_name || input.event || process.env.CURSOR_HOOK_EVENT || '');
@@ -88,10 +111,6 @@ const workspaceRoots = Array.isArray(input.workspace_roots) ? input.workspace_ro
 const cwd = String(input.cwd || input.project_path || workspaceRoots[0] || process.cwd());
 const sessionId = String(input.conversation_id || input.session_id || input.sessionId || '');
 const transcriptPath = String(input.transcript_path || input.transcriptPath || '');
-
-function emit(payload) {
-  process.stdout.write(JSON.stringify(payload) + '\\n');
-}
 
 if (eventName === 'beforeSubmitPrompt') {
   const promptText = String(input.prompt || input.user_prompt || input.message || '');
@@ -122,27 +141,56 @@ if (eventName === 'stop') {
 
 const toolName = String(input.tool_name || input.tool || '');
 const isChildDispatcher = toolName === 'Task' || toolName === 'Agent' || toolName === 'task' || toolName === 'agent';
-if (isChildDispatcher && (eventName === 'preToolUse' || eventName === 'postToolUse')) {
-  if (konohaIsSessionEnforced({ cwd, session_id: sessionId, transcript_path: transcriptPath, client: 'cursor' })) {
-    konohaAdjustChildDispatch(cwd, sessionId, eventName === 'postToolUse' ? -1 : 1, 'cursor');
+if (eventName === 'postToolUse') {
+  if (isChildDispatcher && konohaIsSessionEnforced({ cwd, session_id: sessionId, transcript_path: transcriptPath, client: 'cursor' })) {
+    konohaAdjustChildDispatch(cwd, sessionId, -1, 'cursor');
+  }
+  const toolOutput = input.tool_output !== undefined
+    ? input.tool_output
+    : (input.tool_response !== undefined ? input.tool_response : (input.output !== undefined ? input.output : input.result));
+  const postRes = konohaPostToolSanitize({ client: 'cursor', toolName, sessionId, output: toolOutput });
+  if (postRes.action === 'redact') {
+    const isMcpTool = /^mcp[:_]/i.test(toolName) || toolName.indexOf('/') !== -1 || input.is_mcp === true || input.tool_type === 'mcp' || Boolean(input.mcp_server);
+    if (isMcpTool) {
+      emit({ updated_mcp_tool_output: postRes.noticeText });
+    } else {
+      const shellWarn = postRes.noticeText + ' [Cursor capability warning: built-in shell output is NOT natively replaceable; session is now quarantined. Route sensitive commands/reads through Konoha MCP or vault_run.]';
+      emit({ agent_message: shellWarn, user_message: shellWarn });
+    }
   }
   process.exit(0);
 }
-if (eventName === 'postToolUse') process.exit(0);
+const activeLatch = konohaGetSessionLeakLatch(sessionId);
+if (activeLatch && (eventName === 'preToolUse' || eventName === 'beforeShellExecution' || eventName === 'beforeReadFile')) {
+  const qReason = konohaBuildQuarantineBlockReason(activeLatch, sessionId);
+  emit({ permission: 'deny', decision: 'deny', user_message: qReason, agent_message: qReason, reason: qReason });
+  process.exit(0);
+}
+if (isChildDispatcher && eventName === 'preToolUse') {
+  if (konohaIsSessionEnforced({ cwd, session_id: sessionId, transcript_path: transcriptPath, client: 'cursor' })) {
+    konohaAdjustChildDispatch(cwd, sessionId, 1, 'cursor');
+  }
+  process.exit(0);
+}
 
-// Tier A always-on vault/secret perimeter runs BEFORE Konoha session gating.
+// Tier A always-on vault/secret perimeter + pre-model redaction refusal for non-replaceable shell output.
 if (eventName === 'beforeShellExecution') {
   const tierACmd = String(input.command || (input.tool_input && (input.tool_input.command || input.tool_input.cmd)) || '');
   const tierAViolation = tierACmd ? checkAlwaysOnSecretGuardrails(tierACmd) : null;
   if (tierAViolation) {
-    emit({ permission: 'deny', user_message: tierAViolation.reason, agent_message: tierAViolation.reason });
+    emit({ permission: 'deny', decision: 'deny', user_message: tierAViolation.reason, agent_message: tierAViolation.reason, reason: tierAViolation.reason });
+    process.exit(0);
+  }
+  const preShellBlock = tierACmd ? konohaCheckNonReplaceableShellCommand(tierACmd, 'Cursor') : null;
+  if (preShellBlock) {
+    emit({ permission: 'deny', decision: 'deny', user_message: preShellBlock.reason, agent_message: preShellBlock.reason, reason: preShellBlock.reason });
     process.exit(0);
   }
 }
 if (eventName === 'beforeReadFile') {
   const tierAPath = String(input.file_path || input.path || (input.tool_input && (input.tool_input.file_path || input.tool_input.path)) || '');
   if (tierAPath && isAlwaysOnSecretFilePath(tierAPath)) {
-    const reason = 'VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ' + tierAPath;
+    const reason = 'VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ' + tierAPath + '. Safe alternative: use konoha vault_list / vault_run for brokered credential access.';
     emit({ permission: 'deny', user_message: reason, agent_message: reason });
     process.exit(0);
   }
@@ -154,7 +202,12 @@ if (eventName === 'preToolUse') {
     const tierACmd = String(tierATi.command || tierATi.cmd || input.command || '');
     const tierAViolation = tierACmd ? checkAlwaysOnSecretGuardrails(tierACmd) : null;
     if (tierAViolation) {
-      emit({ permission: 'deny', user_message: tierAViolation.reason, agent_message: tierAViolation.reason });
+      emit({ permission: 'deny', decision: 'deny', user_message: tierAViolation.reason, agent_message: tierAViolation.reason, reason: tierAViolation.reason });
+      process.exit(0);
+    }
+    const preShellBlock = tierACmd ? konohaCheckNonReplaceableShellCommand(tierACmd, 'Cursor') : null;
+    if (preShellBlock) {
+      emit({ permission: 'deny', decision: 'deny', user_message: preShellBlock.reason, agent_message: preShellBlock.reason, reason: preShellBlock.reason });
       process.exit(0);
     }
   }

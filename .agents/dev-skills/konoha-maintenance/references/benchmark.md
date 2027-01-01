@@ -1,10 +1,10 @@
-# Konoha Token Economy & Benchmark Standards (v2.2.44)
+# Konoha Token Economy & Benchmark Standards (v2.2.45)
 
 Technical reference covering Konoha's token economy, compact multi-skill digests (`use_skills`), Real-Time Idle `@advisor` budget (`<= 8,192 tokens/turn`), dynamic baseline savings calculations, SQLite FTS5 benchmark metrics, and KV-cache prefix stability.
 
 ---
 
-## Context Token Economy & Savings Architecture (`v2.2.44`)
+## Context Token Economy & Savings Architecture (`v2.2.45`)
 
 Konoha cuts prompt overhead by **60% to 90%** across all 8 supported AI coding clients:
 1. **Compact Multi-Skill Digest (`use_skills` <= 6,400 Bytes / <= 1,600 Tokens)**:
@@ -25,7 +25,7 @@ Every supported harness prepends a fixed prefix before the first user token. Kon
 | `~/.omp/agent/AGENTS.md` (OMP user context) | ~5.5 KB | exactly one managed block, exactly one contract version |
 | OMP workflow addendum (`buildOmpWorkflowAddendum`) | ~4.1 KB | rules only; command dumps and procedures belong in their owning skills |
 | Lightweight contract (`buildLightweightContract`) | ~1.0 KB per foreign client file | version bump only; body stays identical across clients |
-| Tool schemas (`src/mcp_tool_manifest.json`) | 60 canonical tools | strict API contract; JSON structure drives token count; retired aliases stay removed |
+| Tool schemas (`src/mcp_tool_manifest.json`) | 61 canonical tools (`32,550 B`, `7,295` `cl100k_base` tok) | strict API contract; JSON structure drives token count; retired aliases stay removed |
 
 1. **One managed block, one version.** `buildManagedContract` (`src/agent_contract.ts`) strips every existing `KONOHA-CONTRACT-START`...`KONOHA-CONTRACT-END` span before inserting the fresh block.
 2. **Single user context file.** OMP loads `~/.omp/agent/AGENTS.md` and shadows `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.config/opencode/AGENTS.md`, and `~/.agents/AGENTS.md`.

@@ -1,6 +1,7 @@
 /**
  * Redact common secret patterns in payload strings and objects before disk logging.
  */
+import { bytesToHex, encodeUtf8Bytes } from './hmac_sha256.js';
 function redactSecrets(str: string): string;
 function redactSecrets<T>(str: T): T;
 function redactSecrets(str: unknown): unknown {
@@ -34,37 +35,6 @@ function redactPayloadKeys(obj: unknown): unknown {
 
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-function _encodeUtf8(text: string): Uint8Array {
-  const out: number[] = [];
-  for (let i = 0; i < text.length; i += 1) {
-    const code = text.charCodeAt(i);
-    if (code < 0x80) {
-      out.push(code);
-    } else if (code < 0x800) {
-      out.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
-    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-      const next = text.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        const cp = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
-        out.push(
-          0xf0 | (cp >> 18),
-          0x80 | ((cp >> 12) & 0x3f),
-          0x80 | ((cp >> 6) & 0x3f),
-          0x80 | (cp & 0x3f)
-        );
-        i += 1;
-        continue;
-      }
-      out.push(0xef, 0xbf, 0xbd);
-    } else if (code >= 0xd800 && code <= 0xdfff) {
-      out.push(0xef, 0xbf, 0xbd);
-    } else {
-      out.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
-    }
-  }
-  return new Uint8Array(out);
-}
-
 function _toBase64(bytes: Uint8Array): string {
   let out = '';
   for (let i = 0; i < bytes.length; i += 3) {
@@ -78,14 +48,6 @@ function _toBase64(bytes: Uint8Array): string {
     out += BASE64_ALPHABET[(triplet >> 12) & 0x3f];
     out += has1 ? BASE64_ALPHABET[(triplet >> 6) & 0x3f] : '=';
     out += has2 ? BASE64_ALPHABET[triplet & 0x3f] : '=';
-  }
-  return out;
-}
-
-function _toHex(bytes: Uint8Array): string {
-  let out = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    out += bytes[i].toString(16).padStart(2, '0');
   }
   return out;
 }
@@ -111,7 +73,7 @@ function _addVariant(variants: Set<string>, candidate: string): void {
 
 function _addEncodedVariants(variants: Set<string>, value: string): void {
   if (value.length < 4) return;
-  const bytes = _encodeUtf8(value);
+  const bytes = encodeUtf8Bytes(value);
   _addVariant(variants, value);
   const jsonEscaped = JSON.stringify(value).slice(1, -1);
   if (jsonEscaped !== value) {
@@ -139,7 +101,7 @@ function _addEncodedVariants(variants: Set<string>, value: string): void {
     _addVariant(variants, b64NoPad.replace(/\+/g, '-').replace(/\//g, '_'));
   }
   if (value.length >= 6) {
-    const hex = _toHex(bytes);
+    const hex = bytesToHex(bytes);
     _addVariant(variants, hex);
     _addVariant(variants, hex.toUpperCase());
   }

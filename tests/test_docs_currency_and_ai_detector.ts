@@ -309,7 +309,7 @@ async function runDocsCurrencyChecks() {
   const manifestTools = parseToolsList();
   const dispatchable = collectDispatchableToolNames();
 
-  assert.strictEqual(manifestTools.length, 60, `Expected 60 manifest-backed canonical tools, found ${manifestTools.length}`);
+  assert.strictEqual(manifestTools.length, 61, `Expected 61 manifest-backed canonical tools, found ${manifestTools.length}`);
   assert.ok(!manifestTools.some((name: string) => REMOVED_ALIASES.has(name)), 'Deprecated aliases must not exist in manifest');
 
   const undispatched = manifestTools.filter((name: string) => !dispatchable.has(name));
@@ -501,7 +501,7 @@ async function runDocsCurrencyChecks() {
   assert.ok(qaChecklistText.includes('postinstall_sanitize'), 'docs/QA-TEST-CHECKLIST.md must document Konoha postinstall_sanitize runtime/installer cleanup');
   assert.ok(!/package\.json#scripts\.postinstall`?\s+invokes/i.test(qaChecklistText), 'docs/QA-TEST-CHECKLIST.md must not claim package.json#scripts.postinstall invokes postinstall_sanitize');
   assert.ok(!/Only `gpt-tokenizer` bundles/i.test(qaChecklistText), 'docs/QA-TEST-CHECKLIST.md must not claim gpt-tokenizer is bundled');
-  assert.strictEqual(Array.isArray(toolManifest.tools) ? toolManifest.tools.length : 0, 60, 'Expected 60 canonical MCP tools in src/mcp_tool_manifest.json');
+  assert.strictEqual(Array.isArray(toolManifest.tools) ? toolManifest.tools.length : 0, 61, 'Expected 61 canonical MCP tools in src/mcp_tool_manifest.json');
   assert.strictEqual(agentRoster.length, 9, `Expected 9 agents in src/templates/agents.yaml, got ${agentRoster.length}`);
   for (const agentName of agentRoster) {
     assert.ok(archContent.toLowerCase().includes(agentName), `docs/ARCHITECTURE.md missing canonical agent "${agentName}"`);

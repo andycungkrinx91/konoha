@@ -2,11 +2,13 @@ import {
   buildGuardrailCheckerSource,
   buildAlwaysOnSecretGuardrailSource,
   buildAlwaysOnSecretFileCheckerSource,
-  buildWorkflowHookHelperSource
+  buildWorkflowHookHelperSource,
+  buildPostToolSanitizerHelperSource
 } from '@konoha/primitives';
 
 function _buildOmpHelperHeaderLines(
   workflowHelpers: string,
+  postToolHelpers: string,
   guardrailSource: string,
   alwaysOnCmdSource: string,
   alwaysOnFileSource: string
@@ -17,6 +19,7 @@ function _buildOmpHelperHeaderLines(
     'import * as fs from "node:fs";',
     'import * as path from "node:path";',
     'import * as os from "node:os";',
+    'import * as crypto from "node:crypto";',
     'import type { ExtensionAPI, ToolCallEvent } from "@oh-my-pi/pi-coding-agent";',
     'import { DefaultResourceLoader } from "@oh-my-pi/pi-coding-agent";',
     '',
@@ -53,6 +56,7 @@ function _buildOmpHelperHeaderLines(
     '  "or konoha.code_search instead.";',
     '',
     workflowHelpers,
+    postToolHelpers,
     'const checkCommandGuardrails: (command: string, options?: { requireRtk?: boolean }) => { category: string; reason: string } | null = ' + guardrailSource + ';',
     'const checkAlwaysOnSecretGuardrails: (command: string) => { category: string; reason: string } | null = ' + alwaysOnCmdSource + ';',
     'const isAlwaysOnSecretFilePath: (filePath: unknown) => boolean = ' + alwaysOnFileSource + ';',
@@ -142,6 +146,11 @@ function _buildOmpEventHandlerLines(): string[] {
     '    return { message: { customType: "konoha-workflow-nudge", content: reminder, display: false } };',
     '  });',
     '  pi.on("tool_call", (event) => {',
+    '    const callSid = String(((event as Record<string, unknown>)?.sessionId || (event as Record<string, unknown>)?.session_id) || "");',
+    '    const activeLatch = konohaGetSessionLeakLatch(callSid);',
+    '    if (activeLatch) {',
+    '      return { block: true, reason: konohaBuildQuarantineBlockReason(activeLatch, callSid) };',
+    '    }',
     '    if (event.toolName === "task" || event.toolName === "subagent" || event.toolName === "agent") {',
     '      if (isKonohaManagedSession()) konohaAdjustChildDispatch(process.cwd(), "", 1, "omp");',
     '      return undefined;',
@@ -154,7 +163,7 @@ function _buildOmpEventHandlerLines(): string[] {
     '    }',
     '    for (const tierATargetPath of extractAllPaths(event)) {',
     '      if (isAlwaysOnSecretFilePath(tierATargetPath)) {',
-    '        return { block: true, reason: "VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: " + tierATargetPath };',
+    '        return { block: true, reason: "VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: " + tierATargetPath + ". Safe alternative: use konoha vault_list / vault_run for brokered credential access." };',
     '      }',
     '    }',
     '    if (!isKonohaManagedSession()) return undefined;',
@@ -181,6 +190,16 @@ function _buildOmpEventHandlerLines(): string[] {
     '    if ((event.toolName === "task" || event.toolName === "subagent" || event.toolName === "agent") && isKonohaManagedSession()) {',
     '      konohaAdjustChildDispatch(process.cwd(), "", -1, "omp");',
     '    }',
+    '    const ev = (event && typeof event === "object") ? (event as Record<string, unknown>) : {};',
+    '    const sid = String(ev.sessionId || ev.session_id || "");',
+    '    const postRes = konohaPostToolSanitize({ client: "omp", toolName: String(ev.toolName || "unknown"), sessionId: sid, output: { content: ev.content, details: ev.details } });',
+    '    if (postRes.action === "redact") {',
+    '      return {',
+    '        content: [{ type: "text", text: postRes.noticeText }],',
+    '        details: { redacted: true, fail_closed: true, findings: postRes.findings }',
+    '      };',
+    '    }',
+    '    return undefined;',
     '  });',
     '  pi.on("session_stop", () => {',
     '    if (!isKonohaManagedSession() || stopRetryCount >= 2) return undefined;',
@@ -201,8 +220,9 @@ export function buildOmpBlockerExtensionSource(): string {
   const alwaysOnCmdSource = buildAlwaysOnSecretGuardrailSource();
   const alwaysOnFileSource = buildAlwaysOnSecretFileCheckerSource();
   const workflowHelpers = buildWorkflowHookHelperSource();
+  const postToolHelpers = buildPostToolSanitizerHelperSource();
   return [
-    ..._buildOmpHelperHeaderLines(workflowHelpers, guardrailSource, alwaysOnCmdSource, alwaysOnFileSource),
+    ..._buildOmpHelperHeaderLines(workflowHelpers, postToolHelpers, guardrailSource, alwaysOnCmdSource, alwaysOnFileSource),
     ..._buildOmpEventHandlerLines()
   ].join('\n');
 }

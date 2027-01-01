@@ -1,6 +1,6 @@
 # Konoha Canonical CLI Specification
 
-**Document Version:** 1.7.0 (Konoha v2.2.44)  
+**Document Version:** 1.7.0 (Konoha v2.2.45)  
 **Date:** 2026-11-16  
 **Status:** Authoritative CLI Command Reference
 
@@ -27,6 +27,7 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 | `konoha clean` | `[--no-vacuum]` | Clean stale runtime artifacts, dead PIDs, old backups, and reclaim disk space in `~/.konoha/` |
 | `konoha code` | `<status\|index> [path] [options]` | Inspect native AST + FTS5 code-intelligence roots (`status`) or index a repository (`index`) |
 | `konoha config` | `<list\|get\|set\|unset\|backup\|backups\|restore> [args]` | Manage global config in `~/.konoha/config.json` and client configuration backups/restores |
+| `konoha cve` | `<lists\|get\|search\|status\|indexer> [args]` | Query local Native CVE Intelligence database (`v13`) and manage 5-source authoritative feed indexing |
 | `konoha data` | `<subcommand> [options]` | Manage SQLite session history, Schema v8 knowledge brain (correct, withdraw, history, graph, maintain, revert), backup, and FTS5 |
 | `konoha db` | `<check\|restore> [path] [options]` | Verify SQLite database integrity and recover from verified backups or table salvage |
 | `konoha detect-ai` | `<target> [--json]` | Scan website URL or project files for AI fingerprints (Human-Built Index) |
@@ -36,6 +37,7 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 | `konoha embed` | `[options]` | Rebuild vector embeddings for all skills (calls `migrate` with implied `--rebuild-embeddings`) |
 | `konoha help` | `[-h] [--help]` | Show interactive educational help menu |
 | `konoha init` | `[-y\|--yes] [--force] [--client=<name>] [--no-project] [--with-red-team] [--no-embed]` | Initialize MCP servers, database tables, and configure detected coding clients in global user directories only (`--no-project` is always enforced); unconditionally runs `cleanStaleRuntimeFiles()` and `installFileTools(true)` with forced full replacement (no legacy skip or `HOME/.agents/skills` template fallback), runs the migration pass, and stops a UI listener it owns when `--force` is set |
+| `konoha leak-check` | `[path] [--json]` | Scan local files, logs, or task artifacts for exposed credentials using the fail-closed sanitizer (`#105`) |
 | `konoha migrate` | `[--clean] [--rebuild-embeddings] [--skip-embeddings] [--skills-dir <path>] [--force]` | Ingest and index agent skills into SQLite FTS5 (strictly non-destructive: preserves existing user skills; `--clean` is an explicit opt-in) |
 | `konoha mode` | `[hitl|safe|yolo|autonomous] [options]` | Switch HITL gate mode vs YOLO intent per project workspace |
 | `konoha project` | `<subcommand> [options]` | Manage persistent project workspaces, detected stacks, and invariants (including `hitl_mode`) |
@@ -209,6 +211,17 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 - `konoha vault run <alias> --tool <t> [--target <h>] [--cwd <dir>] [--inject-mode env|stdin] [--timeout-ms <ms>] [--method <M>] [--path <P>] [--header "K: V"] [--body <text>] [--stdin <text> | --stdin-pipe] [--env "K=V"] [--arg <val>] [--json] [-- <args...>]`: Execute brokered external CLI/HTTP calls through `runVaultBroker` (`docs/VAULT-GUIDE.md`).
 - `konoha vault add <alias> --kind <k> [--hosts a,b] [--tools t1,t2] [--approval policy] [--stdin]`: Masked TTY or stdin JSON creation (secret CLI flags hard-blocked).
 - `konoha vault view <alias> [--reveal] [--json]`, `delete <alias> [--yes]`, `import --from ssh|kubeconfig|aws <path> --name <alias>`, `rotate <alias> [--stdin]`, `rekey`, `unlock [--ttl-min <n>] [--init]`, `lock`, `policy set <alias> ...`, `audit [--cred <n>] [--limit <n>] [--json]`, `doctor [--json]`.
+
+### 2.18 Local Credential Leak Scanner & Pre-Model Wrapper (`konoha leak-check`)
+- `konoha leak-check [path] [--json]`: Scans local workspace files, logs, or task artifacts with the shared fail-closed credential sanitizer (`packages/primitives/src/result_sanitizer.ts` and `packages/kernel/src/leak_scanner.ts`), emitting keyed HMAC-SHA256 metadata-only findings without printing raw secret bytes.
+- `konoha leak-check --wrap [--session <id>] [--mask-pii] -- <cmd...>`: Executes `<cmd...>` without shell interpolation (`packages/kernel/src/leak_wrapper.ts`), runs the sanitizer self-test, and sanitizes both `stdout` and `stderr` fail-closed before writing any output; used as the required pre-model-sanitizing wrapper on harnesses that cannot rewrite shell output natively (Cursor, Command Code).
+
+### 2.19 Native CVE Intelligence (`konoha cve`)
+- `konoha cve lists <CRITICAL|HIGH|MEDIUM|LOW> [--kev] [--limit <n>] [--json]`: List stored CVEs filtered by severity tier and optional CISA KEV status.
+- `konoha cve get <CVE-ID> [--json]`: Show normalized CVE details, CVSS vectors, affected packages, and authoritative references.
+- `konoha cve search <query> [--severity <level>] [--kev] [--limit <n>] [--json]`: Run isolated FTS5/vector hybrid search over `cve_fts` and `cve_chunk_embeddings`.
+- `konoha cve status [--json]`: Report indexed CVE totals, severity counts, KEV counts, and per-source freshness.
+- `konoha cve indexer <status|doctor|sync|build|rebuild|retry> [options]`: Inspect checkpoints and jobs (`status`/`doctor`), ingest authoritative feeds (`cve_v5`, `nvd`, `cisa_kev`, `first_epss`, `osv` via `sync`), build or rebuild isolated FTS5/vector chunks (`build`/`rebuild`), or retry failed jobs (`retry`) with automatic CPU fallback.
 
 ## 3. Install and Upgrade Semantics
 

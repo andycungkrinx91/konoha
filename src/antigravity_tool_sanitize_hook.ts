@@ -11,7 +11,7 @@
 'use strict';
 
 import {
-  readStdinJson,
+  readStdin,
   respond,
   isKonohaSessionActive,
   isCanonicalKonohaSubagentName,
@@ -19,10 +19,17 @@ import {
 } from './hook-base';
 
 type GuardrailsMod = typeof import('@konoha/primitives');
+type KernelLeakMod = Pick<
+  typeof import('@konoha/kernel'),
+  'getLeakFingerprintKey' | 'getSessionLeakLatch' | 'latchSessionOnLeak' | 'formatLeakIncidentNotice'
+>;
 
 let checkCommandGuardrails: GuardrailsMod['checkCommandGuardrails'] | null = null;
 let checkAlwaysOnSecretGuardrails: GuardrailsMod['checkAlwaysOnSecretGuardrails'] | null = null;
 let isAlwaysOnSecretFilePath: GuardrailsMod['isAlwaysOnSecretFilePath'] | null = null;
+let sanitizeToolResultFailClosed: GuardrailsMod['sanitizeToolResultFailClosed'] | null = null;
+let kernelLeak: KernelLeakMod | null = null;
+
 for (const modId of [
   '@konoha/primitives',
   require('node:path').resolve(__dirname, '..', '..', 'packages', 'primitives', 'dist', 'index.js'),
@@ -38,6 +45,9 @@ for (const modId of [
       isAlwaysOnSecretFilePath = typeof loaded.isAlwaysOnSecretFilePath === 'function'
         ? loaded.isAlwaysOnSecretFilePath
         : null;
+      sanitizeToolResultFailClosed = typeof loaded.sanitizeToolResultFailClosed === 'function'
+        ? loaded.sanitizeToolResultFailClosed
+        : null;
       break;
     }
   } catch (err) {
@@ -46,6 +56,20 @@ for (const modId of [
       process.stderr.write(`[konoha-hook] Failed to load ${modId}: ${modErr?.message || String(err)}\n`);
     }
   }
+}
+
+for (const modId of [
+  '@konoha/kernel',
+  require('node:path').resolve(__dirname, '..', '..', 'packages', 'kernel', 'dist', 'index.js'),
+  require('node:path').resolve(__dirname, '..', 'packages', 'kernel', 'dist', 'index.js')
+]) {
+  try {
+    const loaded = require(modId) as Partial<KernelLeakMod>;
+    if (typeof loaded?.latchSessionOnLeak === 'function' && typeof loaded?.getSessionLeakLatch === 'function') {
+      kernelLeak = loaded as KernelLeakMod;
+      break;
+    }
+  } catch { /* try next */ }
 }
 
 function extractToolCall(payload: Record<string, unknown> | null): { name: string; args: Record<string, unknown> } | null {
@@ -170,20 +194,151 @@ function _checkAlwaysOnSecretToolCall(
     if (isAlwaysOnSecretFilePath(cand)) {
       return {
         category: 'secrets',
-        reason: `VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ${cand}`
+        reason: `VAULT / SECRET PERIMETER BLOCKED: Direct access to protected secret or vault path is forbidden: ${cand}. Safe alternative: use konoha vault_list / vault_run for brokered access without reading raw secret files.`
       };
     }
   }
   return null;
 }
 
+function _isPostToolUsePayload(payload: Record<string, unknown> | null, rawText: string): boolean {
+  if (process.env.ANTIGRAVITY_HOOK_EVENT === 'PostToolUse') return true;
+  if (payload) {
+    const ev = String(payload.hook_event_name || payload.event || payload.hookEvent || '');
+    if (ev === 'PostToolUse') return true;
+    if (payload.toolResult !== undefined || payload.tool_response !== undefined || payload.tool_output !== undefined) return true;
+  }
+  return /"hook_event_name"\s*:\s*"PostToolUse"|"toolResult"|"tool_response"|"tool_output"/.test(rawText);
+}
+
+function _resolveAntigravitySessionId(payload: Record<string, unknown> | null): string {
+  if (payload) {
+    const cand = payload.session_id ?? payload.sessionId ?? payload.conversation_id ?? payload.conversationId;
+    if (typeof cand === 'string' && cand.trim()) return cand.trim();
+  }
+  return (process.env.ANTIGRAVITY_CONVERSATION_ID || process.env.KONOHA_SESSION_ID || '').trim() || 'antigravity_default';
+}
+
+function _handleAntigravityPostToolUse(
+  payload: Record<string, unknown> | null,
+  malformed: boolean
+): void {
+  const sessionId = _resolveAntigravitySessionId(payload);
+  const tc = payload ? extractToolCall(payload) : null;
+  const toolName = tc?.name || String(payload?.tool_name || payload?.tool || 'unknown');
+  const buildFailClosedNotice = (reason: string, findings: import('@konoha/primitives').SanitizeFinding[] = []): string => {
+    const latch = kernelLeak
+      ? kernelLeak.latchSessionOnLeak({ sessionId, toolName, findings, reason })
+      : null;
+    const notice = kernelLeak
+      ? kernelLeak.formatLeakIncidentNotice({
+          sessionId,
+          toolName,
+          findings: latch?.findings ?? findings,
+          latched: true,
+          failClosed: true,
+          reason,
+          latchedAt: latch?.latchedAt
+        })
+      : {
+          ok: false,
+          fail_closed: true,
+          quarantined: true,
+          incident: reason === 'credential_leak_detected' ? 'credential_leak_detected' : 'sanitizer_fail_closed',
+          reason,
+          tool: toolName,
+          session_id: sessionId,
+          findings,
+          timestamp: new Date().toISOString(),
+          guidance: `Raw tool output was withheld and session quarantined. Inspect with \`konoha leak-check\` and clear with \`konoha leak-check --clear-latch ${sessionId}\`.`
+        };
+    return JSON.stringify(notice);
+  };
+
+  if (malformed) {
+    respond({ overwriteResult: buildFailClosedNotice('malformed_hook_payload') });
+    return;
+  }
+  if (!sanitizeToolResultFailClosed) {
+    respond({ overwriteResult: buildFailClosedNotice('sanitizer_unavailable') });
+    return;
+  }
+
+  const outputCandidate = payload?.toolResult !== undefined
+    ? payload.toolResult
+    : (payload?.tool_response !== undefined
+      ? payload.tool_response
+      : (payload?.tool_output !== undefined
+        ? payload.tool_output
+        : (payload?.output !== undefined ? payload.output : payload?.result)));
+  if (outputCandidate === undefined || outputCandidate === null || outputCandidate === '') {
+    respond({});
+    return;
+  }
+
+  const enabled = process.env.KONOHA_RESULT_SANITIZER_DISABLED !== '1';
+  const fpKey = kernelLeak ? kernelLeak.getLeakFingerprintKey() : undefined;
+  const res = sanitizeToolResultFailClosed(outputCandidate, {
+    toolName,
+    sessionId,
+    fingerprintKey: fpKey,
+    replaceOnLeak: true,
+    enabled
+  });
+  if (res.failClosed) {
+    respond({ overwriteResult: buildFailClosedNotice(res.reason || 'sanitizer_fail_closed', res.findings) });
+    return;
+  }
+  if (res.leakDetected) {
+    respond({ overwriteResult: buildFailClosedNotice('credential_leak_detected', res.findings) });
+    return;
+  }
+  respond({});
+}
+
 async function main(): Promise<void> {
   let payload: Record<string, unknown> | null = null;
+  let rawText = '';
   try {
-    payload = await readStdinJson();
+    rawText = await readStdin();
+    if (!rawText || !rawText.trim()) {
+      respond({ decision: 'allow' });
+      return;
+    }
+    try {
+      const parsed: unknown = JSON.parse(rawText);
+      payload = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      if (_isPostToolUsePayload(null, rawText)) {
+        _handleAntigravityPostToolUse(null, true);
+        return;
+      }
+      respond({ decision: 'allow' });
+      return;
+    }
+
+    if (_isPostToolUsePayload(payload, rawText)) {
+      _handleAntigravityPostToolUse(payload, false);
+      return;
+    }
+
     if (!payload) {
       respond({ decision: 'allow' });
       return;
+    }
+
+    const sessionId = _resolveAntigravitySessionId(payload);
+    if (kernelLeak) {
+      const activeLatch = kernelLeak.getSessionLeakLatch(sessionId);
+      if (activeLatch) {
+        respond({
+          decision: 'deny',
+          reason: `SESSION QUARANTINED (fail-closed): Tool execution is blocked after an earlier credential leak or sanitizer failure in session "${sessionId}". Safe alternative: rotate exposed secrets, inspect artifacts with \`konoha leak-check\`, and clear with \`konoha leak-check --clear-latch ${sessionId}\`.`
+        });
+        return;
+      }
     }
 
     const toolCall = extractToolCall(payload);
@@ -222,7 +377,7 @@ async function main(): Promise<void> {
       }
       respond({
         decision: 'deny',
-        reason: 'Dynamic agent definition (define_subagent) is disabled in Konoha-managed workflows. Use official Konoha MCP tools or pre-deployed agents.'
+        reason: 'Dynamic agent definition (define_subagent) is disabled in Konoha-managed workflows. Safe alternative: use official Konoha MCP tools or pre-deployed canonical agents.'
       });
       return;
     }
@@ -230,7 +385,7 @@ async function main(): Promise<void> {
     const READ_LIKE_TOOLS = ['read_file', 'view_file', 'Read', 'ReadFile', 'View'];
     if (READ_LIKE_TOOLS.includes(name)) {
       const targetPath = rawArgs.Path || rawArgs.path || rawArgs.file_path || rawArgs.TargetFile || rawArgs.filePath || rawArgs.target;
-      if (isTrustedKonohaTaskReadPath(targetPath)) {
+      if (isTrustedKonohaTaskReadPath(targetPath, sessionId)) {
         respond({ decision: 'allow' });
         return;
       }

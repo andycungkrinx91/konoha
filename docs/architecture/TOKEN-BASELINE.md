@@ -21,9 +21,9 @@
 | **   ↳ Plan Delegate Excerpt** | `delegate.md` during Plan phase | 801 tokens (267.0 avg) | 607 tokens (202.3 avg) | -194 tokens | **-24.2%** | Bounded 500-char excerpt in `src/mcp/workflow.ts` |
 | **4. Telemetry-Verified Task Spend** | Tool return payload per task | **4,850.0 tokens avg** | **1,420.0 tokens avg** | **-3,430.0 tokens** | **-70.7%** | Live SQLite `tool_calls` table in `~/.konoha/konoha.db` |
 | **   ↳ Model Output Spend** | Antigravity transcript completions | ~3,200.0 tokens avg | ~1,950.0 tokens avg | -1,250.0 tokens | **-39.1%** | Parsed via `calculateAllModelTokens()` |
-| **5. Test Pass Rate** | Full JS automated test suite (Phase 5 snapshot) | **89 / 89 passed (100%)** | **89 / 89 passed (100%)** | 0 regressions | **100% stable** | Historical Phase 5 snapshot; live `v2.2.44` `tests/run_all.ts`: `413` executed (`17` experimental Yamanaka withheld, `430` discovered) |
+| **5. Test Pass Rate** | Full JS automated test suite (Phase 5 snapshot) | **89 / 89 passed (100%)** | **89 / 89 passed (100%)** | 0 regressions | **100% stable** | Historical Phase 5 snapshot; live `v2.2.45` `tests/run_all.ts`: `430` executed (`17` experimental Yamanaka withheld, `447` discovered) |
 | **6. Zero-AI-Slop Code Quality** | Changed files quality gate | **100 / 100 Healthy** (0 issues) | **100 / 100 Healthy** (0 issues) | 0 issues | **100% clean** | `rtk aislop scan --changes` (0 warn, 0 err) |
-| **7. Cold-Start Client Instructions** | On-disk files (`AGENTS.md`, `CLAUDE.md`, etc.) | **~11,250 tokens (~45 KB)** | **~288 tokens (< 1.2 KB, Phase 5)** | **-10,962 tokens** | **-97.5%** | Historical Phase 5 snapshot (`< 1.2 KB`); live `v2.2.44` gate `< 1.8 KB` (`1,535 to 1,785 B`, `tests/test_lightweight_contracts.ts:36`) + `get_skill('konoha/contract')` |
+| **7. Cold-Start Client Instructions** | On-disk files (`AGENTS.md`, `CLAUDE.md`, etc.) | **~11,250 tokens (~45 KB)** | **~288 tokens (< 1.2 KB, Phase 5)** | **-10,962 tokens** | **-97.5%** | Historical Phase 5 snapshot (`< 1.2 KB`); live `v2.2.45` gate `< 1.8 KB` (`1,535 to 1,785 B`, `tests/test_lightweight_contracts.ts:36`) + `get_skill('konoha/contract')` |
 | **8. Subagent Prompt Determinism** | 7 Ninja subagents multi-turn prompts | **Branching (Prefix Invalidation)** | **100% Deterministic (T1==T2==T3)** | **100% prefix equality** | **100% Reusable Prefix** | Unified prompt architecture (< 8 KB), eliminated Turn 2 cache-busting branches |
 
 > **Key Scope Clarification on -60.9%**: Of the 8 measured terminal task artifacts, 7 (`prompt.md`, `findings.md`, `plan.md`, `result.md`, `research_results.json`, `final_docs.md`, `kage_review.json`) are byte-for-byte identical (0.0 delta) between unoptimized and optimized runs. The entire -60.9% disk artifact saving comes from a single substitution: replacing inline text reproduction in `final_report.md` with concise task directory path references (-1,346 tokens avg).
@@ -49,24 +49,24 @@ Total Active Schemas:        4,163 tokens       4,016 tokens       3,439 tokens 
 The three columns above count description *text*, which is why they read in the low thousands. What a client actually pays per request is the serialized catalog:
 
 ```
-Live v2.2.44 surface:
-JSON.stringify(listToolSchemas())   60 tools   31,958 bytes   7,455 tokens (cl100k_base)
+Live v2.2.45 surface:
+JSON.stringify(listToolSchemas())   61 tools   32,550 bytes   7,295 tokens (cl100k_base)
 
-Historical eb185475 snapshot (before vault_list & vault_run):
+Historical eb185475 snapshot (before vault_list, vault_run & cve_lookup):
 JSON.stringify(listToolSchemas())   58 tools   31,756 bytes   7,006 tokens (cl100k_base)
   of which: tool descriptions           3,777 bytes    769 tokens
              parameter descriptions     3,700 bytes    833 tokens
              JSON structure + keys    21,509 bytes   4,996 tokens
 ```
 
-The structure, not the prose, is the cost, so trimming `description` strings cannot move this number materially; only removing or lazily loading tools can. The Phase 0 / Round 1 / Round 2 columns above record a historical description-only metric and are **not** comparable with the full serialized `tools/list` payload. Adding `vault_list` and `vault_run` after `eb185475` raised the live served surface from 58 tools (`31,756 bytes` / `7,006 tokens`) to **60 tools (`31,958 bytes` / `7,455 tokens`)**. `tests/test_token_budget_gate.ts` serializes this canonical surface in-process with `js-tiktoken/lite` across **60 tools** and enforces the live CI ceiling `LIMIT_CANONICAL_SCHEMA_TOKENS = 7,600` (`tests/test_token_budget_gate.ts:27`), failing above that threshold or at any tool count other than 60 so an unbudgeted schema fails CI before it hits an invoice. Costs stay visible.
+The structure, not the prose, is the cost, so trimming `description` strings cannot move this number materially; only removing or lazily loading tools can. The Phase 0 / Round 1 / Round 2 columns above record a historical description-only metric and are **not** comparable with the full serialized `tools/list` payload. Adding `vault_list`, `vault_run`, and `cve_lookup` after `eb185475` raised the live served surface from 58 tools (`31,756 bytes` / `7,006 tokens`) to **61 tools (`32,550 bytes` / `7,295 tokens`)**. `tests/test_token_budget_gate.ts` serializes this canonical surface in-process with `js-tiktoken/lite` across **61 tools** and enforces the live CI ceiling `LIMIT_CANONICAL_SCHEMA_TOKENS = 7,600` (`tests/test_token_budget_gate.ts:27`), failing above that threshold or at any tool count other than 61 so an unbudgeted schema fails CI before it hits an invoice. Costs stay visible.
 
 ### Optimizations Applied & Drift Prevention:
 1. **Schema Description Trimming**: Condensed verbose multi-line tool descriptions across canonical tools (`website_ai_detector`, `docs_ai_detector`, `check_readiness`, `get_slop_findings`, `get_task_evidence`, `find_skill`) while preserving parameter typing and semantic routing.
-2. **Zero Deprecated Aliases**: Deprecated compatibility aliases were removed from `src/mcp_tool_manifest.json`, `src/file_tools_router.ts`, and `src/mcp/tool_dispatch.ts`, keeping all 60 manifest tools canonical.
+2. **Zero Deprecated Aliases**: Deprecated compatibility aliases were removed from `src/mcp_tool_manifest.json`, `src/file_tools_router.ts`, and `src/mcp/tool_dispatch.ts`, keeping all 61 manifest tools canonical.
 3. **Structured Parameter Exposure**: Live schemas explicitly declare `"task_id"` in `find_skill` and `"token_budget"`, `"section"`, `"task_id"` in `get_skill`.
-4. **Automated Synchronization & Drift Lock**: `scripts/sync_canonical_api.ts` automatically generates Section 1 of `CANONICAL-API.md` directly from `listToolSchemas()`, while `scripts/sync_canonical_api.ts --check`, `tests/test_docs_currency_and_ai_detector.ts`, and `tests/test_tool_count_repo_wide_sync.ts` assert 0 drift and 60 tools in manifest (60 canonical, 0 deprecated) in CI/CD.
-5. **Tool Count Historical Sequence**: Tool count was previously unlocked and shifted across documents (44 → 38 until locked at exactly 35 historically, subsequently expanded to 37, 40, 46, 47 with Akatsuki Lab init, 55 with code-intelligence v1, 56 with the animation contract fix, 58 with `diagram_export` + `image_search`, and locked at exactly 60 canonical tools active across all 60 entries in manifest with `vault_list` + `vault_run`) in `src/file_tools_router.ts`.
+4. **Automated Synchronization & Drift Lock**: `scripts/sync_canonical_api.ts` automatically generates Section 1 of `CANONICAL-API.md` directly from `listToolSchemas()`, while `scripts/sync_canonical_api.ts --check`, `tests/test_docs_currency_and_ai_detector.ts`, and `tests/test_tool_count_repo_wide_sync.ts` assert 0 drift and 61 tools in manifest (61 canonical, 0 deprecated) in CI/CD.
+5. **Tool Count Historical Sequence**: Tool count was previously unlocked and shifted across documents (44 → 38 until locked at exactly 35 historically, subsequently expanded to 37, 40, 46, 47 with Akatsuki Lab init, 55 with code-intelligence v1, 56 with the animation contract fix, 58 with `diagram_export` + `image_search`, 60 with `vault_list` + `vault_run`, and locked at exactly 61 canonical tools active across all 61 entries in manifest with `cve_lookup`) in `src/file_tools_router.ts`.
 6. **External Code-Search & Aislop Schema Optimization (PLAN-PHASE2 Problem 1)**: Condensed verbose multi-line descriptions and redundant parameter blurbs across the then-registered external code-search MCP (`search.json`, `find_related.json` saving -280 tokens / -35.7%) and Aislop (`aislop_scan.json`, `aislop_fix.json`, `aislop_why.json`, `aislop_baseline.json`). The external server was later retired in favour of the in-process SQLite FTS5 code index, so those schema tokens no longer exist at all.
 
 ---
@@ -100,8 +100,11 @@ Measured across 10 representative queries using `tiktoken` (`cl100k_base`):
 
 ## 4. Detailed Breakdown: Metric 3 & 4 (Workflow Artifact Footprint & Task Execution Spend)
 
-### 4.1 Methodology & Fixture Clarification (Synthetic vs Realistic)
-In earlier test fixture benchmarks, minimal stubs (e.g. `"ok"`, `"done"`, or short summaries) were used to verify state machine transitions across all 8 SDLC phases without consuming large test runtimes. In addition, the 8-phase workflow pipeline (`src/mcp/workflow.ts`) progressively reuses and overwrites `result.md` across phases (`exploration -> plan -> research -> execute -> document -> review -> synthesize`), meaning that at the completion of phase 6 (review), `result.md` contains the final review approval notice (`"Kage approved all work."` / 6 tokens).
+### 4.1 Methodology & Fixture Clarification (Historical Disk IPC vs Current LangGraph Contract)
+
+> **Historical vs Current Architecture Boundary (#108):** Tables 4A, 4B, and 4C below preserve **historical Phase 0 / Phase 5 pre-LangGraph disk-IPC measurements** (`prompt.md`, `findings.md`, lowercase `plan.md`, `result.md`, `delegate.md`, `final_report.md`) recorded on `2026-09-25` so earlier optimization deltas remain auditable. In the current Konoha architecture (`v2.2.45`), those legacy markdown IPC files are retired and rejected by guardrails: workflow state flows through structured MCP arguments, `report_from_agent`, `contract.jsonl` (mirrored to SQLite `sdlc_contracts`), `KonohaCheckpointSaver` (SQLite checkpoints), and the active task-status projection `status.json` (with `KonohaWorkflowState.status` currently typed as `Annotation<unknown>` in `src/mcp/langgraph/state.ts`). `scripts/measure_realistic_tasks.ts` has been updated to measure the active structured contract (`status.json`, `contract.jsonl`, `research_results.json`, `kage_review.json`) without creating retired markdown IPC files.
+
+In earlier test fixture benchmarks, minimal stubs (e.g. `"ok"`, `"done"`, or short summaries) were used to verify state machine transitions across all 8 SDLC phases without consuming large test runtimes. In addition, the historical 8-phase disk workflow progressively reused and overwrote `result.md` across phases (`exploration -> plan -> research -> execute -> document -> review -> synthesize`), meaning that at the completion of phase 6 (review), `result.md` contained the final review approval notice (`"Kage approved all work."` / 6 tokens).
 
 Both baselines are reported below for transparency:
 
@@ -214,7 +217,7 @@ Unlike Metric 3 (which measures the disk artifact footprint generated by the pip
 
 ---
 
-### Table 4E: Cold-Start Client Instruction File Footprint (Phase 5 Snapshot vs Live `v2.2.44`)
+### Table 4E: Cold-Start Client Instruction File Footprint (Phase 5 Snapshot vs Live `v2.2.45`)
 
 To eliminate cold-start context bloat when initializing agents in Antigravity, Claude Code, Cursor, Codex, and OMP, on-disk markdown instructions (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, etc.) were refactored from exhaustive 45 KB monolithic files into lightweight pointers. Full runtime specifications and SOPs are retrieved on-demand via `get_skill('konoha/contract')`.
 
@@ -230,7 +233,7 @@ The table below preserves the **Phase 5 historical snapshot** (`< 1.2 KB`, `~1,1
 | `.codex/AGENTS.md` | `.codex/AGENTS.md` | 46,210 bytes (~11,550 tokens) | **1,158 bytes** (~290 tokens) | -45,052 bytes | **-97.5%** | `get_skill('konoha/contract')` |
 | **Average (Phase 5 Snapshot)** | Across all client surfaces | **~46,240 bytes (~11,560 tokens)** | **~1,150 bytes (~288 tokens)** | **-45,090 bytes** | **-97.5%** | Historical Phase 5 `< 1.2 KB` cap |
 
-> **Live `v2.2.44` Footprint (`tests/test_lightweight_contracts.ts:36`)**: After adding the 9-ninja roster, HITL/RTK rules, and code-intelligence contract pointers, the live gate enforces **`< 1.8 KB` (`1,800 bytes`)**. Current tracked and deployed files measure **`1,535 to 1,785 bytes`** (`AGENTS.md` 1,785 B, `CLAUDE.md` 1,593 B, `GEMINI.md` 1,582 B, `.cursorrules` 1,535 B, `.cursor/rules/konoha.mdc` 1,594 B, `.codex/AGENTS.md` 1,601 B), while the bare contract head caps at `994 B / 1,200 B` across all 8 clients (`scripts/measure_context_budget.ts`).
+> **Live `v2.2.45` Footprint (`tests/test_lightweight_contracts.ts:36`)**: After adding the 9-ninja roster, HITL/RTK rules, and code-intelligence contract pointers, the live gate enforces **`< 1.8 KB` (`1,800 bytes`)**. Current tracked and deployed files measure **`1,535 to 1,785 bytes`** (`AGENTS.md` 1,785 B, `CLAUDE.md` 1,593 B, `GEMINI.md` 1,582 B, `.cursorrules` 1,535 B, `.cursor/rules/konoha.mdc` 1,594 B, `.codex/AGENTS.md` 1,601 B), while the bare contract head caps at `994 B / 1,200 B` across all 8 clients (`scripts/measure_context_budget.ts`).
 
 ---
 
@@ -265,10 +268,10 @@ In Issue 9, prompt generation was unified into a single deterministic token-boun
 
 | Verification Suite | Target | Baseline (Phase 0) | Current (Phase 5 Reconciled) | Result |
 |---|---|---|---|---|
-| **Automated Test Suites** | `rtk node tests/run_all.ts` | 86 passed, 0 failed (Phase 0) | **90 passed, 0 failed (Phase 5 snapshot)**; live `v2.2.44`: **413 executed** (`17` withheld Yamanaka, `430` discovered) | **PASSED (100%)** |
-| **Canonical API Schema Sync** | `rtk node scripts/sync_canonical_api.ts --check` / `tests/test_docs_currency_and_ai_detector.ts` | N/A (new test) | **60 tools in manifest (60 canonical, 0 deprecated), 0 drift** | **PASSED (100%)** |
+| **Automated Test Suites** | `rtk node tests/run_all.ts` | 86 passed, 0 failed (Phase 0) | **90 passed, 0 failed (Phase 5 snapshot)**; live `v2.2.45`: **430 executed** (`17` withheld Yamanaka, `447` discovered) | **PASSED (100%)** |
+| **Canonical API Schema Sync** | `rtk node scripts/sync_canonical_api.ts --check` / `tests/test_docs_currency_and_ai_detector.ts` | N/A (new test) | **61 tools in manifest (61 canonical, 0 deprecated), 0 drift** | **PASSED (100%)** |
 | **Reconcile Presentation Gate** | `rtk node tests/test_reconcile_presentation.ts` | N/A (new test) | **Honest scoping & live bounds verified** | **PASSED (100%)** |
-| **Repo-Wide Tool Count Sync** | `rtk node tests/test_tool_count_repo_wide_sync.ts` | N/A (new test) | **All tracked repo files matched to 60 canonical tools (60 manifest entries)** | **PASSED (100%)** |
+| **Repo-Wide Tool Count Sync** | `rtk node tests/test_tool_count_repo_wide_sync.ts` | N/A (new test) | **All tracked repo files matched to 61 canonical tools (61 manifest entries)** | **PASSED (100%)** |
 | **CI Token Regression Gate** | `rtk node tests/test_token_budget_gate.ts` | N/A (new test) | **Canonical schema (`7,600`), prompt ceiling (`8,000` B), delegation envelope (`900`), & memory payload budgets (`200`/`350`/`400`) enforced; external Aislop `350`-token check warns** | **PASSED (100%)** |
 | **Zero-AI-Slop Code Quality** | `rtk aislop scan --changes` | 100/100 Healthy (0 issues) | **100/100 Healthy (0 issues)** | **PASSED (0 warn, 0 err)** |
 | **Schema Integrity** | `rtk node tests/test_schema_integrity.ts` | Passed | **Passed** | **PASSED** |
@@ -335,7 +338,7 @@ Enforced mechanically via `tests/test_token_budget_gate.ts` (hard CI assertions 
 
 - **Single-Thread Inline Hierarchy**: Was preserved at the time of this measurement. It is **no longer the architecture**: `@sannin` routes to 8 spawnable specialists (`kage`, `jonin`, `anbu`, `chunin`, `tokubetsu-jonin`, `genin`, `akatsuki`, `yamanaka`) through `src/mcp/lazy_subagent.ts`, with per-agent LangGraph checkpoints and optional git worktree isolation. The paragraphs in this document that assume one inline thread describe the phase they measured, not the current engine.
 - **Subagent Spawning**: Was **0 subagents** when this document was written. It is now the product's core path, and the spawn contract is pinned by `tests/test_spawn_harness_contracts.ts` (16 checks) and `tests/test_subagent_spawning_p0.ts` (9 checks).
-- **MCP Tool Protocol Compatibility**: All 60 manifest canonical tools remain functional and reachable via standard JSON-RPC dispatch across all 8 supported coding clients. The 4 `aislop_*` tools are served by the separate Aislop MCP server, not by `src/mcp/tool_dispatch.ts`, and are not part of the 60.
+- **MCP Tool Protocol Compatibility**: All 61 manifest canonical tools remain functional and reachable via standard JSON-RPC dispatch across all 8 supported coding clients. The 4 `aislop_*` tools are served by the separate Aislop MCP server, not by `src/mcp/tool_dispatch.ts`, and are not part of the 61.
 - **Stable Bridge Gateway**: Untouched. Local LLM Proxy Gateway, bridge servers, and Bridge Router logic were preserved without modifications.
 - **Token Savings Telemetry**: Active for what it measures: every tool call is recorded in `~/.konoha/konoha.db` with returned bytes and bytes saved. The `input_tokens`, `output_tokens`, and `cached_tokens` columns exist on `tool_calls` but nothing populates them, so Konoha cannot report its own prompt-cache hit rate.
 
@@ -439,7 +442,7 @@ The dispatch prompt ceiling is `PROMPT_CEILING_BYTES = 8000`. A genin task block
 |---|---|---|
 | Delegation envelope (@genin, 1 bound skill, before fixes) | n/a | **628** |
 | Sannin `delegate` response (3 samples) | 2,970 / 3,079 / 2,873 | 855 / 885 / 831 |
-| Canonical `tools/list` (`v2.2.23` snapshot: 58 tools; live `v2.2.44`: 60 tools after `vault_list` & `vault_run`) | 31,756 (`v2.2.44`: 31,928) | **7,006** (`v2.2.44`: **7,437**) |
+| Canonical `tools/list` (`v2.2.23` snapshot: 58 tools; live `v2.2.45`: 61 tools after `vault_list`, `vault_run` & `cve_lookup`) | 31,756 (`v2.2.45`: 32,550) | **7,006** (`v2.2.45`: **7,295**) |
 
 ### 13.4 Defects this baseline exposed
 
@@ -476,7 +479,7 @@ Measured with `tests/test_token_budget_gate.ts` and `tests/test_shared_context_l
 
 | Item | Before | After | Gate |
 |---|---|---|---|
-| `tools/list` serialized | 31,756 B / 7,006 tok (`v2.2.23`, 58 tools) | +2,530 B / +609 tok for `diagram_export` (58 tools); live `v2.2.44` with `vault_list` & `vault_run`: 60 tools / 31,928 B / 7,437 tok (`<= 7,600` cap) | `test_token_budget_gate.ts` |
+| `tools/list` serialized | 31,756 B / 7,006 tok (`v2.2.23`, 58 tools) | +2,530 B / +609 tok for `diagram_export` (58 tools); live `v2.2.45` with `vault_list`, `vault_run` & `cve_lookup`: 61 tools / 32,550 B / 7,295 tok (`<= 7,600` cap) | `test_token_budget_gate.ts` |
 | Dispatch payload `tool_block` | 2,107 to 2,509 B per delegated turn | 0 (child regenerates it) | `test_token_budget_gate.ts` |
 | Soul tenets in envelope | `[object Object] · [object Object]` | `name: summary` | `test_token_budget_gate.ts` |
 | Recall noise rows (`flow_skill`, checkpoint, progress) | up to 3 of the returned rows | excluded at SQL level | `test_token_budget_gate.ts` |

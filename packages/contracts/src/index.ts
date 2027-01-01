@@ -47,6 +47,27 @@ export type {
   VaultCreateInput,
   VaultUpdateInput
 } from './vault.types.js';
+export type {
+  CveSeverityLevel,
+  CveSourceKind,
+  CveSearchMatchMode,
+  CveRecordSummary,
+  CveAffectedItem,
+  CveCvssMetric,
+  CveReferenceItem,
+  CveProvenanceRecord,
+  CveRecordDetail,
+  CveSearchResultItem,
+  CveSourceCheckpointView,
+  CveIndexerJobView,
+  CveStatusApiResponse,
+  CveSearchApiResponse,
+  CveDetailApiResponse,
+  CveIndexerStatusApiResponse,
+  CveIndexerActionApiResponse,
+  CveLookupToolParams,
+  CveLookupToolResponse
+} from './cve.js';
 
 /**
  * Machine-checkable description of one port.

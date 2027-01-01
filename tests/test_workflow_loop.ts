@@ -29,22 +29,8 @@ function completePhase(task, agentName, summary) {
   const st = JSON.parse(fs.readFileSync(path.join(task, 'status.json'), 'utf8'));
   const did = st.current_dispatch && st.current_dispatch.id;
   if (!did) throw new Error('No active dispatch for ' + agentName);
-  let effectiveSummary = summary;
-  if (agentName === 'genin' && fs.existsSync(path.join(task, 'findings.md'))) {
-    effectiveSummary = fs.readFileSync(path.join(task, 'findings.md'), 'utf8');
-  } else if (agentName === 'kage' && fs.existsSync(path.join(task, 'plan.md'))) {
-    effectiveSummary = fs.readFileSync(path.join(task, 'plan.md'), 'utf8');
-  }
-  const rep = JSON.parse(server.reportFromAgent(agentName, effectiveSummary, 'completed', null, null, null, null, task, did, [summary + ', exit 0']));
+  const rep = JSON.parse(server.reportFromAgent(agentName, summary, 'completed', null, null, null, null, task, did, [summary + ', exit 0']));
   if (rep.status !== 'recorded') throw new Error('Report failed for ' + agentName + ': ' + rep.message);
-}
-
-function writeFindings(task, content) {
-  fs.writeFileSync(path.join(task, 'findings.md'), content, 'utf8');
-}
-
-function writePlan(task, content) {
-  fs.writeFileSync(path.join(task, 'plan.md'), content, 'utf8');
 }
 
 function writeResearch(task, content) {
@@ -86,12 +72,12 @@ async function run() {
     assert.strictEqual(fs.existsSync(path.join(taskT03, 'result.md')), false);
     console.log('✓ T03: Explore dispatches genin passed');
 
-    // T04: After genin plan dispatches kage
+    // T04: After genin plan dispatches kage (structured report_from_agent, no retired findings.md)
     const taskT04 = setupTask(taskRoot, 'genin_plan', 'Redesign the payment module');
     const r1T04 = JSON.parse(server.runMcpWorkflow(taskT04));
     assert.strictEqual(r1T04.phase, 'explore');
-    writeFindings(taskT04, '# Findings\n\nPayment uses Stripe API, handled in payments/service.py\n');
-    completePhase(taskT04, 'genin', 'Mapped payment module successfully.');
+    completePhase(taskT04, 'genin', '# Findings\n\nPayment uses Stripe API, handled in payments/service.py\n');
+    assert.strictEqual(fs.existsSync(path.join(taskT04, 'findings.md')), false);
     const r2T04 = JSON.parse(server.runMcpWorkflow(taskT04));
     assert.strictEqual(r2T04.status, 'ready');
     assert.strictEqual(r2T04.phase, 'plan');
@@ -99,16 +85,15 @@ async function run() {
     assert.ok((r2T04.findings || '').includes('Payment uses Stripe API'));
     console.log('✓ T04: Genin to kage plan passed');
 
-    // T05: Kage needs research routed to chunin
+    // T05: Kage needs research routed to chunin (structured plan via report_from_agent, no retired plan.md)
     const taskT05 = setupTask(taskRoot, 'plan_research', 'Implement OAuth2 flow');
     server.runMcpWorkflow(taskT05);
-    writeFindings(taskT05, '# Findings\n\nNo OAuth2 support currently.\n');
-    completePhase(taskT05, 'genin', 'Mapped codebase.');
+    completePhase(taskT05, 'genin', '# Findings\n\nNo OAuth2 support currently.\n');
     const r2T05 = JSON.parse(server.runMcpWorkflow(taskT05));
     assert.strictEqual(r2T05.phase, 'plan');
     assert.strictEqual(r2T05.agent, 'kage');
-    writePlan(taskT05, 'needs_research: true\nresearch_query: OAuth2 PKCE best practices\n');
-    completePhase(taskT05, 'kage', 'Requires OAuth2 research.');
+    completePhase(taskT05, 'kage', 'needs_research: true\nresearch_query: OAuth2 PKCE best practices\n');
+    assert.strictEqual(fs.existsSync(path.join(taskT05, 'plan.md')), false);
     const r3T05 = JSON.parse(server.runMcpWorkflow(taskT05));
     assert.strictEqual(r3T05.status, 'ready');
     assert.strictEqual(r3T05.phase, 'research');
@@ -118,11 +103,9 @@ async function run() {
     // T06: After research plan re-dispatches kage
     const taskT06 = setupTask(taskRoot, 'research_plan2', 'Implement OAuth2');
     server.runMcpWorkflow(taskT06);
-    writeFindings(taskT06, '# Findings\n\nNo OAuth2.\n');
-    completePhase(taskT06, 'genin', 'Mapped.');
+    completePhase(taskT06, 'genin', '# Findings\n\nNo OAuth2.\n');
     server.runMcpWorkflow(taskT06);
-    writePlan(taskT06, 'needs_research: true\nresearch_query: OAuth2 PKCE\n');
-    completePhase(taskT06, 'kage', 'Requires research.');
+    completePhase(taskT06, 'kage', 'needs_research: true\nresearch_query: OAuth2 PKCE\n');
     const r3T06 = JSON.parse(server.runMcpWorkflow(taskT06));
     assert.strictEqual(r3T06.status, 'ready');
     assert.strictEqual(r3T06.phase, 'research');
@@ -139,11 +122,9 @@ async function run() {
     // T07: Kage no research routes to execute
     const taskT07 = setupTask(taskRoot, 'plan_execute', 'Fix a CSS bug');
     server.runMcpWorkflow(taskT07);
-    writeFindings(taskT07, '# Findings\n\nCSS in styles/app.css line 42.\n');
-    completePhase(taskT07, 'genin', 'Found CSS location.');
+    completePhase(taskT07, 'genin', '# Findings\n\nCSS in styles/app.css line 42.\n');
     server.runMcpWorkflow(taskT07);
-    writePlan(taskT07, '## Plan\n\nFix the CSS bug at line 42.\n');
-    completePhase(taskT07, 'kage', 'Plan ready.');
+    completePhase(taskT07, 'kage', '## Plan\n\nFix the CSS bug at line 42.\n');
     server.runMcpWorkflow(taskT07);
     const r3T07 = JSON.parse(server.runMcpWorkflow(taskT07, { choice: '1. Compact and approve' }));
     assert.strictEqual(r3T07.status, 'ready');
@@ -154,11 +135,9 @@ async function run() {
     // T08: Execute phase dispatches first pending agent (anbu)
     const taskT08 = setupTask(taskRoot, 'execute_anbu', 'Fix API bug');
     server.runMcpWorkflow(taskT08);
-    writeFindings(taskT08, '# Findings\n\nBug in api/handler.py\n');
-    completePhase(taskT08, 'genin', 'Mapped.');
+    completePhase(taskT08, 'genin', '# Findings\n\nBug in api/handler.py\n');
     server.runMcpWorkflow(taskT08);
-    writePlan(taskT08, '## Plan\n\n- [anbu]: Fix authentication middleware in api/handler.py\n- [jonin]: Update the login form styling\n');
-    completePhase(taskT08, 'kage', 'Plan ready.');
+    completePhase(taskT08, 'kage', '## Plan\n\n- [anbu]: Fix authentication middleware in api/handler.py\n- [jonin]: Update the login form styling\n');
     server.runMcpWorkflow(taskT08);
     const r3T08 = JSON.parse(server.runMcpWorkflow(taskT08, { choice: '1. Compact and approve' }));
     assert.strictEqual(r3T08.status, 'ready');
@@ -170,11 +149,9 @@ async function run() {
     // T09: Execute phase dispatches second after first done
     const taskT09 = setupTask(taskRoot, 'execute_multi', 'Fix bug and update UI');
     server.runMcpWorkflow(taskT09);
-    writeFindings(taskT09, '# Findings\n\nBackend and frontend affected.\n');
-    completePhase(taskT09, 'genin', 'Mapped.');
+    completePhase(taskT09, 'genin', '# Findings\n\nBackend and frontend affected.\n');
     server.runMcpWorkflow(taskT09);
-    writePlan(taskT09, '## Plan\n\n- [anbu]: Fix the API bug\n- [jonin]: Update the login form\n');
-    completePhase(taskT09, 'kage', 'Plan ready.');
+    completePhase(taskT09, 'kage', '## Plan\n\n- [anbu]: Fix the API bug\n- [jonin]: Update the login form\n');
     server.runMcpWorkflow(taskT09);
     const r3T09 = JSON.parse(server.runMcpWorkflow(taskT09, { choice: '1. Compact and approve' }));
     assert.strictEqual(r3T09.phase, 'execute');
@@ -189,11 +166,9 @@ async function run() {
     // T10: Document phase dispatches tokubetsu
     const taskT10 = setupTask(taskRoot, 'document_phase', 'Complete feature');
     server.runMcpWorkflow(taskT10);
-    writeFindings(taskT10, '# Findings\n\nMapped.\n');
-    completePhase(taskT10, 'genin', 'Mapped.');
+    completePhase(taskT10, 'genin', '# Findings\n\nMapped.\n');
     server.runMcpWorkflow(taskT10);
-    writePlan(taskT10, '## Plan\n\n- [anbu]: Build the API\n- [jonin]: Build the UI\n');
-    completePhase(taskT10, 'kage', 'Plan ready.');
+    completePhase(taskT10, 'kage', '## Plan\n\n- [anbu]: Build the API\n- [jonin]: Build the UI\n');
     server.runMcpWorkflow(taskT10);
     server.runMcpWorkflow(taskT10, { choice: '1. Compact and approve' });
     completePhase(taskT10, 'anbu', 'API built.');
@@ -205,20 +180,21 @@ async function run() {
     assert.strictEqual(r5T10.agent, 'tokubetsu-jonin');
     console.log('✓ T10: Document phase dispatches tokubetsu passed');
 
-    // T11: Synthesize writes final report
+    // T11: Synthesize writes final report via structured status.json + contract.jsonl
     const taskT11 = setupTask(taskRoot, 'synthesize_phase', 'Build feature X');
     fs.writeFileSync(path.join(taskT11, 'status.json'), JSON.stringify({
       schema_version: 2,
       prompt: 'Build feature X',
       phase: 'synthesize',
       assigned_agent: 'sannin',
+      findings: '# Findings\n\nMapped.\n',
+      plan: '## Plan\n\nDo everything.\n',
       executed: {
         anbu: { task: 'Build backend', result: 'Backend complete.', iterations: 1 },
         jonin: { task: 'Build frontend', result: 'Frontend complete.', iterations: 1 }
       },
       history: []
     }));
-    writeFindings(taskT11, '# Findings\n\nMapped.\n');
     fs.writeFileSync(path.join(taskT11, 'kage_review.json'), JSON.stringify({
       approved: true,
       verified_task_ids: ['anbu', 'jonin'],
@@ -230,7 +206,6 @@ async function run() {
       confidence: 100,
       findings: []
     }));
-    writePlan(taskT11, '## Plan\n\nDo everything.\n');
     writeResearch(taskT11, '{"query": "X best practices", "findings": []}');
     fs.writeFileSync(path.join(taskT11, 'final_docs.md'), '# Final Documentation\n\nAll compiled.');
     server.runMcpWorkflow(taskT11);
@@ -239,6 +214,8 @@ async function run() {
     assert.strictEqual(resT11.phase, 'done');
     assert.ok(resT11.final_report_path);
     assert.ok(fs.existsSync(path.join(taskT11, 'contract.jsonl')));
+    assert.strictEqual(fs.existsSync(path.join(taskT11, 'findings.md')), false);
+    assert.strictEqual(fs.existsSync(path.join(taskT11, 'plan.md')), false);
     const recsT11 = require('../dist/src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(taskT11);
     const finalRepT11 = recsT11.find((r) => r.record_type === 'final_report');
     const reportT11 = String((finalRepT11 && (finalRepT11.content || finalRepT11.report)) || '');
@@ -265,8 +242,7 @@ async function run() {
     const status1T13 = JSON.parse(fs.readFileSync(path.join(taskT13, 'status.json'), 'utf8'));
     assert.strictEqual(status1T13.phase, 'explore');
     assert.ok(status1T13.created_at);
-    writeFindings(taskT13, '# Findings\n\nMapped.\n');
-    completePhase(taskT13, 'genin', 'Done.');
+    completePhase(taskT13, 'genin', '# Findings\n\nMapped.\n');
     const r2T13 = JSON.parse(server.runMcpWorkflow(taskT13));
     assert.strictEqual(r2T13.phase, 'plan');
     const status2T13 = JSON.parse(fs.readFileSync(path.join(taskT13, 'status.json'), 'utf8'));

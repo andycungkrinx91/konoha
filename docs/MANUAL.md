@@ -1,18 +1,18 @@
 # Konoha: Operator's Manual
 
-**Version of record: 2.2.44**
+**Version of record: 2.2.45**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.44 |
-| Code reference | `package.json` version `2.2.44` on branch `feat/2.2.44` (local branch build, pending release) |
-| Release | **2.2.44**; 2026-12-26. Release record: [CHANGELOG.md](../CHANGELOG.md). Reconciles `v2.2.43` manual drift (Issue #97), resolves and verifies global package roots for Yarn installs (Issue #98), replaces unsupported authorship and ZeroGPT claims in `detect-docs` with neutral local heuristics (Issue #99), extends Akatsuki reference-only pentest-harness research across 25 watchlist repositories (Issue #100: 20 dedicated `<slug>-defense.md` dossiers plus 5 `#93` detached-clone re-audits, 39 Blue-Team references across 729 verified skill files), narrows `pqc-infrastructure-readiness` to plan-only assessment (Issue #101), and clarifies unmarked Gate 1 `PLAN.md` diagnostics while preserving native picker outlines. Builds on `v2.2.43` (Issues #93 to #95), `v2.2.42` (Issues #90 and #91), and `v2.2.40` to `v2.2.41` supply-chain hardening and zero-Blender Yamanaka cleanup |
+| Manual version | 2.2.45 |
+| Code reference | `package.json` version `2.2.45` on branch `feat/v2.2.45` (local branch build, pending release) |
+| Release | **2.2.45**; 2026-12-31. Release record: [CHANGELOG.md](../CHANGELOG.md). Adds fail-closed cross-client credential redaction, session quarantine latch, `konoha leak-check`, and the 8-harness capability matrix (Issue #105); adds additive SQLite schema `v13` (`71` base / `50` declared tables including 10 isolated `cve_*` tables), 5-source Native CVE Intelligence ingestion/hybrid indexing, `konoha cve` CLI, the 61st canonical MCP tool `cve_lookup`, authenticated `/api/v1/cve/*` Web API, and SvelteKit `/cve` page + Dashboard status card (Issue #102); repositions `README.md` into an 8-section general multi-agent MCP orchestrator IA (Issue #106); and completes full release synchronization across docs, diagrams, WebP assets, shipped skills, and maintenance skills (Issue #104). Builds on `v2.2.44` (Issues #97 to #101) and `v2.2.43` (Issues #93 to #95) |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
 The transcripts below come from a clean 2.2.20 install on this same operator surface. Release 2.2.23 stripped `lodash` and removed dynamic-execution sinks from the packed tarball (`CHANGELOG.md`), while 2.2.24 added provider-reported usage beside byte-derived estimates. `tests/run_all.ts` on this host logs 313 passed and 8 failed; all eight fail identically at the branch base (`unsupported_native_spawn` where the check expects `ready`). Transcripts were not re-run. Whenever a note relies on source reading instead of live execution, it cites the exact file, line, and substitute proof.
 
-This manual covers release 2.2.44 (local `feat/2.2.44` branch build, pending npm publication; build from source via Section 2.6).
+This manual covers release 2.2.45 (local `feat/v2.2.45` branch build, pending npm publication; build from source via Section 2.6).
 
 ## Surfaces and their legend
 
@@ -88,14 +88,14 @@ Pasting ten Markdown skills into every chat turn burns tens of thousands of toke
 
 ### 1.2 The two MCP servers
 
-`konoha` init writes two stdio MCP servers into each harness config. Code search runs in-process rather than as a separate server: `konoha` indexes repositories into its SQLite `code_*` tables (added in schema v6/v7; current DB schema is v12, including `vault_credentials`, `vault_policies`, and `vault_audit`) using 10 Tree-sitter WASM grammars across 9 AST languages (JS, TS/TSX, Python, Go, Rust, C, C++, Bash/Shell, SQL) with lexical fallback for 7 additional languages (PHP, Ruby, Kotlin, Swift, Dart, Elixir, Zig) plus 4 structured document/config formats (Markdown, JSON, YAML, TOML; excluding Java, C#, and Lua), combined with FTS5, Granite 97M / MiniLM L-6 semantic retrieval, and complementary stdio JSON-RPC LSP enrichment. The 8 native code tools (`code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_status`, `code_remove`, `code_related`) and async `@genin` / `@sannin` dispatch paths surface provenance (`parser`, `heuristic`, `lsp`, `unresolved`), extraction confidence, content hashes, and root snapshot consistency.
+`konoha` init writes two stdio MCP servers into each harness config. Code search runs in-process rather than as a separate server: `konoha` indexes repositories into its SQLite `code_*` tables (added in schema v6/v7; current DB schema is v13, including `vault_credentials`, `vault_policies`, `vault_audit` from v12 and 10 isolated `cve_*` tables from v13) using 10 Tree-sitter WASM grammars across 9 AST languages (JS, TS/TSX, Python, Go, Rust, C, C++, Bash/Shell, SQL) with lexical fallback for 7 additional languages (PHP, Ruby, Kotlin, Swift, Dart, Elixir, Zig) plus 4 structured document/config formats (Markdown, JSON, YAML, TOML; excluding Java, C#, and Lua), combined with FTS5, Granite 97M / MiniLM L-6 semantic retrieval, and complementary stdio JSON-RPC LSP enrichment. The 8 native code tools (`code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_status`, `code_remove`, `code_related`) and async `@genin` / `@sannin` dispatch paths surface provenance (`parser`, `heuristic`, `lsp`, `unresolved`), extraction confidence, content hashes, and root snapshot consistency.
 
 | Server | Launched as | Role |
 |---|---|---|
 | `konoha` | the installed `konoha` binary | skills, subagents, workflows, bounded file tools, docs artefact generation |
 | `aislop` | `npx -y --prefer-offline -p aislop@latest aislop-mcp` | zero-AI-slop scanning (`aislop_scan`, `aislop_fix`, `aislop_why`, `aislop_baseline`) |
 
-The `konoha` server exposes 60 canonical tools; 60 manifest entries in
+The `konoha` server exposes 61 canonical tools; 61 manifest entries in
 total (`src/file_tools_router.ts`, checked by `scripts/sync_canonical_api.ts --check` and `tests/test_tool_count_repo_wide_sync.ts`). Chapter 10 lists them by group.
 
 `uvx` comes from `uv`; `konoha doctor` reports whether it is present, because the `aislop` server prefers it. The
@@ -146,7 +146,7 @@ All state stays on your machine. Outbound network traffic occurs only when you e
 
 - The Web UI `/3d` route. It exists in the router (`Tools3DSetup` uses headless Forma 3D with zero Blender dependency); see [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md).
 - Yamanaka 3D and 2D pure-script studio pipelines beyond the CLI surface (see the note below, [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md), and [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md)).
-- Anything released after 2.2.44.
+- Anything released after 2.2.45.
 - Fixes for defects found during verification. Chapter 13 records the defects; the manual documents behaviour as it
   is, not as it should be.
 
@@ -167,13 +167,13 @@ Yamanaka includes the **Pure-Script 2D & 3D Creative Studio** (`2d_image`, `2d_v
 | Node.js | **>= 24.0.0** (hard `engines` gate) | everything | `node -v` |
 | npm | any version bundled with Node 24 | installing the package, launching the `aislop` server via `npx` | `npm -v` |
 | `uv` / `uvx` | current | optional; the `aislop` server prefers `uvx` when present | `uvx --version` |
-| git | any | installing 2.2.44 from source | `git --version` |
+| git | any | installing 2.2.45 from source | `git --version` |
 | disk | ~600 MB free | 386 MB installed package + 193 MB `~/.konoha` after `init` | `df -h ~` |
 
 Measured on a clean 2.2.22 install: unpacked package **386 MB**, `~/.konoha` after `init` **193 MB** (16.3 MB of that
 is the SQLite database), packed tarball **114.3 MB**.
 
-Node 23 or older fails the engine gate at install time. There is no shim for older runtimes in 2.2.44.
+Node 23 or older fails the engine gate at install time. There is no shim for older runtimes in 2.2.45.
 
 ### 2.2 The install rule
 
@@ -192,7 +192,7 @@ npm i -g konoha-mcp@latest
 konoha init
 ```
 
-When testing a release branch before npm publication (such as `feat/2.2.44` pending release), neither registry form resolves to the unreleased version; use Section 2.6.
+When testing a release branch before npm publication (such as `feat/v2.2.45` pending release), neither registry form resolves to the unreleased version; use Section 2.6.
 
 ### 2.3 Linux (non-root)
 
@@ -244,7 +244,7 @@ npm i -g konoha-mcp@latest
 konoha version
 ```
 
-Verification scope, stated plainly: **this manual's last full Linux Docker verification run was recorded at 2.2.32 inside Docker (`konoha-sandbox:local`, including ONNX compute fallback, memory/retrieval hardening, docs, and manifest suites), alongside the prior Windows dockur/QEMU VM and `windows-latest` CI leg coverage; it has not been re-executed as a new Docker run for 2.2.44.** The Windows commands above were executed there, not on
+Verification scope, stated plainly: **this manual's last full Linux Docker verification run was recorded at 2.2.32 inside Docker (`konoha-sandbox:local`, including ONNX compute fallback, memory/retrieval hardening, docs, and manifest suites), alongside the prior Windows dockur/QEMU VM and `windows-latest` CI leg coverage; it has not been re-executed as a new Docker run for 2.2.45.** The Windows commands above were executed there, not on
 physical Windows hardware and not on Docker Desktop for Windows, so confirm with `konoha status` after installing and
 report anything that differs.
 
@@ -252,16 +252,16 @@ What does back those platforms is the CI matrix, not this manual alone: `.github
 install, lint, sharded suite (`windows-latest`: 20 shards, `ubuntu-latest`: 10 shards, `macos-latest`: 5 shards), and fresh-install smoke step on `ubuntu-latest`, `windows-latest`, and `macos-latest` for every push, pull
 request, and manual dispatch (`workflow_dispatch`). Locally, all three environments have a verification path: Linux (`pnpm test:sandbox` / `pnpm ci:act`), Windows (`docker/windows-vm/oem/run-ci.cmd` via `scripts/windows-ci.ps1`), and macOS (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` for the clean-room container gate on Apple silicon, plus native replay on a Mac or the symlinked-`HOME` proxy on Linux; see `docs/CI.md`).
 
-### 2.6 Installing 2.2.44 from source
+### 2.6 Installing 2.2.45 from source
 
-Before the next release is published to npm, build and install `2.2.44` (from local branch `feat/2.2.44`, pending release) from a clone:
+Before the next release is published to npm, build and install `2.2.45` (from local branch `feat/v2.2.45`, pending release) from a clone:
 
 ```bash
 git clone <repo> konoha && cd konoha
-git checkout feat/2.2.44                # local branch, pending release
-pnpm pack                             # produces konoha-mcp-2.2.44.tgz
-npm install -g ./konoha-mcp-2.2.44.tgz
-konoha version                        # Current Version: 2.2.44
+git checkout feat/v2.2.45              # local branch, pending release
+pnpm pack                             # produces konoha-mcp-2.2.45.tgz
+npm install -g ./konoha-mcp-2.2.45.tgz
+konoha version                        # Current Version: 2.2.45
 ```
 
 `pnpm pack` uses the package's own `files` list and bundles zero third-party packages (`bundleDependencies` is empty; token counting uses standard runtime dependency `js-tiktoken@1.0.21` replacing retired `gpt-tokenizer`). `package.json` declares zero install lifecycle scripts (`preinstall`/`install`/`postinstall`) and solely the Option A root override `"globalthis": "npm:@socketregistry/globalthis@1.0.9"` (downstream `npm`/`pnpm` consumers ignore published `overrides`); Konoha's zero-network `dist/src/postinstall_sanitize.js` (`playwright-core/bin/reinstall_msedge_*.ps1` cleanup) runs via custom installers (`scripts/install.sh`, `scripts/install.ps1`, printing post-install `Next:` steps), `src/deploy_installer.ts`, idempotent lazy `bin/cli.ts` startup, and `bin/commands/upgrade.ts` (unconditional `stderr` failure reporting in both) across both `npm` and `pnpm` (`npm pack` fails on a pnpm-installed workspace).
@@ -336,11 +336,11 @@ konoha init --yes
 Measured on a clean install: **166.82 s** end to end. What it produced:
 
 - ten skill roots, seventeen skills each, plus `~/.agents/agents.yaml`
-- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 12` on the current v2.2.44 tree includes `vault_credentials`, `vault_policies`, and `vault_audit` (introduced in v2.2.33) alongside `memory_audit_events`, `memory_relations`, `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts` for `56` base tables: `40` declared + `16` FTS5 shadow tables, including native code intelligence)
+- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 13` on the current v2.2.45 tree includes the 10 isolated `cve_*` tables from v13 plus `vault_credentials`, `vault_policies`, and `vault_audit` from v12 alongside `memory_audit_events`, `memory_relations`, `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts` for `71` base tables: `50` declared + `21` FTS5 shadow tables, including native code intelligence)
 - harness configs for Antigravity, Cursor and OMP among others, each written with a SHA-256-verified backup of the
   previous file
 - the prebuilt Web UI extracted to `~/.konoha/apps/web`
-- a Web UI listener started at `http://127.0.0.1:1404/` (in that 2.2.20 run; in 2.2.44, `konoha ui start` is strictly manual per Section 5.6)
+- a Web UI listener started at `http://127.0.0.1:1404/` (in that 2.2.20 run; in 2.2.45, `konoha ui start` is strictly manual per Section 5.6)
 
 If you want a narrow install that touches only one harness:
 
@@ -1069,7 +1069,7 @@ Konoha configures every coding harness strictly under your home directory and pa
 ### 9.7 The MCP servers
 
 `konoha status` reports two registrations per client:`konoha` and `aislop`. Claude's `~/.claude.json`
-carries both, and Antigravity receives 60 canonical tool schemas under `~/.gemini/antigravity-cli/mcp/konoha/`.
+carries both, and Antigravity receives 61 canonical tool schemas under `~/.gemini/antigravity-cli/mcp/konoha/`.
 They play different roles:
 
 | Server | Role |
@@ -1203,7 +1203,7 @@ flowchart LR
 
 ### 10.5 Data layer
 
-`node:sqlite` from Node 24, no native module to compile. WAL mode, 56 base tables (40 declared + 16 FTS5 shadow tables, excluding extension-owned `_sqliteai_vector` when loaded) in a fresh v12 install, and three storage
+`node:sqlite` from Node 24, no native module to compile. WAL mode, 71 base tables (50 declared + 21 FTS5 shadow tables, excluding extension-owned `_sqliteai_vector` when loaded) in a fresh v13 install, and three storage
 patterns you will meet:
 
 - **Relational tables**: persistent state (`skills`, `skill_chunks`, `agents`, `soul_archetypes`, `projects`, `persona_memories`, `sdlc_tasks`, `sdlc_contracts`, `tool_calls`, `telegram_config`)
@@ -1538,13 +1538,13 @@ Two behaviours to know before relying on it:
 Authenticated callers get the same object plus skill and agent counts. Content served while the UI is still at the
 password gate therefore tells you the version and nothing else.
 
-One observation, not a defect you can trigger normally: the handler resolves the packaged version (`getCliVersion()`) from `package.json` (`2.2.44`) when
-the server version is unset. A correctly deployed 2.2.44 server reports `2.2.44`.
+One observation, not a defect you can trigger normally: the handler resolves the packaged version (`getCliVersion()`) from `package.json` (`2.2.45`) when
+the server version is unset. A correctly deployed 2.2.45 server reports `2.2.45`.
 
 ### 13.4 A diagnostic sequence that answers most questions
 
 ```bash
-konoha version              # 2.2.44: trusts the local tree, not the registry
+konoha version              # 2.2.45: trusts the local tree, not the registry
 konoha status               # per-client registration and skill counts
 konoha test                 # protocol + file tools + suites
 konoha doctor               # config and file repairs
@@ -1903,7 +1903,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual documents release **2.2.44** (`package.json` version on local branch `feat/2.2.44`, pending release; Issue #97 reconciled earlier `v2.2.43` manual drift); prior releases `konoha-mcp@2.2.38` (`v2.2.38` tag) through `2.2.43` precede `2.2.44`. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
+This manual documents release **2.2.45** (`package.json` version on local branch `feat/v2.2.45`, pending release; covers Issues #105, #102, #106, and #104); prior releases `konoha-mcp@2.2.38` (`v2.2.38` tag) through `2.2.44` precede `2.2.45`. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; current-release evidence is backed by the repository test suites and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

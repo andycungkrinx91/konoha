@@ -10,7 +10,7 @@ tags:
   - fts5
 ---
 
-# 🍃 Konoha MCP Tools Orchestrator Skill (v2.2.44)
+# 🍃 Konoha MCP Tools Orchestrator Skill (v2.2.45)
 
 > **MANDATORY `/konoha` EXECUTION WORKFLOW (DO NOT SKIP):**
 > Whenever this skill or `/konoha <prompt>` is invoked on ANY client (Antigravity, Claude Code, Cursor, OpenCode, Command Code, Codex, Pi, OMP), execute these steps immediately in order — NEVER answer or edit code inline by skipping Sannin:
@@ -24,7 +24,7 @@ tags:
 
 Runtime guide for the **Konoha MCP Tools Orchestrator**, native Tree-sitter + FTS5 + Granite/MiniLM code-intelligence engine, and multi-agent coordination server.
 
-Konoha serves ALL 60 canonical tools through standard MCP protocols across 8 supported AI coding clients (Antigravity, Cursor, Claude, OpenCode, Command Code, Codex, Pi, OMP). All 60 canonical MCP tools (60 total in manifest) are formally declared in `src/mcp_tool_manifest.json` and dispatched via `src/mcp/tool_dispatch.ts` across 9 specialists:
+Konoha serves ALL 61 canonical tools through standard MCP protocols across 8 supported AI coding clients (Antigravity, Cursor, Claude, OpenCode, Command Code, Codex, Pi, OMP). All 61 canonical MCP tools (61 total in manifest) are formally declared in `src/mcp_tool_manifest.json` and dispatched via `src/mcp/tool_dispatch.ts` across 9 specialists:
 - Deep Research (@chunin): Web research, documentation lookup, and evidence synthesis.
 - Code Exploration (@genin): Read-only codebase exploration, symbol search, and architecture review.
 - Architecture & Quality Gates (@kage): Architecture decisions, security audits, and delivery review gate.
@@ -32,7 +32,7 @@ Konoha serves ALL 60 canonical tools through standard MCP protocols across 8 sup
 - UI & Frontend (@jonin): Component architecture, design match, and taste-skill frontend builds.
 - Backend & DevOps (@anbu): Backend services, bug fixing, DevOps, and infrastructure deployment.
 - Technical Writing & Scribe (@tokubetsu-jonin): Publication-grade documentation, diagrams, and reports.
-- Security Specialist (@akatsuki): Red-team penetration testing in sandboxes and blue-team defensive hardening.
+- Security Specialist (@akatsuki): Blue-team defensive security auditing, local CVE triage (`cve_lookup`), and sandboxed red-team verification.
 - 2D & 3D Generative Art Specialist (@yamanaka): Headless Forma 3D watertight synthesis (zero Blender) and unlocked pure-script 2D/3D cinematic image & video generation across Web UI and all 8 clients.
 
 ---
@@ -44,7 +44,7 @@ Konoha serves ALL 60 canonical tools through standard MCP protocols across 8 sup
 3. **Message format** — every human and agent message uses `konoha/task-format`: `**Feedback` / `**Task` / `**Rules` in, `**Result` / `**Evidence` / `**Blockers` / `**Next` out.
 4. **HITL gates fail closed** — Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`) render the picker on every client and submit the human's reply verbatim via `sannin({ task_dir, choice, refinement })`.
 5. **Resume safety** — on every new or resumed session, re-read the contract, repeat skill discovery, and restore the Konoha/RTK workflow before acting.
-6. **Zero-Leakage Credential Vault** — agents may ONLY call `vault_list` (non-secret metadata) and `vault_run` (brokered execution with pre-decryption policy and two-way secret scrubbing). Never read `.env*`, `*.pem`, `*.key`, `~/.ssh/*`, `~/.aws/credentials`, `~/.kube/config`, `~/.konoha/.vault_*`, or `~/.konoha/konoha.db` directly; always-on Tier A secret guardrails enforce this across all 8 clients.
+6. **Zero-Leakage Vault & Fail-Closed Redaction** — agents call `vault_list` / `vault_run` only (never read `.env*`, `*.pem`, `*.key`, `~/.ssh/*`, `~/.aws/credentials`, `~/.kube/config`, `~/.konoha/.vault_*`, or `konoha.db`). Konoha sanitizes all MCP/subagent/disk outputs fail-closed (`#105`), latches sessions on leak, and scans files via `konoha leak-check`.
 
 ## 📚 Load On Demand
 
@@ -64,7 +64,9 @@ Maintenance, architecture, invariants, benchmark evidence, test inventory, and t
 rtk konoha doctor            # runtime, schema, and client health
 rtk konoha version           # installed version
 rtk konoha migrate           # reindex skills and docs into SQLite FTS5
-rtk konoha ui start          # local web UI (/vault for secrets)
+rtk konoha ui start          # local web UI (/vault, /cve)
 rtk konoha vault list        # list encrypted credential aliases (metadata only)
 rtk konoha vault run <name> --tool <t> -- <args...>  # brokered execution without secret leaks
+rtk konoha leak-check        # scan local files/artifacts for exposed credentials
+rtk konoha cve status        # inspect local CVE intelligence store (schema v13)
 ```

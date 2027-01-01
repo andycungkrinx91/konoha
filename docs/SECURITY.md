@@ -1,4 +1,4 @@
-# Konoha MCP Security Architecture & Ingress Controls (v2.2.44)
+# Konoha MCP Security Architecture & Ingress Controls (v2.2.45)
 
 ## Security Summary for Operators
 
@@ -14,13 +14,14 @@ Read this overview first to see what runs automatically and where you keep manua
 | Dangerous commands and human approval gates | [§5 Autonomous worker](#5-queue-worker--autonomous-task-execution), [§14 Guardrails & HITL](#14-guardrail-denial--human-in-the-loop-resolution-v2223-hardened-v2229) |
 | Supply-chain hardening and license posture | [§12 Supply chain](#12-supply-chain--dynamic-execution-hardening-v2223), [§12.6 Release-time audit](#126-release-time-dependency-audit) |
 | Encrypted credential storage and backup sidecars | [§15 Crypto Vault](#15-crypto-vault-per-install-salt--backup-sidecars-v2226), [§16 Zero-Leakage Vault](#16-zero-leakage-credential-vault-v2233) |
-| Post-quantum controls and Blue-Team assessments | [§17 Platform PQC](#17-post-quantum-cryptography-readiness-issue-90), [§18 Autonomous pentester defense](#18-deep-autonomous-pentester-defense--six-stage-blue-team-lifecycle-issue-93), [§19 Infrastructure PQC](#19-user-managed-infrastructure-pqc-readiness-assessment-issue-94) |
+| Post-quantum controls and Blue-Team assessments | [§17 Platform PQC](#17-post-quantum-cryptography-readiness-issue-90), [§18 Autonomous pentester defense](#18-deep-autonomous-pentester-defense--six-stage-blue-team-lifecycle-issue-93), [§19 Infrastructure PQC](#19-user-managed-infrastructure-pqc-readiness-assessment-issues-94--101) |
+| Cross-client fail-closed redaction & local CVE store | [§20 Fail-Closed Redaction & Quarantine](#20-fail-closed-cross-client-credential-redaction-session-quarantine--leak-scanner-issue-105), [§21 Native CVE Intelligence Isolation](#21-native-local-cve-intelligence-isolation--sanitization-issue-102) |
 
 ---
 
 ## 1. Overview & Threat Model
 
-Konoha MCP orchestrates eight AI coding clients: Antigravity, Cursor, Claude Code, Codex, OpenCode, Command Code, Pi, and OMP. Supply-chain and ingress controls were hardened in 2.2.1 after audit findings; every section below states the control as it stands in 2.2.40, and the version in each heading marks when that control was introduced.
+Konoha MCP orchestrates eight AI coding clients: Antigravity, Cursor, Claude Code, Codex, OpenCode, Command Code, Pi, and OMP. Supply-chain and ingress controls were hardened in 2.2.1 after audit findings; every section below states the control as it stands in 2.2.45, and the version in each heading marks when that control was introduced.
 
 ---
 
@@ -524,5 +525,48 @@ Inspect each layer independently and mark missing coverage `Unknown` (`GAP-*`):
 - **Risk split**: Rank Harvest-Now-Decrypt-Later (HNDL) public-key exchange on external long-confidentiality channels (`P0`) separately from signature forgery (long-lived roots, firmware, code signing), symmetric encryption (`AES-256` and `ChaCha20-Poly1305` hold strong quadratic margins), and hashes/MACs (`SHA-256+`, `SHA-3`, `HMAC-SHA256+`).
 - **NIST roadmap**: Stage hybrid **ML-KEM (FIPS 203)** key exchange first, then **ML-DSA (FIPS 204)** for general signatures and **SLH-DSA (FIPS 205)** for conservative roots, firmware, and offline artifacts.
 - **Safety rules**: Never force PQ groups onto unsupported peers or HSMs, and never lower TLS floors or weaken classical crypto to claim PQ compliance. This workflow emits `REM-*` plans only; any approved rollout, rollback, and post-change verification occur outside this skill under the infrastructure owner's change-control process (Issue #101).
+
+---
+
+## 20. Fail-Closed Cross-Client Credential Redaction, Session Quarantine & Leak Scanner (Issue #105)
+
+### 20.1 Separation of Vault Scrubbing vs. Tool-Result Sanitization
+
+- **Vault exact-value scrubbing (`packages/domain/src/vault/broker.ts`)** scrubs known decrypted secret strings injected inside `vault_run` before stdout, stderr, errors, or audit rows leave the broker.
+- **Shared fail-closed tool-result sanitizer (`packages/primitives/src/result_sanitizer.ts`, bridged via `@konoha/kernel`)** inspects arbitrary strings and nested objects/arrays across all Konoha-owned boundaries with cycle/depth limits, sibling key/value pair redaction (`name`/`key`/`field`/`env` + `value`), recursive escaped/nested JSON unescape, provider token detection (`sk-`, `sk-proj-`, `sk-ant-`, `AIza`, `gh[pousr]_`, `github_pat_`, `glpat-`, `xox[baprs]-`, `AKIA`/`ASIA`/`ABIA`/`ACCA`, `npm_`, `pypi-`, `hf_`, `sbp_`, `sb_secret_`, `SG.`, `whsec_`, `sk_live_`, `rk_live_`, `sq0csp-`, `dop_v1_`, `shpat_`/`shpca_`/`shppa_`, `lin_api_`, `dapi`), JWTs, PEM private keys, URL credentials/sensitive query params, Authorization/Cookie/Set-Cookie headers, opt-in PII masking (`maskPii: true`, OFF by default), and benign controls (zero false positives on 40-char git SHAs, `sha256:` image digests, UUIDs, and `req_`/`trace_`/`span_` IDs).
+- **Fail-closed semantics (`sanitizeToolResultFailClosed`)**: Validates input shape, catches sanitizer exceptions, enforces a timeout guard, and returns a redacted fail-closed placeholder rather than leaking unverified output.
+- **Keyed HMAC-SHA256 metadata findings**: Leak findings record `{ type, count, timestamp, fingerprint }` only and never store raw secret bytes.
+
+### 20.2 Konoha-Owned Boundaries & Session Quarantine Latch
+
+- **MCP server boundary (`src/mcp/protocol.ts`)**: Every `executeTool()` success and error payload passes through `sanitizeToolResultFailClosed` before returning over JSON-RPC.
+- **Subagent execution (`src/mcp/subagent_spawner.ts`, `src/mcp/subagent_output.ts`)**: Sanitizes `raw_stdout`, `raw_stderr`, `jsonl_events`, parsed outputs, and nested values before returning or persisting.
+- **Disk persistence (`src/mcp/workflow_common.ts`, `src/mcp/skills_common.ts`, `packages/domain/src/vault/broker.ts`)**: Scrubs content before writing task artifacts or vault audit records.
+- **Session quarantine latch (`packages/kernel/src/leak_latch.ts`)**: Records quarantine state when a credential leak fires on a protected boundary, blocking further outbound/network calls until operator clearance.
+- **Local leak scanner & pre-model wrapper (`packages/kernel/src/leak_scanner.ts`, `packages/kernel/src/leak_wrapper.ts`, `bin/commands/leak_check.ts`)**: Run `konoha leak-check [path] [--json]` to audit local files, logs, or task artifacts, or `konoha leak-check --wrap -- <cmd...>` to sanitize `stdout`/`stderr` fail-closed before any output is emitted to the model.
+
+### 20.3 8-Harness Capability Matrix & Explicit Unprotected-Path Warnings
+
+Source of truth: `packages/kernel/src/client_redaction_capabilities.ts`.
+
+| Client Harness | Hook Event | Mutation Field | Native Replacement | Min Version | Unprotected Path Limit |
+|---|---|---|---|---|---|
+| Antigravity IDE/CLI | `PostToolUse` | `overwriteResult` | `full` (shell + MCP) | App `>= 2.38.0`, CLI `>= 1.5.21` | Builds below minimum version cannot rewrite shell output natively. |
+| Claude Code | `PostToolUse` | `hookSpecificOutput.updatedToolOutput` | `full` (shell + MCP) | CLI `>= 2.0.0` | Builds below `2.0.0` cannot rewrite output natively. |
+| OpenCode | `tool.execute.after` | `event.result` / `output.output` | `full` (shell + MCP) | Plugin API `>= 2.0.0` | Requires V2 Server Plugin API. |
+| Pi (`pi.dev`) | `tool_result` | `{ content, details, isError }` | `full` (shell + MCP) | Current | Protected when Konoha extension is loaded. |
+| OMP (Oh-My-Pi) | `tool_result` | `{ content, details }` | `full` (shell + MCP) | Current | Protected when Konoha guard extension is loaded. |
+| Codex CLI | `PostToolUse` | `{ continue: false, stopReason, systemMessage }` | `whole_result_stop` (shell + MCP) | Current | Stops turn continuation and latches session on leak instead of inline text rewrite. |
+| Cursor | `postToolUse` | `updated_mcp_tool_output` | `mcp_only` (**shell NOT replaceable**) | Current | **Pre-execution fail-closed refusal**: Built-in Cursor shell output cannot be retracted after execution; Konoha denies sensitive shell commands at `beforeShellExecution`/`preToolUse` and requires `konoha leak-check --wrap -- <cmd>`, `konoha vault run`, or Konoha MCP tools. |
+| Command Code | `PostToolUse` | `null` | `advisory_only` (**shell & hook MCP NOT replaceable**) | Current | **Pre-execution fail-closed refusal**: PostToolUse is advisory-only and cannot retract raw shell output; Konoha denies sensitive shell commands at `PreToolUse` and requires `konoha leak-check --wrap -- <cmd>`, `konoha vault run`, or Konoha MCP tools (protected at `protocol.ts`). |
+
+---
+
+## 21. Native Local CVE Intelligence Isolation & Sanitization (Issue #102)
+
+- **Additive isolated schema (`user_version = 13`)**: Ten `cve_*` tables (`cve_records`, `cve_source_records`, `cve_affected`, `cve_cvss`, `cve_references`, `cve_chunks`, `cve_fts`, `cve_chunk_embeddings`, `cve_source_checkpoints`, `cve_indexer_jobs`) extend `~/.konoha/konoha.db` (`71` base / `50` declared tables) without modifying any existing Konoha tables or rows.
+- **Authoritative feed provenance**: Supports 5 explicit upstream sources (`cve_v5`, `nvd`, `cisa_kev`, `first_epss`, `osv`) synced only on explicit operator command (`konoha cve indexer sync` or authenticated `POST /api/v1/cve/indexer/sync`), with isolated FTS5/vector hybrid indexing and CPU fallback.
+- **Sanitized MCP & Web boundaries**: The 61st canonical MCP tool `cve_lookup` (`src/mcp/cve_tools.ts`) passes all returned descriptions and references through fail-closed sanitization before reaching `@akatsuki` or any client. Web endpoints under `/api/v1/cve/*` (`packages/adapters/src/http/web/controllers/cve_controller.ts`) require authenticated loopback sessions, and all mutating `POST /api/v1/cve/indexer/{sync,rebuild,retry}` routes enforce CSRF protection and the 1 MiB body limit.
+
 
 

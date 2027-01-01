@@ -31,6 +31,7 @@ ${C.bold}CORE COMMANDS${C.reset}
   ${C.cyan}clean${C.reset}             🧹 Clean stale backups, dead PIDs, and reclaim disk space in ~/.konoha.
   ${C.cyan}code${C.reset}              🔎 Inspect or refresh the native AST + FTS5 code-intelligence index.
   ${C.cyan}config${C.reset}            ⚙️  View and manage CLI configurations (list, get, set, unset).
+  ${C.cyan}cve${C.reset}               🛡️  Query local CVE intelligence, severity lists, and hybrid FTS5/vector indexer.
   ${C.cyan}data${C.reset}              🧠 Manage SQLite active session history, persona memories, and database size.
   ${C.cyan}db${C.reset}                🛠️  SQLite database integrity checks and disaster recovery (check, restore).
   ${C.cyan}detect-ai${C.reset}         🛡️  Scan website URL or project files for AI fingerprints (Human-Built Index).
@@ -40,6 +41,7 @@ ${C.bold}CORE COMMANDS${C.reset}
   ${C.cyan}embed${C.reset}             ⚡ Rebuild vector embeddings for all skills (implies --rebuild-embeddings).
   ${C.cyan}help, -h${C.reset}          ❓ Show this educational help menu and command catalog.
   ${C.cyan}init${C.reset}              🚀 Setup MCP servers, migrate local skills, and configure supported clients.
+  ${C.cyan}leak-check${C.reset}        🛡️  Scan local session/task artifacts for leaked credentials and manage quarantine latches.
   ${C.cyan}migrate${C.reset}           🔄 Re-index/migrate your custom skills database (run after editing skills).
   ${C.cyan}mode${C.reset}              Switch HITL (gates ask) vs YOLO (both gates skipped).
   ${C.cyan}project${C.reset}           📁 Manage persistent project workspaces, detected stacks, and invariants.

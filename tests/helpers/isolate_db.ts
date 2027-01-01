@@ -23,6 +23,9 @@ if (!process.env.KONOHA_DB_PATH) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_test_db_'));
   process.env.KONOHA_DB_PATH = path.join(dir, 'test.db');
 }
+if (!process.env.KONOHA_LEAK_LATCH_DIR) {
+  process.env.KONOHA_LEAK_LATCH_DIR = path.join(path.dirname(process.env.KONOHA_DB_PATH), 'leak_latches');
+}
 
 // Initialize the schema in the isolated DB (getConnection does NOT auto-create
 // tables; production DBs were initialized at install time).

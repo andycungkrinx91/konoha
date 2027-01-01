@@ -23,7 +23,7 @@ export const KONOHA_VAULT_ENTRY_SOURCE = '\\.?vault[^/]*';
 export const DOT_VAULT_FILE_RE = /^\.vault[^/]*$/i;
 
 const KONOHA_HOME_PROTECTED_RE = new RegExp(
-  `^(?:(?:config\\.json|\\.session_token)(?:\\/|$)|keys(?:\\/|$)|${KONOHA_VAULT_ENTRY_SOURCE}(?:\\/|$)|[^/]*\\.db(?:[-.]|$))`,
+  `^(?:(?:config\\.json|\\.session_token)(?:\\/|$)|keys(?:\\/|$)|tmp\\/leak_latches(?:\\/|$)|${KONOHA_VAULT_ENTRY_SOURCE}(?:\\/|$)|[^/]*\\.db(?:[-.]|$))`,
   'i'
 );
 
@@ -54,12 +54,13 @@ const SECRET_EXACT_NAMES = new Set<string>([
   '.pypirc',
   '.vault_key',
   '.vault_salt',
-  '.session_token'
+  '.session_token',
+  '.fingerprint_key'
 ]);
 
 const SECRET_PATH_PATTERNS: readonly RegExp[] = [
   new RegExp(
-    `(?:^|\\/)\\.konoha\\/(?:keys(?:\\/|$)|${KONOHA_VAULT_ENTRY_SOURCE}(?:\\/|$)|\\.session_token(?:\\/|$)|config\\.json(?:\\/|$)|[^/]*\\.db(?:[^/]*)(?:\\/|$))`,
+    `(?:^|\\/)\\.konoha\\/(?:keys(?:\\/|$)|tmp\\/leak_latches(?:\\/|$)|${KONOHA_VAULT_ENTRY_SOURCE}(?:\\/|$)|\\.session_token(?:\\/|$)|config\\.json(?:\\/|$)|[^/]*\\.db(?:[^/]*)(?:\\/|$))`,
     'i'
   ),
   /(?:^|\/)\.kube\/config(?:\/|$)/i,

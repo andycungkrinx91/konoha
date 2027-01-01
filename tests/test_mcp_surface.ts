@@ -81,7 +81,7 @@ function runMcpManifestBudget(): void {
   const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
   const TOTAL_BUDGET_BYTES = 33000;
   const TOOL_BUDGET_BYTES = 1300;
-  const SERVED_TOOL_COUNT = 60;
+  const SERVED_TOOL_COUNT = 61;
   const DELEGATION_PREAMBLE = ['task', 'context', 'task_id', 'session_id'];
   const DELEGATION_TOOLS = [
     'sannin', 'kage', 'genin', 'chunin', 'jonin', 'anbu',

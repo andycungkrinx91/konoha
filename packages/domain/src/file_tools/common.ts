@@ -170,6 +170,47 @@ function getKonohaHome(): string {
 }
 
 const TRUSTED_KONOHA_TASK_FILE_RE = /(?:^|\/)(?:\.konoha\/tmp|konoha-tmp)\/([a-zA-Z0-9_-]{1,32})\/([a-zA-Z0-9._-]{1,64})\/([a-zA-Z0-9._-]{1,96})\/scratch\/tasks\/([a-zA-Z0-9._-]{1,96})\/(walkthrough_todos\.json|status\.json|walkthrough\.md|compact_checkpoint\.json|plan\.md|final_report\.md)$/;
+const SCOPED_KONOHA_SCRATCH_FILE_RE = /(?:^|\/)(?:\.konoha\/tmp|konoha-tmp)\/([a-zA-Z0-9_-]{1,32})\/([a-zA-Z0-9._-]{1,64})\/([a-zA-Z0-9._-]{1,96})\/scratch\/.+\.(?:json|jsonl|md|txt|log|csv|ya?ml|xml|diff|patch)$/i;
+
+function isScopedSessionScratchReadPath(
+  rawPath: unknown,
+  opts: { sessionId?: string | null } = {}
+): boolean {
+  if (!rawPath || typeof rawPath !== 'string' || rawPath.includes('\0')) return false;
+  const trimmed = stripWinPrefix(rawPath.trim().replace(/^file:\/\//i, ''));
+  if (!trimmed || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(trimmed)) return false;
+
+  let expanded = trimmed;
+  if (expanded.startsWith('~/') || expanded.startsWith('~\\')) {
+    const home = process.env.HOME || process.env.USERPROFILE || os.homedir();
+    expanded = path.join(home, expanded.slice(2));
+  }
+  const normalizedFwd = path.resolve(expanded).replace(/\\/g, '/');
+  if (isSecretFilePath(normalizedFwd)) return false;
+  const match = normalizedFwd.match(SCOPED_KONOHA_SCRATCH_FILE_RE);
+  if (!match) return false;
+  if (opts.sessionId && opts.sessionId.trim() && match[3] !== opts.sessionId.trim()) {
+    return false;
+  }
+
+  try {
+    if (fs.existsSync(expanded)) {
+      if (fs.lstatSync(expanded).isSymbolicLink()) return false;
+      const realFwd = stripWinPrefix(fs.realpathSync(expanded)).replace(/\\/g, '/');
+      if (isSecretFilePath(realFwd)) return false;
+      const realMatch = realFwd.match(SCOPED_KONOHA_SCRATCH_FILE_RE);
+      if (!realMatch) return false;
+      if (opts.sessionId && opts.sessionId.trim() && realMatch[3] !== opts.sessionId.trim()) return false;
+    } else {
+      const parentDir = path.dirname(expanded);
+      if (fs.existsSync(parentDir) && fs.lstatSync(parentDir).isSymbolicLink()) return false;
+    }
+  } catch (err) {
+    swallow(err, 'file_tools_common:scoped_scratch_read_path');
+    return false;
+  }
+  return true;
+}
 
 function isTrustedKonohaTaskReadPath(rawPath: unknown): boolean {
   if (!rawPath || typeof rawPath !== 'string') return false;
@@ -209,7 +250,10 @@ function isTrustedKonohaTaskReadPath(rawPath: unknown): boolean {
 
 function assertNotSecretPath(targetPath: string): void {
   if (isSecretFilePath(targetPath)) {
-    throw new Error(`Access to secret or credential file is forbidden: ${targetPath}`);
+    throw new Error(
+      `Access to secret or credential file is forbidden: ${targetPath}. `
+      + 'Safe alternative: use konoha vault_list / vault_run for brokered credential use without reading raw secret files.'
+    );
   }
 }
 
@@ -276,8 +320,8 @@ function assertWithinAllowed(resolvedPath: string, baseDir: string | null = null
     assertNotSecretPath(realResolved);
   }
 
-  // Verified read-only Konoha task coordination files (e.g. walkthrough_todos.json)
-  if (isTrustedKonohaTaskReadPath(cleanResolved)) {
+  // Verified read-only Konoha task coordination & scoped session scratch files
+  if (isTrustedKonohaTaskReadPath(cleanResolved) || isScopedSessionScratchReadPath(cleanResolved)) {
     return;
   }
 
@@ -471,6 +515,7 @@ export {
   stripWinPrefix,
   isIdeInstallationDir,
   isTrustedKonohaTaskReadPath,
+  isScopedSessionScratchReadPath,
   isSecretFilePath,
   isProtectedKonohaHomeRelative,
   assertNotSecretPath,

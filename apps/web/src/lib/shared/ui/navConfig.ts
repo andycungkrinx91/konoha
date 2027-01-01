@@ -23,6 +23,7 @@ export function isNavItemActive(itemPath: string | undefined, pathname: string):
   if (itemPath === '/yamanaka' && pathname.startsWith('/yamanaka')) return true;
   if (itemPath === '/3d/maker' && pathname.startsWith('/3d/')) return true;
   if (itemPath === '/vault' && pathname.startsWith('/vault')) return true;
+  if (itemPath === '/cve' && pathname.startsWith('/cve')) return true;
   return false;
 }
 
@@ -64,6 +65,7 @@ export function getNavSections(): NavSection[] {
       items: [
         { id: 'search', path: '/search', label: 'Web Search', iconSvg: 'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z', badge: 'SearXNG' },
         { id: 'code-intel', path: '/code', label: 'Code Intelligence', iconSvg: 'M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4', badge: 'FTS5' },
+        { id: 'cve', path: '/cve', label: 'CVE Intelligence', iconSvg: 'M12 2l7 4v5c0 5.25-3.4 9.74-7 11-3.6-1.26-7-5.75-7-11V6l7-4zm0 6v4m0 4h.01', badge: 'CVE' },
         { id: 'detector', path: '/detector', label: 'AI Detector', iconSvg: 'M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c.5.633 1.2 1 2 1s1.5-.367 2-1m2-3a2 2 0 100-4 2 2 0 000 4z', badge: 'Web & Docs' }
       ]
     },

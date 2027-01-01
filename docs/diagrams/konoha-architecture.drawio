@@ -7,7 +7,7 @@
                 <mxCell id="p1-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Konoha System Architecture" vertex="1">
                     <mxGeometry height="40" width="700" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence · v2.2.44 monorepo (packages/* · apps/*)" vertex="1">
+                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence · v2.2.45 monorepo (packages/* · apps/*)" vertex="1">
                     <mxGeometry height="30" width="900" x="40" y="60" as="geometry" />
                 </mxCell>
                 <mxCell id="p1-l1" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#eff6ff;strokeColor=#93c5fd;fontColor=#1e3a8a;fontStyle=1;" value="Presentation and client surfaces" vertex="1">
@@ -291,7 +291,7 @@
                         </Array>
                     </mxGeometry>
                 </mxCell>
-                <mxCell id="p3-mcp" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontStyle=1;;overflow=visible;" value="Konoha MCP (60 Tools)&#10;find_skill / get_skill / vault_list / vault_run" vertex="1">
+                <mxCell id="p3-mcp" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontStyle=1;;overflow=visible;" value="Konoha MCP (61 Tools)&#10;find_skill / vault_list / vault_run / cve_lookup" vertex="1">
                     <mxGeometry height="80" width="320" x="1080" y="290" as="geometry" />
                 </mxCell>
                 <mxCell id="p3-codeintel" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ccfbf1;strokeColor=#0f766e;fontStyle=1;;overflow=visible;" value="Code Intelligence (8 Tools · Per-Root)&#10;code_index / code_search / code_symbol / code_context&#10;code_impact / code_related / code_status / code_remove" vertex="1">
@@ -725,7 +725,7 @@
             <root>
                 <mxCell id="0" />
                 <mxCell id="1" parent="0" />
-                <mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.44)" vertex="1">
+                <mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.45)" vertex="1">
                     <mxGeometry height="40" width="900" x="40" y="20" as="geometry" />
                 </mxCell>
                 <mxCell id="p8-input" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dbeafe;strokeColor=#2563eb;fontStyle=1;;overflow=visible;" value="User Prompt / Resume" vertex="1">
@@ -1856,7 +1856,7 @@
                 <mxCell id="p20-tools" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;agent=sannin;" value="Injected Child CLI / HTTP&#10;terraform, kubectl, aws, ssh, psql, http" vertex="1">
                     <mxGeometry height="70" width="330" x="460" y="530" as="geometry" />
                 </mxCell>
-                <mxCell id="p20-scrub" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f8fafc;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;" value="Two-Way Scrub &amp; Zero Wipe&#10;[VAULT_REDACTED] · fsync zeros · audit" vertex="1">
+                <mxCell id="p20-scrub" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f8fafc;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;" value="Scrub &amp; Fail-Closed Sanitizer&#10;[VAULT_REDACTED] · #105 latch · leak-check" vertex="1">
                     <mxGeometry height="70" width="320" x="870" y="530" as="geometry" />
                 </mxCell>
                 <mxCell id="p20-summary" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#334155;fontStyle=1;" value="Invariant: plaintext secrets never enter agent context or argv;&#10;child env stays allowlisted and temp files zero-wipe in finally." vertex="1">
@@ -1901,10 +1901,10 @@
                 <mxCell id="p21-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="21 Blue-Team Six-Stage Lifecycle &amp; Defense Corpus" vertex="1">
                     <mxGeometry height="34" width="960" x="40" y="18" as="geometry" />
                 </mxCell>
-                <mxCell id="p21-sub" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;" value="Read-only forensics, 39 Blue-Team refs (25 audited projects), manual-only Heal, and plan-only PQC track (v2.2.44)." vertex="1">
+                <mxCell id="p21-sub" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;" value="Read-only forensics, 39 Blue-Team refs, local CVE v13 (cve_lookup), manual-only Heal, and plan-only PQC track (v2.2.45)." vertex="1">
                     <mxGeometry height="20" width="1120" x="40" y="54" as="geometry" />
                 </mxCell>
-                <mxCell id="p21-scope" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;agent=host;" value="Local Harness &amp; Scope&#10;authorized files, exports, vault_list" vertex="1">
+                <mxCell id="p21-scope" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;agent=host;" value="Local Harness &amp; Scope&#10;files, exports, vault_list, cve_lookup" vertex="1">
                     <mxGeometry height="72" width="300" x="50" y="112" as="geometry" />
                 </mxCell>
                 <mxCell id="p21-corpus" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f8fafc;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;agent=akatsuki;" value="Akatsuki Blue Mode (39 Refs)&#10;5 #93 + 20 #100 dossiers + 14 shared" vertex="1">

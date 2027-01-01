@@ -1,4 +1,4 @@
-# 🍃 Konoha LangGraph.js Production StateGraph Workflow (v2.2.44)
+# 🍃 Konoha LangGraph.js Production StateGraph Workflow (v2.2.45)
 
 Technical specification and operational guide for the LangGraph.js cyclic StateGraph orchestration engine, parallel git worktree execution, Real-Time Idle `@advisor` worker guard, native walkthrough/TODO synchronization, per-turn token budget governor, and OMP-style multi-client HITL gates.
 
@@ -6,7 +6,12 @@ Technical specification and operational guide for the LangGraph.js cyclic StateG
 
 ## 🏗️ StateGraph Architecture Overview
 
-In Konoha `v2.2.44`, all multi-step engineering tasks and `/konoha <prompt>` invocations run on a compiled, cyclic TypeScript LangGraph.js StateGraph (`src/mcp/langgraph/index.ts`) with persistent SQLite checkpoints via `KonohaCheckpointSaver` (`packages/domain/src/langgraph_checkpointer.ts`, wrapped by `src/mcp/langgraph/checkpointer.ts`). Every specialist agent graph (`kage`, `akatsuki`, `anbu`, `jonin`, `genin`, `chunin`, `tokubetsu_jonin`, `yamanaka`) executes a real `@langchain/core` (`RunnableSequence` + `PromptTemplate`) pipeline (`src/mcp/langgraph/agent_chains.ts`) inside its domain node, and Gate 1 protects against stale workspace `PLAN.md` hijacking via `workspacePlanMatchesPrompt()` (`src/mcp/gate1_plan_compiler.ts`) while surfacing bounded unmarked-file heading and `.gitignore` diagnostics and keeping compact `#### Plan Summary` outlines in native-tool pickers (`src/mcp/workspace_plan.ts`, `src/mcp/hitl_picker.ts`).
+In Konoha `v2.2.45`, all multi-step engineering tasks and `/konoha <prompt>` invocations run on a compiled, cyclic TypeScript LangGraph.js StateGraph (`src/mcp/langgraph/index.ts`) with persistent SQLite checkpoints via `KonohaCheckpointSaver` (`packages/domain/src/langgraph_checkpointer.ts`, wrapped by `src/mcp/langgraph/checkpointer.ts`). Every specialist agent graph (`kage`, `akatsuki`, `anbu`, `jonin`, `genin`, `chunin`, `tokubetsu_jonin`, `yamanaka`) executes a real `@langchain/core` (`RunnableSequence` + `PromptTemplate`) pipeline (`src/mcp/langgraph/agent_chains.ts`) inside its domain node, and Gate 1 protects against stale workspace `PLAN.md` hijacking via `workspacePlanMatchesPrompt()` (`src/mcp/gate1_plan_compiler.ts`) while surfacing bounded unmarked-file heading and `.gitignore` diagnostics and keeping compact `#### Plan Summary` outlines in native-tool pickers (`src/mcp/workspace_plan.ts`, `src/mcp/hitl_picker.ts`).
+
+### Structured Persistence & State-Typing Boundary (#108)
+- **Canonical records**: `report_from_agent`, `writePlanContract()`, and `writeFinalReportContract()` persist structured JSONL records to `contract.jsonl` and mirror them into SQLite `sdlc_contracts` via `persistSdlcContract()`.
+- **Active task-status projection (`status.json`)**: `src/mcp/workflow_common.ts` actively reads and writes `status.json` as the live task-status projection; do not classify `status.json` as retired. Retired file-based IPC names (`prompt.md`, `delegate.md`, `delegated.md`, `finding.md`, `findings.md`, lowercase `plan.md`, `result.md`, `final_report.md`) remain in guardrails solely as rejected inputs, distinct from the managed uppercase workspace `PLAN.md`.
+- **Current state typing limitation**: In `src/mcp/langgraph/state.ts`, `KonohaWorkflowState` exposes typed channels for `plan`, `brief`, `todos`, and metadata, while `status: Annotation<unknown>` currently carries the dynamic status projection fields (such as `findings`, `tasks`, and `dispatch_results`) until a dedicated typed status schema is introduced.
 
 ### Dual-Track Execution Model
 1. **Branch B (Fast-Track / Single-Slice Tasks)**: Direct single-domain requests or slash shortcuts (`/jonin`, `/anbu`, `/genin`, etc.) dispatch with a compact delegation envelope and client-native `spawn_directive`.

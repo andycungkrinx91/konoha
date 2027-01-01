@@ -93,7 +93,7 @@ konoha ui start
 
 ### 1. 📊 System Dashboard & Live Agent Activity Spider (`Dashboard.svelte` & `AgentActivity.svelte`)
 
-- Real-time CPU, RAM, disk mount metrics, and active daemon statuses.
+- Real-time CPU, RAM, disk mount metrics, active daemon statuses, and a **CVE Intelligence Status Card** summarizing indexed CVE counts, KEV count, last sync state, and direct link to `/cve`.
 - **Live GPU Telemetry Card**: Hardware probe via `packages/kernel/src/gpu_telemetry.ts` (10 s TTL) reporting GPU model name, utilization percentage, VRAM usage/capacity, and temperature across NVIDIA (`nvidia-smi`), AMD ROCm (`rocm-smi`), Apple Silicon (`system_profiler`), or Windows WMI; displays `CPU compute only` (`no_data`) when no GPU probe responds.
 - **Live Agent Activity & Spider Network (`/activity` under `Overview`)**:
   - Powered by `GET /api/v1/activity/live` (`packages/adapters/src/http/web/controllers/activity_controller.ts`) and real-time Server-Sent Events (`/api/v1/events`).
@@ -252,6 +252,21 @@ konoha ui start
 - `GET /api/v1/code/status` lists every indexed root with its file, symbol, and chunk counts plus `fts_available`; `POST /api/v1/code/search` runs one query and returns ranked snippets carrying `path`, `lines`, `language`, and `score`.
 - Results come from the FTS5 index in `~/.konoha/konoha.db`, so a repository must be indexed once (`code_index`) before it is searchable; the page surfaces `degraded` when the runtime's SQLite lacks FTS5.
 - 100% parity with the `code_status` and `code_search` MCP tools.
+
+### 15. 🛡️ Native CVE Intelligence Screen (`/cve`, `CveIntelligence.svelte`)
+
+- Local, isolated CVE triage and indexer console (`/cve`, `apps/web/src/routes/cve/+page.svelte`) backed by SQLite schema `v13` (`cve_*` tables) and `packages/adapters/src/http/web/controllers/cve_controller.ts`.
+- **Dashboard Overview Card**: Surfaces total indexed CVEs, severity breakdown, CISA KEV count, and indexer health directly on `/` with one-click navigation into `/cve`.
+- **Search, Severity Filter & Detail Inspector**: Browse CVEs by severity (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`), KEV flag, EPSS score, ecosystem/package, or free-text FTS5/hybrid search, and inspect CVSS vectors, affected packages, and authoritative references (`cve_v5`, `nvd`, `cisa_kev`, `first_epss`, `osv`).
+- **Operator Indexer Controls**: View per-source checkpoints and job history, and trigger `Sync`, `Rebuild`, or `Retry` actions with automatic CPU fallback when no GPU/vector provider is loaded.
+- **Authenticated API Surface & CSRF Enforcement**: All `/api/v1/cve/*` endpoints require an authenticated loopback Web UI session (`HttpOnly`, `SameSite: Strict` cookie), and all mutating `POST` routes enforce the CSRF token (`X-Konoha-Web-Token` / `X-CSRF-Token`) and 1 MiB body cap:
+  - `GET /api/v1/cve/status` — aggregate counts, severity distribution, and KEV summary
+  - `GET /api/v1/cve/search` — filtered severity, KEV, package, and hybrid/FTS5 search
+  - `GET /api/v1/cve/:id` — full normalized CVE record, CVSS metrics, affected ranges, and references
+  - `GET /api/v1/cve/indexer/status` — source checkpoints, embedding/FTS5 readiness, and recent jobs
+  - `POST /api/v1/cve/indexer/sync` — trigger incremental sync across selected or all authoritative sources
+  - `POST /api/v1/cve/indexer/rebuild` — rebuild FTS5 and chunk/vector indices from stored CVE records
+  - `POST /api/v1/cve/indexer/retry` — retry failed or incomplete indexer jobs
 
 ## 🛠️ Development & Building
 

@@ -152,11 +152,11 @@ const CORE_SUBAGENT_TAIL_TOOLS = [
 
 const ROLE_SUBAGENT_TOOLS: Record<string, readonly string[]> = {
   jonin: ['build_from_text', 'build_from_source', 'website_ai_detector'],
-  anbu: ['get_task_evidence', 'get_slop_findings', 'anti_slop', 'vault_list', 'vault_run'],
+  anbu: ['get_task_evidence', 'get_slop_findings', 'anti_slop', 'vault_list', 'vault_run', 'cve_lookup'],
   'tokubetsu-jonin': ['document_create', 'spreadsheet_create', 'presentation_create', 'diagram_create', 'animation_export', 'diagram_export', 'docs_ai_detector'],
   chunin: ['web_search', 'image_search'],
-  akatsuki: ['akatsuki_init', 'anti_slop', 'vault_list', 'vault_run'],
-  kage: ['get_task_evidence', 'get_slop_findings', 'check_readiness'],
+  akatsuki: ['akatsuki_init', 'anti_slop', 'vault_list', 'vault_run', 'cve_lookup'],
+  kage: ['get_task_evidence', 'get_slop_findings', 'check_readiness', 'cve_lookup'],
   genin: ['code_context', 'code_related', 'code_status'],
   yamanaka: ['image_search', 'diagram_create', 'animation_export']
 };
