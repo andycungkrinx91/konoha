@@ -7,7 +7,8 @@ import {
   buildAlwaysOnSecretGuardrailSource,
   buildAlwaysOnSecretFileCheckerSource,
   buildWorkflowHookHelperSource,
-  buildPostToolSanitizerHelperSource
+  buildPostToolSanitizerHelperSource,
+  buildNonReplaceableShellGuardSource
 } from '@konoha/primitives';
 
 export const CURSOR_ENFORCEMENT_EVENTS = [
@@ -70,6 +71,7 @@ export function buildCursorEnforcementHookSource(): string {
   const alwaysOnFileLiteral = buildAlwaysOnSecretFileCheckerSource();
   const workflowHelpers = buildWorkflowHookHelperSource();
   const postToolHelpers = buildPostToolSanitizerHelperSource();
+  const nonReplaceableShellGuard = buildNonReplaceableShellGuardSource();
   return `#!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
@@ -77,6 +79,7 @@ const os = require('os');
 const crypto = require('crypto');
 ${workflowHelpers}
 ${postToolHelpers}
+${nonReplaceableShellGuard}
 const checkCommandGuardrails = ${checkerLiteral};
 const checkAlwaysOnSecretGuardrails = ${alwaysOnCmdLiteral};
 const isAlwaysOnSecretFilePath = ${alwaysOnFileLiteral};
@@ -170,12 +173,17 @@ if (isChildDispatcher && eventName === 'preToolUse') {
   process.exit(0);
 }
 
-// Tier A always-on vault/secret perimeter runs BEFORE Konoha session gating.
+// Tier A always-on vault/secret perimeter + pre-model redaction refusal for non-replaceable shell output.
 if (eventName === 'beforeShellExecution') {
   const tierACmd = String(input.command || (input.tool_input && (input.tool_input.command || input.tool_input.cmd)) || '');
   const tierAViolation = tierACmd ? checkAlwaysOnSecretGuardrails(tierACmd) : null;
   if (tierAViolation) {
-    emit({ permission: 'deny', user_message: tierAViolation.reason, agent_message: tierAViolation.reason });
+    emit({ permission: 'deny', decision: 'deny', user_message: tierAViolation.reason, agent_message: tierAViolation.reason, reason: tierAViolation.reason });
+    process.exit(0);
+  }
+  const preShellBlock = tierACmd ? konohaCheckNonReplaceableShellCommand(tierACmd, 'Cursor') : null;
+  if (preShellBlock) {
+    emit({ permission: 'deny', decision: 'deny', user_message: preShellBlock.reason, agent_message: preShellBlock.reason, reason: preShellBlock.reason });
     process.exit(0);
   }
 }
@@ -194,7 +202,12 @@ if (eventName === 'preToolUse') {
     const tierACmd = String(tierATi.command || tierATi.cmd || input.command || '');
     const tierAViolation = tierACmd ? checkAlwaysOnSecretGuardrails(tierACmd) : null;
     if (tierAViolation) {
-      emit({ permission: 'deny', user_message: tierAViolation.reason, agent_message: tierAViolation.reason });
+      emit({ permission: 'deny', decision: 'deny', user_message: tierAViolation.reason, agent_message: tierAViolation.reason, reason: tierAViolation.reason });
+      process.exit(0);
+    }
+    const preShellBlock = tierACmd ? konohaCheckNonReplaceableShellCommand(tierACmd, 'Cursor') : null;
+    if (preShellBlock) {
+      emit({ permission: 'deny', decision: 'deny', user_message: preShellBlock.reason, agent_message: preShellBlock.reason, reason: preShellBlock.reason });
       process.exit(0);
     }
   }

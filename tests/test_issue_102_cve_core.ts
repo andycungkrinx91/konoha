@@ -1,11 +1,11 @@
 'use strict';
 
 require('./helpers/isolate_db.ts');
-const assert = require('node:assert') as typeof import('node:assert');
-const fs = require('node:fs') as typeof import('node:fs');
-const os = require('node:os') as typeof import('node:os');
-const path = require('node:path') as typeof import('node:path');
-const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts') as typeof import('./helpers/fs_cleanup');
+const assert: typeof import('node:assert') = require('node:assert');
+const fs: typeof import('node:fs') = require('node:fs');
+const os: typeof import('node:os') = require('node:os');
+const path: typeof import('node:path') = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const kernel = require('@konoha/kernel');
 const domain = require('@konoha/domain');
@@ -436,6 +436,87 @@ async function runTests(): Promise<void> {
       assert.ok(degradedSearch.warnings.some((w) => w.includes('vector_search_degraded')));
       assert.strictEqual(degradedSearch.items[0].record.cve_id, 'CVE-2024-20002');
       console.log('  ✓ 4. Derived index isolation, CPU fallback, OOM checkpoint resume, lock guard, and offline degradation');
+
+      // Atomic staged vector rebuild preserves active embeddings on failure/interruption & swaps atomically on success
+      const snapshotBefore = conn.prepare('SELECT chunk_id, model_id, provider, length(vector) AS vlen FROM cve_chunk_embeddings ORDER BY chunk_id').all();
+      assert.strictEqual(snapshotBefore.length, beforeCanonical);
+      const activeSearchBefore = cve.searchCveVectors(conn, makeDeterministicVector(50), { limit: 5 });
+      assert.ok(activeSearchBefore.length > 0, 'Active embeddings must be searchable prior to rebuild');
+
+      // Provider unavailable during rebuild -> old active embeddings retained
+      const unavailRebuild = await cve.rebuildCveDerivedIndexes(conn, {
+        preferredProviders: ['cuda', 'cpu'],
+        embedFn: async () => { throw new Error('Embedding provider unavailable'); },
+        modelId: 'synth-v2-failed',
+        dim: 8
+      });
+      assert.strictEqual(unavailRebuild.ok, false);
+      assert.strictEqual(unavailRebuild.status, 'failed');
+      assert.ok(unavailRebuild.errorSummary?.includes('previous active embeddings retained'));
+      assert.deepStrictEqual(
+        conn.prepare('SELECT chunk_id, model_id, provider, length(vector) AS vlen FROM cve_chunk_embeddings ORDER BY chunk_id').all(),
+        snapshotBefore,
+        'Active embeddings must remain untouched when provider is unavailable'
+      );
+      assert.ok(cve.searchCveVectors(conn, makeDeterministicVector(50), { limit: 5 }).length > 0);
+
+      // Mid-build OOM/failure on batch 2 -> staging discarded, old active embeddings retained
+      let rebuildBatchCalls = 0;
+      const midFailRebuild = await cve.rebuildCveDerivedIndexes(conn, {
+        batchSize: 2,
+        preferredProviders: ['cpu'],
+        embedFn: async (texts) => {
+          if (texts.length === 1 && texts[0].includes('viability probe')) return [makeDeterministicVector(1)];
+          rebuildBatchCalls += 1;
+          if (rebuildBatchCalls === 2) throw new Error('Simulated mid-rebuild OOM on batch 2');
+          return texts.map((t, i) => makeDeterministicVector(t.length + i + 99));
+        },
+        modelId: 'synth-v2-midfail',
+        dim: 8
+      });
+      assert.strictEqual(midFailRebuild.ok, false);
+      assert.strictEqual(midFailRebuild.status, 'failed');
+      assert.deepStrictEqual(
+        conn.prepare('SELECT chunk_id, model_id, provider, length(vector) AS vlen FROM cve_chunk_embeddings ORDER BY chunk_id').all(),
+        snapshotBefore,
+        'Active embeddings must remain untouched after mid-build failure'
+      );
+      assert.ok(cve.searchCveVectors(conn, makeDeterministicVector(50), { limit: 5 }).length > 0);
+
+      // Interrupted / incomplete replacement vector batch -> old active embeddings retained
+      const incompleteRebuild = await cve.rebuildCveDerivedIndexes(conn, {
+        batchSize: 2,
+        preferredProviders: ['cpu'],
+        embedFn: async (texts) => {
+          if (texts.length === 1 && texts[0].includes('viability probe')) return [makeDeterministicVector(1)];
+          return [makeDeterministicVector(33), null];
+        },
+        modelId: 'synth-v2-incomplete',
+        dim: 8
+      });
+      assert.strictEqual(incompleteRebuild.ok, false);
+      assert.strictEqual(incompleteRebuild.status, 'failed');
+      assert.deepStrictEqual(
+        conn.prepare('SELECT chunk_id, model_id, provider, length(vector) AS vlen FROM cve_chunk_embeddings ORDER BY chunk_id').all(),
+        snapshotBefore,
+        'Active embeddings must remain untouched after incomplete replacement build'
+      );
+
+      // Successful rebuild -> validates staging & swaps atomically to new model
+      const okRebuild = await cve.rebuildCveDerivedIndexes(conn, {
+        batchSize: 2,
+        preferredProviders: ['cpu'],
+        embedFn: async (texts) => texts.map((t, i) => makeDeterministicVector(t.length + i + 55)),
+        modelId: 'synth-v2-model',
+        dim: 8
+      });
+      assert.strictEqual(okRebuild.ok, true);
+      assert.strictEqual(okRebuild.status, 'completed');
+      assert.strictEqual(okRebuild.processedCount, beforeCanonical);
+      const afterModels = conn.prepare('SELECT DISTINCT model_id FROM cve_chunk_embeddings').all().map((r: Record<string, unknown>) => String(r.model_id));
+      assert.deepStrictEqual(afterModels, ['synth-v2-model']);
+      assert.strictEqual((conn.prepare('SELECT COUNT(*) c FROM cve_chunk_embeddings').get() as { c: number }).c, beforeCanonical);
+      console.log('  ✓ 5. Atomic staged vector rebuild preserves active embeddings on failure and swaps cleanly on success');
     }
 
     console.log('\nALL ISSUE #102 PHASE 3 CVE CORE TESTS PASSED');

@@ -212,8 +212,9 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 - `konoha vault add <alias> --kind <k> [--hosts a,b] [--tools t1,t2] [--approval policy] [--stdin]`: Masked TTY or stdin JSON creation (secret CLI flags hard-blocked).
 - `konoha vault view <alias> [--reveal] [--json]`, `delete <alias> [--yes]`, `import --from ssh|kubeconfig|aws <path> --name <alias>`, `rotate <alias> [--stdin]`, `rekey`, `unlock [--ttl-min <n>] [--init]`, `lock`, `policy set <alias> ...`, `audit [--cred <n>] [--limit <n>] [--json]`, `doctor [--json]`.
 
-### 2.18 Local Credential Leak Scanner (`konoha leak-check`)
+### 2.18 Local Credential Leak Scanner & Pre-Model Wrapper (`konoha leak-check`)
 - `konoha leak-check [path] [--json]`: Scans local workspace files, logs, or task artifacts with the shared fail-closed credential sanitizer (`packages/primitives/src/result_sanitizer.ts` and `packages/kernel/src/leak_scanner.ts`), emitting keyed HMAC-SHA256 metadata-only findings without printing raw secret bytes.
+- `konoha leak-check --wrap [--session <id>] [--mask-pii] -- <cmd...>`: Executes `<cmd...>` without shell interpolation (`packages/kernel/src/leak_wrapper.ts`), runs the sanitizer self-test, and sanitizes both `stdout` and `stderr` fail-closed before writing any output; used as the required pre-model-sanitizing wrapper on harnesses that cannot rewrite shell output natively (Cursor, Command Code).
 
 ### 2.19 Native CVE Intelligence (`konoha cve`)
 - `konoha cve lists <CRITICAL|HIGH|MEDIUM|LOW> [--kev] [--limit <n>] [--json]`: List stored CVEs filtered by severity tier and optional CISA KEV status.

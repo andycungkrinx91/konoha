@@ -543,7 +543,7 @@ Inspect each layer independently and mark missing coverage `Unknown` (`GAP-*`):
 - **Subagent execution (`src/mcp/subagent_spawner.ts`, `src/mcp/subagent_output.ts`)**: Sanitizes `raw_stdout`, `raw_stderr`, `jsonl_events`, parsed outputs, and nested values before returning or persisting.
 - **Disk persistence (`src/mcp/workflow_common.ts`, `src/mcp/skills_common.ts`, `packages/domain/src/vault/broker.ts`)**: Scrubs content before writing task artifacts or vault audit records.
 - **Session quarantine latch (`packages/kernel/src/leak_latch.ts`)**: Records quarantine state when a credential leak fires on a protected boundary, blocking further outbound/network calls until operator clearance.
-- **Local leak scanner (`packages/kernel/src/leak_scanner.ts`, `bin/commands/leak_check.ts`)**: Run `konoha leak-check [path] [--json]` to audit local files, logs, or task artifacts.
+- **Local leak scanner & pre-model wrapper (`packages/kernel/src/leak_scanner.ts`, `packages/kernel/src/leak_wrapper.ts`, `bin/commands/leak_check.ts`)**: Run `konoha leak-check [path] [--json]` to audit local files, logs, or task artifacts, or `konoha leak-check --wrap -- <cmd...>` to sanitize `stdout`/`stderr` fail-closed before any output is emitted to the model.
 
 ### 20.3 8-Harness Capability Matrix & Explicit Unprotected-Path Warnings
 
@@ -557,8 +557,8 @@ Source of truth: `packages/kernel/src/client_redaction_capabilities.ts`.
 | Pi (`pi.dev`) | `tool_result` | `{ content, details, isError }` | `full` (shell + MCP) | Current | Protected when Konoha extension is loaded. |
 | OMP (Oh-My-Pi) | `tool_result` | `{ content, details }` | `full` (shell + MCP) | Current | Protected when Konoha guard extension is loaded. |
 | Codex CLI | `PostToolUse` | `{ continue: false, stopReason, systemMessage }` | `whole_result_stop` (shell + MCP) | Current | Stops turn continuation and latches session on leak instead of inline text rewrite. |
-| Cursor | `postToolUse` | `updated_mcp_tool_output` | `mcp_only` (**shell NOT replaceable**) | Current | **Unprotected path**: Built-in Cursor shell tool output cannot be rewritten natively; route sensitive commands through Konoha MCP or `vault_run`. Konoha still scans shell output and latches the session. |
-| Command Code | `PostToolUse` | `null` | `advisory_only` (**shell & hook MCP NOT replaceable**) | Current | **Unprotected path**: PostToolUse is advisory-only and cannot mutate raw shell output. Konoha MCP tools stay protected at `protocol.ts`; route sensitive commands through Konoha MCP or `vault_run` and scan artifacts with `konoha leak-check`. |
+| Cursor | `postToolUse` | `updated_mcp_tool_output` | `mcp_only` (**shell NOT replaceable**) | Current | **Pre-execution fail-closed refusal**: Built-in Cursor shell output cannot be retracted after execution; Konoha denies sensitive shell commands at `beforeShellExecution`/`preToolUse` and requires `konoha leak-check --wrap -- <cmd>`, `konoha vault run`, or Konoha MCP tools. |
+| Command Code | `PostToolUse` | `null` | `advisory_only` (**shell & hook MCP NOT replaceable**) | Current | **Pre-execution fail-closed refusal**: PostToolUse is advisory-only and cannot retract raw shell output; Konoha denies sensitive shell commands at `PreToolUse` and requires `konoha leak-check --wrap -- <cmd>`, `konoha vault run`, or Konoha MCP tools (protected at `protocol.ts`). |
 
 ---
 

@@ -1,15 +1,16 @@
 'use strict';
 
 require('./helpers/isolate_db.ts');
-const assert = require('node:assert') as typeof import('node:assert');
-const crypto = require('node:crypto') as typeof import('node:crypto');
-const fs = require('node:fs') as typeof import('node:fs');
-const os = require('node:os') as typeof import('node:os');
-const path = require('node:path') as typeof import('node:path');
-const vm = require('node:vm') as typeof import('node:vm');
-const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
-const ts = require('typescript') as typeof import('typescript');
-const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts') as typeof import('./helpers/fs_cleanup');
+const assert: typeof import('node:assert') = require('node:assert');
+const crypto: typeof import('node:crypto') = require('node:crypto');
+const fs: typeof import('node:fs') = require('node:fs');
+const os: typeof import('node:os') = require('node:os');
+const path: typeof import('node:path') = require('node:path');
+const vm: typeof import('node:vm') = require('node:vm');
+const { spawnSync } = require('node:child_process');
+const ts = require('typescript');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
 
 const {
   checkAlwaysOnSecretGuardrails,
@@ -222,7 +223,7 @@ async function runTests(): Promise<void> {
       console.log('  ✓ 3. Antigravity PostToolUse (overwriteResult, registration, latch, malformed/disabled fail-closed)');
     }
 
-    // Harness 3: Cursor postToolUse (MCP updated_mcp_tool_output + shell warning + latch)
+    // Harness 3: Cursor fail-closed pre-execution shell refusal + pre-model wrapper + MCP postToolUse replacement
     {
       const curHome = path.join(tmpBase, 'cur-home');
       const latchDir = path.join(tmpBase, 'latch-cur');
@@ -231,28 +232,78 @@ async function runTests(): Promise<void> {
       const secShell = `xoxb-${randAlphaNum(12)}-${randAlphaNum(14)}`;
       const env = { KONOHA_LEAK_LATCH_DIR: latchDir, HOME: curHome, USERPROFILE: curHome };
 
+      // Pre-execution fail-closed refusal on sensitive shell commands (raw secret never reaches model)
+      for (const sensitiveCmd of ['env', 'kubectl logs deploy/api', 'curl -s https://api.example.com/status', 'cat /var/log/app.log', 'psql postgres://db/app']) {
+        const preBlock = runNodeHookScript(curScript, JSON.stringify({
+          hook_event_name: 'beforeShellExecution', conversation_id: 'cur-pre-1', command: sensitiveCmd
+        }), env);
+        const parsedPre = JSON.parse(preBlock.stdout) as { permission: string; agent_message: string };
+        assert.strictEqual(parsedPre.permission, 'deny', `Cursor must fail-closed deny sensitive shell before execution: ${sensitiveCmd}`);
+        if (sensitiveCmd === 'env') {
+          assert.ok(parsedPre.agent_message.includes('PRE-MODEL REDACTION REQUIRED') || parsedPre.agent_message.includes('VAULT / SECRET PERIMETER'));
+        } else {
+          assert.ok(parsedPre.agent_message.includes('PRE-MODEL REDACTION REQUIRED'), `Missing pre-model guidance for ${sensitiveCmd}`);
+          assert.ok(parsedPre.agent_message.includes('konoha leak-check --wrap'), `Missing wrapper alternative for ${sensitiveCmd}`);
+        }
+      }
+      // Harmless T-15 jq & wrapped commands are permitted by beforeShellExecution
+      const benignPre = runNodeHookScript(curScript, JSON.stringify({
+        hook_event_name: 'beforeShellExecution', conversation_id: 'cur-pre-1', command: "jq '.items[] | {name, id}' data.json"
+      }), env);
+      assert.strictEqual(JSON.parse(benignPre.stdout).permission, 'allow');
+      const wrappedPre = runNodeHookScript(curScript, JSON.stringify({
+        hook_event_name: 'beforeShellExecution', conversation_id: 'cur-pre-1', command: 'konoha leak-check --wrap -- kubectl logs deploy/api'
+      }), env);
+      assert.strictEqual(JSON.parse(wrappedPre.stdout).permission, 'allow');
+
+      // Model-visible output of `konoha leak-check --wrap` contains ZERO raw secrets
+      const fakeLeakyCmd = writeFakeCli(curHome, 'emit-secret-cur', {
+        nodeScript: `process.stdout.write("stdout=" + process.env.SYNTH_CUR_SEC + "\\n"); process.stderr.write("stderr=" + process.env.SYNTH_CUR_SEC + "\\n");`
+      });
+      const cliJs = path.resolve(__dirname, '..', 'dist', 'bin', 'cli.js');
+      const wrapLeak = spawnSync(process.execPath, [cliJs, 'leak-check', '--wrap', '--session', 'cur-wrap-s1', '--latch-dir', latchDir, '--', fakeLeakyCmd], {
+        env: { ...process.env, ...env, SYNTH_CUR_SEC: secShell },
+        encoding: 'utf8'
+      });
+      assert.strictEqual(wrapLeak.status, 2, 'Wrapped leaky command must fail closed with exit 2');
+      assertNoLeak([wrapLeak.stdout, wrapLeak.stderr], [secShell], 'Cursor konoha leak-check --wrap model-visible output');
+      const wrapNotice = JSON.parse(wrapLeak.stdout) as { fail_closed: boolean; quarantined: boolean; findings: unknown[] };
+      assert.strictEqual(wrapNotice.fail_closed, true);
+      assert.strictEqual(wrapNotice.quarantined, true);
+      assert.ok(wrapNotice.findings.length >= 1);
+      assert.ok(getSessionLeakLatch('cur-wrap-s1', { latchDir }), 'Wrapped leak must latch session');
+
+      // Clean wrapped command passes through model-visible stdout intact
+      const fakeCleanCmd = writeFakeCli(curHome, 'emit-clean-cur', { stdout: 'status=healthy commit=8705e330204eaa9cae7381681896141261af02a0' });
+      const wrapClean = spawnSync(process.execPath, [cliJs, 'leak-check', '--wrap', '--session', 'cur-wrap-clean', '--latch-dir', latchDir, '--', fakeCleanCmd], {
+        env: { ...process.env, ...env },
+        encoding: 'utf8'
+      });
+      assert.strictEqual(wrapClean.status, 0);
+      assert.ok(wrapClean.stdout.includes('status=healthy'));
+
+      // MCP postToolUse natively replaces model-visible updated_mcp_tool_output (zero raw secret)
       const mcpLeak = runNodeHookScript(curScript, JSON.stringify({
         hook_event_name: 'postToolUse', tool_name: 'mcp__demo__fetch', conversation_id: 'cur-s1', tool_output: `tok=${secMcp}`
       }), env);
       assertNoLeak(mcpLeak.stdout, [secMcp], 'Cursor MCP postToolUse');
       const mcpOut = JSON.parse(mcpLeak.stdout) as { updated_mcp_tool_output: string };
       assert.ok(mcpOut.updated_mcp_tool_output);
+      assertNoLeak(mcpOut.updated_mcp_tool_output, [secMcp], 'Cursor model-visible MCP output');
 
+      // Defense-in-depth postToolUse quarantine on unexpected non-classified shell leak
       const shellLeak = runNodeHookScript(curScript, JSON.stringify({
         hook_event_name: 'postToolUse', tool_name: 'Shell', conversation_id: 'cur-s2', tool_output: `slack=${secShell}`
       }), env);
       assertNoLeak(shellLeak.stdout, [secShell], 'Cursor shell postToolUse');
-      const shellOut = JSON.parse(shellLeak.stdout) as { agent_message: string };
-      assert.ok(shellOut.agent_message.includes('NOT natively replaceable'));
-
       const nextShell = runNodeHookScript(curScript, JSON.stringify({
         hook_event_name: 'beforeShellExecution', conversation_id: 'cur-s2', command: 'rtk git status'
       }), env);
       assert.strictEqual(JSON.parse(nextShell.stdout).permission, 'deny');
-      console.log('  ✓ 4. Cursor postToolUse (MCP updated_mcp_tool_output, shell warning + quarantine latch)');
+      console.log('  ✓ 4. Cursor fail-closed pre-execution refusal, leak-check --wrap pre-model scrubbing, and MCP updated_mcp_tool_output');
     }
 
-    // Harness 4: Command Code PostToolUse (advisory + latch + PreToolUse quarantine)
+    // Harness 4: Command Code fail-closed PreToolUse refusal + pre-model wrapper + defense-in-depth PostToolUse quarantine
     {
       const ccDir = path.join(tmpBase, 'cc-home');
       const latchDir = path.join(tmpBase, 'latch-cc');
@@ -262,19 +313,49 @@ async function runTests(): Promise<void> {
       const sec = `npm_${randAlphaNum(30)}`;
       const env = { KONOHA_LEAK_LATCH_DIR: latchDir, HOME: ccDir, USERPROFILE: ccDir };
 
+      // PreToolUse fail-closed refusal BEFORE execution for sensitive shell sources
+      for (const sensitiveCmd of ['printenv', 'docker logs api-prod', 'aws secretsmanager get-secret-value --secret-id x', 'grep token /var/log/api.log', 'redis-cli GET session']) {
+        const preDeny = runNodeHookScript(ccScript, JSON.stringify({
+          hook_event_name: 'PreToolUse', tool_name: 'shell_command', session_id: 'cc-pre-1', tool_input: { command: sensitiveCmd }
+        }), env);
+        const parsedPre = JSON.parse(preDeny.stdout) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } };
+        assert.strictEqual(parsedPre.hookSpecificOutput.permissionDecision, 'deny', `Command Code must fail-closed deny before execution: ${sensitiveCmd}`);
+        if (sensitiveCmd === 'printenv') {
+          assert.ok(parsedPre.hookSpecificOutput.permissionDecisionReason.includes('PRE-MODEL REDACTION REQUIRED') || parsedPre.hookSpecificOutput.permissionDecisionReason.includes('VAULT / SECRET PERIMETER'));
+        } else {
+          assert.ok(parsedPre.hookSpecificOutput.permissionDecisionReason.includes('PRE-MODEL REDACTION REQUIRED'));
+          assert.ok(parsedPre.hookSpecificOutput.permissionDecisionReason.includes('konoha leak-check --wrap'));
+        }
+      }
+      // Wrapped command & T-15 benign jq pass PreToolUse
+      const ccWrappedPre = runNodeHookScript(ccScript, JSON.stringify({
+        hook_event_name: 'PreToolUse', tool_name: 'shell_command', session_id: 'cc-pre-1', tool_input: { command: 'konoha leak-check --wrap -- docker logs api-prod' }
+      }), env);
+      assert.strictEqual(ccWrappedPre.stdout.trim(), '', 'Command Code PreToolUse must allow pre-sanitized konoha leak-check --wrap');
+
+      // Model-visible output via `konoha leak-check --wrap` contains ZERO raw secrets
+      const fakeCcCmd = writeFakeCli(ccDir, 'emit-secret-cc', {
+        nodeScript: `process.stdout.write("NPM_TOKEN=" + process.env.SYNTH_CC_SEC + "\\n");`
+      });
+      const cliJs = path.resolve(__dirname, '..', 'dist', 'bin', 'cli.js');
+      const ccWrapRes = spawnSync(process.execPath, [cliJs, 'leak-check', '--wrap', '--session', 'cc-wrap-s1', '--latch-dir', latchDir, '--', fakeCcCmd], {
+        env: { ...process.env, ...env, SYNTH_CC_SEC: sec },
+        encoding: 'utf8'
+      });
+      assert.strictEqual(ccWrapRes.status, 2);
+      assertNoLeak([ccWrapRes.stdout, ccWrapRes.stderr], [sec], 'Command Code konoha leak-check --wrap model-visible output');
+      assert.ok(getSessionLeakLatch('cc-wrap-s1', { latchDir }));
+
+      // Defense-in-depth PostToolUse advisory + quarantine
       const leakRes = runNodeHookScript(ccScript, JSON.stringify({
         hook_event_name: 'PostToolUse', tool_name: 'shell_command', session_id: 'cc-s1', tool_response: `NPM_TOKEN=${sec}`
       }), env);
       assertNoLeak(leakRes.stdout, [sec], 'Command Code PostToolUse');
-      const ccOut = JSON.parse(leakRes.stdout) as { systemMessage: string; hookSpecificOutput: { additionalContext: string } };
-      assert.ok(ccOut.systemMessage.includes('Command Code advisory'));
-      assert.ok(ccOut.hookSpecificOutput.additionalContext.includes('vault_run'));
-
       const nextPre = runNodeHookScript(ccScript, JSON.stringify({
         hook_event_name: 'PreToolUse', tool_name: 'shell_command', session_id: 'cc-s1', tool_input: { command: 'rtk git status' }
       }), env);
       assert.strictEqual(JSON.parse(nextPre.stdout).hookSpecificOutput.permissionDecision, 'deny');
-      console.log('  ✓ 5. Command Code PostToolUse (advisory incident + latch + PreToolUse quarantine)');
+      console.log('  ✓ 5. Command Code fail-closed PreToolUse refusal, leak-check --wrap pre-model scrubbing, and defense-in-depth quarantine');
     }
 
     // Harness 5, 6, 7: OpenCode, Pi, and OMP extension templates (in-process transpiled execution)

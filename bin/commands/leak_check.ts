@@ -13,6 +13,7 @@ import {
   CLIENT_REDACTION_CAPABILITIES,
   clearSessionLeakLatch,
   getClientRedactionCapability,
+  runSanitizedWrappedCommand,
   runSanitizerSelfTest,
   scanArtifactsForLeaks,
   type ClearLeakLatchResult,
@@ -38,6 +39,9 @@ interface ParsedLeakCheckArgs {
   latchDir?: string;
   clearLatch: boolean;
   clearSessionId?: string;
+  wrap: boolean;
+  wrapArgv: string[];
+  sessionId?: string;
 }
 
 function parseLeakCheckArgs(args: readonly string[]): ParsedLeakCheckArgs {
@@ -46,13 +50,26 @@ function parseLeakCheckArgs(args: readonly string[]): ParsedLeakCheckArgs {
     json: false,
     maskPii: false,
     capabilities: false,
-    clearLatch: false
+    clearLatch: false,
+    wrap: false,
+    wrapArgv: []
   };
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
+    if (arg === '--') {
+      parsed.wrapArgv = args.slice(i + 1);
+      break;
+    }
     if (arg === '--help' || arg === '-h') {
       parsed.help = true;
+    } else if (arg === '--wrap') {
+      parsed.wrap = true;
+    } else if (arg === '--session' && i + 1 < args.length) {
+      parsed.sessionId = args[i + 1];
+      i += 1;
+    } else if (arg.startsWith('--session=')) {
+      parsed.sessionId = arg.slice('--session='.length);
     } else if (arg === '--json') {
       parsed.json = true;
     } else if (arg === '--mask-pii') {
@@ -112,6 +129,8 @@ ${C.bold}OPTIONS${C.reset}
   ${C.cyan}--client <name>${C.reset}              Filter --capabilities to one harness client (optional --version <ver>)
   ${C.cyan}--clear-latch [sessionId]${C.reset}    Clear quarantine latch for one session (or all if omitted)
   ${C.cyan}--latch-dir <dir>${C.reset}            Override session latch directory
+  ${C.cyan}--wrap -- <cmd...>${C.reset}           Execute command with fail-closed pre-model stdout/stderr sanitization
+  ${C.cyan}--session <id>${C.reset}               Explicit session ID for --wrap latch tracking
   ${C.cyan}-h, --help${C.reset}                   Show this help message
 `);
 }
@@ -208,6 +227,19 @@ export async function cmdLeakCheck(args: string[] = []): Promise<void> {
   if (opts.clearLatch) {
     const result = clearSessionLeakLatch(opts.clearSessionId, { latchDir: opts.latchDir });
     printClearLatchOutput(result, opts.json);
+    return;
+  }
+
+  if (opts.wrap) {
+    const res = runSanitizedWrappedCommand({
+      argv: opts.wrapArgv,
+      sessionId: opts.sessionId,
+      latchDir: opts.latchDir,
+      maskPii: opts.maskPii
+    });
+    if (res.stdout) process.stdout.write(res.stdout.endsWith('\n') ? res.stdout : `${res.stdout}\n`);
+    if (res.stderr) process.stderr.write(res.stderr.endsWith('\n') ? res.stderr : `${res.stderr}\n`);
+    process.exitCode = res.exitCode;
     return;
   }
 

@@ -8,6 +8,7 @@ export function buildCommandCodeBlockerSource(): string {
   const alwaysOnFileLiteral = guardrails.buildAlwaysOnSecretFileCheckerSource();
   const workflowHelpers = guardrails.buildWorkflowHookHelperSource();
   const postToolHelpers = guardrails.buildPostToolSanitizerHelperSource();
+  const nonReplaceableShellGuard = guardrails.buildNonReplaceableShellGuardSource();
   return `#!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
@@ -15,6 +16,7 @@ const os = require('os');
 const crypto = require('crypto');
 ${workflowHelpers}
 ${postToolHelpers}
+${nonReplaceableShellGuard}
 const checkCommandGuardrails = ${checkerLiteral};
 const checkAlwaysOnSecretGuardrails = ${alwaysOnCmdLiteral};
 const isAlwaysOnSecretFilePath = ${alwaysOnFileLiteral};
@@ -100,6 +102,14 @@ if (SHELL_TOOL_NAMES.indexOf(toolName.toLowerCase()) !== -1) {
       process.stdout.write(JSON.stringify({
         suppressOutput: false,
         hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: tierAViolation.reason }
+      }) + '\\n');
+      process.exit(0);
+    }
+    const preShellBlock = konohaCheckNonReplaceableShellCommand(tierACmd, 'Command Code');
+    if (preShellBlock) {
+      process.stdout.write(JSON.stringify({
+        suppressOutput: false,
+        hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: preShellBlock.reason }
       }) + '\\n');
       process.exit(0);
     }

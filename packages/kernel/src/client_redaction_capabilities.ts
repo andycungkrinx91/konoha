@@ -85,8 +85,8 @@ export const CLIENT_REDACTION_CAPABILITIES: Readonly<Record<RedactionClientKey, 
     mcpReplacement: true,
     supportsSessionLatch: true,
     minVersions: {},
-    summary: 'postToolUse.updated_mcp_tool_output replaces MCP outputs natively; built-in shell output is scanned and session-latched.',
-    warning: 'Cursor postToolUse supports native replacement for MCP tools (`updated_mcp_tool_output`) only; built-in shell output is NOT natively replaceable. Route sensitive reads/commands via Konoha MCP or `vault_run`; Konoha still scans shell output and latches the session on leak.'
+    summary: 'postToolUse.updated_mcp_tool_output replaces MCP outputs natively; sensitive built-in shell commands are refused fail-closed before execution unless routed through `konoha leak-check --wrap -- <cmd>`, `konoha vault run`, or Konoha MCP.',
+    warning: 'Cursor postToolUse supports native replacement for MCP tools (`updated_mcp_tool_output`) only; built-in shell output is NOT natively replaceable and cannot be retracted after execution. Konoha fails closed at beforeShellExecution/preToolUse on sensitive shell paths and requires `konoha leak-check --wrap -- <cmd>`, `konoha vault run`, or Konoha MCP tools.'
   },
   commandcode: {
     client: 'commandcode',
@@ -98,8 +98,8 @@ export const CLIENT_REDACTION_CAPABILITIES: Readonly<Record<RedactionClientKey, 
     mcpReplacement: false,
     supportsSessionLatch: true,
     minVersions: {},
-    summary: 'PostToolUse is advisory-only (scans output, latches session, emits advisory notice); Konoha MCP boundary protects MCP tools.',
-    warning: 'Command Code PostToolUse is advisory-only and cannot rewrite raw built-in shell output in place. Route sensitive reads/commands through Konoha MCP tools or `vault_run` (protected at the Konoha MCP server boundary); Konoha still scans PostToolUse output and latches the session on leak.'
+    summary: 'PostToolUse is advisory-only and cannot rewrite shell output in place; sensitive shell commands are refused fail-closed at PreToolUse unless routed through `konoha leak-check --wrap -- <cmd>`, `konoha vault run`, or Konoha MCP (protected at the MCP boundary).',
+    warning: 'Command Code PostToolUse is advisory-only and cannot retract raw built-in shell output after execution. Konoha fails closed at PreToolUse on sensitive shell paths and requires `konoha leak-check --wrap -- <cmd>`, `konoha vault run`, or Konoha MCP tools.'
   },
   opencode: {
     client: 'opencode',

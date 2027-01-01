@@ -41,6 +41,7 @@ import {
   type CveProviderProbeResult,
   type CveSearchHit
 } from './types.js';
+import { embedCveBatchWithCpuFallback, runStagedCveDerivedRebuild } from './indexer_rebuild.js';
 
 const DEFAULT_BATCH_SIZE = 16;
 
@@ -265,29 +266,21 @@ export async function buildCveIndex(
 
   for (let i = 0; i < pending.length; i += batchSize) {
     const batch = pending.slice(i, i + batchSize);
-    let vectors: Array<Float32Array | number[] | null>;
-    try {
-      vectors = await embedFn(batch.map((c) => c.chunk_text), { provider: activeProvider });
-    } catch (batchErr) {
-      const msg = batchErr instanceof Error ? batchErr.message : String(batchErr);
-      if (activeProvider !== 'cpu') {
-        try {
-          if (!attempted.includes('cpu')) attempted.push('cpu');
-          fallbackReason = [fallbackReason, `${activeProvider} batch failed (${msg}); fell back to cpu`].filter(Boolean).join('; ');
-          activeProvider = 'cpu';
-          vectors = await embedFn(batch.map((c) => c.chunk_text), { provider: 'cpu' });
-        } catch (cpuErr) {
-          const cpuMsg = cpuErr instanceof Error ? cpuErr.message : String(cpuErr);
-          failed += batch.length;
-          errorSummary = embedDiagnostics.classifyEmbedFailure(cpuErr).summary + ` (${cpuMsg})`;
-          break;
-        }
-      } else {
-        failed += batch.length;
-        errorSummary = embedDiagnostics.classifyEmbedFailure(batchErr).summary + ` (${msg})`;
-        break;
-      }
+    const batchRes = await embedCveBatchWithCpuFallback({
+      texts: batch.map((c) => c.chunk_text),
+      embedFn,
+      activeProvider,
+      attempted,
+      fallbackReason
+    });
+    activeProvider = batchRes.activeProvider;
+    fallbackReason = batchRes.fallbackReason;
+    if (!batchRes.ok) {
+      failed += batch.length;
+      errorSummary = batchRes.errorSummary;
+      break;
     }
+    const vectors = batchRes.vectors;
 
     const nowIso = new Date().toISOString();
     conn.exec('SAVEPOINT konoha_cve_vec_batch');
@@ -362,13 +355,16 @@ export async function buildCveIndex(
   };
 }
 
-/** Clear and rebuild ONLY derived CVE indexes (`cve_chunks`, `cve_fts`, `cve_chunk_embeddings`), never canonical rows or unrelated tables. */
+/**
+ * Rebuild derived CVE indexes (`cve_chunks`, `cve_fts`, and staged `cve_chunk_embeddings`)
+ * atomically via a temporary staging table, validation, and SAVEPOINT swap, preserving
+ * active embeddings on provider unavailability, mid-build error, or interruption.
+ */
 export async function rebuildCveDerivedIndexes(
   conn: CveDbConnection,
   options: CveIndexBuildOptions = {}
 ): Promise<CveIndexBuildResult> {
-  conn.exec('DELETE FROM cve_chunk_embeddings');
-  return buildCveIndex(conn, options);
+  return runStagedCveDerivedRebuild(conn, probeCveEmbeddingProvider, options);
 }
 
 /** Retry the most recent failed/partial CVE indexer job (or a specific jobId) from its saved checkpoint. */

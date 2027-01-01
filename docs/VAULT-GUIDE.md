@@ -260,7 +260,7 @@ Konoha enforces two complementary, distinct layers of secret protection:
 ### Session Quarantine Latch & `konoha leak-check`
 
 - **Session quarantine latch (`packages/kernel/src/leak_latch.ts`)**: When an unredacted credential hits a guarded boundary, Konoha records keyed HMAC-SHA256 metadata-only findings (`{ type, count, timestamp, fingerprint }` — zero raw secret bytes) and latches the session so outbound/network tools fail closed until reviewed.
-- **On-demand leak scanner (`bin/commands/leak_check.ts`)**: Run `rtk konoha leak-check [path] [--json]` to scan local workspace files, logs, or task artifacts for exposed credentials before committing or sharing output.
+- **On-demand leak scanner & pre-model wrapper (`bin/commands/leak_check.ts`, `packages/kernel/src/leak_wrapper.ts`)**: Run `rtk konoha leak-check [path] [--json]` to scan local workspace files, logs, or task artifacts, or wrap sensitive shell commands with `rtk konoha leak-check --wrap -- <cmd...>` so both `stdout` and `stderr` are sanitized fail-closed before a single byte reaches the model.
 
 ### 8-Harness Native PostToolUse Replacement Matrix
 
@@ -274,5 +274,5 @@ Source of truth: `packages/kernel/src/client_redaction_capabilities.ts`.
 | **Pi (`pi.dev`)** | `tool_result` | `{ content, details, isError }` | `full` (shell + MCP) | Current | None on Konoha-installed extension. |
 | **OMP (Oh-My-Pi)** | `tool_result` | `{ content, details }` | `full` (shell + MCP) | Current | None on Konoha-installed extension. |
 | **Codex CLI** | `PostToolUse` | `{ continue: false, stopReason, systemMessage }` | `whole_result_stop` (shell + MCP) | Current | Halts turn continuation and latches session on leak rather than mutating text inline. |
-| **Cursor** | `postToolUse` | `updated_mcp_tool_output` | `mcp_only` (MCP only; **shell NOT replaceable**) | Current | **WARNING**: Cursor cannot natively replace built-in shell output. Route sensitive commands through `vault_run` or Konoha MCP tools; Konoha still scans shell output and latches the session. |
-| **Command Code** | `PostToolUse` | `null` | `advisory_only` (**neither shell nor MCP replaceable in hook**) | Current | **WARNING**: Command Code `PostToolUse` is advisory-only. Konoha MCP tools remain protected at the Konoha MCP server boundary (`protocol.ts`), but raw built-in shell output cannot be rewritten in place; use `vault_run` and `konoha leak-check`. |
+| **Cursor** | `postToolUse` | `updated_mcp_tool_output` | `mcp_only` (MCP only; **shell NOT replaceable**) | Current | **Fail-closed pre-execution refusal**: Cursor cannot retract raw shell output after execution, so Konoha denies sensitive shell commands at `beforeShellExecution`/`preToolUse` unless routed through `konoha leak-check --wrap -- <cmd>`, `konoha vault run`, or Konoha MCP tools. |
+| **Command Code** | `PostToolUse` | `null` | `advisory_only` (**neither shell nor MCP replaceable in hook**) | Current | **Fail-closed pre-execution refusal**: Command Code `PostToolUse` is advisory-only and cannot retract raw shell output after execution, so Konoha denies sensitive shell commands at `PreToolUse` unless routed through `konoha leak-check --wrap -- <cmd>`, `konoha vault run`, or Konoha MCP tools (protected at `protocol.ts`). |

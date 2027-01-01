@@ -66,6 +66,12 @@ export {
 } from './guardrails.js';
 export { buildWorkflowHookHelperSource } from './workflow_hook_snippet.js';
 export { buildPostToolSanitizerHelperSource } from './post_tool_hook_snippet.js';
+export {
+  checkNonReplaceableShellCommand,
+  isPreSanitizedShellCommand,
+  buildNonReplaceableShellGuardSource
+} from './sensitive_shell_guard.js';
+export type { SensitiveShellViolation } from './sensitive_shell_guard.js';
 export type { GuardrailViolation } from './guardrails.js';
 export { createTar, readTar } from './ustar.js';
 export type { TarFileEntry } from './ustar.js';

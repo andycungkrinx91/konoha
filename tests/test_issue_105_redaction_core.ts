@@ -1,13 +1,13 @@
 'use strict';
 
 require('./helpers/isolate_db.ts');
-const assert = require('node:assert') as typeof import('node:assert');
-const crypto = require('node:crypto') as typeof import('node:crypto');
-const fs = require('node:fs') as typeof import('node:fs');
-const os = require('node:os') as typeof import('node:os');
-const path = require('node:path') as typeof import('node:path');
-const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
-const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts') as typeof import('./helpers/fs_cleanup');
+const assert: typeof import('node:assert') = require('node:assert');
+const crypto: typeof import('node:crypto') = require('node:crypto');
+const fs: typeof import('node:fs') = require('node:fs');
+const os: typeof import('node:os') = require('node:os');
+const path: typeof import('node:path') = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const { writeFakeCli } = require('./helpers/fake_cli.ts') as {
   writeFakeCli: (dir: string, name: string, options?: { nodeScript?: string }) => string;
 };
