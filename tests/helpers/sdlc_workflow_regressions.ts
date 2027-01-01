@@ -119,8 +119,8 @@ function run(): void {
   saveWorkflowStatus(runnerDir, { schema_version: 2, phase: 'route', prompt: 'Build HMT feature' });
   const expDispatch = JSON.parse(runMcpWorkflow(runnerDir));
   assert.strictEqual(expDispatch.phase, 'explore');
-  fs.writeFileSync(path.join(runnerDir, 'findings.md'), bigFinding, 'utf8');
   server.reportFromAgent('genin', bigFinding, 'completed', null, null, null, null, runnerDir, expDispatch.dispatch_id, ['explore traced 3 files, exit 0']);
+  assert.strictEqual(fs.existsSync(path.join(runnerDir, 'findings.md')), false);
   const planDispatch = JSON.parse(runMcpWorkflow(runnerDir));
   assert.strictEqual(planDispatch.phase, 'plan');
   assert.ok(planDispatch.findings.includes('HEAD_RUNNER_ANCHOR') && planDispatch.findings.includes('TAIL_RUNNER_ANCHOR'));

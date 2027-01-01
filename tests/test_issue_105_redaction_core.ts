@@ -16,19 +16,19 @@ const {
   hmacSha256Hex,
   sanitizeResult,
   sanitizeToolResultFailClosed
-} = require('@konoha/primitives') as typeof import('@konoha/primitives');
+} = require('@konoha/primitives');
 
 const {
   clearSessionLeakLatch,
   getSessionLeakLatch,
   latchSessionOnLeak,
   scanArtifactsForLeaks
-} = require('@konoha/kernel') as typeof import('@konoha/kernel');
+} = require('@konoha/kernel');
 
-const { createProtocolSession } = require('../dist/src/mcp/protocol.js') as typeof import('../src/mcp/protocol');
-const { parseJsonlOutput, sanitizeSubagentPayload } = require('../dist/src/mcp/subagent_output.js') as typeof import('../src/mcp/subagent_output');
-const { spawnSubagent } = require('../dist/src/mcp/subagent_spawner.js') as typeof import('../src/mcp/subagent_spawner');
-const { saveWorkflowStatus } = require('../dist/src/mcp/workflow_common.js') as typeof import('../src/mcp/workflow_common');
+const { createProtocolSession } = require('../dist/src/mcp/protocol.js');
+const { parseJsonlOutput, sanitizeSubagentPayload } = require('../dist/src/mcp/subagent_output.js');
+const { spawnSubagent } = require('../dist/src/mcp/subagent_spawner.js');
+const { saveWorkflowStatus } = require('../dist/src/mcp/workflow_common.js');
 
 // Synthetic secret generators (never real credentials).
 function randAlphaNum(len: number): string {

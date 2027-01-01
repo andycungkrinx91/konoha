@@ -22,6 +22,10 @@
 - **Version bump (`2.2.44` -> `2.2.45`), zero-stale docs, diagrams, WebP assets, and maintenance skills sync (Fixes #104)**:
   - Bumped all managed manifests, contract headers, docs (`docs/*`, `docs/MANUAL.md`, `docs/MANUAL.pdf`), `docs/diagrams/*.drawio`, rendered `assets/*.webp` + `scripts/lib/rendered_assets_manifest.json`, `scripts/upstream_skills_manifest.json`, `docs/SecurityCompliance/security_compliance_report_2.2.45_2026-12-31.md`, canonical shipped skills (`src/templates/skills/` synced via `pnpm sync:skills`), and `.agents/dev-skills/konoha-maintenance/` references to `v2.2.45`.
 
+- **Legacy SDLC artifact alignment with the LangGraph contract (Fixes #108) (`docs/TROUBLESHOOTING.md`, `docs/architecture/TOKEN-BASELINE.md`, `.agents/dev-skills/konoha-maintenance/references/workflow.md`, `scripts/measure_realistic_tasks.ts`, `tests/test_workflow_loop.ts`, `tests/test_workflow_gates.ts`, `tests/helpers/sdlc_workflow_regressions.ts`, `tests/test_cross_client_workflow_matrix.ts`)**:
+  - Updated troubleshooting, token baseline historical-vs-current notes, and maintenance workflow references to distinguish active `status.json` projections, `contract.jsonl`/`sdlc_contracts`, `KonohaCheckpointSaver`, and managed uppercase `PLAN.md` from retired file-based IPC (`prompt.md`, `delegate.md`, `findings.md`, lowercase `plan.md`, `result.md`).
+  - Migrated `scripts/measure_realistic_tasks.ts` and the workflow regression suites off retired markdown IPC fixtures onto structured `report_from_agent` and `contract.jsonl` inputs while keeping explicit retired-IPC rejection checks intact.
+
 ## [2.2.44] - 2026-12-26
 
 ### Fixed

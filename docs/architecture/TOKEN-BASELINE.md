@@ -100,8 +100,11 @@ Measured across 10 representative queries using `tiktoken` (`cl100k_base`):
 
 ## 4. Detailed Breakdown: Metric 3 & 4 (Workflow Artifact Footprint & Task Execution Spend)
 
-### 4.1 Methodology & Fixture Clarification (Synthetic vs Realistic)
-In earlier test fixture benchmarks, minimal stubs (e.g. `"ok"`, `"done"`, or short summaries) were used to verify state machine transitions across all 8 SDLC phases without consuming large test runtimes. In addition, the 8-phase workflow pipeline (`src/mcp/workflow.ts`) progressively reuses and overwrites `result.md` across phases (`exploration -> plan -> research -> execute -> document -> review -> synthesize`), meaning that at the completion of phase 6 (review), `result.md` contains the final review approval notice (`"Kage approved all work."` / 6 tokens).
+### 4.1 Methodology & Fixture Clarification (Historical Disk IPC vs Current LangGraph Contract)
+
+> **Historical vs Current Architecture Boundary (#108):** Tables 4A, 4B, and 4C below preserve **historical Phase 0 / Phase 5 pre-LangGraph disk-IPC measurements** (`prompt.md`, `findings.md`, lowercase `plan.md`, `result.md`, `delegate.md`, `final_report.md`) recorded on `2026-09-25` so earlier optimization deltas remain auditable. In the current Konoha architecture (`v2.2.45`), those legacy markdown IPC files are retired and rejected by guardrails: workflow state flows through structured MCP arguments, `report_from_agent`, `contract.jsonl` (mirrored to SQLite `sdlc_contracts`), `KonohaCheckpointSaver` (SQLite checkpoints), and the active task-status projection `status.json` (with `KonohaWorkflowState.status` currently typed as `Annotation<unknown>` in `src/mcp/langgraph/state.ts`). `scripts/measure_realistic_tasks.ts` has been updated to measure the active structured contract (`status.json`, `contract.jsonl`, `research_results.json`, `kage_review.json`) without creating retired markdown IPC files.
+
+In earlier test fixture benchmarks, minimal stubs (e.g. `"ok"`, `"done"`, or short summaries) were used to verify state machine transitions across all 8 SDLC phases without consuming large test runtimes. In addition, the historical 8-phase disk workflow progressively reused and overwrote `result.md` across phases (`exploration -> plan -> research -> execute -> document -> review -> synthesize`), meaning that at the completion of phase 6 (review), `result.md` contained the final review approval notice (`"Kage approved all work."` / 6 tokens).
 
 Both baselines are reported below for transparency:
 

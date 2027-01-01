@@ -14,7 +14,7 @@ const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts') as typeof import(
 const {
   checkAlwaysOnSecretGuardrails,
   checkCommandGuardrails
-} = require('@konoha/primitives') as typeof import('@konoha/primitives');
+} = require('@konoha/primitives');
 
 const {
   CLIENT_REDACTION_CAPABILITIES,
@@ -23,21 +23,21 @@ const {
   getClientRedactionCapability,
   getSessionLeakLatch,
   runSanitizerSelfTest
-} = require('@konoha/kernel') as typeof import('@konoha/kernel');
+} = require('@konoha/kernel');
 
 const {
   assertNotSecretPath,
   assertWithinAllowed,
   isScopedSessionScratchReadPath
-} = require('../packages/domain/dist/file_tools/common.js') as typeof import('../packages/domain/src/file_tools/common');
+} = require('../packages/domain/dist/file_tools/common.js');
 
-const claudeHooks = require('../dist/src/mcp_clients/claude_code_hooks.js') as typeof import('../src/mcp_clients/claude_code_hooks');
-const cursorHooks = require('../dist/src/cursor_hooks.js') as typeof import('../src/cursor_hooks');
-const ccHooks = require('../dist/src/mcp_clients/command_code_hooks.js') as typeof import('../src/mcp_clients/command_code_hooks');
-const codexHooks = require('../dist/src/codex_hooks.js') as typeof import('../src/codex_hooks');
-const openCodeTpl = require('../dist/src/opencode_plugin_template.js') as typeof import('../src/opencode_plugin_template');
-const piTpl = require('../dist/src/pi_blocker_template.js') as typeof import('../src/pi_blocker_template');
-const ompTpl = require('../dist/src/omp_blocker_template.js') as typeof import('../src/omp_blocker_template');
+const claudeHooks = require('../dist/src/mcp_clients/claude_code_hooks.js');
+const cursorHooks = require('../dist/src/cursor_hooks.js');
+const ccHooks = require('../dist/src/mcp_clients/command_code_hooks.js');
+const codexHooks = require('../dist/src/codex_hooks.js');
+const openCodeTpl = require('../dist/src/opencode_plugin_template.js');
+const piTpl = require('../dist/src/pi_blocker_template.js');
+const ompTpl = require('../dist/src/omp_blocker_template.js');
 const runtimeMcp = require('../dist/bin/lib/runtime_mcp.js') as { registerHooks: (silent?: boolean, allow?: boolean, opts?: Record<string, unknown>) => void };
 
 function randAlphaNum(len: number): string {

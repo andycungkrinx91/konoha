@@ -12,16 +12,6 @@ const os = require('os');
 const path = require('path');
 const server = require('../dist/src/server');
 
-const _origReport = server.reportFromAgent;
-server.reportFromAgent = function(agent, summary, status, fc, fm, l, iss, taskDir, did, val) {
-  let effSummary = summary;
-  if (agent === 'kage' && taskDir && fs.existsSync(path.join(taskDir, 'plan.md'))) {
-    const fileContent = fs.readFileSync(path.join(taskDir, 'plan.md'), 'utf8');
-    if (fileContent.trim()) effSummary = fileContent;
-  }
-  return _origReport.call(this, agent, effSummary, status, fc, fm, l, iss, taskDir, did, val);
-};
-
 function write(root, name, value) {
   fs.writeFileSync(path.join(root, name), value, 'utf8');
 }
@@ -38,10 +28,10 @@ function advanceToPlan(root) {
   seedPrompt(root, 'Implement a small backend fix');
   const first = JSON.parse(server.runMcpWorkflow(root));
   assert.strictEqual(first.phase, 'explore');
-  write(root, 'findings.md', 'The backend fix is isolated.');
-  { const st = JSON.parse(server.runMcpWorkflow(root)); server.reportFromAgent('genin', 'Exploration complete', 'completed', null, null, null, null, root, st.dispatch_id, ['explore traced 3 files, exit 0']); }
+  { const st = JSON.parse(server.runMcpWorkflow(root)); server.reportFromAgent('genin', 'The backend fix is isolated.', 'completed', null, null, null, null, root, st.dispatch_id, ['explore traced 3 files, exit 0']); }
   const second = JSON.parse(server.runMcpWorkflow(root));
   assert.strictEqual(second.phase, 'plan');
+  assert.strictEqual(fs.existsSync(path.join(root, 'findings.md')), false);
   return second;
 }
 
@@ -73,8 +63,8 @@ async function run() {
   server.WORKSPACE_ROOT = root2;
   try {
     advanceToPlan(root2);
-    write(root2, 'plan.md', '- [anbu]: Fix the API\n- [anbu]: Add the regression test\n');
-    { const st = JSON.parse(server.runMcpWorkflow(root2)); server.reportFromAgent('kage', 'Plan approved', 'completed', null, null, null, null, root2, st.dispatch_id, ['plan reviewed, exit 0']); }
+    { const st = JSON.parse(server.runMcpWorkflow(root2)); server.reportFromAgent('kage', '- [anbu]: Fix the API\n- [anbu]: Add the regression test\n', 'completed', null, null, null, null, root2, st.dispatch_id, ['plan reviewed, exit 0']); }
+    assert.strictEqual(fs.existsSync(path.join(root2, 'plan.md')), false);
     const planGate = JSON.parse(server.runMcpWorkflow(root2));
     assert.strictEqual(planGate.phase, 'plan_approval');
     const execute = JSON.parse(server.runMcpWorkflow(root2, { choice: '1. Compact and approve' }));
@@ -93,8 +83,7 @@ async function run() {
   server.WORKSPACE_ROOT = root3;
   try {
     advanceToPlan(root3);
-    write(root3, 'plan.md', '- [anbu]: Fix the API\n');
-    { const st = JSON.parse(server.runMcpWorkflow(root3)); server.reportFromAgent('kage', 'Plan approved', 'completed', null, null, null, null, root3, st.dispatch_id, ['plan reviewed, exit 0']); }
+    { const st = JSON.parse(server.runMcpWorkflow(root3)); server.reportFromAgent('kage', '- [anbu]: Fix the API\n', 'completed', null, null, null, null, root3, st.dispatch_id, ['plan reviewed, exit 0']); }
     server.runMcpWorkflow(root3);
     const execute = JSON.parse(server.runMcpWorkflow(root3, { choice: '1. Compact and approve' }));
     assert.strictEqual(execute.agent, 'anbu');
@@ -118,7 +107,7 @@ async function run() {
       confidence: 100,
       findings: []
     }));
-    write(root3, 'result.md', 'Kage approved all work.');
+    assert.strictEqual(fs.existsSync(path.join(root3, 'result.md')), false);
     const gate2Res = JSON.parse(server.runMcpWorkflow(root3));
     assert.strictEqual(gate2Res.phase, 'delivery_signoff');
     const approved = JSON.parse(server.runMcpWorkflow(root3, { choice: '1. Compact and approve' }));
@@ -139,8 +128,7 @@ async function run() {
   server.WORKSPACE_ROOT = root4;
   try {
     advanceToPlan(root4);
-    write(root4, 'plan.md', '- [anbu]: Fix the API\n');
-    { const st = JSON.parse(server.runMcpWorkflow(root4)); server.reportFromAgent('kage', 'Plan approved', 'completed', null, null, null, null, root4, st.dispatch_id, ['plan reviewed, exit 0']); }
+    { const st = JSON.parse(server.runMcpWorkflow(root4)); server.reportFromAgent('kage', '- [anbu]: Fix the API\n', 'completed', null, null, null, null, root4, st.dispatch_id, ['plan reviewed, exit 0']); }
     server.runMcpWorkflow(root4);
     const execute = JSON.parse(server.runMcpWorkflow(root4, { choice: '1. Compact and approve' }));
     const repStr = server.reportFromAgent('anbu', 'API fixed', 'completed', null, null, null, null, root4, execute.dispatch_id, ['npm run build exited 0']);
@@ -163,8 +151,7 @@ async function run() {
   server.WORKSPACE_ROOT = root5;
   try {
     advanceToPlan(root5);
-    write(root5, 'plan.md', '- [anbu]: Fix the API\n');
-    { const st = JSON.parse(server.runMcpWorkflow(root5)); server.reportFromAgent('kage', 'Plan approved', 'completed', null, null, null, null, root5, st.dispatch_id, ['plan reviewed, exit 0']); }
+    { const st = JSON.parse(server.runMcpWorkflow(root5)); server.reportFromAgent('kage', '- [anbu]: Fix the API\n', 'completed', null, null, null, null, root5, st.dispatch_id, ['plan reviewed, exit 0']); }
     server.runMcpWorkflow(root5);
     const execute = JSON.parse(server.runMcpWorkflow(root5, { choice: '1. Compact and approve' }));
     const repStr = server.reportFromAgent('anbu', 'API fixed (claimed)', 'completed', null, null, null, null, root5, execute.dispatch_id, ['pass']);
@@ -189,8 +176,7 @@ async function run() {
   server.WORKSPACE_ROOT = root6;
   try {
     advanceToPlan(root6);
-    write(root6, 'plan.md', '- [anbu]: Perform penetration testing on local dev authentication endpoint (http://127.0.0.1:3000/auth)\n');
-    { const st = JSON.parse(server.runMcpWorkflow(root6)); server.reportFromAgent('kage', 'Plan approved', 'completed', null, null, null, null, root6, st.dispatch_id, ['plan reviewed, exit 0']); }
+    { const st = JSON.parse(server.runMcpWorkflow(root6)); server.reportFromAgent('kage', '- [anbu]: Perform penetration testing on local dev authentication endpoint (http://127.0.0.1:3000/auth)\n', 'completed', null, null, null, null, root6, st.dispatch_id, ['plan reviewed, exit 0']); }
     server.runMcpWorkflow(root6);
     const execute = JSON.parse(server.runMcpWorkflow(root6, { choice: '1. Compact and approve' }));
     assert.strictEqual(execute.agent, 'anbu');
@@ -232,7 +218,8 @@ async function run() {
       confidence: 100,
       findings: []
     }));
-    write(root6, 'result.md', 'Kage approved dev/local penetration testing results.');
+    { const stx = JSON.parse(fs.readFileSync(path.join(root6, 'status.json'), 'utf8')); server.reportFromAgent('kage', 'Kage approved dev/local penetration testing results.', 'completed', null, null, null, null, root6, stx.current_dispatch.id, ['review approved, exit 0']); }
+    assert.strictEqual(fs.existsSync(path.join(root6, 'result.md')), false);
     server.runMcpWorkflow(root6);
     const doneState = JSON.parse(server.runMcpWorkflow(root6, { choice: '1. Compact and approve' }));
     assert.strictEqual(doneState.phase, 'done');
@@ -268,28 +255,24 @@ async function run() {
     observedPhases.push('route', s1.phase);
 
     // Phase 2: explore -> plan (genin reports via structured channel)
-    write(root7, 'findings.md', 'Initial exploration findings.');
-    server.reportFromAgent('genin', 'Genin exploration complete', 'completed', null, null, null, null, root7, s1.dispatch_id, ['explore traced 3 files, exit 0']);
+    server.reportFromAgent('genin', 'Initial exploration findings.', 'completed', null, null, null, null, root7, s1.dispatch_id, ['explore traced 3 files, exit 0']);
     const s2 = JSON.parse(server.runMcpWorkflow(root7));
     assert.strictEqual(s2.phase, 'plan');
     observedPhases.push(s2.phase);
 
     // Phase 3: plan -> research (needs_research: true, kage reports via structured channel)
-    write(root7, 'plan.md', 'needs_research: true\nInvestigate third-party API specification.');
-    server.reportFromAgent('kage', 'Kage marked plan as needing research', 'completed', null, null, null, null, root7, s2.dispatch_id, ['plan reviewed, exit 0']);
+    server.reportFromAgent('kage', 'needs_research: true\nInvestigate third-party API specification.', 'completed', null, null, null, null, root7, s2.dispatch_id, ['plan reviewed, exit 0']);
     const s3 = JSON.parse(server.runMcpWorkflow(root7));
     assert.strictEqual(s3.phase, 'research');
     observedPhases.push(s3.phase);
 
     // Phase 4: research -> plan (chunin reports via structured channel)
-    write(root7, 'findings.md', 'Chunin researched API documentation.');
-    server.reportFromAgent('chunin', 'Research completed with citations', 'completed', null, null, null, null, root7, s3.dispatch_id, ['research done, exit 0']);
+    server.reportFromAgent('chunin', 'Chunin researched API documentation with citations.', 'completed', null, null, null, null, root7, s3.dispatch_id, ['research done, exit 0']);
     const s4 = JSON.parse(server.runMcpWorkflow(root7));
     assert.strictEqual(s4.phase, 'plan');
 
     // Phase 5: plan -> execute (kage reports finalized plan via structured channel)
-    write(root7, 'plan.md', '- [jonin]: Build frontend component\n');
-    server.reportFromAgent('kage', 'Kage finalized implementation plan', 'completed', null, null, null, null, root7, s4.dispatch_id, ['plan reviewed, exit 0']);
+    server.reportFromAgent('kage', '- [jonin]: Build frontend component\n', 'completed', null, null, null, null, root7, s4.dispatch_id, ['plan reviewed, exit 0']);
     server.runMcpWorkflow(root7);
     const s5 = JSON.parse(server.runMcpWorkflow(root7, { choice: '1. Compact and approve' }));
     assert.strictEqual(s5.phase, 'execute');
@@ -387,13 +370,13 @@ async function run() {
     const r1 = JSON.parse(server.runMcpWorkflow(root8));
     assert.strictEqual(r1.phase, 'explore');
 
-    write(root8, 'findings.md', 'Exploration findings.');
-    server.reportFromAgent('genin', 'Genin done', 'completed', null, null, null, null, root8, r1.dispatch_id, ['explore done, exit 0']);
+    server.reportFromAgent('genin', 'Exploration findings.', 'completed', null, null, null, null, root8, r1.dispatch_id, ['explore done, exit 0']);
     const r2 = JSON.parse(server.runMcpWorkflow(root8));
     assert.strictEqual(r2.phase, 'plan');
 
-    write(root8, 'plan.md', '- [anbu]: Core backend task\n');
-    server.reportFromAgent('kage', 'Kage planning done', 'completed', null, null, null, null, root8, r2.dispatch_id, ['plan reviewed, exit 0']);
+    server.reportFromAgent('kage', '- [anbu]: Core backend task\n', 'completed', null, null, null, null, root8, r2.dispatch_id, ['plan reviewed, exit 0']);
+    assert.strictEqual(fs.existsSync(path.join(root8, 'findings.md')), false);
+    assert.strictEqual(fs.existsSync(path.join(root8, 'plan.md')), false);
     // Under hitl_mode = 'enabled', finishing plan triggers Gate 1
     const rPlanApproval = JSON.parse(server.runMcpWorkflow(root8));
     assert.strictEqual(rPlanApproval.status, 'pending_plan_approval');

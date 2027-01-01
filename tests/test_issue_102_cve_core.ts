@@ -7,8 +7,8 @@ const os = require('node:os') as typeof import('node:os');
 const path = require('node:path') as typeof import('node:path');
 const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts') as typeof import('./helpers/fs_cleanup');
 
-const kernel = require('@konoha/kernel') as typeof import('@konoha/kernel');
-const domain = require('@konoha/domain') as typeof import('@konoha/domain');
+const kernel = require('@konoha/kernel');
+const domain = require('@konoha/domain');
 
 const { SqliteDatabase, dbSchemaFacade, applyCveSchema, CVE_SCHEMA_TABLES } = kernel;
 const { cve } = domain;
@@ -86,7 +86,7 @@ async function runTests(): Promise<void> {
       // Graceful FTS5 disabled mode check on separate DB
       const noFtsDb = new SqliteDatabase(':memory:');
       (noFtsDb as unknown as { _mockFts5Disabled: boolean })._mockFts5Disabled = true;
-      applyCveSchema(noFtsDb as unknown as import('@konoha/kernel').CveSchemaConnLike, false);
+      applyCveSchema(noFtsDb, false);
       assert.strictEqual(cve.hasCveFtsTable(noFtsDb), false);
       noFtsDb.close();
       console.log('  ✓ 1. Populated v12 -> v13 additive migration preserves all existing tables and data');
@@ -97,7 +97,7 @@ async function runTests(): Promise<void> {
       let nvdCalls = 0;
       let epssCalls = 0;
 
-      const mockFetch: import('@konoha/domain').cve.CveFetchFn = async (url, init) => {
+      const mockFetch = async (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => {
         if (url.includes('mock.cvev5')) {
           return {
             ok: true,
@@ -365,7 +365,7 @@ async function runTests(): Promise<void> {
 
       // Provider probe GPU OOM -> automatic CPU fallback + mid-run batch failure + resume from checkpoint
       let batchCalls = 0;
-      const flakyEmbedFn: import('@konoha/domain').cve.CveEmbedFn = async (texts, opts) => {
+      const flakyEmbedFn = async (texts: string[], opts?: { provider?: string }) => {
         if (opts?.provider === 'cuda') {
           throw new Error('CUDA out of memory while allocating tensor');
         }

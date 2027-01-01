@@ -155,18 +155,17 @@ for (const client of CLIENTS) {
   console.log(`  ✓ Genin invoked for exploration phase in ${sanninRes.task_dir}`);
 
   // D. Workflow reaches configured gate (Gate 1 Plan Approval in HITL mode)
-  // Genin completes via structured report_from_agent (never result.md)
-  reportFromAgent('genin', 'Exploration findings: found auth controller and security gaps', 'completed', null, null, null, null, sanninRes.task_dir, exploreRes.dispatch_id, ['explore traced 3 files, exit 0']);
-  fs.writeFileSync(path.join(sanninRes.task_dir, 'findings.md'), 'Findings: auth endpoints need audit log middleware.', 'utf8');
+  // Genin completes via structured report_from_agent (never findings.md / result.md)
+  reportFromAgent('genin', 'Exploration findings: found auth controller and security gaps; auth endpoints need audit log middleware.', 'completed', null, null, null, null, sanninRes.task_dir, exploreRes.dispatch_id, ['explore traced 3 files, exit 0']);
+  assert.strictEqual(fs.existsSync(path.join(sanninRes.task_dir, 'findings.md')), false);
   const planRaw = agentManager.dispatchWorkflow(sanninRes.task_dir);
   const planRes = JSON.parse(planRaw);
   assert.strictEqual(planRes.phase, 'plan', 'Workflow must advance to plan phase after explore');
   assert.strictEqual(planRes.agent, 'kage', 'Kage must be assigned to compile action plan');
 
-  // Simulate Kage writing plan.md
-  fs.writeFileSync(path.join(sanninRes.task_dir, 'plan.md'), '## Action Plan\n\n1. [anbu] Refactor auth controller.\n2. [anbu] Add audit log service.\n', 'utf8');
-  // Kage completes the plan phase via structured report_from_agent (never result.md)
-  reportFromAgent('kage', 'Compiled action plan in plan.md', 'completed', null, null, null, null, sanninRes.task_dir, planRes.dispatch_id, ['plan reviewed, exit 0']);
+  // Kage completes the plan phase via structured report_from_agent (never lowercase plan.md / result.md)
+  reportFromAgent('kage', '## Action Plan\n\n1. [anbu] Refactor auth controller.\n2. [anbu] Add audit log service.\n', 'completed', null, null, null, null, sanninRes.task_dir, planRes.dispatch_id, ['plan reviewed, exit 0']);
+  assert.strictEqual(fs.existsSync(path.join(sanninRes.task_dir, 'plan.md')), false);
 
   // Next dispatch evaluates plan and reaches Gate 1 (Plan Approval)
   const gateRaw = agentManager.dispatchWorkflow(sanninRes.task_dir);

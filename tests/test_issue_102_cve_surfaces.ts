@@ -29,11 +29,11 @@ function makeSyntheticVector(seed: number, dim = 384): Float32Array {
 }
 
 function seedSixSeverityCves(
-  conn: import('@konoha/domain/cve').CveDbConnection,
-  cveDomain: typeof import('@konoha/domain').cve
+  conn: any,
+  cveDomain: any
 ): void {
   const now = '2026-12-30T10:00:00.000Z';
-  const records: import('@konoha/domain/cve').CveUpsertInput[] = [
+  const records = [
     {
       cveId: 'CVE-2026-41001',
       title: 'Critical remote code execution in acme-gateway',
@@ -184,17 +184,17 @@ async function main(): Promise<void> {
   process.env.KONOHA_LEAK_LATCH_DIR = latchDir;
 
   try {
-    const kernel = require('@konoha/kernel') as typeof import('@konoha/kernel');
-    const domain = require('@konoha/domain') as typeof import('@konoha/domain');
+    const kernel = require('@konoha/kernel');
+    const domain = require('@konoha/domain');
     const cveDomain = domain.cve;
     const { cmdCve } = require(path.join(ROOT, 'dist', 'bin', 'commands', 'cve.js')) as {
       cmdCve: (args: string[], deps?: Record<string, unknown>) => Promise<void>;
     };
-    const { handleCveLookup } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'cve_tools.js')) as typeof import('../src/mcp/cve_tools');
+    const { handleCveLookup } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'cve_tools.js'));
 
     const conn = kernel.dbFacade.getConnection(dbPath, false);
     kernel.applyCveSchema(conn);
-    seedSixSeverityCves(conn as import('@konoha/domain/cve').CveDbConnection, cveDomain);
+    seedSixSeverityCves(conn, cveDomain);
     conn.close();
 
     const mockEmbedFn = async (texts: string[]) => texts.map((t) => makeSyntheticVector(t.length % 17));
@@ -300,7 +300,7 @@ async function main(): Promise<void> {
     const pConn = kernel.dbFacade.getConnection(poisonDbPath, false);
     kernel.applyCveSchema(pConn);
     const syntheticToken = `sk-proj-${'Z'.repeat(32)}987654`;
-    cveDomain.upsertCveBatch(pConn as import('@konoha/domain/cve').CveDbConnection, [{
+    cveDomain.upsertCveBatch(pConn, [{
       cveId: 'CVE-2026-49999',
       title: 'Synthetic secret leak test record',
       description: `Upstream text accidentally embeds ${syntheticToken} inside advisory text.`,
@@ -345,7 +345,7 @@ async function main(): Promise<void> {
       verifyApiAuthentication: (req: import('node:http').IncomingMessage, pathname: string, method: string, ctx: Record<string, unknown>) => { ok: boolean; status?: number; error?: string; session?: Record<string, unknown> | null; authMode?: string };
       deriveCsrfToken: (token: string) => string;
     };
-    const { handleCveRoutes } = require(path.join(ROOT, 'packages', 'adapters', 'dist', 'http', 'web', 'controllers', 'cve_controller.js')) as typeof import('../packages/adapters/src/http/web/controllers/cve_controller');
+    const { handleCveRoutes } = require(path.join(ROOT, 'packages', 'adapters', 'dist', 'http', 'web', 'controllers', 'cve_controller.js'));
     const sessionToken = 'test-cve-session-token-2026';
     const csrfToken = deriveCsrfToken(sessionToken);
 
@@ -412,7 +412,7 @@ async function main(): Promise<void> {
 
       // Concurrent active job guard -> 409 Conflict
       const lockConn = kernel.dbFacade.getConnection(dbPath, false);
-      cveDomain.createIndexerJob(lockConn as import('@konoha/domain/cve').CveDbConnection, {
+      cveDomain.createIndexerJob(lockConn, {
         jobId: 'active-lock-test-job',
         jobType: 'build',
         levelFilter: 'all'
@@ -422,7 +422,7 @@ async function main(): Promise<void> {
       const conflictRes = await runHttpRequest(addr.port, 'POST', '/api/v1/cve/indexer/rebuild', csrfHeaders, { vectors: false });
       assert.strictEqual(conflictRes.status, 409, 'Active running job must return 409 Conflict');
       const clearConn = kernel.dbFacade.getConnection(dbPath, false);
-      cveDomain.updateIndexerJob(clearConn as import('@konoha/domain/cve').CveDbConnection, 'active-lock-test-job', { status: 'completed' });
+      cveDomain.updateIndexerJob(clearConn, 'active-lock-test-job', { status: 'completed' });
       clearConn.close();
     } finally {
       server.close();
